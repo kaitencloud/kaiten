@@ -103,8 +103,21 @@ const awaitsAIRefund = "AI refund: the SDK regenerates its typed client after th
 // operation joined the contract after the SDK pin.
 const awaitsServiceAccountDelete = "service accounts: the SDK adds Delete after the contract"
 
+// awaitsFeatures is the reason of the feature catalogue's operations: a new
+// object of the Core contract, which the SDK models as Features in the
+// release that follows the contract.
+const awaitsFeatures = "features: the SDK models them after the contract"
+
 var awaitingSDKOperations = map[string]string{
 	"delete-service-account": awaitsServiceAccountDelete,
+
+	"listFeatures":       awaitsFeatures,
+	"createFeature":      awaitsFeatures,
+	"getFeature":         awaitsFeatures,
+	"updateFeature":      awaitsFeatures,
+	"deleteFeature":      awaitsFeatures,
+	"changeFeatureStage": awaitsFeatures,
+	"listFeatureHistory": awaitsFeatures,
 
 	"listOrganizationAiInferences": awaitsAIHistory,
 	"refundAiInference":            awaitsAIRefund,

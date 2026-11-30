@@ -1,0 +1,125 @@
+package changefeaturestage
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/outbox"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/catalogue"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/events"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/infrastructure/db"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/schema"
+	"github.com/kaitencloud/kaiten/api/pkg/apierrors"
+)
+
+const (
+	operation     = "ChangeFeatureStage"
+	maxNoteLength = 500
+)
+
+type UseCase struct {
+	deps   catalogue.Deps
+	outbox *outbox.ScopedRepository
+}
+
+func NewUseCase(deps catalogue.Deps) *UseCase {
+	return &UseCase{deps: deps, outbox: outbox.NewScopedRepository(deps.Uof)}
+}
+
+// Execute moves a Feature to another stage, under its lock. Any stage but
+// the current one is accepted: no move is refused for a business reason,
+// and the target is never cleared by one.
+//
+// The move is one STAGE entry, carrying the Release it came with, as a copy
+// that outlives the Release, and the note. stage_since takes the entry's
+// instant, and FEATURE_STAGE_CHANGED carries the Feature after and the
+// entry. The warnings are worked out before anything is written, answered
+// with the Feature, and recorded nowhere.
+func (u *UseCase) Execute(ctx context.Context, slug string, command *Command) (*schema.FeatureStageChangeResult, error) {
+	user, err := u.deps.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// The schema refuses both first; these hold every other caller to it.
+	if !command.Stage.Valid() {
+		return nil, apierrors.UnprocessableEntity(operation+".InvalidStage", "the stage is one of PLANNED, ALPHA, BETA, GA, DEPRECATED and ARCHIVED")
+	}
+	if command.Note != nil && (strings.TrimSpace(*command.Note) == "" || utf8.RuneCountInString(*command.Note) > maxNoteLength) {
+		return nil, apierrors.UnprocessableEntity(operation+".InvalidNote", "a note is 1 to 500 characters, and not blank")
+	}
+	var result *schema.FeatureStageChangeResult
+	err = u.deps.Uof.Transact(ctx, func(ctx context.Context) error {
+		q := u.deps.Queries(ctx)
+		locked, err := catalogue.Lock(ctx, q, user.OrganizationID, slug, operation)
+		if err != nil {
+			return err
+		}
+		from := schema.Stage(locked.Stage)
+		if from == command.Stage {
+			return apierrors.Conflict(operation+".AlreadyInStage", fmt.Sprintf("Feature %q is already %s", slug, from))
+		}
+		var release *catalogue.Release
+		if command.ReleaseSlug != nil {
+			found, ok, err := catalogue.FindRelease(ctx, q, user.OrganizationID, *command.ReleaseSlug)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return releaseNotFound(*command.ReleaseSlug)
+			}
+			release = &found
+		}
+		namedBefore := false
+		if command.Stage == schema.GA && release == nil {
+			namedBefore, err = q.FeatureNamedRelease(ctx, db.FeatureNamedReleaseParams{OrganizationID: user.OrganizationID, FeatureID: locked.ID})
+			if err != nil {
+				return err
+			}
+		}
+		warnings := catalogue.StageWarnings(command.Stage, release != nil, namedBefore)
+
+		at, err := catalogue.Now(ctx, q)
+		if err != nil {
+			return err
+		}
+		_, err = q.SetFeatureStage(ctx, db.SetFeatureStageParams{
+			Stage:          db.FeatureStage(command.Stage),
+			At:             catalogue.Timestamp(at),
+			OrganizationID: user.OrganizationID,
+			UserID:         user.ID,
+			ID:             locked.ID,
+		})
+		if err != nil {
+			return catalogue.WriteError(err)
+		}
+		entry, err := catalogue.Record(ctx, q, user.OrganizationID, user.ID, locked.ID, at, catalogue.StageEntry(&from, command.Stage, release, command.Note))
+		if release != nil && catalogue.ReleaseGone(err) {
+			return releaseNotFound(release.Slug)
+		}
+		if err != nil {
+			return err
+		}
+		feature, err := catalogue.Get(ctx, q, user.OrganizationID, slug, operation)
+		if err != nil {
+			return err
+		}
+		err = catalogue.Announce(ctx, u.outbox, user.OrganizationID, events.FeatureStageChanged, schema.FeatureChanged{Feature: feature, Entry: entry}, at)
+		if err != nil {
+			return err
+		}
+		result = &schema.FeatureStageChangeResult{Feature: feature, Warnings: warnings}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// releaseNotFound answers a Release the organization does not have, or no
+// longer has.
+func releaseNotFound(slug string) error {
+	return apierrors.NotFoundf(operation+".ReleaseNotFound", "Release %q not found", slug)
+}
