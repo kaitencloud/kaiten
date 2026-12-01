@@ -43,10 +43,24 @@ WHERE h.organization_id = sqlc.arg(organization_id)
   AND h.id = sqlc.arg(id);
 
 
+-- name: FeatureHistorySeq :one
+-- Where a page of ListFeatureHistory resumes: the seq of the entry a cursor
+-- names, found only in the history of the Feature being listed. The cursor
+-- carries the entry's id rather than its seq, which is drawn table-wide and
+-- would show the gaps other organizations' writes leave. No row comes back
+-- for an entry of another Feature or another organization.
+SELECT h.seq
+FROM feature_history h
+WHERE h.organization_id = sqlc.arg(organization_id)
+  AND h.feature_id = sqlc.arg(feature_id)
+  AND h.id = sqlc.arg(id);
+
+
 -- name: ListFeatureHistory :many
--- One page of a Feature's history, newest first by seq, the recording order.
--- The Release comes from the entry's own copy, which outlives it. Fetched one
--- row past the page.
+-- One page of a Feature's history, newest first by seq, the recording order,
+-- after cursor_seq when it is set: FeatureHistorySeq resolves it from the
+-- cursor. The Release comes from the entry's own copy, which outlives it.
+-- Fetched one row past the page.
 SELECT sqlc.embed(h), creator.name AS created_by_name
 FROM feature_history h
   INNER JOIN "user" creator ON creator.id = h.created_by_id

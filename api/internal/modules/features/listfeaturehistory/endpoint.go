@@ -35,11 +35,12 @@ func RegisterEndpoint(api huma.API, app HistoryLister) {
 		Summary:     "List a Feature's history",
 		Description: "Every dated fact about a Feature, newest first in the order they were recorded: each change of stage (STAGE) " +
 			"and of target (TARGET), with who made it and when, from the entries that opened it at its creation. The history " +
-			"is never edited and has no retention. An unknown Feature is 404 ListFeatureHistory.NotFound; a cursor this list " +
-			"did not issue is refused (400 ListFeatureHistory.InvalidCursor).",
+			"is never edited and has no retention. An unknown Feature is 404 ListFeatureHistory.NotFound. A cursor is refused " +
+			"(400 ListFeatureHistory.InvalidCursor) when it does not decode, names no entry, or names an entry that is not in " +
+			"this Feature's history, as another Feature's cursor does.",
 		Tags: []string{"features"},
 		// 404 is raised by the catalogue's Get, which checkapierrors does not
-		// follow.
+		// follow; 400 is the use case's InvalidCursor.
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusInternalServerError},
 	}, RequiredScope, func(ctx context.Context, request *Request) (*Response, error) {
 		cl, err := caller.Organization(ctx)

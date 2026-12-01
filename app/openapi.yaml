@@ -6023,7 +6023,7 @@ components:
           readOnly: true
           type: string
         tags:
-          description: "Flat labels: at most 20, each 1 to 50 lowercase letters and digits in words joined by single hyphens. The server removes duplicates and sorts them. Always present in responses; an update without it empties the list."
+          description: "Flat labels: at most 20 as sent, duplicates included, each 1 to 50 lowercase letters and digits in words joined by single hyphens. The server then removes duplicates and sorts them. Always present in responses; an update without it empties the list."
           examples:
             - - reporting
           items:
@@ -6138,7 +6138,7 @@ components:
           readOnly: true
           type: string
         tags:
-          description: "Flat labels: at most 20, each 1 to 50 lowercase letters and digits in words joined by single hyphens. The server removes duplicates and sorts them. Always present in responses; an update without it empties the list."
+          description: "Flat labels: at most 20 as sent, duplicates included, each 1 to 50 lowercase letters and digits in words joined by single hyphens. The server then removes duplicates and sorts them. Always present in responses; an update without it empties the list."
           examples:
             - - reporting
           items:
@@ -25664,7 +25664,7 @@ paths:
         - featureflags
   /features:
     get:
-      description: The organization's Features, newest first. Every stage is listed, ARCHIVED included, unless stage narrows the list; tag keeps the Features carrying every tag given. A cursor this list did not issue is refused (400 ListFeatures.InvalidCursor).
+      description: "The organization's Features, newest first. Every stage is listed, ARCHIVED included, unless stage narrows the list; tag keeps the Features carrying every tag given. A cursor is refused (400 ListFeatures.InvalidCursor) when it does not decode to a position in this list: a creation date and a Feature id, both set."
       operationId: listFeatures
       parameters:
         - description: "Only the Features at one of these stages; repeat the parameter for several (default: every stage, ARCHIVED included)"
@@ -25685,14 +25685,17 @@ paths:
             type:
               - array
               - "null"
-        - description: Only the Features carrying every one of these tags; repeat the parameter for several
+        - description: Only the Features carrying every one of these tags; repeat the parameter for several (at most 20). Each value has the form of a Feature's tag.
           explode: true
           in: query
           name: tag
           schema:
-            description: Only the Features carrying every one of these tags; repeat the parameter for several
+            description: Only the Features carrying every one of these tags; repeat the parameter for several (at most 20). Each value has the form of a Feature's tag.
             items:
+              maxLength: 50
+              pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
               type: string
+            maxItems: 20
             type:
               - array
               - "null"
@@ -26056,7 +26059,7 @@ paths:
         - features
   /features/{featureSlug}/history:
     get:
-      description: "Every dated fact about a Feature, newest first in the order they were recorded: each change of stage (STAGE) and of target (TARGET), with who made it and when, from the entries that opened it at its creation. The history is never edited and has no retention. An unknown Feature is 404 ListFeatureHistory.NotFound; a cursor this list did not issue is refused (400 ListFeatureHistory.InvalidCursor)."
+      description: "Every dated fact about a Feature, newest first in the order they were recorded: each change of stage (STAGE) and of target (TARGET), with who made it and when, from the entries that opened it at its creation. The history is never edited and has no retention. An unknown Feature is 404 ListFeatureHistory.NotFound. A cursor is refused (400 ListFeatureHistory.InvalidCursor) when it does not decode, names no entry, or names an entry that is not in this Feature's history, as another Feature's cursor does."
       operationId: listFeatureHistory
       parameters:
         - description: Feature slug

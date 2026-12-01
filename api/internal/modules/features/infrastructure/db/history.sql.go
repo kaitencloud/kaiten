@@ -12,6 +12,32 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const featureHistorySeq = `-- name: FeatureHistorySeq :one
+SELECT h.seq
+FROM feature_history h
+WHERE h.organization_id = $1
+  AND h.feature_id = $2
+  AND h.id = $3
+`
+
+type FeatureHistorySeqParams struct {
+	OrganizationID uuid.UUID `json:"organization_id"`
+	FeatureID      uuid.UUID `json:"feature_id"`
+	ID             uuid.UUID `json:"id"`
+}
+
+// Where a page of ListFeatureHistory resumes: the seq of the entry a cursor
+// names, found only in the history of the Feature being listed. The cursor
+// carries the entry's id rather than its seq, which is drawn table-wide and
+// would show the gaps other organizations' writes leave. No row comes back
+// for an entry of another Feature or another organization.
+func (q *Queries) FeatureHistorySeq(ctx context.Context, arg FeatureHistorySeqParams) (int64, error) {
+	row := q.db.QueryRow(ctx, featureHistorySeq, arg.OrganizationID, arg.FeatureID, arg.ID)
+	var seq int64
+	err := row.Scan(&seq)
+	return seq, err
+}
+
 const featureNamedRelease = `-- name: FeatureNamedRelease :one
 SELECT EXISTS (SELECT 1
                FROM feature_history h
@@ -188,9 +214,10 @@ type ListFeatureHistoryRow struct {
 	CreatedByName  string         `json:"created_by_name"`
 }
 
-// One page of a Feature's history, newest first by seq, the recording order.
-// The Release comes from the entry's own copy, which outlives it. Fetched one
-// row past the page.
+// One page of a Feature's history, newest first by seq, the recording order,
+// after cursor_seq when it is set: FeatureHistorySeq resolves it from the
+// cursor. The Release comes from the entry's own copy, which outlives it.
+// Fetched one row past the page.
 func (q *Queries) ListFeatureHistory(ctx context.Context, arg ListFeatureHistoryParams) ([]ListFeatureHistoryRow, error) {
 	rows, err := q.db.Query(ctx, listFeatureHistory,
 		arg.OrganizationID,
