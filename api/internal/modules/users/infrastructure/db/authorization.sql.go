@@ -12,6 +12,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const assignDefaultViewer = `-- name: AssignDefaultViewer :exec
+INSERT INTO user_organization_authorization (organization_id, user_id, roles)
+VALUES ($1, $2, ARRAY['viewer']::text[])
+ON CONFLICT (organization_id, user_id) DO NOTHING
+`
+
+type AssignDefaultViewerParams struct {
+	OrganizationID uuid.UUID `json:"organization_id"`
+	UserID         uuid.UUID `json:"user_id"`
+}
+
+// Called only for a newly created JIT membership, after the bootstrap attempt.
+func (q *Queries) AssignDefaultViewer(ctx context.Context, arg AssignDefaultViewerParams) error {
+	_, err := q.db.Exec(ctx, assignDefaultViewer, arg.OrganizationID, arg.UserID)
+	return err
+}
+
 const bootstrapUserAdministrator = `-- name: BootstrapUserAdministrator :one
 WITH claimed AS (
   INSERT INTO organization_administrator_bootstrap (organization_id, user_id)
