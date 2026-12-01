@@ -61,10 +61,15 @@ request. The organization lock and subsequent statements assume PostgreSQL's def
 READ COMMITTED isolation, as existing management writes do.
 
 A newly provisioned human membership that does not win administrator bootstrap
-starts with the local, read-only `viewer` role. The default is assigned in the
-membership transaction and is not backfilled or reapplied on subsequent sign-ins.
-An administrator can replace or remove it like any other assignment. Every active
-human can read their own `/api/me` profile and effective permissions.
+starts with the local, read-only `viewer` role in the membership transaction.
+Migration `20261201094500` also backfills Viewer once for active human memberships
+without a stored policy in already initialized organizations. It preserves all
+explicit policies, including empty, permissions-only, and disabled policies, and
+does not consume a pending administrator election. Downgrading does not revoke
+the backfilled assignments.
+An administrator can replace or remove Viewer like any other assignment; later
+sign-ins do not restore it. Every active human can read their own `/api/me`
+profile and effective permissions.
 `administrator`, `viewer`, and `editor` are immutable built-in templates; custom
 roles group organization permissions under stable organization-owned slugs.
 Explicit permissions use Core's organization scope vocabulary. User
