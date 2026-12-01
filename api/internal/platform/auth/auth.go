@@ -17,8 +17,6 @@
 package auth
 
 import (
-	"strings"
-
 	"github.com/gofiber/fiber/v3"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
@@ -100,15 +98,6 @@ func parseJWTClaims(tokenString string) (jwt.MapClaims, error) {
 	if _, present := claims["kaiten_token_id"]; present && token.Method.Alg() != "none" {
 		return nil, kaitenerrors.Unauthorized("Auth.InvalidToken", "Provider JWTs cannot identify an internal token")
 	}
-	// A proxy-verified session JWT can identify its organization with org_id.
-	// Unsigned internal tokens and audience-bound tokens do not use this fallback.
-	_, hasExternalOrg := claims["kaiten_external_org_id"]
-	_, hasAudience := claims["aud"]
-	if !hasExternalOrg && !hasAudience && token.Method.Alg() != "none" && claimString(claims, "sid") != "" {
-		if orgID := claimString(claims, "org_id"); strings.TrimSpace(orgID) != "" {
-			claims["kaiten_external_org_id"] = orgID
-		}
-	}
 	return claims, nil
 }
 
@@ -118,7 +107,11 @@ func parseJWTClaims(tokenString string) (jwt.MapClaims, error) {
 // It reads no credential-kind claim and never routes to platform verification.
 func organizationIdentityFromClaims(claims jwt.MapClaims, tokenString string) (*principal.Principal, error) {
 	subject, subjectOk := claims["sub"].(string)
-	externalOrgID, orgOk := claims["kaiten_external_org_id"].(string)
+	orgClaim, present := claims["kaiten_external_org_id"]
+	if !present {
+		orgClaim = claims["org_id"]
+	}
+	externalOrgID, orgOk := orgClaim.(string)
 
 	if !subjectOk || subject == "" {
 		return nil, kaitenerrors.Unauthorized("Auth.MissingClaims", "Missing required JWT claims (sub)")

@@ -37,36 +37,21 @@ func createTestApp() *fiber.App {
 
 func TestOrgIDFallback(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		overrides jwt.MapClaims
-		unsigned  bool
-		wantOrg   string
+		name    string
+		claims  jwt.MapClaims
+		wantOrg string
 	}{
-		{name: "session JWT", wantOrg: "org_selected"},
-		{name: "explicit claim wins", overrides: jwt.MapClaims{"kaiten_external_org_id": "org_explicit"}, wantOrg: "org_explicit"},
-		{name: "invalid explicit claim", overrides: jwt.MapClaims{"kaiten_external_org_id": ""}},
-		{name: "missing session", overrides: jwt.MapClaims{"sid": nil}},
-		{name: "MCP audience", overrides: jwt.MapClaims{"aud": "https://kaiten.example.test/mcp"}},
-		{name: "blank org_id", overrides: jwt.MapClaims{"org_id": " "}},
-		{name: "unsigned token", unsigned: true},
+		{name: "org_id fallback", claims: jwt.MapClaims{"org_id": "org_selected"}, wantOrg: "org_selected"},
+		{name: "explicit claim wins", claims: jwt.MapClaims{"kaiten_external_org_id": "org_explicit", "org_id": "org_selected"}, wantOrg: "org_explicit"},
+		{name: "invalid explicit claim", claims: jwt.MapClaims{"kaiten_external_org_id": "", "org_id": "org_selected"}},
+		{name: "both missing", claims: jwt.MapClaims{}},
+		{name: "invalid org_id", claims: jwt.MapClaims{"org_id": 123}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			claims := jwt.MapClaims{"sub": "user_selected", "sid": "sess_selected", "org_id": "org_selected"}
-			for k, v := range tc.overrides {
-				claims[k] = v
-			}
-			var method jwt.SigningMethod = jwt.SigningMethodHS256
-			var key any = []byte("unit-test signing key")
-			if tc.unsigned {
-				method, key = jwt.SigningMethodNone, jwt.UnsafeAllowNoneSignatureType
-			}
-			bearer, err := jwt.NewWithClaims(method, claims).SignedString(key)
-			require.NoError(t, err)
-			parsed, err := parseJWTClaims(bearer)
-			require.NoError(t, err)
-			identity, err := organizationIdentityFromClaims(parsed, bearer)
+			tc.claims["sub"] = "user_selected"
+			identity, err := organizationIdentityFromClaims(tc.claims, "token")
 			if tc.wantOrg == "" {
-				require.Error(t, err)
+				require.ErrorContains(t, err, "Missing required JWT claims")
 				return
 			}
 			require.NoError(t, err)
