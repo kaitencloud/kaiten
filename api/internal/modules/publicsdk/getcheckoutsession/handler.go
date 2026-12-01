@@ -107,7 +107,7 @@ func Read(ctx context.Context, activation createcheckoutsession.Activation, paym
 			Currency: row.Currency, Subtotal: row.DueTodayMinor, DiscountTotal: 0, Total: row.DueTodayMinor, Lines: []sessions.SessionLine{},
 		},
 		TrialEndsAt: selection.TrialEndsAt, TrialRefusedReason: row.TrialRefusedReason,
-		RequiresPaymentMethod: false, ExpiresAt: row.ExpiresAt.Time.UTC(),
+		RequiresPaymentMethod: false, PaymentMethodSaved: row.SetupCompletedAt.Valid, ExpiresAt: row.ExpiresAt.Time.UTC(),
 		CustomerSlug: row.CustomerSlug, InstanceSlug: row.InstanceSlug, ActivationInvoice: nil, Payment: nil,
 		CreatedAt: row.CreatedAt.Time.UTC(), CompletedAt: nil,
 	}

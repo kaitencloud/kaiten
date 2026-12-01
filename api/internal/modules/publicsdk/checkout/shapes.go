@@ -81,6 +81,7 @@ type CheckoutSession struct {
 	TrialEndsAt           *time.Time               `json:"trialEndsAt"`
 	TrialRefusedReason    *string                  `json:"trialRefusedReason"`
 	RequiresPaymentMethod bool                     `json:"requiresPaymentMethod"`
+	PaymentMethodSaved    bool                     `json:"paymentMethodSaved" doc:"True once the buyer's payment method is saved with the provider. A session that is OPEN with this true is being completed by Kaiten and must not be replaced by another checkout."`
 	ExpiresAt             time.Time                `json:"expiresAt"`
 	CustomerSlug          *string                  `json:"customerSlug" doc:"Set by the completion"`
 	InstanceSlug          *string                  `json:"instanceSlug" doc:"Set by the completion"`
