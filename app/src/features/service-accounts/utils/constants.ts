@@ -50,6 +50,7 @@ const RESOURCE_GROUPS: Record<
   models: 'licensing',
   entitlements: 'licensing',
   addons: 'licensing',
+  features: 'licensing',
   feature_flags: 'featureFlags',
   releases: 'releases',
   components: 'releases',

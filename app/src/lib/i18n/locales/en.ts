@@ -4694,6 +4694,11 @@ export default {
               description:
                 'Access to the add-on catalog: versions, prices and the entitlements they grant',
             },
+            features: {
+              label: 'Features',
+              description:
+                "Access to the feature catalog: each feature's stage, target and history",
+            },
             deploymentZones: {
               label: 'Deployment Zones',
               description: 'Access to deployment zone management',
@@ -4806,6 +4811,7 @@ export default {
           voucher: 'Vouchers',
           payment: 'Payments',
           checkout: 'Checkouts',
+          feature: 'Features',
           featureFlag: 'Feature flags',
           release: 'Releases',
           deploymentZone: 'Deployment zones',
@@ -6713,6 +6719,7 @@ export default {
         deployment_zones: 'Deployment zones',
         entitlements: 'Entitlements',
         feature_flags: 'Feature flags',
+        features: 'Features',
         instances: 'Instances',
         licenses: 'Licenses',
         metadata_fields: 'Metadata fields',
@@ -7769,10 +7776,15 @@ export default {
         ENTITLEMENT_USAGE_REPORT_ACCEPTED: 'Usage reported',
         ENTITLEMENT_USAGE_REPORT_REJECTED: 'Usage rejected',
         ENTITLEMENT_VALUE_GET: 'Entitlement read',
+        FEATURE_CREATED: 'Feature created',
+        FEATURE_DELETED: 'Feature deleted',
         FEATURE_FLAG_CREATED: 'Feature flag created',
         FEATURE_FLAG_DELETED: 'Feature flag deleted',
         FEATURE_FLAG_EVALUATED: 'Feature flag evaluated',
         FEATURE_FLAG_UPDATED: 'Feature flag updated',
+        FEATURE_STAGE_CHANGED: 'Feature stage changed',
+        FEATURE_TARGET_CHANGED: 'Feature target changed',
+        FEATURE_UPDATED: 'Feature updated',
         INSTANCE_ADDON_ADDED: 'Add-on attached to an instance',
         INSTANCE_ADDON_QUANTITY_CHANGED: 'Add-on quantity changed',
         INSTANCE_ADDON_REMOVED: 'Add-on removed from an instance',

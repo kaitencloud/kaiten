@@ -4770,6 +4770,11 @@ export default {
               description:
                 "Accès au catalogue des add-ons : versions, prix et droits qu'ils accordent",
             },
+            features: {
+              label: 'Fonctionnalités',
+              description:
+                "Accès au catalogue des fonctionnalités : l'étape, la cible et l'historique de chacune",
+            },
             deploymentZones: {
               label: 'Zones de déploiement',
               description: 'Accès à la gestion des zones de déploiement',
@@ -4885,6 +4890,7 @@ export default {
           voucher: 'Codes promo',
           payment: 'Paiements',
           checkout: 'Checkouts',
+          feature: 'Fonctionnalités',
           featureFlag: 'Feature flags',
           release: 'Releases',
           deploymentZone: 'Zones de déploiement',
@@ -6818,6 +6824,7 @@ export default {
         deployment_zones: 'Zones de déploiement',
         entitlements: 'Droits',
         feature_flags: 'Feature flags',
+        features: 'Fonctionnalités',
         instances: 'Instances',
         licenses: 'Licences',
         metadata_fields: 'Champs de métadonnées',
@@ -7899,10 +7906,15 @@ export default {
         ENTITLEMENT_USAGE_REPORT_ACCEPTED: 'Usage rapporté',
         ENTITLEMENT_USAGE_REPORT_REJECTED: 'Usage rejeté',
         ENTITLEMENT_VALUE_GET: 'Lecture de droit',
+        FEATURE_CREATED: 'Fonctionnalité créée',
+        FEATURE_DELETED: 'Fonctionnalité supprimée',
         FEATURE_FLAG_CREATED: 'Feature flag créé',
         FEATURE_FLAG_DELETED: 'Feature flag supprimé',
         FEATURE_FLAG_EVALUATED: 'Feature flag évalué',
         FEATURE_FLAG_UPDATED: 'Feature flag mis à jour',
+        FEATURE_STAGE_CHANGED: 'Étape de la fonctionnalité modifiée',
+        FEATURE_TARGET_CHANGED: 'Cible de la fonctionnalité modifiée',
+        FEATURE_UPDATED: 'Fonctionnalité mise à jour',
         INSTANCE_ADDON_ADDED: 'Add-on ajouté à une instance',
         INSTANCE_ADDON_QUANTITY_CHANGED: "Quantité d'add-on modifiée",
         INSTANCE_ADDON_REMOVED: "Add-on retiré d'une instance",
