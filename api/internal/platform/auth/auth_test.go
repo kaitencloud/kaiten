@@ -35,6 +35,76 @@ func createTestApp() *fiber.App {
 	})
 }
 
+func TestJWTMiddleware_OrgIDFallback(t *testing.T) {
+	const issuer = "https://identity.example.test"
+	const coreAudience = "https://kaiten.example.test/api"
+	const mcpAudience = "https://kaiten.example.test/mcp"
+	for _, tc := range []struct {
+		name      string
+		overrides jwt.MapClaims
+		disabled  bool
+		unsigned  bool
+		wantOrg   string
+	}{
+		{name: "accepts scoped identity", wantOrg: "org_selected"},
+		{name: "accepts singleton audience array", overrides: jwt.MapClaims{"aud": []string{coreAudience}}, wantOrg: "org_selected"},
+		{name: "explicit external ID wins", overrides: jwt.MapClaims{"kaiten_external_org_id": "org_explicit"}, wantOrg: "org_explicit"},
+		{name: "does not replace an invalid explicit claim", overrides: jwt.MapClaims{"kaiten_external_org_id": nil}},
+		{name: "disabled by default", disabled: true},
+		{name: "denies MCP audience", overrides: jwt.MapClaims{"aud": mcpAudience}},
+		{name: "denies multiple audiences", overrides: jwt.MapClaims{"aud": []string{coreAudience, mcpAudience}}},
+		{name: "requires audience", overrides: jwt.MapClaims{"aud": nil}},
+		{name: "requires expected issuer", overrides: jwt.MapClaims{"iss": "https://other.example.test"}},
+		{name: "requires expiry", overrides: jwt.MapClaims{"exp": nil}},
+		{name: "denies expired credential", overrides: jwt.MapClaims{"exp": int64(1)}},
+		{name: "requires signed provider token", unsigned: true},
+		{name: "does not accept internal token identity", unsigned: true, overrides: jwt.MapClaims{"kaiten_token_id": uuid.NewString()}},
+		{name: "requires nonempty org", overrides: jwt.MapClaims{"org_id": " "}},
+		{name: "requires user", overrides: jwt.MapClaims{"sub": nil}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			middleware := NewWithOrgIDFallback(issuer, coreAudience)
+			if tc.disabled {
+				middleware = New()
+			}
+			claims := jwt.MapClaims{"sub": "user_selected", "org_id": "org_selected", "iss": issuer, "aud": coreAudience, "exp": time.Now().Add(time.Hour).Unix()}
+			for k, v := range tc.overrides {
+				claims[k] = v
+			}
+			var method jwt.SigningMethod = jwt.SigningMethodHS256
+			var key any = []byte("unit-test signing key")
+			if tc.unsigned {
+				method, key = jwt.SigningMethodNone, jwt.UnsafeAllowNoneSignatureType
+			}
+			signed, err := jwt.NewWithClaims(method, claims).SignedString(key)
+			require.NoError(t, err)
+
+			app := createTestApp()
+			app.Use(middleware.Authorization())
+			app.Get("/test", func(c fiber.Ctx) error {
+				p, ok := principal.FromContext(c.Context())
+				if !ok || p.Kind != principal.KindOrganization || p.Provisioning.Subject != "user_selected" {
+					return c.SendStatus(fiber.StatusInternalServerError)
+				}
+				return c.SendString(p.Provisioning.ExternalOrganizationID)
+			})
+			req := httptest.NewRequest("GET", "/test", nil)
+			req.Header.Set("Authorization", "Bearer "+signed)
+			resp, err := app.Test(req)
+			require.NoError(t, err)
+			defer func() { require.NoError(t, resp.Body.Close()) }()
+			if tc.wantOrg == "" {
+				require.Equal(t, fiber.StatusUnauthorized, resp.StatusCode)
+				return
+			}
+			require.Equal(t, fiber.StatusOK, resp.StatusCode)
+			body, err := io.ReadAll(resp.Body)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantOrg, string(body))
+		})
+	}
+}
+
 func TestJWTMiddleware_Authorization(t *testing.T) {
 	t.Run("WhenNoAuthorizationHeader_ReturnUnauthorized", func(t *testing.T) {
 		// Arrange

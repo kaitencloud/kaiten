@@ -17,6 +17,8 @@
 package auth
 
 import (
+	"strings"
+
 	"github.com/gofiber/fiber/v3"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
@@ -34,18 +36,22 @@ type Middleware interface {
 //
 // It authenticates the CORE API and nothing else. It holds no platform signing
 // key, reads no credential-kind claim, and has no path that can produce a
-// principal of kind platform: a platform JWT presented here is simply a JWT with
-// no kaiten_external_org_id, and is refused like any other malformed credential.
-type JWTMiddleware struct{}
+// principal of kind platform.
+type JWTMiddleware struct {
+	orgIDIssuer   string
+	orgIDAudience string
+}
 
-// New builds the Core API's authentication middleware.
-//
-// It deliberately takes no arguments. It used to take the platform signing key,
-// and that parameter was the whole exposure: a Core listener holding the key is a
-// Core listener one branch away from verifying a platform token. The key now goes
-// to NewPlatform, which is installed on the Platform listener only.
+// New builds the Core API's authentication middleware with the legacy claims
+// contract. Core holds no signing keys; its required reverse proxy verifies JWTs.
 func New() *JWTMiddleware {
 	return &JWTMiddleware{}
+}
+
+// NewWithOrgIDFallback also accepts org_id from the configured issuer on JWTs
+// issued solely for the Core API audience. Either setting empty disables it.
+func NewWithOrgIDFallback(issuer, audience string) *JWTMiddleware {
+	return &JWTMiddleware{orgIDIssuer: issuer, orgIDAudience: audience}
 }
 
 func (j *JWTMiddleware) Authorization() fiber.Handler {
@@ -55,7 +61,7 @@ func (j *JWTMiddleware) Authorization() fiber.Handler {
 			return err
 		}
 
-		claims, err := parseJWTClaims(tokenString)
+		claims, err := j.parseJWTClaims(tokenString)
 		if err != nil {
 			return err
 		}
@@ -85,7 +91,7 @@ func extractBearerToken(ctx fiber.Ctx) (string, error) {
 	return authHeader[len(bearerPrefix):], nil
 }
 
-func parseJWTClaims(tokenString string) (jwt.MapClaims, error) {
+func (j *JWTMiddleware) parseJWTClaims(tokenString string) (jwt.MapClaims, error) {
 	token, _, err := jwt.NewParser().ParseUnverified(tokenString, jwt.MapClaims{})
 	if err != nil {
 		return nil, kaitenerrors.Unauthorized("Auth.InvalidToken", "Failed to parse JWT")
@@ -99,17 +105,33 @@ func parseJWTClaims(tokenString string) (jwt.MapClaims, error) {
 	if _, present := claims["kaiten_token_id"]; present && token.Method.Alg() != "none" {
 		return nil, kaitenerrors.Unauthorized("Auth.InvalidToken", "Provider JWTs cannot identify an internal token")
 	}
+	if _, present := claims["kaiten_external_org_id"]; !present {
+		if orgID := claimString(claims, "org_id"); strings.TrimSpace(orgID) != "" && j.canUseOrgID(token, claims) {
+			claims["kaiten_external_org_id"] = orgID
+		}
+	}
 	return claims, nil
+}
+
+func (j *JWTMiddleware) canUseOrgID(token *jwt.Token, claims jwt.MapClaims) bool {
+	if j.orgIDIssuer == "" || j.orgIDAudience == "" || token.Method.Alg() == "none" {
+		return false
+	}
+	// Require a single Core audience, not a token for another resource or a
+	// multi-audience token. The reverse proxy remains responsible for signature
+	// verification; this check does not turn ParseUnverified into verification.
+	audiences, err := claims.GetAudience()
+	if err != nil || len(audiences) != 1 || audiences[0] != j.orgIDAudience {
+		return false
+	}
+	return jwt.NewValidator(jwt.WithIssuer(j.orgIDIssuer), jwt.WithExpirationRequired()).Validate(claims) == nil
 }
 
 // organizationIdentityFromClaims turns a set of claims into an organization
 // principal, which is the only kind this middleware can produce.
 //
-// It reads no credential-kind claim. A JWT that declares itself a platform
-// credential gets no special treatment and no special path: it carries no
-// kaiten_external_org_id, so it fails the check below and is refused. That is the
-// point -- the Core pipeline never routes anything toward platform verification,
-// so no claim a caller can write selects a more privileged code path here.
+// It reads no credential-kind claim. The Core pipeline never routes anything
+// toward platform verification.
 func organizationIdentityFromClaims(claims jwt.MapClaims, tokenString string) (*principal.Principal, error) {
 	subject, subjectOk := claims["sub"].(string)
 	externalOrgID, orgOk := claims["kaiten_external_org_id"].(string)

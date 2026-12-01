@@ -64,7 +64,7 @@ func main() {
 	// builds it from the application it constructs -- see
 	// server.Dependencies.PlatformAuth. There is no platform signing key to pass any
 	// more either; the JWT exchange it verified is gone.
-	authenticator := auth.New()
+	authenticator := auth.NewWithOrgIDFallback(cfg.Server.OrgIDFallbackIssuer, cfg.Server.OrgIDFallbackAudience)
 
 	userProvider := &currentuser.ContextUserProvider{}
 
