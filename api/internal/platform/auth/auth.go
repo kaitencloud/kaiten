@@ -37,21 +37,16 @@ type Middleware interface {
 // It authenticates the CORE API and nothing else. It holds no platform signing
 // key, reads no credential-kind claim, and has no path that can produce a
 // principal of kind platform.
-type JWTMiddleware struct {
-	orgIDIssuer   string
-	orgIDAudience string
-}
+type JWTMiddleware struct{}
 
-// New builds the Core API's authentication middleware with the legacy claims
-// contract. Core holds no signing keys; its required reverse proxy verifies JWTs.
+// New builds the Core API's authentication middleware.
+//
+// It deliberately takes no arguments. It used to take the platform signing key,
+// and that parameter was the whole exposure: a Core listener holding the key is a
+// Core listener one branch away from verifying a platform token. The key now goes
+// to NewPlatform, which is installed on the Platform listener only.
 func New() *JWTMiddleware {
 	return &JWTMiddleware{}
-}
-
-// NewWithOrgIDFallback also accepts org_id from the configured issuer on JWTs
-// issued solely for the Core API audience. Either setting empty disables it.
-func NewWithOrgIDFallback(issuer, audience string) *JWTMiddleware {
-	return &JWTMiddleware{orgIDIssuer: issuer, orgIDAudience: audience}
 }
 
 func (j *JWTMiddleware) Authorization() fiber.Handler {
@@ -61,7 +56,7 @@ func (j *JWTMiddleware) Authorization() fiber.Handler {
 			return err
 		}
 
-		claims, err := j.parseJWTClaims(tokenString)
+		claims, err := parseJWTClaims(tokenString)
 		if err != nil {
 			return err
 		}
@@ -91,7 +86,7 @@ func extractBearerToken(ctx fiber.Ctx) (string, error) {
 	return authHeader[len(bearerPrefix):], nil
 }
 
-func (j *JWTMiddleware) parseJWTClaims(tokenString string) (jwt.MapClaims, error) {
+func parseJWTClaims(tokenString string) (jwt.MapClaims, error) {
 	token, _, err := jwt.NewParser().ParseUnverified(tokenString, jwt.MapClaims{})
 	if err != nil {
 		return nil, kaitenerrors.Unauthorized("Auth.InvalidToken", "Failed to parse JWT")
@@ -105,33 +100,22 @@ func (j *JWTMiddleware) parseJWTClaims(tokenString string) (jwt.MapClaims, error
 	if _, present := claims["kaiten_token_id"]; present && token.Method.Alg() != "none" {
 		return nil, kaitenerrors.Unauthorized("Auth.InvalidToken", "Provider JWTs cannot identify an internal token")
 	}
-	if _, present := claims["kaiten_external_org_id"]; !present {
-		if orgID := claimString(claims, "org_id"); strings.TrimSpace(orgID) != "" && j.canUseOrgID(token, claims) {
+	// Clerk session JWTs can carry org_id. Do not extend this fallback to
+	// unsigned internal tokens or access tokens issued for another resource.
+	_, hasExternalOrg := claims["kaiten_external_org_id"]
+	_, hasAudience := claims["aud"]
+	if !hasExternalOrg && !hasAudience && token.Method.Alg() != "none" && claimString(claims, "sid") != "" {
+		if orgID := claimString(claims, "org_id"); strings.TrimSpace(orgID) != "" {
 			claims["kaiten_external_org_id"] = orgID
 		}
 	}
 	return claims, nil
 }
 
-func (j *JWTMiddleware) canUseOrgID(token *jwt.Token, claims jwt.MapClaims) bool {
-	if j.orgIDIssuer == "" || j.orgIDAudience == "" || token.Method.Alg() == "none" {
-		return false
-	}
-	// Require a single Core audience, not a token for another resource or a
-	// multi-audience token. The reverse proxy remains responsible for signature
-	// verification; this check does not turn ParseUnverified into verification.
-	audiences, err := claims.GetAudience()
-	if err != nil || len(audiences) != 1 || audiences[0] != j.orgIDAudience {
-		return false
-	}
-	return jwt.NewValidator(jwt.WithIssuer(j.orgIDIssuer), jwt.WithExpirationRequired()).Validate(claims) == nil
-}
-
 // organizationIdentityFromClaims turns a set of claims into an organization
 // principal, which is the only kind this middleware can produce.
 //
-// It reads no credential-kind claim. The Core pipeline never routes anything
-// toward platform verification.
+// It reads no credential-kind claim and never routes to platform verification.
 func organizationIdentityFromClaims(claims jwt.MapClaims, tokenString string) (*principal.Principal, error) {
 	subject, subjectOk := claims["sub"].(string)
 	externalOrgID, orgOk := claims["kaiten_external_org_id"].(string)

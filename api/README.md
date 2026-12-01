@@ -83,16 +83,6 @@ them:
 default `3001`, which must differ from the public port). Keep it on a private
 network.
 
-Core normally reads the organization from `kaiten_external_org_id`. To accept
-`org_id` when that claim is absent, set both
-`KAITEN_ORG_ID_FALLBACK_ISSUER` (`server.org_id_fallback_issuer`) and
-`KAITEN_ORG_ID_FALLBACK_AUDIENCE` (`server.org_id_fallback_audience`).
-Use the issuer your trusted reverse proxy verifies and the audience for the
-**Core API**, not for MCP or another service. The fallback requires a signed JWT
-from that issuer with a valid expiry and exactly that audience. With neither
-setting, existing behavior is unchanged. This maps identity only: Core still
-resolves grants locally. It is not a token exchange or a delegated scope check.
-
 ### Discovery
 
 With `KAITEN_CONFIG_FILE` unset, the API looks in `KAITEN_CONFIG_DIR` (the

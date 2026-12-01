@@ -26,28 +26,6 @@ func minimum(t *testing.T) {
 	t.Setenv(config.DirEnvVar, t.TempDir())
 }
 
-func TestOrgIDFallbackSettings(t *testing.T) {
-	minimum(t)
-	const issuer = "https://issuer.example.test"
-	const audience = "https://kaiten.example.test/api"
-	t.Setenv("KAITEN_ORG_ID_FALLBACK_ISSUER", "")
-	t.Setenv("KAITEN_ORG_ID_FALLBACK_AUDIENCE", "")
-	cfg, err := config.LoadConfig()
-	require.NoError(t, err)
-	assert.Empty(t, cfg.Server.OrgIDFallbackIssuer)
-	assert.Empty(t, cfg.Server.OrgIDFallbackAudience)
-
-	t.Setenv("KAITEN_ORG_ID_FALLBACK_ISSUER", issuer)
-	_, err = config.LoadConfig()
-	require.ErrorContains(t, err, "KAITEN_ORG_ID_FALLBACK_AUDIENCE")
-
-	t.Setenv("KAITEN_ORG_ID_FALLBACK_AUDIENCE", audience)
-	cfg, err = config.LoadConfig()
-	require.NoError(t, err)
-	assert.Equal(t, issuer, cfg.Server.OrgIDFallbackIssuer)
-	assert.Equal(t, audience, cfg.Server.OrgIDFallbackAudience)
-}
-
 // write puts a configuration file in a fresh directory and points the loader at
 // it. What it returns is nothing: the point is always what LoadConfig then does.
 func write(t *testing.T, name, body string) {

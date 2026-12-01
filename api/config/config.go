@@ -195,10 +195,6 @@ type Server struct {
 	// front of this service (Envoy, the Gateway API HTTPRoutes) routes /api here.
 	Port uint `validate:"required"`
 
-	// Optional issuer and Core API audience for the proxy-verified org_id fallback.
-	OrgIDFallbackIssuer   string `mapstructure:"org_id_fallback_issuer" validate:"required_with=OrgIDFallbackAudience,omitempty,https_url"`
-	OrgIDFallbackAudience string `mapstructure:"org_id_fallback_audience" validate:"required_with=OrgIDFallbackIssuer,omitempty,https_url"`
-
 	// PlatformPort is the INTERNAL listener: /api/platform/** and its OpenAPI
 	// document, served by a second Fiber app in this same process.
 	//
@@ -444,8 +440,6 @@ var settings = []struct {
 	secret bool
 }{
 	{"server.port", "KAITEN_API_PORT", nil, false},
-	{"server.org_id_fallback_issuer", "KAITEN_ORG_ID_FALLBACK_ISSUER", "", false},
-	{"server.org_id_fallback_audience", "KAITEN_ORG_ID_FALLBACK_AUDIENCE", "", false},
 	{"server.platform_port", PlatformPortEnvVar, 3001, false},
 	{"database.connection_string", "KAITEN_DATABASE_CONNECTION_STRING", nil, true},
 	{"logging.level", "LOG_LEVEL", "warn", false},
