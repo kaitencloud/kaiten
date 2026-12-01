@@ -10,7 +10,10 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/infrastructure/db"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/schema"
 	"github.com/kaitencloud/kaiten/api/internal/shared/pagination"
+	"github.com/kaitencloud/kaiten/api/pkg/apierrors"
 )
+
+const operation = "ListFeatures"
 
 // Filter narrows the list: the Features at any of Stages, every stage when
 // it is empty, that carry every one of Tags.
@@ -30,9 +33,15 @@ func (u *UseCase) Execute(ctx context.Context, filter Filter, cursor string, lim
 	if err != nil {
 		return pagination.Page[*schema.Feature]{}, err
 	}
-	page, err := pagination.ParseKeyset(cursor, limit, "ListFeatures")
+	page, err := pagination.ParseKeyset(cursor, limit, operation)
 	if err != nil {
 		return pagination.Page[*schema.Feature]{}, err
+	}
+	// ParseKeyset takes any JSON object: another list's cursor, or {},
+	// decodes to a zero instant or a nil id, and would answer an empty page.
+	// A cursor of this list always carries both.
+	if cursor != "" && (page.CursorAt.Time.IsZero() || page.CursorID == nil || *page.CursorID == uuid.Nil) {
+		return pagination.Page[*schema.Feature]{}, apierrors.Validation(operation+".InvalidCursor", "invalid cursor")
 	}
 	// Never nil: pgx sends a nil slice as NULL, which matches nothing.
 	stages, tags := filter.Stages, filter.Tags

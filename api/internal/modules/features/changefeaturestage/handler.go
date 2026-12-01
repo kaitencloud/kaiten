@@ -42,12 +42,13 @@ func (u *UseCase) Execute(ctx context.Context, slug string, command *Command) (*
 	if err != nil {
 		return nil, err
 	}
-	// The schema refuses both first; these hold every other caller to it.
+	// The schema refuses both first, but for a note that is not Storable;
+	// these hold every other caller to it.
 	if !command.Stage.Valid() {
 		return nil, apierrors.UnprocessableEntity(operation+".InvalidStage", "the stage is one of PLANNED, ALPHA, BETA, GA, DEPRECATED and ARCHIVED")
 	}
-	if command.Note != nil && (strings.TrimSpace(*command.Note) == "" || utf8.RuneCountInString(*command.Note) > maxNoteLength) {
-		return nil, apierrors.UnprocessableEntity(operation+".InvalidNote", "a note is 1 to 500 characters, and not blank")
+	if note := command.Note; note != nil && (strings.TrimSpace(*note) == "" || utf8.RuneCountInString(*note) > maxNoteLength || !catalogue.Storable(*note)) {
+		return nil, apierrors.UnprocessableEntity(operation+".InvalidNote", "a note is 1 to 500 characters of valid UTF-8, not blank, without a NUL character")
 	}
 	var result *schema.FeatureStageChangeResult
 	err = u.deps.Uof.Transact(ctx, func(ctx context.Context) error {
