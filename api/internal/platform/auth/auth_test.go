@@ -42,7 +42,7 @@ func TestOrgIDFallback(t *testing.T) {
 		unsigned  bool
 		wantOrg   string
 	}{
-		{name: "Clerk session", wantOrg: "org_selected"},
+		{name: "session JWT", wantOrg: "org_selected"},
 		{name: "explicit claim wins", overrides: jwt.MapClaims{"kaiten_external_org_id": "org_explicit"}, wantOrg: "org_explicit"},
 		{name: "invalid explicit claim", overrides: jwt.MapClaims{"kaiten_external_org_id": ""}},
 		{name: "missing session", overrides: jwt.MapClaims{"sid": nil}},

@@ -100,8 +100,8 @@ func parseJWTClaims(tokenString string) (jwt.MapClaims, error) {
 	if _, present := claims["kaiten_token_id"]; present && token.Method.Alg() != "none" {
 		return nil, kaitenerrors.Unauthorized("Auth.InvalidToken", "Provider JWTs cannot identify an internal token")
 	}
-	// Clerk session JWTs can carry org_id. Do not extend this fallback to
-	// unsigned internal tokens or access tokens issued for another resource.
+	// A proxy-verified session JWT can identify its organization with org_id.
+	// Unsigned internal tokens and audience-bound tokens do not use this fallback.
 	_, hasExternalOrg := claims["kaiten_external_org_id"]
 	_, hasAudience := claims["aud"]
 	if !hasExternalOrg && !hasAudience && token.Method.Alg() != "none" && claimString(claims, "sid") != "" {
