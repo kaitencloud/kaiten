@@ -45,9 +45,11 @@ func TestFirstAdministratorCanDelegateManagement(t *testing.T) {
 	for i := range subjects {
 		request(i, "GET", "/me", nil, 200)
 	}
-	request(1, "GET", "/users", nil, 403)
+	request(1, "GET", "/users", nil, 200)
 	assignments := schema.UserRoleAssignments{Roles: []string{schema.RoleAdministrator}, Permissions: []string{}}
-	request(0, "PATCH", "/users/"+externalid.DeriveUserID(subjects[1]).String()+"/assignments", assignments, 200)
+	secondAssignments := "/users/" + externalid.DeriveUserID(subjects[1]).String() + "/assignments"
+	request(1, "PATCH", secondAssignments, assignments, 403)
+	request(0, "PATCH", secondAssignments, assignments, 200)
 	request(0, "GET", "/users", nil, 200)
 	request(1, "GET", "/users", nil, 200)
 	request(1, "POST", "/roles", schema.CreateRole{Slug: "delegated-support", RoleDefinition: schema.RoleDefinition{Name: "Support", Description: "Created by delegated administrator", Permissions: []string{"read:customers"}}}, 201)

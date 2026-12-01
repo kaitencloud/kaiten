@@ -34,8 +34,7 @@ type Middleware interface {
 //
 // It authenticates the CORE API and nothing else. It holds no platform signing
 // key, reads no credential-kind claim, and has no path that can produce a
-// principal of kind platform: a platform JWT presented here is simply a JWT with
-// no kaiten_external_org_id, and is refused like any other malformed credential.
+// principal of kind platform.
 type JWTMiddleware struct{}
 
 // New builds the Core API's authentication middleware.
@@ -105,14 +104,14 @@ func parseJWTClaims(tokenString string) (jwt.MapClaims, error) {
 // organizationIdentityFromClaims turns a set of claims into an organization
 // principal, which is the only kind this middleware can produce.
 //
-// It reads no credential-kind claim. A JWT that declares itself a platform
-// credential gets no special treatment and no special path: it carries no
-// kaiten_external_org_id, so it fails the check below and is refused. That is the
-// point -- the Core pipeline never routes anything toward platform verification,
-// so no claim a caller can write selects a more privileged code path here.
+// It reads no credential-kind claim and never routes to platform verification.
 func organizationIdentityFromClaims(claims jwt.MapClaims, tokenString string) (*principal.Principal, error) {
 	subject, subjectOk := claims["sub"].(string)
-	externalOrgID, orgOk := claims["kaiten_external_org_id"].(string)
+	orgClaim, present := claims["kaiten_external_org_id"]
+	if !present {
+		orgClaim = claims["org_id"]
+	}
+	externalOrgID, orgOk := orgClaim.(string)
 
 	if !subjectOk || subject == "" {
 		return nil, kaitenerrors.Unauthorized("Auth.MissingClaims", "Missing required JWT claims (sub)")

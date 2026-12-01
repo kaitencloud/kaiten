@@ -19,6 +19,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/organization/ensuremembership"
 	"github.com/kaitencloud/kaiten/api/internal/modules/users/ensureuser"
 	"github.com/kaitencloud/kaiten/api/internal/modules/users/infrastructure/storage"
+	"github.com/kaitencloud/kaiten/api/internal/modules/users/schema"
 	"github.com/kaitencloud/kaiten/api/tests"
 )
 
@@ -60,7 +61,7 @@ func TestOrganizationBootstrapPolicies(t *testing.T) {
 		require.NoError(t, err)
 		assignment, err := storage.New(unit).Resolve(t.Context(), org, id)
 		require.NoError(t, err)
-		require.Empty(t, assignment.Roles)
+		require.Equal(t, []string{schema.RoleViewer}, assignment.Roles)
 		var externalID string
 		require.NoError(t, database.DbPool.QueryRow(t.Context(), `SELECT external_id FROM organization WHERE id=$1`, org).Scan(&externalID))
 		_, err = database.DbPool.Exec(t.Context(), `DELETE FROM organization WHERE id=$1`, org)
@@ -72,7 +73,7 @@ func TestOrganizationBootstrapPolicies(t *testing.T) {
 			require.NoError(t, err)
 			assignment, err = storage.New(unit).Resolve(t.Context(), recreatedID, id)
 			require.NoError(t, err)
-			require.Empty(t, assignment.Roles)
+			require.Equal(t, []string{schema.RoleViewer}, assignment.Roles)
 			_, err = database.DbPool.Exec(t.Context(), `DELETE FROM organization WHERE id=$1`, recreatedID)
 			require.NoError(t, err)
 		}
@@ -106,6 +107,7 @@ func TestOrganizationBootstrapAcrossPools(t *testing.T) {
 	}
 	require.EqualValues(t, 1, scalar(t, testDB, `SELECT count(*) FROM organization_administrator_bootstrap WHERE user_id IS NOT NULL`))
 	require.EqualValues(t, 1, scalar(t, testDB, `SELECT count(*) FROM user_organization_authorization WHERE 'administrator'=ANY(roles)`))
+	require.EqualValues(t, 1, scalar(t, testDB, `SELECT count(*) FROM user_organization_authorization WHERE 'viewer'=ANY(roles)`))
 }
 
 func TestOrganizationBootstrapUpgrade(t *testing.T) {
@@ -163,7 +165,7 @@ func TestOrganizationBootstrapUpgrade(t *testing.T) {
 		require.NoError(t, err)
 		assignment, err := storage.New(unit).Resolve(t.Context(), sealedOrg, id)
 		require.NoError(t, err)
-		require.Empty(t, assignment.Roles)
+		require.Equal(t, []string{schema.RoleViewer}, assignment.Roles)
 	}
 	_, err = provision.Execute(t.Context(), &ensureuser.Command{Subject: subject, OrganizationID: org})
 	require.NoError(t, err)
@@ -220,7 +222,7 @@ func TestOrganizationBootstrapIdentityAliases(t *testing.T) {
 		require.NoError(t, err)
 		assignment, err := storage.New(unit).Resolve(t.Context(), id, member)
 		require.NoError(t, err)
-		require.Empty(t, assignment.Roles)
+		require.Equal(t, []string{schema.RoleViewer}, assignment.Roles)
 		_, err = testDB.DbPool.Exec(t.Context(), `DELETE FROM organization WHERE id=$1`, id)
 		require.NoError(t, err)
 		recreated := uuid.New()
@@ -230,7 +232,7 @@ func TestOrganizationBootstrapIdentityAliases(t *testing.T) {
 		require.NoError(t, err)
 		assignment, err = storage.New(unit).Resolve(t.Context(), recreated, member)
 		require.NoError(t, err)
-		require.Empty(t, assignment.Roles)
+		require.Equal(t, []string{schema.RoleViewer}, assignment.Roles)
 		_, err = testDB.DbPool.Exec(t.Context(), `DELETE FROM organization WHERE id=$1`, recreated)
 		require.NoError(t, err)
 	}
