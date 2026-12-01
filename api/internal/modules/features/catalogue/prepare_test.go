@@ -9,6 +9,7 @@ import (
 
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/infrastructure/db"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/schema"
+	"github.com/kaitencloud/kaiten/api/internal/shared/ptr"
 	"github.com/kaitencloud/kaiten/api/pkg/apierrors"
 )
 
@@ -41,14 +42,18 @@ func TestPrepareLeavesWhatTheFeatureOmitsCleared(t *testing.T) {
 func TestPrepareRefusesWithTheOperationsCode(t *testing.T) {
 	long := strings.Repeat("x", 2001)
 	cases := map[string]func(*schema.Feature){
-		"bad slug":         func(f *schema.Feature) { f.Slug = "-csv" },
-		"no name":          func(f *schema.Feature) { f.Name = "" },
-		"long name":        func(f *schema.Feature) { f.Name = strings.Repeat("n", 101) },
-		"long description": func(f *schema.Feature) { f.Description = &long },
-		"unknown stage":    func(f *schema.Feature) { f.Stage = "SHIPPED" },
-		"bad tag":          func(f *schema.Feature) { f.Tags = []string{"Not A Tag"} },
-		"a day as period":  func(f *schema.Feature) { f.Target = &schema.FeatureTarget{Stage: schema.GA, Period: "2027-03-01"} },
-		"unknown target":   func(f *schema.Feature) { f.Target = &schema.FeatureTarget{Stage: "LATER", Period: "2027"} },
+		"bad slug":                     func(f *schema.Feature) { f.Slug = "-csv" },
+		"no name":                      func(f *schema.Feature) { f.Name = "" },
+		"long name":                    func(f *schema.Feature) { f.Name = strings.Repeat("n", 101) },
+		"long description":             func(f *schema.Feature) { f.Description = &long },
+		"NUL in the name":              func(f *schema.Feature) { f.Name = "CSV\x00export" },
+		"bad UTF-8 in the name":        func(f *schema.Feature) { f.Name = "CSV \xff export" },
+		"NUL in the description":       func(f *schema.Feature) { f.Description = ptr.To("Export\x00") },
+		"bad UTF-8 in the description": func(f *schema.Feature) { f.Description = ptr.To("Export \xc3\x28") },
+		"unknown stage":                func(f *schema.Feature) { f.Stage = "SHIPPED" },
+		"bad tag":                      func(f *schema.Feature) { f.Tags = []string{"Not A Tag"} },
+		"a day as period":              func(f *schema.Feature) { f.Target = &schema.FeatureTarget{Stage: schema.GA, Period: "2027-03-01"} },
+		"unknown target":               func(f *schema.Feature) { f.Target = &schema.FeatureTarget{Stage: "LATER", Period: "2027"} },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -60,5 +65,15 @@ func TestPrepareRefusesWithTheOperationsCode(t *testing.T) {
 			require.Equal(t, "UpdateFeature.InvalidFeature", apiErr.Code)
 			require.Equal(t, apierrors.KindUnprocessable, apiErr.Kind)
 		})
+	}
+}
+
+// Storable refuses what Postgres refuses in a text column, and nothing else.
+func TestStorableRefusesANULAndInvalidUTF8(t *testing.T) {
+	for _, text := range []string{"", "CSV export", "Exporter en CSV, à la volée", "line\nbreak\ttab", "😀", "\u00ff"} {
+		require.True(t, Storable(text), "%q", text)
+	}
+	for _, text := range []string{"\x00", "a\x00b", "trailing\x00", "\xff", "a\xc3\x28b", "\xed\xa0\x80"} {
+		require.False(t, Storable(text), "%q", text)
 	}
 }
