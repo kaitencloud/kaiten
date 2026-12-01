@@ -60,9 +60,11 @@ hits do not repeat grants; authorization/liveness still resolves freshly on ever
 request. The organization lock and subsequent statements assume PostgreSQL's default
 READ COMMITTED isolation, as existing management writes do.
 
-Later JIT users in initialized organizations receive no resource permissions until
-assigned locally. Every active human can read their own `/api/me` profile and
-effective permissions.
+A newly provisioned human membership that does not win administrator bootstrap
+starts with the local, read-only `viewer` role. The default is assigned in the
+membership transaction and is not backfilled or reapplied on subsequent sign-ins.
+An administrator can replace or remove it like any other assignment. Every active
+human can read their own `/api/me` profile and effective permissions.
 `administrator`, `viewer`, and `editor` are immutable built-in templates; custom
 roles group organization permissions under stable organization-owned slugs.
 Explicit permissions use Core's organization scope vocabulary. User

@@ -11,6 +11,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/organization/ensuremembership"
 	"github.com/kaitencloud/kaiten/api/internal/modules/users/ensureuser"
 	"github.com/kaitencloud/kaiten/api/internal/modules/users/infrastructure/storage"
+	"github.com/kaitencloud/kaiten/api/internal/modules/users/schema"
 	"github.com/kaitencloud/kaiten/api/tests"
 )
 
@@ -84,7 +85,7 @@ func TestAuthorizationMigrationLegacyBackfillOnce(t *testing.T) {
 	require.NoError(t, pool.QueryRow(t.Context(), `SELECT count(*) FROM user_organization_authorization WHERE user_id=$1`, late).Scan(&count))
 	require.Zero(t, count)
 	// Removing all upgraded administrators cannot reopen bootstrap. Latch has
-	// deliberately no FK; ordinary later JIT users stay denied.
+	// deliberately no FK; a newly provisioned member is only a Viewer.
 	_, err = pool.Exec(t.Context(), `DELETE FROM user_organization_authorization`)
 	require.NoError(t, err)
 	unit := uow.NewUnitOfWork(pool)
@@ -93,7 +94,7 @@ func TestAuthorizationMigrationLegacyBackfillOnce(t *testing.T) {
 	require.NoError(t, err)
 	assignment, err := storage.New(unit).Resolve(t.Context(), orgA, id)
 	require.NoError(t, err)
-	require.False(t, assignment.IsAdministrator())
+	require.Equal(t, []string{schema.RoleViewer}, assignment.Roles)
 }
 
 func TestAuthorizationMigrationNoEligibleHumansLeavesBootstrapEmpty(t *testing.T) {

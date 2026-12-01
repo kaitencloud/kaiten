@@ -35,6 +35,12 @@ WITH claimed AS (
 )
 SELECT EXISTS (SELECT 1 FROM granted)::boolean AS bootstrapped;
 
+-- name: AssignDefaultViewer :exec
+-- Called only for a newly created JIT membership, after the bootstrap attempt.
+INSERT INTO user_organization_authorization (organization_id, user_id, roles)
+VALUES (sqlc.arg(organization_id), sqlc.arg(user_id), ARRAY['viewer']::text[])
+ON CONFLICT (organization_id, user_id) DO NOTHING;
+
 -- name: ResolveUserAuthorization :one
 -- Fresh on every request; no JWT or cache may stand in for these liveness checks.
 -- A live member without an assignment resolves to empty arrays (deny by default).
