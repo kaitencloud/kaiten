@@ -5,8 +5,13 @@ import {
   FeatureStageBadge,
   FeatureTargetLabel,
 } from '@/domains/feature-catalog';
-import { type ColumnDef, dataTableSortableHeader } from '@/functionals/table';
+import {
+  type ColumnDef,
+  createActionsColumn,
+  dataTableSortableHeader,
+} from '@/functionals/table';
 import { formatDate } from '@/lib/detail';
+import { useFeatureWriteAccess } from '../../hooks';
 import {
   compareTargetPeriods,
   featureStageSortKey,
@@ -15,6 +20,7 @@ import {
 } from '../../utils/feature-list';
 import { EMPTY_VALUE, EMPTY_VALUE_CLASS_NAME } from '../shared/empty-value';
 import { FeatureTags } from '../shared/feature-tags';
+import { FeatureRowActions } from './feature-row-actions';
 
 // How many tags a row draws before "+n" names the rest.
 const TAGS_SHOWN = 2;
@@ -55,11 +61,16 @@ function DateCell({ locale, value }: { locale: string; value: string }) {
  * target, the tags, since when the Feature is at its stage and when it was created. The
  * stages sort by lifecycle and the targets by the end of their period, each starting from the
  * first stage or the nearest period, a Feature with no target last in either direction. The
- * dates start from the latest.
+ * dates start from the latest. A session that may write a Feature has the actions of a row
+ * after them.
  */
 export function useFeaturesColumns(): ColumnDef<Feature>[] {
   const { i18n, t } = useTranslation();
   const locale = i18n.resolvedLanguage ?? 'en-US';
+  const access = useFeatureWriteAccess();
+  // There until the token says the session may not write a Feature: drawn once the scopes
+  // are known, the column would rebuild the table under whatever is open.
+  const withActions = access.isPending || access.allowed;
 
   return useMemo<ColumnDef<Feature>[]>(
     () => [
@@ -117,7 +128,14 @@ export function useFeaturesColumns(): ColumnDef<Feature>[] {
         ),
         id: 'created',
       },
+      ...(withActions
+        ? [
+            createActionsColumn<Feature>((feature) => (
+              <FeatureRowActions feature={feature} />
+            )),
+          ]
+        : []),
     ],
-    [locale, t],
+    [locale, t, withActions],
   );
 }

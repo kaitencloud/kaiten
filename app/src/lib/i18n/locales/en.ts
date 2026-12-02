@@ -3852,6 +3852,10 @@ export default {
         },
         moreTags_one: '{{count}} more tag: {{tags}}',
         moreTags_other: '{{count}} more tags: {{tags}}',
+        new: 'Create Feature',
+        Actions: {
+          edit: 'Edit {{name}}',
+        },
       },
       Detail: {
         Details: {
@@ -3906,6 +3910,87 @@ export default {
             was: 'was',
             becoming: 'becoming',
           },
+        },
+      },
+      Mutation: {
+        titleNew: 'New Feature',
+        titleUpdate: 'Edit Feature',
+        Form: {
+          Labels: {
+            name: 'Name',
+            slug: 'Slug',
+            description: 'Description',
+            stage: 'Stage',
+            tags: 'Tags',
+            targetStage: 'Target stage',
+            targetPeriod: 'Target period',
+            targetUnit: 'Unit',
+            targetYear: 'Year',
+          },
+          Placeholders: {
+            name: 'Scheduled reports',
+            slug: 'scheduled-reports',
+            description: 'What this feature does for your customers',
+            tags: 'Add a tag',
+            targetYear: '2027',
+          },
+          Descriptions: {
+            slug: 'Lowercase letters, digits and hyphens. It follows the name until you edit it, and it cannot be changed afterwards.',
+            slugLocked:
+              'The slug identifies the feature and cannot be changed.',
+            stage:
+              'A feature created at another stage than Planned can never be deleted, only archived.',
+            tags: 'Press Enter or a comma to add a tag. Lowercase letters and digits, with single hyphens between words. Up to {{max}} tags.',
+            targetStage:
+              'The stage this feature aims at next. Choose “No target” when none is set.',
+          },
+          Errors: {
+            nameRequired: 'Enter a name.',
+            nameTooLong: 'A name has at most 100 characters.',
+            slugRequired: 'Enter a slug.',
+            slugLength: 'A slug has 2 to 100 characters.',
+            slugFormat:
+              'Use lowercase letters, digits and hyphens, starting and ending with a letter or a digit.',
+            slugReserved:
+              '“new” is reserved: it is the address of the page that creates a feature.',
+            slugTaken: 'Another feature already has this slug.',
+            descriptionTooLong: 'A description has at most 2000 characters.',
+            tagsLimit: 'A feature has at most 20 tags.',
+            tagInvalid:
+              'A tag is made of lowercase letters and digits, with single hyphens between words.',
+            tagTooLong: 'A tag has at most 50 characters.',
+            tagDraft: 'The tag typed in the tags field cannot be added.',
+            targetYear: 'Enter a year with four digits, such as 2027.',
+          },
+          Tags: {
+            remove: 'Remove {{tag}}',
+            selected: 'Selected tags',
+            suggestions: 'Suggested tags',
+            Announcements: {
+              added_one: 'Added {{tags}}. {{count}} tag in all.',
+              added_other: 'Added {{tags}}. {{count}} tags in all.',
+              removed_one: 'Removed {{tags}}. {{count}} tag left.',
+              removed_other: 'Removed {{tags}}. {{count}} tags left.',
+            },
+            Refusals: {
+              duplicate: '“{{tag}}” is already there.',
+              invalid:
+                '“{{tag}}” is not a valid tag. Use lowercase letters and digits, with single hyphens between words.',
+              limit: 'A feature has at most {{max}} tags.',
+              tooLong: 'A tag has at most {{max}} characters.',
+            },
+          },
+          Refusals: {
+            title: 'The feature was not saved',
+            immutableSlug: 'The slug of a feature cannot be changed.',
+            stageNotSettable:
+              'The stage of a feature changes only through a change of stage.',
+          },
+          createSuccess: 'Feature created successfully',
+          updateSuccess: 'Feature updated successfully',
+          createButton: 'Create Feature',
+          updateButton: 'Update Feature',
+          invalidHint: 'Complete or correct the fields',
         },
       },
     },

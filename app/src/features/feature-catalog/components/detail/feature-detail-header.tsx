@@ -2,6 +2,7 @@ import type { Feature } from '@/api-client';
 import { FeatureStageBadge } from '@/domains/feature-catalog';
 import { Page } from '@/functionals/page';
 import { dataModelIcons } from '@/lib/data-model-icons';
+import { FeatureDetailActions } from './feature-detail-actions';
 
 type FeatureDetailHeaderProps = {
   feature: Feature;
@@ -9,8 +10,9 @@ type FeatureDetailHeaderProps = {
 
 /**
  * The name of a Feature with its stage where it is read first, and its description under
- * them, held to two lines: the whole of it is in the details card. The header stays in place
- * while the cards scroll under it.
+ * them, held to two lines: the whole of it is in the details card. A session that may write
+ * a Feature has its actions at the end. The header stays in place while the cards scroll
+ * under it.
  */
 export function FeatureDetailHeader({ feature }: FeatureDetailHeaderProps) {
   const FeatureIcon = dataModelIcons.feature;
@@ -35,6 +37,7 @@ export function FeatureDetailHeader({ feature }: FeatureDetailHeaderProps) {
           ) : null}
         </Page.Heading>
       </Page.Leading>
+      <FeatureDetailActions feature={feature} />
     </Page.Header>
   );
 }

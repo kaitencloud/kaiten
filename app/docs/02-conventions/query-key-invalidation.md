@@ -203,6 +203,7 @@ slug:
 | `invalidateReleaseQueries(queryClient, releaseSlug?)` | The releases, components and deployment zones, the release overview, and the release's detail |
 | `invalidateLicenseQueries(queryClient, licenseSlug?)` | The license lists and families, the license's detail and entitlements, then refetches them |
 | `invalidatePublishableKeyQueries(queryClient)` | The list of publishable keys, with the revoked ones and without |
+| `invalidateFeatureLists(queryClient)`, `invalidateFeatureQueries(queryClient, featureSlug)` | After a Feature is created: the list of Features. After a write to one: the lists, the page of the Feature and its history, a change of target or of stage being an entry of it |
 | `invalidateWebhookQueries(queryClient)` | After a create, an update or a delete: the list of webhooks and the delivery history (both exact) and the webhooks' details (by prefix), not their message lists nor their messages |
 | `removeWebhookQueries(queryClient, webhookId)` | After a delete: removes, rather than invalidates, the webhook's detail, message lists and messages |
 | `invalidateNotificationFeedQueries(queryClient)`, `invalidateAttioQueries(queryClient)` | The notification feed and the Attio connector |
@@ -212,7 +213,7 @@ slug:
 
 They live in `app/src/domains/customer-management/queries/`,
 `app/src/features/releases/queries/`, `app/src/features/licenses/queries/`,
-`app/src/features/webhooks/queries/`, `app/src/features/publishable-keys/queries/`, `app/src/features/notifications/queries/`,
+`app/src/features/webhooks/queries/`, `app/src/features/publishable-keys/queries/`, `app/src/features/feature-catalog/queries/`, `app/src/features/notifications/queries/`,
 `app/src/features/connectors/attio/queries/` and `app/src/domains/billing/queries/`.
 
 Some release-area mutations invalidate keys directly instead of calling

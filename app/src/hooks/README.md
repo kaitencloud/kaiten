@@ -24,3 +24,13 @@ time: `useSingleFlight` for a promise, `useSingleFlightMutate` for a mutation
 fired with `mutate`, which it takes as `mutateAsync` so that the guard follows the promise and not a callback the query library may drop. A button guarded by `disabled={isPending}` alone sends two
 requests for two clicks of the same frame, since the pending state is painted a
 frame after the click; the guard is a ref, set before the request starts.
+
+`use-route-dialog.ts` is how a dialog that has its own address is left when the back
+button must never open a dialog that is done with, as the dialogs of the Features do:
+back to where it was opened from, or, when the address was opened directly, the page
+beneath it in the place of its own entry, and the page of what a creation created
+in the place of the dialog's. It does nothing once the router is elsewhere, which
+is where the answer of a write that outlived the dialog finds the person, nor while a
+back it asked for waits for the browser, so that a button pressed twice in one task
+goes back once. See
+[dialog via route](../../docs/03-patterns/dialog-via-route.md#leaving-the-dialog).

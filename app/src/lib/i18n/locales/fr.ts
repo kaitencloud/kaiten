@@ -3910,6 +3910,10 @@ export default {
         },
         moreTags_one: '{{count}} autre tag : {{tags}}',
         moreTags_other: '{{count}} autres tags : {{tags}}',
+        new: 'Créer une fonctionnalité',
+        Actions: {
+          edit: 'Modifier {{name}}',
+        },
       },
       Detail: {
         Details: {
@@ -3965,6 +3969,90 @@ export default {
             was: 'était',
             becoming: 'devenant',
           },
+        },
+      },
+      Mutation: {
+        titleNew: 'Nouvelle fonctionnalité',
+        titleUpdate: 'Modifier la fonctionnalité',
+        Form: {
+          Labels: {
+            name: 'Nom',
+            slug: 'Slug',
+            description: 'Description',
+            stage: 'Étape',
+            tags: 'Tags',
+            targetStage: 'Étape visée',
+            targetPeriod: 'Période cible',
+            targetUnit: 'Unité',
+            targetYear: 'Année',
+          },
+          Placeholders: {
+            name: 'Rapports planifiés',
+            slug: 'rapports-planifies',
+            description: 'Ce que cette fonctionnalité apporte à vos clients',
+            tags: 'Ajouter un tag',
+            targetYear: '2027',
+          },
+          Descriptions: {
+            slug: 'Lettres minuscules, chiffres et tirets. Il suit le nom tant que vous ne le modifiez pas, et ne pourra plus changer ensuite.',
+            slugLocked:
+              'Le slug identifie la fonctionnalité et ne peut pas être modifié.',
+            stage:
+              'Une fonctionnalité créée à une autre étape que Planifiée ne pourra jamais être supprimée, seulement archivée.',
+            tags: 'Entrée ou virgule pour ajouter un tag. Lettres minuscules et chiffres, avec un seul tiret entre les mots. {{max}} tags au plus.',
+            targetStage:
+              'L’étape que cette fonctionnalité vise ensuite. Choisissez « Sans cible » s’il n’y en a pas.',
+          },
+          Errors: {
+            nameRequired: 'Saisissez un nom.',
+            nameTooLong: 'Un nom compte 100 caractères au plus.',
+            slugRequired: 'Saisissez un slug.',
+            slugLength: 'Un slug compte de 2 à 100 caractères.',
+            slugFormat:
+              'Utilisez des lettres minuscules, des chiffres et des tirets, en commençant et en finissant par une lettre ou un chiffre.',
+            slugReserved:
+              '« new » est réservé : c’est l’adresse de la page qui crée une fonctionnalité.',
+            slugTaken: 'Une autre fonctionnalité a déjà ce slug.',
+            descriptionTooLong:
+              'Une description compte 2000 caractères au plus.',
+            tagsLimit: 'Une fonctionnalité a 20 tags au plus.',
+            tagInvalid:
+              'Un tag est fait de lettres minuscules et de chiffres, avec un seul tiret entre les mots.',
+            tagTooLong: 'Un tag compte 50 caractères au plus.',
+            tagDraft:
+              'Le tag saisi dans le champ des tags ne peut pas être ajouté.',
+            targetYear: 'Saisissez une année à quatre chiffres, comme 2027.',
+          },
+          Tags: {
+            remove: 'Retirer {{tag}}',
+            selected: 'Tags choisis',
+            suggestions: 'Tags suggérés',
+            Announcements: {
+              added_one: 'Ajouté : {{tags}}. {{count}} tag au total.',
+              added_other: 'Ajouté : {{tags}}. {{count}} tags au total.',
+              removed_one: 'Retiré : {{tags}}. {{count}} tag restant.',
+              removed_other: 'Retiré : {{tags}}. {{count}} tags restants.',
+            },
+            Refusals: {
+              duplicate: '« {{tag}} » est déjà présent.',
+              invalid:
+                '« {{tag}} » n’est pas un tag valide. Utilisez des lettres minuscules et des chiffres, avec un seul tiret entre les mots.',
+              limit: 'Une fonctionnalité a {{max}} tags au plus.',
+              tooLong: 'Un tag compte {{max}} caractères au plus.',
+            },
+          },
+          Refusals: {
+            title: 'La fonctionnalité n’a pas été enregistrée',
+            immutableSlug:
+              'Le slug d’une fonctionnalité ne peut pas être modifié.',
+            stageNotSettable:
+              'L’étape d’une fonctionnalité ne change que par un changement d’étape.',
+          },
+          createSuccess: 'Fonctionnalité créée avec succès',
+          updateSuccess: 'Fonctionnalité mise à jour avec succès',
+          createButton: 'Créer la fonctionnalité',
+          updateButton: 'Mettre à jour la fonctionnalité',
+          invalidHint: 'Complétez ou corrigez les champs',
         },
       },
     },

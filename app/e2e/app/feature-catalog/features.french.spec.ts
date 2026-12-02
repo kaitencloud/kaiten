@@ -1,4 +1,4 @@
-import { expect, test } from '../_support/app-test';
+import { expect, expectToast, test } from '../_support/app-test';
 import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
 import { startInLanguage } from '../_support/language';
 import { installFeatureCatalogAppMocks } from '../_support/mocks/install-feature-catalog-app-mocks';
@@ -160,5 +160,110 @@ test.describe('the Features, read in French', () => {
     const removed = features.entriesOfChange('removed');
     await expect(removed).toContainText('Cible retirée');
     await expect(removed).toContainText('(était');
+  });
+});
+
+test.describe('the dialogs of a Feature, in French', () => {
+  test('the dialog that creates one: its fields, its help, its tags, its target and the refusal of a slug', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    await features.gotoList('Fonctionnalités');
+
+    await page.getByRole('link', { name: 'Créer une fonctionnalité' }).click();
+
+    const dialog = page.getByRole('dialog', {
+      name: 'Nouvelle fonctionnalité',
+    });
+    await expect(dialog).toBeVisible();
+    for (const label of [/^Nom/, /^Slug/, /^Description/]) {
+      await expect(dialog.getByLabel(label)).toBeVisible();
+    }
+    await expect(
+      dialog.getByRole('combobox', { exact: true, name: 'Étape' }),
+    ).toContainText('Planifiée');
+    await expect(
+      dialog.getByText(
+        'Une fonctionnalité créée à une autre étape que Planifiée ne pourra jamais être supprimée, seulement archivée.',
+      ),
+    ).toBeVisible();
+    // The tags: the rule in the help, the name of the remove button, the reason of a refusal.
+    const tags = dialog.getByRole('combobox', { exact: true, name: 'Tags' });
+    await expect(tags).toHaveAttribute('placeholder', 'Ajouter un tag');
+    await expect(tags).toHaveAccessibleDescription(
+      /Entrée ou virgule pour ajouter un tag/,
+    );
+    await tags.pressSequentially('Beta,');
+    await expect(
+      dialog.getByRole('button', { name: 'Retirer beta' }),
+    ).toBeVisible();
+    await tags.pressSequentially('pas valide');
+    await tags.press('Enter');
+    await expect(dialog.getByTestId('feature-tag-refusal')).toContainText(
+      '« pas valide » n’est pas un tag valide.',
+    );
+    await tags.fill('');
+    await tags.press('Escape');
+    // The target: no target first, then its period, in the language of the console.
+    await dialog.getByRole('combobox', { name: 'Étape visée' }).click();
+    await expect(
+      page.getByRole('option', { exact: true, name: 'Sans cible' }),
+    ).toBeVisible();
+    await page.getByRole('option', { exact: true, name: 'Disponible' }).click();
+    await expect(
+      dialog.getByRole('group', { name: 'Période cible' }),
+    ).toBeVisible();
+    await expect(dialog.getByRole('combobox', { name: 'Unité' })).toContainText(
+      'Trimestre',
+    );
+    await expect(dialog.getByLabel('Année', { exact: true })).toBeVisible();
+    await dialog.getByRole('combobox', { name: 'Unité' }).click();
+    await page.getByRole('option', { exact: true, name: 'Mois' }).click();
+    await dialog.getByRole('combobox', { exact: true, name: 'Mois' }).click();
+    await expect(
+      page.getByRole('option', { exact: true, name: 'Mars' }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    // A slug another Feature has, said in French on the slug.
+    await dialog.getByLabel(/^Nom/).fill('Dark mode');
+    await dialog
+      .getByRole('button', { name: 'Créer la fonctionnalité' })
+      .click();
+    await expect(
+      dialog.getByText('Une autre fonctionnalité a déjà ce slug.'),
+    ).toBeVisible();
+  });
+
+  test('the dialog that changes one: its title, its button, the slug locked, and the action of a row', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    await features.gotoList('Fonctionnalités');
+
+    await page.getByRole('link', { name: 'Modifier Saved views' }).click();
+
+    const dialog = page.getByRole('dialog', {
+      name: 'Modifier la fonctionnalité',
+    });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel(/^Slug/)).toBeDisabled();
+    await expect(
+      dialog.getByText(
+        'Le slug identifie la fonctionnalité et ne peut pas être modifié.',
+      ),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole('combobox', { name: 'Étape visée' }),
+    ).toContainText('Alpha');
+    await dialog.getByLabel(/^Nom/).fill('Vues enregistrées');
+    await dialog
+      .getByRole('button', { name: 'Mettre à jour la fonctionnalité' })
+      .click();
+
+    await expectToast(page, 'Fonctionnalité mise à jour avec succès');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Vues enregistrées' }),
+    ).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Modifier' })).toBeVisible();
   });
 });

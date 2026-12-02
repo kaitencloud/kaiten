@@ -1,10 +1,12 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Feature } from '@/api-client';
+import { GradientButton } from '@/components/gradient-button';
 import { ListEmptyState } from '@/domains/billing';
 import { useFilterBuilder } from '@/functionals/filters';
 import { FilterTableLayout } from '@/functionals/table';
 import { dataModelIcons } from '@/lib/data-model-icons';
+import { useFeatureWriteAccess } from '../../hooks';
 import {
   createFeatureFilterFields,
   FEATURE_FILTER_IDS,
@@ -22,7 +24,8 @@ type FeatureListProps = {
  * the name and the slug, the Filter menu for the stage and the tags, the choice of columns,
  * and the table, sorted and paged in the browser. The console holds every Feature, so it
  * filters them itself, and what is typed in the search stays in the memory of the page. An
- * organization with none says where a Feature comes from.
+ * organization with none says where a Feature comes from. A session that may write a Feature
+ * is offered the creation of one, at the end of the toolbar and in the empty state.
  */
 export function FeatureList({ features }: FeatureListProps) {
   const { t } = useTranslation();
@@ -40,6 +43,7 @@ export function FeatureList({ features }: FeatureListProps) {
     resetOnDataChange: false,
   });
   const FeatureIcon = dataModelIcons.feature;
+  const mayCreate = useFeatureWriteAccess().allowed;
 
   if (features.length === 0) {
     return (
@@ -49,7 +53,14 @@ export function FeatureList({ features }: FeatureListProps) {
           icon={FeatureIcon}
           testId="features-empty"
           title={t('Pages.Features.List.Empty.title')}
-        />
+        >
+          {mayCreate ? (
+            <GradientButton
+              label={t('Pages.Features.List.new')}
+              to="/catalog/features/new"
+            />
+          ) : null}
+        </ListEmptyState>
       </div>
     );
   }
@@ -63,6 +74,14 @@ export function FeatureList({ features }: FeatureListProps) {
       <FilterTableLayout.Toolbar>
         <FilterTableLayout.ToolbarRow>
           <FilterTableLayout.Search filterId={FEATURE_FILTER_IDS.search} />
+          {mayCreate ? (
+            <FilterTableLayout.Actions>
+              <GradientButton
+                label={t('Pages.Features.List.new')}
+                to="/catalog/features/new"
+              />
+            </FilterTableLayout.Actions>
+          ) : null}
         </FilterTableLayout.ToolbarRow>
         <FilterTableLayout.Filters />
       </FilterTableLayout.Toolbar>
