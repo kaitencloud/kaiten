@@ -1,9 +1,8 @@
 import { expect, test } from '../_support/app-test';
 import {
+  expectAccessibleInBothThemes,
   expectDialogAccessible,
   expectNoAccessibilityViolations,
-  settle,
-  useLightTheme,
 } from '../_support/assertions/accessibility';
 import { AiModelsDriver } from '../_support/drivers/ai-models.driver';
 import { AiRateCardDriver } from '../_support/drivers/ai-rate-card.driver';
@@ -19,16 +18,6 @@ import { createAiWorldModels } from '../ai/ai.scenarios';
 test.beforeEach(async ({ page }) => {
   await installAiWorldMocks(page, createAiWorldModels());
 });
-
-async function expectAccessibleInBothThemes(
-  page: import('@playwright/test').Page,
-) {
-  await settle(page);
-  await expectNoAccessibilityViolations(page);
-
-  await useLightTheme(page);
-  await expectNoAccessibilityViolations(page);
-}
 
 test.describe('accessibility of the AI screens', () => {
   test('the rate card, with the panel of a cell open', async ({ page }) => {
