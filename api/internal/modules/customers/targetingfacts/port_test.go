@@ -3,6 +3,7 @@ package targetingfacts
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -58,6 +59,12 @@ func TestCurrentUsage(t *testing.T) {
 
 type stubCombined []catalogue.Combined
 
+type failingCombined struct{}
+
+func (failingCombined) Combined(context.Context, uuid.UUID) ([]catalogue.Combined, error) {
+	return nil, errors.New("combined read failed")
+}
+
 func (s stubCombined) Combined(context.Context, uuid.UUID) ([]catalogue.Combined, error) {
 	return s, nil
 }
@@ -101,10 +108,7 @@ func TestWithCombined(t *testing.T) {
 			fact("seats", `{"type":"number","value":10}`, ""),
 		}
 
-		got, err := (&port{combined: stubCombined{credits}}).withCombined(t.Context(), uuid.New(), facts)
-		if err != nil {
-			t.Fatal(err)
-		}
+		got := (&port{combined: stubCombined{credits}}).withCombined(t.Context(), uuid.New(), facts)
 
 		if len(got) != 4 {
 			t.Fatalf("%d facts, want the three rows and the combined entitlement's", len(got))
@@ -122,11 +126,8 @@ func TestWithCombined(t *testing.T) {
 	})
 
 	t.Run("a source without usage counts for none, and one that is not granted is not summed", func(t *testing.T) {
-		got, err := (&port{combined: stubCombined{credits}}).withCombined(t.Context(), uuid.New(),
+		got := (&port{combined: stubCombined{credits}}).withCombined(t.Context(), uuid.New(),
 			[]TargetingFact{fact("ai-credits", `{"type":"number","value":1000}`, "")})
-		if err != nil {
-			t.Fatal(err)
-		}
 		if limit, used, _ := numbers(t, got[len(got)-1]); limit != 600 || used != 0 {
 			t.Errorf("reads %v of %v, want 0 of 600", used, limit)
 		}
@@ -135,32 +136,44 @@ func TestWithCombined(t *testing.T) {
 	t.Run("a source the query does not return is not granted, an AI pool while AI is off included", func(t *testing.T) {
 		facts := []TargetingFact{fact("seats", `{"type":"number","value":10}`, "")}
 
-		got, err := (&port{combined: stubCombined{credits}}).withCombined(t.Context(), uuid.New(), facts)
-		if err != nil {
-			t.Fatal(err)
-		}
+		got := (&port{combined: stubCombined{credits}}).withCombined(t.Context(), uuid.New(), facts)
 		if len(got) != 1 {
 			t.Errorf("%d facts, want the one row: no source is granted, so there is no combined entitlement", len(got))
 		}
 	})
 
 	t.Run("one unlimited source makes the sum unlimited", func(t *testing.T) {
-		got, err := (&port{combined: stubCombined{credits}}).withCombined(t.Context(), uuid.New(), []TargetingFact{
+		got := (&port{combined: stubCombined{credits}}).withCombined(t.Context(), uuid.New(), []TargetingFact{
 			fact("firecrawl-credits", `{"type":"number","value":1000}`, `{"type":"number","value":300,"event_count":3}`),
 			fact("ai-credits", `{"type":"number","value":-1}`, `{"type":"number","value":100,"event_count":2}`),
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
 		if limit, used, _ := numbers(t, got[len(got)-1]); limit != -1 || used != 180 {
 			t.Errorf("reads %v of %v, want 180 of -1", used, limit)
 		}
 	})
 
 	t.Run("an instance with no entitlement row has no facts to add to", func(t *testing.T) {
-		got, err := (&port{combined: stubCombined{credits}}).withCombined(t.Context(), uuid.New(), nil)
-		if err != nil || len(got) != 0 {
-			t.Errorf("withCombined(nil) = %v, %v", got, err)
+		got := (&port{combined: stubCombined{credits}}).withCombined(t.Context(), uuid.New(), nil)
+		if len(got) != 0 {
+			t.Errorf("withCombined(nil) = %v", got)
+		}
+	})
+
+	t.Run("a combined read that fails still yields the facts already read", func(t *testing.T) {
+		facts := []TargetingFact{
+			fact("ai-credits", `{"type":"number","value":1000}`, `{"type":"number","value":100,"event_count":2}`),
+			fact("sso", `true`, ""),
+		}
+
+		got := (&port{combined: failingCombined{}}).withCombined(t.Context(), uuid.New(), facts)
+
+		if len(got) != len(facts) {
+			t.Fatalf("%d facts, want the %d read: the licence and entitlement facts survive", len(got), len(facts))
+		}
+		for i := range facts {
+			if got[i].LicenseSlug != "pro-v1" || got[i].EntitlementSlug != facts[i].EntitlementSlug {
+				t.Errorf("fact %d = %+v, want %+v", i, got[i], facts[i])
+			}
 		}
 	})
 }

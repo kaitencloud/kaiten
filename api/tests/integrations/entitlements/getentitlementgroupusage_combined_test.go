@@ -1,16 +1,21 @@
 package entitlements_test
 
 import (
+	"context"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/dogfooding"
 	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements/period"
 	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements/schema"
+	"github.com/kaitencloud/kaiten/api/tests"
 	commonfixture "github.com/kaitencloud/kaiten/api/tests/integrations"
 )
 
@@ -108,4 +113,62 @@ func TestGetEntitlementGroupUsage_ACombinedMemberIsComputed(t *testing.T) {
 		assert.Nil(t, credits.CurrentPeriodStart)
 		assert.Nil(t, credits.CurrentPeriodEnd)
 	})
+}
+
+// valueChecks counts the "entitlement values checked" the dogfooding meter was
+// told about: TrackAsync is synchronous here, so a count is final once the
+// response is written.
+type valueChecks struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (r *valueChecks) TrackAsync(_ uuid.UUID, slug string) {
+	if slug == dogfooding.EntitlementValuesCheckedEntitlementSlug {
+		r.mu.Lock()
+		r.n++
+		r.mu.Unlock()
+	}
+}
+func (r *valueChecks) DecrementAsync(uuid.UUID, string)                          {}
+func (r *valueChecks) ReportAndEnforce(context.Context, uuid.UUID, string) error { return nil }
+func (r *valueChecks) Decrement(context.Context, uuid.UUID, string) error        { return nil }
+
+func (r *valueChecks) count() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.n
+}
+
+// Our own meter counts what customers read of the instance: a group usage read
+// that computes a combined member through the instance's usage is not one more.
+func TestGetEntitlementGroupUsage_ACombinedMemberDoesNotTickTheValuesCheckedMeter(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	reporter := &valueChecks{}
+	server := tests.NewTestServer(testDb, tests.TestServerOptions{UsageReporter: reporter})
+	t.Cleanup(func() { require.NoError(t, server.Close()) })
+
+	instance := newGroupUsageInstance(t)
+	source := newSource(t, "firecrawl-credits")
+	newSource(t, "scraped-pages")
+	newCombined(t, "credits", src("firecrawl-credits", "1"), src("scraped-pages", "2"))
+	group := createEntitlementGroup(t, "Quotas", "quotas-"+instance.Slug)
+	for _, slug := range []string{"credits", "firecrawl-credits"} {
+		addEntitlementToGroup(t, group.Slug, slug)
+	}
+	assignGroupUsageEntitlementToLicense(t, instance.LicenseSlug, "firecrawl-credits", 1000)
+	seedGroupUsageRow(t, instance.ID, source.ID, 300, 3, nil)
+	get := func(path string) {
+		t.Helper()
+		resp, err := server.App.Test(httptest.NewRequest("GET", path, nil), fiber.TestConfig{})
+		require.NoError(t, err)
+		defer commonfixture.MustCloseBody(t, resp.Body)
+		require.Equal(t, fiber.StatusOK, resp.StatusCode, path)
+	}
+
+	get("/api/entitlement-groups/" + group.Slug + "/usage?instance=" + instance.Slug)
+	require.Zero(t, reporter.count(), "a group usage read, a combined member included, checks no value of the instance")
+
+	get("/api/instances/" + instance.Slug + "/entitlements/usage")
+	require.Equal(t, 1, reporter.count(), "the instance's own usage read still counts one")
 }
