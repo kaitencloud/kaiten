@@ -1,17 +1,18 @@
 import { HttpResponse } from 'msw';
 import { type AnchorHTMLAttributes, type ReactNode, Suspense } from 'react';
+import { vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
 import type { Feature, FeatureHistoryEntry } from '@/api-client';
-import {
-  handleGetFeature,
-  handleListFeatureHistory,
-  handleListFeatures,
-} from '@/api-client/msw.gen';
+import { handleGetFeature, handleListFeatures } from '@/api-client/msw.gen';
 import { grantedScopesQueryKey } from '@/lib/granted-scopes';
 import {
   createTestClient,
   renderWithClient,
 } from '@/test-fixtures/billing-test-support';
+import {
+  handleFeatureHistory,
+  type HistoryRead,
+} from '@/test-fixtures/feature-history-handler';
 
 /**
  * What the tests of the screens of the Features share: the router they read, over plain
@@ -28,7 +29,13 @@ const resolve = (to: string, params?: Record<string, string>) =>
 const query = (search?: Record<string, string>) =>
   search ? `?${new URLSearchParams(search).toString()}` : '';
 
-/** The router the screens read: the links, and the paths a table builds for its rows. */
+/** What the screens asked the router to go to, which a test watches. */
+export const navigate = vi.fn();
+
+/**
+ * The router the screens read: the links, the paths a table builds for its rows, and the
+ * navigation a test can watch, which is made at once.
+ */
 export function createRouterModule() {
   return {
     Link: ({
@@ -46,6 +53,9 @@ export function createRouterModule() {
         {children}
       </a>
     ),
+    useNavigate: () => async (options: unknown) => {
+      navigate(options);
+    },
     useRouter: () => ({
       buildLocation: ({
         params,
@@ -59,15 +69,23 @@ export function createRouterModule() {
 }
 
 /**
- * Renders a screen under the providers of the console, in a session whose token carries
- * `scopes`: one that says nothing of them when they are left out, which is offered every
- * action, so that the controls of a write are drawn at once.
+ * The client of a session whose token carries `scopes`: one that says nothing of them when
+ * they are left out, which is offered every action, so that the controls of a write are drawn
+ * at once.
  */
-export function renderScreen(ui: ReactNode, scopes?: string[]) {
+export function createClientWithScopes(scopes?: string[]) {
   const client = createTestClient();
   client.setQueryData(grantedScopesQueryKey, scopes ?? null);
 
-  return renderWithClient(<Suspense fallback={null}>{ui}</Suspense>, client);
+  return client;
+}
+
+/** Renders a screen under the providers of the console, in a session whose token carries `scopes`. */
+export function renderScreen(ui: ReactNode, scopes?: string[]) {
+  return renderWithClient(
+    <Suspense fallback={null}>{ui}</Suspense>,
+    createClientWithScopes(scopes),
+  );
 }
 
 /** Serves the Features on one page, as an organization with few of them does. */
@@ -78,9 +96,6 @@ export function serveFeatures(features: Feature[]) {
     ),
   );
 }
-
-/** What the API was asked for a page of the history of a Feature. */
-export type HistoryRead = { cursor: string | null; limit: string | null };
 
 /**
  * Serves a Feature and its history, a page of `pageSize` entries at a time with the
@@ -94,17 +109,9 @@ export function serveFeature(
   const reads: HistoryRead[] = [];
   server.use(
     handleGetFeature(() => HttpResponse.json(feature)),
-    handleListFeatureHistory(({ request }) => {
-      const query = new URL(request.url).searchParams;
-      reads.push({ cursor: query.get('cursor'), limit: query.get('limit') });
-      const start = Number(query.get('cursor') ?? 0);
-      const end = start + pageSize;
-
-      return HttpResponse.json({
-        hasMore: end < history.length,
-        items: history.slice(start, end),
-        ...(end < history.length ? { nextCursor: String(end) } : {}),
-      });
+    handleFeatureHistory(history, {
+      onRead: (read) => reads.push(read),
+      pageSize,
     }),
   );
 

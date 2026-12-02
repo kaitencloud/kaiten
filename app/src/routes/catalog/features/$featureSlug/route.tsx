@@ -1,13 +1,13 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { createFileRoute, Outlet, useNavigate } from '@tanstack/react-router';
-import { Suspense } from 'react';
+import { createFileRoute } from '@tanstack/react-router';
 import { z } from 'zod';
 import {
   FeatureDetailPage,
   FeatureFormDialog,
-  featureHistoryQueryOptions,
   featureQueryOptions,
+  startFeatureHistoryRead,
 } from '@/features/feature-catalog';
+import { useRouteDialog } from '@/hooks/use-route-dialog';
 
 // `?mode=configure` opens the edit dialog over the page. `.loose()` keeps any other
 // parameter of the address.
@@ -22,10 +22,8 @@ export const Route = createFileRoute('/catalog/features/$featureSlug')({
   // it is the error of the route. The timeline reads its own feed and draws its own states,
   // so its first page is only started here, beside the Feature and without waiting for it: a
   // slow history shows the timeline's skeleton under a page that is already drawn.
-  beforeLoad: async ({ context, params: { featureSlug } }) => {
-    void context.queryClient.prefetchInfiniteQuery(
-      featureHistoryQueryOptions(featureSlug),
-    );
+  beforeLoad: async ({ cause, context, params: { featureSlug } }) => {
+    startFeatureHistoryRead(context.queryClient, featureSlug, cause);
     const feature = await context.queryClient.ensureQueryData(
       featureQueryOptions(featureSlug),
     );
@@ -35,18 +33,21 @@ export const Route = createFileRoute('/catalog/features/$featureSlug')({
 });
 
 function FeatureDetailRouteLayout() {
-  const navigate = useNavigate();
   const { featureSlug } = Route.useParams();
   const search = Route.useSearch();
   const { data: feature } = useSuspenseQuery(featureQueryOptions(featureSlug));
+  const dialog = useRouteDialog({
+    pathname: `/catalog/features/${featureSlug}`,
+    search: { mode: 'configure' },
+  });
 
-  // Back to the page, with no search: the `mode` goes with the rest.
-  const closeConfigure = () => {
-    void navigate({
+  // The page is what lies beneath the dialog, with no search: the `mode` goes with the rest. The
+  // dialog goes back to where it was opened from, this page or the list whose row opened it.
+  const leave = () =>
+    dialog.leave({
       params: { featureSlug },
       to: '/catalog/features/$featureSlug',
     });
-  };
 
   return (
     <FeatureDetailPage featureSlug={featureSlug}>
@@ -56,15 +57,12 @@ function FeatureDetailRouteLayout() {
           feature={feature}
           onOpenChange={(open) => {
             if (!open) {
-              closeConfigure();
+              leave();
             }
           }}
-          onSuccess={closeConfigure}
+          onSuccess={leave}
         />
       ) : null}
-      <Suspense fallback={null}>
-        <Outlet />
-      </Suspense>
     </FeatureDetailPage>
   );
 }
