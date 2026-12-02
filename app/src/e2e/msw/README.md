@@ -158,6 +158,45 @@ metadata, or reported in error with an OpenFeature `errorCode`, answered in the 
 toggle checks `write:beta_features` from the token, then refuses with saas-api's codes, and a toggle
 it accepts changes what the next evaluation answers. `dev:mock` installs it with no beta open.
 
+The Features of the catalogue are the `featureCatalog` slot (`FeatureCatalogAppModel`, over
+`FeatureCatalogStore`, served by `feature-catalog-handlers.ts`): the seven operations of
+`api/internal/modules/features`, answered with the statuses, the codes and the order of checks of
+their handlers. A body and a query are held to the generated Zod schemas, and a refusal is worded and
+located as the API's validation does it: `422 UNPROCESSABLE` with one `errors` entry per member at
+fault (`body.tags[0]`, `query.limit`), and `ChangeFeatureStage.InvalidNote` when the note is at fault.
+What the schema cannot say is refused after it, with the code of the operation and no `errors`: a
+NUL character in a name or a description (`CreateFeature.InvalidFeature`,
+`UpdateFeature.InvalidFeature`) or in a note, which is also refused when it is blank as Go reads a
+space. A PUT replaces the Feature, refuses another slug and another stage, and writes nothing when it
+changes nothing. A creation writes a STAGE entry from none and, with a target, a TARGET entry; a
+change of stage writes one STAGE entry, with a note and a copy of the Release; a change of target one
+TARGET entry. `deletable` is read from the history: no entry ever moved the Feature to a stage other
+than PLANNED. The list is newest first by creation, then by id, with `stage` any of and `tag` all of,
+and pages of fifty rows unless asked, two hundred at most (a limit outside 1 to 200 is a 422), by
+cursor. Each `tag` of the filter has the form of a tag (at most 50 characters, 20 values as sent), as
+a Feature's tags do. A cursor of the list is a creation instant and an id, both set, and any other
+is a 400 `ListFeatures.InvalidCursor`, the history's among them. The history of a Feature is newest
+first in the order it was recorded, never by date, and its cursor names the last entry of the page
+by its id: it is looked up in the history of the Feature listed, and another Feature's, or the
+list's, is a 400 `ListFeatureHistory.InvalidCursor`, after the 404 of a Feature that is not there. A
+Release that is deleted (`deleteRelease`) stays in the entries that named it, with its slug and its
+version and no id. The Releases are the organization's: with a `releaseManagement` slot on the page,
+`handlers.ts` links the two, so that a Release created or deleted there is one a change of stage
+may name, or can no longer, and the model's own list serves a page without it. The model takes its Features with their history, its Releases, its user and its
+clock from its seed, holds the seed to the contract and to its own history, and a spec arms a refusal
+for a race with `setNextProblem` or `setNextError`. A token that says it lacks `read:features` or
+`write:features` is refused with the 403 `Auth.MissingScope` the API answers, after the schema has
+refused what it refuses (a body or a query that is invalid is a 422 whoever sends it) and before
+a 404, a 409 or a refused cursor; a token that says nothing of its scopes, or none, is served.
+Screens must not rely on what the mocks do not reproduce: the milliseconds of an instant, the shape
+of an id, the title of a problem document, the tenancy and the membership checks (a former member's
+403 `CurrentUser.NotInOrganization` is armed), the events, and the lengths of a text counted in
+characters rather than in UTF-16 units. `dev:mock` serves twelve Features of the world
+(`dev-world/feature-catalog.ts`), whose STAGE entries name the Releases of its release train, one of
+them deleted since. `src/__tests__/feature-catalog-*.test.ts` read these answers off the model and
+the wire, `feature-catalog-integration.test.ts` against what the API's integration tests state
+(`api/tests/integrations/features`).
+
 Stripe's connector is served by `connector-handlers.ts` over the operations of Attio's, told apart
 by the name in the path (`ConnectorAppModel`: the key is write-only and redacted, a save
 activates the connector after the checks the API makes in its order, the Vault, the plan, the
