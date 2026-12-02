@@ -82,6 +82,22 @@ describe('the formatting of a period', () => {
       expect(formatFeaturePeriod('0099-Q2', t, 'en')).toBe('Q2 0099');
     });
 
+    it('keeps the four digits of a year below 1000 next to the month name', () => {
+      // Intl alone writes "March 27" for 0027-03, which reads as a day of the month.
+      expect(formatFeaturePeriod('0027-03', testI18n.getFixedT('en'), 'en')).toBe(
+        'March 0027',
+      );
+      expect(formatFeaturePeriod('0000-03', testI18n.getFixedT('en'), 'en')).toBe(
+        'March 0000',
+      );
+      expect(formatFeaturePeriod('0099-12', testI18n.getFixedT('fr'), 'fr')).toBe(
+        'décembre 0099',
+      );
+      expect(formatFeaturePeriod('1000-03', testI18n.getFixedT('en'), 'en')).toBe(
+        'March 1000',
+      );
+    });
+
     it('names the month the period starts in, wherever the reader is', () => {
       // The first of March at midnight UTC is still the last of February for a reader
       // west of Greenwich, which is why the month is read in UTC.

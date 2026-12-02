@@ -26,7 +26,7 @@ A customer's use of a license. It references one customer and one license versio
 
 ### Catalog
 
-What the organization sells, as one entry of the side navigation: the licenses, the entitlements, and, where billing is on and the release ships them, the add-ons and the vouchers. The routes are under `/catalog` (`/catalog/licenses`, `/catalog/entitlements`, `/catalog/addons`, `/catalog/vouchers`), and `/catalog` opens on the licenses. It is a section of the console, not a feature: each of the four keeps its own folder in `app/src/features/`.
+What the organization sells, as one entry of the side navigation: the licenses, the entitlements, the Features, and, where billing is on and the release ships them, the add-ons and the vouchers. The routes are under `/catalog` (`/catalog/licenses`, `/catalog/entitlements`, `/catalog/features`, `/catalog/addons`, `/catalog/vouchers`), and `/catalog` opens on the licenses. It is a section of the console, not a [feature module](#feature-module): each of the five keeps its own folder in `app/src/features/`.
 
 ### License
 
@@ -105,6 +105,10 @@ What a `NUMBER` entitlement of `limitScope` `RESOURCE` counts for: one object of
 ### Entitlement group
 
 A named set of entitlements (`/entitlement-groups`). It groups entitlements for display and filtering, and its usage can be aggregated for an instance. Deleting a group does not delete its entitlements.
+
+### Feature
+
+What the product promises, ships and retires: one record for each capability of the product, so that the console can say where each stands. A Feature has a `name`, an immutable `slug`, a `description`, flat `tags`, and the `stage` it is at, `PLANNED`, `ALPHA`, `BETA`, `GA`, `DEPRECATED` or `ARCHIVED` in the order of the lifecycle, since when (`stageSince`). Any stage can follow any other. It may have a `target`: the stage it aims at and the period it aims at it for (`2027`, `2027-H1`, `2027-Q1` or `2027-03`), which is what was set and says nothing of whether it is late. Its history lists, newest first, each change of stage, with the Release it came with and a note if there are any, and each change of target. A Feature that never left `PLANNED` can be deleted, and any other is archived by moving it to `ARCHIVED`. It is not an entitlement, a feature flag or a beta of the console. The screens write the word "Feature" in a title, a header or a button and "feature" inside a sentence, as they write "feature flag"; in French a Feature is "une fonctionnalité" and its stage "une étape". Feature: `app/src/features/feature-catalog/`, with its stage and its periods in `app/src/domains/feature-catalog/`.
 
 ### AI credit pool
 
@@ -248,7 +252,7 @@ The barrels of the subfolders (`components/`, `hooks/`, `queries/`) are internal
 
 A business module in `app/src/domains/` shared by several features of one sub-domain: aggregated queries, read models, pure logic, shared forms and components. Never a page. Examples: `customer-management`, `release-management`, `audit-trail`, `metadata-fields`. See [layers](./AI_CONTEXT.md#layers).
 
-### Feature
+### Feature module
 
 A product area in `app/src/features/`, such as `licenses` or `feature-flags`. It owns its screens, mutations, UI state and schemas, and exposes a route-level `index.ts`. Every feature documents itself in a `README.md` in its folder.
 

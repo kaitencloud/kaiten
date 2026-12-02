@@ -3880,6 +3880,94 @@ export default {
           'Date de facturation (mensuelle ou annuelle seulement)',
       },
     },
+    Features: {
+      title: 'Fonctionnalités',
+      subtitle:
+        'Ce que votre produit promet, livre et retire, fonctionnalité par fonctionnalité.',
+      List: {
+        Columns: {
+          name: 'Nom',
+          stage: 'Étape',
+          target: 'Cible',
+          tags: 'Tags',
+          since: 'Depuis',
+          created: 'Créée',
+        },
+        Empty: {
+          title: 'Aucune fonctionnalité pour l’instant',
+          description:
+            'Une fonctionnalité est ce que votre produit promet, livre ou retire. Elle a une étape, une cible si vous en fixez une, et l’historique de chacun de ses changements.',
+          filteredTitle: 'Aucune fonctionnalité ne correspond',
+          filteredDescription:
+            'Aucune fonctionnalité ne correspond à cette recherche ou à ces filtres.',
+        },
+        Filters: {
+          search: 'Recherche',
+          searchPlaceholder: 'Nom ou slug',
+          stage: 'Étape',
+          tags: 'Tags',
+          clear: 'Effacer les filtres',
+        },
+        moreTags_one: '{{count}} autre tag : {{tags}}',
+        moreTags_other: '{{count}} autres tags : {{tags}}',
+      },
+      Detail: {
+        Details: {
+          title: 'Détails',
+          description:
+            'Ce qui identifie cette fonctionnalité, et quand elle a été créée et modifiée.',
+          Fields: {
+            slug: 'Slug',
+            description: 'Description',
+            tags: 'Tags',
+            created: 'Créée',
+            updated: 'Modifiée',
+          },
+          noTags: 'Aucun tag',
+        },
+        Lifecycle: {
+          title: 'Cycle de vie',
+          description: 'Où en est cette fonctionnalité, et où elle va.',
+          Fields: {
+            stage: 'Étape',
+            target: 'Cible',
+          },
+          since: 'Depuis le {{date}}',
+        },
+        Timeline: {
+          title: 'Chronologie',
+          description:
+            'Chaque changement d’étape et de cible, du plus récent au plus ancien.',
+          loading: 'Chargement de la chronologie',
+          loadMore: 'Charger plus',
+          Problem: {
+            title: 'La chronologie n’a pas pu être lue',
+          },
+          Empty: {
+            title: 'Rien d’enregistré pour l’instant',
+            description:
+              'Chaque changement d’étape et de cible est consigné ici, avec son auteur.',
+          },
+          by: 'par {{name}}',
+          withRelease: 'avec la release',
+          note: '« {{note}} »',
+          Stage: {
+            created: 'Créée à l’étape',
+            movedFrom: 'Passée de l’étape',
+            movedTo: 'à l’étape',
+          },
+          Target: {
+            set: 'Cible annoncée',
+            postponed: 'Cible reportée',
+            broughtForward: 'Cible avancée',
+            changed: 'Cible modifiée',
+            removed: 'Cible retirée',
+            was: 'était',
+            becoming: 'devenant',
+          },
+        },
+      },
+    },
     FeatureFlags: {
       title: 'Feature Flags',
       subtitle:

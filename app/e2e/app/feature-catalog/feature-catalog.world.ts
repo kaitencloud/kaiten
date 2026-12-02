@@ -1,5 +1,12 @@
-import type { FeatureRelease, User } from '@/api-client';
-import { buildFeatureRecord, type FeatureRecord } from '../_support/fixtures';
+import type { FeatureRelease } from '@/api-client';
+import {
+  ADA,
+  buildFeatureRecord,
+  DELETED_RELEASE,
+  type FeatureRecord,
+  GRACE,
+  aimedAt,
+} from '../_support/fixtures';
 import type { FeatureCatalogRelease } from '../_support/model/feature-catalog-app-model';
 
 /**
@@ -9,9 +16,6 @@ import type { FeatureCatalogRelease } from '../_support/model/feature-catalog-ap
  * `release-management.scenarios.ts`, whose slugs and versions these are, so
  * that a spec that serves both shows the same Releases.
  */
-
-export const ADA: User = { id: 'user-ada', name: 'Ada Lovelace' };
-export const GRACE: User = { id: 'user-grace', name: 'Grace Hopper' };
 
 /** The instant the world is at: the day after the last thing it records. */
 export const FEATURE_CATALOG_CLOCK = '2026-03-26T09:00:00.000Z';
@@ -31,13 +35,6 @@ const releaseOf = (slug: string): FeatureRelease => {
   }
 
   return { ...release };
-};
-
-/** A Release that was deleted after a change of stage named it: the entry keeps its slug and its version. */
-export const DELETED_RELEASE: FeatureRelease = {
-  id: null,
-  slug: 'release-1-2-0',
-  version: 'v1.2.0',
 };
 
 /** What each Feature of the default scenario is there to show. */
@@ -68,12 +65,6 @@ export const FEATURES = {
   /** ALPHA, with the Release v1.5.0-rc1, and a target that changed stage. */
   targetChangedStage: { name: 'AI summaries', slug: 'ai-summaries' },
 } as const;
-
-/** The target of a Feature: the stage it aims at, and the period it aims to reach it in. */
-export const aimedAt = (stage: 'ALPHA' | 'BETA' | 'GA', period: string) => ({
-  period,
-  stage,
-});
 
 /** The Features of the default scenario, each told from its journal. */
 export function defaultFeatureRecords(): FeatureRecord[] {

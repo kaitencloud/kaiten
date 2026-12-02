@@ -3822,6 +3822,93 @@ export default {
         billingPeriodUnavailable: 'Billing date (monthly or yearly only)',
       },
     },
+    Features: {
+      title: 'Features',
+      subtitle:
+        'What your product promises, ships and retires, feature by feature.',
+      List: {
+        Columns: {
+          name: 'Name',
+          stage: 'Stage',
+          target: 'Target',
+          tags: 'Tags',
+          since: 'Since',
+          created: 'Created',
+        },
+        Empty: {
+          title: 'No feature yet',
+          description:
+            'A feature is something your product promises, ships or retires. It has a stage, a target if you set one, and a history of every change.',
+          filteredTitle: 'No feature matches',
+          filteredDescription:
+            'No feature matches this search or these filters.',
+        },
+        Filters: {
+          search: 'Search',
+          searchPlaceholder: 'Name or slug',
+          stage: 'Stage',
+          tags: 'Tags',
+          clear: 'Clear the filters',
+        },
+        moreTags_one: '{{count}} more tag: {{tags}}',
+        moreTags_other: '{{count}} more tags: {{tags}}',
+      },
+      Detail: {
+        Details: {
+          title: 'Details',
+          description:
+            'What identifies this feature, and when it was created and last changed.',
+          Fields: {
+            slug: 'Slug',
+            description: 'Description',
+            tags: 'Tags',
+            created: 'Created',
+            updated: 'Updated',
+          },
+          noTags: 'No tags',
+        },
+        Lifecycle: {
+          title: 'Lifecycle',
+          description: 'Where this feature stands, and where it is headed.',
+          Fields: {
+            stage: 'Stage',
+            target: 'Target',
+          },
+          since: 'Since {{date}}',
+        },
+        Timeline: {
+          title: 'Timeline',
+          description: 'Every change of stage and of target, newest first.',
+          loading: 'Loading the timeline',
+          loadMore: 'Load more',
+          Problem: {
+            title: 'The timeline could not be read',
+          },
+          Empty: {
+            title: 'Nothing recorded yet',
+            description:
+              'Each change of stage and of target is recorded here, with who made it.',
+          },
+          by: 'by {{name}}',
+          withRelease: 'with release',
+          note: '“{{note}}”',
+          Stage: {
+            created: 'Created at stage',
+            movedFrom: 'Moved from',
+            movedTo: 'to',
+          },
+          Target: {
+            set: 'Target set',
+            postponed: 'Target postponed',
+            broughtForward: 'Target brought forward',
+            changed: 'Target changed',
+            removed: 'Target removed',
+            was: 'was',
+            becoming: 'becoming',
+          },
+        },
+      },
+    },
     FeatureFlags: {
       title: 'Feature Flags',
       subtitle:

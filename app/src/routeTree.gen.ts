@@ -60,6 +60,8 @@ import { Route as CatalogAddonsIndexRouteImport } from './routes/catalog/addons/
 import { Route as CatalogAddonsAddonSlugRouteRouteImport } from './routes/catalog/addons/$addonSlug/route'
 import { Route as CatalogEntitlementsIndexRouteImport } from './routes/catalog/entitlements/index'
 import { Route as CatalogEntitlementsEntitlementSlugRouteRouteImport } from './routes/catalog/entitlements/$entitlementSlug/route'
+import { Route as CatalogFeaturesIndexRouteImport } from './routes/catalog/features/index'
+import { Route as CatalogFeaturesFeatureSlugRouteRouteImport } from './routes/catalog/features/$featureSlug/route'
 import { Route as CatalogLicensesIndexRouteImport } from './routes/catalog/licenses/index'
 import { Route as CatalogLicensesLicenseSlugRouteRouteImport } from './routes/catalog/licenses/$licenseSlug/route'
 import { Route as CatalogModelsIndexRouteImport } from './routes/catalog/models/index'
@@ -419,6 +421,17 @@ const CatalogEntitlementsEntitlementSlugRouteRoute =
     id: '/$entitlementSlug',
     path: '/$entitlementSlug',
     getParentRoute: () => CatalogEntitlementsRouteRoute,
+  } as any)
+const CatalogFeaturesIndexRoute = CatalogFeaturesIndexRouteImport.update({
+  id: '/catalog/features/',
+  path: '/catalog/features/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CatalogFeaturesFeatureSlugRouteRoute =
+  CatalogFeaturesFeatureSlugRouteRouteImport.update({
+    id: '/catalog/features/$featureSlug',
+    path: '/catalog/features/$featureSlug',
+    getParentRoute: () => rootRouteImport,
   } as any)
 const CatalogLicensesIndexRoute = CatalogLicensesIndexRouteImport.update({
   id: '/catalog/licenses/',
@@ -996,6 +1009,7 @@ export interface FileRoutesByFullPath {
   '/settings/': typeof SettingsIndexRoute
   '/catalog/addons/$addonSlug': typeof CatalogAddonsAddonSlugRouteRouteWithChildren
   '/catalog/entitlements/$entitlementSlug': typeof CatalogEntitlementsEntitlementSlugRouteRouteWithChildren
+  '/catalog/features/$featureSlug': typeof CatalogFeaturesFeatureSlugRouteRoute
   '/catalog/licenses/$licenseSlug': typeof CatalogLicensesLicenseSlugRouteRouteWithChildren
   '/catalog/vouchers/$voucherId': typeof CatalogVouchersVoucherIdRouteRouteWithChildren
   '/customers/instances/$instanceSlug': typeof CustomersInstancesInstanceSlugRouteRouteWithChildren
@@ -1019,6 +1033,7 @@ export interface FileRoutesByFullPath {
   '/ai/pricing/': typeof AiPricingIndexRoute
   '/catalog/addons/': typeof CatalogAddonsIndexRoute
   '/catalog/entitlements/': typeof CatalogEntitlementsIndexRoute
+  '/catalog/features/': typeof CatalogFeaturesIndexRoute
   '/catalog/licenses/': typeof CatalogLicensesIndexRoute
   '/catalog/models/': typeof CatalogModelsIndexRoute
   '/catalog/vouchers/': typeof CatalogVouchersIndexRoute
@@ -1119,6 +1134,7 @@ export interface FileRoutesByTo {
   '/notifications': typeof NotificationsIndexRoute
   '/releases': typeof ReleasesIndexRoute
   '/settings': typeof SettingsIndexRoute
+  '/catalog/features/$featureSlug': typeof CatalogFeaturesFeatureSlugRouteRoute
   '/ai/models/import': typeof AiModelsImportRoute
   '/ai/models/new': typeof AiModelsNewRoute
   '/catalog/models/import': typeof CatalogModelsImportRoute
@@ -1138,6 +1154,7 @@ export interface FileRoutesByTo {
   '/ai/pricing': typeof AiPricingIndexRoute
   '/catalog/addons': typeof CatalogAddonsIndexRoute
   '/catalog/entitlements': typeof CatalogEntitlementsIndexRoute
+  '/catalog/features': typeof CatalogFeaturesIndexRoute
   '/catalog/licenses': typeof CatalogLicensesIndexRoute
   '/catalog/models': typeof CatalogModelsIndexRoute
   '/catalog/vouchers': typeof CatalogVouchersIndexRoute
@@ -1258,6 +1275,7 @@ export interface FileRoutesById {
   '/settings/': typeof SettingsIndexRoute
   '/catalog/addons/$addonSlug': typeof CatalogAddonsAddonSlugRouteRouteWithChildren
   '/catalog/entitlements/$entitlementSlug': typeof CatalogEntitlementsEntitlementSlugRouteRouteWithChildren
+  '/catalog/features/$featureSlug': typeof CatalogFeaturesFeatureSlugRouteRoute
   '/catalog/licenses/$licenseSlug': typeof CatalogLicensesLicenseSlugRouteRouteWithChildren
   '/catalog/vouchers/$voucherId': typeof CatalogVouchersVoucherIdRouteRouteWithChildren
   '/customers/instances/$instanceSlug': typeof CustomersInstancesInstanceSlugRouteRouteWithChildren
@@ -1281,6 +1299,7 @@ export interface FileRoutesById {
   '/ai/pricing/': typeof AiPricingIndexRoute
   '/catalog/addons/': typeof CatalogAddonsIndexRoute
   '/catalog/entitlements/': typeof CatalogEntitlementsIndexRoute
+  '/catalog/features/': typeof CatalogFeaturesIndexRoute
   '/catalog/licenses/': typeof CatalogLicensesIndexRoute
   '/catalog/models/': typeof CatalogModelsIndexRoute
   '/catalog/vouchers/': typeof CatalogVouchersIndexRoute
@@ -1403,6 +1422,7 @@ export interface FileRouteTypes {
     | '/settings/'
     | '/catalog/addons/$addonSlug'
     | '/catalog/entitlements/$entitlementSlug'
+    | '/catalog/features/$featureSlug'
     | '/catalog/licenses/$licenseSlug'
     | '/catalog/vouchers/$voucherId'
     | '/customers/instances/$instanceSlug'
@@ -1426,6 +1446,7 @@ export interface FileRouteTypes {
     | '/ai/pricing/'
     | '/catalog/addons/'
     | '/catalog/entitlements/'
+    | '/catalog/features/'
     | '/catalog/licenses/'
     | '/catalog/models/'
     | '/catalog/vouchers/'
@@ -1526,6 +1547,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/releases'
     | '/settings'
+    | '/catalog/features/$featureSlug'
     | '/ai/models/import'
     | '/ai/models/new'
     | '/catalog/models/import'
@@ -1545,6 +1567,7 @@ export interface FileRouteTypes {
     | '/ai/pricing'
     | '/catalog/addons'
     | '/catalog/entitlements'
+    | '/catalog/features'
     | '/catalog/licenses'
     | '/catalog/models'
     | '/catalog/vouchers'
@@ -1664,6 +1687,7 @@ export interface FileRouteTypes {
     | '/settings/'
     | '/catalog/addons/$addonSlug'
     | '/catalog/entitlements/$entitlementSlug'
+    | '/catalog/features/$featureSlug'
     | '/catalog/licenses/$licenseSlug'
     | '/catalog/vouchers/$voucherId'
     | '/customers/instances/$instanceSlug'
@@ -1687,6 +1711,7 @@ export interface FileRouteTypes {
     | '/ai/pricing/'
     | '/catalog/addons/'
     | '/catalog/entitlements/'
+    | '/catalog/features/'
     | '/catalog/licenses/'
     | '/catalog/models/'
     | '/catalog/vouchers/'
@@ -1793,7 +1818,9 @@ export interface RootRouteChildren {
   IntegrationsIndexRoute: typeof IntegrationsIndexRoute
   NotificationsIndexRoute: typeof NotificationsIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
+  CatalogFeaturesFeatureSlugRouteRoute: typeof CatalogFeaturesFeatureSlugRouteRoute
   CatalogLicensesLicenseSlugRouteRoute: typeof CatalogLicensesLicenseSlugRouteRouteWithChildren
+  CatalogFeaturesIndexRoute: typeof CatalogFeaturesIndexRoute
   CatalogLicensesIndexRoute: typeof CatalogLicensesIndexRoute
   FeatureFlagsNewIndexRoute: typeof FeatureFlagsNewIndexRoute
   IntegrationsWebhooksWebhookIdEditRoute: typeof IntegrationsWebhooksWebhookIdEditRoute
@@ -2162,6 +2189,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/catalog/entitlements/$entitlementSlug'
       preLoaderRoute: typeof CatalogEntitlementsEntitlementSlugRouteRouteImport
       parentRoute: typeof CatalogEntitlementsRouteRoute
+    }
+    '/catalog/features/': {
+      id: '/catalog/features/'
+      path: '/catalog/features'
+      fullPath: '/catalog/features/'
+      preLoaderRoute: typeof CatalogFeaturesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/catalog/features/$featureSlug': {
+      id: '/catalog/features/$featureSlug'
+      path: '/catalog/features/$featureSlug'
+      fullPath: '/catalog/features/$featureSlug'
+      preLoaderRoute: typeof CatalogFeaturesFeatureSlugRouteRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/catalog/licenses/': {
       id: '/catalog/licenses/'
@@ -3414,8 +3455,10 @@ const rootRouteChildren: RootRouteChildren = {
   IntegrationsIndexRoute: IntegrationsIndexRoute,
   NotificationsIndexRoute: NotificationsIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,
+  CatalogFeaturesFeatureSlugRouteRoute: CatalogFeaturesFeatureSlugRouteRoute,
   CatalogLicensesLicenseSlugRouteRoute:
     CatalogLicensesLicenseSlugRouteRouteWithChildren,
+  CatalogFeaturesIndexRoute: CatalogFeaturesIndexRoute,
   CatalogLicensesIndexRoute: CatalogLicensesIndexRoute,
   FeatureFlagsNewIndexRoute: FeatureFlagsNewIndexRoute,
   IntegrationsWebhooksWebhookIdEditRoute:

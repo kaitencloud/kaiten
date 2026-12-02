@@ -1,4 +1,6 @@
 import {
+  ADA,
+  aimedAt,
   buildFeature,
   buildFeatureRecord,
   type FeatureRecordStep,
@@ -7,8 +9,6 @@ import {
 } from '../_support/fixtures';
 import { FeatureCatalogAppModel } from '../_support/model/feature-catalog-app-model';
 import {
-  ADA,
-  aimedAt,
   defaultFeatureRecords,
   FEATURE_CATALOG_CLOCK,
   FEATURE_CATALOG_RELEASES,
@@ -84,6 +84,61 @@ export function createLongHistoryFeatureCatalogModel() {
         slug: 'report-builder',
         steps: longJourney(),
         tags: ['reporting'],
+      }),
+    ]),
+  });
+}
+
+/** What the unusual-values scenario holds: who and what each Feature is there to show. */
+export const UNUSUAL_FEATURES = {
+  /** BETA, with an author known by an id alone, a note on several lines and a year below 1000. */
+  oddEntries: { name: 'Odd entries', slug: 'odd-entries' },
+  /** The id of the author who has no name. */
+  nameless: '3f6c1f0e-9b52-4c0a-8f3a-5d2f0c9b7a11',
+  /** PLANNED, with a name, a slug, a description, tags and a note that hold no place to break a line. */
+  unbroken: { name: 'N'.repeat(100), slug: 's'.repeat(100) },
+} as const;
+
+/**
+ * Two Features whose values are valid and unusual: an author the API names by an
+ * id alone, a note on several lines, a target in a year below 1000, and a name,
+ * a slug, a description, tags and a note of one unbroken word each.
+ */
+export function createUnusualValuesFeatureCatalogModel() {
+  return new FeatureCatalogAppModel({
+    ...world,
+    ...featureSeedOf([
+      buildFeatureRecord({
+        ...UNUSUAL_FEATURES.oddEntries,
+        by: ADA,
+        steps: [
+          { at: '2026-01-05T09:00:00.000Z', stage: [null, 'PLANNED'] },
+          {
+            at: '2026-01-06T09:00:00.000Z',
+            target: [null, aimedAt('GA', '0027-03')],
+          },
+          {
+            at: '2026-01-07T09:00:00.000Z',
+            by: { id: UNUSUAL_FEATURES.nameless },
+            note: 'Line one\nLine two',
+            stage: ['PLANNED', 'BETA'],
+          },
+        ],
+      }),
+      buildFeatureRecord({
+        ...UNUSUAL_FEATURES.unbroken,
+        by: ADA,
+        description: 'D'.repeat(300),
+        steps: [
+          { at: '2026-01-05T09:00:00.000Z', stage: [null, 'PLANNED'] },
+          {
+            at: '2026-01-06T09:00:00.000Z',
+            note: 'x'.repeat(300),
+            stage: ['PLANNED', 'ALPHA'],
+          },
+          { at: '2026-01-07T09:00:00.000Z', stage: ['ALPHA', 'PLANNED'] },
+        ],
+        tags: ['t'.repeat(50)],
       }),
     ]),
   });

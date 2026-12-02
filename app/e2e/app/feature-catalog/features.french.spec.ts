@@ -1,0 +1,164 @@
+import { expect, test } from '../_support/app-test';
+import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
+import { startInLanguage } from '../_support/language';
+import { installFeatureCatalogAppMocks } from '../_support/mocks/install-feature-catalog-app-mocks';
+import { createFeatureCatalogModel } from './feature-catalog.scenarios';
+import { FEATURES } from './feature-catalog.world';
+
+// The console reads its language when it starts. The Features have their text in French, with
+// "fonctionnalité" for a Feature and "étape" for its stage, their dates and their periods as the
+// language writes them, and no English word where a key would be missing. What the API wrote (the
+// name of a Feature, its description, the note of a change) is the API's and stays as it came; so
+// does the word "release", which the French of the console keeps.
+
+test.use({ timezoneId: 'UTC' });
+
+test.beforeEach(async ({ page }) => {
+  await startInLanguage(page, 'fr');
+  await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
+});
+
+test.describe('the Features, read in French', () => {
+  test('the list: its columns, its filters, the stage and the target of each row', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+
+    await features.gotoList('Fonctionnalités');
+
+    await expect(
+      page.getByText(
+        'Ce que votre produit promet, livre et retire, fonctionnalité par fonctionnalité.',
+      ),
+    ).toBeVisible();
+    await expect(features.searchField('Nom ou slug')).toBeVisible();
+    const columns = page.getByRole('columnheader');
+    for (const header of ['Nom', 'Étape', 'Cible', 'Tags', 'Depuis', 'Créée']) {
+      await expect(columns.filter({ hasText: header }).first()).toBeVisible();
+    }
+    await expect(features.stageOf('Single sign-on')).toHaveText('Bêta');
+    await expect(features.targetOf('Single sign-on')).toContainText(
+      'Disponible',
+    );
+    await expect(features.targetOf('Single sign-on')).toContainText('T2 2026');
+    await expect(features.targetOf('Saved views')).toContainText('mai 2026');
+    await expect(features.targetOf('Scheduled reports')).toHaveText(
+      'Sans cible',
+    );
+    await expect(features.row('Single sign-on')).toContainText('2 févr. 2026');
+    // The tags that do not fit are counted, and named for a screen reader in French.
+    await expect(
+      features.tagsOf(FEATURES.longNameAndTwentyTags.name),
+    ).toContainText('+18');
+    await expect(
+      features.tagsOf(FEATURES.longNameAndTwentyTags.name),
+    ).toContainText('18 autres tags');
+    await expect(
+      page.getByText('Affichage des enregistrements 1-10 sur 11'),
+    ).toBeVisible();
+  });
+
+  test('the list: what it says when a search keeps no row, and the Features entry of the Catalog', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    await features.gotoList('Fonctionnalités');
+
+    await features.searchField('Nom ou slug').fill('introuvable');
+
+    await expect(features.filteredEmpty()).toContainText(
+      'Aucune fonctionnalité ne correspond',
+    );
+    await features
+      .filteredEmpty()
+      .getByRole('button', { name: 'Effacer les filtres' })
+      .click();
+    await expect(features.filteredEmpty()).toHaveCount(0);
+    await expect(
+      page
+        .getByRole('navigation', { name: 'breadcrumb' })
+        .getByText('Catalogue'),
+    ).toBeVisible();
+    await expect(
+      page
+        .locator('[data-sidebar="content"]')
+        .getByRole('link', { exact: true, name: 'Fonctionnalités' }),
+    ).toBeVisible();
+  });
+
+  test('the list: the filters on the stage and on the tags are named in French', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    await features.gotoList('Fonctionnalités');
+
+    await page.getByRole('button', { exact: true, name: 'Filtrer' }).click();
+
+    await expect(
+      page.getByRole('option', { exact: true, name: 'Étape' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('option', { exact: true, name: 'Tags' }),
+    ).toBeVisible();
+    await page.getByRole('option', { exact: true, name: 'Étape' }).click();
+    await expect(
+      page.getByRole('dialog').getByRole('option', { name: 'Bêta' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('dialog').getByRole('option', { name: 'Disponible' }),
+    ).toBeVisible();
+  });
+
+  test('the page of a Feature: its cards, and each sentence of its timeline', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+
+    await features.gotoFeature('single-sign-on', 'Single sign-on');
+
+    const details = features.detailsCard('Détails');
+    await expect(details).toContainText('Détails');
+    await expect(features.field(details, 'Créée')).toContainText(
+      '3 nov. 2025, 09:00',
+    );
+    await expect(features.field(details, 'Modifiée')).toContainText(
+      '9 mars 2026, 13:00',
+    );
+    const lifecycle = features.lifecycleCard('Cycle de vie');
+    await expect(lifecycle).toContainText('Cycle de vie');
+    await expect(features.field(lifecycle, 'Étape')).toContainText(
+      'Depuis le 2 févr. 2026',
+    );
+    await expect(features.field(lifecycle, 'Cible')).toContainText('T2 2026');
+
+    const timeline = page.getByRole('list', { name: 'Chronologie' });
+    await expect(timeline.getByText('Cible avancée')).toHaveCount(1);
+    await expect(timeline.getByText('Cible reportée')).toHaveCount(2);
+    await expect(timeline.getByText('Cible annoncée')).toHaveCount(1);
+    await expect(timeline.getByText('Créée à l’étape')).toHaveCount(1);
+    const moved = features.entriesOfKind('moved').first();
+    await expect(moved).toContainText('Passée de l’étape');
+    await expect(moved).toContainText('à l’étape');
+    await expect(moved).toContainText('par Grace Hopper');
+    await expect(moved).toContainText('« SAML first, OIDC next. »');
+    await expect(moved.locator('[data-stage]')).toHaveText(['Alpha', 'Bêta']);
+    // Between the two targets of a move, a screen reader hears it in French.
+    await expect(
+      features.entriesOfChange('postponed').first().getByText('devenant'),
+    ).toHaveClass(/sr-only/);
+  });
+
+  test('the timeline: the Release a change came with and a target removed', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+
+    await features.gotoFeature('csv-export', 'CSV export');
+
+    const moved = features.entriesOfKind('moved').first();
+    await expect(moved).toContainText('avec la release v1.3.0');
+    const removed = features.entriesOfChange('removed');
+    await expect(removed).toContainText('Cible retirée');
+    await expect(removed).toContainText('(était');
+  });
+});
