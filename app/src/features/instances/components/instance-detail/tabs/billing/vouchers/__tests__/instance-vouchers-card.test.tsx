@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
 import type { AnchorHTMLAttributes } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
 import type { Redemption } from '@/api-client';
 import {
@@ -68,11 +68,18 @@ const serve = (redemptions: Redemption[] = [BOOST_REDEMPTION, DISCOUNT_REDEMPTIO
   server.use(handleListInstanceVouchers(() => HttpResponse.json(redemptions)));
 
 beforeEach(() => {
+  // Test while the storage boost is active, without faking async UI timers.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-09T10:00:00.000Z'));
   toast.error.mockReset();
   toast.success.mockReset();
   getAuthToken.mockResolvedValue(sessionToken(SCOPES));
   server.use(handleGetBillingCapabilities({ body: billingCapabilitiesProfiles.stackWithVouchers() }));
   serve();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 const renderCard = () => renderWithClient(<InstanceVouchersCard instanceSlug="globex-production" />);
