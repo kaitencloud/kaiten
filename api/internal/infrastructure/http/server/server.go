@@ -2,10 +2,8 @@ package server
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -44,6 +42,9 @@ import (
 )
 
 type Dependencies struct {
+	// DaprCallbackToken is the inbound sidecar credential, not a tenant token
+	// or the Dapr API credential used in the opposite direction.
+	DaprCallbackToken string
 	// Auth authenticates the CORE listener. It accepts organization credentials
 	// and cannot produce a platform principal -- see internal/platform/auth.
 	Auth auth.Middleware
@@ -74,6 +75,11 @@ type Dependencies struct {
 	UsageReporter      services.UsageReporter
 	// PlatformFlags is an explicit trusted source hook, also used by pure tests.
 	PlatformFlags services.PlatformFlags
+	// RegisterTenantRoutes is supplied only by a trusted edition composition root.
+	// It gets the Core group after authentication, JIT and stored authorization,
+	// never a Platform, provider or Dapr callback router. Returned cleanup runs
+	// after the listener drain. Each handler must still resolve its caller.
+	RegisterTenantRoutes func(fiber.Router, services.PlatformFlags) func()
 }
 
 // Server runs two HTTP stacks in one process.
@@ -105,10 +111,11 @@ type Server struct {
 	platformAPI    huma.API
 	platformConfig huma.Config
 
-	flagReporter  *dogfooding.Reporter
-	usageReporter *dogfooding.Reporter
-	deps          Dependencies
-	cfg           config.Config
+	platformFlagSource services.PlatformFlags // uncached rollout evaluation
+	flagReporter       *dogfooding.Reporter
+	usageReporter      *dogfooding.Reporter
+	deps               Dependencies
+	cfg                config.Config
 
 	// app is the constructed application: every module, every background worker
 	// this process runs, and one shutdown to drain them. This server builds it
@@ -116,12 +123,9 @@ type Server struct {
 	// assemble the object graph itself.
 	app *kaiten.Kaiten
 
-	// ready latches true the first time the readiness probe finds this process fit
-	// to serve: the database schema current, and the connectors this binary ships
-	// registered. Both only ever move forward — the schema version is installed
-	// out-of-band by kaiten-admin-tools and never rolls back, and a registration is
-	// a committed row — so once observed the latch turns the steady-state readyz
-	// check into an atomic load instead of a DB round trip on every probe.
+	// ready latches true after the first successful readiness check, so we no
+	// longer recheck the schema version or register connectors. In external
+	// partition mode the runway is still checked on each probe: it can run out.
 	ready atomic.Bool
 
 	// startupMu serialises the work behind that latch, so a burst of probes against
@@ -129,6 +133,7 @@ type Server struct {
 	// probe. Not a sync.Once: the work legitimately fails against a database that
 	// has not been migrated yet, and the next probe has to try again.
 	startupMu sync.Mutex
+	closeOnce sync.Once
 }
 
 func New(ctx context.Context, deps Dependencies, cfg config.Config) (*Server, error) {
@@ -145,6 +150,7 @@ func New(ctx context.Context, deps Dependencies, cfg config.Config) (*Server, er
 		cfg:  cfg,
 	}
 	if err := s.setupApp(ctx); err != nil {
+		s.Close()
 		return nil, err
 	}
 	return s, nil
@@ -404,19 +410,21 @@ func (s *Server) readinessProbe(c fiber.Ctx) bool {
 		return true
 	}
 
-	// Both conditions behind the latch only move forward, so once we've observed
-	// them there is no need to keep hitting the database on every probe.
-	if s.ready.Load() {
+	latched := s.ready.Load()
+	if latched && !s.cfg.UsageLedger.ExternalPartitions {
 		return true
 	}
 
 	ctx, cancel := context.WithTimeout(c.Context(), readinessWorkTimeout)
 	defer cancel()
+	if latched {
+		return s.usageLedgerReady(ctx)
+	}
 
 	s.startupMu.Lock()
 	defer s.startupMu.Unlock()
 	if s.ready.Load() {
-		return true
+		return !s.cfg.UsageLedger.ExternalPartitions || s.usageLedgerReady(ctx)
 	}
 
 	current, err := database.IsSchemaCurrent(ctx, s.deps.DB)
@@ -438,15 +446,21 @@ func (s *Server) readinessProbe(c fiber.Ctx) bool {
 		return false
 	}
 
-	// Every accepted usage report writes the journal, and a month with no partition
-	// fails every one of them: a replica does not serve until reports have
-	// somewhere to land.
-	if err := s.app.EnsureUsageLedger(ctx); err != nil {
-		slog.ErrorContext(ctx, "readiness check failed: usage journal partitions", "error", err)
+	if !s.usageLedgerReady(ctx) {
 		return false
 	}
 
 	s.ready.Store(true)
+	return true
+}
+
+// Every accepted usage report writes the journal: a replica is not ready if
+// reports have nowhere to land.
+func (s *Server) usageLedgerReady(ctx context.Context) bool {
+	if err := s.app.EnsureUsageLedger(ctx); err != nil {
+		slog.ErrorContext(ctx, "readiness check failed: usage journal partitions", "error", err)
+		return false
+	}
 	return true
 }
 
@@ -584,6 +598,11 @@ func (s *Server) setupRoutes() {
 		App:       s.app,
 	})
 	s.registerGraphQL(apiGroup)
+	if register := s.deps.RegisterTenantRoutes; register != nil {
+		if stop := register(apiGroup, s.platformFlagSource); stop != nil {
+			s.app.OnStop(stop)
+		}
+	}
 }
 
 // setupCoreRoutes builds the public stack: the /dapr group, the /api group with
@@ -593,7 +612,11 @@ func (s *Server) setupRoutes() {
 func (s *Server) setupCoreRoutes() (apiGroup, daprGroup fiber.Router) {
 	// Dapr group is created first — before any auth middleware — so subscriber
 	// routes are never inside the authentication pipeline.
-	daprGroup = s.router.Group("/dapr")
+	if token := s.deps.DaprCallbackToken; token != "" {
+		daprGroup = s.router.Group("/dapr", requireDaprCallbackToken(token))
+	} else {
+		daprGroup = s.router.Group("/dapr")
+	}
 
 	apiGroup = s.router.Group("/api")
 
@@ -854,93 +877,13 @@ func (s *Server) registerGraphQL(router fiber.Router) {
 	gqlHandler.RegisterRoutes(router)
 }
 
-// listenerDrainTimeout bounds the shutdown Start performs when one listener stops
-// on its own. It is not the graceful-shutdown budget -- that one belongs to
-// whoever calls Stop (30s in cmd/server) -- it is the wait for the *other* socket
-// to close once the process has already decided it is going down.
-const listenerDrainTimeout = 5 * time.Second
-
-// Start serves both listeners and blocks until neither is serving.
-//
-// Two goroutines, one channel, and a rule: whichever listener stops first, the
-// other comes down with it. A process serving its Core API on the public port
-// while its Platform API is dead — or, worse, the reverse — is a half-open
-// service that reports itself healthy; failing the whole process instead is what
-// makes the two ports one deployment unit. The error goes back to the caller,
-// which exits non-zero exactly as it did when there was one listener.
-func (s *Server) Start() error {
-	if s.router == nil || s.platformRouter == nil {
-		return errors.New("application not initialized")
-	}
-
-	errs := make(chan error, 2)
-	go func() { errs <- listen(s.platformRouter, s.cfg.Server.PlatformPort, "platform") }()
-	go func() { errs <- listen(s.router, s.cfg.Server.Port, "core") }()
-
-	// One listener has returned: it either failed to bind or Stop drained it.
-	first := <-errs
-
-	drainCtx, cancel := context.WithTimeout(context.Background(), listenerDrainTimeout)
-	defer cancel()
-	drained := s.stopListeners(drainCtx)
-
-	// And now the other, so Start returns only once nothing is listening. Joined
-	// rather than picked between: a bind failure on one port and a drain error on
-	// the other are two different facts and an operator needs both.
-	return errors.Join(first, <-errs, drained)
-}
-
-func listen(app *fiber.App, port uint, surface string) error {
-	addr := ":" + strconv.FormatUint(uint64(port), 10)
-	if err := app.Listen(addr); err != nil {
-		return fmt.Errorf("%s listener on %s: %w", surface, addr, err)
-	}
-	return nil
-}
-
-func (s *Server) Stop(ctx context.Context) error {
-	if s.router == nil {
-		return nil
-	}
-	err := s.stopListeners(ctx)
-	// After both routers have drained, so a worker is never stopped out from under a
-	// request still using it, and before the usage reporter closes, because a
-	// draining worker may still report.
-	if s.app != nil {
-		s.app.Close()
-	}
-	if reporter, ok := s.deps.UsageReporter.(interface{ Close() }); ok {
-		reporter.Close()
-	}
-	if s.flagReporter != nil {
-		s.flagReporter.Close()
-	}
-	return err
-}
-
-// stopListeners drains both HTTP servers and reports every failure. It is safe to
-// call twice — Start calls it when a listener returns, and the signal handler
-// calls Stop, which calls it again — because shutting down a server that has
-// already stopped is a no-op.
-func (s *Server) stopListeners(ctx context.Context) error {
-	var errs []error
-	for surface, app := range map[string]*fiber.App{"core": s.router, "platform": s.platformRouter} {
-		if app == nil {
-			continue
-		}
-		if err := app.ShutdownWithContext(ctx); err != nil {
-			errs = append(errs, fmt.Errorf("shut down the %s listener: %w", surface, err))
-		}
-	}
-	return errors.Join(errs...)
-}
-
 func (s *Server) Router() *fiber.App {
 	return s.router
 }
 
-// PlatformRouter exposes the internal listener's Fiber app, for the boundary tests
-// that assert what is registered on which of the two.
+// PlatformRouter exposes the internal listener's Fiber app. Edition composition
+// may attach private checks outside /api before serving; these must not install
+// Platform routes or rely on its authentication. Boundary tests use both routers.
 func (s *Server) PlatformRouter() *fiber.App {
 	return s.platformRouter
 }

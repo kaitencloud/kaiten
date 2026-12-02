@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -27,8 +26,8 @@ const (
 	// sweepLockID elects one replica per pass: the version of the migration that
 	// created the journal, the house convention for a sweep's lock.
 	sweepLockID = int64(20261005170000)
-	// ddlLockID serializes partition DDL across replicas, the readiness check and
-	// the pass alike.
+	// ddlLockID serializes partition DDL across legacy readiness and maintenance
+	// and the standalone admin command.
 	ddlLockID = sweepLockID + 1
 
 	defaultInterval       = 24 * time.Hour
@@ -50,6 +49,9 @@ const (
 
 // Config schedules the maintenance pass and says how long rows are kept.
 type Config struct {
+	// ExternalPartitions makes readiness and the sweep check the runway without
+	// DDL; the sweep still deletes eligible rows.
+	ExternalPartitions bool
 	// Interval between passes; below 0 disables the pass, 0 means daily.
 	Interval     time.Duration
 	InitialDelay time.Duration
@@ -58,9 +60,9 @@ type Config struct {
 	Settings       Settings
 }
 
-// Maintenance keeps the journal's partitions a year ahead and applies its
-// retention: a daily pass elected on one replica, and EnsureReady, which every
-// replica runs before it serves.
+// Maintenance monitors the runway (and fills it in legacy mode) and applies
+// retention. One replica is elected to run the daily pass; every replica runs
+// EnsureReady.
 type Maintenance struct {
 	pool   *pgxpool.Pool
 	reader services.EntitlementConfig
@@ -117,7 +119,7 @@ func (m *Maintenance) initMetrics() {
 		slog.Warn("failed to register usage ledger metric", "metric", "partition_drop_blocked", "error", err)
 	}
 	if m.rowsDeleted, err = meter.Int64Counter("kaiten.usage.ledger.rows_deleted",
-		metric.WithDescription("usage_ledger rows deleted for organizations that keep less history than the ceiling"),
+		metric.WithDescription("usage_ledger rows deleted by retention maintenance"),
 		metric.WithUnit("{row}")); err != nil {
 		slog.Warn("failed to register usage ledger metric", "metric", "rows_deleted", "error", err)
 	}
@@ -138,37 +140,31 @@ func (m *Maintenance) Stop() { m.sweep.Stop() }
 // Sweep runs one pass now, election included. Exported for tests.
 func (m *Maintenance) Sweep(ctx context.Context) error { return m.sweep.Sweep(ctx) }
 
-// EnsureReady creates any missing partition of the previous month through
-// twelve months ahead, then fails only if a month reports can land in right
-// now has none: the current month, and the next one within a day of the
-// month's end. A later month that could not be created is logged and left to
-// the daily pass -- an alert, not a reason to refuse traffic.
+// EnsureReady checks the partitions needed for reports to land. In legacy
+// mode it first tries to create missing partitions from the previous month
+// through twelve months ahead.
 func (m *Maintenance) EnsureReady(ctx context.Context) error {
 	now, err := databaseNow(ctx, m.pool)
 	if err != nil {
 		return err
 	}
 
-	ahead, err := ensurePartitions(ctx, m.pool, now, ddlLockID)
-	m.partitionsAhead.Record(ctx, int64(ahead))
-	if err != nil {
-		slog.WarnContext(ctx, "usage_ledger: could not create every partition ahead", "months_ahead", ahead, "error", err)
+	if !m.cfg.ExternalPartitions {
+		ahead, err := ensurePartitions(ctx, m.pool, now, ddlLockID)
+		m.partitionsAhead.Record(ctx, int64(ahead))
+		if err != nil {
+			slog.WarnContext(ctx, "usage_ledger: could not create every partition ahead", "months_ahead", ahead, "error", err)
+		}
 	}
 
 	attached, err := attachedMonths(ctx, m.pool)
 	if err != nil {
 		return err
 	}
-	required := []time.Time{monthStart(now)}
-	if next := period.AddMonths(monthStart(now), 1); next.Sub(now) <= 24*time.Hour {
-		required = append(required, next)
+	if m.cfg.ExternalPartitions {
+		m.partitionsAhead.Record(ctx, int64(monthsAheadOf(now, attached)))
 	}
-	for _, month := range required {
-		if !slices.ContainsFunc(attached, month.Equal) {
-			return fmt.Errorf("usage_ledger has no partition %s: every usage report dated in it would fail", partitionName(month))
-		}
-	}
-	return nil
+	return checkPartitionsReady(now, attached)
 }
 
 // pass is one elected maintenance pass, on the connection holding the sweep
@@ -181,18 +177,31 @@ func (m *Maintenance) pass(ctx context.Context, conn *pgxpool.Conn) error {
 	}
 
 	var errs []error
-	ahead, err := ensurePartitions(ctx, conn, now, ddlLockID)
-	m.partitionsAhead.Record(ctx, int64(ahead))
-	if err != nil {
-		errs = append(errs, err)
-	}
-	if ahead < lowMonthsAhead {
-		slog.ErrorContext(ctx, "usage_ledger: fewer than three months of partitions ahead; reports will fail once they run out",
-			"months_ahead", ahead)
-	}
-
-	if err := m.dropExpired(ctx, conn, now); err != nil {
-		errs = append(errs, err)
+	if m.cfg.ExternalPartitions {
+		attached, err := attachedMonths(ctx, conn)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			ahead := monthsAheadOf(now, attached)
+			m.partitionsAhead.Record(ctx, int64(ahead))
+			if ahead < lowMonthsAhead {
+				slog.WarnContext(ctx, "usage_ledger: fewer than three months of partitions ahead; run kaiten-admin-tools usage-ledger ensure-partitions",
+					"months_ahead", ahead)
+			}
+		}
+	} else {
+		ahead, err := ensurePartitions(ctx, conn, now, ddlLockID)
+		m.partitionsAhead.Record(ctx, int64(ahead))
+		if err != nil {
+			errs = append(errs, err)
+		}
+		if ahead < lowMonthsAhead {
+			slog.ErrorContext(ctx, "usage_ledger: fewer than three months of partitions ahead; reports will fail once they run out",
+				"months_ahead", ahead)
+		}
+		if err := m.dropExpired(ctx, conn, now); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	if err := m.purgeOrganizations(ctx, conn, now); err != nil {
 		errs = append(errs, err)
@@ -264,17 +273,14 @@ func (m *Maintenance) dropExpired(ctx context.Context, conn *pgxpool.Conn, now t
 	return errors.Join(errs...)
 }
 
-// purgeOrganizations deletes, organization by organization, the rows older
-// than its window, for every organization keeping less history than the drop
-// ceiling (or every organization with a finite window when dropping is off).
-// An organization whose retention is unknown keeps its rows.
+// purgeOrganizations deletes rows using each organization's live window.
+// External mode also uses this protected DELETE in place of dropping whole
+// partitions. Unknown and unlimited organizations' rows are left alone.
 func (m *Maintenance) purgeOrganizations(ctx context.Context, conn *pgxpool.Conn, now time.Time) error {
 	organizations, err := db.New(conn).ListUsageLedgerOrganizations(ctx)
 	if err != nil {
 		return fmt.Errorf("list usage_ledger organizations: %w", err)
 	}
-	ceiling, dropEnabled := m.cfg.Settings.dropCeilingMonths()
-
 	var errs []error
 	for _, organizationID := range organizations {
 		if ctx.Err() != nil {
@@ -286,18 +292,16 @@ func (m *Maintenance) purgeOrganizations(ctx context.Context, conn *pgxpool.Conn
 		// the window of a licence that has since changed.
 		months, source := windowMonths(readCtx, m.reader.LiveConfigValue, m.cfg.Settings, organizationID)
 		cancel()
-		switch {
-		case source == sourceUnknown:
+		if source == sourceUnknown {
 			m.retentionUnknown.Add(ctx, 1)
 			slog.WarnContext(ctx, "usage_ledger: retention unknown, keeping the organization's rows", "organization_id", organizationID)
 			continue
-		case months == 0:
-			continue // kept forever
-		case dropEnabled && months >= ceiling:
-			continue // dropping partitions already applies it
 		}
 
-		cutoff := m.cfg.Settings.cutoff(now, months)
+		cutoff, purge := m.cfg.purgeCutoff(now, months)
+		if !purge {
+			continue
+		}
 		deleted, err := m.purgeOrganization(ctx, conn, organizationID, cutoff)
 		if deleted > 0 {
 			m.rowsDeleted.Add(ctx, deleted, metric.WithAttributes(attribute.String("source", string(source))))
@@ -309,6 +313,26 @@ func (m *Maintenance) purgeOrganizations(ctx context.Context, conn *pgxpool.Conn
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// purgeCutoff is called only after a successful live retention lookup.
+func (c Config) purgeCutoff(now time.Time, months int) (time.Time, bool) {
+	if months == 0 {
+		return time.Time{}, false // kept forever
+	}
+	if ceiling, enabled := c.Settings.dropCeilingMonths(); enabled && months >= ceiling {
+		if !c.ExternalPartitions {
+			return time.Time{}, false // dropping partitions already applies it
+		}
+		// The legacy partition must have ENDED by the ceiling, so a partial
+		// month cannot be purged here. Never delete inside idempotency either.
+		boundary := monthStart(period.AddMonths(now, -ceiling))
+		if horizon := now.Add(-c.Settings.IdempotencyWindow); horizon.Before(boundary) {
+			return horizon, true
+		}
+		return boundary, true
+	}
+	return c.Settings.cutoff(now, months), true
 }
 
 // purgeOrganization deletes the organization's rows older than cutoff.

@@ -17,6 +17,14 @@ on:
       - 'scripts/contract/**'
       - 'scripts/tests/test-contract-next-version.sh'
       - 'scripts/tests/test-contract-release.sh'
+      - 'scripts/tests/test-ce-contracts.sh'
+      - 'scripts/export-ce-source.sh'
+      - '.github/actions/ce-source/**'
+      - '.github/workflows/release-graphql-schema.yml'
+      - 'app/openapi.yaml'
+      - 'app/platform-openapi.yaml'
+      - 'api/internal/infrastructure/http/graphql/gqlgen.yml'
+      - 'api/internal/**/*.graphqls'
       - '.github/workflows/contract-ci.yml'
       - '.github/workflows/release-contract.yml'
 
@@ -32,6 +40,26 @@ env:
   GO_VERSION: "1.27.x"
 
 jobs:
+  ce-artifacts:
+    name: Community contract inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/ce-source
+        id: ce
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: Verify both OpenAPI documents from the CE export
+        working-directory: ${{ steps.ce.outputs.path }}
+        run: sh scripts/contract/check-ce-openapi.sh
+      - name: Verify GraphQL assembly and rejection of non-Community fragments
+        env:
+          CE_SOURCE: ${{ steps.ce.outputs.path }}
+        run: bash scripts/tests/test-ce-contracts.sh "$CE_SOURCE"
+
   next-version:
     name: Contract version rule
     runs-on: ubuntu-latest

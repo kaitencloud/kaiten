@@ -1,6 +1,72 @@
 global:
   imagePullSecrets: []
 
+# Unpublished Cloud preview. References only; the chart does not create a DB,
+# populate credentials, configure EE delivery transport, or attest artifacts.
+cloud:
+  enabled: false
+  images:
+    api: ""        # full digest-pinned image reference
+    console: ""
+    adminTools: "" # the same image for Core and SaaS admin commands
+  runtimeDatabase:
+    existingSecret: ""
+    existingSecretKey: SAAS_API_DATABASE_CONNECTION_STRING
+  demoStatusEnabled: false
+  # Switch the existing saas-api Helm release to the same image as Core while
+  # retaining its independent Dapr app, Service, ingress and DB settings.
+  retainedSaaS:
+    enabled: false
+    # Keep the legacy migration, bootstrap and catalogue Jobs off during a
+    # serving-only handoff. Opt in separately when intentionally operating them.
+    runHooks: false
+    settings: {}
+  svixCatalogue:
+    enabled: false # standalone operator phase; never an install/upgrade hook
+    serviceAccountName: ""
+    origin: ""
+    specConfigMap: ""
+    specSHA256: ""
+    keySecret: ""
+    keySHA256: ""
+  migrate:
+    enabled: false # explicit preparation stage only; API and console disabled
+    serviceAccountName: "" # dedicated existing ServiceAccount, token not mounted
+    database:
+      existingSecret: ""
+      existingSecretKey: SAAS_API_DATABASE_CONNECTION_STRING
+
+# Optional, application-owned Core schema Job. Leave off for a pre-migrated DB
+# or an existing installation whose legacy infra release owns migrations.
+# This hook never creates a database, a role or a Secret.
+migrate:
+  enabled: false
+  activeDeadlineSeconds: 600
+  image:
+    repository: ghcr.io/kaitencloud/admin-tools
+    tag: "" # defaults to api.image.tag
+    pullPolicy: IfNotPresent
+  database:
+    existingSecret: "" # dedicated migration credential Secret, in this namespace
+    existingSecretKey: KAITEN_DATABASE_CONNECTION_STRING
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+# Optional application maintenance for a DML-only serving role. Uses the same
+# matched admin image as migrate, but runs only the partition creation command.
+# Leave disabled if an external scheduler is responsible for partition creation.
+usageLedgerPartitions:
+  enabled: false
+  schedule: "17 2 * * *" # UTC
+  database:
+    existingSecret: "" # schema-owner DSN; may reuse the migration Secret
+    existingSecretKey: KAITEN_DATABASE_CONNECTION_STRING
+
 # OpenTelemetry used to live here, as global.observability.{otelEnabled,
 # otlpEndpoint,otelInsecure}. It is api.config.otel now, spelled the way the API's
 # own config file spells it, and the old keys are refused at render rather than
@@ -286,6 +352,8 @@ api:
   terminationGracePeriodSeconds: 30
 
   # Pod-level metadata and security context.
+  # Optional known Secret (key token) for sidecar-to-Core callback authentication.
+  daprCallbackSecret: ""
   podAnnotations: {}
   podLabels: {}
   podSecurityContext:
@@ -395,13 +463,16 @@ api:
   # ksm_ the bootstrap Job mints is the same story. Neither exists at install
   # time, so neither can be a value.
   #
-  # Mounted with envFrom + optional: true whichever way it arrives, so an absent
-  # Secret is a process that refuses to start naming the setting it is missing,
-  # rather than a container the kubelet will not create at all.
+  # In legacy mode the Secret is mounted by envFrom with optional: true.
+  # Providing an explicit key below uses a required, single-entry reference.
   secret:
     databaseConnectionString: ""
     otelAuthorization: ""
     existingSecret: ""
+    # Optional mapping of one external Secret key to the runtime DSN. With
+    # this set, the API mounts only that key, not the other Secret entries.
+    # Use api.extraEnv for non-DB credentials in this mode.
+    existingSecretKey: ""
 
   # Environment overrides, passed through to the container as-is. Empty by
   # default: with settings in api.config and credentials in api.secret, an

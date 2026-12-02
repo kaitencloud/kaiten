@@ -1,0 +1,872 @@
+replicaCount: 1
+
+image:
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+service:
+  # Becomes server.listen_port in the mounted configuration file, and the
+  # container port and Service port. Envoy's static config targets this service
+  # at http://saas-api:8080, so changing it means changing Envoy too.
+  port: 8080
+
+serviceAccount:
+  create: true
+  annotations: {}
+
+# ── Ingress: the routes that put this service on kaiten's host ───────────────
+#
+# kaiten's api and this service answer paths under ONE host on ONE /api prefix,
+# so something has to know that some of that host's paths go elsewhere. It is
+# this chart rather than kaiten's, and that is the boundary rule: "some of my
+# paths belong to Kaiten-the-company's private service" is not a fact an OSS
+# chart should carry, or an OSS user should read. Gateway API HTTPRoutes are
+# namespace-scoped and attach to a Gateway by name, so this chart puts its own
+# routes on the shared Gateway and the shared hostname, and the knowledge stays
+# with the service that owns the paths.
+#
+# WHAT THIS FIXES, and it is the point of the move. In kaiten's chart every route
+# addressed this service as `<kaiten-release>-saas-api`, because that chart could
+# not read this one's release name. The name was a hard requirement dressed as a
+# convention, and a Gateway API backendRef to a Service that does not exist is a
+# status condition rather than a render error — so getting it wrong installed
+# cleanly and answered 500 on every routed path. Here the routes and the Service
+# are rendered by the same chart from the same `saas-api.fullname`, so there is no
+# name to keep in step and nothing left to get wrong. See charts/saas-api/README.md.
+#
+# What the move does NOT eliminate is the coupling in the other direction: one
+# object below addresses KAITEN's api Service (the generic /webhooks route, whose
+# backend is kaiten's api). That is `kaitenApi.service` below — an explicit input
+# with no default, refused at render time, precisely because the failure mode is
+# identical: a wrong Service name installs and then 500s every request.
+ingress:
+  # Off. This whole block renders nothing unless a deployment says its routes
+  # belong on a shared Gateway, and the one deployment that does is
+  # Kaiten-by-Kaiten (see ci/kbk-values.yaml).
+  enabled: false
+
+  # The shared Gateway these routes attach to, and the hostname they answer on.
+  # None of it is created here: the Gateway resource belongs to whoever runs the
+  # ingress, and kaiten's own chart attaches its routes to these same three
+  # values. They must MATCH kaiten's ingress.{host,gatewayName,gatewayNamespace}
+  # exactly, or these routes attach to a different host and nothing reaches them.
+  host: ""
+  gatewayName: ""
+  gatewayNamespace: ""
+  listenerName: web
+
+  # The paths this service owns underneath kaiten's own /api.
+  #
+  # No /saas-api prefix, deliberately: it leaked a deployment detail into every
+  # caller's base URL and made the frontend carry a second API client for what is
+  # one API surface. These paths arrive unrewritten because this service already
+  # registers them on its OWN /api group (internal/infrastructure/http/server:
+  # subscriptions.RegisterAPI and demoUseCases.RegisterAPI both mount on
+  # apiGroup), so /api/webhooks arrives as /api/webhooks.
+  #
+  # Gateway API resolves the overlap with kaiten's own catch-all /api rules by
+  # longest-prefix-match, with no priority annotation: anything not listed here
+  # keeps falling through to kaiten's api, which stays the default for /api.
+  # Adding a path here is the whole job of moving a route to this service —
+  # every policy object below is keyed to these HTTPRoutes and picks it up.
+  paths:
+    - /api/webhooks
+    - /api/demo
+
+  # KAITEN's Core API Service, in this namespace. One object needs it: the
+  # generic /webhooks route, whose BACKEND is kaiten's api — this service only
+  # supplies the Svix signature check in front of it.
+  #
+  # No credential exchange needs it. A ksh_ on the paths above reaches this
+  # service as sent, and kaiten's own ksh_ route exchanges it when this service
+  # forwards it to Core (see templates/ingress/policies.yaml).
+  #
+  # `name` has no default on purpose. In kaiten's chart it was derived from the
+  # release name and could be silently wrong; the failure was 500s at request
+  # time, never at install time. Named explicitly, a blank or missing value stops
+  # `helm template`.
+  #
+  # This is NOT kaitenAPIURL above. That is the Envoy-fronted PUBLIC base URL
+  # this service's own client calls through; this is an in-cluster Service name
+  # that Envoy dials directly.
+  kaitenApi:
+    service:
+      name: ""
+      # kaiten's api.service.port — its public Core listener, 3000 by default in
+      # that chart. Duplicated here because a backendRef needs a number and this
+      # chart cannot read the other release's values; keep the two in step.
+      port: 3000
+
+  # Envoy SecurityPolicy configuration for this service's own HTTPRoutes.
+  #
+  # These are deliberately their OWN SecurityPolicy objects rather than a shared
+  # reference to kaiten's: Envoy Gateway applies exactly ONE SecurityPolicy per
+  # targeted route (a second object targeting the same route conflicts and is
+  # ignored), so every route that needs more than one of jwt/cors/extAuth gets
+  # one object combining them as sibling fields.
+  #
+  # This service answers a few paths UNDER kaiten's /api and has no prefix of its
+  # own, so BOTH auth paths kaiten's /api supports have to be mirrored here or
+  # the split silently drops one of them for those paths.
+  middlewares:
+    cors:
+      enabled: true
+      allowOrigins:
+        - "*"
+
+    # The SAME Clerk JWKS as kaiten's api.middlewares.jwt, as its own object:
+    # independently rotatable, and matching the historical two-secret-instance
+    # shape from the Traefik era.
+    jwt:
+      enabled: false
+      jwksUrl: ""   # e.g. https://<clerk-frontend-api>/.well-known/jwks.json
+
+  # Kaiten-TraceId propagation, as an EnvoyExtensionPolicy over the routes below.
+  #
+  # Off by default, and this is a safety gate rather than a preference: it is a
+  # Lua policy, and Envoy Gateway disables Lua by default since the
+  # arbitrary-code-execution advisory (GHSA-xrwg-mqj6-6m22). On a Gateway where
+  # Lua is off the policy is REJECTED and every route it targets fails closed
+  # with a synthetic 500 — so shipping it unconditionally takes this service's
+  # whole ingress down rather than just losing trace propagation.
+  #
+  # Enable it only where kaiten's own ingress.traceIdPolicy.enabled is also on:
+  # they are two objects over two sets of routes, and the Lua is identical
+  # because the header contract is (the duplication is the cost of the routes
+  # living in two charts, and the Lua never varies by route).
+  traceIdPolicy:
+    enabled: false
+
+# saas-api registers a Dapr subscriber (outboundwebhooks/delivery) under
+# /dapr. It only reconciles if the sidecar is injected.
+dapr:
+  enabled: false
+  appId: saas-api
+
+# kaiten's own public API base URL. MUST be the Envoy-fronted address
+# (e.g. http://envoy/api), never kaiten's bare Service address — the client
+# forwards a per-caller JWT that only Envoy is positioned to have validated.
+# Required: the chart refuses to render without it.
+kaitenAPIURL: ""
+
+# kaiten's Platform API base URL (its :3001 listener, e.g. http://kaiten-api:3001).
+# A different listener and a different credential class from kaitenAPIURL above:
+# organization lifecycle lives there, which is what the Clerk deletion webhook
+# calls. Optional — leaving it empty disables that path rather than failing.
+kaitenPlatformAPIURL: ""
+
+logLevel: warn
+logFormat: json
+
+# Extra environment variables, set on the Deployment's container verbatim.
+#
+# This is the OVERRIDE channel, not the primary one. Every non-secret setting
+# this chart manages goes into the mounted configuration file (one ConfigMap
+# key, config.yaml), and the process layers built-in default -> file ->
+# environment, so anything here wins over the file. Keys the chart manages
+# itself are rejected rather than silently shadowing it.
+env: {}
+
+# The Secret holding SAAS_API_DATABASE_CONNECTION_STRING, when this release is
+# not the thing that creates it.
+#
+# Exactly one of this and externalSecrets.enabled below has to be set: the
+# process exits non-zero without that key, and the chart refuses to render with
+# neither rather than hand you a Deployment that cannot start. Naming a Secret
+# here is the supported way to run without the External Secrets Operator; the
+# migration hook Job reads the same Secret, under the same key.
+existingSecret: ""
+
+# Secret material, pulled from the secret store into <fullname>-secrets and
+# consumed via envFrom.
+#
+# On by default, because SAAS_API_DATABASE_CONNECTION_STRING is required by the
+# process and this is the only producer of it the chart has. Turning it off is
+# supported and means naming your own Secret in existingSecret above. Off and
+# naming nothing is refused at render: it would be a Deployment and a migration
+# Job both mounting a Secret nothing creates.
+externalSecrets:
+  enabled: true
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: ""
+  # Store path holding the keys below.
+  path: ""
+  keys:
+    - secretKey: SAAS_API_DATABASE_CONNECTION_STRING
+      remoteKey: database_connection_string
+
+# Schema migrations, as a pre-install/pre-upgrade hook.
+#
+# The hook needs the connection string before any ordinary resource of this
+# release applies, which the ExternalSecret above cannot provide: a normal
+# resource only applies after every hook has succeeded. So the migration
+# carries its own copy of that one key, as a hook ordered ahead of it.
+migrate:
+  # On by default. Off, a fresh install brings up a Deployment against a
+  # database with no schema in it, which fails at the first query rather than at
+  # install time. Every environment that runs this chart wants it on.
+  enabled: true
+  # Which entry of externalSecrets.path holds the connection string. Same
+  # remote value as the deployment's own, read twice rather than copied.
+  remoteKey: database_connection_string
+  image:
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+# Bootstraps the Kaiten-by-Kaiten deployment this release talks to: the
+# vendor's own Clerk organization, the matching Kaiten organization, the
+# dogfooding configuration, one Kaiten credential per consumer, and the Svix
+# environment that carries INSTANCE_CREATED back to the onboarding endpoint
+# below.
+#
+# ORDERING, and why this is a pre-install hook rather than a post-install one.
+# Everything the Deployment needs to start — its Kaiten credential, the Svix
+# API key, the onboarding endpoint's signing secret — is produced by this Job.
+# A post-install hook could never run: Helm waits for the Deployment to become
+# Ready first, and it cannot, because the Job that produces its secrets has not
+# run. So this is pre-install, and the pod finds everything already in place.
+#
+# ORDERING, across releases. This Job authenticates to kaiten with the platform
+# credential the KAITEN release issues (its own post-install Job), so the kaiten
+# release must be installed first. There is no way to express that from inside a
+# chart: declare `dependsOn` on the kaiten HelmRelease in whatever GitOps config
+# deploys this one, and give both releases the same target namespace — the
+# credential Secret, the Svix Secret and the identity ConfigMap are all read
+# and written by name, in one namespace.
+bootstrap:
+  # On by default, and this is the value the rest of the defaults hang off.
+  #
+  # This chart has exactly one installation: Kaiten-by-Kaiten, the vendor's own
+  # control plane. A customer fleet is a plain kaiten install and never deploys
+  # saas-api at all. So "bootstrap off" is not a deployment shape anybody has —
+  # while every other default (the dogfooding credential, the onboarding
+  # credential, SVIX_API_KEY) is produced by this Job and by nothing else.
+  # With it off, those defaults described a Deployment that could not start.
+  #
+  # Turning it off is still supported. It means naming Secrets you created
+  # yourself in dogfooding.tokenSecretName and onboarding.tokenSecretName, and
+  # the chart says so at render time rather than letting you find out from a
+  # pod stuck in CreateContainerConfigError.
+  enabled: true
+
+  # kaiten's Core API has to be SERVING before this Job runs, not merely
+  # deployed. helm.sh/hook-weight orders this Job against the other hooks of
+  # this release and says nothing about the kaiten release; a GitOps dependsOn
+  # waits for kaiten's HelmRelease to report Ready, which is a different
+  # instant from its API answering a request. So the wait lives in the pod, as
+  # an init container ahead of the command that needs it — the same shape as
+  # the `api-ready` service in kaiten's compose.yml, and for the same reason:
+  # the api image is FROM scratch and cannot carry a healthcheck of its own.
+  readinessGate:
+    enabled: true
+    # Polled at <kaitenAPIURL><healthPath>.
+    healthPath: /healthz
+    # Capped deliberately. Without a deadline an unreachable API turns into a
+    # Job that hangs until backoffLimit rather than an install that fails with
+    # a reason. Go duration syntax.
+    timeout: 5m
+    interval: 2s
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        cpu: 100m
+        memory: 64Mi
+
+  # The other half of the cap, and the one the init container cannot provide.
+  #
+  # This Job mounts kaiten-platform-credential, written by the kaiten release's
+  # own post-install Job. A Secret volume is not optional here on purpose -- the
+  # Job must not run without the credential -- but the consequence is that when
+  # the Secret is absent the kubelet retries the mount forever and the pod sits
+  # in ContainerCreating. It never fails, so backoffLimit is never reached and
+  # the init container never even starts. The only bound would be
+  # `helm install --timeout`, which reports a timed-out release and not a reason.
+  #
+  # activeDeadlineSeconds turns that into a Job with a DeadlineExceeded
+  # condition, which is something an operator can read. Comfortably longer than
+  # readinessGate.timeout so the init container's own message wins whenever the
+  # API is merely slow.
+  activeDeadlineSeconds: 900
+
+  image:
+    pullPolicy: IfNotPresent
+
+  serviceAccount:
+    create: true
+    name: ""
+    # Wants the IRSA role annotation: the Job's first hop to the Svix root
+    # secret is this pod's own AWS identity.
+    annotations: {}
+
+  # The ksm_ platform credential, issued by the kaiten release's own bootstrap
+  # Job into a Secret in this namespace. Mounted, never copied: this Job is the
+  # only pod in the release that holds it, and no Deployment ever does.
+  platformCredential:
+    secretName: kaiten-platform-credential
+    secretKey: platform-token
+    mountPath: /var/run/secrets/kaiten/platform-credential
+
+  # The vendor's OWN Clerk application key — the one fronting kaiten-by.kaiten.sh,
+  # not any customer-facing application. Mounted into this Job and nowhere else,
+  # which is the point of giving it its own Secret rather than adding it to
+  # clerk.applications below: nothing that serves a request should be able to
+  # administer the vendor's own tenant.
+  clerk:
+    mountPath: /var/run/secrets/kaiten/kbk-clerk
+    secretKey: secret-key
+    externalSecret:
+      # On by default, because the Job above mounts this Secret whether or not
+      # anything creates it. Turning it off means creating a Secret named
+      # <release>-bootstrap-clerk yourself, with the key named above.
+      enabled: true
+      remoteKey: ""
+      property: clerk_secret_key
+    # One-off adoption path, for a deployment whose Clerk organization predates
+    # the kaiten_platform_org marker. Set it to that organization's id once; the
+    # Job stamps the marker and every later run finds it by marker alone. Leave
+    # it empty afterwards, and on a fresh deployment.
+    platformOrgHint: ""
+
+  # Where the credentials this Job issues land: one Secret, one key per
+  # consumer — `saas-api` for this release's own reader (flags and licences),
+  # `saas-api-onboarding` for the instance rename its onboarding endpoint
+  # performs, and `zone-<slug>` for each fleet's reporter. The zone keys are
+  # mirrored out to the secret store by zoneTokenPush below; the two saas-api
+  # keys are read straight off this Secret.
+  issuedTokenSecretName: kaiten-issued-tokens
+
+  # Publishes the vendor organization's ids for the KbK API to consume. Its name
+  # must match what the kaiten release reads (its platformIdentity.configMapName).
+  identityConfigMapName: kaiten-platform-identity
+
+  # The Svix environment backing this deployment's webhooks, and the Secret this
+  # Job writes both of its outputs into: the environment's API token, which the
+  # Deployment reads as SVIX_API_KEY, and the onboarding endpoint's signing
+  # secret, which it reads as a mounted file.
+  svix:
+    secretName: kaiten-svix
+    apiKeyKey: svix_api_key
+    onboardingSecretKey: onboarding_svix_signing_secret
+    tokenName: kaiten-managed
+    environmentName: ""
+    # development | production. Anything else is rejected by the command.
+    environmentType: production
+    awsRegion: ""
+    # The double-hop to the org-wide root token: this pod's IRSA role assumes
+    # this one, which may read exactly this secret. The root token is used in
+    # memory on the first run only and never written anywhere.
+    rootReaderRoleARN: ""
+    rootSecretID: ""
+    # kaiten's OpenAPI spec, the source of the event-type catalog. Empty skips
+    # the import with a warning rather than failing.
+    openapiSpecURL: ""
+    # Where INSTANCE_CREATED is delivered — this release's own onboarding
+    # endpoint. Empty leaves the endpoint alone; the environment and its event
+    # types are still provisioned.
+    #
+    # It must be `https://<ingress.host>/onboarding`. The path is not a
+    # preference: the onboarding module registers POST /onboarding on the ROOT
+    # router (internal/modules/onboarding/onboarding_module.go), not under /api,
+    # and `ingress` below publishes exactly that as an Exact match. Anything
+    # else provisions a Svix endpoint that 404s on every delivery, and Svix
+    # reports that as a failed delivery in its own dashboard rather than
+    # anywhere this release can see.
+    onboardingURL: ""
+    # The event type the endpoint subscribes to, and it has to be one that EXISTS
+    # in the Svix environment. The catalogue is imported from kaiten's own
+    # OpenAPI spec (openapiSpecURL above), which declares CloudEvents-style names
+    # -- com.kaiten.<resource>.v1.<verb>, 49 of them.
+    #
+    # INSTANCE_CREATED was the pre-CloudEvents name and this default outlived it.
+    # It is not in any catalogue built from that spec, so Svix refuses the
+    # endpoint with a bare
+    #
+    #   create svix endpoint for application "...": status code 422
+    #
+    # and, because the bootstrap is a pre-install hook, Helm then creates no
+    # Deployment, no Service and no routes -- the whole release fails on a name.
+    #
+    # Only the Svix-side filter cares: the onboarding module takes whatever
+    # arrives at its endpoint rather than matching on the type name, which is
+    # why the code still says INSTANCE_CREATED in its comments.
+    #
+    # DEPLOYED, not CREATED, and the difference is the whole precondition.
+    # Onboarding cannot run without a deployment zone -- the zone is what names
+    # the Clerk application to create the organization in. kaiten emits
+    # instance.v1.created whether or not the instance has one, so subscribing to
+    # it is strictly wider than what onboarding can serve: an instance created
+    # with no zone raised the event, failed, and burned its four Svix retries,
+    # and attaching the zone afterwards raised instance.v1.deployed, which
+    # nothing was listening to. So the instance could never be onboarded and
+    # nothing said so.
+    #
+    # instance.v1.deployed is that precondition expressed as an event. kaiten
+    # emits it exactly when the instance HAS a zone -- on create if it was
+    # created with one (createinstance/handler.go), and on the nil -> zone edge
+    # of an update (updateinstance/handler.go). So:
+    #
+    #   created with a zone    created + deployed    onboard
+    #   created without one    created only          correctly ignored
+    #   zone attached later    deployed              onboard, on the edit
+    #
+    # instance.v1.deleted is the other half: the endpoint removes what
+    # onboarding created -- the Svix application, then the Clerk organization.
+    # The kaiten organization is NOT deleted from there. Deleting the Clerk
+    # organization makes Clerk emit organization.deleted, which this
+    # deployment's own incomingwebhooks/clerk module already consumes and acts
+    # on, so the tenant is removed by the one path that exists for it rather
+    # than by a second one kept in step by hand.
+    #
+    # The handler DISPATCHES on these names now, so this list and the constants
+    # in internal/modules/onboarding/handler.go have to agree: a type delivered
+    # here that the handler does not know is accepted and ignored, with a
+    # warning, since a 5xx would make Svix retry something no version of the
+    # handler will act on.
+    #
+    # NOT instance.v1.migrated, deliberately. That fires when a zone CHANGES,
+    # and between two zones naming different Clerk applications it would mean
+    # moving a tenant's identity: a new organization id, so a new derived
+    # metering slug and a new Svix application, while the customer's users and
+    # memberships stay in an application Clerk cannot move them out of.
+    # Onboarding does not handle that, and delivering it here would half-apply
+    # it. See docs/INSTANCE_LIFECYCLE.md.
+    onboardingEventTypes: com.kaiten.instance.v1.deployed,com.kaiten.instance.v1.deleted
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+# This release's own Kaiten credential: the `saas-api` key of the Secret the
+# bootstrap Job writes, mounted as a file.
+#
+# It reads feature flags and meters nothing — read:feature_flags, which is
+# strictly narrower than any fleet's reporting credential. saas-api reads it at
+# startup and exits non-zero if the file is missing or empty
+# (cmd/server/main.go), which is why the Job that writes it is a pre-install
+# hook: the pod never starts before the credential exists.
+# The demo-sandbox module, and with it the flag checker and the credential the
+# checker needs.
+#
+# They are one switch because nothing else uses them: every reference to the flag
+# checker outside its own package is inside internal/modules/demo. Off, this
+# deployment registers no /api/demo, evaluates no flags, and needs no privileged
+# kaiten credential.
+#
+# Off on a fleet because the demo sandbox is a production module, NOT because a
+# fleet is incapable of evaluating flags. It is perfectly capable -- see
+# dogfooding.apiUrl below, which is what makes it so.
+demo:
+  enabled: true
+
+# The console's Plan & usage page (POST /api/plan/session): an organization
+# administrator gets a KbK customer session (kst_) for their own organization,
+# which the page hands to Kaiten's React SDK. Behind KbK's plan-billing flag,
+# evaluated per organization, so turning this on publishes the route and the
+# flag decides who sees the page.
+#
+# It mints with the dogfooding credential, which needs write:customer_sessions.
+# KbK's bootstrap grants that to the zone credentials of the installations that
+# sell plans (kbkbootstrap.Zone.CustomerSessions: today the kaiten fleet only),
+# never to this release's own saas-api key -- so this is a fleet setting, and
+# the chart refuses it on the vendor deployment's own credential.
+#
+# On, add /api/plan to ingress.paths: kaiten serves nothing under it, and
+# without the path the request falls through to kaiten's api and answers 404.
+planBilling:
+  enabled: false
+
+# The console's beta settings (PUT /api/beta-features/{flagSlug}): a holder of
+# write:beta_features turns one of Kaiten's public or open betas on or off for
+# their own organization. The flag's stage, read on KbK per call, decides which
+# betas may be turned; the route writes the organization's KbK instance.
+#
+# It reads and writes with the dogfooding credential (read:feature_flags,
+# write:instances), which a fleet's zone credential and this release's own
+# saas-api key both hold. On a fleet, dogfooding.apiUrl names KbK.
+#
+# On, add /api/beta-features to ingress.paths: kaiten serves nothing under it,
+# and without the path the request falls through to kaiten's api and answers
+# 404.
+#
+# The console shows its Beta features page to the organizations the
+# beta-features flag is on for (KbK's bootstrap creates it). Let one in only
+# where this is on.
+betaFeatures:
+  enabled: false
+
+# ── OpenTelemetry ────────────────────────────────────────────────────────────
+#
+# Off by default: an exporter needs somewhere to send, and this chart has no
+# defensible guess. Enabled with no endpoint is refused at render.
+otel:
+  enabled: false
+
+  # host:port, no scheme. Receives TRACES.
+  endpoint: ""
+
+  # Receives METRICS, and deliberately not defaulted to endpoint above.
+  #
+  # The two have historically been different services -- endpoint has pointed at
+  # Jaeger, which serves /v1/traces only, so reusing it would post metrics
+  # somewhere that 404s. Where one collector serves both, set both the same.
+  #
+  # Empty means metrics are not exported AT ALL. Worth stating because the
+  # symptom is not an error: traces arrive, dashboards fill, and metrics are
+  # simply absent.
+  metricsEndpoint: ""
+
+  # Plaintext instead of TLS. Correct when the hop stays inside a private
+  # network that terminates no TLS -- a PrivateLink endpoint onto a plain-TCP
+  # NLB -- and wrong on anything reachable off it.
+  insecure: false
+
+  # What this DEPLOYMENT is called in the backend, not what the binary is. Two
+  # installations both reporting "saas-api" cannot be told apart in a shared
+  # backend, which is the whole reason to override it.
+  serviceName: saas-api
+
+  # Head sampling probability, clamped to [0,1].
+  tracesSamplingRatio: 1.0
+
+  # The credential the collector demands, sent verbatim as the Authorization
+  # header -- so a collector whose bearertokenauth has an empty scheme wants the
+  # bare token, with no "Bearer " prefix added.
+  #
+  # A Secret NAME, never the value: this is the one otel setting that cannot go
+  # in the configuration file, because that file is rendered into a ConfigMap.
+  # It reaches the process as OTEL_EXPORTER_OTLP_AUTHORIZATION instead.
+  authorization:
+    existingSecret: ""
+    key: authorization
+
+# The credential for what only the control plane knows about the caller's
+# organization: the demo-sandbox flag (demo.enabled) and the webhook events
+# counted against its licence (wherever SVIX_API_KEY is wired). Required
+# by either, and refused at render time when one is on and this is off.
+#
+# On the vendor deployment it is this release's own `saas-api` key, minted by
+# the bootstrap Job with read:feature_flags and write:instances. On a fleet it
+# is the fleet's zone credential (tokenSecretName/tokenSecretKey pointing at the
+# replicated Secret), which holds write:instances too.
+dogfooding:
+  enabled: true
+  tokenSecretName: kaiten-issued-tokens
+  tokenSecretKey: saas-api
+  mountPath: /var/run/secrets/kaiten/dogfooding
+
+  # WHICH kaiten defines the flags and holds the licences: the control plane,
+  # which is the vendor's own deployment (kbk). Empty means "the one this
+  # deployment already talks to", correct only on kbk itself, where the two are
+  # the same installation.
+  #
+  # A fleet runs its own kaiten and is still controlled by kbk. Its feature flags
+  # and its customers' licences are in kbk's Dogfooding organization, and the
+  # credential above is scoped to that organization, so both the lookup and the
+  # credential belong to kbk -- while kaitenAPIURL above is this fleet's own
+  # address, for the per-caller traffic that genuinely is local.
+  #
+  # This is the same split kaiten itself already makes one layer down: a fleet's
+  # reporter sets metered.api_url to kbk's address, with kaiten's chart refusing
+  # the self-pointing pair outright. saas-api had no equivalent, so a fleet
+  # would have evaluated flags against itself -- not an error, just a lookup
+  # that cannot find a flag defined elsewhere, and a not-found flag reads as its
+  # default. A feature silently off. validateFlagSource below is why that
+  # configuration now fails to render instead.
+  #
+  #   apiUrl: https://control-plane.example.invalid/api
+  apiUrl: ""
+
+# The credential the onboarding endpoint WRITES with: the `saas-api-onboarding`
+# key of the same Secret the bootstrap Job writes, mounted as its own file.
+#
+# It carries write:instances and nothing else — strictly narrower than any
+# fleet's reporting credential, and disjoint from dogfooding's above. Onboarding
+# needs it because it renames each newly onboarded instance to the slug its
+# Clerk organization derives to (the value kaiten's metering reports against),
+# and that rename is a write against kaiten's Core API.
+#
+# Two credentials rather than one union, and two mounts rather than one: a leak
+# of either is a leak of one capability. Read per request, like the one above,
+# so a replacement minted by a later bootstrap run takes effect without a
+# restart.
+# enabled is now the whole switch for "this deployment onboards instances": the
+# credential mount below, the HTTPRoute for POST /onboarding, and the module
+# itself, which used to register off Svix.APIKey alone.
+#
+# That was right for the deployment that SELLS Kaiten -- it both serves its own
+# webhooks and onboards its customers -- and wrong for a fleet, which serves
+# webhooks for its own customers and onboards nobody. A fleet had to fully
+# configure an endpoint it must never receive, because one flag registered
+# outboundwebhooks and onboarding together.
+#
+# On by default, and that direction is deliberate. Forgetting to turn it off on
+# a fleet fails that deployment at startup, loudly, because onboarding refuses
+# to start half-configured. Forgetting to turn it ON for the vendor's own would
+# silently stop onboarding customers, and nothing would say so until one did not
+# arrive.
+onboarding:
+  enabled: true
+  tokenSecretName: kaiten-issued-tokens
+  tokenSecretKey: saas-api-onboarding
+  mountPath: /var/run/secrets/kaiten/onboarding
+  # Provisioning from kaiten.sh's anonymous checkout (billing spec §18.2 rule
+  # 7): the KbK deployment zone a new self-serve organization's instance is
+  # given -- which fleet hosts it, and so which Clerk application and Svix
+  # environment its tenant is created in. Empty leaves it off.
+  #
+  # Setting it does three things together, because each needs the others:
+  #   - saas-api handles com.kaiten.checkout_session.v1.completed, and sweeps
+  #     the completed checkouts (lost deliveries, owners who never accepted);
+  #   - the bootstrap subscribes the onboarding endpoint to that event type,
+  #     added to bootstrap.svix.onboardingEventTypes (once, if that list names
+  #     it already; not at all if the list is empty, which subscribes the
+  #     endpoint to every event type);
+  #   - the bootstrap mints the onboarding writer with write:billing and
+  #     write:customers (kbkprovisioning.CheckoutWriterTokenScopes).
+  #
+  # Only once KbK runs a release with billing (kaiten#16): before that, the
+  # event type is not in the Svix catalogue -- the endpoint then fails with 422
+  # and the bootstrap with it -- and KbK refuses to mint the billing scopes.
+  checkoutZoneSlug: ""
+  # How long an organization a checkout created waits for its owner to accept
+  # the invitation before its subscription, instance, customer and Clerk
+  # organization are removed.
+  checkoutCleanupAfter: 336h
+  # How often the completed checkouts are reconciled.
+  checkoutSweepInterval: 1h
+
+# One Clerk secret key per Clerk APPLICATION, fanned into one Secret mounted as
+# a directory. saas-api picks the file at request time from the deployment zone
+# the instance belongs to, so these are files rather than env vars.
+#
+# An application, not a zone: app.kaiten.sh and demo.kaiten.sh are two Clerk
+# applications fronting two standalone fleets, and each fleet is one KbK
+# deployment zone. The vendor's own application is deliberately absent from this
+# list — it is mounted into the bootstrap Job only, see bootstrap.clerk above.
+clerk:
+  keyDir: /var/run/secrets/kaiten/clerk-application-keys
+  # Which application fronts which zone is NOT set here. It is declared on the
+  # deployment zone itself, in kaiten, as zone metadata:
+  #
+  #   metadata: { clerk_application: kaiten }
+  #
+  # A zone is provisioned alongside the Clerk application, Svix environment and
+  # whatever else its fleet needs, so the zone's own row is where the binding
+  # belongs — and there is then exactly one place to state it. Onboarding fails
+  # an instance whose zone declares nothing, naming the zone and the key to set,
+  # rather than defaulting: a default would create the customer's organization
+  # in the wrong Clerk tenant, which cannot be undone without deleting it.
+  #
+  # This list is the set of applications a zone may name. A zone naming one that
+  # is absent here fails closed and the error reports the names that are
+  # present, so a row can choose a provisioned tenant and cannot invent one.
+  # Each entry may carry its own secretStoreRef, for a fleet whose Clerk
+  # application lives in another account:
+  #
+  #   - name: partner-eu
+  #     remoteKey: example/application
+  #     secretStoreRef: { kind: ClusterSecretStore, name: aws-secrets-partner }
+  #
+  # Rendered as data[].sourceRef.storeRef, so one mounted directory can be fanned
+  # in from several stores. Omitted, the entry uses externalSecret.secretStoreRef
+  # below.
+  #
+  # - name: kaiten          # the key file name, and the value a zone declares
+  #   remoteKey: example/application
+  #   property: clerk_secret_key
+  applications: []
+  externalSecret:
+    enabled: false
+    refreshInterval: 1h
+    secretStoreRef:
+      kind: ClusterSecretStore
+      name: ""
+  # The token the Clerk deletion path authenticates with. Separate from the
+  # application keys because it is a different capability, not a different
+  # tenant.
+  deleteToken:
+    enabled: false
+    mountPath: /var/run/secrets/kaiten/clerk-delete
+    remoteKey: ""
+    # The FIELD inside remoteKey, and it has to match what wrote that entry.
+    #
+    # The writer is charts/kaiten-saas's platformCredential.push, which is a
+    # PushSecret: a PushSecret writes a NAMED field, and it names it after
+    # sourceSecret.key -- default platform-token. So the entry is a JSON
+    # document with a platform-token field in it, and nothing anywhere writes
+    # clerk_delete_token, which is what this used to default to.
+    #
+    # Two charts, two independently chosen names, neither defaulting to the
+    # other. Nothing fails until a pod mounts the Secret that was never created:
+    #
+    #   err: key clerk_delete_token does not exist in secret
+    #   MountVolume.SetUp failed for volume "clerk-delete"
+    #
+    # Keep this in step with that chart's platformCredential.push.sourceSecret.key
+    # if either side is renamed.
+    property: platform-token
+
+# Svix signing secrets for the two ext_authz verification endpoints saas-api
+# serves. The THIRD one — onboarding's — is not here: it belongs to an endpoint
+# the bootstrap Job creates, so its value only exists after that Job has run and
+# is read from the Job's own Secret instead.
+# This deployment's OWN Svix environment key (SVIX_API_KEY): the environment it
+# delivers its own events into, where its own application lives, and what
+# /api/webhooks reads.
+#
+# Leave existingSecret empty when bootstrap.enabled -- that Job writes the key
+# into its own Secret and the chart finds it there. Set it when the bootstrap
+# does not run, which is every deployment that is not the vendor's own: a fleet
+# serves its customers' webhooks and onboards nobody, and should not have to run
+# a Job that mints platform credentials just to obtain a key.
+#
+# Distinct from svixEnvironments below, which is the set of OTHER environments
+# this deployment may provision INTO on a customer's behalf.
+svixApiKey:
+  existingSecret: ""
+  key: svix_api_key
+
+# The event-type catalogue of the environment svixApiKey addresses, on a
+# deployment that runs no bootstrap (templates/svix-event-types-job.yaml).
+#
+# A subscription may only name event types its environment knows: an
+# environment with an empty catalogue answers every webhook create with a 422.
+# The bootstrap imports the vendor's own; this imports a fleet's, from the spec
+# of the kaiten it delivers for, after every install and upgrade. Rendered only
+# when svixApiKey.existingSecret is set and bootstrap.enabled is false -- leave
+# it on.
+svixEventTypes:
+  enabled: true
+  # Empty means <kaitenAPIURL>/openapi.json: this deployment's own kaiten, whose
+  # events are the ones delivered into this environment.
+  openapiSpecURL: ""
+  readinessTimeout: 5m
+  activeDeadlineSeconds: 600
+
+# ── Svix environments a zone may name ───────────────────────────────────────
+#
+# One Svix API key per Svix ENVIRONMENT, fanned into one Secret mounted as a
+# directory. Onboarding picks the file at request time from the deployment zone
+# the instance belongs to, exactly as clerk.applications above is picked.
+#
+# NOT svix.apiKey, and both are needed. svix.apiKey is THIS deployment's own
+# credential -- the environment it delivers its own events into, where its own
+# application lives and where /api/webhooks looks. These are the environments it
+# may provision into on a CUSTOMER's behalf, which belong to the fleets those
+# customers run on.
+#
+# Which environment a given instance gets is declared on its deployment zone in
+# kaiten, as zone metadata:
+#
+#   metadata: { clerk_application: kaiten, svix_environment: kaiten }
+#
+# beside the Clerk application, because a fleet's tenancy primitives are
+# provisioned together and belong on the same row. This list is the set of
+# environments such a declaration may name: a zone naming one with no key
+# mounted fails closed, and the error reports the names that are present. The
+# zone never names a secret PATH -- that mapping is here, in GitOps, which is
+# what stops a customer-facing row from being able to read any secret this
+# deployment can reach.
+svixEnvironments:
+  keyDir: /var/run/secrets/kaiten/svix-environments
+  # - name: kaiten          # the key file name, and the value a zone declares
+  #   remoteKey: example/application
+  #   property: svix_api_key
+  #   secretStoreRef:       # optional, for an environment in another account
+  #     kind: ClusterSecretStore
+  #     name: aws-secrets-partner
+  environments: []
+  externalSecret:
+    enabled: false
+    refreshInterval: 1h
+    secretStoreRef:
+      kind: ClusterSecretStore
+      name: ""
+
+svixSigning:
+  mountPath: /var/run/secrets/kaiten/svix-signing
+  externalSecret:
+    enabled: false
+    refreshInterval: 1h
+    secretStoreRef:
+      kind: ClusterSecretStore
+      name: ""
+    path: ""
+  # Also the gate on the generic /webhooks HTTPRoute and its Svix ext_authz check
+  # (templates/ingress/httproutes.yaml), so a signing secret and the route it
+  # protects cannot exist without each other.
+  #
+  # LEAVE THIS OFF unless you know what answers there. The route's backend is
+  # kaiten's api, carried over from kaiten's own chart, and kaiten's api registers
+  # no inbound path under /webhooks -- its `webhooks:` are OpenAPI outbound event
+  # contracts. Turning this on gets a correctly signature-verified route to a 404.
+  # See the chart README's ingress section.
+  webhooks:
+    enabled: false
+    property: svix_signing_secret
+  clerkWebhook:
+    enabled: false
+    property: clerk_webhook_signing_secret
+
+# Mirrors each fleet's reporting credential out of the Secret the bootstrap Job
+# writes and into the secret store, where that fleet's own ExternalSecret reads
+# it. The store is the only durable plaintext: the database holds hashes.
+#
+# The fleets this installation serves — the single place they are declared.
+#
+# It used to be two places: this list, and kbkbootstrap.Zones() compiled into the
+# Job. A test cross-checked them, which meant every KbK got the same fleets, so
+# noprod held prod's zones, borrowed prod's reporting credential and needed its
+# own zone created by hand.
+#
+# Now the Job reads this list (KAITEN_KBK_FLEETS) and zoneTokenPush renders one
+# PushSecret per entry from it, so a zone minted and a zone pushed cannot
+# disagree — there is only one list to get wrong.
+#
+# Empty means an installation nothing reports to. Correct for a KbK before its
+# first fleet exists; `kbk` itself is refused, since it is what fleets report TO.
+#
+# `customerSessions: true` marks the fleet whose console serves Plan & usage
+# (planBilling on its saas-api): its credential also gets write:customer_sessions,
+# to mint the page's KbK session. A kst_ can read and cancel a customer's
+# subscription, so only the fleet that sells plans declares it; absent is false.
+fleets: []
+
+zoneTokenPush:
+  enabled: false
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: ""
+  # Each zone's credential lands at <remoteKeyPrefix>/<slug>, one entry per
+  # fleet, so revoking one affects one.
+  remoteKeyPrefix: kaiten/dogfooding
+  # The JSON field written at that key. It must match the `property` the
+  # consuming ExternalSecret reads, or ESO writes the raw token as the whole
+  # payload and the read fails on invalid JSON.
+  property: service-token
+
+resources: {}
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podSecurityContext:
+  runAsNonRoot: true
+terminationGracePeriodSeconds: 30

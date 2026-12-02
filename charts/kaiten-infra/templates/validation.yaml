@@ -66,3 +66,65 @@ debeziumServer.heartbeat in values.yaml. Zero is Debezium's own "disabled".
 {{- fail "debeziumServer.storage.type=persistent needs debeziumServer.podSecurityContext.fsGroup: the image runs as uid 185 and a fresh PVC mounts root-owned 755, so without it the container cannot create its offsets file. It will still start and still report Ready -- and its replication slot will retain WAL until the database disk fills. Keep the default (fsGroup: 185), or set one that the image's user belongs to. Ephemeral storage (storage.type=ephemeral) does not need it." }}
 {{- end }}
 {{- end }}
+{{- if .Values.reference.enabled }}
+{{- $ref := .Values.reference }}
+{{- if and $ref.controllers.debezium (eq .Release.Namespace "debezium-system") }}
+{{- fail "use a separate application namespace from the bundled debezium-system namespace" }}
+{{- end }}
+{{- if not (has $ref.phase (list "control-planes" "rabbitmq-controllers" "broker" "foundation")) }}
+{{- fail "reference.phase must be control-planes, rabbitmq-controllers, broker or foundation" }}
+{{- end }}
+{{- if ne $ref.controllers.rabbitmqCluster $ref.controllers.rabbitmqTopology }}
+{{- fail "bundle both RabbitMQ operators under the same namespace owner, or reuse both" }}
+{{- end }}
+{{- if .Values.migrate.enabled }}
+{{- fail "reference profile never runs the legacy infra schema migration hook; use the platform preparation Job" }}
+{{- end }}
+{{- if not (and (eq .Values.debeziumServer.sink.exchange "kaiten.events") (eq .Values.debeziumServer.replication.tableInclude "public.outbox_events") (eq .Values.debeziumServer.replication.publicationAutocreateMode "disabled")) }}
+{{- fail "reference profile requires the Core topic/table and a preconfigured publication (autocreate disabled)" }}
+{{- end }}
+{{- if ne .Values.debeziumServer.replication.schemaInclude "public" }}
+{{- fail "reference CDC requires debeziumServer.replication.schemaInclude=public to capture the Core outbox" }}
+{{- end }}
+{{- if ne .Values.debeziumServer.replication.skippedOperations "u,d,t" }}
+{{- fail "reference CDC requires debeziumServer.replication.skippedOperations=u,d,t to capture inserts" }}
+{{- end }}
+{{- if not (and (le (len $ref.daprAppId) 63) (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" $ref.daprAppId)) }}
+{{- fail "reference.daprAppId must be a DNS label matching the platform pod annotation" }}
+{{- end }}
+{{- $pub := required "reference.rabbitmqPublisherSecret is required" $ref.rabbitmqPublisherSecret }}
+{{- $sub := required "reference.rabbitmqSubscriberSecret is required" $ref.rabbitmqSubscriberSecret }}
+{{- if eq $pub $sub }}
+{{- fail "reference profile needs distinct publisher and subscriber Secrets" }}
+{{- end }}
+{{- if and $ref.postgres.enabled (or (not .Values.debeziumServer.database.existingSecret) (not $ref.postgres.adminSecret) (not $ref.postgres.runtimeSecret) (not $ref.postgres.migrationSecret)) }}
+{{- fail "bundled PostgreSQL requires distinct admin, runtime, migration and CDC Secrets" }}
+{{- end }}
+{{- if not .Values.rabbitmq.enabled }}
+{{- $_ := include "kaiten-infra.referenceBroker" . }}
+{{- end }}
+{{- if .Values.debeziumServer.enabled }}
+{{- if or .Release.IsInstall (ne $ref.phase "foundation") }}
+{{- fail "activate reference CDC only on an upgrade of the ready foundation after platform schema preparation" }}
+{{- end }}
+{{- if not (and $ref.schemaCheck.image $ref.schemaCheck.runtimeSecret .Values.debeziumServer.database.existingSecret) }}
+{{- fail "reference CDC requires a matched schemaCheck.image, runtimeSecret and separate debeziumServer.database.existingSecret" }}
+{{- end }}
+{{- if ne .Values.debeziumServer.storage.type "persistent" }}
+{{- fail "reference CDC requires persistent offset storage; refusing to start with offsets that disappear on restart" }}
+{{- end }}
+{{- if and $ref.postgres.enabled (ne $ref.schemaCheck.runtimeSecret $ref.postgres.runtimeSecret) }}
+{{- fail "bundled PostgreSQL schema check must use its runtime Secret" }}
+{{- end }}
+{{- end }}
+{{- if and .Release.IsInstall (ne $ref.phase "control-planes") }}
+{{- fail "start a new reference release at control-planes; later phases require an upgrade" }}
+{{- end }}
+{{- $secrets := compact (list $pub $sub $ref.postgres.adminSecret $ref.postgres.runtimeSecret $ref.postgres.migrationSecret .Values.debeziumServer.database.existingSecret) }}
+{{- if ne (len $secrets) (len (uniq $secrets)) }}
+{{- fail "reference database and broker authority must use separate named Secrets" }}
+{{- end }}
+{{- if and $ref.schemaCheck.runtimeSecret (has $ref.schemaCheck.runtimeSecret (list $pub $sub $ref.postgres.adminSecret $ref.postgres.migrationSecret .Values.debeziumServer.database.existingSecret)) }}
+{{- fail "schemaCheck.runtimeSecret must not be a privileged or transport Secret" }}
+{{- end }}
+{{- end }}

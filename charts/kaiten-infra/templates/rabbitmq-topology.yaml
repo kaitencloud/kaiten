@@ -1,4 +1,4 @@
-{{- if .Values.rabbitmq.topology.enabled }}
+{{- if and .Values.rabbitmq.topology.enabled (not .Values.reference.enabled) }}
 {{- $rmqRef := dict "name" (include "kaiten-infra.rabbitmqName" .) "namespace" .Release.Namespace }}
 # Pre-declare the exchange and Dapr subscriber queues so Debezium can publish
 # on first startup without racing Dapr sidecar initialization.

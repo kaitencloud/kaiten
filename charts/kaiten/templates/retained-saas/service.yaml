@@ -1,0 +1,19 @@
+{{- if .Values.cloud.retainedSaaS.enabled }}
+{{- with (include "kaiten.retainedSaaS.values" . | fromYaml) }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "saas-api.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "saas-api.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+
+{{- end }}
+{{- end }}

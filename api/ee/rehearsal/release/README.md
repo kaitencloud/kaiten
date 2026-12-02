@@ -1,0 +1,64 @@
+# Local NPD EE candidate package
+
+Run from the Kaiten checkout with Python 3.12+, Git supporting
+`--no-lazy-fetch`, and Helm. Use an **existing local tag** on the approved
+Cloud-capable snapshot. The example below is not a tag to create as part of
+packaging. For a December candidate, `npd-ee-v26.12.0-rc.1` gives Helm version
+`26.12.0-rc.1`. Months 1–9 are unpadded for SemVer. The `npd-ee-v` prefix
+keeps this out of the current public CE workflows’ numeric tag triggers and
+Brain’s numeric stable-tag matcher. It does not make a tag or artifact private
+if you publish it yourself.
+
+```sh
+work=$(mktemp -d)
+python3 api/ee/rehearsal/release/package.py npd-ee-v26.12.0-rc.1 "$work/package"
+```
+
+This reads the exact tag under `refs/tags/`, peels it to one commit, and exports
+only the chart, selected build paths and the rehearsal files via local Git
+archive. It retains license and notice files. It ignores
+working-tree and index changes, does not fetch missing objects, and copies no
+Git history. The output directory must be new and outside the checkout. Do
+not add local deployment settings or credentials to it. Only
+one chart is packaged, `kaiten-26.12.0-rc.1.tgz`; its `appVersion` is the full
+commit ID. `release.json` and the three OCI revision labels record that same ID. The
+`npd/` directory contains the role values renderer, site schema/example, and
+runbook from that revision, separate from the image build context.
+No Helm dependencies are fetched. No Docker action is run by packaging.
+
+## Inspect the build plan
+
+From the package directory, with Docker Buildx installed:
+
+```sh
+cd "$work/package"
+docker buildx bake -f bake.json --print npd-ee
+```
+
+The group explicitly selects the **Cloud API** (one OCI archive containing
+both platforms), **admin tools** (scratch `runtime` target), and **Cloud Console**.
+All three are built for Linux amd64 and arm64. The plan uses local OCI tar
+exporters, not registry exporters, and disables SBOM and provenance
+attestations. If separately authorized to run a real build, use a trusted
+local OCI-capable Buildx builder and explicitly run
+`docker buildx bake -f bake.json npd-ee` (or name just the `api` target).
+Do not add push, load, or export overrides. A real build can pull base images
+and download dependencies; only packaging and plan inspection are offline.
+
+## Publish an NPD candidate
+
+Pushing a new `npd-ee-vYY.M.P-rc.N` tag to `kaitencloud/kaiten` triggers the
+Cloud candidate workflow. It requires the deployed Core migration files to
+match and publishes three images at `ghcr.io/kaitencloud/cloud/{api,console,admin-tools}`
+and one chart at `oci://ghcr.io/kaitencloud/cloud/charts/kaiten`. Neither
+`main` pushes nor ordinary Community release tags trigger it. An initial
+GHCR package is private by default; a maintainer must set the Cloud packages
+to public and verify anonymous pulls before wiring NPD.
+
+Use the four digests in the workflow summary with [the retained NPD handoff](../npd/retained.md).
+Local archives and mutable tags are not GitOps pins. Load installation
+inventory and credentials separately. Publishing does not start the rollout.
+
+Run `python3 api/ee/rehearsal/release/test_package.py` for the offline fixture
+check. It uses real Helm and also checks Buildx `--print` when installed; it does
+not build or publish images.

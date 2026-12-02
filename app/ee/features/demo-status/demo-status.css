@@ -1,0 +1,4 @@
+/* Imported only by the Cloud route; not copied through Vite's publicDir. */
+.cloud-demo-status-panel {
+  max-inline-size: 36rem;
+}

@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database/migrate"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/uow"
 	"github.com/kaitencloud/kaiten/api/internal/modules/organization/ensuremembership"
 	"github.com/kaitencloud/kaiten/api/internal/modules/users/ensureuser"
@@ -20,7 +21,7 @@ func TestAuthorizationMigrationLegacyBackfillOnce(t *testing.T) {
 	testDB, err := tests.NewTestDatabase()
 	require.NoError(t, err)
 	t.Cleanup(testDB.TearDown)
-	require.NoError(t, database.DownTo(t.Context(), testDB.ConnectionString, 20261016000000))
+	require.NoError(t, migrate.DownTo(t.Context(), testDB.ConnectionString, 20261016000000))
 	pool, err := database.ConnectDB(testDB.ConnectionString)
 	require.NoError(t, err)
 	defer pool.Close()
@@ -51,7 +52,7 @@ func TestAuthorizationMigrationLegacyBackfillOnce(t *testing.T) {
 			}
 		}
 	}
-	require.NoError(t, database.RunMigrations(testDB.ConnectionString))
+	require.NoError(t, migrate.Up(testDB.ConnectionString))
 	var count int64
 	require.NoError(t, pool.QueryRow(t.Context(), `SELECT count(*) FROM user_organization_authorization WHERE roles=ARRAY['administrator']::text[]`).Scan(&count))
 	require.Equal(t, eligible, count)
@@ -78,7 +79,7 @@ func TestAuthorizationMigrationLegacyBackfillOnce(t *testing.T) {
 	require.NoError(t, err)
 	_, err = pool.Exec(t.Context(), `INSERT INTO user_on_organization(organization_id,user_id) VALUES ($1,$2)`, orgA, late)
 	require.NoError(t, err)
-	require.NoError(t, database.RunMigrations(testDB.ConnectionString))
+	require.NoError(t, migrate.Up(testDB.ConnectionString))
 	require.NoError(t, pool.QueryRow(t.Context(), `SELECT count(*) FROM user_organization_authorization WHERE 'administrator'=ANY(roles)`).Scan(&count))
 	require.Equal(t, eligible-1, count)
 	require.NoError(t, pool.QueryRow(t.Context(), `SELECT count(*) FROM user_organization_authorization WHERE user_id=$1`, late).Scan(&count))
@@ -100,7 +101,7 @@ func TestAuthorizationMigrationNoEligibleHumansLeavesBootstrapEmpty(t *testing.T
 	testDB, err := tests.NewTestDatabase()
 	require.NoError(t, err)
 	t.Cleanup(testDB.TearDown)
-	require.NoError(t, database.DownTo(t.Context(), testDB.ConnectionString, 20261016000000))
+	require.NoError(t, migrate.DownTo(t.Context(), testDB.ConnectionString, 20261016000000))
 	pool, err := database.ConnectDB(testDB.ConnectionString)
 	require.NoError(t, err)
 	defer pool.Close()
@@ -108,7 +109,7 @@ func TestAuthorizationMigrationNoEligibleHumansLeavesBootstrapEmpty(t *testing.T
 	// human fixture is removed before applying the first authorization migration.
 	_, err = pool.Exec(t.Context(), `UPDATE "user" SET deleted_at=now() WHERE id=$1`, testDB.DefaultData.UserID)
 	require.NoError(t, err)
-	require.NoError(t, database.RunMigrations(testDB.ConnectionString))
+	require.NoError(t, migrate.Up(testDB.ConnectionString))
 	var count int64
 	require.NoError(t, pool.QueryRow(t.Context(), `SELECT count(*) FROM user_administrator_bootstrap`).Scan(&count))
 	require.Zero(t, count)

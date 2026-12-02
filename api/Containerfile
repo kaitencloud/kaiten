@@ -4,6 +4,7 @@ FROM --platform=$BUILDPLATFORM golang:1.27.0-alpine AS builder
 # Used for JWT validation using timezone
 RUN apk add --no-cache git tzdata
 WORKDIR /go/kaiten
+ENV GOTOOLCHAIN=local GOWORK=off
 
 COPY api/go.mod api/go.sum ./api/
 WORKDIR /go/kaiten/api
@@ -15,9 +16,16 @@ COPY api ./api
 WORKDIR /go/kaiten/api
 ARG TARGETOS
 ARG TARGETARCH
+# Community release jobs must still build from the clean CE export.
+ARG KAITEN_BUILD_EDITION=community
 RUN --mount=type=cache,target=/root/.cache/go-build \
     --mount=type=cache,target=/go/pkg/mod \
-    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /go/bin/kaiten-api cmd/server/main.go
+    case "$KAITEN_BUILD_EDITION" in \
+        community) ;; \
+        cloud) cd ee || exit 1 ;; \
+        *) echo "expected KAITEN_BUILD_EDITION=community or cloud" >&2; exit 1 ;; \
+    esac; \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -ldflags="-s -w" -o /go/bin/kaiten-api ./cmd/server
 
 # Explicit development-only target. Release scratch runtime below is unchanged.
 FROM builder AS debug-builder
@@ -26,8 +34,9 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go install github.com/go-delve/delve/cmd/dlv@${DELVE_VERSION}
 RUN --mount=type=cache,target=/root/.cache/go-build \
     --mount=type=cache,target=/go/pkg/mod \
+    if [ "$KAITEN_BUILD_EDITION" = cloud ]; then cd ee || exit 1; fi; \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -gcflags="all=-N -l" -o /go/bin/kaiten-api-debug ./cmd/server
+    go build -mod=readonly -gcflags="all=-N -l" -o /go/bin/kaiten-api-debug ./cmd/server
 
 FROM alpine:3.22 AS debug
 WORKDIR /go/bin

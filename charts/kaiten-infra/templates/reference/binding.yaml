@@ -1,0 +1,132 @@
+{{- if and .Values.reference.enabled (eq .Values.reference.phase "foundation") }}
+{{- $ref := .Values.reference }}
+{{- $topic := .Values.debeziumServer.sink.exchange }}
+{{- $queue := printf "%s-%s" $ref.daprAppId $topic }}
+{{- $dlq := printf "%s.dlq" $topic }}
+{{- if .Values.rabbitmq.enabled }}
+{{- $broker := dict "name" (include "kaiten-infra.rabbitmqName" .) }}
+{{- range $exchange, $name := dict $topic $queue $dlq (printf "%s-%s" $ref.daprAppId $dlq) }}
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Exchange
+metadata:
+  name: {{ printf "%s-%s" $.Release.Name $exchange }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  name: {{ $exchange | quote }}
+  type: fanout
+  durable: true
+  rabbitmqClusterReference: {{ $broker | toJson }}
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Queue
+metadata:
+  name: {{ printf "%s-%s" $.Release.Name $exchange }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  name: {{ $name | quote }}
+  type: classic
+  durable: true
+  autoDelete: false
+  rabbitmqClusterReference: {{ $broker | toJson }}
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Binding
+metadata:
+  name: {{ printf "%s-%s" $.Release.Name $exchange }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  source: {{ $exchange | quote }}
+  destination: {{ $name | quote }}
+  destinationType: queue
+  rabbitmqClusterReference: {{ $broker | toJson }}
+{{- end }}
+{{- range $identity, $secret := dict "publisher" $ref.rabbitmqPublisherSecret "subscriber" $ref.rabbitmqSubscriberSecret }}
+{{- $name := printf "%s-%s" $.Release.Name $identity }}
+{{- $empty := "^$" }}
+{{- $onlyTopic := printf "^%s$" (regexQuoteMeta $topic) }}
+{{- $subscriber := printf "^(%s|%s|%s|%s)$" (regexQuoteMeta $topic) (regexQuoteMeta $dlq) (regexQuoteMeta $queue) (regexQuoteMeta (printf "%s-%s" $ref.daprAppId $dlq)) }}
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: User
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  importCredentialsSecret:
+    name: {{ $secret | quote }}
+  rabbitmqClusterReference: {{ $broker | toJson }}
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: Permission
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  vhost: /
+  userReference:
+    name: {{ $name }}
+  permissions:
+    configure: {{ ternary $subscriber $empty (eq $identity "subscriber") | quote }}
+    read: {{ ternary $subscriber $empty (eq $identity "subscriber") | quote }}
+    write: {{ ternary $subscriber $onlyTopic (eq $identity "subscriber") | quote }}
+  rabbitmqClusterReference: {{ $broker | toJson }}
+{{- end }}
+{{- end }}
+---
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: rabbitmq-pubsub
+  namespace: {{ .Release.Namespace }}
+scopes: [{{ $ref.daprAppId | quote }}]
+spec:
+  type: pubsub.rabbitmq
+  version: v1
+  metadata:
+    - name: protocol
+      value: amqp
+    - name: hostname
+      value: {{ include "kaiten-infra.referenceBroker" . | quote }}
+    - name: username
+      secretKeyRef: {name: {{ $ref.rabbitmqSubscriberSecret | quote }}, key: username}
+    - name: password
+      secretKeyRef: {name: {{ $ref.rabbitmqSubscriberSecret | quote }}, key: password}
+    - name: consumerID
+      value: {{ $ref.daprAppId | quote }}
+    - name: durable
+      value: "true"
+    - name: deletedWhenUnused
+      value: "false"
+    - name: deliveryMode
+      value: "2"
+    - name: prefetchCount
+      value: "100"
+    - name: exchangeKind
+      value: fanout
+    - name: publishMessagePropertiesToMetadata
+      value: "true"
+    - name: allowedTopics
+      value: {{ printf "%s,%s" $topic $dlq | quote }}
+    - name: subscriptionScopes
+      value: {{ printf "%s=%s,%s" $ref.daprAppId $topic $dlq | quote }}
+---
+apiVersion: dapr.io/v1alpha1
+kind: Resiliency
+metadata:
+  name: {{ .Release.Name }}-cdc
+  namespace: {{ .Release.Namespace }}
+scopes: [{{ $ref.daprAppId | quote }}]
+spec:
+  policies:
+    retries:
+      cdcRedelivery:
+        policy: exponential
+        maxInterval: {{ $ref.daprRetry.maxInterval | quote }}
+        maxRetries: {{ $ref.daprRetry.maxRetries }}
+  targets:
+    components:
+      rabbitmq-pubsub:
+        inbound:
+          retry: cdcRedelivery
+{{- end }}

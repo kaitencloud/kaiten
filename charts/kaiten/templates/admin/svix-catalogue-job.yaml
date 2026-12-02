@@ -1,0 +1,70 @@
+{{- if and .Values.cloud.enabled .Values.cloud.svixCatalogue.enabled }}
+{{- $catalogue := .Values.cloud.svixCatalogue }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-svix-catalogue" (include "kaiten.fullname" . | trunc 48 | trimSuffix "-") }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kaiten.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 120
+  template:
+    spec:
+      serviceAccountName: {{ $catalogue.serviceAccountName | quote }}
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: svix-catalogue
+          image: {{ include "kaiten.migrationImage" . | quote }}
+          args:
+            - svix-import-event-types
+            - --apply
+            - --origin
+            - {{ $catalogue.origin | quote }}
+            - --spec
+            - /etc/kaiten/catalogue/openapi.yaml.gz
+            - --spec-sha256
+            - {{ $catalogue.specSHA256 | quote }}
+            - --key-file
+            - /run/secrets/catalogue/key
+            - --key-sha256
+            - {{ $catalogue.keySHA256 | quote }}
+          volumeMounts:
+            - name: contract
+              mountPath: /etc/kaiten/catalogue
+              readOnly: true
+            - name: credential
+              mountPath: /run/secrets/catalogue
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.migrate.resources | nindent 12 }}
+      volumes:
+        - name: contract
+          configMap:
+            name: {{ $catalogue.specConfigMap | quote }}
+            items:
+              - key: openapi.yaml.gz
+                path: openapi.yaml.gz
+        - name: credential
+          secret:
+            secretName: {{ $catalogue.keySecret | quote }}
+            items:
+              - key: key
+                path: key
+{{- end }}

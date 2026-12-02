@@ -1,0 +1,93 @@
+// Package cloud wires the EE features into the Core serving process.
+package cloud
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/kaitencloud/kaiten/api/config"
+	"github.com/kaitencloud/kaiten/api/ee/internal/cloudops/clerk"
+	"github.com/kaitencloud/kaiten/api/ee/internal/cloudops/demo"
+	"github.com/kaitencloud/kaiten/api/ee/internal/database/saasdb"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/http/server"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/services"
+	"github.com/kaitencloud/kaiten/api/pkg/secretfile"
+)
+
+// NewServer keeps disabled features absent and configured failures local to the
+// feature. None of this wiring runs in the Community binary.
+func NewServer(ctx context.Context, deps server.Dependencies, cfg config.Config) (*server.Server, error) {
+	raw := os.Getenv("KAITEN_EE_DEMO_STATUS_ENABLED")
+	if raw != "" {
+		enabled, err := strconv.ParseBool(raw)
+		if err != nil {
+			slog.WarnContext(ctx, "demo status is unavailable: invalid enable setting")
+			deps.RegisterTenantRoutes = func(router fiber.Router, _ services.PlatformFlags) func() {
+				demo.RegisterStatus(router, nil, nil)
+				return nil
+			}
+		} else if enabled {
+			deps.RegisterTenantRoutes = registerDemoStatus(ctx, os.Getenv("SAAS_API_DATABASE_CONNECTION_STRING"))
+		}
+	}
+	s, err := server.New(ctx, deps, cfg)
+	if err != nil {
+		return nil, err
+	}
+	if file := os.Getenv(clerkGatewaySecretFile); file != "" {
+		var verifier clerk.Verifier
+		if filepath.IsAbs(file) && filepath.Clean(file) == file && strings.TrimSpace(file) == file {
+			// Reload the mounted key per check, including after Kubernetes rotates
+			// it. Never default to another provider or fleet key.
+			verifier, _ = clerk.NewSvixVerifier(func(context.Context) (string, error) {
+				return secretfile.Read(file)
+			})
+		} else {
+			slog.WarnContext(ctx, "Clerk gateway check is unavailable: invalid signing key file setting")
+		}
+		// Outside /api on the private listener. This is not the receipt route
+		// and it cannot invoke a deleter or demand a Platform bearer.
+		clerk.RegisterGatewayCheck(s.PlatformRouter(), verifier)
+	}
+	return s, nil
+}
+
+const clerkGatewaySecretFile = "KAITEN_EE_KBK_CLERK_GATEWAY_SIGNING_SECRET_FILE"
+
+func registerDemoStatus(ctx context.Context, dsn string) func(fiber.Router, services.PlatformFlags) func() {
+	return func(router fiber.Router, flags services.PlatformFlags) func() {
+		// Use a separate store. Never default to Core, ambient transactions or
+		// libpq's in-process environment defaults when the EE DSN is missing.
+		if strings.TrimSpace(dsn) == "" || flags == nil {
+			slog.WarnContext(ctx, "demo status is unavailable: SaaS DSN and trusted flag source are required")
+			demo.RegisterStatus(router, nil, nil)
+			return nil
+		}
+		cfg, err := saasdb.ParsePoolConfig(dsn)
+		if err != nil {
+			// Parse errors can contain credentials, so log neither DSN nor error.
+			slog.WarnContext(ctx, "demo status is unavailable: invalid SaaS database configuration")
+			demo.RegisterStatus(router, nil, nil)
+			return nil
+		}
+		cfg.MaxConns, cfg.MinConns, cfg.MinIdleConns = 4, 0, 0
+		cfg.ConnConfig.ConnectTimeout = 2 * time.Second
+		cfg.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
+		pool, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			slog.WarnContext(ctx, "demo status is unavailable: cannot configure SaaS database pool")
+			demo.RegisterStatus(router, nil, nil)
+			return nil
+		}
+		demo.RegisterStatus(router, flags, demo.NewRunReader(pool))
+		return pool.Close
+	}
+}

@@ -1,0 +1,44 @@
+{{- if and .Values.cloud.enabled .Values.cloud.migrate.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-migrate-saas" (include "kaiten.fullname" . | trunc 50 | trimSuffix "-") }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kaiten.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ .Values.migrate.activeDeadlineSeconds }}
+  template:
+    spec:
+      serviceAccountName: {{ .Values.cloud.migrate.serviceAccountName | quote }}
+      restartPolicy: Never
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate-saas
+          image: {{ include "kaiten.migrationImage" . | quote }}
+          imagePullPolicy: {{ .Values.migrate.image.pullPolicy }}
+          args: ["migrate", "saas", "up"]
+          env:
+            - name: SAAS_API_DATABASE_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.cloud.migrate.database.existingSecret | quote }}
+                  key: {{ .Values.cloud.migrate.database.existingSecretKey | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.migrate.resources | nindent 12 }}
+{{- end }}

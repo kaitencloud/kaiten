@@ -11,9 +11,14 @@ terraform/
 docker/
 scripts/
 
-# App build artifacts and ephemeral files
+# Local dependencies, credentials and artifacts
+node_modules/
+dev/
+.env
+.env.*
 app/node_modules/
 app/dist/
+app/.kaiten-cloud/
 app/.env*
 app/playwright-report/
 app/test-results*/

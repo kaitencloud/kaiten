@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database/migrate"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/uow"
 	"github.com/kaitencloud/kaiten/api/internal/modules/organization/ensuremembership"
 	"github.com/kaitencloud/kaiten/api/internal/modules/users/ensureuser"
@@ -112,7 +113,7 @@ func TestOrganizationBootstrapUpgrade(t *testing.T) {
 	testDB, err := tests.NewTestDatabase()
 	require.NoError(t, err)
 	t.Cleanup(testDB.TearDown)
-	require.NoError(t, database.DownTo(t.Context(), testDB.ConnectionString, 20261022000000))
+	require.NoError(t, migrate.DownTo(t.Context(), testDB.ConnectionString, 20261022000000))
 	org := testDB.DefaultData.OrganizationID
 	// Retain a global winner whose organization was physically deleted.
 	deletedOrg := uuid.New()
@@ -140,7 +141,7 @@ func TestOrganizationBootstrapUpgrade(t *testing.T) {
 	require.NoError(t, err)
 	_, err = testDB.DbPool.Exec(t.Context(), `INSERT INTO user_organization_role(organization_id,slug,name) VALUES ($1,'custom','Custom')`, roleOrg)
 	require.NoError(t, err)
-	require.NoError(t, database.RunMigrations(testDB.ConnectionString))
+	require.NoError(t, migrate.Up(testDB.ConnectionString))
 	require.EqualValues(t, 6, scalar(t, testDB, `SELECT count(*) FROM organization_administrator_bootstrap`))
 	require.EqualValues(t, 1, scalar(t, testDB, `SELECT count(*) FROM user_administrator_bootstrap`))
 	// Default legacy human membership exists but has never had an assignment.
@@ -155,7 +156,7 @@ func TestOrganizationBootstrapUpgrade(t *testing.T) {
 	require.True(t, assignment.IsAdministrator())
 	_, err = testDB.DbPool.Exec(t.Context(), `DELETE FROM user_organization_authorization`)
 	require.NoError(t, err)
-	require.NoError(t, database.RunMigrations(testDB.ConnectionString))
+	require.NoError(t, migrate.Up(testDB.ConnectionString))
 	_, err = testDB.DbPool.Exec(t.Context(), `INSERT INTO organization(id,external_id,name) VALUES ($1,$2,'Previously deleted')`, deletedOrg, uuid.NewString())
 	require.NoError(t, err)
 	for _, sealedOrg := range sealed {
@@ -248,7 +249,7 @@ func TestOrganizationBootstrapMigrationWriterLocks(t *testing.T) {
 	testDB, err := tests.NewTestDatabase()
 	require.NoError(t, err)
 	t.Cleanup(testDB.TearDown)
-	require.NoError(t, database.DownTo(t.Context(), testDB.ConnectionString, 20261022000000))
+	require.NoError(t, migrate.DownTo(t.Context(), testDB.ConnectionString, 20261022000000))
 	body, err := os.ReadFile("../../../internal/infrastructure/database/migrations/20261101000000_organization_administrator_bootstrap.sql")
 	require.NoError(t, err)
 	up, _, ok := strings.Cut(string(body), "-- +goose Down")
@@ -460,11 +461,11 @@ func TestOrganizationBootstrapMixedVersionLegacyElection(t *testing.T) {
 			}
 			switch mode {
 			case "preexisting-demo-policy":
-				require.NoError(t, database.DownTo(t.Context(), testDB.ConnectionString, 20261022000000))
+				require.NoError(t, migrate.DownTo(t.Context(), testDB.ConnectionString, 20261022000000))
 				_, err := testDB.DbPool.Exec(t.Context(), `INSERT INTO user_organization_authorization(organization_id,user_id,roles) VALUES ($1,$2,ARRAY['administrator'])`, org, testDB.DefaultData.UserID)
 				require.NoError(t, err)
 				require.Zero(t, scalar(t, testDB, `SELECT count(*) FROM user_administrator_bootstrap`))
-				require.NoError(t, database.RunMigrations(testDB.ConnectionString))
+				require.NoError(t, migrate.Up(testDB.ConnectionString))
 				// Historical explicit policy is sealed, not relabeled as a new winner.
 				require.Zero(t, scalar(t, testDB, `SELECT count(*) FROM organization_administrator_bootstrap WHERE user_id IS NOT NULL`))
 			case "explicit-demo-policy":

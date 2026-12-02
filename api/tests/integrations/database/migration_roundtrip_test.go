@@ -21,6 +21,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database/migrate"
 )
 
 // TestMigrationsRoundTrip asserts up -> down-to-0 -> up.
@@ -36,7 +37,7 @@ func TestMigrationsRoundTrip(t *testing.T) {
 
 	connString := startPostgres(ctx, t)
 
-	if err := database.RunMigrations(connString); err != nil {
+	if err := migrate.Up(connString); err != nil {
 		t.Fatalf("first RunMigrations() error = %v", err)
 	}
 
@@ -48,7 +49,7 @@ func TestMigrationsRoundTrip(t *testing.T) {
 
 	before := schemaFingerprint(ctx, t, pool)
 
-	if err := database.DownTo(ctx, connString, 0); err != nil {
+	if err := migrate.DownTo(ctx, connString, 0); err != nil {
 		t.Fatalf("DownTo(0) error = %v", err)
 	}
 
@@ -67,7 +68,7 @@ func TestMigrationsRoundTrip(t *testing.T) {
 		)
 	}
 
-	if err := database.RunMigrations(connString); err != nil {
+	if err := migrate.Up(connString); err != nil {
 		t.Fatalf("second RunMigrations() error = %v", err)
 	}
 

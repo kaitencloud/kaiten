@@ -11,7 +11,7 @@ The feature has no route of its own. Two routes mount it, each behind the flag:
 | Above the header of every page | `app/src/routes/__root.tsx` | `DemoBanner` |
 | The `/settings` page, after its built-in sections | `app/src/routes/settings/index.tsx` | `DemoSettingsCard` |
 
-Both routes import the feature with a dynamic `import('@/features/demo-sandbox')` inside `lazy()`, and render the component only when `useDemoSandboxEnabled()` is true. The settings route passes the card as a child of `SettingsPageContent`: a feature does not import another feature (see [Import rules](../../../docs/AI_CONTEXT.md#import-rules)), so the route composes them.
+The [Cloud status-only pilot](../../../docs/01-architecture/console-editions.md) leaves these legacy controls unmounted. In the default build both routes import the feature with a dynamic `import('@/features/demo-sandbox')` inside `lazy()`, and render the component only when `useDemoSandboxEnabled()` is true. The settings route passes the card as a child of `SettingsPageContent`: a feature does not import another feature (see [Import rules](../../../docs/AI_CONTEXT.md#import-rules)), so the route composes them.
 
 ## Structure
 

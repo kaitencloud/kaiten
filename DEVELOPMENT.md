@@ -7,6 +7,74 @@ version; [CONTRIBUTING.md](./CONTRIBUTING.md) is the path from a clone to a pull
 request. To self-host Kaiten rather than work on it, follow the
 [self-hosting guide](https://docs.kaiten.sh/docs/self-hosting).
 
+## Run both editions locally
+
+In a checkout with the Cloud sources, these commands run two independent
+stacks from the same tree. The OSS stack also works in the Community source
+export. This workflow does not read `.env`, reuse an existing default
+Compose project, or need a provider account.
+
+~~~sh
+# From the repository root, using Node 24 and the repository's pinned pnpm.
+pnpm install --frozen-lockfile --filter kaiten-app... --filter @kaiten/api-codegen
+pnpm --dir app run generate
+
+# A local Unix-socket context. On Linux the default context is usually right.
+export KAITEN_LOCAL_DOCKER_CONTEXT=desktop-linux
+sh scripts/local-edition.sh oss prepare
+sh scripts/local-edition.sh saas prepare
+sh scripts/local-edition.sh oss up
+sh scripts/local-edition.sh saas up
+~~~
+
+Start the Consoles in **two terminals** from the same checkout:
+
+~~~sh
+sh scripts/local-edition.sh oss app
+sh scripts/local-edition.sh saas app
+~~~
+
+| | OSS / Core | Local SaaS preview |
+| --- | --- | --- |
+| Console (use these exact origins) | http://127.0.0.1:3180 | http://localhost:3181 |
+| API readiness | http://127.0.0.1:6180/api/readyz | http://localhost:6181/api/readyz |
+| Platform API | http://127.0.0.1:6280 | http://127.0.0.1:6281 |
+| Postgres (synthetic data only) | 127.0.0.1:5580 | 127.0.0.1:5581 |
+
+Use the exact Console hosts above: cookies are scoped by host, not port.
+The sign-in page uses seeded local users: choose **Kaiten Sushi Shop** on OSS,
+or **Demo Sandbox** or **Kaiten (Dogfooding)** on SaaS. Synthetic credentials are under
+ignored `dev/oss/` and `dev/saas/`; never share or point a deployment at
+these directories. The projects have separate Docker networks, storage and
+brokers. The SaaS project starts a separate logical database with its own
+migration and read-only runtime roles inside **its own local Postgres**.
+The SaaS Console includes `/settings/demo-status`; sandbox access still
+requires the server-side flag. No SaaS demo writes are installed.
+
+Use `sh scripts/local-edition.sh <oss|saas> status` to see service states
+and `stop` instead of deleting containers or volumes. Stop each Console via
+Ctrl-C. `up` reuses the prepared images and existing data; rerun `prepare`
+when backend code changes. If a port or project name is already in use,
+resolve the conflict instead of deleting a different project's data. Use the
+separate Task-based workflow below for the default, single Core stack.
+
+The editor's CEL engine is optional for login and ordinary browsing. To
+build its release assets without a host Rust install, use the same local
+Docker context and run:
+
+~~~sh
+docker --context "$KAITEN_LOCAL_DOCKER_CONTEXT" build -f app/Dockerfile \
+  --target wasm-artifacts --output type=local,dest=app/public/wasm .
+~~~
+
+**Providers:** The isolated workflow provisions no credentials for Stripe,
+Svix or Clerk. The Core Stripe setting `KAITEN_BILLING_STRIPE_SEND_AFTER_FINALIZE`
+is off; the connector also needs deliberate per-organization activation and
+a key written to connector settings. The Svix file paths in
+[`.env.example`](.env.example) are reserved for a provider overlay; no
+Svix ingress or delivery worker in this preview reads them. Do not add
+provider keys to these synthetic stacks.
+
 ## What this repository leaves out
 
 Delivery of webhooks, onboarding of new instances, a third-party identity provider
@@ -58,6 +126,26 @@ For Linux and Windows (WSL 2), see [CONTRIBUTING.md](./CONTRIBUTING.md#setting-u
 
 ---
 
+## Community source export
+
+From a Git checkout, `sh scripts/export-ce-source.sh <revision> > kaiten-ce.tar`
+exports the committed Community source at that revision. Extract it into an
+empty directory. It includes the licenses, build inputs and local development
+files, but not Git history, uncommitted files or the reserved `api/ee` and
+`app/ee` trees. The API, admin-tools, console and fixture seeder images,
+Community charts, and public OpenAPI and GraphQL packages use this export
+rather than the full checkout. Release build inputs may not be symlinks.
+Public contracts keep their existing package names and versioning. The source
+tar is not separately published by these jobs.
+
+Keep new restricted code in the reserved edition roots. The export allowlist
+is not a substitute for license, dependency, secret or third-party review.
+
+After the Go build dependencies are cached, `task test:edition-composition`
+checks both Core build roles from a disposable nested Go module and tests
+command-specific credential resolution without a database. It is a fixture,
+not a Cloud build.
+
 ## Quickstart
 
 ```bash
@@ -97,8 +185,13 @@ task dev
 
 Setup installs/generates/builds once. `task dev` then starts the prepared Docker
 backend, local accounts and foreground frontend: no install, generation, image
-build, credential rotation or demo reseed. Use explicit `task seed` for fake
-product data. See the [shared local workflow](app/docs/00-getting-started/agent-development.md)
+build, credential rotation or demo reseed. Migration and bootstrap use the same
+local admin image. When upgrading an already-running prepared checkout to this
+layout, first run `task stop` to stop Envoy and the other services without
+losing data or credentials. Run `task setup:images`, then `task dev` (or
+`task up` for just the backend). Envoy loads the new `/api/readyz` route at
+container startup; rebuilding images alone does not restart it. Use explicit
+`task seed` for fake product data. See the [shared local workflow](app/docs/00-getting-started/agent-development.md)
 for bounded readiness, debugger attach and private browser captures. Once it is ready:
 
 | Service         | URL                                                  | Default |
@@ -113,6 +206,24 @@ Every one of those is a variable in `.env`, and none of them is a default worth
 memorising: a second stack changes all of them at once. Open the frontend and
 use the **dev auth switcher** to log in as one of the seeded users — no account
 with any provider needed.
+
+### Cloud local preview
+
+Community is the default. In a checkout with the Cloud module, explicitly set
+`KAITEN_BUILD_EDITION=cloud` before `task setup:images` and keep it set for
+`task up`, `task dev`, `task restart` and `task debug`. The default and Cloud
+tags differ so a prepared run cannot silently use the other edition's binary.
+Use `task stop` before switching editions, then a normal `task up` rather than
+a no-dependency restart. `task dev` composes the matching console route tree;
+it does not change editions at runtime. The same services, gateway and
+sidecar are used in both editions.
+
+The preview assumes a separate, already-provisioned **local** SaaS database
+and grants. Set `KAITEN_LOCAL_SAAS_MIGRATION_DSN` for its schema owner and
+`KAITEN_LOCAL_SAAS_RUNTIME_DSN` for its API reader. Do not use the Core login
+or a live environment's credentials. The Cloud migration Job is required
+before the API; only the runtime DSN reaches the API for SaaS operations.
+No provider work or EE delivery queue is enabled by the preview.
 
 ### A second stack, side by side
 
@@ -266,6 +377,11 @@ on its own: the latter deletes `src/api-client/graphql`.
 
 ### Logs and status
 
+Local startup and status check `/api/readyz` through the loopback Envoy gateway,
+not `/api/healthz` (process liveness only). The gate also requires the selected
+runtime services and one-shots to be in their expected states. This does not
+prove end-to-end CDC delivery.
+
 | Task               | Description                                            |
 | ------------------ | ------------------------------------------------------ |
 | `task ps`          | What is running                                        |
@@ -283,7 +399,7 @@ task dev  (or task quickstart, without the frontend)
   ├── local-jwks     publishes KAITEN_DEV_JWT_SECRET as a JWKS for Envoy
   ├── db             PostgreSQL 17 (host port 5452)
   ├── jaeger         distributed tracing UI → http://localhost:16686
-  ├── migrate        one-shot: `migrate up` — also creates the system:kaiten identity
+  ├── migrate        one-shot: `migrate core up` — also creates the system:kaiten identity
   ├── bootstrap      one-shot: mints the platform credential into dev/
   │                  (scripts/local-credentials.sh)
   ├── seed-accounts  one-shot: the `dev` seed profile (organization and users)
@@ -447,7 +563,7 @@ by section:
 | `Bearer ksh_*` tokens       | ext_authz → `/api/tokens/validate`, and only ever that exact path (see below), which returns an **unsigned** internal JWT carrying an organization claim |
 | `Bearer ksm_*` tokens       | Not accepted here: Envoy routes only `ksh_` to ext_authz, so a `ksm_` on the public port is refused with 401. The Platform listener authenticates it itself, on its own port |
 | User JWTs                   | Envoy `jwt_authn`, against the `local-jwks` HS256 key                                                                          |
-| `/api/docs`, `/api/healthz`, `/api/openapi.*` | Public (no auth)                                                                     |
+| `/api/docs`, `/api/healthz`, `/api/readyz`, `/api/openapi.*` | Public (no auth)                                                                     |
 
 Envoy fronts the API's **public** port only. The Platform API listens on a second
 port of its own (`KAITEN_PLATFORM_PORT`, `6001` locally) which nothing in this

@@ -1,0 +1,183 @@
+#!/bin/sh
+# Offline rendering only: no kube context, Jobs or databases are used.
+set -eu
+cd "$(dirname "$0")/../.."
+render=$(mktemp -d "${TMPDIR:-/tmp}/kaiten-chart-profiles.XXXXXX")
+trap 'rm -rf "$render"' EXIT
+trap 'exit 1' HUP INT TERM
+
+helm template kaiten charts/kaiten -f charts/kaiten/examples/portable-values.yaml > "$render/portable"
+! grep -Eq '^kind: (Job|CronJob|Component|Resiliency|RabbitmqCluster|DebeziumServer|HTTPRoute|Gateway|CustomResourceDefinition)$' "$render/portable" || exit 1
+grep -Fq 'name: "kaiten-runtime-db"' "$render/portable"
+grep -Fq 'key: "postgres-dsn"' "$render/portable"
+grep -Fq 'KAITEN_USAGE_LEDGER_EXTERNAL_PARTITIONS' "$render/portable"
+helm template kaiten charts/kaiten -f charts/kaiten/examples/portable-values.yaml \
+    --show-only templates/api/deployment.yaml > "$render/api"
+! grep -q '^ *envFrom:' "$render/api" || exit 1
+helm template kaiten charts/kaiten --set-string api.secret.databaseConnectionString=postgresql://example.invalid/kaiten > "$render/dsn"
+grep -Fq 'KAITEN_DATABASE_CONNECTION_STRING: "postgresql://example.invalid/kaiten"' "$render/dsn"
+
+helm template kaiten-infra charts/kaiten-infra -f charts/kaiten-infra/examples/foundation-values.yaml > "$render/foundation"
+grep -q '^kind: RabbitmqCluster$' "$render/foundation"
+grep -q '^kind: Queue$' "$render/foundation"
+! grep -Eq '^kind: (Job|DebeziumServer)$' "$render/foundation" || exit 1
+helm template kaiten charts/kaiten -f charts/kaiten/examples/prepare-core-values.yaml \
+    --set-string api.image.tag=26.01.1 > "$render/prepare"
+[ "$(grep -c '^kind: Job$' "$render/prepare")" -eq 1 ]
+! grep -Eq '^kind: (Deployment|DebeziumServer|RabbitmqCluster|Component)$' "$render/prepare" || exit 1
+grep -Fq 'args: ["migrate", "core", "up"]' "$render/prepare"
+grep -Fq '"helm.sh/hook": pre-install,pre-upgrade' "$render/prepare"
+grep -Fq 'automountServiceAccountToken: false' "$render/prepare"
+grep -Fq 'image: "ghcr.io/kaitencloud/admin-tools:26.01.1"' "$render/prepare"
+grep -Fq 'name: "kaiten-migration-db"' "$render/prepare"
+
+must_fail() {
+    message=$1
+    shift
+    if helm template kaiten charts/kaiten "$@" > "$render/refusal" 2>&1; then
+        echo "helm unexpectedly accepted: $*" >&2
+        exit 1
+    fi
+    grep -Fq "$message" "$render/refusal" || { cat "$render/refusal" >&2; exit 1; }
+}
+must_fail 'requires migrate.database.existingSecret and existingSecretKey' --set migrate.enabled=true
+must_fail 'must not be the API runtime Secret' --set migrate.enabled=true \
+    --set-string migrate.database.existingSecret=kaiten-runtime-db \
+    --set-string api.secret.existingSecret=kaiten-runtime-db
+must_fail 'usageLedgerPartitions.database.existingSecret' --set usageLedgerPartitions.enabled=true
+must_fail 'must not reuse an API runtime, callback or bootstrap Secret' -f charts/kaiten/examples/portable-values.yaml \
+    --set usageLedgerPartitions.enabled=true --set-string usageLedgerPartitions.database.existingSecret=kaiten-runtime-db
+must_fail 'must not reuse an API runtime, callback or bootstrap Secret' -f charts/kaiten/examples/reference-values.yaml \
+    --set-string usageLedgerPartitions.database.existingSecret=kaiten-dapr-callback
+must_fail 'must not reuse an API runtime, callback or bootstrap Secret' -f charts/kaiten/examples/reference-values.yaml \
+    --set-string bootstrap.platformCredential.databaseSecret.name=kaiten-migration-db
+must_fail 'requires api.env.KAITEN_USAGE_LEDGER_EXTERNAL_PARTITIONS=true' --set usageLedgerPartitions.enabled=true \
+    --set-string usageLedgerPartitions.database.existingSecret=kaiten-migration-db
+must_fail 'do not override KAITEN_USAGE_LEDGER_EXTERNAL_PARTITIONS in api.extraEnv' -f charts/kaiten/examples/reference-values.yaml \
+    --set-json 'api.extraEnv=[{"name":"KAITEN_USAGE_LEDGER_EXTERNAL_PARTITIONS","value":"false"}]'
+must_fail 'api.secret.existingSecretKey requires api.secret.existingSecret' --set-string api.secret.existingSecretKey=postgres-dsn
+must_fail 'databaseSecret.name must name a separate admin Secret' \
+    -f charts/kaiten/examples/portable-values.yaml --set bootstrap.platformCredential.enabled=true
+for bootstrap_secret in '' kaiten-runtime-db kaiten-migration-db; do
+    must_fail 'must be explicit and distinct from API runtime and migration Secrets' \
+        -f charts/kaiten/examples/prepare-core-values.yaml --set bootstrap.platformCredential.enabled=true \
+        --set-string api.secret.existingSecret=kaiten-runtime-db \
+        --set-string bootstrap.platformCredential.databaseSecret.name="$bootstrap_secret"
+done
+helm template kaiten charts/kaiten -f charts/kaiten/examples/prepare-core-values.yaml \
+    --set bootstrap.platformCredential.enabled=true --set bootstrap.platformCredential.noExpiry=true \
+    --set-string api.secret.existingSecret=kaiten-runtime-db \
+    --set-string bootstrap.platformCredential.name=test-platform --set-string bootstrap.platformCredential.scopes=read:instances \
+    --set-string bootstrap.platformCredential.databaseSecret.name=kaiten-bootstrap-db \
+    --set-string bootstrap.platformCredential.secret.name=platform-token > "$render/bootstrap"
+grep -Fq 'kaiten-bootstrap-db' "$render/bootstrap"
+grep -Fq 'kaiten-migration-db' "$render/bootstrap"
+
+helm template kaiten-infra charts/kaiten-infra \
+    --set migrate.database.existingSecret=legacy-ddl \
+    --set debeziumServer.database.existingSecret=legacy-cdc \
+    --set-string debeziumServer.replication.schemaInclude=legacy \
+    --set-string debeziumServer.replication.skippedOperations=c > "$render/legacy"
+grep -q '^kind: DebeziumServer$' "$render/legacy"
+grep -Fq 'schema.include.list: "legacy"' "$render/legacy"
+grep -Fq 'skipped.operations: "c"' "$render/legacy"
+grep -q '^kind: Job$' "$render/legacy"
+# Cloud preview references synthetic images and Secret names only. A plain
+# SaaS Job and the serving deployments are mutually exclusive profiles.
+api_image="registry.invalid/cloud/api@sha256:$(printf '%064d' 1)"
+app_image="registry.invalid/cloud/console@sha256:$(printf '%064d' 2)"
+admin_image="registry.invalid/cloud/admin@sha256:$(printf '%064d' 3)"
+cat > "$render/cloud-values.yaml" <<EOF
+cloud:
+  enabled: true
+  images:
+    api: "$api_image"
+    console: "$app_image"
+    adminTools: "$admin_image"
+  runtimeDatabase:
+    existingSecret: fixture-saas-runtime
+    existingSecretKey: runtime-dsn
+  migrate:
+    database:
+      existingSecret: fixture-saas-migrate
+      existingSecretKey: migration-dsn
+    serviceAccountName: fixture-saas-migration
+EOF
+helm template kaiten charts/kaiten -f charts/kaiten/examples/portable-values.yaml \
+    -f "$render/cloud-values.yaml" --set cloud.demoStatusEnabled=true > "$render/cloud-serve"
+grep -Fq "image: \"$api_image\"" "$render/cloud-serve"
+grep -Fq "image: \"$app_image\"" "$render/cloud-serve"
+grep -Fq 'name: "fixture-saas-runtime"' "$render/cloud-serve"
+grep -Fq 'key: "runtime-dsn"' "$render/cloud-serve"
+grep -Fq 'name: KAITEN_EE_DEMO_STATUS_ENABLED' "$render/cloud-serve"
+! grep -Eq '^kind: Job$|fixture-saas-migrate|registry.invalid/cloud/admin' "$render/cloud-serve" || exit 1
+! grep -Eq 'SAAS_API_DATABASE_CONNECTION_STRING|KAITEN_EE_DEMO_STATUS_ENABLED' "$render/portable" || exit 1
+
+helm template kaiten charts/kaiten -f charts/kaiten/examples/prepare-core-values.yaml \
+    -f "$render/cloud-values.yaml" --set cloud.migrate.enabled=true > "$render/cloud-prepare"
+[ "$(grep -Fc "image: \"$admin_image\"" "$render/cloud-prepare")" -eq 2 ]
+grep -Fq 'args: ["migrate", "core", "up"]' "$render/cloud-prepare"
+grep -Fq 'args: ["migrate", "saas", "up"]' "$render/cloud-prepare"
+helm template kaiten charts/kaiten -f "$render/cloud-values.yaml" \
+    --set cloud.migrate.enabled=true,api.enabled=false,app.enabled=false \
+    --show-only templates/migrations/saas-job.yaml > "$render/saas-prepare"
+grep -Fq 'name: "fixture-saas-migrate"' "$render/saas-prepare"
+grep -Fq 'key: "migration-dsn"' "$render/saas-prepare"
+grep -Fq 'serviceAccountName: "fixture-saas-migration"' "$render/saas-prepare"
+grep -Fq 'automountServiceAccountToken: false' "$render/saas-prepare"
+! grep -Eq 'helm.sh/hook|fixture-saas-runtime|name: KAITEN_DATABASE_CONNECTION_STRING|^kind: Deployment$' "$render/saas-prepare" || exit 1
+
+must_fail 'require cloud.enabled=true' --set cloud.migrate.enabled=true
+must_fail 'must be a digest-pinned Cloud image reference' -f "$render/cloud-values.yaml" --set-string cloud.images.api=example.invalid/api:latest
+must_fail 'three distinct API, console and admin image digests' -f "$render/cloud-values.yaml" --set-string cloud.images.api="$app_image"
+must_fail 'Cloud API requires a dedicated runtime database Secret and key' -f "$render/cloud-values.yaml" \
+    --set cloud.demoStatusEnabled=true --set-string cloud.runtimeDatabase.existingSecret=
+helm template kaiten charts/kaiten -f "$render/cloud-values.yaml" \
+    --set-string cloud.runtimeDatabase.existingSecret= > "$render/cloud-core-only"
+! grep -Eq 'SAAS_API_DATABASE_CONNECTION_STRING|KAITEN_EE_DEMO_STATUS_ENABLED' "$render/cloud-core-only" || exit 1
+must_fail 'is a preparation stage' -f "$render/cloud-values.yaml" --set cloud.migrate.enabled=true
+must_fail 'Secrets must be distinct' -f "$render/cloud-values.yaml" --set-string cloud.runtimeDatabase.existingSecret=fixture-saas-migrate
+must_fail 'Secrets must be distinct' -f "$render/cloud-values.yaml" --set-string api.secret.existingSecret=fixture-saas-runtime
+must_fail 'separate existing ServiceAccount' -f "$render/cloud-values.yaml" \
+    --set cloud.migrate.enabled=true,api.enabled=false,app.enabled=false,cloud.migrate.serviceAccountName=default
+must_fail 'do not set it in api.extraEnv' -f "$render/cloud-values.yaml" \
+    --set-json 'api.extraEnv=[{"name":"SAAS_API_DATABASE_CONNECTION_STRING","value":"synthetic-override"}]'
+cat > "$render/catalogue-values.yaml" <<EOF
+api:
+  enabled: false
+app:
+  enabled: false
+cloud:
+  svixCatalogue:
+    enabled: true
+    serviceAccountName: fixture-catalogue-owner
+    origin: https://api.eu.svix.com
+    specConfigMap: fixture-openapi
+    specSHA256: "$(printf '%064d' 4)"
+    keySecret: fixture-svix-catalogue
+    keySHA256: "$(printf '%064d' 5)"
+EOF
+helm template kaiten charts/kaiten -f "$render/cloud-values.yaml" \
+    -f "$render/catalogue-values.yaml" > "$render/catalogue"
+[ "$(grep -c '^kind: Job$' "$render/catalogue")" -eq 1 ]
+grep -Fq "image: \"$admin_image\"" "$render/catalogue"
+grep -Fq 'backoffLimit: 0' "$render/catalogue"
+grep -Fq 'automountServiceAccountToken: false' "$render/catalogue"
+grep -Fq 'serviceAccountName: "fixture-catalogue-owner"' "$render/catalogue"
+grep -Fq 'secretName: "fixture-svix-catalogue"' "$render/catalogue"
+grep -Fq -- '- svix-import-event-types' "$render/catalogue"
+[ "$(grep -c '^kind:' "$render/catalogue")" -eq 1 ]
+! grep -Eq 'helm.sh/hook|fixture-saas-runtime|fixture-saas-migrate|DATABASE_CONNECTION_STRING' "$render/catalogue" || exit 1
+must_fail 'require cloud.enabled=true' -f "$render/catalogue-values.yaml"
+must_fail 'is a separate operator phase' -f "$render/cloud-values.yaml" -f "$render/catalogue-values.yaml" --set api.enabled=true
+for enabled in cloud.migrate.enabled dapr.enabled; do
+    must_fail 'is a separate operator phase' -f "$render/cloud-values.yaml" -f "$render/catalogue-values.yaml" --set "$enabled=true"
+done
+must_fail 'is a separate operator phase' -f "$render/cloud-values.yaml" -f "$render/catalogue-values.yaml" \
+    --set ingress.enabled=true,api.middlewares.jwt.enabled=true \
+    --set-string ingress.host=catalogue.example.invalid,ingress.gatewayName=fixture,ingress.gatewayNamespace=fixture
+must_fail 'requires an allowed Svix HTTPS origin' -f "$render/cloud-values.yaml" -f "$render/catalogue-values.yaml" --set-string cloud.svixCatalogue.origin=https://example.invalid
+must_fail 'requires local spec and key references and both SHA-256 pins' -f "$render/cloud-values.yaml" -f "$render/catalogue-values.yaml" --set-string cloud.svixCatalogue.specSHA256=
+must_fail 'requires a separate existing ServiceAccount' -f "$render/cloud-values.yaml" -f "$render/catalogue-values.yaml" --set-string cloud.svixCatalogue.serviceAccountName=default
+must_fail 'must use a dedicated key Secret' -f "$render/cloud-values.yaml" -f "$render/catalogue-values.yaml" --set-string cloud.svixCatalogue.keySecret=fixture-saas-runtime
+printf '%s\n' 'PASS: portable, foundation, preparation, legacy, Cloud and refusal chart profiles'

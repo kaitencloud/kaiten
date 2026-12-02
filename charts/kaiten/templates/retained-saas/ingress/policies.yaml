@@ -1,0 +1,149 @@
+{{- if .Values.cloud.retainedSaaS.enabled }}
+{{- with (include "kaiten.retainedSaaS.values" . | fromYaml) }}
+{{/*
+Envoy Gateway only applies ONE SecurityPolicy per targeted route -- a second
+SecurityPolicy object targeting a route that already has one conflicts, and only
+the first one attached takes effect (see envoyproxy/gateway's securitypolicy.go:
+"first SecurityPolicy attached to each ... pair. Subsequent conflicting
+attachments are reported elsewhere"). So every route below that needs more than
+one of jwt/cors/extAuth gets exactly ONE SecurityPolicy object combining all of
+them as sibling fields, never multiple objects targeting the same route.
+
+These are separate objects from kaiten's own, not a shared reference to them, and
+that is deliberate rather than forced: Envoy's jwt_authn provider is scoped
+per-policy already (unlike Traefik's traefik-jwt-plugin, which tracked its
+background JWKS-refresh goroutine in a map keyed only by middleware NAME and hung
+if the same name was attached to two routers -- see kaiten/knowledge/adr/0001's
+"Known, deliberate duplication"). Keeping them separate matches the historical
+two-secret-instance shape and keeps the two services' policies independently
+rotatable.
+*/}}
+{{- if .Values.ingress.enabled }}
+{{- $mw := .Values.ingress.middlewares }}
+{{- if $mw.cors.enabled }}
+# ---- Kaiten credentials (ksh_) — CORS only, deliberately no extAuth ----
+#
+# The credential reaches this service as the caller sent it. This service
+# forwards it, unchanged, to Core's GET /api/authorization at kaitenAPIURL, and
+# kaiten's own -pat route exchanges it there before Core resolves the caller's
+# current grants (internal/platform/auth). Its calls to Core forward it the same
+# way.
+#
+# Exchanging it here as well broke every ksh_ call on these paths: the internal
+# JWT kaiten's /api/tokens/validate mints is unsigned, so the one this service
+# forwarded landed on kaiten's Clerk JWT route, was refused, and came back as
+# 401 Auth.InvalidToken (demo.kaiten.sh, 2026-11-02). Nothing here reads JWT
+# claims, so an exchange has nothing to supply.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: {{ include "saas-api.fullname" . }}-pat
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ include "saas-api.fullname" . }}-pat
+  {{- include "saas-api.corsPolicy" . | nindent 2 }}
+{{- end }}
+{{- if or $mw.cors.enabled $mw.jwt.enabled }}
+---
+# ---- Clerk JWT-authenticated routes — CORS + jwt combined ----
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: {{ include "saas-api.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ include "saas-api.fullname" . }}
+  {{- if $mw.cors.enabled }}
+  {{- include "saas-api.corsPolicy" . | nindent 2 }}
+  {{- end }}
+  {{- if $mw.jwt.enabled }}
+  jwt:
+    providers:
+      - name: clerk
+        remoteJWKS:
+          uri: {{ $mw.jwt.jwksUrl | quote }}
+        claimToHeaders:
+          - claim: sub
+            header: x-auth-request-user
+          - claim: kaiten_external_org_id
+            header: x-kaiten-external-org-id
+  {{- end }}
+{{- end }}
+{{- if include "saas-api.clerkWebhooksRouteEnabled" . }}
+---
+# ---- Webhooks: Clerk-signed events — ext_authz against this service's own
+# /internal/ext-authz/svix/clerk-webhooks (internal/platform/svixauth). No CORS
+# here: Clerk calls this server-to-server, never from a browser, so a CORS policy
+# would only widen what the endpoint accepts.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: {{ include "saas-api.fullname" . }}-clerk-webhooks
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ include "saas-api.fullname" . }}-clerk-webhooks
+  extAuth:
+    failOpen: false
+    headersToExtAuth: [svix-id, svix-timestamp, svix-signature]
+    bodyToExtAuth:
+      maxRequestBytes: 4194304
+    http:
+      backendRefs:
+        {{- include "saas-api.ownBackendRef" . | nindent 8 }}
+      # Envoy Gateway APPENDS the original request's path onto this one (there is
+      # no working exact-replace option here -- confirmed directly against
+      # envoyproxy/envoy v1.31/v1.33, which have path_prefix but no functioning
+      # path_override), so the check request actually lands on e.g.
+      # /internal/ext-authz/svix/clerk-webhooks/webhooks/clerk/event.
+      # svixauth.RegisterAPI registers a wildcard route to absorb that.
+      path: /internal/ext-authz/svix/clerk-webhooks
+{{- end }}
+{{- if include "saas-api.webhooksRouteEnabled" . }}
+---
+# ---- Webhooks: generic Svix-signed events — ext_authz against this service's
+# own /internal/ext-authz/svix/webhooks. Same rationale as clerk-webhooks above,
+# distinct secret. The route it guards forwards to KAITEN's api; the check is
+# this service's, which is why both objects live here together.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: {{ include "saas-api.fullname" . }}-webhooks
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ include "saas-api.fullname" . }}-webhooks
+  extAuth:
+    failOpen: false
+    headersToExtAuth: [svix-id, svix-timestamp, svix-signature]
+    bodyToExtAuth:
+      maxRequestBytes: 4194304
+    http:
+      backendRefs:
+        {{- include "saas-api.ownBackendRef" . | nindent 8 }}
+      # See the clerk-webhooks SecurityPolicy above for why this path gets the
+      # original request path appended, not replaced.
+      path: /internal/ext-authz/svix/webhooks
+{{- end }}
+{{- end }}
+
+{{- end }}
+{{- end }}

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database/migrate"
 )
 
 // aiCreditsPrevious is the migration right before 20261110000000_ai_credits.
@@ -26,10 +27,10 @@ func TestAICreditsMigration_AppliesWhetherOrNotBillingAddedTheKeysFirst(t *testi
 	defer cancel()
 	connString := startPostgres(ctx, t)
 
-	if err := database.RunMigrations(connString); err != nil {
+	if err := migrate.Up(connString); err != nil {
 		t.Fatalf("RunMigrations() error = %v", err)
 	}
-	if err := database.DownTo(ctx, connString, aiCreditsPrevious); err != nil {
+	if err := migrate.DownTo(ctx, connString, aiCreditsPrevious); err != nil {
 		t.Fatalf("DownTo(%d) error = %v", aiCreditsPrevious, err)
 	}
 
@@ -55,7 +56,7 @@ func TestAICreditsMigration_AppliesWhetherOrNotBillingAddedTheKeysFirst(t *testi
 		t.Fatal(err)
 	}
 
-	if err := database.RunMigrations(connString); err != nil {
+	if err := migrate.Up(connString); err != nil {
 		t.Fatalf("RunMigrations() over billing's keys error = %v", err)
 	}
 	if err := pool.QueryRow(ctx, `SELECT pg_get_viewdef('instance_effective_entitlement'::regclass, true)`).Scan(&viewAfter); err != nil {
@@ -72,7 +73,7 @@ func TestAICreditsMigration_ACreditPoolAggregatesBySum(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 	connString := startPostgres(ctx, t)
-	if err := database.RunMigrations(connString); err != nil {
+	if err := migrate.Up(connString); err != nil {
 		t.Fatalf("RunMigrations() error = %v", err)
 	}
 	pool, err := database.ConnectDB(connString)
@@ -183,7 +184,7 @@ func TestAICreditsMigration_RollbackAndReapply(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 	connString := startPostgres(ctx, t)
-	if err := database.RunMigrations(connString); err != nil {
+	if err := migrate.Up(connString); err != nil {
 		t.Fatal(err)
 	}
 	pool, err := database.ConnectDB(connString)
@@ -192,7 +193,7 @@ func TestAICreditsMigration_RollbackAndReapply(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 	before := schemaFingerprint(ctx, t, pool)
-	if err := database.DownTo(ctx, connString, aiCreditsPrevious); err != nil {
+	if err := migrate.DownTo(ctx, connString, aiCreditsPrevious); err != nil {
 		t.Fatal(err)
 	}
 	var remaining int
@@ -203,7 +204,7 @@ func TestAICreditsMigration_RollbackAndReapply(t *testing.T) {
 	if remaining != 0 {
 		t.Fatalf("rollback left %d AI tables", remaining)
 	}
-	if err := database.RunMigrations(connString); err != nil {
+	if err := migrate.Up(connString); err != nil {
 		t.Fatal(err)
 	}
 	if after := schemaFingerprint(ctx, t, pool); before != after {

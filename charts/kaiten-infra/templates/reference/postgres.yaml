@@ -1,0 +1,96 @@
+{{- if and .Values.reference.enabled .Values.reference.postgres.enabled }}
+{{- $pg := .Values.reference.postgres }}
+{{- $name := include "kaiten-infra.referencePostgresName" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-init
+  namespace: {{ .Release.Namespace }}
+data:
+  01-kaiten.sh: |
+{{- .Files.Get "files/init-postgres.sh" | nindent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  clusterIP: None
+  ports:
+    - {name: postgres, port: 5432, targetPort: postgres}
+  selector:
+    app.kubernetes.io/name: kaiten-postgres
+    app.kubernetes.io/instance: {{ .Release.Name }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kaiten-postgres
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kaiten-postgres
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: postgres
+          image: {{ include "kaiten-infra.referencePostgresImage" . | quote }}
+          args: [postgres, -c, wal_level=logical, -c, max_slot_wal_keep_size=4GB]
+          securityContext:
+            allowPrivilegeEscalation: false
+          env:
+            - {name: POSTGRES_DB, value: kaiten}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+            - {name: POSTGRES_PASSWORD_FILE, value: /kaiten-credentials/admin/password}
+            - {name: POSTGRES_INITDB_ARGS, value: "--auth-local=trust --auth-host=scram-sha-256"}
+          ports:
+            - {name: postgres, containerPort: 5432}
+          # The temporary server executing initdb scripts only listens on a Unix
+          # socket; ready requires the final TCP listener. Credential/access and
+          # persisted-init checks are separate readiness steps in the runbook.
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - test -f "$PGDATA/.kaiten-roles-ready" && exec pg_isready -h 127.0.0.1 -U postgres -d kaiten
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+            - {name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
+            - {name: credentials, mountPath: /kaiten-credentials, readOnly: true}
+      volumes:
+        - name: init
+          configMap: {name: {{ $name }}-init}
+        - name: credentials
+          projected:
+            sources:
+            {{- range $role, $secret := dict "admin" $pg.adminSecret "runtime" $pg.runtimeSecret "migration" $pg.migrationSecret "cdc" .Values.debeziumServer.database.existingSecret }}
+              - secret:
+                  name: {{ $secret | quote }}
+                  items:
+                    - {key: password, path: {{ $role }}/password}
+            {{- end }}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with $pg.storageClassName }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests: {storage: {{ $pg.storage | quote }}}
+{{- end }}

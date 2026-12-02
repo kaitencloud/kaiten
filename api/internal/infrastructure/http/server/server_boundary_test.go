@@ -336,3 +336,42 @@ func concretePathParams(path string) string {
 	}
 	return strings.Join(segments, "/")
 }
+
+func TestDaprCallbackTokenOnlyGuardsSidecarRoutes(t *testing.T) {
+	const token = "synthetic-sidecar-token"
+	srv, err := New(context.Background(), Dependencies{DaprCallbackToken: token}, config.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name, path string
+		headers    []string
+		status     int
+	}{
+		{"discovery without token", "/dapr/subscribe", nil, http.StatusUnauthorized},
+		{"delivery without token", "/dapr/cdc/events", nil, http.StatusUnauthorized},
+		{"wrong token", "/dapr/subscribe", []string{"other-token"}, http.StatusUnauthorized},
+		{"ambiguous header", "/dapr/subscribe", []string{token, "other-token"}, http.StatusUnauthorized},
+		{"authorized discovery", "/dapr/subscribe", []string{token}, http.StatusOK},
+		{"health without token", "/api/healthz", nil, http.StatusOK},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			method := http.MethodGet
+			if test.path == "/dapr/cdc/events" {
+				method = http.MethodPost
+			}
+			req := httptest.NewRequest(method, test.path, nil)
+			for _, value := range test.headers {
+				req.Header.Add(daprCallbackHeader, value)
+			}
+			resp, err := srv.router.Test(req, fiber.TestConfig{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode != test.status {
+				t.Fatalf("status = %d, want %d", resp.StatusCode, test.status)
+			}
+		})
+	}
+}

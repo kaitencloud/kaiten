@@ -31,6 +31,9 @@ on:
     branches: [main]
     paths:
       - 'app/openapi.yaml'
+      - 'app/platform-openapi.yaml'
+      - 'scripts/export-ce-source.sh'
+      - '.github/actions/ce-source/**'
       - '.github/contracts/LICENSE'
       - '.github/contracts/NOTICE'
       - '.github/contracts/openapi/**'
@@ -84,6 +87,9 @@ jobs:
             exit 1
           fi
 
+      - uses: ./.github/actions/ce-source
+        id: ce
+
       - uses: actions/setup-node@v7.0.0
         with:
           node-version: '24'
@@ -97,21 +103,14 @@ jobs:
       # oasdiff reads: it decides what the version is, so an unpinned one, or two
       # pins that disagree, silently change the meaning of the numbers.
       - name: Install oasdiff
+        working-directory: ${{ steps.ce.outputs.path }}
         run: go install "github.com/oasdiff/oasdiff@$(cat scripts/contract/oasdiff-version)"
 
-      # The one step that cannot be taken back publishes the committed document.
-      # go-ci's drift check runs on pull requests only, and main requires no
-      # branch to be up to date, so two green pull requests can still merge into a
-      # document that no longer matches the handlers. The release proves it here.
-      - name: The committed contract is what the handlers generate
-        if: github.ref_type == 'tag'
-        working-directory: api
-        run: |
-          set -euo pipefail
-          if ! go run cmd/docs/main.go openapi | cmp -s - ../app/openapi.yaml; then
-            echo "::error::app/openapi.yaml at $GITHUB_REF_NAME is not what the handlers generate. Run task generate:oas on main, merge it, and tag again."
-            exit 1
-          fi
+      # Both the stable and :next artifacts come from the same source as the
+      # CE builder. A mixed checkout is used only for Git history and ancestry.
+      - name: Verify the committed Community OpenAPI documents
+        working-directory: ${{ steps.ce.outputs.path }}
+        run: sh scripts/contract/check-ce-openapi.sh
 
       - name: Set up ORAS
         uses: oras-project/setup-oras@5e2f2482b30b0cb3e14e67f89a80c88c659a7c63 # v2.0.3
@@ -125,12 +124,16 @@ jobs:
 
       - name: Publish to GHCR
         id: contract
+        env:
+          CE_SOURCE: ${{ steps.ce.outputs.path }}
+          SPEC: ${{ steps.ce.outputs.path }}/app/openapi.yaml
+          CONTRACTS_DIR: ${{ steps.ce.outputs.path }}/.github/contracts
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            scripts/contract/release.sh tag "$GITHUB_REF_NAME"
+            "$CE_SOURCE/scripts/contract/release.sh" tag "$GITHUB_REF_NAME"
           else
-            scripts/contract/release.sh next
+            "$CE_SOURCE/scripts/contract/release.sh" next
           fi
 
       # The same version and files as the artifact. A version npm already has is
@@ -140,6 +143,7 @@ jobs:
         env:
           SEMVER: ${{ steps.contract.outputs.semver }}
           STAGE: ${{ steps.contract.outputs.stage }}
+          CE_SOURCE: ${{ steps.ce.outputs.path }}
         run: |
           set -euo pipefail
           # Named for the scope too: a scoped mapping outranks --registry.
@@ -150,7 +154,7 @@ jobs:
             work="$(mktemp -d)"
             ( cd "$work" && npm_ pack "@kaitencloud/openapi@${SEMVER}" >/dev/null )
             tar -xzf "$work"/*.tgz -C "$work"
-            decision=$(scripts/contract/next-version.sh "$SEMVER" "$work/package" "$STAGE")
+            decision=$("$CE_SOURCE/scripts/contract/next-version.sh" "$SEMVER" "$work/package" "$STAGE")
             if ! grep -qx 'bump=none' <<<"$decision"; then
               echo "::error::npm already has @kaitencloud/openapi@${SEMVER} with another contract. The two registries disagree on what ${SEMVER} is."
               exit 1

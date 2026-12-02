@@ -1,0 +1,196 @@
+{{- if .Values.cloud.retainedSaaS.enabled }}
+{{- with (include "kaiten.retainedSaaS.values" . | fromYaml) }}
+{{/*
+The HTTPRoutes that put this service on kaiten's host.
+
+They lived in kaiten's own chart until now (charts/kaiten/templates/ingress/
+httproutes.yaml, gated on a `saasApi` values block), because kaiten's api and
+this service answer paths under ONE host on ONE /api prefix and whoever owns the
+host's routes has to know some of its paths go elsewhere. Gateway API HTTPRoutes
+are namespace-scoped and attach to a Gateway by name, so that knowledge can live
+with the service that owns the paths instead of in an OSS chart that has no
+business naming Kaiten-the-company's private service.
+
+Everything below addresses its backend by a name this chart itself renders --
+`saas-api.fullname`, the same helper templates/service.yaml uses -- except two
+objects that address kaiten's api, which take it from ingress.kaitenApi.service
+with no default. See values.yaml for why that asymmetry is the whole point.
+*/}}
+{{- if .Values.ingress.enabled }}
+{{- $paths := .Values.ingress.paths }}
+# ---- Kaiten credentials (ksh_*) — SecurityPolicy handles CORS, nothing else ----
+#
+# The prefixes below are LONGER than the /api kaiten's own -pat route matches on,
+# so Gateway API's longest-prefix rule sends credential-bearing traffic here
+# instead of there. Without this route a ksh_ would land on the one below, whose
+# Clerk jwt policy refuses it as a malformed JWT.
+#
+# It does not exchange the credential (see policies.yaml): this service forwards
+# it, as sent, to Core's /api/authorization, and kaiten's own -pat route
+# exchanges it there.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "saas-api.fullname" . }}-pat
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  {{- include "saas-api.routeAttachment" . | nindent 2 }}
+  rules:
+    - matches:
+        {{- range $paths }}
+        - path:
+            type: PathPrefix
+            value: {{ . | quote }}
+          headers:
+            - name: Authorization
+              type: RegularExpression
+              value: "^Bearer ksh_.*"
+        {{- end }}
+      backendRefs:
+        {{- include "saas-api.ownBackendRef" . | nindent 8 }}
+---
+# ---- Clerk JWT-authenticated routes — SecurityPolicy handles CORS + jwt ----
+#
+# No URLRewrite anywhere here, because there is nothing to reconcile: this
+# service registers these paths on its OWN /api group (see
+# internal/infrastructure/http/server/server.go -- subscriptions.RegisterAPI and
+# demoUseCases.RegisterAPI both mount on apiGroup), so /api/webhooks arrives as
+# /api/webhooks. The two services agreed on the path already; only the routing
+# was missing.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "saas-api.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  {{- include "saas-api.routeAttachment" . | nindent 2 }}
+  rules:
+    - matches:
+        {{- range $paths }}
+        - path:
+            type: PathPrefix
+            value: {{ . | quote }}
+        {{- end }}
+      backendRefs:
+        {{- include "saas-api.ownBackendRef" . | nindent 8 }}
+{{- if include "saas-api.onboardingRouteEnabled" . }}
+---
+# ---- onboarding webhook (POST /onboarding) ----
+# The one route here that is NOT under /api: the onboarding module registers on
+# the root router, not apiGroup (internal/modules/onboarding/onboarding_module
+# .go: router.Post("/onboarding", ...)).
+#
+# Deliberately no SecurityPolicy, unlike the /webhooks routes below. Onboarding
+# verifies its own Svix signature IN-PROCESS, per request, against the secret the
+# bootstrap Job writes (internal/modules/onboarding/svix_verifier.go) -- so a
+# CORS/jwt policy here would be wrong (Svix is not a browser and holds no Clerk
+# JWT) and an ext_authz one would duplicate a check the handler already refuses
+# to start without.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "saas-api.fullname" . }}-onboarding
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  {{- include "saas-api.routeAttachment" . | nindent 2 }}
+  rules:
+    - matches:
+        - path:
+            type: Exact
+            value: "/onboarding"
+      backendRefs:
+        {{- include "saas-api.ownBackendRef" . | nindent 8 }}
+{{- end }}
+{{- if include "saas-api.clerkWebhooksRouteEnabled" . }}
+---
+# ---- Webhooks: Clerk-signed events (/webhooks/clerk/*) ----
+# Gateway API resolves overlapping PathPrefix matches by longest-prefix-match
+# automatically (no Traefik-style router-priority annotation needed):
+# /webhooks/clerk wins over the generic /webhooks rule below for any request
+# under it.
+#
+# Backend is this service: the Clerk webhook handler (delete-only -- JIT
+# provisioning supersedes create/update) is incomingwebhooks/clerk, registered on
+# the /webhooks group. Verification is the SecurityPolicy's ext_authz call to this
+# service's own /internal/ext-authz/svix/clerk-webhooks (internal/platform/
+# svixauth) before this route is ever proxied to.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "saas-api.fullname" . }}-clerk-webhooks
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  {{- include "saas-api.routeAttachment" . | nindent 2 }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/webhooks/clerk"
+      backendRefs:
+        {{- include "saas-api.ownBackendRef" . | nindent 8 }}
+{{- end }}
+{{- if include "saas-api.webhooksRouteEnabled" . }}
+---
+# ---- Webhooks: generic Svix-signed events (/webhooks/*) ----
+#
+# The one route in this chart whose BACKEND is kaiten's api rather than this
+# service, carried across from kaiten's own chart exactly as it stood there,
+# including that backend and the comment that claimed "kaiten answers
+# /webhooks/*".
+#
+# IT DOES NOT, AND NEVER DID. kaiten's api registers no inbound route under
+# /webhooks at all: its `webhooks:` are OpenAPI *outbound* event contracts
+# (api/internal/infrastructure/events/webhook -- "registers no endpoint, callback
+# or delivery target"), and a grep for a registered path under /webhooks in that
+# API returns nothing. This route has therefore always resolved to a backend with
+# no matching handler, and every delivery through it would 404. Nobody has been
+# bitten because it has always been off by default -- it is gated on
+# svixSigning.webhooks.enabled, which defaults to false.
+#
+# Nor is this service the missing backend. It serves /webhooks/clerk/* (the route
+# above, backed by its own Service) and it serves the subscription CRUD API at
+# /api/webhooks, which is a different prefix reached through the PAT and JWT
+# routes. Under a bare /webhooks it registers only the ext_authz verifier that
+# this route's own SecurityPolicy calls.
+#
+# So this is dead surface with no correct backend on either side, and pointing it
+# somewhere would be a guess about a delivery nothing sends. It is kept, off, as
+# a faithful translation with the finding attached, rather than deleted in a
+# takeover commit or silently repointed. Turning svixSigning.webhooks.enabled on
+# gets a verified route to a 404.
+#
+# Given a backend that did answer, the placement is still right: the check and
+# the signing secret are here, and a SecurityPolicy in one chart targeting an
+# HTTPRoute in another is strictly worse than the coupling this move removed --
+# Envoy Gateway matches targetRefs by NAME, so a name that drifts does not error,
+# the policy simply does not attach, and the route serves unverified webhook
+# traffic. That is a fail-OPEN, silent. Route and policy travel together.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "saas-api.fullname" . }}-webhooks
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  {{- include "saas-api.routeAttachment" . | nindent 2 }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/webhooks"
+      backendRefs:
+        {{- include "saas-api.kaitenApiBackendRef" . | nindent 8 }}
+{{- end }}
+{{- end }}
+
+{{- end }}
+{{- end }}

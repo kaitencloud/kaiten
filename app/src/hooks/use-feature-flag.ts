@@ -13,7 +13,14 @@ import {
  * rather than flashing in and out.
  */
 export function useDemoSandboxEnabled(): boolean {
-  return useQuery(demoSandboxFlagQueryOptions).data ?? false;
+  // The Cloud pilot serves status only; never offer the legacy seed/reset UI
+  // against that backend. The default edition retains its existing behavior.
+  const readOnly = import.meta.env.KAITEN_DEMO_STATUS_ONLY === true;
+  const { data } = useQuery({
+    ...demoSandboxFlagQueryOptions,
+    enabled: !readOnly,
+  });
+  return !readOnly && (data ?? false);
 }
 
 /**

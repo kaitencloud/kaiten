@@ -1,0 +1,1176 @@
+package seed
+
+import (
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"time"
+
+	sdk "github.com/kaitencloud/sdk-go"
+)
+
+// This file is the SaaS-side counterpart of kaiten's own
+// internal/seeder/profiles/demo data.go: same Kaiten Sushi Shop dataset,
+// deliberately reimplemented rather than shared -- see this package's doc
+// comment for why. It transcribes that file value for value, so a change to
+// one is made to the other; where the two are written differently, it is
+// because this seed has to reach the same state through the public API.
+
+// ── entitlement type/license type string literals ──────────────────────────
+//
+// sdk-go aliases these types from its own generated package, but their value
+// constants live in sdk-go's internal/gen and aren't reachable from outside
+// the module -- a plain string literal is the only way an external caller
+// can set them (same story as trialLicenseType before this file existed).
+var (
+	numberEntitlementType  = sdk.EntitlementType("NUMBER")
+	booleanEntitlementType = sdk.EntitlementType("BOOLEAN")
+	configEntitlementType  = sdk.EntitlementType("CONFIG")
+
+	aggregationLatest = sdk.EntitlementAggregationMethod("LATEST")
+	aggregationSum    = sdk.EntitlementAggregationMethod("SUM")
+
+	resetMonthly  = sdk.EntitlementResetPeriodMonth
+	resetCalendar = sdk.EntitlementResetAnchorCalendar
+
+	communityLicenseType   = sdk.LicenseType("COMMUNITY")
+	developmentLicenseType = sdk.LicenseType("DEVELOPMENT")
+	paidLicenseType        = sdk.LicenseType("PAID")
+
+	instanceMetadataResourceType       = sdk.MetadataFieldResourceType("INSTANCE")
+	deploymentZoneMetadataResourceType = sdk.MetadataFieldResourceType("DEPLOYMENT_ZONE")
+
+	// sdk-go v0.2.0 exports the PRICE and ENTITLEMENT_BOOST voucher types only.
+	flagGrantVoucherType = sdk.VoucherDraftVoucherType("FLAG_GRANT")
+	compositeVoucherType = sdk.VoucherDraftVoucherType("COMPOSITE")
+)
+
+// datasetReferenceDate is the OSS profile's "today": its dates are written
+// under it and re-anchored onto the seed's own today by relativeToNow, which
+// keeps their distance to it. Only a voucher's expiry is such a date here --
+// nothing is backdated, see this package's doc comment.
+var datasetReferenceDate = time.Date(2026, 9, 8, 0, 0, 0, 0, time.UTC)
+
+func relativeToNow(t, now time.Time) time.Time {
+	return now.Add(t.Sub(datasetReferenceDate))
+}
+
+// ── Entitlement groups & entitlements ───────────────────────────────────────
+
+type entitlementGroupDef struct {
+	Name string
+	Slug string
+}
+
+var entitlementGroupDefs = []entitlementGroupDef{
+	{Name: "Delivery", Slug: "delivery"},
+	{Name: "Restaurant Operations", Slug: "restaurant-operations"},
+}
+
+// entitlementDef is one catalogue entitlement. ResetPeriod and ResetAnchor make
+// a NUMBER entitlement periodic, its usage counted in a window that restarts on
+// that cadence; both nil is a lifetime counter.
+//
+// The sale unit is what a metered price bills per: its labels, and the factor
+// of units in one sale unit. It belongs to the billing catalogue, so it is sent
+// only when the target kaiten has billing on (see billingOn).
+type entitlementDef struct {
+	Name              string
+	Slug              string
+	Description       string
+	GroupSlugs        []string
+	Type              sdk.EntitlementType
+	AggregationMethod *sdk.EntitlementAggregationMethod
+	ResetPeriod       *sdk.EntitlementResetPeriod
+	ResetAnchor       *sdk.EntitlementResetAnchor
+	Icon              string
+	UnitSingular      *string
+	UnitPlural        *string
+	SaleUnitSingular  *string
+	SaleUnitPlural    *string
+	SaleUnitFactor    *float64
+	DisplayOrder      int32
+}
+
+var entitlementDefs = []entitlementDef{
+	{
+		Name: "Menu Items", Slug: "menu-items",
+		Description:       "Number of dishes a restaurant can publish on its menu.",
+		GroupSlugs:        []string{"restaurant-operations"},
+		Type:              numberEntitlementType,
+		AggregationMethod: &aggregationLatest,
+		Icon:              "lucide:utensils",
+		UnitSingular:      strPtr("menu item"), UnitPlural: strPtr("menu items"),
+		DisplayOrder: 1,
+	},
+	{
+		Name: "Monthly Orders", Slug: "monthly-orders",
+		Description:       "Orders a restaurant can process per month.",
+		GroupSlugs:        []string{"restaurant-operations"},
+		Type:              numberEntitlementType,
+		AggregationMethod: &aggregationSum,
+		// The one periodic entitlement: orders count per calendar month, as
+		// its name says. Menu items, delivery drivers and locations are
+		// lifetime counters.
+		ResetPeriod:  &resetMonthly,
+		ResetAnchor:  &resetCalendar,
+		Icon:         "lucide:shopping-cart",
+		UnitSingular: strPtr("order"), UnitPlural: strPtr("orders"),
+		// Sold per order: what its overage prices bill per.
+		SaleUnitSingular: strPtr("order"), SaleUnitPlural: strPtr("orders"), SaleUnitFactor: new(1.0),
+		DisplayOrder: 2,
+	},
+	{
+		Name: "Delivery Drivers", Slug: "delivery-drivers",
+		Description:       "Delivery driver accounts a restaurant can register.",
+		GroupSlugs:        []string{"delivery"},
+		Type:              numberEntitlementType,
+		AggregationMethod: &aggregationLatest,
+		Icon:              "lucide:bike",
+		UnitSingular:      strPtr("driver"), UnitPlural: strPtr("drivers"),
+		DisplayOrder: 3,
+	},
+	{
+		Name: "Locations", Slug: "locations",
+		Description:       "Physical restaurant locations under one account.",
+		GroupSlugs:        []string{"restaurant-operations"},
+		Type:              numberEntitlementType,
+		AggregationMethod: &aggregationLatest,
+		Icon:              "lucide:map-pin",
+		UnitSingular:      strPtr("location"), UnitPlural: strPtr("locations"),
+		DisplayOrder: 4,
+	},
+	{
+		Name: "Delivery Tracking", Slug: "delivery-tracking",
+		Description:  "Real-time delivery tracking for end customers.",
+		GroupSlugs:   []string{"delivery"},
+		Type:         booleanEntitlementType,
+		Icon:         "lucide:navigation",
+		DisplayOrder: 5,
+	},
+	{
+		Name: "Support Tier", Slug: "support-tier",
+		Description: "Support channel and response commitment for the restaurant.",
+		// Not covered by the source dataset's entitlement_groups (it only
+		// groups the other five) -- added here so every entitlement belongs
+		// to a group, mirroring the OSS profile's same call.
+		GroupSlugs:   []string{"restaurant-operations"},
+		Type:         configEntitlementType,
+		Icon:         "lucide:life-buoy",
+		DisplayOrder: 6,
+	},
+}
+
+// ── Licenses ────────────────────────────────────────────────────────────────
+
+// licenseVersionDef is one version of a license family: the description it
+// carries, the lifecycle state it ends the seed in, whether it is the version
+// the family puts forward, and what it grants differently from the rest of its
+// family.
+//
+// An archived version is not created that way -- the API refuses it -- but
+// created published and archived afterwards: right after its family's other
+// versions exist, or, when an instance is pinned to it, once that instance
+// exists, since no instance can be given an archived version.
+//
+// Prices are what the version sells for, created in this order. An archived
+// version takes no new price, so a priced version that ends archived must be
+// one an instance holds back until the prices exist (withdrawnLater).
+type licenseVersionDef struct {
+	Description    string
+	LifecycleState sdk.LicenseLifecycleState
+	IsDefault      bool
+	Grants         map[string]grantDef
+	Prices         []sdk.NewLicensePrice
+}
+
+// licenseDef is one product. Slug is its family's slug, which is also its
+// first version's: the API gives a later version {Slug}-v{n}.
+//
+// The rest is how billing sells the family. PricingType goes on every version,
+// with SelfServeCtaURL, where a CUSTOM family's call to action leads. Public
+// lists the family in the public catalogue, and Fallback names the FREE family
+// its instances move to when their subscription ends.
+type licenseDef struct {
+	Name            string
+	Slug            string
+	Type            sdk.LicenseType
+	PricingType     sdk.LicensePricingType
+	SelfServeCtaURL *string
+	Public          bool
+	Fallback        *string
+	Versions        []licenseVersionDef // oldest first
+}
+
+// versionSlug is the slug of the version at index vi of l, the one the API
+// derives for a later version of a family.
+func (l licenseDef) versionSlug(vi int) string {
+	if vi == 0 {
+		return l.Slug
+	}
+	return fmt.Sprintf("%s-v%d", l.Slug, vi+1)
+}
+
+// The three families show the three shapes a catalogue actually has. They are
+// sold the way the OSS profile sells them: Starter is the free plan and the
+// fallback of the two others, Standard is sold online, Premium on request.
+// Amounts are in euro cents.
+var licenseDefs = []licenseDef{
+	{
+		// The simple case: one version, which is its family's default.
+		Name:        "Starter",
+		Slug:        "starter",
+		Type:        communityLicenseType,
+		PricingType: sdk.LicensePricingTypeFREE,
+		Public:      true,
+		Versions: []licenseVersionDef{
+			{
+				Description:    "Entry tier for single-location restaurants getting started.",
+				LifecycleState: sdk.LicenseLifecyclePublished,
+				IsDefault:      true,
+				Prices:         []sdk.NewLicensePrice{flatFee("Starter", 1, monthly, "0")},
+			},
+		},
+	},
+	{
+		// Revised once, with the first version still put forward: v2 adds
+		// courier tracking and is on sale, but the family resolves to v1 until
+		// its default moves.
+		Name:        "Standard",
+		Slug:        "standard",
+		Type:        developmentLicenseType,
+		PricingType: sdk.LicensePricingTypePAID,
+		Public:      true,
+		Fallback:    strPtr("starter"),
+		Versions: []licenseVersionDef{
+			{
+				Description:    "Growing restaurants with delivery operations.",
+				LifecycleState: sdk.LicenseLifecyclePublished,
+				IsDefault:      true,
+				Grants: map[string]grantDef{
+					"delivery-tracking": {Value: booleanValue(false)},
+				},
+				Prices: standardPrices(),
+			},
+			{
+				Description:    "Growing restaurants with delivery operations, now including courier tracking.",
+				LifecycleState: sdk.LicenseLifecyclePublished,
+				Prices:         standardPrices(),
+			},
+		},
+	},
+	{
+		// The lifecycle case: an old version withdrawn from sale, the version
+		// customers buy, and a newer one still being prepared. The family
+		// resolves to v2.
+		Name:            "Premium",
+		Slug:            "premium",
+		Type:            paidLicenseType,
+		PricingType:     sdk.LicensePricingTypeCUSTOM,
+		SelfServeCtaURL: strPtr("https://kaiten-sushi.example/contact-sales"),
+		Public:          true,
+		Fallback:        strPtr("starter"),
+		Versions: []licenseVersionDef{
+			{
+				Description:    "Multi-location restaurant groups with delivery fleets of up to five drivers.",
+				LifecycleState: sdk.LicenseLifecycleArchived,
+				Grants: map[string]grantDef{
+					"delivery-drivers": {Value: numberValue(5), OveragePercent: percent(20)},
+				},
+				Prices: []sdk.NewLicensePrice{
+					flatFee("Premium, monthly", 1, monthly, "24000"),
+					ordersAboveAllowance(2, "15"),
+				},
+			},
+			{
+				Description:    "Multi-location restaurant groups with larger delivery fleets and fleet analytics.",
+				LifecycleState: sdk.LicenseLifecyclePublished,
+				IsDefault:      true,
+				Prices: []sdk.NewLicensePrice{
+					flatFee("Premium, yearly", 1, annual, "290000"),
+					flatFee("Premium, monthly", 2, monthly, "29000"),
+					ordersAboveAllowance(3, "15"),
+				},
+			},
+			{
+				// Being prepared, so not priced yet.
+				Description:    "Multi-location groups with fleet analytics, and AI menu forecasting for menus twice the size.",
+				LifecycleState: sdk.LicenseLifecycleDraft,
+				Grants: map[string]grantDef{
+					"menu-items": {Value: numberValue(100), OveragePercent: percent(20)},
+				},
+			},
+		},
+	},
+}
+
+var (
+	monthly = sdk.NewLicensePriceBillingPeriodMONTHLY
+	annual  = sdk.NewLicensePriceBillingPeriodANNUAL
+)
+
+// flatFee is the default price of a billing period, in euro cents.
+func flatFee(label string, displayOrder int32, period sdk.NewLicensePriceBillingPeriod, cents string) sdk.NewLicensePrice {
+	return sdk.NewLicensePrice{
+		BillingModel:      sdk.NewLicensePriceBillingModelFLATFEE,
+		BillingTiming:     new(sdk.NewLicensePriceBillingTimingADVANCE),
+		BillingPeriod:     &period,
+		Currency:          "EUR",
+		UnitAmountDecimal: cents,
+		DisplayLabel:      &label,
+		DisplayOrder:      &displayOrder,
+		IsDefault:         new(true),
+	}
+}
+
+// ordersAboveAllowance bills each monthly order above what the version grants,
+// in euro cents. It can only bill within the grant's overage allowance (10 % of
+// Standard's 100 orders, 20 % of Premium's 1,000), the reason an OVERAGE price
+// needs a grant with a positive one.
+func ordersAboveAllowance(displayOrder int32, cents string) sdk.NewLicensePrice {
+	return sdk.NewLicensePrice{
+		BillingModel:           sdk.NewLicensePriceBillingModelOVERAGE,
+		BillingTiming:          new(sdk.NewLicensePriceBillingTimingARREARS),
+		Currency:               "EUR",
+		UnitAmountDecimal:      cents,
+		MeteredEntitlementSlug: new("monthly-orders"),
+		DisplayLabel:           new("Orders above the allowance"),
+		DisplayOrder:           &displayOrder,
+	}
+}
+
+// standardPrices are what both versions of Standard sell for.
+func standardPrices() []sdk.NewLicensePrice {
+	return []sdk.NewLicensePrice{
+		flatFee("Standard, monthly", 1, monthly, "4900"),
+		flatFee("Standard, yearly", 2, annual, "49000"),
+		ordersAboveAllowance(3, "50"),
+	}
+}
+
+// grantDef is one license's value for one entitlement, and how far usage may
+// exceed a numeric value before the API refuses a report: 0 is a hard cap, a
+// positive percentage a soft one, -1 goes with the unlimited value -1. Nil for
+// BOOLEAN and CONFIG grants, which have no allowance.
+type grantDef struct {
+	Value          any
+	OveragePercent *int32
+}
+
+// licenseEntitlementValues maps license name -> entitlement slug -> grant: what
+// every version of the family grants, unless the version's own Grants say
+// otherwise (see versionGrants).
+var licenseEntitlementValues = map[string]map[string]grantDef{
+	"Starter": {
+		"menu-items":        {Value: numberValue(5), OveragePercent: percent(0)},
+		"monthly-orders":    {Value: numberValue(20), OveragePercent: percent(0)},
+		"delivery-drivers":  {Value: numberValue(2), OveragePercent: percent(0)},
+		"locations":         {Value: numberValue(1), OveragePercent: percent(0)},
+		"delivery-tracking": {Value: booleanValue(false)},
+		"support-tier": {Value: objectValue(map[string]any{
+			"tier": "community", "channels": []string{"community-forum"}, "response_sla_hours": nil,
+		})},
+	},
+	"Standard": {
+		"menu-items":        {Value: numberValue(10), OveragePercent: percent(10)},
+		"monthly-orders":    {Value: numberValue(100), OveragePercent: percent(10)},
+		"delivery-drivers":  {Value: numberValue(5), OveragePercent: percent(10)},
+		"locations":         {Value: numberValue(3), OveragePercent: percent(10)},
+		"delivery-tracking": {Value: booleanValue(true)},
+		"support-tier": {Value: objectValue(map[string]any{
+			"tier": "standard", "channels": []string{"email"}, "response_sla_hours": 48,
+		})},
+	},
+	"Premium": {
+		"menu-items":       {Value: numberValue(50), OveragePercent: percent(20)},
+		"monthly-orders":   {Value: numberValue(1000), OveragePercent: percent(20)},
+		"delivery-drivers": {Value: numberValue(10), OveragePercent: percent(20)},
+		// -1 on both: the unlimited sentinel, and the only allowance it takes.
+		"locations":         {Value: numberValue(-1), OveragePercent: percent(-1)},
+		"delivery-tracking": {Value: booleanValue(true)},
+		"support-tier": {Value: objectValue(map[string]any{
+			"tier": "priority", "channels": []string{"email", "slack"}, "response_sla_hours": 4,
+		})},
+	},
+}
+
+// versionGrants is what the version at index vi of l grants: the family's
+// grants, with that version's overrides on top.
+func versionGrants(l licenseDef, vi int) map[string]grantDef {
+	grants := maps.Clone(licenseEntitlementValues[l.Name])
+	if grants == nil {
+		grants = make(map[string]grantDef, len(l.Versions[vi].Grants))
+	}
+	maps.Copy(grants, l.Versions[vi].Grants)
+	return grants
+}
+
+func percent(p int32) *int32 { return &p }
+
+func numberValue(v float64) any        { return numberValueMarker{v} }
+func booleanValue(v bool) any          { return booleanValueMarker{v} }
+func objectValue(v map[string]any) any { return objectValueMarker{v} }
+
+type (
+	numberValueMarker  struct{ v float64 }
+	booleanValueMarker struct{ v bool }
+	objectValueMarker  struct{ v map[string]any }
+)
+
+// buildLicenseValue converts one of the markers above into the
+// sdk.LicenseEntitlementValue union the API expects.
+func buildLicenseValue(v any) (sdk.LicenseEntitlementValue, error) {
+	switch m := v.(type) {
+	case numberValueMarker:
+		return sdk.NumberLicenseValue(m.v)
+	case booleanValueMarker:
+		return sdk.BooleanLicenseValue(m.v)
+	case objectValueMarker:
+		return sdk.ConfigLicenseValue(m.v)
+	default:
+		panic("buildLicenseValue: unknown value marker")
+	}
+}
+
+// ── Add-ons ─────────────────────────────────────────────────────────────────
+
+// addonDef is one add-on family of one version, the way the OSS profile sells
+// it: the version Create opens its family with, its prices -- shaped like a
+// license's, as there -- what one unit grants, the license families it fits,
+// and whether the public catalogue lists the family.
+type addonDef struct {
+	Addon      sdk.NewAddon
+	Prices     []sdk.NewLicensePrice
+	Grants     []sdk.NewAddonGrant
+	Compatible []string
+	Public     bool
+}
+
+var addonDefs = []addonDef{
+	{
+		Addon: sdk.NewAddon{
+			Name:        "Extra delivery drivers",
+			Slug:        new("extra-delivery-drivers"),
+			Description: "Five more delivery driver accounts per pack.",
+			VersionName: new("Packs of five"),
+			IsDefault:   new(true),
+			PricingType: sdk.NewAddonPricingTypePAID,
+			MaxQuantity: new(int32(10)),
+		},
+		Prices: []sdk.NewLicensePrice{
+			flatFee("Extra delivery drivers, monthly", 1, monthly, "1900"),
+			flatFee("Extra delivery drivers, yearly", 2, annual, "19000"),
+		},
+		Grants: []sdk.NewAddonGrant{{
+			EntitlementSlug:  "delivery-drivers",
+			Value:            map[string]any{"type": "number", "value": 5},
+			OverrideBehavior: new(sdk.NewAddonGrantOverrideBehaviorADD),
+		}},
+		Compatible: []string{"standard", "premium"},
+		Public:     true,
+	},
+	{
+		Addon: sdk.NewAddon{
+			Name:        "Priority support",
+			Slug:        new("priority-support"),
+			Description: "Phone and Slack support with a two-hour response commitment.",
+			VersionName: new("Two-hour response"),
+			IsDefault:   new(true),
+			PricingType: sdk.NewAddonPricingTypePAID,
+			MaxQuantity: new(int32(1)),
+		},
+		Prices: []sdk.NewLicensePrice{
+			flatFee("Priority support, monthly", 1, monthly, "9900"),
+			flatFee("Priority support, yearly", 2, annual, "99000"),
+		},
+		Grants: []sdk.NewAddonGrant{{
+			EntitlementSlug: "support-tier",
+			Value: map[string]any{"type": "object", "value": map[string]any{
+				"tier": "priority", "channels": []string{"email", "slack", "phone"}, "response_sla_hours": 2,
+			}},
+			OverrideBehavior: new(sdk.NewAddonGrantOverrideBehaviorOVERRIDE),
+		}},
+		Compatible: []string{"premium"},
+	},
+}
+
+// addonPrice is p on an add-on: the same members under sdk-go's add-on types,
+// as the OSS profile makes an add-on price of a license-shaped one.
+func addonPrice(p sdk.NewLicensePrice) sdk.NewAddonPrice {
+	return sdk.NewAddonPrice{
+		BillingModel:           sdk.NewAddonPriceBillingModel(p.BillingModel),
+		BillingPeriod:          (*sdk.NewAddonPriceBillingPeriod)(p.BillingPeriod),
+		BillingTiming:          (*sdk.NewAddonPriceBillingTiming)(p.BillingTiming),
+		Currency:               p.Currency,
+		UnitAmountDecimal:      p.UnitAmountDecimal,
+		MeteredEntitlementSlug: p.MeteredEntitlementSlug,
+		DisplayLabel:           p.DisplayLabel,
+		DisplayOrder:           p.DisplayOrder,
+		IsDefault:              p.IsDefault,
+	}
+}
+
+// ── Deployment zones ─────────────────────────────────────────────────────────
+
+// deploymentZoneDef.Type is the zone's environment class -- production,
+// staging or development, the ones the console labels and feature-flag rules
+// match on. Whether a zone is shared or dedicated to one customer is not an
+// environment, so it is the `dedicated` metadata field instead.
+type deploymentZoneDef struct {
+	Slug              string
+	Name              string
+	Type              string
+	Description       string
+	Region            string
+	ComplianceProfile string
+	Dedicated         bool
+}
+
+func (d deploymentZoneDef) metadata() map[string]any {
+	return map[string]any{"region": d.Region, "compliance_profile": d.ComplianceProfile, "dedicated": d.Dedicated}
+}
+
+const (
+	zoneSlugSharedAPAC      = "shared-apac"
+	zoneSlugSharedEU        = "shared-eu"
+	zoneSlugSakuraDedicated = "sakura-dedicated"
+)
+
+var deploymentZoneDefs = []deploymentZoneDef{
+	{Slug: zoneSlugSharedAPAC, Name: "Shared APAC", Type: "production", Description: "Multi-tenant zone for APAC restaurants.", Region: "ap-northeast-1", ComplianceProfile: "standard"},
+	{Slug: zoneSlugSharedEU, Name: "Shared EU", Type: "production", Description: "Multi-tenant zone for European restaurants.", Region: "eu-west-1", ComplianceProfile: "standard"},
+	{Slug: zoneSlugSakuraDedicated, Name: "Sakura Dedicated", Type: "production", Description: "Dedicated zone for the Sakura Tokyo group.", Region: "ap-northeast-1", ComplianceProfile: "pci-dss", Dedicated: true},
+}
+
+// deploymentDef is one release rollout to one zone. The first entry per zone
+// (slice order) is applied at zone-creation time; later ones for the same
+// zone go through DeploymentZones.Update, the same path a real rollout
+// takes.
+type deploymentDef struct {
+	ZoneSlug       string
+	ReleaseVersion string
+}
+
+// deployments tells the same progressive-rollout story as the OSS profile:
+// 2026.8.0 (delivery tracking) reaches both shared zones; the dedicated
+// Sakura zone stays on 2026.7.0.
+var deployments = []deploymentDef{
+	{ZoneSlug: zoneSlugSharedEU, ReleaseVersion: "2026.7.0"},
+	{ZoneSlug: zoneSlugSharedAPAC, ReleaseVersion: "2026.7.0"},
+	{ZoneSlug: zoneSlugSakuraDedicated, ReleaseVersion: "2026.7.0"},
+	{ZoneSlug: zoneSlugSharedEU, ReleaseVersion: "2026.8.0"},
+	{ZoneSlug: zoneSlugSharedAPAC, ReleaseVersion: "2026.8.0"},
+}
+
+// ── Components & releases ────────────────────────────────────────────────────
+
+// componentPatch changes what a release ships relative to its previous release:
+// an add creates a component and bundles it, a remove takes out one the release
+// inherited. PreviousSlug, on an add, names the component the new one is the
+// next version of. It does not take the older version out of the release -- a
+// remove does -- so a release that upgrades a component carries both patches.
+type componentPatch struct {
+	Remove       bool
+	Name         string
+	Version      string
+	Slug         string
+	Description  string
+	PreviousSlug string
+}
+
+func addComp(name, version, slug, description string) componentPatch {
+	return componentPatch{Name: name, Version: version, Slug: slug, Description: description}
+}
+
+// nextComp adds the next version of the component slugged previousSlug.
+func nextComp(previousSlug, name, version, slug, description string) componentPatch {
+	patch := addComp(name, version, slug, description)
+	patch.PreviousSlug = previousSlug
+	return patch
+}
+
+func removeComp(slug string) componentPatch {
+	return componentPatch{Remove: true, Slug: slug}
+}
+
+type releaseDef struct {
+	Slug            string
+	Version         string
+	Description     string
+	PreviousVersion string
+	Patches         []componentPatch
+}
+
+var releaseDefs = []releaseDef{
+	{
+		Slug:        "r-2026-7-0",
+		Version:     "2026.7.0",
+		Description: "July platform release.",
+		Patches: []componentPatch{
+			addComp("API", "2026.7.0", "api-2026-7-0", "Core ordering and kitchen API."),
+			addComp("Web App", "2026.7.0", "web-app-2026-7-0", "Customer-facing ordering web app."),
+			addComp("Kitchen Display", "1.2.0", "kitchen-display-1-2-0", "Kitchen display system."),
+			addComp("Delivery Service", "0.9.0", "delivery-service-0-9-0", "Driver dispatch (beta)."),
+		},
+	},
+	{
+		// Upgrades three of July's four components and keeps Kitchen Display.
+		// Each new version replaces the one it follows, so the release ships
+		// four components, one version of each, as July did.
+		Slug:            "r-2026-8-0",
+		Version:         "2026.8.0",
+		PreviousVersion: "2026.7.0",
+		Description:     "Introduces real-time delivery tracking.",
+		Patches: []componentPatch{
+			removeComp("api-2026-7-0"),
+			nextComp("api-2026-7-0", "API", "2026.8.0", "api-2026-8-0", "Adds delivery tracking endpoints."),
+			removeComp("web-app-2026-7-0"),
+			nextComp("web-app-2026-7-0", "Web App", "2026.8.0", "web-app-2026-8-0", "Delivery tracking UI."),
+			removeComp("delivery-service-0-9-0"),
+			nextComp("delivery-service-0-9-0", "Delivery Service", "1.0.0", "delivery-service-1-0-0", "GA: real-time position streaming."),
+		},
+	},
+}
+
+// releaseBundles is what each release ships, keyed by version, as component
+// slugs: what its previous release shipped, with its own patches applied in
+// order. A release whose previous one comes later, or a remove of a component
+// the release does not ship, is refused here, before anything is created.
+func releaseBundles() (map[string][]string, error) {
+	bundles := make(map[string][]string, len(releaseDefs))
+	for _, r := range releaseDefs {
+		var slugs []string
+		if r.PreviousVersion != "" {
+			inherited, ok := bundles[r.PreviousVersion]
+			if !ok {
+				return nil, fmt.Errorf("release %q references unknown previous version %q", r.Version, r.PreviousVersion)
+			}
+			slugs = slices.Clone(inherited)
+		}
+
+		for _, patch := range r.Patches {
+			if !patch.Remove {
+				slugs = append(slugs, patch.Slug)
+				continue
+			}
+			i := slices.Index(slugs, patch.Slug)
+			if i < 0 {
+				return nil, fmt.Errorf("release %q cannot remove component %q, which it does not bundle", r.Version, patch.Slug)
+			}
+			slugs = slices.Delete(slugs, i, i+1)
+		}
+
+		bundles[r.Version] = slugs
+	}
+	return bundles, nil
+}
+
+// ── Metadata fields ──────────────────────────────────────────────────────────
+
+type metadataFieldDef struct {
+	ResourceType sdk.MetadataFieldResourceType
+	Key          string
+	Label        string
+	DisplayOrder int32
+	JSONSchema   map[string]any
+}
+
+var metadataFieldDefs = []metadataFieldDef{
+	{
+		ResourceType: deploymentZoneMetadataResourceType, Key: "compliance_profile", Label: "Compliance profile", DisplayOrder: 1,
+		JSONSchema: map[string]any{"type": "string", "enum": []string{"standard", "pci-dss"}},
+	},
+	{
+		ResourceType: deploymentZoneMetadataResourceType, Key: "region", Label: "Cloud region", DisplayOrder: 2,
+		JSONSchema: map[string]any{"type": "string"},
+	},
+	{
+		ResourceType: deploymentZoneMetadataResourceType, Key: "dedicated", Label: "Dedicated", DisplayOrder: 3,
+		JSONSchema: map[string]any{"type": "boolean"},
+	},
+	{
+		ResourceType: instanceMetadataResourceType, Key: "environment", Label: "Environment", DisplayOrder: 1,
+		JSONSchema: map[string]any{"type": "string", "enum": []string{"production", "staging", "demo"}},
+	},
+	// The three beta lists: the betas an instance was invited to, turned on and
+	// turned off, each as flag slugs. order-forecast reads them (see
+	// featureFlagDefs), and its slug is the only value they enumerate.
+	{
+		ResourceType: instanceMetadataResourceType, Key: betaAccessKey, Label: "Beta access", DisplayOrder: 2,
+		JSONSchema: betaListSchema(),
+	},
+	{
+		ResourceType: instanceMetadataResourceType, Key: betaOptInKey, Label: "Beta opt-in", DisplayOrder: 3,
+		JSONSchema: betaListSchema(),
+	},
+	{
+		ResourceType: instanceMetadataResourceType, Key: betaOptOutKey, Label: "Beta opt-out", DisplayOrder: 4,
+		JSONSchema: betaListSchema(),
+	},
+}
+
+// The instance metadata keys of the seeded beta, and the one beta they list.
+const (
+	betaAccessKey = "betaAccess"
+	betaOptInKey  = "betaOptIn"
+	betaOptOutKey = "betaOptOut"
+
+	orderForecastSlug = "order-forecast"
+)
+
+// betaListSchema is the schema of each beta list: a set of beta flag slugs.
+func betaListSchema() map[string]any {
+	return map[string]any{
+		"type":        "array",
+		"items":       map[string]any{"type": "string", "enum": []string{orderForecastSlug}},
+		"uniqueItems": true,
+	}
+}
+
+// ── Customers & instances ────────────────────────────────────────────────────
+
+// usageEntry is an instance's usage of one entitlement, and the number of
+// reports it took to get there. The API counts every report it folds into a
+// counter, so the seed replays that many (usageReports) instead of setting the
+// value once.
+type usageEntry struct {
+	Value      int32
+	EventCount int32
+}
+
+type instanceDef struct {
+	Slug        string
+	NameSuffix  string
+	Description string
+	LicenseName string
+	// LicenseVersion pins the instance to that version of LicenseName,
+	// counting from 1. Zero, the usual case, pins it to the version the family
+	// resolves to, which is what a vendor assigns a new customer. A version
+	// the dataset archives can be named: it is withdrawn after its instances
+	// are created, which is the only way an instance ends up on one.
+	LicenseVersion int
+	Environment    string
+	// Betas is the instance's enrolment in the seeded beta: beta list key ->
+	// the flag slugs it holds, set next to environment. Nil for an instance
+	// enrolled in nothing, which carries none of the three keys.
+	Betas    map[string][]string
+	ZoneSlug string
+	Status   *sdk.InstanceStatus // nil means "leave the server default (HEALTHY)"
+	// UsageValues maps entitlement slug -> usage; NUMBER entitlements only.
+	UsageValues map[string]usageEntry
+}
+
+// metadata is what the instance is created with: its environment, and the beta
+// lists it is enrolled through.
+func (i instanceDef) metadata() map[string]any {
+	metadata := map[string]any{"environment": i.Environment}
+	for key, slugs := range i.Betas {
+		metadata[key] = slugs
+	}
+	return metadata
+}
+
+type customerDef struct {
+	Name               string
+	Slug               string
+	ExternalCustomerID *string
+	Instances          []instanceDef
+}
+
+var customerDefs = []customerDef{
+	{
+		Name: "Sakura Tokyo", Slug: "sakura-tokyo", ExternalCustomerID: strPtr("crm-1024"),
+		Instances: []instanceDef{
+			{
+				Slug: "sakura-tokyo-prod", NameSuffix: "Production",
+				Description: "Production environment for the Sakura Tokyo restaurant group.",
+				LicenseName: "Premium", Environment: "production", ZoneSlug: zoneSlugSakuraDedicated,
+				// Invited to the order forecast beta: reads on.
+				Betas: map[string][]string{betaAccessKey: {orderForecastSlug}},
+				UsageValues: map[string]usageEntry{
+					"menu-items":       {Value: 42, EventCount: 12},
+					"monthly-orders":   {Value: 730, EventCount: 730},
+					"delivery-drivers": {Value: 8, EventCount: 5},
+					"locations":        {Value: 3, EventCount: 3},
+				},
+			},
+			{
+				Slug: "sakura-tokyo-demo", NameSuffix: "Demo",
+				Description: "Sales demo environment for the Sakura Tokyo group — same customer, a smaller license.",
+				LicenseName: "Starter", Environment: "demo", ZoneSlug: zoneSlugSharedAPAC,
+				Status: instanceStatusPtr(sdk.InstanceStatusMaintenance),
+				UsageValues: map[string]usageEntry{
+					"menu-items":       {Value: 3, EventCount: 3},
+					"monthly-orders":   {Value: 7, EventCount: 7},
+					"delivery-drivers": {Value: 1, EventCount: 1},
+					"locations":        {Value: 1, EventCount: 1},
+				},
+			},
+		},
+	},
+	{
+		Name: "Ninja Osaka", Slug: "ninja-osaka", ExternalCustomerID: strPtr("crm-2048"),
+		Instances: []instanceDef{
+			{
+				Slug: "ninja-osaka-prod", NameSuffix: "Production",
+				Description: "Production environment for Ninja Osaka.",
+				LicenseName: "Starter", Environment: "production", ZoneSlug: zoneSlugSharedAPAC,
+				// Opted into the order forecast beta: reads on.
+				Betas: map[string][]string{betaOptInKey: {orderForecastSlug}},
+				UsageValues: map[string]usageEntry{
+					"menu-items":       {Value: 5, EventCount: 4},
+					"monthly-orders":   {Value: 18, EventCount: 18},
+					"delivery-drivers": {Value: 1, EventCount: 1},
+					"locations":        {Value: 1, EventCount: 1},
+				},
+			},
+			{
+				// On a version newer than the one its family serves: Standard
+				// still puts v1 forward, and this pilot runs v2 for its courier
+				// tracking. Created after the production instance, which stays
+				// the customer's primary one for flag targeting.
+				Slug: "ninja-osaka-delivery", NameSuffix: "Delivery Pilot",
+				Description: "Ninja Osaka's delivery pilot, on Standard v2 for its courier tracking.",
+				LicenseName: "Standard", LicenseVersion: 2, Environment: "staging", ZoneSlug: zoneSlugSharedAPAC,
+				UsageValues: map[string]usageEntry{
+					"menu-items":       {Value: 4, EventCount: 4},
+					"monthly-orders":   {Value: 26, EventCount: 26},
+					"delivery-drivers": {Value: 3, EventCount: 3},
+					"locations":        {Value: 1, EventCount: 1},
+				},
+			},
+		},
+	},
+	{
+		Name: "Demo Restaurant", Slug: "demo-restaurant", ExternalCustomerID: nil,
+		Instances: []instanceDef{
+			{
+				Slug: "demo-restaurant-prod", NameSuffix: "Production",
+				Description: "Sandbox environment used for demos and testing.",
+				LicenseName: "Standard", Environment: "demo", ZoneSlug: zoneSlugSharedEU,
+				// Invited, then opted out: reads off, the opt-out rule coming first.
+				Betas: map[string][]string{betaAccessKey: {orderForecastSlug}, betaOptOutKey: {orderForecastSlug}},
+				UsageValues: map[string]usageEntry{
+					"menu-items":       {Value: 6, EventCount: 3},
+					"monthly-orders":   {Value: 41, EventCount: 41},
+					"delivery-drivers": {Value: 2, EventCount: 2},
+					"locations":        {Value: 2, EventCount: 2},
+				},
+			},
+		},
+	},
+	{
+		// An early Premium customer, still on the first version: v1 was
+		// withdrawn from sale after this instance bought it, and an instance
+		// keeps its version when that happens. Its fleet is at v1's
+		// five-driver cap, the reason to move to v2.
+		Name: "Kappa Kyoto", Slug: "kappa-kyoto", ExternalCustomerID: strPtr("crm-4096"),
+		Instances: []instanceDef{
+			{
+				Slug: "kappa-kyoto-prod", NameSuffix: "Production",
+				Description: "Production environment for Kappa Kyoto, still on the first version of Premium.",
+				LicenseName: "Premium", LicenseVersion: 1, Environment: "production", ZoneSlug: zoneSlugSharedAPAC,
+				UsageValues: map[string]usageEntry{
+					"menu-items":       {Value: 31, EventCount: 9},
+					"monthly-orders":   {Value: 412, EventCount: 412},
+					"delivery-drivers": {Value: 5, EventCount: 5},
+					"locations":        {Value: 2, EventCount: 2},
+				},
+			},
+		},
+	},
+}
+
+var usageEntitlementOrder = []string{"menu-items", "monthly-orders", "delivery-drivers", "locations"}
+
+// usageReports is the sequence of appends that leaves a counter at value after
+// count reports. The API folds each append through the entitlement's
+// aggregation method and counts it, so a LATEST counter is walked up to value,
+// one reading at a time, and a SUM one is fed increments that add up to value.
+// Every intermediate total stays at or under value, so no report is refused by
+// the grant the final value already fits.
+func usageReports(aggregation sdk.EntitlementAggregationMethod, entry usageEntry) ([]float64, error) {
+	if entry.EventCount <= 0 {
+		return nil, fmt.Errorf("usage of %v needs at least one report", entry.Value)
+	}
+
+	// reached is where the counter stands after k of the count reports: value
+	// spread evenly over them, rounded up, so the last one lands on value.
+	n, v := int64(entry.EventCount), int64(entry.Value)
+	reached := func(k int64) int64 { return (v*k + n - 1) / n }
+
+	reports := make([]float64, 0, n)
+	for k := int64(1); k <= n; k++ {
+		switch aggregation {
+		case aggregationLatest:
+			reports = append(reports, float64(reached(k)))
+		case aggregationSum:
+			reports = append(reports, float64(reached(k)-reached(k-1)))
+		default:
+			return nil, fmt.Errorf("no replay for aggregation method %q", aggregation)
+		}
+	}
+	return reports, nil
+}
+
+func instanceStatusPtr(s sdk.InstanceStatus) *sdk.InstanceStatus { return &s }
+func strPtr(s string) *string                                    { return &s }
+
+// ── Feature flags ─────────────────────────────────────────────────────────
+
+func mustBasicDefaultVariant(variant string) sdk.DefaultVariant {
+	v, err := sdk.BasicDefaultVariant(variant)
+	if err != nil {
+		// BasicDefaultVariant only fails marshalling a struct literal of
+		// plain strings we control -- unreachable for static data like ours.
+		panic(err)
+	}
+	return v
+}
+
+func mustBasicVariantTargeting(name, rule, variant string) sdk.TargetingsItem {
+	t, err := sdk.BasicVariantTargeting(name, rule, variant)
+	if err != nil {
+		panic(err)
+	}
+	return t
+}
+
+// mustRolloutPercentageTargeting builds the one targeting shape sdk-go has
+// no dedicated helper for (only the Basic arm has one, see flags.go there).
+// The "rollout_percentage" discriminator is sdk-go's own generated constant
+// value copied here, for the same reason numberEntitlementType above is a
+// literal: the typed constant lives in an internal package this module
+// can't import.
+func mustRolloutPercentageTargeting(name, rule string, distribution map[string]int64) sdk.TargetingsItem {
+	var t sdk.TargetingsItem
+	err := t.FromRolloutPercentageTargeting(sdk.RolloutPercentageTargeting{
+		Name:         name,
+		Rule:         rule,
+		Type:         sdk.RolloutPercentageTargetingType("rollout_percentage"),
+		Distribution: distribution,
+	})
+	if err != nil {
+		panic(err)
+	}
+	return t
+}
+
+var featureFlagDefs = []sdk.FeatureFlag{
+	{
+		Name: "Delivery Tracking Enabled", Slug: strPtr("delivery-tracking-enabled"),
+		Type: sdk.FeatureFlagTypeBoolean, Enabled: true, EventName: "delivery-tracking-enabled.evaluated",
+		Description: strPtr("Gates the real-time delivery tracking UI. Reads the delivery-tracking entitlement."),
+		Variants: &[]sdk.Variant{
+			{Name: "on", Value: true, Description: "Delivery tracking is visible"},
+			{Name: "off", Value: false, Description: "Delivery tracking is hidden"},
+		},
+		Targetings: &sdk.Targetings{
+			mustBasicVariantTargeting("Delivery tracking entitlement granted", "__kaiten.entitlements['delivery-tracking'] == true", "on"),
+		},
+		DefaultVariant: mustBasicDefaultVariant("off"),
+	},
+	{
+		Name: "Analytics Dashboard Enabled", Slug: strPtr("analytics-dashboard-enabled"),
+		Type: sdk.FeatureFlagTypeBoolean, Enabled: true, EventName: "analytics-dashboard-enabled.evaluated",
+		Description: strPtr("Enables the analytics dashboard for high-volume customers."),
+		Variants: &[]sdk.Variant{
+			{Name: "on", Value: true, Description: "Analytics dashboard is visible"},
+			{Name: "off", Value: false, Description: "Analytics dashboard is hidden"},
+		},
+		Targetings: &sdk.Targetings{
+			mustBasicVariantTargeting("Sakura Tokyo, high order volume", "__kaiten.customer.slug == 'sakura-tokyo' && orderCount > 10", "on"),
+		},
+		DefaultVariant: mustBasicDefaultVariant("off"),
+	},
+	{
+		Name: "New Ordering Flow", Slug: strPtr("new-ordering-flow"),
+		Type: sdk.FeatureFlagTypeBoolean, Enabled: true, EventName: "new-ordering-flow.evaluated",
+		Description: strPtr("Progressive rollout of the redesigned ordering flow."),
+		Variants: &[]sdk.Variant{
+			{Name: "on", Value: true, Description: "Redesigned ordering flow"},
+			{Name: "off", Value: false, Description: "Legacy ordering flow"},
+		},
+		Targetings: &sdk.Targetings{
+			mustBasicVariantTargeting("Demo Restaurant", "__kaiten.customer.slug == 'demo-restaurant'", "on"),
+		},
+		DefaultVariant: mustBasicDefaultVariant("off"),
+	},
+	{
+		Name: "Random Discount", Slug: strPtr("random-discount"),
+		Type: sdk.FeatureFlagTypeBoolean, Enabled: true, EventName: "random-discount.evaluated",
+		Description: strPtr("50/50 experiment applying a surprise discount at checkout."),
+		Variants: &[]sdk.Variant{
+			{Name: "on", Value: true, Description: "Surprise discount applied"},
+			{Name: "off", Value: false, Description: "No surprise discount"},
+		},
+		Targetings: &sdk.Targetings{
+			mustRolloutPercentageTargeting("50/50 rollout", "true", map[string]int64{"on": 50, "off": 50}),
+		},
+		DefaultVariant: mustBasicDefaultVariant("off"),
+	},
+	{
+		Name: "Promo Banner", Slug: strPtr("promo-banner"),
+		Type: sdk.FeatureFlagTypeObject, Enabled: true, EventName: "promo-banner.evaluated",
+		Description: strPtr("Controls the in-app promotional banner style and message."),
+		Variants: &[]sdk.Variant{
+			{Name: "control", Description: "Default welcome banner", Value: map[string]any{"bannerText": "Welcome to Kaiten Sushi", "bannerColor": "#070708"}},
+			{Name: "salmon-week", Description: "Salmon week promotional banner", Value: map[string]any{"bannerText": "Fresh salmon week — new arrivals daily", "bannerColor": "#C91D21"}},
+		},
+		Targetings: &sdk.Targetings{
+			mustBasicVariantTargeting("Standard or Premium license", "__kaiten.license.familySlug in ['standard', 'premium']", "salmon-week"),
+		},
+		DefaultVariant: mustBasicDefaultVariant("control"),
+	},
+	{
+		Name: "Discount Campaign", Slug: strPtr("discount-campaign"),
+		Type: sdk.FeatureFlagTypeObject, Enabled: true, EventName: "discount-campaign.evaluated",
+		Description: strPtr("Seasonal discount configuration: percentage, label, end date."),
+		Variants: &[]sdk.Variant{
+			{Name: "none", Description: "No active campaign", Value: map[string]any{"percentage": 0, "label": "", "endsAt": nil}},
+			{Name: "autumn-10", Description: "Autumn 10% discount", Value: map[string]any{"percentage": 10, "label": "Autumn special", "endsAt": "2026-10-31T23:59:59Z"}},
+		},
+		Targetings: &sdk.Targetings{
+			mustBasicVariantTargeting("Premium license", "__kaiten.license.familySlug == 'premium'", "autumn-10"),
+		},
+		DefaultVariant: mustBasicDefaultVariant("none"),
+	},
+	{
+		Name: "Loyalty Offer", Slug: strPtr("loyalty-offer"),
+		Type: sdk.FeatureFlagTypeObject, Enabled: true, EventName: "loyalty-offer.evaluated",
+		Description: strPtr("Loyalty reward configuration for returning customers."),
+		Variants: &[]sdk.Variant{
+			{Name: "none", Description: "No loyalty reward yet", Value: map[string]any{"reward": nil, "threshold": nil}},
+			{Name: "free-maki", Description: "Free maki roll after 10 orders", Value: map[string]any{"reward": "free-maki-roll", "threshold": 10}},
+		},
+		Targetings: &sdk.Targetings{
+			mustBasicVariantTargeting("10+ orders", "orderCount >= 10", "free-maki"),
+		},
+		DefaultVariant: mustBasicDefaultVariant("none"),
+	},
+	{
+		// The seeded beta, in public beta: four instances in four states --
+		// invited, opted in, invited then opted out, and untouched. Its rules
+		// read the instance's beta lists, the first that matches deciding, so
+		// an opt-out wins over an invitation. has(__kaiten.instance) keeps an
+		// evaluation that names no instance on the default, no rule broken.
+		Name: "Order Forecast", Slug: strPtr(orderForecastSlug),
+		Type: sdk.FeatureFlagTypeBoolean, Enabled: true, EventName: "order-forecast.evaluated",
+		Description: strPtr("Forecasts tomorrow's orders from the last weeks."),
+		Metadata:    map[string]any{"stage": "public_beta"},
+		Variants: &[]sdk.Variant{
+			{Name: "on", Value: true, Description: "Order forecast is visible"},
+			{Name: "off", Value: false, Description: "Order forecast is hidden"},
+		},
+		Targetings: &sdk.Targetings{
+			mustBasicVariantTargeting("Opted out", "has(__kaiten.instance) && has(__kaiten.instance.metadata.betaOptOut) && 'order-forecast' in __kaiten.instance.metadata.betaOptOut", "off"),
+			mustBasicVariantTargeting("Invited", "has(__kaiten.instance) && has(__kaiten.instance.metadata.betaAccess) && 'order-forecast' in __kaiten.instance.metadata.betaAccess", "on"),
+			mustBasicVariantTargeting("Opted in", "has(__kaiten.instance) && has(__kaiten.instance.metadata.betaOptIn) && 'order-forecast' in __kaiten.instance.metadata.betaOptIn", "on"),
+		},
+		DefaultVariant: mustBasicDefaultVariant("off"),
+	},
+}
+
+// ── Vouchers ────────────────────────────────────────────────────────────────
+
+// voucherDef is a voucher as Create takes it, published once created. The
+// license versions it applies to are named by slug, their ids existing only
+// once the seed has created them, and ExpiresAt is in the dataset's time (see
+// relativeToNow).
+type voucherDef struct {
+	Draft              sdk.VoucherDraft
+	ApplicableLicenses []string
+}
+
+// voucherDefs are the OSS profile's five. A code under twelve characters,
+// separators left out, can be guessed, so each such code is bounded by
+// MaxRedemptions or ExpiresAt, which create-voucher requires.
+var voucherDefs = []voucherDef{
+	{
+		Draft: sdk.VoucherDraft{
+			Code:               new("WELCOME20"),
+			Name:               "Welcome offer",
+			Description:        new("20 % off the first three months of Standard."),
+			VoucherType:        sdk.VoucherDraftVoucherTypePRICE,
+			Duration:           sdk.VoucherDraftDurationREPEATING,
+			DurationInPeriods:  new(int32(3)),
+			MaxRedemptions:     new(int32(200)),
+			PriceDiscountType:  new(sdk.VoucherDraftPriceDiscountTypePERCENTAGE),
+			PriceDiscountValue: new("20"),
+			PriceAppliesTo:     new(sdk.VoucherDraftPriceAppliesToLICENSEBASE),
+		},
+		ApplicableLicenses: []string{"standard", "standard-v2"},
+	},
+	{
+		Draft: sdk.VoucherDraft{
+			Code:              new("PEAK-SEASON"),
+			Name:              "Peak season",
+			Description:       new("200 more orders for the summer festival month."),
+			VoucherType:       sdk.VoucherDraftVoucherTypeENTITLEMENTBOOST,
+			Duration:          sdk.VoucherDraftDurationREPEATING,
+			DurationInPeriods: new(int32(1)),
+			MaxRedemptions:    new(int32(25)),
+			Grants:            &[]sdk.Grant{{EntitlementSlug: "monthly-orders", ModifierType: sdk.GrantModifierTypeADD, ModifierValue: new("200")}},
+		},
+		ApplicableLicenses: []string{"premium", "premium-v2"},
+	},
+	{
+		Draft: withFlagGrant(sdk.VoucherDraft{
+			Code:              new("TRACKING-PILOT"),
+			Name:              "Delivery tracking pilot",
+			Description:       new("Delivery tracking turned on for two months of a Starter."),
+			VoucherType:       flagGrantVoucherType,
+			Duration:          sdk.VoucherDraftDurationREPEATING,
+			DurationInPeriods: new(int32(2)),
+		}, "delivery-tracking-enabled", "on"),
+		ApplicableLicenses: []string{"starter"},
+	},
+	{
+		Draft: sdk.VoucherDraft{
+			Code:               new("NEW-LOCATION"),
+			Name:               "New location bundle",
+			Description:        new("10 % off three invoices and two more delivery drivers, for a second location."),
+			VoucherType:        compositeVoucherType,
+			Duration:           sdk.VoucherDraftDurationREPEATING,
+			DurationInPeriods:  new(int32(3)),
+			MaxRedemptions:     new(int32(100)),
+			PriceDiscountType:  new(sdk.VoucherDraftPriceDiscountTypePERCENTAGE),
+			PriceDiscountValue: new("10"),
+			PriceAppliesTo:     new(sdk.VoucherDraftPriceAppliesToLICENSEBASE),
+			Grants:             &[]sdk.Grant{{EntitlementSlug: "delivery-drivers", ModifierType: sdk.GrantModifierTypeADD, ModifierValue: new("2")}},
+		},
+		ApplicableLicenses: []string{"standard", "standard-v2"},
+	},
+	{
+		// Expired a week before the dataset's today. It is published like the
+		// others, and its expiresAt alone makes it unredeemable.
+		Draft: sdk.VoucherDraft{
+			Code:               new("SUMMER-FESTIVAL"),
+			Name:               "Summer festival",
+			Description:        new("10.00 EUR off one invoice, during the summer festival."),
+			VoucherType:        sdk.VoucherDraftVoucherTypePRICE,
+			Duration:           sdk.VoucherDraftDurationONETIME,
+			ExpiresAt:          new(time.Date(2026, 8, 31, 23, 59, 59, 0, time.UTC)),
+			PriceDiscountType:  new(sdk.VoucherDraftPriceDiscountTypeFIXEDAMOUNT),
+			PriceDiscountValue: new("1000"),
+			Currency:           new("EUR"),
+			PriceAppliesTo:     new(sdk.VoucherDraftPriceAppliesToLICENSEBASE),
+		},
+	},
+}
+
+// withFlagGrant is d granting flagSlug's variant. sdk-go v0.2.0 sends a
+// draft's flag grants but exports no type to write one with, so the grant is
+// decoded into the draft's own field.
+func withFlagGrant(d sdk.VoucherDraft, flagSlug, variant string) sdk.VoucherDraft {
+	grants, err := json.Marshal([]map[string]string{{"flagSlug": flagSlug, "variant": variant}})
+	if err == nil {
+		err = json.Unmarshal(grants, &d.FlagGrants)
+	}
+	if err != nil {
+		// Two strings in, so unreachable -- the same as the panics above.
+		panic(err)
+	}
+	return d
+}

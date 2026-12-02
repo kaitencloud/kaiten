@@ -8,7 +8,7 @@ export function options(args) {
   const { values } = parseArgs({ args, options: {
     services: { type: 'string', default: 'api envoy db rabbitmq api-dapr-sidecar debezium local-jwks jaeger' },
     'one-shots': { type: 'string', default: 'migrate bootstrap api-ready' },
-    urls: { type: 'string', default: 'http://localhost:6060/api/healthz' },
+    urls: { type: 'string', default: 'http://localhost:6060/api/readyz' },
     timeout: { type: 'string', default: '180000' }, status: { type: 'boolean' }, 'no-http': { type: 'boolean' },
   } });
   const timeout = Number(values.timeout);

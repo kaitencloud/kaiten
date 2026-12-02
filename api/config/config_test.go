@@ -116,11 +116,22 @@ func TestDefaultsFillWhatNobodySet(t *testing.T) {
 	assert.Equal(t, "kaiten/connectors", cfg.Connectors.VaultBasePath)
 	assert.Equal(t, 100000, cfg.Usage.RolloverMaxClosures)
 	assert.Equal(t, 35*24*time.Hour, cfg.Usage.IdempotencyWindow)
+	assert.False(t, cfg.UsageLedger.ExternalPartitions)
 	assert.Equal(t, 24*time.Hour, cfg.UsageLedger.Maintenance.Interval)
 	assert.Equal(t, 18, cfg.UsageLedger.RetentionMonths)
 	assert.Equal(t, 18, cfg.UsageLedger.MaxRetentionMonths)
 	assert.Equal(t, int32(5000), cfg.UsageLedger.PurgeBatchSize)
 	assert.False(t, cfg.Billing.Enabled)
+}
+
+func TestUsageLedgerExternalPartitionsConfiguration(t *testing.T) {
+	minimum(t)
+	write(t, "config.yaml", "usage_ledger:\n  external_partitions: false\n")
+	t.Setenv("KAITEN_USAGE_LEDGER_EXTERNAL_PARTITIONS", "true")
+
+	cfg, err := config.LoadConfig()
+	require.NoError(t, err)
+	assert.True(t, cfg.UsageLedger.ExternalPartitions)
 }
 
 // A key no field claims is a setting that silently never applies: the value is
