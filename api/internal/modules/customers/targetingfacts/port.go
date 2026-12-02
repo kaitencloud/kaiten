@@ -8,6 +8,7 @@ package targetingfacts
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -105,7 +106,7 @@ func (p *port) GetTargetingFactsByCustomerSlug(ctx context.Context, organization
 	if err != nil {
 		return nil, err
 	}
-	return p.withCombined(ctx, organizationID, facts)
+	return p.withCombined(ctx, organizationID, facts), nil
 }
 
 func (p *port) GetTargetingFactsByInstance(ctx context.Context, organizationID, instanceID uuid.UUID) ([]TargetingFact, error) {
@@ -128,7 +129,7 @@ func (p *port) GetTargetingFactsByInstance(ctx context.Context, organizationID, 
 	if err != nil {
 		return nil, err
 	}
-	return p.withCombined(ctx, organizationID, facts)
+	return p.withCombined(ctx, organizationID, facts), nil
 }
 
 func toFacts(rows []db.GetTargetingFactsByCustomerSlugRow) ([]TargetingFact, error) {
@@ -186,10 +187,31 @@ func currentUsage(row db.GetTargetingFactsByCustomerSlugRow) ([]byte, error) {
 // no row of the query is its own; one whose sources the instance is granted none
 // of gets no fact.
 //
+// The combined facts are best effort: when they cannot be read, the facts
+// already read are returned without them, so a failing combined read costs a
+// rule the combined entitlements and never the licence or the other
+// entitlements. A rule on a combined entitlement then reads it as absent.
+//
+// ponytail: every evaluation that resolves a subject runs one more query, even
+// for an organization with no combined entitlement, and nothing caches it. The
+// upgrade path is an EXISTS on entitlement_source folded into the two facts
+// queries, skipping the read for such an organization; it changes both sqlc
+// queries and the row conversion between them, so it waits for a measured cost.
+//
 // ponytail: the sources are the rows the query returned, so one it hides (an AI
 // credit pool, while AI is off) counts as not granted, as in every reader that
 // hides it. Nothing needs the sum of what it does not show.
-func (p *port) withCombined(ctx context.Context, organizationID uuid.UUID, facts []TargetingFact) ([]TargetingFact, error) {
+func (p *port) withCombined(ctx context.Context, organizationID uuid.UUID, facts []TargetingFact) []TargetingFact {
+	combined, err := p.combinedFacts(ctx, organizationID, facts)
+	if err != nil {
+		slog.WarnContext(ctx, "targeting facts: combined entitlements not read, evaluating without them",
+			"organization_id", organizationID, "error", err)
+		return facts
+	}
+	return combined
+}
+
+func (p *port) combinedFacts(ctx context.Context, organizationID uuid.UUID, facts []TargetingFact) ([]TargetingFact, error) {
 	if len(facts) == 0 {
 		return facts, nil
 	}

@@ -46,7 +46,22 @@ func (h *UseCase) Execute(ctx context.Context, instanceSlug string) ([]entitleme
 
 // ExecuteWithinOperation composes a parent operation using its already-resolved
 // platform decision. It performs no provider evaluation while a transaction is held.
+// It is the instance's own usage read, so it ticks one "entitlement values checked".
 func (h *UseCase) ExecuteWithinOperation(ctx context.Context, instanceSlug string) ([]entitlementUsageSchema.EntitlementUsage, error) {
+	user, err := h.deps.UserProvider.GetUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	h.deps.UsageReporter.TrackAsync(user.OrganizationID, dogfooding.EntitlementValuesCheckedEntitlementSlug)
+
+	return h.ReadWithinOperation(ctx, instanceSlug)
+}
+
+// ReadWithinOperation is ExecuteWithinOperation without the count: the same
+// computation, for a caller whose own read already is the check, such as a group's
+// usage listing a combined member through the usage of the instance.
+func (h *UseCase) ReadWithinOperation(ctx context.Context, instanceSlug string) ([]entitlementUsageSchema.EntitlementUsage, error) {
 	user, err := h.deps.UserProvider.GetUser(ctx)
 	if err != nil {
 		return nil, err
@@ -54,12 +69,5 @@ func (h *UseCase) ExecuteWithinOperation(ctx context.Context, instanceSlug strin
 
 	ctx = h.deps.AIPolicy.ForOrganization(ctx, user.OrganizationID)
 
-	h.deps.UsageReporter.TrackAsync(user.OrganizationID, dogfooding.EntitlementValuesCheckedEntitlementSlug)
-
-	entitlements, err := h.repository.GetEntitlementsUsageMetrics(ctx, instanceSlug, user.OrganizationID)
-	if err != nil {
-		return nil, err
-	}
-
-	return entitlements, nil
+	return h.repository.GetEntitlementsUsageMetrics(ctx, instanceSlug, user.OrganizationID)
 }

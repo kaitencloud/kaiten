@@ -12,9 +12,12 @@ import (
 
 // UsageReader is an instance's usage list: the one source of a combined
 // entitlement's usage, which is the sum of its sources' and has no row to join.
-// It is the instances module's, declared here by the consumer.
+// It is the instances module's, declared here by the consumer. It is the read
+// that does not tick the "entitlement values checked" meter: a group usage read
+// is not a check of the instance's values, and counting it would skew our own
+// counter.
 type UsageReader interface {
-	ExecuteWithinOperation(ctx context.Context, instanceSlug string) ([]instancesschema.EntitlementUsage, error)
+	ReadWithinOperation(ctx context.Context, instanceSlug string) ([]instancesschema.EntitlementUsage, error)
 }
 
 // Deps lists exactly what this handler needs, instead of the full

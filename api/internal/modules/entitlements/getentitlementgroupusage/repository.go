@@ -129,7 +129,7 @@ func (r *QueryRepository) computedUsage(ctx context.Context, instanceSlug string
 		return computed, nil
 	}
 
-	usages, err := r.usage.ExecuteWithinOperation(ctx, instanceSlug)
+	usages, err := r.usage.ReadWithinOperation(ctx, instanceSlug)
 	if err != nil {
 		return nil, err
 	}
