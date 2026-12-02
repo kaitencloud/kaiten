@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database"
@@ -12,6 +13,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/organization/ensuremembership"
 	"github.com/kaitencloud/kaiten/api/internal/modules/users/ensureuser"
 	"github.com/kaitencloud/kaiten/api/internal/modules/users/infrastructure/storage"
+	"github.com/kaitencloud/kaiten/api/internal/modules/users/schema"
 	"github.com/kaitencloud/kaiten/api/tests"
 )
 
@@ -85,7 +87,7 @@ func TestAuthorizationMigrationLegacyBackfillOnce(t *testing.T) {
 	require.NoError(t, pool.QueryRow(t.Context(), `SELECT count(*) FROM user_organization_authorization WHERE user_id=$1`, late).Scan(&count))
 	require.Zero(t, count)
 	// Removing all upgraded administrators cannot reopen bootstrap. Latch has
-	// deliberately no FK; ordinary later JIT users stay denied.
+	// deliberately no FK; a newly provisioned member is only a Viewer.
 	_, err = pool.Exec(t.Context(), `DELETE FROM user_organization_authorization`)
 	require.NoError(t, err)
 	unit := uow.NewUnitOfWork(pool)
@@ -94,7 +96,111 @@ func TestAuthorizationMigrationLegacyBackfillOnce(t *testing.T) {
 	require.NoError(t, err)
 	assignment, err := storage.New(unit).Resolve(t.Context(), orgA, id)
 	require.NoError(t, err)
-	require.False(t, assignment.IsAdministrator())
+	require.Equal(t, []string{schema.RoleViewer}, assignment.Roles)
+}
+
+func TestViewerBackfillPreservesExistingPoliciesAndBootstrap(t *testing.T) {
+	testDB, err := tests.NewTestDatabase()
+	require.NoError(t, err)
+	t.Cleanup(testDB.TearDown)
+	const previousVersion = 20261126120000
+	require.NoError(t, migrate.DownTo(t.Context(), testDB.ConnectionString, previousVersion))
+	ctx := t.Context()
+	pool := testDB.DbPool
+	uninitialized := testDB.DefaultData.OrganizationID
+	org := uuid.New()
+	_, err = pool.Exec(ctx, `INSERT INTO organization(id,external_id,name) VALUES ($1,$2,'Initialized')`, org, uuid.NewString())
+	require.NoError(t, err)
+	unit := uow.NewUnitOfWork(pool)
+	provision := ensureuser.NewUseCase(ensureuser.Deps{Uof: unit, Membership: ensuremembership.NewUseCase(unit)})
+	admin, err := provision.Execute(ctx, command(org))
+	require.NoError(t, err)
+
+	type policy struct {
+		enabled     bool
+		roles       []string
+		permissions []string
+	}
+	viewer := &policy{true, []string{schema.RoleViewer}, []string{}}
+	empty := &policy{true, []string{}, []string{}}
+	disabled := &policy{false, []string{}, []string{}}
+	direct := &policy{true, []string{}, []string{"read:customers"}}
+	editor := &policy{true, []string{schema.RoleEditor}, []string{}}
+	createMember := func(kind string, before *policy) uuid.UUID {
+		t.Helper()
+		id, subject := uuid.New(), uuid.NewString()
+		userType := "human"
+		if kind == "machine" {
+			userType = "machine"
+		}
+		if kind == "system" {
+			subject = "system:" + subject
+		}
+		_, err := pool.Exec(ctx, `INSERT INTO "user"(id,external_id,name,type,slug,organization_id,deleted_at)
+    VALUES ($1,$2,'Member',$3::user_type,$2,CASE WHEN $3::user_type='machine' THEN $4::uuid ELSE NULL END,CASE WHEN $5 THEN now() ELSE NULL END)`, id, subject, userType, org, kind == "deleted user")
+		require.NoError(t, err)
+		_, err = pool.Exec(ctx, `INSERT INTO user_on_organization(organization_id,user_id,deleted_at)
+    VALUES ($1,$2,CASE WHEN $3 THEN now() ELSE NULL END)`, org, id, kind == "removed member")
+		require.NoError(t, err)
+		if before != nil {
+			_, err = pool.Exec(ctx, `INSERT INTO user_organization_authorization(organization_id,user_id,enabled,roles,permissions)
+    VALUES ($1,$2,$3,$4,$5)`, org, id, before.enabled, before.roles, before.permissions)
+			require.NoError(t, err)
+		}
+		return id
+	}
+	assertPolicy := func(t *testing.T, orgID, userID uuid.UUID, want *policy) {
+		t.Helper()
+		var actual policy
+		err := pool.QueryRow(t.Context(), `SELECT enabled,roles,permissions FROM user_organization_authorization
+    WHERE organization_id=$1 AND user_id=$2`, orgID, userID).Scan(&actual.enabled, &actual.roles, &actual.permissions)
+		if want == nil {
+			require.ErrorIs(t, err, pgx.ErrNoRows)
+			return
+		}
+		require.NoError(t, err)
+		require.Equal(t, *want, actual)
+	}
+	fixtures := []struct {
+		kind string
+		id   uuid.UUID
+		want *policy
+	}{
+		{"unassigned", createMember("unassigned", nil), viewer},
+		{"explicit empty policy", createMember("explicit empty policy", empty), empty},
+		{"disabled", createMember("disabled", disabled), disabled},
+		{"direct permissions", createMember("direct permissions", direct), direct},
+		{"editor", createMember("editor", editor), editor},
+		{"deleted user", createMember("deleted user", nil), nil},
+		{"removed member", createMember("removed member", nil), nil},
+		{"machine", createMember("machine", nil), nil},
+		{"system", createMember("system", nil), nil},
+	}
+	// A backfill in one organization must not grant the same user access
+	// in a different organization that is still waiting for its first admin.
+	_, err = pool.Exec(ctx, `INSERT INTO user_on_organization(organization_id,user_id) VALUES ($1,$2)`, uninitialized, fixtures[0].id)
+	require.NoError(t, err)
+	require.NoError(t, migrate.Up(testDB.ConnectionString))
+	for _, fixture := range fixtures {
+		t.Run(fixture.kind, func(t *testing.T) {
+			assertPolicy(t, org, fixture.id, fixture.want)
+		})
+	}
+	assertPolicy(t, org, admin, &policy{true, []string{schema.RoleAdministrator}, []string{}})
+	assertPolicy(t, uninitialized, testDB.DefaultData.UserID, nil)
+	assertPolicy(t, uninitialized, fixtures[0].id, nil)
+	newAdmin, err := provision.Execute(ctx, command(uninitialized))
+	require.NoError(t, err)
+	assertPolicy(t, uninitialized, newAdmin, &policy{true, []string{schema.RoleAdministrator}, []string{}})
+
+	// Down must not revoke a persisted grant. Replaying Up must not restore
+	// Viewer after an admin has explicitly cleared that member's roles.
+	require.NoError(t, migrate.DownTo(ctx, testDB.ConnectionString, previousVersion))
+	assertPolicy(t, org, fixtures[0].id, viewer)
+	_, err = storage.New(unit).ReplaceAuthorization(ctx, org, admin, fixtures[0].id, schema.UserAuthorization{Enabled: true})
+	require.NoError(t, err)
+	require.NoError(t, migrate.Up(testDB.ConnectionString))
+	assertPolicy(t, org, fixtures[0].id, empty)
 }
 
 func TestAuthorizationMigrationNoEligibleHumansLeavesBootstrapEmpty(t *testing.T) {

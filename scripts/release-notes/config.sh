@@ -31,10 +31,10 @@ CHART_VALUES=(charts/kaiten/values.yaml charts/kaiten-infra/values.yaml)
 # same answer on the image as sh.kaiten.component.revision; test-release-notes-facts.sh checks
 # that the two lists agree.
 COMPONENTS=(
-  'api=api scripts/export-ce-source.sh .github/actions/ce-source .dockerignore'
+  'api=api LICENSE NOTICE THIRD_PARTY_NOTICES.md TRADEMARKS.md scripts/package-license-notices.sh scripts/export-ce-source.sh .github/actions/ce-source .dockerignore'
   'seeder=api scripts/export-ce-source.sh .github/actions/ce-source .dockerignore'
-  'admin-tools=api scripts/export-ce-source.sh .github/actions/ce-source .dockerignore'
-  'app=app packages/theme packages/api-codegen package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc scripts/export-ce-source.sh .github/actions/ce-source .dockerignore'
+  'admin-tools=api LICENSE NOTICE THIRD_PARTY_NOTICES.md TRADEMARKS.md scripts/package-license-notices.sh scripts/export-ce-source.sh .github/actions/ce-source .dockerignore'
+  'app=app packages/theme packages/api-codegen package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc LICENSE NOTICE THIRD_PARTY_NOTICES.md TRADEMARKS.md scripts/package-license-notices.sh scripts/export-ce-source.sh .github/actions/ce-source .dockerignore'
   'chart-kaiten=charts/kaiten'
   'chart-kaiten-infra=charts/kaiten-infra'
 )

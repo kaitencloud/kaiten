@@ -7,10 +7,10 @@
 // resolving the token that carried them, which is strictly before any credential
 // this deployment issued exists. Reachable only through kaiten.InProcess.
 //
-// User, membership and per-organization administrator bootstrap are one transaction. The
-// order is not incidental -- the membership references the user, and a refusal at
-// either step rolls the other back, so a login that is refused leaves neither a
-// user nor a membership behind. It emits no event, for the reason
+// User, membership and any initial role assignment are one transaction.
+// The membership references the user, and a refusal rolls back all provisioning,
+// so a login that is refused leaves neither a user nor a membership behind.
+// It emits no event, for the reason
 // ensureorganization's package comment gives: this runs per login, and the
 // overwhelmingly common case is that there is nothing new to announce.
 //
@@ -131,10 +131,20 @@ func (h *UseCase) Execute(ctx context.Context, cmd *Command) (uuid.UUID, error) 
 			return kaitenerrors.Forbidden("Auth.UserDisabled", "User access to the organization is disabled")
 		}
 
-		if _, err := queries.BootstrapUserAdministrator(ctx, db.BootstrapUserAdministratorParams{
+		bootstrapped, err := queries.BootstrapUserAdministrator(ctx, db.BootstrapUserAdministratorParams{
 			UserID: id, OrganizationID: cmd.OrganizationID,
-		}); err != nil {
+		})
+		if err != nil {
 			return err
+		}
+		// Let bootstrap run first: an explicit assignment would seal the election.
+		// Default only on creation, never when an existing member signs in again.
+		if created && !bootstrapped {
+			if err := queries.AssignDefaultViewer(ctx, db.AssignDefaultViewerParams{
+				UserID: id, OrganizationID: cmd.OrganizationID,
+			}); err != nil {
+				return err
+			}
 		}
 
 		userID, joined = id, created

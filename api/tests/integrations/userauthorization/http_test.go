@@ -61,12 +61,8 @@ func TestHumanAuthorizationHTTP(t *testing.T) {
 	raw := request(member, "GET", "/me", nil, 200)
 	var me schema.Me
 	require.NoError(t, json.Unmarshal(raw, &me))
-	require.Empty(t, me.User.Authorization.Roles)
-	request(member, "GET", "/users", nil, 403)
-	request(member, "GET", "/components", nil, 403)
-	request(member, "POST", "/graphql", map[string]string{"query": "query { customers { items { id } } }"}, 403)
+	require.Equal(t, []string{schema.RoleViewer}, me.User.Authorization.Roles)
 	request(member, "PUT", "/users/"+id+"/authorization", schema.UserAuthorization{Enabled: true, Roles: []string{schema.RoleAdministrator}}, 403)
-	request(admin, "PUT", "/users/"+id+"/authorization", schema.UserAuthorization{Enabled: true, Roles: []string{schema.RoleViewer}}, 200)
 	request(member, "GET", "/components", nil, 200)
 	request(member, "POST", "/graphql", map[string]string{"query": "query { customers { items { id } } }"}, 200)
 	request(member, "GET", "/users", nil, 200)

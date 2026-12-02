@@ -35,6 +35,31 @@ func createTestApp() *fiber.App {
 	})
 }
 
+func TestOrgIDFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		claims  jwt.MapClaims
+		wantOrg string
+	}{
+		{name: "org_id fallback", claims: jwt.MapClaims{"org_id": "org_selected"}, wantOrg: "org_selected"},
+		{name: "explicit claim wins", claims: jwt.MapClaims{"kaiten_external_org_id": "org_explicit", "org_id": "org_selected"}, wantOrg: "org_explicit"},
+		{name: "invalid explicit claim", claims: jwt.MapClaims{"kaiten_external_org_id": "", "org_id": "org_selected"}},
+		{name: "both missing", claims: jwt.MapClaims{}},
+		{name: "invalid org_id", claims: jwt.MapClaims{"org_id": 123}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.claims["sub"] = "user_selected"
+			identity, err := organizationIdentityFromClaims(tc.claims, "token")
+			if tc.wantOrg == "" {
+				require.ErrorContains(t, err, "Missing required JWT claims")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantOrg, identity.Provisioning.ExternalOrganizationID)
+		})
+	}
+}
+
 func TestJWTMiddleware_Authorization(t *testing.T) {
 	t.Run("WhenNoAuthorizationHeader_ReturnUnauthorized", func(t *testing.T) {
 		// Arrange
