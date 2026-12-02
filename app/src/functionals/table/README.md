@@ -191,11 +191,13 @@ A compound component: a `Card` with a structured header and a table.
 
 `createActionsColumn` builds the actions column (id `actions`, not sortable).
 Inside it, `TableActions` lays buttons out, `TableActionButton` is an icon
-button with a tooltip (its `tooltip` is also its accessible label),
+button with a tooltip (its `tooltip` is also its accessible label, unless it has
+an `aria-label` of its own: the tooltip is then its accessible description, kept
+out of sight beside the button because the popup is not tied to its trigger),
 `TableDeleteDialog` (`name`, `onConfirm`, and optionally `title`, `description`,
 `confirmDisabled`, `onOpenChange`) asks for confirmation, and
-`TableForbiddenDeleteButton` (`message`) is a disabled delete button that shows
-why.
+`TableForbiddenDeleteButton` (`message`, and optionally a `label` that names it)
+is a disabled delete button that shows why.
 
 ## Structure
 
