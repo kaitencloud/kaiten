@@ -118,10 +118,10 @@ test.describe('the Features, read in French', () => {
 
     const details = features.detailsCard('Détails');
     await expect(details).toContainText('Détails');
-    await expect(features.field(details, 'Créée')).toContainText(
+    await expect(features.field(details, 'Créée le')).toContainText(
       '3 nov. 2025, 09:00',
     );
-    await expect(features.field(details, 'Modifiée')).toContainText(
+    await expect(features.field(details, 'Mise à jour le')).toContainText(
       '9 mars 2026, 13:00',
     );
     const lifecycle = features.lifecycleCard('Cycle de vie');
@@ -161,6 +161,65 @@ test.describe('the Features, read in French', () => {
     await expect(removed).toContainText('Cible retirée');
     await expect(removed).toContainText('(était');
   });
+
+  test('the list: the filter offers the six stages by their French names, and a period is written as the language writes it', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    await features.gotoList('Fonctionnalités');
+
+    await expect(features.targetOf('AI summaries')).toContainText('Disponible');
+    await expect(features.targetOf('AI summaries')).toContainText('2027');
+    await expect(
+      features.targetOf(FEATURES.longNameAndTwentyTags.name),
+    ).toContainText('S2 2026');
+    await page.getByRole('button', { exact: true, name: 'Filtrer' }).click();
+    await page.getByRole('option', { exact: true, name: 'Étape' }).click();
+    await expect(page.getByRole('dialog').getByRole('option')).toHaveText([
+      'Planifiée',
+      'Alpha',
+      'Bêta',
+      'Disponible',
+      'Dépréciée',
+      'Archivée',
+    ]);
+    await features.pick('Bêta');
+    await features.closeEditor();
+
+    await features.expectNames([
+      'Dashboard widgets',
+      'Single sign-on',
+      FEATURES.longNameAndTwentyTags.name,
+    ]);
+  });
+
+  test('the page: the controls of its header, and what a Feature with nothing optional says', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    await features.gotoFeature('scheduled-reports', 'Scheduled reports');
+
+    await features.expectHeaderActions([
+      'Changer d’étape',
+      'Modifier',
+      'Supprimer',
+    ]);
+    await expect(
+      features.field(features.detailsCard('Détails'), 'Tags'),
+    ).toContainText('Aucun tag');
+    await expect(
+      features.field(features.lifecycleCard('Cycle de vie'), 'Cible'),
+    ).toContainText('Sans cible');
+    // A Feature that left Planned is archived, not deleted, and an archived one is neither.
+    await features.gotoFeature('single-sign-on', 'Single sign-on');
+    await features.expectHeaderActions([
+      'Changer d’étape',
+      'Modifier',
+      'Archiver',
+    ]);
+    await features.gotoFeature('slack-digest', 'Slack digest');
+    await features.expectHeaderActions(['Changer d’étape', 'Modifier']);
+  });
 });
 
 test.describe('the dialogs of a Feature, in French', () => {
@@ -179,6 +238,22 @@ test.describe('the dialogs of a Feature, in French', () => {
     for (const label of [/^Nom/, /^Slug/, /^Description/]) {
       await expect(dialog.getByLabel(label)).toBeVisible();
     }
+    // What the fields suggest and what the slug says of itself: no text of the screen holds them.
+    await expect(dialog.getByLabel(/^Nom/)).toHaveAttribute(
+      'placeholder',
+      'Rapports planifiés',
+    );
+    await expect(dialog.getByLabel(/^Slug/)).toHaveAttribute(
+      'placeholder',
+      'rapports-planifies',
+    );
+    await expect(dialog.getByLabel(/^Description/)).toHaveAttribute(
+      'placeholder',
+      'Ce que cette fonctionnalité apporte à vos clients',
+    );
+    await expect(dialog.getByLabel(/^Slug/)).toHaveAccessibleDescription(
+      /Il suit le nom tant que vous ne saisissez pas de slug vous-même, et ne pourra plus changer après la création\./,
+    );
     await expect(
       dialog.getByRole('combobox', { exact: true, name: 'Étape' }),
     ).toContainText('Planifiée');
@@ -261,9 +336,11 @@ test.describe('the dialogs of a Feature, in French', () => {
       .click();
 
     await expectToast(page, 'Fonctionnalité mise à jour avec succès');
+    // The dialog goes back to the list it was opened from, whose row bears the name that was saved.
+    await features.expectListLoaded('Fonctionnalités');
+    await expect(features.row('Vues enregistrées')).toBeVisible();
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Vues enregistrées' }),
+      page.getByRole('link', { name: 'Modifier Vues enregistrées' }),
     ).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Modifier' })).toBeVisible();
   });
 });
