@@ -14,8 +14,8 @@ import (
 )
 
 // perResourcePrevious is the migration right before
-// 20261128110000_per_resource_entitlement.
-const perResourcePrevious = 20261126120000
+// 20261202110000_per_resource_entitlement.
+const perResourcePrevious = 20261201094500
 
 // TestPerResourceMigration_ExistingRowsReadInstance applies the migration over
 // rows that were there before it: every entitlement -- the NUMBER family and the
