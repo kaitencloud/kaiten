@@ -98,6 +98,12 @@ import {
   createThresholdEntitlementModel,
 } from '../entitlements/entitlements.scenarios';
 import {
+  createEmptyFeatureCatalogModel,
+  createFeatureCatalogModel,
+  createLongHistoryFeatureCatalogModel,
+  createManyFeaturesCatalogModel,
+} from '../feature-catalog/feature-catalog.scenarios';
+import {
   createEditableFeatureFlagModel,
   createEmptyFeatureFlagsModel,
   createEvaluableFeatureFlagModel,
@@ -375,6 +381,19 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   [
     'entitlements/createPeriodicEntitlementModel',
     createPeriodicEntitlementModel,
+  ],
+  ['feature-catalog/createFeatureCatalogModel', createFeatureCatalogModel],
+  [
+    'feature-catalog/createEmptyFeatureCatalogModel',
+    createEmptyFeatureCatalogModel,
+  ],
+  [
+    'feature-catalog/createLongHistoryFeatureCatalogModel',
+    createLongHistoryFeatureCatalogModel,
+  ],
+  [
+    'feature-catalog/createManyFeaturesCatalogModel',
+    createManyFeaturesCatalogModel,
   ],
   ['feature-flags/createFeatureFlagsListModel', createFeatureFlagsListModel],
   ['feature-flags/createEmptyFeatureFlagsModel', createEmptyFeatureFlagsModel],
