@@ -8835,6 +8835,33 @@ export default {
         unlimited: 'Unlimited',
       },
     },
+    FeatureCatalog: {
+      stage: {
+        PLANNED: 'Planned',
+        ALPHA: 'Alpha',
+        BETA: 'Beta',
+        GA: 'Generally available',
+        DEPRECATED: 'Deprecated',
+        ARCHIVED: 'Archived',
+      },
+      target: {
+        none: 'No target',
+      },
+      periodUnit: {
+        year: 'Year',
+        half: 'Half-year',
+        quarter: 'Quarter',
+        month: 'Month',
+      },
+      period: {
+        half: 'H{{index}} {{year}}',
+        quarter: 'Q{{index}} {{year}}',
+      },
+      periodIndex: {
+        half: 'H{{index}}',
+        quarter: 'Q{{index}}',
+      },
+    },
     InstanceStanding: {
       standing: {
         atLimit: 'At limit',
