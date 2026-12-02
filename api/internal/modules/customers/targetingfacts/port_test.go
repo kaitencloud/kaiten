@@ -1,9 +1,12 @@
 package targetingfacts
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -165,7 +168,16 @@ func TestWithCombined(t *testing.T) {
 			fact("sso", `true`, ""),
 		}
 
+		var logs bytes.Buffer
+		previous := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		t.Cleanup(func() { slog.SetDefault(previous) })
+
 		got := (&port{combined: failingCombined{}}).withCombined(t.Context(), uuid.New(), facts)
+
+		if out := logs.String(); !strings.Contains(out, "level=WARN") || !strings.Contains(out, "combined read failed") {
+			t.Errorf("log = %q, want a warning carrying the combined read's error", out)
+		}
 
 		if len(got) != len(facts) {
 			t.Fatalf("%d facts, want the %d read: the licence and entitlement facts survive", len(got), len(facts))
