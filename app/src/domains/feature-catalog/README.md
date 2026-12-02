@@ -39,7 +39,9 @@ The icon of the entity is not here: it is `dataModelIcons.feature` in
 - A reading of a target against today's date, "late", "reached" or "passed". A target is
   what was set, and `FeatureTargetLabel` draws it as it is.
 - A stage the API did not send. The contract types `Feature.stage` optional and always
-  sends it; `FeatureStageBadge` draws nothing for `undefined` and never invents PLANNED.
+  sends it; `FeatureStageBadge` draws nothing for `undefined` and never invents PLANNED. A
+  stage that is none of the six, which a later API could send, is a neutral badge with the
+  API's word, so that it does not fail the page.
 - Anything that knows a flag, an entitlement, a Release or an Instance. How a Feature is
   linked to them is for the feature that shows the link.
 
@@ -67,6 +69,8 @@ app/src/domains/feature-catalog/
   test compares `FEATURE_STAGES` with the contract's enum. The keys of the names are written
   out in full, for no check reads a key built from a value at run time.
   `featureStageRank` is what a column of stages sorts by: the lifecycle, not the alphabet.
+  In French the names agree with "une fonctionnalité" (Planifiée, Alpha, Bêta, Disponible,
+  Dépréciée, Archivée), and a stage is "une étape".
 - **A stage is told by its icon and its word, never by its colour alone.** The badge is the
   app's `Badge`, a `div`, so a sentence that holds one is not a `p`. Each stage has a tinted
   fill and a text drawn from the tokens of the theme, and `data-stage` carries the stage for
@@ -92,7 +96,8 @@ app/src/domains/feature-catalog/
 - **A period reads in the language of the console.** `formatFeaturePeriod(value, t, locale?)`
   writes `2027`, `H1 2027` or `S1 2027`, `Q1 2027` or `T1 2027`, and `March 2027` or
   `mars 2027`. The month comes from `Intl` in UTC, so it is the month the period starts in
-  for a reader west of Greenwich too. A value that is not a period is printed as it is, so
+  for a reader west of Greenwich too. A year below 1000 keeps its four digits (`March 0027`), which `Intl` alone
+  would write as a day. A value that is not a period is printed as it is, so
   that a spelling this build does not know still shows. `useFeaturePeriodFormatter` is the
   same function bound to the language of the console, for a component and for the columns
   of a table built in a `useMemo`. `formatFeaturePeriodIndex` writes the part a year does

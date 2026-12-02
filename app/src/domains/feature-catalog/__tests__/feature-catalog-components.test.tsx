@@ -75,6 +75,15 @@ describe('the components of the feature catalogue', () => {
       expect(container).toBeEmptyDOMElement();
     });
 
+    it('draws a stage this build does not know as a neutral badge with the API word', () => {
+      // The contract closes the enum today: a later API could send a seventh stage.
+      render(<FeatureStageBadge stage={'SUNSET' as unknown as 'GA'} />);
+
+      const badge = screen.getByText('SUNSET');
+      expect(badge).toHaveAttribute('data-stage', 'SUNSET');
+      expect(badge.querySelector('svg')).toBeNull();
+    });
+
     it('takes the classes of its caller after its own', () => {
       render(<FeatureStageBadge className="ml-4" stage="BETA" />);
 
