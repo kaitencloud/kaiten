@@ -62,6 +62,8 @@ func (r *QueryRepository) GetEntitlementGroupUsage(ctx context.Context, groupSlu
 
 		// closedWindow: the pair's row belongs to a window that has closed, so the
 		// usage reads as zero and none of its resources is at its limit now.
+		// A RESOURCE entitlement without a reset period never has a closed window: its
+		// period_start is NULL on the pair's row and on every counter, and they match.
 		closedWindow := false
 		isNumberFamily := row.EntitlementType == db.EntitlementTypeNUMBER || row.EntitlementType == db.EntitlementTypeNUMBERAICREDIT
 		if isNumberFamily && row.ResetPeriod != nil {

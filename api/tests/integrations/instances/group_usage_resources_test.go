@@ -118,25 +118,42 @@ func TestEntitlementUsage_ResourcesBlockOnlyOnTheEntitlementsOwnRead(t *testing.
 	require.Nil(t, one.Resources, "one resource's usage carries no resources block")
 	require.NotNil(t, one.ResourceKey)
 
-	queries := db.New(testServer.Dependencies.DB)
-	read := func(resourceKey *string, withCounts bool) db.GetEntitlementUsageForInstanceOrDefaultRow {
+	// The counts are zero both when the query skips them and when it ran them and found
+	// nothing, so the outputs alone cannot tell the two apart. pg_stat_xact_user_functions
+	// does: inside one transaction it says how often each counting function was called.
+	tx, err := testServer.Dependencies.DB.Begin(t.Context())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback(t.Context()) })
+	_, err = tx.Exec(t.Context(), "SET LOCAL track_functions = 'all'")
+	require.NoError(t, err)
+	queries := db.New(tx)
+	read := func(resourceKey *string, withCounts bool) (row db.GetEntitlementUsageForInstanceOrDefaultRow, calls int) {
 		row, err := queries.GetEntitlementUsageForInstanceOrDefault(t.Context(), db.GetEntitlementUsageForInstanceOrDefaultParams{
 			ResourceKey: resourceKey, WithResourceCounts: withCounts,
 			OrganizationID: testDb.DefaultData.OrganizationID, InstanceSlug: instances[0].Slug, EntitlementSlug: entitlement.Slug,
 		})
 		require.NoError(t, err)
-		return row
+		require.NoError(t, tx.QueryRow(t.Context(),
+			"SELECT coalesce(sum(calls), 0)::int FROM pg_stat_xact_user_functions WHERE funcname LIKE 'entitlement_resource%'").Scan(&calls))
+		return row, calls
 	}
 	key := "stigg"
-	counted := read(nil, true)
-	require.EqualValues(t, 2, counted.ResourceCount)
-	require.EqualValues(t, 1, counted.ResourcesAtLimit)
-	for name, row := range map[string]db.GetEntitlementUsageForInstanceOrDefaultRow{
-		"the list's read":               read(nil, false),
-		"one resource's read":           read(&key, false),
-		"a keyed read, even when asked": read(&key, true),
+	row, calls := read(nil, true)
+	require.EqualValues(t, 2, row.ResourceCount)
+	require.EqualValues(t, 1, row.ResourcesAtLimit)
+	require.Equal(t, 2, calls, "the entitlement's own read runs both counting functions")
+	// The statistics are cumulative inside the transaction: each case adds nothing.
+	for name, c := range map[string]struct {
+		key   *string
+		count bool
+	}{
+		"the list's read":               {nil, false},
+		"one resource's read":           {&key, false},
+		"a keyed read, even when asked": {&key, true},
 	} {
+		row, after := read(c.key, c.count)
 		require.Zero(t, row.ResourceCount, name)
 		require.Zero(t, row.ResourcesAtLimit, name)
+		require.Equal(t, 2, after, name+": the counting functions are not called")
 	}
 }
