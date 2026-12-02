@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { showRowsPerPage } from './rows-per-page.driver';
 
 export class InstancesListDriver {
   constructor(private readonly page: Page) {}
@@ -14,15 +15,9 @@ export class InstancesListDriver {
     ).toBeVisible();
   }
 
-  /**
-   * Shows more rows of the table at a time than the ten it opens with, for a spec
-   * that reads a row the first page would leave out.
-   */
-  async showRowsPerPage(size: 20 | 30 | 50, label = 'Rows per page') {
-    await this.page.getByRole('combobox', { name: label }).click();
-    await this.page
-      .getByRole('option', { exact: true, name: String(size) })
-      .click();
+  /** Shows more rows of the table at a time than the ten it opens with. */
+  async showRowsPerPage(size: 20 | 30 | 50, label?: string) {
+    await showRowsPerPage(this.page, size, label);
   }
 
   /** The headers of the table, in order. */

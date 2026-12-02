@@ -1,10 +1,5 @@
-import type { Page } from '@playwright/test';
 import { expect, test } from '../_support/app-test';
-import {
-  expectNoAccessibilityViolations,
-  settle,
-  useLightTheme,
-} from '../_support/assertions/accessibility';
+import { expectAccessibleInBothThemes } from '../_support/assertions/accessibility';
 import { PlanPageDriver } from '../_support/drivers/plan.driver';
 import { installPlanAppMocks } from '../_support/mocks/install-plan-app-mocks';
 import {
@@ -16,14 +11,6 @@ import {
 // violation on the portal, its usage and the plans, on the checkout of the plan chosen,
 // or on the card of a refused session, in either theme. Most of it is drawn by Kaiten's
 // React SDK, inside the console's page.
-
-async function expectAccessibleInBothThemes(page: Page) {
-  await settle(page);
-  await expectNoAccessibilityViolations(page);
-
-  await useLightTheme(page);
-  await expectNoAccessibilityViolations(page);
-}
 
 test.describe('accessibility of the Plan & usage page', () => {
   test('the portal and the plans have no WCAG A/AA violations in either theme', async ({
