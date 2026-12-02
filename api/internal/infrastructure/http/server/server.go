@@ -55,6 +55,9 @@ type Dependencies struct {
 	// DaprCallbackToken is the inbound sidecar credential, not a tenant token
 	// or the Dapr API credential used in the opposite direction.
 	DaprCallbackToken string
+	// DaprCallbackPort moves callbacks to a dedicated IPv4 loopback listener.
+	// A zero port keeps the legacy shared Core listener.
+	DaprCallbackPort uint
 	// Auth authenticates the CORE listener. It accepts organization credentials
 	// and cannot produce a platform principal -- see internal/platform/auth.
 	Auth auth.Middleware
@@ -112,6 +115,8 @@ type Server struct {
 	api       huma.API
 	apiConfig huma.Config
 
+	daprRouter *fiber.App // only constructed for dedicated loopback callbacks
+
 	// platformRouter is the Platform (internal) Fiber app and platformAPI the huma
 	// API mounted on ITS /api group -- a different app on a different port, which is
 	// the whole boundary. Operation paths still carry the /platform prefix, so the
@@ -148,6 +153,9 @@ type Server struct {
 }
 
 func New(ctx context.Context, deps Dependencies, cfg config.Config) (*Server, error) {
+	if err := deps.validateDaprCallbackPort(cfg); err != nil {
+		return nil, err
+	}
 	if deps.Auth != nil && deps.DB == nil {
 		return nil, fmt.Errorf("auth middleware requires a database connection for JIT provisioning")
 	}
@@ -282,7 +290,7 @@ func (s *Server) newRouter() *fiber.App {
 			// before a single byte reaches the client. Found by watching a
 			// stream hang with no headers and no log line at all.
 			Filters: []slogfiber.Filter{
-				slogfiber.IgnorePath("/api/healthz", "/api/readyz", notificationStreamPath),
+				slogfiber.IgnorePath("/api/healthz", "/api/readyz", "/dapr/healthz", notificationStreamPath),
 			},
 		}))
 	}
@@ -606,7 +614,8 @@ func platformAPIConfig() huma.Config {
 // not two passes: deps.Core lands on the public app, deps.Platform on the
 // internal one, and no path prefix decides anything.
 func (s *Server) setupRoutes() {
-	apiGroup, daprGroup := s.setupCoreRoutes()
+	daprGroup := s.setupDaprRoutes()
+	apiGroup := s.setupCoreRoutes()
 	s.setupPlatformRoutes()
 
 	httpapi.Register(httpapi.Deps{
@@ -625,20 +634,10 @@ func (s *Server) setupRoutes() {
 	}
 }
 
-// setupCoreRoutes builds the public stack: the /dapr group, the /api group with
-// the Core authentication pipeline on it, the Core huma API and the reference
-// page. It returns the two Fiber groups module registration still writes to
-// directly -- the handful of routes that answer outside huma.
-func (s *Server) setupCoreRoutes() (apiGroup, daprGroup fiber.Router) {
-	// Dapr group is created first — before any auth middleware — so subscriber
-	// routes are never inside the authentication pipeline.
-	if token := s.deps.DaprCallbackToken; token != "" {
-		daprGroup = s.router.Group("/dapr", requireDaprCallbackToken(token))
-	} else {
-		daprGroup = s.router.Group("/dapr")
-	}
-
-	apiGroup = s.router.Group("/api")
+// setupCoreRoutes builds the /api group with the Core authentication pipeline,
+// the Core huma API and the reference page.
+func (s *Server) setupCoreRoutes() fiber.Router {
+	apiGroup := s.router.Group("/api")
 
 	// The notification stream's credential arrives in a cookie, because
 	// EventSource cannot send an Authorization header. The gateway validates it as
@@ -712,7 +711,7 @@ func (s *Server) setupCoreRoutes() (apiGroup, daprGroup fiber.Router) {
 		{Title: "Core API", Config: s.apiConfig, Default: true},
 	})
 
-	return apiGroup, daprGroup
+	return apiGroup
 }
 
 // platformAuthenticator is the middleware that authenticates the internal

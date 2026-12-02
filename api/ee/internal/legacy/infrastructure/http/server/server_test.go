@@ -13,6 +13,8 @@ import (
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/config"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/entitlementcheck"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/flagcheck"
+	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/kaitenclient"
+	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/demo/seed"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/platform/auth"
 	"github.com/stretchr/testify/require"
 )
@@ -49,6 +51,9 @@ func TestRetainedServingProfiles(t *testing.T) {
 			cfg.PlanBilling.Enabled = true
 			cfg.BetaFeatures.Enabled = true
 			if profile == "kbk" {
+				client, err := kaitenclient.New(core)
+				require.NoError(t, err)
+				deps.DemoCore = new(seed.NewSDKCore(client))
 				cfg.Demo.Enabled = true
 				cfg.Onboarding.Enabled = true
 				cfg.Svix.OnboardingSigningSecretPath = secret

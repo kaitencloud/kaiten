@@ -7,7 +7,6 @@ import (
 
 	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
 	"github.com/kaitencloud/kaiten/api/pkg/externalid"
-	sdk "github.com/kaitencloud/sdk-go"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/background"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/flagcheck"
@@ -17,14 +16,14 @@ import (
 )
 
 type Handler struct {
-	kaitenClient *sdk.Client
-	flags        *flagcheck.Checker
-	runs         *rundb.Store
-	tracker      *background.Tracker
+	core    seed.Core
+	flags   *flagcheck.Checker
+	runs    *rundb.Store
+	tracker *background.Tracker
 }
 
-func NewHandler(kaitenClient *sdk.Client, flags *flagcheck.Checker, runs *rundb.Store, tracker *background.Tracker) *Handler {
-	return &Handler{kaitenClient: kaitenClient, flags: flags, runs: runs, tracker: tracker}
+func NewHandler(core seed.Core, flags *flagcheck.Checker, runs *rundb.Store, tracker *background.Tracker) *Handler {
+	return &Handler{core: core, flags: flags, runs: runs, tracker: tracker}
 }
 
 // DemoResetResult is the body returned by POST /demo/reset.
@@ -88,7 +87,7 @@ func (h *Handler) runReset(ctx context.Context, externalOrgID string, entities r
 		}
 	}()
 
-	if err := seed.Reset(ctx, h.kaitenClient, seed.Entities(entities)); err != nil {
+	if err := seed.Reset(ctx, h.core, seed.Entities(entities)); err != nil {
 		slog.ErrorContext(ctx, "demo reset run failed", "external_organization_id", externalOrgID, "error", err)
 		return
 	}

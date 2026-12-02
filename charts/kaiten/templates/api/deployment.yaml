@@ -1,5 +1,6 @@
 {{- if .Values.api.enabled }}
 {{- $saas := dict }}
+{{- $daprPort := int .Values.api.daprCallbackPort }}
 {{- if .Values.cloud.unifiedSaaS.enabled }}
 {{- $saas = include "kaiten.retainedSaaS.values" . | fromYaml }}
 {{- end }}
@@ -36,7 +37,18 @@ spec:
         {{- if .Values.dapr.enabled }}
         dapr.io/enabled: "true"
         dapr.io/app-id: {{ include "kaiten.apiFullname" . | quote }}
+        {{- if $daprPort }}
+        dapr.io/app-port: {{ $daprPort | quote }}
+        dapr.io/app-channel-address: "127.0.0.1"
+        dapr.io/app-protocol: "http"
+        dapr.io/sidecar-listen-addresses: "127.0.0.1"
+        dapr.io/config: {{ include "kaiten.daprLoopbackConfig" . | quote }}
+        dapr.io/enable-app-health-check: "true"
+        dapr.io/app-health-check-path: "/dapr/healthz"
+        dapr.io/disable-init-endpoints: "config"
+        {{- else }}
         dapr.io/app-port: {{ .Values.api.service.port | quote }}
+        {{- end }}
         {{- end }}
         {{- with .Values.api.podAnnotations }}
         {{- toYaml . | nindent 8 }}
@@ -118,6 +130,15 @@ spec:
                 optional: true
           {{- end }}
           env:
+            {{- if $daprPort }}
+            - name: KAITEN_EE_DAPR_CALLBACK_PORT
+              value: {{ $daprPort | quote }}
+            # Match the Service even if the legacy envFrom contains port settings.
+            - name: KAITEN_API_PORT
+              value: {{ .Values.api.service.port | quote }}
+            - name: KAITEN_PLATFORM_API_PORT
+              value: {{ .Values.api.service.platformPort | quote }}
+            {{- end }}
             {{- if .Values.cloud.retainCDCDeadLetters }}
             - name: KAITEN_EE_RETAIN_CDC_DEAD_LETTERS
               value: "true"
@@ -126,7 +147,7 @@ spec:
             - name: KAITEN_EE_UNIFIED_SAAS
               value: "true"
             - name: KAITEN_EE_PROVIDER_JWKS_URL
-              value: {{ required "unified SaaS requires the fleet gateway JWKS URL" .Values.ingress.middlewares.jwt.jwksUrl | quote }}
+              value: {{ required "unified SaaS requires the Core gateway JWKS URL" $.Values.api.middlewares.jwt.jwksUrl | quote }}
             - name: SAAS_API_IDEMPOTENT_WEBHOOK_BILLING
               value: "true"
             - name: SAAS_API_CONFIG_FILE

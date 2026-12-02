@@ -34,6 +34,11 @@ func (p *organizationPort) legacyAuthorization(ctx context.Context, bearer strin
 	}, nil
 }
 
+func (p *organizationPort) caller(ctx context.Context, bearer string) (caller.OrganizationCaller, error) {
+	cl, _, err := resolveOrganization(ctx, p.credentials, bearer)
+	return cl, err
+}
+
 func resolveOrganization(ctx context.Context, credentials *auth.OrganizationCredentials, bearer string) (caller.OrganizationCaller, getauthorization.Authorization, error) {
 	if credentials == nil {
 		return caller.OrganizationCaller{}, getauthorization.Authorization{}, apierrors.Unavailable("Auth.AuthorizationUnavailable", "Current Core authorization could not be resolved")

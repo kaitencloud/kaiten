@@ -15,6 +15,9 @@ import (
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"github.com/kaitencloud/kaiten/api/config"
+	"github.com/kaitencloud/kaiten/api/ee/internal/coreports/demoadapter"
+	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/demo/seed"
+	legacyprincipal "github.com/kaitencloud/kaiten/api/ee/internal/legacy/platform/principal"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database/migrate"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/http/server"
 	"github.com/kaitencloud/kaiten/api/internal/kaiten"
@@ -69,12 +72,13 @@ func TestLocalCoreOrganizationAuthorization(t *testing.T) {
 
 	// No listener starts: JIT, stored-grant resolution and both facades run in process.
 	var tenantA, tenantB caller.OrganizationCaller
+	var tenantABearer string
 	for raw := range providerTokens {
 		cl, grants, err := resolveOrganization(ctx, authPort, raw)
 		require.NoError(t, err)
 		switch grants.ExternalOrganizationID {
 		case "org_direct_core_a":
-			tenantA = cl
+			tenantA, tenantABearer = cl, raw
 		case "org_direct_core_b":
 			tenantB = cl
 		}
@@ -100,4 +104,25 @@ func TestLocalCoreOrganizationAuthorization(t *testing.T) {
 	require.NoError(t, app.ServiceAccounts().DeleteToken(ctx, tenantA, account.Slug, token.Slug))
 	_, _, err = resolveOrganization(ctx, authPort, token.Value)
 	require.Error(t, err)
+
+	// Run the actual EE demo routines against the same database, still with no
+	// HTTP listeners or Core URL, and check attribution to the minted identity.
+	orgPort := organizationPort{credentials: authPort}
+	demoCore := demoadapter.New(func() *kaiten.Kaiten { return app }, orgPort.caller)
+	demoCtx := legacyprincipal.ContextWithPrincipal(ctx, &legacyprincipal.Principal{
+		Token: tenantABearer, ExternalOrganizationID: "org_direct_core_a",
+	})
+	entities, err := seed.Seed(demoCtx, demoCore)
+	require.NoError(t, err)
+	require.NotEmpty(t, entities.CustomerSlugs)
+	ops, err := app.ServiceAccounts().Get(ctx, tenantA, "ops-team")
+	require.NoError(t, err)
+	demoCustomer, err := app.Customers().Get(ctx, tenantA, entities.CustomerSlugs[0])
+	require.NoError(t, err)
+	require.Equal(t, ops.ID, demoCustomer.CreatedBy.ID)
+	require.NoError(t, seed.Reset(demoCtx, demoCore, entities))
+	_, err = app.Customers().Get(ctx, tenantA, entities.CustomerSlugs[0])
+	require.Equal(t, http.StatusNotFound, apierrors.GetHTTPStatus(err))
+	_, err = app.Customers().Get(ctx, tenantA, customer.Slug)
+	require.NoError(t, err, "reset must leave other data untouched")
 }

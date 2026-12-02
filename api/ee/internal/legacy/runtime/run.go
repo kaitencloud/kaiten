@@ -19,6 +19,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/flagcheck"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/http/server"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/kaitenclient"
+	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/demo/seed"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/platform/auth"
 )
 
@@ -64,7 +65,7 @@ func Run(shutdown context.Context) error {
 		}
 	}()
 
-	role, err := newRole(ctx, shutdown, *cfg, nil)
+	role, err := newRole(ctx, shutdown, *cfg, nil, nil)
 	if err != nil {
 		return err
 	}
@@ -90,7 +91,7 @@ type Role struct {
 
 // NewUnified builds the same SaaS application without a broker callback. Core
 // owns listener lifetime and receives the SaaS handler through its dispatcher.
-func NewUnified(ctx context.Context, authorization auth.Middleware) (*Role, error) {
+func NewUnified(ctx context.Context, authorization auth.Middleware, demoCore *seed.Core) (*Role, error) {
 	if authorization == nil {
 		return nil, errors.New("unified SaaS requires an in-process Core authorization resolver")
 	}
@@ -104,7 +105,13 @@ func NewUnified(ctx context.Context, authorization auth.Middleware) (*Role, erro
 	if cfg.Onboarding.Enabled || cfg.Kaiten.ClerkDeleteTokenFile != "" {
 		return nil, errors.New("unified SaaS only supports the fleet profile, not onboarding or Clerk deletion")
 	}
-	return newRole(ctx, ctx, *cfg, authorization)
+	if cfg.Demo.Enabled && demoCore == nil {
+		return nil, errors.New("unified SaaS demo requires in-process Core operations")
+	}
+	if cfg.Kaiten.DogfoodingAPIURL == "" {
+		return nil, errors.New("unified SaaS requires an explicit control-plane API URL")
+	}
+	return newRole(ctx, ctx, *cfg, authorization, demoCore)
 }
 
 func (r *Role) Ready(ctx context.Context) bool {
@@ -123,7 +130,7 @@ func (r *Role) Close() {
 	r.pool.Close()
 }
 
-func newRole(parent, startup context.Context, cfg config.Config, authorization auth.Middleware) (role *Role, err error) {
+func newRole(parent, startup context.Context, cfg config.Config, authorization auth.Middleware, demoCore *seed.Core) (role *Role, err error) {
 	unifiedCDC := authorization != nil
 	ctx, cancel := context.WithCancel(parent)
 	defer func() {
@@ -152,11 +159,6 @@ func newRole(parent, startup context.Context, cfg config.Config, authorization a
 		return nil, errors.New("cannot connect to the dedicated SaaS database")
 	}
 
-	kaitenClient, err := kaitenclient.New(cfg.Kaiten.APIURL)
-	if err != nil {
-		return nil, fmt.Errorf("build kaiten client: %w", err)
-	}
-
 	// The path, not the token: the credential is a child of the platform
 	// token, so rotating the parent replaces this file mid-process and a
 	// value read once here would go stale with nothing to notice. ctx is
@@ -182,6 +184,13 @@ func newRole(parent, startup context.Context, cfg config.Config, authorization a
 	}
 
 	if !unifiedCDC {
+		if cfg.Demo.Enabled {
+			client, err := kaitenclient.New(cfg.Kaiten.APIURL)
+			if err != nil {
+				return nil, fmt.Errorf("build split demo Core client: %w", err)
+			}
+			demoCore = new(seed.NewSDKCore(client))
+		}
 		authorization, err = auth.New(cfg.Kaiten.APIURL)
 		if err != nil {
 			return nil, fmt.Errorf("build Core authorization resolver: %w", err)
@@ -192,7 +201,7 @@ func newRole(parent, startup context.Context, cfg config.Config, authorization a
 		UnifiedCDC:       unifiedCDC,
 		Auth:             authorization,
 		DB:               pool,
-		KaitenClient:     kaitenClient,
+		DemoCore:         demoCore,
 		Flags:            flags,
 		ClerkDeleteToken: clerkDeleteToken,
 	}

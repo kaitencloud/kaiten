@@ -142,11 +142,17 @@ must_fail 'separate existing ServiceAccount' -f "$render/cloud-values.yaml" \
     --set cloud.migrate.enabled=true,api.enabled=false,app.enabled=false,cloud.migrate.serviceAccountName=default
 must_fail 'do not set it in api.extraEnv' -f "$render/cloud-values.yaml" \
     --set-json 'api.extraEnv=[{"name":"SAAS_API_DATABASE_CONNECTION_STRING","value":"synthetic-override"}]'
-cat > "$render/unified-values.yaml" <<'EOF'
+cat > "$render/shared-callback-values.yaml" <<'EOF'
 api:
   daprCallbackSecret: fixture-dapr-callback
   podAnnotations:
     dapr.io/app-token-secret: fixture-dapr-callback
+EOF
+cat > "$render/unified-values.yaml" <<'EOF'
+api:
+  middlewares:
+    jwt:
+      jwksUrl: https://fixture.example.invalid/.well-known/jwks.json
 dapr:
   enabled: true
 cloud:
@@ -167,7 +173,38 @@ cloud:
         tokenSecretName: fixture-saas-dogfooding
         tokenSecretKey: token
 EOF
-helm template kaiten charts/kaiten -f "$render/cloud-values.yaml" -f "$render/unified-values.yaml" > "$render/unified"
+render_unified() {
+    helm template kaiten charts/kaiten -f "$render/cloud-values.yaml" -f "$render/unified-values.yaml" "$@"
+}
+must_fail_unified() {
+    message=$1
+    shift
+    must_fail "$message" -f "$render/cloud-values.yaml" -f "$render/unified-values.yaml" "$@"
+}
+must_fail_unified 'requires Core API and protected Dapr callbacks'
+render_unified -f "$render/shared-callback-values.yaml" > "$render/unified-shared"
+grep -Fq 'name: KAITEN_DAPR_CALLBACK_TOKEN' "$render/unified-shared"
+grep -Fq 'dapr.io/app-port: "3000"' "$render/unified-shared"
+! grep -Eq 'KAITEN_EE_DAPR_CALLBACK_PORT|^kind: Configuration$' "$render/unified-shared" || exit 1
+must_fail_unified 'must match the sidecar' -f "$render/shared-callback-values.yaml" --set api.daprCallbackSecret=other-token
+must_fail_unified 'requires a port distinct' -f "$render/shared-callback-values.yaml" --set cloud.unifiedSaaS.settings.service.port=3000
+
+render_unified --set api.daprCallbackPort=3502 > "$render/unified"
+grep -Fq 'dapr.io/app-port: "3502"' "$render/unified"
+grep -Fq 'dapr.io/app-channel-address: "127.0.0.1"' "$render/unified"
+grep -Fq 'dapr.io/app-protocol: "http"' "$render/unified"
+grep -Fq 'dapr.io/sidecar-listen-addresses: "127.0.0.1"' "$render/unified"
+grep -Fq 'dapr.io/enable-app-health-check: "true"' "$render/unified"
+grep -Fq 'dapr.io/app-health-check-path: "/dapr/healthz"' "$render/unified"
+grep -Fq 'dapr.io/disable-init-endpoints: "config"' "$render/unified"
+grep -Fq 'dapr.io/config: "kaiten-api-dapr-local"' "$render/unified"
+grep -Fq '  name: kaiten-api-dapr-local' "$render/unified"
+grep -Fq '    defaultAction: deny' "$render/unified"
+[ "$(grep -c '^kind: Configuration$' "$render/unified")" -eq 1 ]
+[ "$(grep -c '"3502"' "$render/unified")" -eq 2 ] # app-port and callback env only
+awk '/name: KAITEN_EE_DAPR_CALLBACK_PORT$/ { getline; if ($2 == "\"3502\"") ok=1 }; END { exit !ok }' "$render/unified"
+! grep -Eq 'KAITEN_DAPR_CALLBACK_TOKEN|dapr.io/app-token-secret|fixture-dapr-callback|[[:space:]](port|targetPort|containerPort): 3502' "$render/unified" || exit 1
+grep -Fq '  - "kaiten-api"' "$render/unified"
 [ "$(grep -c '^kind: Deployment$' "$render/unified")" -eq 2 ]
 [ "$(grep -c '^kind: Component$' "$render/unified")" -eq 1 ]
 grep -Fq 'dapr.io/app-id: "kaiten-api"' "$render/unified"
@@ -178,10 +215,41 @@ grep -Fq 'name: kaiten-ee-http' "$render/unified"
 grep -Fq 'targetPort: saas-http' "$render/unified"
 grep -Fq 'secretName: "fixture-saas-dogfooding"' "$render/unified"
 ! grep -Eq '^kind: (Job|CronJob|ExternalSecret|PushSecret)$|--serve-retained-saas|dapr.io/app-id: "saas-api"' "$render/unified" || exit 1
-must_fail 'must match the sidecar' -f "$render/cloud-values.yaml" -f "$render/unified-values.yaml" --set api.daprCallbackSecret=other-token
-must_fail 'or scope the broker to saas-api' -f "$render/cloud-values.yaml" -f "$render/unified-values.yaml" --set 'dapr.extraScopes={saas-api}'
-must_fail 'requires retention on a verified existing' -f "$render/cloud-values.yaml" -f "$render/unified-values.yaml" --set cloud.retainCDCDeadLetters=false
-must_fail 'requires a port distinct' -f "$render/cloud-values.yaml" -f "$render/unified-values.yaml" --set cloud.unifiedSaaS.settings.service.port=3000
+must_fail 'api.daprCallbackPort requires the Cloud Core API with Dapr enabled' --set api.daprCallbackPort=3502
+must_fail_unified 'api.daprCallbackPort requires the Cloud Core API with Dapr enabled' --set api.daprCallbackPort=3502,dapr.enabled=false
+helm template kaiten charts/kaiten -f "$render/cloud-values.yaml" -f charts/kaiten/examples/portable-values.yaml \
+    --set cloud.retainCDCDeadLetters=true,dapr.enabled=true,api.daprCallbackPort=3502,'dapr.extraScopes={saas-api}' > "$render/split-keyed"
+grep -Fq 'dapr.io/app-port: "3502"' "$render/split-keyed"
+grep -Fq 'dapr.io/config: "kaiten-api-dapr-local"' "$render/split-keyed"
+grep -Fq 'name: KAITEN_EE_RETAIN_CDC_DEAD_LETTERS' "$render/split-keyed"
+grep -Fq '  - "saas-api"' "$render/split-keyed"
+grep -Fq 'name: "kaiten-runtime-db"' "$render/split-keyed"
+! grep -Eq 'KAITEN_DAPR_CALLBACK_TOKEN|dapr.io/app-token-secret|name: KAITEN_EE_UNIFIED_SAAS' "$render/split-keyed" || exit 1
+# The console still uses envFrom; the keyed API must not.
+awk '$0 == "---" { api=0 } $0 == "# Source: kaiten/templates/api/deployment.yaml" { api=1 } api' "$render/split-keyed" > "$render/split-keyed-api"
+grep -Fq 'name: KAITEN_DATABASE_CONNECTION_STRING' "$render/split-keyed-api"
+! grep -Eq '^ *envFrom:' "$render/split-keyed-api" || exit 1
+must_fail 'Cloud owns KAITEN_DAPR_CALLBACK_TOKEN' -f "$render/cloud-values.yaml" \
+    --set api.daprCallbackPort=3502,dapr.enabled=true --set-string api.env.KAITEN_DAPR_CALLBACK_TOKEN=fixture-override
+must_fail_unified 'mutually exclusive' -f "$render/shared-callback-values.yaml" --set api.daprCallbackPort=3502
+must_fail_unified 'or scope the broker to saas-api' --set api.daprCallbackPort=3502,'dapr.extraScopes={saas-api}'
+must_fail_unified 'requires retention on a verified existing' --set api.daprCallbackPort=3502,cloud.retainCDCDeadLetters=false
+for port in 3000 3001 8080 3500 3501 50001 50002 9090; do
+    must_fail_unified 'Dapr loopback port conflict' --set api.daprCallbackPort="$port"
+done
+must_fail_unified 'must be a valid TCP port' --set api.daprCallbackPort=65536
+must_fail_unified 'must be a valid TCP port' --set-string api.daprCallbackPort=loopback
+must_fail_unified 'Dapr loopback port conflict' --set api.daprCallbackPort=3502 \
+    --set-string 'api.podAnnotations.dapr\.io/internal-grpc-port=3502'
+for key in enabled app-id app-port app-channel-address app-protocol sidecar-listen-addresses config app-token-secret disable-init-endpoints app-health-check-path; do
+    must_fail_unified "Dapr loopback mode owns dapr.io/$key" --set api.daprCallbackPort=3502 \
+        --set-string "api.podAnnotations.dapr\.io/$key=fixture-override"
+done
+must_fail_unified 'Cloud owns KAITEN_EE_DAPR_CALLBACK_PORT' --set api.daprCallbackPort=3502,api.env.KAITEN_EE_DAPR_CALLBACK_PORT=3503
+must_fail_unified 'Cloud owns KAITEN_API_PORT' --set api.daprCallbackPort=3502,api.env.KAITEN_API_PORT=3502
+render_unified --set api.daprCallbackPort=8891 --set-string 'api.podAnnotations.dapr\.io/internal-grpc-port=50003' > "$render/unified-custom"
+grep -Fq 'dapr.io/app-port: "8891"' "$render/unified-custom"
+grep -Fq 'dapr.io/internal-grpc-port: "50003"' "$render/unified-custom"
 
 cat > "$render/catalogue-values.yaml" <<EOF
 api:

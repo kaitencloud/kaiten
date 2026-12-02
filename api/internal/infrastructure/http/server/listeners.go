@@ -44,6 +44,17 @@ func (s *Server) Run(ctx context.Context) error {
 	defer func() { _ = platform.Close() }()
 
 	listeners := []listenerApp{{"core", s.router, core}, {"platform", s.platformRouter, platform}}
+	if port := s.deps.DaprCallbackPort; port != 0 {
+		if s.daprRouter == nil {
+			return errors.New("Dapr callback router not initialized")
+		}
+		ln, err := bindHost(ctx, "127.0.0.1", port, "dapr callback")
+		if err != nil {
+			return err
+		}
+		defer func() { _ = ln.Close() }()
+		listeners = append(listeners, listenerApp{"dapr callback", s.daprRouter, ln})
+	}
 	if extra := s.deps.EditionListener; extra != nil {
 		if extra.App == nil || extra.Port == 0 {
 			return errors.New("edition listener requires a router and port")
@@ -80,8 +91,12 @@ func (s *Server) closeApplication() {
 }
 
 func bind(ctx context.Context, port uint, surface string) (net.Listener, error) {
+	return bindHost(ctx, "", port, surface)
+}
+
+func bindHost(ctx context.Context, host string, port uint, surface string) (net.Listener, error) {
 	lc := net.ListenConfig{}
-	addr := ":" + strconv.FormatUint(uint64(port), 10)
+	addr := net.JoinHostPort(host, strconv.FormatUint(uint64(port), 10))
 	ln, err := lc.Listen(ctx, fiber.NetworkTCP4, addr) // Fiber's existing default.
 	if err != nil {
 		return nil, fmt.Errorf("%s listener on %s: %w", surface, addr, err)

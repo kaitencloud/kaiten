@@ -30,6 +30,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/sqlc"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/betafeatures"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/demo"
+	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/demo/seed"
 	clerkwebhooks "github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/incomingwebhooks/clerk"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/onboarding"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/outboundwebhooks/delivery"
@@ -41,11 +42,11 @@ import (
 
 type Dependencies struct {
 	// UnifiedCDC leaves all broker delivery on the Core dispatcher.
-	UnifiedCDC   bool
-	Auth         auth.Middleware
-	DB           *pgxpool.Pool
-	KaitenClient *sdk.Client
-	Flags        *flagcheck.Checker
+	UnifiedCDC bool
+	Auth       auth.Middleware
+	DB         *pgxpool.Pool
+	DemoCore   *seed.Core
+	Flags      *flagcheck.Checker
 	// WebhookQuota counts each webhook event delivery sends against the
 	// organization's licence (internal/infrastructure/entitlementcheck). Required
 	// wherever webhooks are served, which is wherever SVIX_API_KEY is set; nil
@@ -179,7 +180,10 @@ func (s *Server) setupApp() error {
 	// fleets that have no demo product and no credential to evaluate its flag
 	// with. Deps.Flags is nil when this is off, and nothing else reads it.
 	if s.cfg.Demo.Enabled {
-		demoUseCases := demo.NewUseCases(s.deps.KaitenClient, s.deps.Flags, runs)
+		if s.deps.DemoCore == nil {
+			return fmt.Errorf("demo requires Core operations")
+		}
+		demoUseCases := demo.NewUseCases(*s.deps.DemoCore, s.deps.Flags, runs)
 		demoUseCases.RegisterAPI(apiGroup)
 		s.demo = demoUseCases
 	}

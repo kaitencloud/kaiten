@@ -61,6 +61,15 @@ code, and code nobody calls is exactly the failure this file fixes.
 {{- end }}
 {{- end }}
 {{- $cloud := .Values.cloud }}
+{{- $loopback := .Values.api.daprCallbackPort }}
+{{- if and $loopback (ne (toString $loopback) "0") }}
+{{- if not (and $cloud.enabled .Values.api.enabled .Values.dapr.enabled (not $cloud.retainedSaaS.enabled)) }}
+{{- fail "api.daprCallbackPort requires the Cloud Core API with Dapr enabled" }}
+{{- end }}
+{{- include "kaiten.validateDaprLoopback" . }}
+{{- else }}
+{{- $loopback = false }}
+{{- end }}
 {{- if not $cloud.enabled }}
 {{- if or $cloud.migrate.enabled $cloud.demoStatusEnabled $cloud.retainCDCDeadLetters $cloud.runtimeDatabase.existingSecret $cloud.svixCatalogue.enabled $cloud.retainedSaaS.enabled $cloud.retainedSaaS.runHooks $cloud.unifiedSaaS.enabled }}
 {{- fail "SaaS database, migration, demo-status, dead-letter retention, catalogue and retained-role bindings require cloud.enabled=true" }}
@@ -95,15 +104,15 @@ code, and code nobody calls is exactly the failure this file fixes.
 {{- fail "retained SaaS must keep the existing saas-api Dapr app ID" }}
 {{- end }}
 {{- end }}
-{{- if and $cloud.retainCDCDeadLetters (not (and .Values.api.enabled .Values.dapr.enabled .Values.api.daprCallbackSecret)) }}
-{{- fail "Cloud dead-letter retention requires Core API and authenticated Dapr" }}
+{{- if and $cloud.retainCDCDeadLetters (not (and .Values.api.enabled .Values.dapr.enabled (or $loopback .Values.api.daprCallbackSecret))) }}
+{{- fail "Cloud dead-letter retention requires Core API and protected Dapr callbacks" }}
 {{- end }}
 {{- if $cloud.unifiedSaaS.enabled }}
 {{- if not $cloud.retainCDCDeadLetters }}
 {{- fail "unified SaaS requires retention on a verified existing CDC dead-letter binding" }}
 {{- end }}
-{{- if or (not .Values.api.enabled) (not .Values.app.enabled) (not .Values.dapr.enabled) (not .Values.api.daprCallbackSecret) $cloud.retainedSaaS.enabled }}
-{{- fail "unified SaaS requires API, Console, authenticated Dapr, and no retained SaaS Deployment" }}
+{{- if or (not .Values.api.enabled) (not .Values.app.enabled) (not .Values.dapr.enabled) (not (or $loopback .Values.api.daprCallbackSecret)) $cloud.retainedSaaS.enabled }}
+{{- fail "unified SaaS requires API, Console, protected Dapr callbacks, and no retained SaaS Deployment" }}
 {{- end }}
 {{- if or .Values.migrate.enabled $cloud.migrate.enabled $cloud.svixCatalogue.enabled .Values.bootstrap.platformCredential.enabled .Values.usageLedgerPartitions.enabled (has "saas-api" .Values.dapr.extraScopes) }}
 {{- fail "unified SaaS must not render migration or bootstrap jobs, or scope the broker to saas-api" }}
@@ -115,8 +124,8 @@ code, and code nobody calls is exactly the failure this file fixes.
 {{- if or $settings.onboarding.enabled $settings.bootstrap.enabled $settings.externalSecrets.enabled $settings.clerk.deleteToken.enabled $settings.clerk.applications $settings.svixEnvironments.environments $settings.svixSigning.webhooks.enabled $settings.svixSigning.clerkWebhook.enabled $settings.env }}
 {{- fail "unified SaaS supports the fleet profile with existing credentials and no provisioning or env overrides" }}
 {{- end }}
-{{- if or (not $settings.kaitenAPIURL) (not $settings.svixApiKey.existingSecret) (not $settings.svixApiKey.key) (not $settings.dogfooding.enabled) (not $settings.dogfooding.tokenSecretName) (not $settings.dogfooding.tokenSecretKey) }}
-{{- fail "unified SaaS requires the retained Core URL and existing Svix and dogfooding key references" }}
+{{- if or (not $settings.kaitenAPIURL) (not $settings.svixApiKey.existingSecret) (not $settings.svixApiKey.key) (not $settings.dogfooding.enabled) (not $settings.dogfooding.apiUrl) (not $settings.dogfooding.tokenSecretName) (not $settings.dogfooding.tokenSecretKey) }}
+{{- fail "unified SaaS requires the retained Core URL, an explicit control-plane API URL and existing Svix and dogfooding key references" }}
 {{- end }}
 {{- if or (not $settings.service.port) (eq (toString $settings.service.port) (toString .Values.api.service.port)) (eq (toString $settings.service.port) (toString .Values.api.service.platformPort)) }}
 {{- fail "unified SaaS requires a port distinct from Core HTTP and Platform" }}
@@ -161,9 +170,12 @@ code, and code nobody calls is exactly the failure this file fixes.
 {{- fail "cloud.svixCatalogue must use a dedicated key Secret" }}
 {{- end }}
 {{- end }}
-{{- $reserved := list "SAAS_API_DATABASE_CONNECTION_STRING" "KAITEN_EE_DEMO_STATUS_ENABLED" "KAITEN_EE_UNIFIED_SAAS" "KAITEN_EE_RETAIN_CDC_DEAD_LETTERS" "SAAS_API_IDEMPOTENT_WEBHOOK_BILLING" }}
+{{- $reserved := list "SAAS_API_DATABASE_CONNECTION_STRING" "KAITEN_EE_DEMO_STATUS_ENABLED" "KAITEN_EE_UNIFIED_SAAS" "KAITEN_EE_RETAIN_CDC_DEAD_LETTERS" "KAITEN_EE_DAPR_CALLBACK_PORT" "SAAS_API_IDEMPOTENT_WEBHOOK_BILLING" }}
 {{- if $cloud.unifiedSaaS.enabled }}
-{{- $reserved = concat $reserved (list "SAAS_API_CONFIG_FILE" "SAAS_API_LISTEN_PORT" "SAAS_API_DOGFOODING_TOKEN_FILE" "SVIX_API_KEY" "KAITEN_DAPR_CALLBACK_TOKEN") }}
+{{- $reserved = concat $reserved (list "SAAS_API_CONFIG_FILE" "SAAS_API_LISTEN_PORT" "SAAS_API_DOGFOODING_TOKEN_FILE" "SVIX_API_KEY" "KAITEN_DAPR_CALLBACK_TOKEN" "KAITEN_EE_PROVIDER_JWKS_URL") }}
+{{- end }}
+{{- if $loopback }}
+{{- $reserved = concat $reserved (list "KAITEN_API_PORT" "KAITEN_PLATFORM_API_PORT" "KAITEN_CONFIG_FILE" "KAITEN_DAPR_CALLBACK_TOKEN") }}
 {{- end }}
 {{- range $reserved }}
 {{- if hasKey $.Values.api.env . }}

@@ -7,7 +7,6 @@ import (
 
 	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
 	"github.com/kaitencloud/kaiten/api/pkg/externalid"
-	sdk "github.com/kaitencloud/sdk-go"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/background"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/flagcheck"
@@ -17,14 +16,14 @@ import (
 )
 
 type Handler struct {
-	kaitenClient *sdk.Client
-	flags        *flagcheck.Checker
-	runs         *rundb.Store
-	tracker      *background.Tracker
+	core    seed.Core
+	flags   *flagcheck.Checker
+	runs    *rundb.Store
+	tracker *background.Tracker
 }
 
-func NewHandler(kaitenClient *sdk.Client, flags *flagcheck.Checker, runs *rundb.Store, tracker *background.Tracker) *Handler {
-	return &Handler{kaitenClient: kaitenClient, flags: flags, runs: runs, tracker: tracker}
+func NewHandler(core seed.Core, flags *flagcheck.Checker, runs *rundb.Store, tracker *background.Tracker) *Handler {
+	return &Handler{core: core, flags: flags, runs: runs, tracker: tracker}
 }
 
 // DemoSeedResult is the body returned by POST /demo/seed.
@@ -61,9 +60,8 @@ func (h *Handler) Handle(ctx context.Context) (*DemoSeedResult, error) {
 	}
 
 	// The seed run outlives this request, but it must keep the caller's
-	// principal (and forwarded token) that a detached context.WithoutCancel
-	// alone wouldn't carry forward on its own — context.WithoutCancel keeps
-	// existing values, just drops the parent's cancellation/deadline.
+	// principal and credential. context.WithoutCancel preserves those
+	// values while dropping the parent's cancellation and deadline.
 	//
 	// Tracked via h.tracker so Server.Stop can wait for this to finish (up
 	// to its own shutdown deadline) instead of the process exiting mid-run
@@ -95,7 +93,7 @@ func (h *Handler) runSeed(ctx context.Context, externalOrgID string) {
 		}
 	}()
 
-	result, err := seed.Seed(ctx, h.kaitenClient)
+	result, err := seed.Seed(ctx, h.core)
 	if err != nil {
 		slog.ErrorContext(ctx, "demo seed run failed", "external_organization_id", externalOrgID, "error", err)
 		return

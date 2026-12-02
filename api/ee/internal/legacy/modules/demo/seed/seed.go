@@ -1,9 +1,7 @@
 // Package seed creates the Kaiten Sushi Shop demo dataset for a trial/demo
-// org, entirely through kaiten's public REST API, the same way a real
-// customer's own integration would call these same endpoints. The caller's
-// forwarded token makes only the first calls, which create the Ops Team
-// service account; every later Seed call is made with Ops Team's token, so
-// what the seed creates is by Ops Team rather than by whoever clicked Seed.
+// org, using the same Core operations as the public API. The caller creates
+// (or takes over) the Ops Team service account and mints its token. Every later
+// Seed call uses that token, so domain data is attributed to Ops Team.
 // Reset still runs as the caller: removing the demo is that person's act.
 //
 // This is saas-api's own independent implementation of the dataset kaiten's
@@ -52,6 +50,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/kaitencloud/kaiten/api/pkg/apierrors"
 	"github.com/kaitencloud/kaiten/api/pkg/scope"
 	sdk "github.com/kaitencloud/sdk-go"
 
@@ -89,7 +88,7 @@ type Entities struct {
 // create. What a Reset could not remove is taken over instead: the two
 // service accounts, and the entitlements, flag and vouchers a redeemed voucher
 // keeps. So is a metadata field key an active field already declares.
-func Seed(ctx context.Context, client *sdk.Client) (Entities, error) {
+func Seed(ctx context.Context, client Core) (Entities, error) {
 	entities := Entities{
 		EntitlementGroupSlugs: groupSlugs(),
 		EntitlementSlugs:      entitlementSlugs(),
@@ -213,9 +212,9 @@ func Seed(ctx context.Context, client *sdk.Client) (Entities, error) {
 // endpoint, and metadata field definitions can only be archived, not
 // removed outright (archiving is enough to let a fresh Seed reuse the same
 // keys, which is all Reset needs).
-func Reset(ctx context.Context, client *sdk.Client, entities Entities) error {
+func Reset(ctx context.Context, client Core, entities Entities) error {
 	for _, slug := range entities.InstanceSlugs {
-		if err := gone(client.Instances.Delete(ctx, slug)); err != nil {
+		if err := gone(client.DeleteInstance(ctx, slug)); err != nil {
 			return fmt.Errorf("delete instance %q: %w", slug, err)
 		}
 	}
@@ -227,7 +226,7 @@ func Reset(ctx context.Context, client *sdk.Client, entities Entities) error {
 		return err
 	}
 	for _, slug := range entities.FallbackFamilySlugs {
-		_, err := client.LicenseFamilies.Update(ctx, slug, sdk.LicenseFamilyUpdate{FallbackLicenseFamilySlug: new("")})
+		err := client.UpdateLicenseFamily(ctx, slug, sdk.LicenseFamilyUpdate{FallbackLicenseFamilySlug: new("")})
 		if err := gone(err); err != nil {
 			return fmt.Errorf("clear the fallback of license family %q: %w", slug, err)
 		}
@@ -244,12 +243,12 @@ func Reset(ctx context.Context, client *sdk.Client, entities Entities) error {
 	// family, and deleting a family's last version deletes the family.
 	for i := len(entities.LicenseSlugs) - 1; i >= 0; i-- {
 		slug := entities.LicenseSlugs[i]
-		if err := gone(client.Licenses.Delete(ctx, slug)); err != nil {
+		if err := gone(client.DeleteLicense(ctx, slug)); err != nil {
 			return fmt.Errorf("delete license %q: %w", slug, err)
 		}
 	}
 	for _, slug := range entities.EntitlementSlugs {
-		err := gone(client.Entitlements.Delete(ctx, slug))
+		err := gone(client.DeleteEntitlement(ctx, slug))
 		if isConflict(err, "DeleteEntitlement.InUseConflict") {
 			slog.InfoContext(ctx, "demo reset: entitlement still held, kept for the next seed", "entitlement", slug)
 			continue
@@ -259,44 +258,44 @@ func Reset(ctx context.Context, client *sdk.Client, entities Entities) error {
 		}
 	}
 	for _, slug := range entities.EntitlementGroupSlugs {
-		if err := gone(client.EntitlementGroups.Delete(ctx, slug)); err != nil {
+		if err := gone(client.DeleteEntitlementGroup(ctx, slug)); err != nil {
 			return fmt.Errorf("delete entitlement group %q: %w", slug, err)
 		}
 	}
 
 	for _, slug := range entities.DeploymentZoneSlugs {
-		if err := gone(client.DeploymentZones.Delete(ctx, slug)); err != nil {
+		if err := gone(client.DeleteDeploymentZone(ctx, slug)); err != nil {
 			return fmt.Errorf("delete deployment zone %q: %w", slug, err)
 		}
 	}
 	for i := len(entities.ReleaseSlugs) - 1; i >= 0; i-- {
 		slug := entities.ReleaseSlugs[i]
-		if err := gone(client.Releases.Delete(ctx, slug)); err != nil {
+		if err := gone(client.DeleteRelease(ctx, slug)); err != nil {
 			return fmt.Errorf("delete release %q: %w", slug, err)
 		}
 	}
 	for i := len(entities.ComponentSlugs) - 1; i >= 0; i-- {
 		slug := entities.ComponentSlugs[i]
-		if err := gone(client.Components.Delete(ctx, slug)); err != nil {
+		if err := gone(client.DeleteComponent(ctx, slug)); err != nil {
 			return fmt.Errorf("delete component %q: %w", slug, err)
 		}
 	}
 
 	// An archived field answers 404 too.
 	for _, id := range entities.MetadataFieldIDs {
-		if _, err := client.MetadataFields.Archive(ctx, id); gone(err) != nil {
+		if err := client.ArchiveMetadataField(ctx, id); gone(err) != nil {
 			return fmt.Errorf("archive metadata field %q: %w", id, err)
 		}
 	}
 
 	for _, slug := range entities.CustomerSlugs {
-		if err := gone(client.Customers.Delete(ctx, slug)); err != nil {
+		if err := gone(client.DeleteCustomer(ctx, slug)); err != nil {
 			return fmt.Errorf("delete customer %q: %w", slug, err)
 		}
 	}
 
 	for _, slug := range entities.FeatureFlagSlugs {
-		err := gone(client.FeatureFlags.Delete(ctx, slug))
+		err := gone(client.DeleteFeatureFlag(ctx, slug))
 		if isConflict(err, "DeleteFeatureFlag.InUseConflict") {
 			slog.InfoContext(ctx, "demo reset: feature flag still held, kept for the next seed", "feature_flag", slug)
 			continue
@@ -312,11 +311,11 @@ func Reset(ctx context.Context, client *sdk.Client, entities Entities) error {
 // resetVouchers deletes the vouchers, or archives those that cannot be: a
 // voucher redeemed at least once (409), and every voucher on a kaiten without
 // the delete (405). Archiving one already archived is a retry's no-op.
-func resetVouchers(ctx context.Context, client *sdk.Client, ids []string) error {
+func resetVouchers(ctx context.Context, client Core, ids []string) error {
 	for _, id := range ids {
-		err := gone(client.Billing.Vouchers.Delete(ctx, id))
+		err := gone(client.DeleteVoucher(ctx, id))
 		if apiStatus(err) == http.StatusMethodNotAllowed || isConflict(err, "DeleteVoucher.Redeemed") {
-			_, err = client.Billing.Vouchers.Archive(ctx, id)
+			err = client.ArchiveVoucher(ctx, id)
 			if isConflict(err, "ArchiveVoucher.AlreadyArchived") {
 				err = nil
 			}
@@ -332,9 +331,9 @@ func resetVouchers(ctx context.Context, client *sdk.Client, ids []string) error 
 // that grants something cannot be deleted. Its prices and the license
 // families it fits go with it, its family with its last version, and the
 // instances it was attached to are already gone, their attachments with them.
-func resetAddons(ctx context.Context, client *sdk.Client, slugs []string) error {
+func resetAddons(ctx context.Context, client Core, slugs []string) error {
 	for _, slug := range slugs {
-		grants, err := client.Billing.Addons.ListEntitlements(ctx, slug)
+		grants, err := client.ListAddonEntitlements(ctx, slug)
 		if apiStatus(err) == http.StatusNotFound {
 			continue
 		}
@@ -342,11 +341,11 @@ func resetAddons(ctx context.Context, client *sdk.Client, slugs []string) error 
 			return fmt.Errorf("list the grants of add-on %q: %w", slug, err)
 		}
 		for _, grant := range grants {
-			if err := gone(client.Billing.Addons.UnassignEntitlement(ctx, slug, grant.EntitlementSlug)); err != nil {
+			if err := gone(client.UnassignAddonEntitlement(ctx, slug, grant.EntitlementSlug)); err != nil {
 				return fmt.Errorf("unassign entitlement %q from add-on %q: %w", grant.EntitlementSlug, slug, err)
 			}
 		}
-		if err := gone(client.Billing.Addons.Delete(ctx, slug)); err != nil {
+		if err := gone(client.DeleteAddon(ctx, slug)); err != nil {
 			return fmt.Errorf("delete add-on %q: %w", slug, err)
 		}
 	}
@@ -356,23 +355,23 @@ func resetAddons(ctx context.Context, client *sdk.Client, slugs []string) error 
 // unassignEntitlement removes licSlug's grant of entSlug. A grant an active
 // price meters stays while the price is active, so those prices are
 // deprecated first -- a price is never deleted; the license takes it along.
-func unassignEntitlement(ctx context.Context, client *sdk.Client, licSlug, entSlug string) error {
-	err := gone(client.Licenses.DeleteEntitlement(ctx, licSlug, entSlug))
+func unassignEntitlement(ctx context.Context, client Core, licSlug, entSlug string) error {
+	err := gone(client.UnassignLicenseEntitlement(ctx, licSlug, entSlug))
 	if !isConflict(err, "DeleteLicenseEntitlement.MeteredByPrice") {
 		return err
 	}
-	prices, err := client.Billing.LicensePrices.List(ctx, licSlug, nil)
+	prices, err := client.ListLicensePrices(ctx, licSlug)
 	if err != nil {
 		return err
 	}
 	for _, price := range prices {
 		if price.Status == sdk.PriceStatusACTIVE && price.Metered != nil && price.Metered.EntitlementSlug == entSlug {
-			if _, err := client.Billing.LicensePrices.Deprecate(ctx, licSlug, deref(price.Id)); err != nil {
+			if err := client.DeprecateLicensePrice(ctx, licSlug, deref(price.Id)); err != nil {
 				return err
 			}
 		}
 	}
-	return gone(client.Licenses.DeleteEntitlement(ctx, licSlug, entSlug))
+	return gone(client.UnassignLicenseEntitlement(ctx, licSlug, entSlug))
 }
 
 // ── Static slug lists (Entities bookkeeping) ────────────────────────────────
@@ -458,7 +457,7 @@ func instanceSlugs() []string {
 func featureFlagSlugs() []string {
 	slugs := make([]string, len(featureFlagDefs))
 	for i, f := range featureFlagDefs {
-		slugs[i] = deref(f.Slug)
+		slugs[i] = f.Slug
 	}
 	return slugs
 }
@@ -483,9 +482,9 @@ func addonSlugs() []string {
 
 // ── Entitlement groups & entitlements ───────────────────────────────────────
 
-func seedEntitlementGroups(ctx context.Context, client *sdk.Client) error {
+func seedEntitlementGroups(ctx context.Context, client Core) error {
 	for _, g := range entitlementGroupDefs {
-		if _, err := client.EntitlementGroups.Create(ctx, sdk.EntitlementGroupInput{
+		if err := client.CreateEntitlementGroup(ctx, sdk.EntitlementGroupInput{
 			Name: g.Name,
 			Slug: &g.Slug,
 		}); err != nil {
@@ -498,7 +497,7 @@ func seedEntitlementGroups(ctx context.Context, client *sdk.Client) error {
 // seedEntitlements creates the entitlements, with their sale unit when billing
 // is on. One a Reset kept, a redeemed voucher's grant holding it, is taken over
 // as defined here, its groups included.
-func seedEntitlements(ctx context.Context, client *sdk.Client, billing bool) error {
+func seedEntitlements(ctx context.Context, client Core, billing bool) error {
 	for _, e := range entitlementDefs {
 		desc := e.Description
 		icon := e.Icon
@@ -522,9 +521,9 @@ func seedEntitlements(ctx context.Context, client *sdk.Client, billing bool) err
 		if billing {
 			input.SaleUnitSingular, input.SaleUnitPlural, input.SaleUnitFactor = e.SaleUnitSingular, e.SaleUnitPlural, e.SaleUnitFactor
 		}
-		_, err := client.Entitlements.Create(ctx, input)
+		err := client.CreateEntitlement(ctx, input)
 		if isConflict(err, "CreateEntitlement.SlugConflict") {
-			err = client.Entitlements.Update(ctx, e.Slug, input)
+			err = client.UpdateEntitlement(ctx, e.Slug, input)
 		}
 		if err != nil {
 			return fmt.Errorf("create entitlement %q: %w", e.Slug, err)
@@ -592,7 +591,7 @@ func creationState(state sdk.LicenseLifecycleState) sdk.LicenseLifecycleState {
 // seedLicenses creates every version of each family, with the family's pricing
 // type and call to action when billing is on: they are set when a version is
 // created.
-func seedLicenses(ctx context.Context, client *sdk.Client, billing bool) (seededCatalogue, error) {
+func seedLicenses(ctx context.Context, client Core, billing bool) (seededCatalogue, error) {
 	catalogue := seededCatalogue{
 		current:  make(map[string]string, len(licenseDefs)),
 		versions: make(map[string][]string, len(licenseDefs)),
@@ -624,7 +623,7 @@ func seedLicenses(ctx context.Context, client *sdk.Client, billing bool) (seeded
 				input.FamilySlug = &l.Slug
 			}
 
-			created, err := client.Licenses.Create(ctx, input)
+			created, err := client.CreateLicense(ctx, input)
 			if err != nil {
 				return seededCatalogue{}, fmt.Errorf("create license %q v%d: %w", l.Name, vi+1, err)
 			}
@@ -654,7 +653,7 @@ func seedLicenses(ctx context.Context, client *sdk.Client, billing bool) (seeded
 		// asked of the family endpoint, so the seed cannot drift from the rule
 		// the dataset exists to show -- and deliberately not the last version
 		// created, which can be a draft.
-		family, err := client.LicenseFamilies.Get(ctx, l.Slug, nil)
+		family, err := client.GetLicenseFamily(ctx, l.Slug)
 		if err != nil {
 			return seededCatalogue{}, fmt.Errorf("resolve license family %q: %w", l.Slug, err)
 		}
@@ -674,9 +673,9 @@ func seedLicenses(ctx context.Context, client *sdk.Client, billing bool) (seeded
 	return catalogue, nil
 }
 
-func archiveLicenses(ctx context.Context, client *sdk.Client, slugs []string) error {
+func archiveLicenses(ctx context.Context, client Core, slugs []string) error {
 	for _, slug := range slugs {
-		if _, err := client.Licenses.Archive(ctx, slug); err != nil {
+		if err := client.ArchiveLicense(ctx, slug); err != nil {
 			return fmt.Errorf("archive license %q: %w", slug, err)
 		}
 	}
@@ -685,7 +684,7 @@ func archiveLicenses(ctx context.Context, client *sdk.Client, slugs []string) er
 
 // seedLicenseEntitlements grants every version of each family what that
 // version grants (versionGrants), with each numeric grant's allowance.
-func seedLicenseEntitlements(ctx context.Context, client *sdk.Client) error {
+func seedLicenseEntitlements(ctx context.Context, client Core) error {
 	for _, l := range licenseDefs {
 		for vi := range l.Versions {
 			slug := l.versionSlug(vi)
@@ -695,15 +694,7 @@ func seedLicenseEntitlements(ctx context.Context, client *sdk.Client) error {
 				if !ok {
 					continue
 				}
-				value, err := buildLicenseValue(grant.Value)
-				if err != nil {
-					return fmt.Errorf("build value for %q/%q: %w", slug, e.Slug, err)
-				}
-				var opts []sdk.LicenseEntitlementOption
-				if grant.OveragePercent != nil {
-					opts = append(opts, sdk.WithOveragePercent(*grant.OveragePercent))
-				}
-				if err := client.Licenses.AssociateEntitlement(ctx, slug, e.Slug, value, opts...); err != nil {
+				if err := client.AssociateLicenseEntitlement(ctx, slug, e.Slug, grant.Value, grant.OveragePercent); err != nil {
 					return fmt.Errorf("associate %q with license %q: %w", e.Slug, slug, err)
 				}
 			}
@@ -720,8 +711,8 @@ func seedLicenseEntitlements(ctx context.Context, client *sdk.Client) error {
 // older than billing has no such route (404), one with billing off says why,
 // and one that cannot answer is taken as off rather than failing a seed that
 // does not need billing.
-func billingOn(ctx context.Context, client *sdk.Client) bool {
-	capabilities, err := client.Billing.Capabilities(ctx)
+func billingOn(ctx context.Context, client Core) bool {
+	capabilities, err := client.BillingCapabilities(ctx)
 	switch {
 	case apiStatus(err) == http.StatusNotFound:
 		slog.InfoContext(ctx, "demo seed: no billing catalogue, this kaiten predates billing")
@@ -738,16 +729,16 @@ func billingOn(ctx context.Context, client *sdk.Client) bool {
 // seedLicensePricing prices every version of each license and settles its
 // family's catalogue settings: listed publicly, and the family it falls back
 // to. The pricing type was set when each version was created.
-func seedLicensePricing(ctx context.Context, client *sdk.Client) error {
+func seedLicensePricing(ctx context.Context, client Core) error {
 	for _, l := range licenseDefs {
 		for vi, version := range l.Versions {
 			for _, price := range version.Prices {
-				if _, err := client.Billing.LicensePrices.Create(ctx, l.versionSlug(vi), price); err != nil {
+				if err := client.CreateLicensePrice(ctx, l.versionSlug(vi), price); err != nil {
 					return fmt.Errorf("price %q of license %q: %w", deref(price.DisplayLabel), l.versionSlug(vi), err)
 				}
 			}
 		}
-		if _, err := client.LicenseFamilies.Update(ctx, l.Slug, sdk.LicenseFamilyUpdate{
+		if err := client.UpdateLicenseFamily(ctx, l.Slug, sdk.LicenseFamilyUpdate{
 			IsPublic:                  &l.Public,
 			FallbackLicenseFamilySlug: l.Fallback,
 		}); err != nil {
@@ -760,29 +751,29 @@ func seedLicensePricing(ctx context.Context, client *sdk.Client) error {
 // seedAddons creates each add-on with its prices, its grants and the license
 // families it fits, then lists the public ones. Each opens its family under
 // its own slug, which is how the family is addressed.
-func seedAddons(ctx context.Context, client *sdk.Client) error {
+func seedAddons(ctx context.Context, client Core) error {
 	for _, a := range addonDefs {
 		slug := deref(a.Addon.Slug)
-		if _, err := client.Billing.Addons.Create(ctx, a.Addon); err != nil {
+		if err := client.CreateAddon(ctx, a.Addon); err != nil {
 			return fmt.Errorf("create add-on %q: %w", slug, err)
 		}
 		for _, price := range a.Prices {
-			if _, err := client.Billing.Addons.CreatePrice(ctx, slug, addonPrice(price)); err != nil {
+			if err := client.CreateAddonPrice(ctx, slug, addonPrice(price)); err != nil {
 				return fmt.Errorf("price %q of add-on %q: %w", deref(price.DisplayLabel), slug, err)
 			}
 		}
 		for _, grant := range a.Grants {
-			if _, err := client.Billing.Addons.AssignEntitlement(ctx, slug, grant); err != nil {
+			if err := client.AssignAddonEntitlement(ctx, slug, grant); err != nil {
 				return fmt.Errorf("add-on %q grants %q: %w", slug, grant.EntitlementSlug, err)
 			}
 		}
 		for _, family := range a.Compatible {
-			if err := client.Billing.Addons.SetCompatibility(ctx, slug, family); err != nil {
+			if err := client.SetAddonCompatibility(ctx, slug, family); err != nil {
 				return fmt.Errorf("add-on %q fits %q: %w", slug, family, err)
 			}
 		}
 		if a.Public {
-			if _, err := client.Billing.Addons.UpdateFamily(ctx, slug, sdk.AddonFamilyVisibility{IsPublic: new(true)}); err != nil {
+			if err := client.UpdateAddonFamily(ctx, slug, sdk.AddonFamilyVisibility{IsPublic: new(true)}); err != nil {
 				return fmt.Errorf("add-on family %q: %w", slug, err)
 			}
 		}
@@ -794,7 +785,7 @@ func seedAddons(ctx context.Context, client *sdk.Client) error {
 // A code already taken is a voucher a Reset could only archive (see Reset):
 // it is taken over as it is, archived, so the seed goes on and the next Reset
 // tries it again.
-func seedVouchers(ctx context.Context, client *sdk.Client, catalogue seededCatalogue) ([]string, error) {
+func seedVouchers(ctx context.Context, client Core, catalogue seededCatalogue) ([]string, error) {
 	licenseIDs := make(map[string]string)
 	for _, l := range licenseDefs {
 		for vi, id := range catalogue.versions[l.Name] {
@@ -820,13 +811,13 @@ func seedVouchers(ctx context.Context, client *sdk.Client, catalogue seededCatal
 			draft.ExpiresAt = new(relativeToNow(*draft.ExpiresAt, now))
 		}
 
-		voucher, err := client.Billing.Vouchers.Create(ctx, draft)
+		voucher, err := client.CreateVoucher(ctx, draft)
 		switch {
 		case isConflict(err, "CreateVoucher.CodeConflict"):
 			slog.InfoContext(ctx, "demo seed: voucher code already taken, its voucher kept as it is", "code", code)
-			voucher, err = client.Billing.Vouchers.Lookup(ctx, sdk.VoucherCode{Code: code})
+			voucher, err = client.LookupVoucher(ctx, sdk.VoucherCode{Code: code})
 		case err == nil:
-			_, err = client.Billing.Vouchers.Publish(ctx, deref(voucher.Id))
+			err = client.PublishVoucher(ctx, deref(voucher.Id))
 		}
 		if err != nil {
 			return nil, fmt.Errorf("voucher %q: %w", code, err)
@@ -840,7 +831,7 @@ func seedVouchers(ctx context.Context, client *sdk.Client, catalogue seededCatal
 
 // seedReleases creates each release after the components its patches add, the
 // next version of a component as the successor of the one it follows.
-func seedReleases(ctx context.Context, client *sdk.Client) (map[string]string, error) {
+func seedReleases(ctx context.Context, client Core) (map[string]string, error) {
 	// What each release ships is settled before anything is created, so a
 	// patch that removes a component the release does not have fails the seed
 	// here rather than halfway through the catalogue.
@@ -867,7 +858,7 @@ func seedReleases(ctx context.Context, client *sdk.Client) (map[string]string, e
 				previousID = &id
 			}
 
-			created, err := client.Components.Create(ctx, sdk.ComponentInput{
+			created, err := client.CreateComponent(ctx, sdk.ComponentInput{
 				Name:                patch.Name,
 				Version:             patch.Version,
 				Slug:                &patch.Slug,
@@ -890,7 +881,7 @@ func seedReleases(ctx context.Context, client *sdk.Client) (map[string]string, e
 		}
 
 		desc := r.Description
-		created, err := client.Releases.Create(ctx, sdk.ReleaseInput{
+		created, err := client.CreateRelease(ctx, sdk.ReleaseInput{
 			Version:      r.Version,
 			Slug:         &r.Slug,
 			Description:  &desc,
@@ -911,10 +902,10 @@ func seedReleases(ctx context.Context, client *sdk.Client) (map[string]string, e
 // declared by an active field -- the beta lists are ones an organization may
 // have declared itself -- is taken over as defined here rather than failing the
 // seed, and Reset archives it with the rest.
-func seedMetadataFields(ctx context.Context, client *sdk.Client) ([]string, error) {
+func seedMetadataFields(ctx context.Context, client Core) ([]string, error) {
 	ids := make([]string, 0, len(metadataFieldDefs))
 	for _, f := range metadataFieldDefs {
-		created, err := client.MetadataFields.Create(ctx, sdk.MetadataFieldInput{
+		created, err := client.CreateMetadataField(ctx, sdk.MetadataFieldInput{
 			ResourceType: f.ResourceType,
 			Key:          f.Key,
 			Label:        f.Label,
@@ -935,8 +926,8 @@ func seedMetadataFields(ctx context.Context, client *sdk.Client) ([]string, erro
 // takeOverMetadataField gives the active field declaring f's key f's label and
 // schema. Only the label and the schema can change on a field; kaiten refuses a
 // schema of another type, which then fails the seed.
-func takeOverMetadataField(ctx context.Context, client *sdk.Client, f metadataFieldDef) (sdk.MetadataField, error) {
-	fields, err := client.MetadataFields.List(ctx, f.ResourceType)
+func takeOverMetadataField(ctx context.Context, client Core, f metadataFieldDef) (sdk.MetadataField, error) {
+	fields, err := client.ListMetadataFields(ctx, f.ResourceType)
 	if err != nil {
 		return sdk.MetadataField{}, err
 	}
@@ -945,7 +936,7 @@ func takeOverMetadataField(ctx context.Context, client *sdk.Client, f metadataFi
 			continue
 		}
 		slog.InfoContext(ctx, "demo seed: metadata field already declared, taken over", "key", f.Key)
-		return client.MetadataFields.Update(ctx, deref(field.Id), sdk.MetadataFieldUpdateInput{
+		return client.UpdateMetadataField(ctx, deref(field.Id), sdk.MetadataFieldUpdateInput{
 			Label:      f.Label,
 			JSONSchema: f.JSONSchema,
 		})
@@ -955,7 +946,7 @@ func takeOverMetadataField(ctx context.Context, client *sdk.Client, f metadataFi
 
 // ── Deployment zones ─────────────────────────────────────────────────────────
 
-func seedDeploymentZones(ctx context.Context, client *sdk.Client, releaseIDByVersion map[string]string) (map[string]string, error) {
+func seedDeploymentZones(ctx context.Context, client Core, releaseIDByVersion map[string]string) (map[string]string, error) {
 	idBySlug := make(map[string]string, len(deploymentZoneDefs))
 	defBySlug := make(map[string]deploymentZoneDef, len(deploymentZoneDefs))
 	firstDeploymentByZone := make(map[string]deploymentDef, len(deploymentZoneDefs))
@@ -977,7 +968,7 @@ func seedDeploymentZones(ctx context.Context, client *sdk.Client, releaseIDByVer
 			releaseID = &id
 		}
 
-		created, err := client.DeploymentZones.Create(ctx, sdk.DeploymentZoneInput{
+		created, err := client.CreateDeploymentZone(ctx, sdk.DeploymentZoneInput{
 			Name:        z.Name,
 			Slug:        &z.Slug,
 			Type:        z.Type,
@@ -1004,7 +995,7 @@ func seedDeploymentZones(ctx context.Context, client *sdk.Client, releaseIDByVer
 			if !ok {
 				return nil, fmt.Errorf("deployment references unknown release %q", d.ReleaseVersion)
 			}
-			if err := client.DeploymentZones.Update(ctx, d.ZoneSlug, sdk.DeploymentZoneInput{
+			if err := client.UpdateDeploymentZone(ctx, d.ZoneSlug, sdk.DeploymentZoneInput{
 				Name:        z.Name,
 				Type:        z.Type,
 				Description: z.Description,
@@ -1024,12 +1015,12 @@ func seedDeploymentZones(ctx context.Context, client *sdk.Client, releaseIDByVer
 
 func seedCustomersAndInstances(
 	ctx context.Context,
-	client *sdk.Client,
+	client Core,
 	catalogue seededCatalogue,
 	zoneIDBySlug map[string]string,
 ) error {
 	for _, c := range customerDefs {
-		customer, err := client.Customers.Create(ctx, sdk.CustomerInput{
+		customer, err := client.CreateCustomer(ctx, sdk.CustomerInput{
 			Name:               c.Name,
 			Slug:               &c.Slug,
 			ExternalCustomerID: c.ExternalCustomerID,
@@ -1054,7 +1045,7 @@ func seedCustomersAndInstances(
 			instanceName := fmt.Sprintf("%s %s", c.Name, inst.NameSuffix)
 			now := time.Now().UTC()
 
-			if _, err := client.Instances.Create(ctx, sdk.InstanceInput{
+			if err := client.CreateInstance(ctx, sdk.InstanceInput{
 				Name:             instanceName,
 				Slug:             &inst.Slug,
 				Description:      inst.Description,
@@ -1069,7 +1060,7 @@ func seedCustomersAndInstances(
 			}
 
 			if inst.Status != nil {
-				if err := client.Instances.UpdateStatus(ctx, inst.Slug, *inst.Status); err != nil {
+				if err := client.UpdateInstanceStatus(ctx, inst.Slug, *inst.Status); err != nil {
 					return fmt.Errorf("set status for instance %q: %w", inst.Slug, err)
 				}
 			}
@@ -1083,7 +1074,7 @@ func seedCustomersAndInstances(
 // seedUsage replays each instance's usage history: as many reports as the
 // dataset counts, ending on its value, so each counter carries the same
 // value and event count the OSS profile writes directly.
-func seedUsage(ctx context.Context, client *sdk.Client) error {
+func seedUsage(ctx context.Context, client Core) error {
 	aggregationBySlug := make(map[string]sdk.EntitlementAggregationMethod, len(entitlementDefs))
 	for _, e := range entitlementDefs {
 		if e.AggregationMethod != nil {
@@ -1103,7 +1094,7 @@ func seedUsage(ctx context.Context, client *sdk.Client) error {
 					return fmt.Errorf("replay usage %q/%q: %w", inst.Slug, entSlug, err)
 				}
 				for _, value := range reports {
-					if _, err := client.Instances.ReportEntitlementUsageMetric(ctx, inst.Slug, entSlug, sdk.UsageReportInput{
+					if err := client.ReportUsage(ctx, inst.Slug, entSlug, sdk.UsageReportInput{
 						Value:    value,
 						Behavior: sdk.Append,
 					}); err != nil {
@@ -1118,7 +1109,7 @@ func seedUsage(ctx context.Context, client *sdk.Client) error {
 
 // ── Feature flags ────────────────────────────────────────────────────────────
 
-func seedFeatureFlags(ctx context.Context, client *sdk.Client) error {
+func seedFeatureFlags(ctx context.Context, client Core) error {
 	for _, flag := range featureFlagDefs {
 		// Metadata has no omitempty on sdk.FeatureFlag, so a nil map marshals
 		// to JSON null -- the schema wants an object, not null. Only
@@ -1131,12 +1122,12 @@ func seedFeatureFlags(ctx context.Context, client *sdk.Client) error {
 		}
 		// A flag a Reset kept -- a redeemed voucher grants a variant of it --
 		// is taken over as defined here.
-		_, err := client.FeatureFlags.Create(ctx, flag)
+		err := client.CreateFeatureFlag(ctx, flag)
 		if isConflict(err, "CreateFeatureFlag.SlugConflict") {
-			err = client.FeatureFlags.Update(ctx, deref(flag.Slug), flag)
+			err = client.UpdateFeatureFlag(ctx, flag.Slug, flag)
 		}
 		if err != nil {
-			return fmt.Errorf("create feature flag %q: %w", deref(flag.Slug), err)
+			return fmt.Errorf("create feature flag %q: %w", flag.Slug, err)
 		}
 	}
 	return nil
@@ -1183,10 +1174,7 @@ var opsTeamAccount = serviceAccountDef{
 // Ops Team's token carries them only when billing is on: a kaiten older than
 // billing refuses a token that names a module it does not know
 // (Token.InvalidScopes), which would fail the whole seed.
-//
-// ponytail: literal modules, as the kaiten/api this module pins predates
-// billing; scope.Addons and scope.Vouchers once it is repinned past it.
-var opsTeamBillingScopes = []string{scope.Write("addons"), scope.Write("vouchers")}
+var opsTeamBillingScopes = []string{scope.Write(scope.Addons), scope.Write(scope.Vouchers)}
 
 // sdkAccount is the one machine account the source dataset calls for, with
 // default read/evaluate scopes.
@@ -1199,15 +1187,15 @@ var sdkAccount = serviceAccountDef{
 	},
 }
 
-// asOpsTeam creates the Ops Team account as the caller, and returns ctx with
-// the caller's principal replaced by one carrying Ops Team's token -- the
-// token kaitenclient then forwards on every call made with the result. With
-// billing on, the token also names the modules of the billing catalogue.
+// asOpsTeam creates or takes over Ops Team as the caller, mints a fresh token,
+// and returns a context carrying it for the remaining seed operations.
+// Adapters authenticate that credential, not declared scopes. With billing
+// on, the token also names the modules of the billing catalogue.
 //
 // The token's secret lives only in that context: kaiten returns it once and
 // stores only its hash, so nothing can persist it, and the next Seed mints a
 // fresh one rather than looking this one up.
-func asOpsTeam(ctx context.Context, client *sdk.Client, billing bool) (context.Context, error) {
+func asOpsTeam(ctx context.Context, client Core, billing bool) (context.Context, error) {
 	caller, ok := principal.FromContext(ctx)
 	if !ok {
 		return nil, errors.New("act as Ops Team: no caller principal in context")
@@ -1229,7 +1217,6 @@ func asOpsTeam(ctx context.Context, client *sdk.Client, billing bool) (context.C
 		Token:                  *token.Token,
 		ExternalOrganizationID: caller.ExternalOrganizationID,
 		Subject:                deref(account.ExternalId),
-		Scopes:                 def.Token.Scopes,
 	}), nil
 }
 
@@ -1238,7 +1225,7 @@ func asOpsTeam(ctx context.Context, client *sdk.Client, billing bool) (context.C
 // anywhere (same reasoning as kaiten's own seeder: hash and lookup_hash can't
 // be precomputed) -- only its id is logged, so an operator tailing logs
 // during a demo-org seed can find it in the console.
-func seedServiceAccount(ctx context.Context, client *sdk.Client) error {
+func seedServiceAccount(ctx context.Context, client Core) error {
 	_, token, err := ensureServiceAccount(ctx, client, sdkAccount)
 	if err != nil {
 		return err
@@ -1256,8 +1243,8 @@ func seedServiceAccount(ctx context.Context, client *sdk.Client) error {
 //
 // Only a taken slug is taken over, not any 409: an organization out of service
 // accounts answers one too, and that one must fail the seed.
-func ensureServiceAccount(ctx context.Context, client *sdk.Client, def serviceAccountDef) (sdk.ServiceAccount, sdk.PlainToken, error) {
-	account, err := client.ServiceAccounts.Create(ctx, sdk.ServiceAccountInput{
+func ensureServiceAccount(ctx context.Context, client Core, def serviceAccountDef) (sdk.ServiceAccount, sdk.PlainToken, error) {
+	account, err := client.CreateServiceAccount(ctx, sdk.ServiceAccountInput{
 		Name: def.Name,
 		Slug: &def.Slug,
 	})
@@ -1268,7 +1255,7 @@ func ensureServiceAccount(ctx context.Context, client *sdk.Client, def serviceAc
 		return sdk.ServiceAccount{}, sdk.PlainToken{}, fmt.Errorf("create service account %q: %w", def.Slug, err)
 	}
 
-	token, err := client.ServiceAccounts.CreateToken(ctx, def.Slug, def.Token)
+	token, err := client.CreateServiceAccountToken(ctx, def.Slug, def.Token)
 	if err != nil {
 		return sdk.ServiceAccount{}, sdk.PlainToken{}, fmt.Errorf("create token %q on service account %q: %w", def.Token.Name, def.Slug, err)
 	}
@@ -1278,13 +1265,13 @@ func ensureServiceAccount(ctx context.Context, client *sdk.Client, def serviceAc
 
 // takeOverServiceAccount returns def's existing account, with the active token
 // named def.Token.Name revoked so a fresh one can take its name.
-func takeOverServiceAccount(ctx context.Context, client *sdk.Client, def serviceAccountDef) (sdk.ServiceAccount, error) {
-	account, err := client.ServiceAccounts.Get(ctx, def.Slug)
+func takeOverServiceAccount(ctx context.Context, client Core, def serviceAccountDef) (sdk.ServiceAccount, error) {
+	account, err := client.GetServiceAccount(ctx, def.Slug)
 	if err != nil {
 		return sdk.ServiceAccount{}, err
 	}
 
-	tokens, err := client.ServiceAccounts.ListTokens(ctx, def.Slug)
+	tokens, err := client.ListServiceAccountTokens(ctx, def.Slug)
 	if err != nil {
 		return sdk.ServiceAccount{}, err
 	}
@@ -1292,7 +1279,7 @@ func takeOverServiceAccount(ctx context.Context, client *sdk.Client, def service
 		if token.Name != def.Token.Name || token.RevokedAt != nil {
 			continue
 		}
-		if err := client.ServiceAccounts.DeleteToken(ctx, def.Slug, deref(token.Slug)); err != nil {
+		if err := client.RevokeServiceAccountToken(ctx, def.Slug, deref(token.Slug)); err != nil {
 			return sdk.ServiceAccount{}, fmt.Errorf("revoke token %q: %w", deref(token.Slug), err)
 		}
 	}
@@ -1306,6 +1293,10 @@ func apiStatus(err error) int {
 	if errors.As(err, &apiErr) {
 		return apiErr.StatusCode
 	}
+	var coreErr *apierrors.Error
+	if errors.As(err, &coreErr) {
+		return coreErr.HTTPStatus()
+	}
 	return 0
 }
 
@@ -1313,7 +1304,10 @@ func apiStatus(err error) int {
 // one call can mean two different things.
 func isConflict(err error, code string) bool {
 	var apiErr *sdk.Error
-	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusConflict && apiErr.Code == code
+	if errors.As(err, &apiErr) {
+		return apiErr.StatusCode == http.StatusConflict && apiErr.Code == code
+	}
+	return apiStatus(err) == http.StatusConflict && apierrors.GetCode(err) == code
 }
 
 // gone drops a 404: what Reset deletes may be gone already, deleted by a

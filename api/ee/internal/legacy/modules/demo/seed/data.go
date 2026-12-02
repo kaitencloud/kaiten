@@ -1,7 +1,6 @@
 package seed
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -354,7 +353,7 @@ func standardPrices() []sdk.NewLicensePrice {
 // positive percentage a soft one, -1 goes with the unlimited value -1. Nil for
 // BOOLEAN and CONFIG grants, which have no allowance.
 type grantDef struct {
-	Value          any
+	Value          GrantValue
 	OveragePercent *int32
 }
 
@@ -408,30 +407,9 @@ func versionGrants(l licenseDef, vi int) map[string]grantDef {
 
 func percent(p int32) *int32 { return &p }
 
-func numberValue(v float64) any        { return numberValueMarker{v} }
-func booleanValue(v bool) any          { return booleanValueMarker{v} }
-func objectValue(v map[string]any) any { return objectValueMarker{v} }
-
-type (
-	numberValueMarker  struct{ v float64 }
-	booleanValueMarker struct{ v bool }
-	objectValueMarker  struct{ v map[string]any }
-)
-
-// buildLicenseValue converts one of the markers above into the
-// sdk.LicenseEntitlementValue union the API expects.
-func buildLicenseValue(v any) (sdk.LicenseEntitlementValue, error) {
-	switch m := v.(type) {
-	case numberValueMarker:
-		return sdk.NumberLicenseValue(m.v)
-	case booleanValueMarker:
-		return sdk.BooleanLicenseValue(m.v)
-	case objectValueMarker:
-		return sdk.ConfigLicenseValue(m.v)
-	default:
-		panic("buildLicenseValue: unknown value marker")
-	}
-}
+func numberValue(v float64) GrantValue        { return GrantValue{Number: &v} }
+func booleanValue(v bool) GrantValue          { return GrantValue{Boolean: &v} }
+func objectValue(v map[string]any) GrantValue { return GrantValue{Config: v} }
 
 // ── Add-ons ─────────────────────────────────────────────────────────────────
 
@@ -919,135 +897,105 @@ func strPtr(s string) *string                                    { return &s }
 
 // ── Feature flags ─────────────────────────────────────────────────────────
 
-func mustBasicDefaultVariant(variant string) sdk.DefaultVariant {
-	v, err := sdk.BasicDefaultVariant(variant)
-	if err != nil {
-		// BasicDefaultVariant only fails marshalling a struct literal of
-		// plain strings we control -- unreachable for static data like ours.
-		panic(err)
-	}
-	return v
+func basicTargeting(name, rule, variant string) FlagTargeting {
+	return FlagTargeting{Name: name, Rule: rule, Variant: variant}
 }
 
-func mustBasicVariantTargeting(name, rule, variant string) sdk.TargetingsItem {
-	t, err := sdk.BasicVariantTargeting(name, rule, variant)
-	if err != nil {
-		panic(err)
-	}
-	return t
+func rolloutPercentageTargeting(name, rule string, distribution map[string]int64) FlagTargeting {
+	return FlagTargeting{Name: name, Rule: rule, Distribution: distribution}
 }
 
-// mustRolloutPercentageTargeting builds the one targeting shape sdk-go has
-// no dedicated helper for (only the Basic arm has one, see flags.go there).
-// The "rollout_percentage" discriminator is sdk-go's own generated constant
-// value copied here, for the same reason numberEntitlementType above is a
-// literal: the typed constant lives in an internal package this module
-// can't import.
-func mustRolloutPercentageTargeting(name, rule string, distribution map[string]int64) sdk.TargetingsItem {
-	var t sdk.TargetingsItem
-	err := t.FromRolloutPercentageTargeting(sdk.RolloutPercentageTargeting{
-		Name:         name,
-		Rule:         rule,
-		Type:         sdk.RolloutPercentageTargetingType("rollout_percentage"),
-		Distribution: distribution,
-	})
-	if err != nil {
-		panic(err)
-	}
-	return t
-}
-
-var featureFlagDefs = []sdk.FeatureFlag{
+var featureFlagDefs = []Flag{
 	{
-		Name: "Delivery Tracking Enabled", Slug: strPtr("delivery-tracking-enabled"),
+		Name: "Delivery Tracking Enabled", Slug: "delivery-tracking-enabled",
 		Type: sdk.FeatureFlagTypeBoolean, Enabled: true, EventName: "delivery-tracking-enabled.evaluated",
 		Description: strPtr("Gates the real-time delivery tracking UI. Reads the delivery-tracking entitlement."),
-		Variants: &[]sdk.Variant{
+		Variants: []sdk.Variant{
 			{Name: "on", Value: true, Description: "Delivery tracking is visible"},
 			{Name: "off", Value: false, Description: "Delivery tracking is hidden"},
 		},
-		Targetings: &sdk.Targetings{
-			mustBasicVariantTargeting("Delivery tracking entitlement granted", "__kaiten.entitlements['delivery-tracking'] == true", "on"),
+		Targetings: []FlagTargeting{
+			basicTargeting("Delivery tracking entitlement granted", "__kaiten.entitlements['delivery-tracking'] == true", "on"),
 		},
-		DefaultVariant: mustBasicDefaultVariant("off"),
+		DefaultVariant: "off",
 	},
 	{
-		Name: "Analytics Dashboard Enabled", Slug: strPtr("analytics-dashboard-enabled"),
+		Name: "Analytics Dashboard Enabled", Slug: "analytics-dashboard-enabled",
 		Type: sdk.FeatureFlagTypeBoolean, Enabled: true, EventName: "analytics-dashboard-enabled.evaluated",
 		Description: strPtr("Enables the analytics dashboard for high-volume customers."),
-		Variants: &[]sdk.Variant{
+		Variants: []sdk.Variant{
 			{Name: "on", Value: true, Description: "Analytics dashboard is visible"},
 			{Name: "off", Value: false, Description: "Analytics dashboard is hidden"},
 		},
-		Targetings: &sdk.Targetings{
-			mustBasicVariantTargeting("Sakura Tokyo, high order volume", "__kaiten.customer.slug == 'sakura-tokyo' && orderCount > 10", "on"),
+		Targetings: []FlagTargeting{
+			basicTargeting("Sakura Tokyo, high order volume", "__kaiten.customer.slug == 'sakura-tokyo' && orderCount > 10", "on"),
 		},
-		DefaultVariant: mustBasicDefaultVariant("off"),
+		DefaultVariant: "off",
 	},
 	{
-		Name: "New Ordering Flow", Slug: strPtr("new-ordering-flow"),
+		Name: "New Ordering Flow", Slug: "new-ordering-flow",
 		Type: sdk.FeatureFlagTypeBoolean, Enabled: true, EventName: "new-ordering-flow.evaluated",
 		Description: strPtr("Progressive rollout of the redesigned ordering flow."),
-		Variants: &[]sdk.Variant{
+		Variants: []sdk.Variant{
 			{Name: "on", Value: true, Description: "Redesigned ordering flow"},
 			{Name: "off", Value: false, Description: "Legacy ordering flow"},
 		},
-		Targetings: &sdk.Targetings{
-			mustBasicVariantTargeting("Demo Restaurant", "__kaiten.customer.slug == 'demo-restaurant'", "on"),
+		Targetings: []FlagTargeting{
+			basicTargeting("Demo Restaurant", "__kaiten.customer.slug == 'demo-restaurant'", "on"),
 		},
-		DefaultVariant: mustBasicDefaultVariant("off"),
+		DefaultVariant: "off",
 	},
 	{
-		Name: "Random Discount", Slug: strPtr("random-discount"),
+		Name: "Random Discount", Slug: "random-discount",
 		Type: sdk.FeatureFlagTypeBoolean, Enabled: true, EventName: "random-discount.evaluated",
 		Description: strPtr("50/50 experiment applying a surprise discount at checkout."),
-		Variants: &[]sdk.Variant{
+		Variants: []sdk.Variant{
 			{Name: "on", Value: true, Description: "Surprise discount applied"},
 			{Name: "off", Value: false, Description: "No surprise discount"},
 		},
-		Targetings: &sdk.Targetings{
-			mustRolloutPercentageTargeting("50/50 rollout", "true", map[string]int64{"on": 50, "off": 50}),
+		Targetings: []FlagTargeting{
+			rolloutPercentageTargeting("50/50 rollout", "true", map[string]int64{"on": 50, "off": 50}),
 		},
-		DefaultVariant: mustBasicDefaultVariant("off"),
+		DefaultVariant: "off",
 	},
 	{
-		Name: "Promo Banner", Slug: strPtr("promo-banner"),
+		Name: "Promo Banner", Slug: "promo-banner",
 		Type: sdk.FeatureFlagTypeObject, Enabled: true, EventName: "promo-banner.evaluated",
 		Description: strPtr("Controls the in-app promotional banner style and message."),
-		Variants: &[]sdk.Variant{
+		Variants: []sdk.Variant{
 			{Name: "control", Description: "Default welcome banner", Value: map[string]any{"bannerText": "Welcome to Kaiten Sushi", "bannerColor": "#070708"}},
 			{Name: "salmon-week", Description: "Salmon week promotional banner", Value: map[string]any{"bannerText": "Fresh salmon week — new arrivals daily", "bannerColor": "#C91D21"}},
 		},
-		Targetings: &sdk.Targetings{
-			mustBasicVariantTargeting("Standard or Premium license", "__kaiten.license.familySlug in ['standard', 'premium']", "salmon-week"),
+		Targetings: []FlagTargeting{
+			basicTargeting("Standard or Premium license", "__kaiten.license.familySlug in ['standard', 'premium']", "salmon-week"),
 		},
-		DefaultVariant: mustBasicDefaultVariant("control"),
+		DefaultVariant: "control",
 	},
 	{
-		Name: "Discount Campaign", Slug: strPtr("discount-campaign"),
+		Name: "Discount Campaign", Slug: "discount-campaign",
 		Type: sdk.FeatureFlagTypeObject, Enabled: true, EventName: "discount-campaign.evaluated",
 		Description: strPtr("Seasonal discount configuration: percentage, label, end date."),
-		Variants: &[]sdk.Variant{
+		Variants: []sdk.Variant{
 			{Name: "none", Description: "No active campaign", Value: map[string]any{"percentage": 0, "label": "", "endsAt": nil}},
 			{Name: "autumn-10", Description: "Autumn 10% discount", Value: map[string]any{"percentage": 10, "label": "Autumn special", "endsAt": "2026-10-31T23:59:59Z"}},
 		},
-		Targetings: &sdk.Targetings{
-			mustBasicVariantTargeting("Premium license", "__kaiten.license.familySlug == 'premium'", "autumn-10"),
+		Targetings: []FlagTargeting{
+			basicTargeting("Premium license", "__kaiten.license.familySlug == 'premium'", "autumn-10"),
 		},
-		DefaultVariant: mustBasicDefaultVariant("none"),
+		DefaultVariant: "none",
 	},
 	{
-		Name: "Loyalty Offer", Slug: strPtr("loyalty-offer"),
+		Name: "Loyalty Offer", Slug: "loyalty-offer",
 		Type: sdk.FeatureFlagTypeObject, Enabled: true, EventName: "loyalty-offer.evaluated",
 		Description: strPtr("Loyalty reward configuration for returning customers."),
-		Variants: &[]sdk.Variant{
+		Variants: []sdk.Variant{
 			{Name: "none", Description: "No loyalty reward yet", Value: map[string]any{"reward": nil, "threshold": nil}},
 			{Name: "free-maki", Description: "Free maki roll after 10 orders", Value: map[string]any{"reward": "free-maki-roll", "threshold": 10}},
 		},
-		Targetings: &sdk.Targetings{
-			mustBasicVariantTargeting("10+ orders", "orderCount >= 10", "free-maki"),
+		Targetings: []FlagTargeting{
+			basicTargeting("10+ orders", "orderCount >= 10", "free-maki"),
 		},
-		DefaultVariant: mustBasicDefaultVariant("none"),
+		DefaultVariant: "none",
 	},
 	{
 		// The seeded beta, in public beta: four instances in four states --
@@ -1055,20 +1003,20 @@ var featureFlagDefs = []sdk.FeatureFlag{
 		// read the instance's beta lists, the first that matches deciding, so
 		// an opt-out wins over an invitation. has(__kaiten.instance) keeps an
 		// evaluation that names no instance on the default, no rule broken.
-		Name: "Order Forecast", Slug: strPtr(orderForecastSlug),
+		Name: "Order Forecast", Slug: orderForecastSlug,
 		Type: sdk.FeatureFlagTypeBoolean, Enabled: true, EventName: "order-forecast.evaluated",
 		Description: strPtr("Forecasts tomorrow's orders from the last weeks."),
 		Metadata:    map[string]any{"stage": "public_beta"},
-		Variants: &[]sdk.Variant{
+		Variants: []sdk.Variant{
 			{Name: "on", Value: true, Description: "Order forecast is visible"},
 			{Name: "off", Value: false, Description: "Order forecast is hidden"},
 		},
-		Targetings: &sdk.Targetings{
-			mustBasicVariantTargeting("Opted out", "has(__kaiten.instance) && has(__kaiten.instance.metadata.betaOptOut) && 'order-forecast' in __kaiten.instance.metadata.betaOptOut", "off"),
-			mustBasicVariantTargeting("Invited", "has(__kaiten.instance) && has(__kaiten.instance.metadata.betaAccess) && 'order-forecast' in __kaiten.instance.metadata.betaAccess", "on"),
-			mustBasicVariantTargeting("Opted in", "has(__kaiten.instance) && has(__kaiten.instance.metadata.betaOptIn) && 'order-forecast' in __kaiten.instance.metadata.betaOptIn", "on"),
+		Targetings: []FlagTargeting{
+			basicTargeting("Opted out", "has(__kaiten.instance) && has(__kaiten.instance.metadata.betaOptOut) && 'order-forecast' in __kaiten.instance.metadata.betaOptOut", "off"),
+			basicTargeting("Invited", "has(__kaiten.instance) && has(__kaiten.instance.metadata.betaAccess) && 'order-forecast' in __kaiten.instance.metadata.betaAccess", "on"),
+			basicTargeting("Opted in", "has(__kaiten.instance) && has(__kaiten.instance.metadata.betaOptIn) && 'order-forecast' in __kaiten.instance.metadata.betaOptIn", "on"),
 		},
-		DefaultVariant: mustBasicDefaultVariant("off"),
+		DefaultVariant: "off",
 	},
 }
 
@@ -1160,17 +1108,13 @@ var voucherDefs = []voucherDef{
 	},
 }
 
-// withFlagGrant is d granting flagSlug's variant. sdk-go v0.2.0 sends a
-// draft's flag grants but exports no type to write one with, so the grant is
-// decoded into the draft's own field.
+// withFlagGrant is d granting flagSlug's variant.
 func withFlagGrant(d sdk.VoucherDraft, flagSlug, variant string) sdk.VoucherDraft {
-	grants, err := json.Marshal([]map[string]string{{"flagSlug": flagSlug, "variant": variant}})
-	if err == nil {
-		err = json.Unmarshal(grants, &d.FlagGrants)
-	}
-	if err != nil {
-		// Two strings in, so unreachable -- the same as the panics above.
-		panic(err)
-	}
+	// The pinned SDK has no exported FlagGrant alias. An unnamed literal is
+	// assignable to its field element, so the shape stays compile-time checked.
+	d.FlagGrants = new(append(deref(d.FlagGrants)[:0:0], struct {
+		FlagSlug string `json:"flagSlug"`
+		Variant  string `json:"variant"`
+	}{FlagSlug: flagSlug, Variant: variant}))
 	return d
 }
