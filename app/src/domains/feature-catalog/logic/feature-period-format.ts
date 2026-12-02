@@ -38,9 +38,9 @@ function monthFormat(locale: string, withYear: boolean): Intl.DateTimeFormat {
  * A period as the reader's language writes it: `2027`, `H1 2027` or `S1 2027`, `Q1 2027`
  * or `T1 2027`, `March 2027` or `mars 2027`. A value that is not a period is printed as it
  * is, so a spelling this build does not know still shows. The language is the app's unless
- * one is given. Code that cannot call a hook, such as the sort or the filter of a table, passes
- * the `t` its component got from `useTranslation`; a component can take
- * `useFeaturePeriodFormatter`, which does it.
+ * one is given. Code that is not a component passes the `t` it has, and the tests pass a
+ * language; a component takes `useFeaturePeriodFormatter`, which binds both to the console
+ * (`FeatureTargetLabel` does).
  */
 export function formatFeaturePeriod(
   value: string,
@@ -65,8 +65,14 @@ export function formatFeaturePeriod(
         index: period.index,
         year,
       });
-    case 'month':
-      return monthFormat(locale, true).format(featurePeriodStart(period));
+    case 'month': {
+      const start = featurePeriodStart(period);
+      // Intl writes a year below 1000 as the bare number ("March 27", which reads as a
+      // day), so the year keeps its four digits next to the month name.
+      return period.year < 1000
+        ? `${monthFormat(locale, false).format(start)} ${year}`
+        : monthFormat(locale, true).format(start);
+    }
   }
 }
 

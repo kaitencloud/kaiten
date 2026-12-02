@@ -103,6 +103,7 @@ import {
   createFeatureCatalogModel,
   createLongHistoryFeatureCatalogModel,
   createManyFeaturesCatalogModel,
+  createUnusualValuesFeatureCatalogModel,
 } from '../feature-catalog/feature-catalog.scenarios';
 import {
   createEditableFeatureFlagModel,
@@ -435,6 +436,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   [
     'feature-catalog/createManyFeaturesCatalogModel',
     createManyFeaturesCatalogModel,
+  ],
+  [
+    'feature-catalog/createUnusualValuesFeatureCatalogModel',
+    createUnusualValuesFeatureCatalogModel,
   ],
   ['feature-flags/createFeatureFlagsListModel', createFeatureFlagsListModel],
   [
