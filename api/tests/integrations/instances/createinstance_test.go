@@ -24,11 +24,13 @@ func TestCreateInstance(t *testing.T) {
 		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
 		customer := newCustomer(t)
 		license := newLicense(t)
+		// Use the precision of the TIMESTAMP(3) columns for an exact round trip.
+		start := time.Now().UTC().Truncate(time.Millisecond)
 		payload := schema.Instance{
 			Name:             "Test Instance",
 			Description:      "This is a test instance",
-			StartLicenseDate: time.Now().UTC(),
-			EndLicenseDate:   time.Now().AddDate(1, 0, 0).UTC(),
+			StartLicenseDate: start,
+			EndLicenseDate:   start.AddDate(1, 0, 0),
 			Metadata: map[string]any{
 				"owner": "team-platform",
 				"tier":  "gold",
@@ -47,8 +49,8 @@ func TestCreateInstance(t *testing.T) {
 		created := commonfixture.AssertJSONResponse[schema.Instance](t, resp, fiber.StatusCreated)
 		require.Equal(t, payload.Name, created.Name)
 		require.Equal(t, payload.Description, created.Description)
-		require.Equal(t, payload.StartLicenseDate.UTC().Format(time.RFC3339), created.StartLicenseDate.UTC().Format(time.RFC3339))
-		require.Equal(t, payload.EndLicenseDate.UTC().Format(time.RFC3339), created.EndLicenseDate.UTC().Format(time.RFC3339))
+		require.Equal(t, payload.StartLicenseDate, created.StartLicenseDate)
+		require.Equal(t, payload.EndLicenseDate, created.EndLicenseDate)
 		require.Equal(t, payload.LicenseID, created.LicenseID)
 		require.Equal(t, payload.CustomerID, created.CustomerID)
 		require.Equal(t, payload.Metadata, created.Metadata)
@@ -60,8 +62,8 @@ func TestCreateInstance(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, created.Name, stored.Name)
 		require.Equal(t, created.Description, stored.Description)
-		require.Equal(t, created.StartLicenseDate.UTC().Format(time.RFC3339), stored.StartLicenseDate.UTC().Format(time.RFC3339))
-		require.Equal(t, created.EndLicenseDate.UTC().Format(time.RFC3339), stored.EndLicenseDate.UTC().Format(time.RFC3339))
+		require.Equal(t, created.StartLicenseDate, stored.StartLicenseDate)
+		require.Equal(t, created.EndLicenseDate, stored.EndLicenseDate)
 		require.Equal(t, created.LicenseID, stored.LicenseID)
 		require.Equal(t, created.CustomerID, stored.CustomerID)
 		require.Equal(t, created.Metadata, stored.Metadata)
