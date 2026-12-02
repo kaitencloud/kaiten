@@ -7,7 +7,11 @@ import {
   handleListFeatureHistory,
   handleListFeatures,
 } from '@/api-client/msw.gen';
-import { renderWithClient } from '@/test-fixtures/billing-test-support';
+import { grantedScopesQueryKey } from '@/lib/granted-scopes';
+import {
+  createTestClient,
+  renderWithClient,
+} from '@/test-fixtures/billing-test-support';
 
 /**
  * What the tests of the screens of the Features share: the router they read, over plain
@@ -20,19 +24,25 @@ const resolve = (to: string, params?: Record<string, string>) =>
     to,
   );
 
+// The query a link carries: the `?mode=configure` that opens the edit dialog over a page.
+const query = (search?: Record<string, string>) =>
+  search ? `?${new URLSearchParams(search).toString()}` : '';
+
 /** The router the screens read: the links, and the paths a table builds for its rows. */
 export function createRouterModule() {
   return {
     Link: ({
       children,
       params,
+      search,
       to,
       ...props
     }: AnchorHTMLAttributes<HTMLAnchorElement> & {
       params?: Record<string, string>;
+      search?: Record<string, string>;
       to: string;
     }) => (
-      <a {...props} href={resolve(to, params)}>
+      <a {...props} href={`${resolve(to, params)}${query(search)}`}>
         {children}
       </a>
     ),
@@ -48,8 +58,16 @@ export function createRouterModule() {
   };
 }
 
-export function renderScreen(ui: ReactNode) {
-  return renderWithClient(<Suspense fallback={null}>{ui}</Suspense>);
+/**
+ * Renders a screen under the providers of the console, in a session whose token carries
+ * `scopes`: one that says nothing of them when they are left out, which is offered every
+ * action, so that the controls of a write are drawn at once.
+ */
+export function renderScreen(ui: ReactNode, scopes?: string[]) {
+  const client = createTestClient();
+  client.setQueryData(grantedScopesQueryKey, scopes ?? null);
+
+  return renderWithClient(<Suspense fallback={null}>{ui}</Suspense>, client);
 }
 
 /** Serves the Features on one page, as an organization with few of them does. */
