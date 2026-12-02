@@ -11,12 +11,14 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	otelfiber "github.com/gofiber/contrib/v3/otel"
 	"github.com/gofiber/fiber/v3"
 	fiberrecover "github.com/gofiber/fiber/v3/middleware/recover"
 	"github.com/jackc/pgx/v5/pgxpool"
-	fiberapi "github.com/kaitencloud/kaiten/api/pkg/fiberapi"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/cdc"
+	"github.com/kaitencloud/kaiten/api/pkg/fiberapi"
 	"github.com/kaitencloud/kaiten/api/pkg/subscribers"
 	sdk "github.com/kaitencloud/sdk-go"
 	svix "github.com/svix/svix-webhooks/go"
@@ -38,6 +40,8 @@ import (
 )
 
 type Dependencies struct {
+	// UnifiedCDC leaves all broker delivery on the Core dispatcher.
+	UnifiedCDC   bool
 	Auth         auth.Middleware
 	DB           *pgxpool.Pool
 	KaitenClient *sdk.Client
@@ -60,10 +64,11 @@ type Dependencies struct {
 }
 
 type Server struct {
-	router *fiber.App
-	deps   Dependencies
-	cfg    config.Config
-	demo   *demo.UseCases
+	router   *fiber.App
+	deps     Dependencies
+	cfg      config.Config
+	demo     *demo.UseCases
+	consumer cdc.Consumer
 	// stopCheckoutSweep ends onboarding's checkout sweep; nil when onboarding
 	// is not registered.
 	stopCheckoutSweep context.CancelFunc
@@ -73,6 +78,13 @@ type Server struct {
 func New(deps Dependencies, cfg config.Config) (*Server, error) {
 	if deps.Auth == nil {
 		return nil, fmt.Errorf("auth middleware is required")
+	}
+
+	if deps.UnifiedCDC && strings.TrimSpace(cfg.Svix.APIKey) == "" {
+		return nil, fmt.Errorf("unified SaaS requires SVIX_API_KEY for webhook delivery")
+	}
+	if cfg.Svix.IdempotentBilling && strings.TrimSpace(cfg.Svix.APIKey) == "" {
+		return nil, fmt.Errorf("idempotent webhook billing requires SVIX_API_KEY")
 	}
 
 	s := &Server{deps: deps, cfg: cfg}
@@ -136,7 +148,10 @@ func (s *Server) setupApp() error {
 	// same as kaiten's own server — since both are trusted by a different
 	// mechanism than a forwarded end-user JWT (the Dapr sidecar itself, and
 	// the upstream Envoy ext_authz Svix check, respectively).
-	daprGroup := s.router.Group("/dapr")
+	var daprGroup fiber.Router
+	if !s.deps.UnifiedCDC {
+		daprGroup = s.router.Group("/dapr")
+	}
 	webhooksGroup := s.router.Group("/webhooks")
 
 	// Envoy's ext_authz SecurityPolicy calls these internal-only routes to
@@ -158,7 +173,7 @@ func (s *Server) setupApp() error {
 
 	queries := sqlc.New(s.deps.DB)
 	runs := rundb.New(queries, rundb.DefaultLeaseTTL)
-	inboxStore := inbox.New(queries)
+	inboxStore := inbox.New(s.deps.DB)
 	// Registered only where there is a demo sandbox to serve. It used to be
 	// unconditional, which put /api/demo on every deployment -- including the
 	// fleets that have no demo product and no credential to evaluate its flag
@@ -199,10 +214,27 @@ func (s *Server) setupApp() error {
 
 		svixClient, err := svix.New(s.cfg.Svix.APIKey, nil)
 		if err != nil {
+			if s.deps.UnifiedCDC {
+				return fmt.Errorf("configure the edition CDC consumer: %w", err)
+			}
 			slog.Error("failed to create Svix client, outboundwebhooks module not registered", "error", err)
 		} else {
 			subscriptions.NewUseCases(svixClient, s.deps.WebhookEntitlements).RegisterAPI(apiGroup)
-			daprSubs = append(daprSubs, delivery.RegisterSubscriber(daprGroup, svixClient, inboxStore, s.deps.WebhookQuota))
+			var handler *delivery.Handler
+			if s.cfg.Svix.IdempotentBilling {
+				quota, ok := s.deps.WebhookQuota.(delivery.IdempotentQuota)
+				if !ok {
+					return fmt.Errorf("outboundwebhooks: idempotent billing requires a keyed usage reporter")
+				}
+				handler = delivery.NewIdempotentHandler(svixClient, inboxStore, quota)
+			} else {
+				handler = delivery.NewHandler(svixClient, inboxStore, s.deps.WebhookQuota)
+			}
+			if s.deps.UnifiedCDC {
+				s.consumer = handler
+			} else {
+				daprSubs = append(daprSubs, delivery.RegisterSubscriber(daprGroup, handler))
+			}
 
 			// Registered separately from the two above, and only when this
 			// deployment says it onboards. They shared a switch because the
@@ -280,9 +312,17 @@ func (s *Server) setupApp() error {
 		}
 	}
 
-	subscribers.Mount(daprGroup, daprSubs)
+	if !s.deps.UnifiedCDC {
+		subscribers.Mount(daprGroup, daprSubs)
+	}
 	return nil
 }
+
+// Router keeps the retained HTTP contract separate from the Core listeners.
+func (s *Server) Router() *fiber.App { return s.router }
+
+// Consumer returns the edition handler only when it will use the Core stream.
+func (s *Server) Consumer() cdc.Consumer { return s.consumer }
 
 func (s *Server) Start(addr string, cfg fiber.ListenConfig) error {
 	return s.router.Listen(addr, cfg)

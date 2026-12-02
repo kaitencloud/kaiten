@@ -76,7 +76,10 @@ func (f *fakeQuota) Consume(_ context.Context, organizationID, entitlementSlug s
 	return nil
 }
 
-func (f *fakeQuota) Release(_ context.Context, _, _ string) error {
+func (f *fakeQuota) Release(ctx context.Context, _, _ string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	f.deltas = append(f.deltas, -1)
 	return nil
 }
@@ -331,6 +334,66 @@ func TestHandle_PermanentSvixRejectionIsRecordedAndDropped(t *testing.T) {
 	assert.Equal(t, "DROP", got["status"])
 	assert.Equal(t, 1, svixAPI.calls)
 	assert.Equal(t, 1, inboxStore.marked)
+}
+
+func TestDispatcherDeliveryUsesOriginalEventAndInbox(t *testing.T) {
+	event, err := debezium.Parse(customerCreatedEnvelope())
+	require.NoError(t, err)
+
+	t.Run("redelivery across cutover skips the external effect", func(t *testing.T) {
+		svixAPI := givenSvixAnswering(t, http.StatusAccepted, acceptedBody)
+		h := NewHandler(svixAPI.client, &fakeInbox{alreadyProcessed: true}, allowing())
+		require.NoError(t, h.Consume(t.Context(), event))
+		require.Zero(t, svixAPI.calls)
+	})
+	t.Run("a provider failure is retried by the dispatcher", func(t *testing.T) {
+		svixAPI := givenSvixAnswering(t, http.StatusServiceUnavailable, `{}`)
+		store := &fakeInbox{}
+		h := NewHandler(svixAPI.client, store, allowing())
+		require.Error(t, h.Consume(t.Context(), event))
+		require.Zero(t, store.marked)
+		require.Equal(t, []string{event.ID}, svixAPI.eventIDs)
+	})
+}
+
+func TestDispatcherDeliveryRequiresSaaSInboxReceipt(t *testing.T) {
+	event, err := debezium.Parse(customerCreatedEnvelope())
+	require.NoError(t, err)
+
+	svixAPI := givenSvixAnswering(t, http.StatusAccepted, acceptedBody)
+	store := &fakeInbox{markErr: errors.New("SaaS database unavailable after send")}
+	h := NewHandler(svixAPI.client, store, allowing())
+	require.Error(t, h.Consume(t.Context(), event))
+	require.Equal(t, []string{event.ID}, svixAPI.eventIDs)
+	require.Zero(t, store.marked)
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestDispatcherDeliveryCanAttemptRefundAfterSendCancellation(t *testing.T) {
+	event, err := debezium.Parse(customerCreatedEnvelope())
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	// No network or provider credentials. Lose the response after quota has
+	// been debited, and make the request context unusable for compensation.
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		cancel()
+		return nil, req.Context().Err()
+	})
+	client, err := svix.New("testsk", &svix.SvixOptions{
+		HTTPClient:    &http.Client{Transport: transport},
+		RetrySchedule: &[]time.Duration{},
+	})
+	require.NoError(t, err)
+	quota := allowing()
+	store := &fakeInbox{}
+	require.Error(t, NewHandler(client, store, quota).Consume(ctx, event))
+	require.Equal(t, []float64{1, -1}, quota.deltas)
+	require.Zero(t, store.marked)
 }
 
 func TestHandle_DuplicateEventSkipsSvixEntirely(t *testing.T) {

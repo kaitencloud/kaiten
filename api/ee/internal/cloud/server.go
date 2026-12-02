@@ -3,11 +3,13 @@ package cloud
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -17,14 +19,52 @@ import (
 	"github.com/kaitencloud/kaiten/api/ee/internal/cloudops/clerk"
 	"github.com/kaitencloud/kaiten/api/ee/internal/cloudops/demo"
 	"github.com/kaitencloud/kaiten/api/ee/internal/database/saasdb"
+	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/runtime"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/http/server"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/services"
 	"github.com/kaitencloud/kaiten/api/pkg/secretfile"
 )
 
-// NewServer keeps disabled features absent and configured failures local to the
-// feature. None of this wiring runs in the Community binary.
+const (
+	unifiedSaaSEnv       = "KAITEN_EE_UNIFIED_SAAS"
+	retainDeadLettersEnv = "KAITEN_EE_RETAIN_CDC_DEAD_LETTERS"
+)
+
+// NewServer supplies the Cloud-only routes, listeners and CDC handlers.
 func NewServer(ctx context.Context, deps server.Dependencies, cfg config.Config) (*server.Server, error) {
+	if raw := os.Getenv(retainDeadLettersEnv); raw != "" {
+		retain, err := strconv.ParseBool(raw)
+		if err != nil {
+			return nil, fmt.Errorf("invalid %s setting", retainDeadLettersEnv)
+		}
+		if retain && deps.DaprCallbackToken == "" {
+			return nil, fmt.Errorf("%s requires authenticated Dapr callbacks", retainDeadLettersEnv)
+		}
+		deps.RetainCDCDeadLetters = retain
+	}
+	if raw := os.Getenv(unifiedSaaSEnv); raw != "" {
+		enabled, err := strconv.ParseBool(raw)
+		if err != nil {
+			return nil, fmt.Errorf("invalid %s setting", unifiedSaaSEnv)
+		}
+		if enabled {
+			if deps.DaprCallbackToken == "" {
+				return nil, fmt.Errorf("%s requires authenticated Dapr callbacks", unifiedSaaSEnv)
+			}
+			if !deps.RetainCDCDeadLetters {
+				return nil, fmt.Errorf("%s requires retention on an existing, bound CDC dead-letter queue", unifiedSaaSEnv)
+			}
+			role, err := runtime.NewUnified(ctx)
+			if err != nil {
+				return nil, err
+			}
+			deps.EditionListener = &server.EditionListener{
+				App: role.Server.Router(), Port: role.Port,
+				Ready: role.Ready, Close: sync.OnceFunc(role.Close),
+			}
+			deps.CDCConsumers = append(deps.CDCConsumers, role.Server.Consumer())
+		}
+	}
 	raw := os.Getenv("KAITEN_EE_DEMO_STATUS_ENABLED")
 	if raw != "" {
 		enabled, err := strconv.ParseBool(raw)
@@ -40,6 +80,9 @@ func NewServer(ctx context.Context, deps server.Dependencies, cfg config.Config)
 	}
 	s, err := server.New(ctx, deps, cfg)
 	if err != nil {
+		if deps.EditionListener != nil && deps.EditionListener.Close != nil {
+			deps.EditionListener.Close()
+		}
 		return nil, err
 	}
 	if file := os.Getenv(clerkGatewaySecretFile); file != "" {

@@ -23,6 +23,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/gate"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/provider"
 	billingstripe "github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/stripe"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/cdc"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/dogfooding"
 	httpapi "github.com/kaitencloud/kaiten/api/internal/infrastructure/http/api"
@@ -42,6 +43,12 @@ import (
 )
 
 type Dependencies struct {
+	// CDCConsumers is set by the edition root, not by a route or request.
+	CDCConsumers []cdc.Consumer
+	// RetainCDCDeadLetters requires a durable queue already bound to the topic.
+	RetainCDCDeadLetters bool
+	// EditionListener is a separate HTTP surface attached by the edition root.
+	EditionListener *EditionListener
 	// DaprCallbackToken is the inbound sidecar credential, not a tenant token
 	// or the Dapr API credential used in the opposite direction.
 	DaprCallbackToken string
@@ -290,6 +297,7 @@ func (s *Server) newRouter() *fiber.App {
 func (s *Server) setupApplication() error {
 	app, err := kaiten.New(kaiten.Options{
 		DB:                    s.deps.DB,
+		CDCConsumers:          s.deps.CDCConsumers,
 		Config:                s.cfg.CoreConfig,
 		UserProvider:          s.deps.UserProvider,
 		UsageReporter:         s.deps.UsageReporter,
@@ -406,6 +414,9 @@ func (s *Server) setupRetention(ctx context.Context) {
 // pod out of the Service if that ordering is ever violated, and so a rolling
 // upgrade's old-version pods aren't torn down until the new schema is live.
 func (s *Server) readinessProbe(c fiber.Ctx) bool {
+	if extra := s.deps.EditionListener; extra != nil && extra.Ready != nil && !extra.Ready(c.Context()) {
+		return false
+	}
 	if s.deps.DB == nil {
 		return true
 	}
@@ -591,11 +602,12 @@ func (s *Server) setupRoutes() {
 	s.setupPlatformRoutes()
 
 	httpapi.Register(httpapi.Deps{
-		Core:      s.api,
-		Platform:  s.platformAPI,
-		Router:    apiGroup,
-		DaprGroup: daprGroup,
-		App:       s.app,
+		Core:                 s.api,
+		Platform:             s.platformAPI,
+		Router:               apiGroup,
+		DaprGroup:            daprGroup,
+		RetainCDCDeadLetters: s.deps.RetainCDCDeadLetters,
+		App:                  s.app,
 	})
 	s.registerGraphQL(apiGroup)
 	if register := s.deps.RegisterTenantRoutes; register != nil {

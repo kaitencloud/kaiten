@@ -1,4 +1,4 @@
-{{- if .Values.cloud.retainedSaaS.enabled }}
+{{- if or .Values.cloud.retainedSaaS.enabled .Values.cloud.unifiedSaaS.enabled }}
 {{- with (include "kaiten.retainedSaaS.values" . | fromYaml) }}
 {{/*
 Kaiten-TraceId on this service's own routes.

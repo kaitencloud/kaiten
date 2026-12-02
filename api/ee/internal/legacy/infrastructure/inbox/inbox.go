@@ -12,8 +12,10 @@ package inbox
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/sqlc"
 )
@@ -37,12 +39,43 @@ type Message struct {
 // Store records and checks inbox message processing against saas-api's own
 // database.
 type Store struct {
+	pool    *pgxpool.Pool
 	queries *sqlc.Queries
 }
 
 // New creates an inbox Store.
-func New(queries *sqlc.Queries) *Store {
-	return &Store{queries: queries}
+func New(pool *pgxpool.Pool) *Store {
+	return &Store{pool: pool, queries: sqlc.New(pool)}
+}
+
+// Checkpoint evaluates an independently named step only if its marker does
+// not yet exist. It records a true result and commits before releasing the
+// event lock. False results are not cached. The caller must use an idempotent
+// operation in decide, and must not perform effects that rely on this marker
+// until Checkpoint succeeds.
+func (s *Store) Checkpoint(ctx context.Context, message Message, decide func() bool) (bool, error) {
+	key := fmt.Sprintf("saas-inbox-checkpoint:%q:%q:%q", message.OrganizationID, message.Source, message.MessageID)
+	var remembered bool
+	// The read after the lock must see the previous owner's commit even if the
+	// DB changes its default transaction isolation level.
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended($1, 0))", key); err != nil {
+			return fmt.Errorf("lock inbox checkpoint: %w", err)
+		}
+		locked := &Store{queries: sqlc.New(tx)}
+		var err error
+		remembered, err = locked.AlreadyProcessed(ctx, message)
+		if err != nil || remembered {
+			return err
+		}
+		if !decide() {
+			return nil
+		}
+		_, err = locked.MarkProcessed(ctx, message)
+		remembered = err == nil
+		return err
+	})
+	return remembered && err == nil, err
 }
 
 // AlreadyProcessed reports whether message has already been processed by

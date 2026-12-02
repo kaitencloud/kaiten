@@ -87,7 +87,7 @@ func countsItself(eventType string, data map[string]any) bool {
 	return false
 }
 
-// consume asks the licence for one more published event.
+// classifySpend interprets the licence response to one more published event.
 //
 // Usage over the allowance never drops an event. Core does the bookkeeping: within
 // a soft limit's overage it counts the event and emits InstanceEntitlementCapExceeded
@@ -96,8 +96,7 @@ func countsItself(eventType string, data map[string]any) bool {
 // rejected report to its audit trail. Either way the event goes out. Only a licence
 // that grants no events at all stops it -- and a 409 alone does not say which of the
 // two it is, so a refusal is followed by a read of the grant.
-func consume(ctx context.Context, quota Quota, organizationID string) spend {
-	err := quota.Consume(ctx, organizationID, EntitlementSlug)
+func classifySpend(ctx context.Context, checkGrant func(context.Context, string, string) (bool, error), organizationID string, err error) spend {
 	switch {
 	case err == nil:
 		return spent
@@ -106,7 +105,7 @@ func consume(ctx context.Context, quota Quota, organizationID string) spend {
 			"organization_id", organizationID, "entitlement_slug", EntitlementSlug, "error", err)
 		return refused
 	case errors.Is(err, sdk.ErrThresholdExceeded):
-		return overLimit(ctx, quota, organizationID)
+		return overLimit(ctx, checkGrant, organizationID)
 	default:
 		slog.ErrorContext(ctx, "webhook event allowance could not be verified, not sent to Svix",
 			"organization_id", organizationID, "entitlement_slug", EntitlementSlug, "error", err)
@@ -116,8 +115,8 @@ func consume(ctx context.Context, quota Quota, organizationID string) spend {
 
 // overLimit tells a licence that grants 0 events, whose every event is over its
 // limit, from one whose month's allowance is used up.
-func overLimit(ctx context.Context, quota Quota, organizationID string) spend {
-	granted, err := quota.Granted(ctx, organizationID, EntitlementSlug)
+func overLimit(ctx context.Context, checkGrant func(context.Context, string, string) (bool, error), organizationID string) spend {
+	granted, err := checkGrant(ctx, organizationID, EntitlementSlug)
 	switch {
 	case err != nil:
 		slog.ErrorContext(ctx, "webhook event over the licence's limit, and its grant could not be read, not sent to Svix",
@@ -128,7 +127,7 @@ func overLimit(ctx context.Context, quota Quota, organizationID string) spend {
 			"organization_id", organizationID, "entitlement_slug", EntitlementSlug)
 		return refused
 	default:
-		slog.WarnContext(ctx, "webhook event over the organization's monthly allowance, sent anyway: Core recorded the overuse",
+		slog.WarnContext(ctx, "webhook event over the organization's monthly allowance, eligible to send: Core recorded the overuse",
 			"organization_id", organizationID, "entitlement_slug", EntitlementSlug)
 		return overused
 	}

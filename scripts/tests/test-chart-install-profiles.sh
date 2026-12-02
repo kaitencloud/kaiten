@@ -142,6 +142,47 @@ must_fail 'separate existing ServiceAccount' -f "$render/cloud-values.yaml" \
     --set cloud.migrate.enabled=true,api.enabled=false,app.enabled=false,cloud.migrate.serviceAccountName=default
 must_fail 'do not set it in api.extraEnv' -f "$render/cloud-values.yaml" \
     --set-json 'api.extraEnv=[{"name":"SAAS_API_DATABASE_CONNECTION_STRING","value":"synthetic-override"}]'
+cat > "$render/unified-values.yaml" <<'EOF'
+api:
+  daprCallbackSecret: fixture-dapr-callback
+  podAnnotations:
+    dapr.io/app-token-secret: fixture-dapr-callback
+dapr:
+  enabled: true
+cloud:
+  retainCDCDeadLetters: true
+  unifiedSaaS:
+    enabled: true
+    settings:
+      externalSecrets: {enabled: false}
+      bootstrap: {enabled: false}
+      onboarding: {enabled: false}
+      kaitenAPIURL: https://fixture.example.invalid/api
+      svixApiKey: {existingSecret: fixture-svix, key: apiKey}
+      svixSigning:
+        webhooks: {enabled: false}
+        clerkWebhook: {enabled: false}
+      dogfooding:
+        apiUrl: https://control.example.invalid/api
+        tokenSecretName: fixture-saas-dogfooding
+        tokenSecretKey: token
+EOF
+helm template kaiten charts/kaiten -f "$render/cloud-values.yaml" -f "$render/unified-values.yaml" > "$render/unified"
+[ "$(grep -c '^kind: Deployment$' "$render/unified")" -eq 2 ]
+[ "$(grep -c '^kind: Component$' "$render/unified")" -eq 1 ]
+grep -Fq 'dapr.io/app-id: "kaiten-api"' "$render/unified"
+grep -Fq 'name: KAITEN_EE_UNIFIED_SAAS' "$render/unified"
+grep -Fq 'name: KAITEN_EE_RETAIN_CDC_DEAD_LETTERS' "$render/unified"
+grep -Fq 'name: SAAS_API_IDEMPOTENT_WEBHOOK_BILLING' "$render/unified"
+grep -Fq 'name: kaiten-ee-http' "$render/unified"
+grep -Fq 'targetPort: saas-http' "$render/unified"
+grep -Fq 'secretName: "fixture-saas-dogfooding"' "$render/unified"
+! grep -Eq '^kind: (Job|CronJob|ExternalSecret|PushSecret)$|--serve-retained-saas|dapr.io/app-id: "saas-api"' "$render/unified" || exit 1
+must_fail 'must match the sidecar' -f "$render/cloud-values.yaml" -f "$render/unified-values.yaml" --set api.daprCallbackSecret=other-token
+must_fail 'or scope the broker to saas-api' -f "$render/cloud-values.yaml" -f "$render/unified-values.yaml" --set 'dapr.extraScopes={saas-api}'
+must_fail 'requires retention on a verified existing' -f "$render/cloud-values.yaml" -f "$render/unified-values.yaml" --set cloud.retainCDCDeadLetters=false
+must_fail 'requires a port distinct' -f "$render/cloud-values.yaml" -f "$render/unified-values.yaml" --set cloud.unifiedSaaS.settings.service.port=3000
+
 cat > "$render/catalogue-values.yaml" <<EOF
 api:
   enabled: false

@@ -2,7 +2,7 @@ global:
   imagePullSecrets: []
 
 # Unpublished Cloud preview. References only; the chart does not create a DB,
-# populate credentials, configure EE delivery transport, or attest artifacts.
+# populate credentials, create the existing broker binding, or attest artifacts.
 cloud:
   enabled: false
   images:
@@ -13,6 +13,13 @@ cloud:
     existingSecret: ""
     existingSecretKey: SAAS_API_DATABASE_CONNECTION_STRING
   demoStatusEnabled: false
+  # Enable only after verifying the existing durable CDC dead-letter binding.
+  # No queue is created by this setting; the application stops consuming it.
+  retainCDCDeadLetters: false
+  # One API Deployment for Core and fleet EE routes; bind existing credentials.
+  unifiedSaaS:
+    enabled: false
+    settings: {}
   # Switch the existing saas-api Helm release to the same image as Core while
   # retaining its independent Dapr app, Service, ingress and DB settings.
   retainedSaaS:

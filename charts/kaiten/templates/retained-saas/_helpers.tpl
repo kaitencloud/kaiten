@@ -1,5 +1,9 @@
 {{- define "saas-api.fullname" -}}
-{{- .Release.Name | trunc 63 | trimSuffix "-" }}
+{{- if .UnifiedListener -}}
+{{- printf "%s-ee-http" (.Release.Name | trunc 55 | trimSuffix "-") -}}
+{{- else -}}
+{{- .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- end }}
 {{- end }}
 
 {{- define "saas-api.labels" -}}
