@@ -1,6 +1,6 @@
 # Features
 
-A feature is a product area of the console: a folder of [`app/src/features/`](../../src/features/) that owns its screens, its mutations, its UI state and its form schemas. Each feature documents itself in its own README, `app/src/features/<name>/README.md`, next to its code.
+A feature is a product area of the console: a folder of [`app/src/features/`](../../src/features/) that owns its screens, its mutations, its UI state and its form schemas. Each feature documents itself in its own README, `app/src/features/<name>/README.md`, next to its code. A feature in this sense is code. A [Feature](../glossary.md#feature) with a capital letter is a record of the product, the object of the `feature-catalog` feature below, and is neither a feature flag nor an entitlement.
 
 This page is the entry table. It has one row per folder of `app/src/features/`. The routes are the files of `app/src/routes/` that render the feature: a route only loads data and assembles a feature (see [routes as assemblers](../03-patterns/routes-as-assemblers.md)), so the feature README says what each screen does.
 
