@@ -3913,19 +3913,29 @@ export default {
         new: 'Créer une fonctionnalité',
         Actions: {
           edit: 'Modifier {{name}}',
+          changeStage: 'Changer l’étape de {{name}}',
+          delete: 'Supprimer {{name}}',
+          deleteForbidden:
+            'Cette fonctionnalité a déjà quitté une fois l’étape Planifiée : elle ne peut plus qu’être archivée.',
+          deleteForbiddenArchived:
+            'Une fonctionnalité archivée reste dans l’historique et ne peut pas être supprimée.',
         },
       },
       Detail: {
+        Actions: {
+          changeStage: 'Changer d’étape',
+          archive: 'Archiver',
+        },
         Details: {
           title: 'Détails',
           description:
-            'Ce qui identifie cette fonctionnalité, et quand elle a été créée et modifiée.',
+            'Ce qui identifie cette fonctionnalité, et quand elle a été créée puis mise à jour pour la dernière fois.',
           Fields: {
             slug: 'Slug',
             description: 'Description',
             tags: 'Tags',
-            created: 'Créée',
-            updated: 'Modifiée',
+            created: 'Créée le',
+            updated: 'Mise à jour le',
           },
           noTags: 'Aucun tag',
         },
@@ -3944,6 +3954,10 @@ export default {
             'Chaque changement d’étape et de cible, du plus récent au plus ancien.',
           loading: 'Chargement de la chronologie',
           loadMore: 'Charger plus',
+          loadedMore_one:
+            '{{count}} entrée de plus chargée. {{total}} au total.',
+          loadedMore_other:
+            '{{count}} entrées de plus chargées. {{total}} au total.',
           Problem: {
             title: 'La chronologie n’a pas pu être lue',
           },
@@ -3954,7 +3968,7 @@ export default {
           },
           by: 'par {{name}}',
           withRelease: 'avec la release',
-          note: '« {{note}} »',
+          note: '« {{note}} »',
           Stage: {
             created: 'Créée à l’étape',
             movedFrom: 'Passée de l’étape',
@@ -3994,14 +4008,14 @@ export default {
             targetYear: '2027',
           },
           Descriptions: {
-            slug: 'Lettres minuscules, chiffres et tirets. Il suit le nom tant que vous ne le modifiez pas, et ne pourra plus changer ensuite.',
+            slug: 'Lettres minuscules, chiffres et tirets. Il suit le nom tant que vous ne saisissez pas de slug vous-même, et ne pourra plus changer après la création.',
             slugLocked:
               'Le slug identifie la fonctionnalité et ne peut pas être modifié.',
             stage:
               'Une fonctionnalité créée à une autre étape que Planifiée ne pourra jamais être supprimée, seulement archivée.',
             tags: 'Entrée ou virgule pour ajouter un tag. Lettres minuscules et chiffres, avec un seul tiret entre les mots. {{max}} tags au plus.',
             targetStage:
-              'L’étape que cette fonctionnalité vise ensuite. Choisissez « Sans cible » s’il n’y en a pas.',
+              'L’étape que vise cette fonctionnalité. Choisissez « Sans cible » s’il n’y en a pas.',
           },
           Errors: {
             nameRequired: 'Saisissez un nom.',
@@ -4054,6 +4068,62 @@ export default {
           updateButton: 'Mettre à jour la fonctionnalité',
           invalidHint: 'Complétez ou corrigez les champs',
         },
+      },
+      Stage: {
+        title: 'Changer d’étape',
+        description:
+          'Fait passer {{name}} à une autre étape. N’importe quelle étape peut en suivre une autre.',
+        success: 'Étape changée : {{stage}}',
+        Form: {
+          Labels: {
+            stage: 'Nouvelle étape',
+            release: 'Release',
+            note: 'Note',
+          },
+          Placeholders: {
+            release: 'Aucune',
+            note: 'Facultative : pourquoi ce changement.',
+          },
+          Descriptions: {
+            release:
+              'La release dans laquelle ce changement a été livré, si vous la connaissez.',
+            note: 'Visible dans la chronologie. 500 caractères au plus.',
+          },
+          Errors: {
+            stageRequired: 'Choisissez l’étape vers laquelle passer.',
+            noteTooLong: 'Une note compte 500 caractères au plus.',
+            releaseNotFound:
+              'Cette release n’existe plus. Choisissez-en une autre, ou aucune.',
+          },
+          current: 'Étape actuelle',
+          submit: 'Changer d’étape',
+        },
+        Release: {
+          searchPlaceholder: 'Rechercher une release',
+          loading: 'Chargement des releases…',
+          failed:
+            'Les releases n’ont pas pu être lues. Vous pouvez changer l’étape sans en nommer une.',
+          empty: 'Il n’y a pas encore de release à nommer.',
+          needsScope:
+            'Nommer une release demande le scope read:releases, que votre session n’a pas.',
+        },
+        Result: {
+          warnings: 'Avertissements',
+          done: 'Terminé',
+        },
+        Refusals: {
+          alreadyInStage: 'Cette fonctionnalité est déjà à l’étape {{stage}}.',
+        },
+        Warnings: {
+          GA_WITHOUT_CARRIER:
+            'Rien n’indique où cette fonctionnalité est livrée. Nommez la release qui l’a livrée quand vous changez son étape.',
+        },
+      },
+      Delete: {
+        title: 'Supprimer {{name}} ?',
+        description:
+          'Cette fonctionnalité n’a jamais quitté l’étape Planifiée : elle peut donc être supprimée. Son historique est supprimé avec elle, et son slug redevient libre pour une autre fonctionnalité. Cette action est irréversible.',
+        success: 'Fonctionnalité supprimée avec succès',
       },
     },
     FeatureFlags: {

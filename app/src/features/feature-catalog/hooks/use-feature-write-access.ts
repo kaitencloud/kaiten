@@ -16,7 +16,7 @@ const FEATURE_WRITE_OPERATIONS = [
 ] as const satisfies readonly ApiOperationId[];
 
 /** Whether the session may write a Feature, as far as its scopes say, and whether they are known yet. */
-export type FeatureWriteAccess = {
+type FeatureWriteAccess = {
   allowed: boolean;
   /** The token is still being read: `allowed` is not an answer yet. */
   isPending: boolean;

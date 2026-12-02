@@ -10,13 +10,10 @@ import {
   handleListFeatures,
   handleUpdateFeature,
 } from '@/api-client/msw.gen';
-import { grantedScopesQueryKey } from '@/lib/granted-scopes';
-import {
-  createTestClient,
-  renderWithClient,
-} from '@/test-fixtures/billing-test-support';
+import { renderWithClient } from '@/test-fixtures/billing-test-support';
 import { buildFeature } from '../../../../../e2e/app/_support/fixtures';
 import { FeatureFormDialog } from '../form/feature-form-dialog';
+import { createClientWithScopes } from './feature-catalog-test-support';
 
 /**
  * What the tests of the dialog of a Feature share: the instant the console is at, the
@@ -125,8 +122,7 @@ export function renderDialog({
   onSuccess,
   scopes,
 }: RenderOptions = {}) {
-  const client = createTestClient();
-  client.setQueryData(grantedScopesQueryKey, scopes ?? null);
+  const client = createClientWithScopes(scopes);
   const view = renderWithClient(
     <FeatureFormDialog
       feature={feature}

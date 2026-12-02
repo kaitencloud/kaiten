@@ -11,7 +11,7 @@ import {
   dataTableSortableHeader,
 } from '@/functionals/table';
 import { formatDate } from '@/lib/detail';
-import { useFeatureWriteAccess } from '../../hooks';
+import { useFeatureWriteAccess } from '../../hooks/use-feature-write-access';
 import {
   compareTargetPeriods,
   featureStageSortKey,
@@ -56,6 +56,11 @@ function DateCell({ locale, value }: { locale: string; value: string }) {
   );
 }
 
+type FeaturesColumnsOptions = {
+  /** Opens the dialog of a change of stage for the Feature of a row. */
+  onChangeStage: (feature: Feature) => void;
+};
+
 /**
  * The columns of the list of Features: the name with its slug under it, the stage, the
  * target, the tags, since when the Feature is at its stage and when it was created. The
@@ -64,7 +69,9 @@ function DateCell({ locale, value }: { locale: string; value: string }) {
  * dates start from the latest. A session that may write a Feature has the actions of a row
  * after them.
  */
-export function useFeaturesColumns(): ColumnDef<Feature>[] {
+export function useFeaturesColumns({
+  onChangeStage,
+}: FeaturesColumnsOptions): ColumnDef<Feature>[] {
   const { i18n, t } = useTranslation();
   const locale = i18n.resolvedLanguage ?? 'en-US';
   const access = useFeatureWriteAccess();
@@ -131,11 +138,14 @@ export function useFeaturesColumns(): ColumnDef<Feature>[] {
       ...(withActions
         ? [
             createActionsColumn<Feature>((feature) => (
-              <FeatureRowActions feature={feature} />
+              <FeatureRowActions
+                feature={feature}
+                onChangeStage={onChangeStage}
+              />
             )),
           ]
         : []),
     ],
-    [locale, t, withActions],
+    [locale, onChangeStage, t, withActions],
   );
 }

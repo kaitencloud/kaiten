@@ -2,9 +2,12 @@ export {
   featureHistoryQueryOptions,
   featureQueryOptions,
   featuresQueryOptions,
+  startFeatureHistoryRead,
 } from './feature-query-options';
 export {
+  forgetDeletedFeatureQueries,
+  invalidateFeatureHistory,
   invalidateFeatureLists,
   invalidateFeatureQueries,
 } from './feature-query-invalidation';
-export { type SaveFeatureVariables, saveFeatureOnFresh } from './feature-save';
+export { saveFeatureOnFresh } from './feature-save';

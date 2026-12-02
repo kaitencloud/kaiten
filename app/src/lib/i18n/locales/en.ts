@@ -3855,9 +3855,19 @@ export default {
         new: 'Create Feature',
         Actions: {
           edit: 'Edit {{name}}',
+          changeStage: 'Change stage of {{name}}',
+          delete: 'Delete {{name}}',
+          deleteForbidden:
+            'This feature has already left Planned once: it can only be archived.',
+          deleteForbiddenArchived:
+            'An archived feature stays as history and cannot be deleted.',
         },
       },
       Detail: {
+        Actions: {
+          changeStage: 'Change stage',
+          archive: 'Archive',
+        },
         Details: {
           title: 'Details',
           description:
@@ -3885,6 +3895,8 @@ export default {
           description: 'Every change of stage and of target, newest first.',
           loading: 'Loading the timeline',
           loadMore: 'Load more',
+          loadedMore_one: '{{count}} more entry loaded. {{total}} in all.',
+          loadedMore_other: '{{count}} more entries loaded. {{total}} in all.',
           Problem: {
             title: 'The timeline could not be read',
           },
@@ -3939,10 +3951,10 @@ export default {
             slugLocked:
               'The slug identifies the feature and cannot be changed.',
             stage:
-              'A feature created at another stage than Planned can never be deleted, only archived.',
+              'A feature created at a stage other than Planned can never be deleted, only archived.',
             tags: 'Press Enter or a comma to add a tag. Lowercase letters and digits, with single hyphens between words. Up to {{max}} tags.',
             targetStage:
-              'The stage this feature aims at next. Choose “No target” when none is set.',
+              'The stage this feature is aimed at. Choose “No target” when none is set.',
           },
           Errors: {
             nameRequired: 'Enter a name.',
@@ -3992,6 +4004,61 @@ export default {
           updateButton: 'Update Feature',
           invalidHint: 'Complete or correct the fields',
         },
+      },
+      Stage: {
+        title: 'Change stage',
+        description:
+          'Moves {{name}} to another stage. Any stage can follow any other.',
+        success: 'Stage changed to {{stage}}',
+        Form: {
+          Labels: {
+            stage: 'New stage',
+            release: 'Release',
+            note: 'Note',
+          },
+          Placeholders: {
+            release: 'None',
+            note: 'Optional: why this change.',
+          },
+          Descriptions: {
+            release: 'The release this change came with, if you know it.',
+            note: 'Shown in the timeline. Up to 500 characters.',
+          },
+          Errors: {
+            stageRequired: 'Choose the stage to move to.',
+            noteTooLong: 'A note has at most 500 characters.',
+            releaseNotFound:
+              'This release no longer exists. Pick another one, or none.',
+          },
+          current: 'Current stage',
+          submit: 'Change stage',
+        },
+        Release: {
+          searchPlaceholder: 'Search a release',
+          loading: 'Loading the releases…',
+          failed:
+            'The releases could not be read. You can change the stage without naming one.',
+          empty: 'There is no release to name yet.',
+          needsScope:
+            'Naming a release needs the read:releases scope, which your session does not hold.',
+        },
+        Result: {
+          warnings: 'Warnings',
+          done: 'Done',
+        },
+        Refusals: {
+          alreadyInStage: 'This feature is already at the {{stage}} stage.',
+        },
+        Warnings: {
+          GA_WITHOUT_CARRIER:
+            'Nothing records where this feature is carried. Name the release it came with when you change its stage.',
+        },
+      },
+      Delete: {
+        title: 'Delete {{name}}?',
+        description:
+          'This feature never left Planned, so it can be deleted. Its history is deleted with it, and its slug becomes free for another feature. This cannot be undone.',
+        success: 'Feature deleted successfully',
       },
     },
     FeatureFlags: {

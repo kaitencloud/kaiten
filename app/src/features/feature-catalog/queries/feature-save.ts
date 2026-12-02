@@ -3,7 +3,7 @@ import { getFeature, updateFeature } from '@/api-client';
 import { FRESH_READ_OPTIONS, writeOnFresh } from '@/lib/api/fresh-write';
 import { featureToUpdateBody } from '../schemas';
 
-export type SaveFeatureVariables = {
+type SaveFeatureVariables = {
   featureSlug: string;
   /** What the form sends, built from the values it holds now. */
   edited: FeatureWritable;

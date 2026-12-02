@@ -4,7 +4,7 @@ export {
   FeaturesPageContent,
 } from './components';
 export {
-  featureHistoryQueryOptions,
   featureQueryOptions,
   featuresQueryOptions,
+  startFeatureHistoryRead,
 } from './queries';
