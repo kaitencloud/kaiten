@@ -127,7 +127,7 @@ func overLimit(ctx context.Context, checkGrant func(context.Context, string, str
 			"organization_id", organizationID, "entitlement_slug", EntitlementSlug)
 		return refused
 	default:
-		slog.WarnContext(ctx, "webhook event over the organization's monthly allowance, sent anyway: Core recorded the overuse",
+		slog.WarnContext(ctx, "webhook event over the organization's monthly allowance, eligible to send: Core recorded the overuse",
 			"organization_id", organizationID, "entitlement_slug", EntitlementSlug)
 		return overused
 	}

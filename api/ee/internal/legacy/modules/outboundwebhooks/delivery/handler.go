@@ -43,6 +43,9 @@ const (
 	// inbox_events dedup key, distinct from any other consumer of the same
 	// "kaiten.events" CDC topic.
 	inboxSource = "debezium:outbox_events:webhook-delivery"
+	// The usage decision is a different step from provider acceptance. Both
+	// delivery roles must use this key with the same SaaS inbox database.
+	overLimitSource = inboxSource + ":allowed-over-limit"
 )
 
 // eventInbox is the dedup record this handler needs from the shared inbox
@@ -50,6 +53,11 @@ const (
 type eventInbox interface {
 	AlreadyProcessed(ctx context.Context, message inbox.Message) (bool, error)
 	MarkProcessed(ctx context.Context, message inbox.Message) (bool, error)
+}
+
+type keyedInbox interface {
+	eventInbox
+	Checkpoint(context.Context, inbox.Message, func() bool) (bool, error)
 }
 
 // IdempotentQuota charges one logical outbox event across delivery attempts.
@@ -64,6 +72,7 @@ type Handler struct {
 	inbox      eventInbox
 	quota      Quota
 	eventQuota IdempotentQuota
+	checkpoint func(context.Context, inbox.Message, func() bool) (bool, error)
 }
 
 // NewHandler builds a delivery handler. inboxStore is taken as the eventInbox
@@ -78,8 +87,8 @@ func NewHandler(svixClient *svix.Svix, inboxStore eventInbox, quota Quota) *Hand
 
 // NewIdempotentHandler uses the same event keys in the dispatcher and the
 // hardened split subscriber. Failed sends remain pending for reconciliation.
-func NewIdempotentHandler(svixClient *svix.Svix, inboxStore eventInbox, quota IdempotentQuota) *Handler {
-	return &Handler{svixClient: svixClient, inbox: inboxStore, quota: quota, eventQuota: quota}
+func NewIdempotentHandler(svixClient *svix.Svix, inboxStore keyedInbox, quota IdempotentQuota) *Handler {
+	return &Handler{svixClient: svixClient, inbox: inboxStore, quota: quota, eventQuota: quota, checkpoint: inboxStore.Checkpoint}
 }
 
 // Handle is a Fiber handler for the Dapr pub/sub route.
@@ -204,15 +213,7 @@ func (h *Handler) deliver(ctx context.Context, event debezium.Event, requireRece
 	// and never counted: see countsItself.
 	spend := uncounted
 	if !countsItself(event.EventType, payload) {
-		var err error
-		granted := h.quota.Granted
-		if h.eventQuota != nil {
-			granted = h.eventQuota.GrantedForReplay
-			err = h.eventQuota.ConsumeWebhookEvent(ctx, event.OrganizationID, event.ID)
-		} else {
-			err = h.quota.Consume(ctx, event.OrganizationID, EntitlementSlug)
-		}
-		spend = classifySpend(ctx, granted, event.OrganizationID, err)
+		spend = h.checkUsage(ctx, message)
 	}
 	switch spend {
 	case refused:
@@ -275,6 +276,45 @@ func (h *Handler) deliver(ctx context.Context, event debezium.Event, requireRece
 		"event_id", event.ID, "event_type", event.EventType, "organization_id", event.OrganizationID)
 
 	return h.finish(ctx, message, cdc.Success, requireReceipt)
+}
+
+// checkUsage freezes an allowed-over-limit result before contacting Svix.
+// The usage authority keeps an accepted keyed count, but does not keep the
+// key on a threshold refusal. A fresh attempt must not turn a previously
+// permitted over-limit send into a count in a later usage window.
+func (h *Handler) checkUsage(ctx context.Context, message inbox.Message) spend {
+	if h.eventQuota == nil {
+		err := h.quota.Consume(ctx, message.OrganizationID, EntitlementSlug)
+		return classifySpend(ctx, h.quota.Granted, message.OrganizationID, err)
+	}
+
+	step := message
+	step.Source = overLimitSource
+	decision := unverified
+	remembered, err := h.checkpoint(ctx, step, func() bool {
+		err := h.eventQuota.ConsumeWebhookEvent(ctx, message.OrganizationID, message.MessageID)
+		decision = classifySpend(ctx, h.eventQuota.GrantedForReplay, message.OrganizationID, err)
+		return decision == overused
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "could not preserve webhook usage decision", "event_id", message.MessageID, "organization_id", message.OrganizationID, "error", err)
+		return unverified
+	}
+	if remembered {
+		if decision != overused {
+			// A saved usage decision is not a new grant. Do not retry the
+			// provider call if eligibility was revoked or cannot be read.
+			// Leave any earlier, unresolved send pending for reconciliation.
+			granted, err := h.eventQuota.GrantedForReplay(ctx, message.OrganizationID, EntitlementSlug)
+			if err != nil || !granted {
+				slog.WarnContext(ctx, "cannot resume allowed-over-limit webhook: current grant not confirmed",
+					"event_id", message.MessageID, "organization_id", message.OrganizationID, "error", err)
+				return unverified
+			}
+		}
+		return overused
+	}
+	return decision
 }
 
 // A conflict alone is not a receipt. Confirm the event at its original

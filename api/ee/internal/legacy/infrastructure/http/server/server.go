@@ -173,7 +173,7 @@ func (s *Server) setupApp() error {
 
 	queries := sqlc.New(s.deps.DB)
 	runs := rundb.New(queries, rundb.DefaultLeaseTTL)
-	inboxStore := inbox.New(queries)
+	inboxStore := inbox.New(s.deps.DB)
 	// Registered only where there is a demo sandbox to serve. It used to be
 	// unconditional, which put /api/demo on every deployment -- including the
 	// fleets that have no demo product and no credential to evaluate its flag

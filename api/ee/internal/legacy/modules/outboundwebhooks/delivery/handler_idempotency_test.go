@@ -10,13 +10,16 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/entitlementcheck"
+	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/inbox"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/cdc"
 	"github.com/kaitencloud/kaiten/api/pkg/debezium"
+	sdk "github.com/kaitencloud/sdk-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	svix "github.com/svix/svix-webhooks/go"
@@ -98,7 +101,7 @@ func TestIdempotentBillingSurvivesRetryAndSplitFallback(t *testing.T) {
 				_, _ = w.Write([]byte(acceptedBody))
 			})
 
-			store := &fakeInbox{}
+			store := &fakeCheckpointInbox{}
 			if scenario.failAt == "receipt" {
 				store.markErr = errors.New("receipt database down")
 			}
@@ -153,13 +156,88 @@ func TestIdempotentBillingLeavesUnconfirmedProviderOutcomesForReconciliation(t *
 				_, _ = w.Write([]byte(`{"detail":"synthetic rejection"}`))
 			})
 			quota := keyedQuotaStub{allowing()}
-			store := &fakeInbox{}
+			store := &fakeCheckpointInbox{}
 			h := NewIdempotentHandler(provider, store, quota)
 			require.Error(t, h.Consume(t.Context(), event))
 			require.Zero(t, store.marked)
 			require.Equal(t, []float64{1}, quota.deltas, "do not refund or acknowledge without a verified outcome")
 		})
 	}
+}
+
+func TestAllowedOverLimitDecisionSurvivesSplitFallback(t *testing.T) {
+	envelope := keyedEnvelope(time.Now().Add(-time.Minute))
+	event, err := debezium.Parse(envelope)
+	require.NoError(t, err)
+	var calls atomic.Int32
+	provider := stubIdempotentProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(acceptedBody))
+	})
+	store := &fakeCheckpointInbox{fakeInbox: fakeInbox{markErr: errors.New("receipt connection lost")}}
+	first := keyedQuotaStub{&fakeQuota{consumeErr: sdk.ErrThresholdExceeded, granted: true}}
+	unified := NewIdempotentHandler(provider, store, first)
+	require.Error(t, unified.Consume(t.Context(), event), "no delivery receipt yet")
+	require.EqualValues(t, 1, calls.Load())
+	require.Len(t, first.orgs, 1)
+	require.Empty(t, first.deltas)
+	require.Zero(t, store.marked, "usage marker is not the delivery receipt")
+	require.Equal(t, map[inbox.Message]bool{{
+		OrganizationID: event.OrganizationID, Source: overLimitSource, MessageID: event.ID,
+	}: true}, store.checkpoints)
+
+	// A fresh handler sees the same SaaS inbox after rollback. Even though
+	// the allowance now has room, it must not spend it for this event again.
+	store.markErr = nil
+	second := keyedQuotaStub{&fakeQuota{granted: false}}
+	split := NewIdempotentHandler(provider, store, second)
+	app := fiber.New()
+	RegisterSubscriber(app.Group("/dapr"), split)
+	require.Equal(t, "RETRY", postEvent(t, app, envelope)["status"], "the usage decision cannot authorize a revoked grant")
+	require.EqualValues(t, 1, calls.Load())
+	require.Zero(t, store.marked)
+	second.granted = true
+	require.Equal(t, "SUCCESS", postEvent(t, app, envelope)["status"])
+	require.EqualValues(t, 2, calls.Load(), "delivery was retried with the provider key")
+	require.Empty(t, second.orgs, "retained decision bypasses further metering")
+	require.Empty(t, second.deltas)
+	require.Equal(t, 1, store.marked)
+}
+
+func TestAllowedOverLimitSendRequiresSavedUsageDecision(t *testing.T) {
+	event, err := debezium.Parse(keyedEnvelope(time.Now().Add(-time.Minute)))
+	require.NoError(t, err)
+	store := &fakeCheckpointInbox{checkpointErr: errors.New("usage marker could not commit")}
+	quota := keyedQuotaStub{&fakeQuota{consumeErr: sdk.ErrThresholdExceeded, granted: true}}
+	h := NewIdempotentHandler(nil, store, quota) // a provider call fails this test
+	require.Error(t, h.Consume(t.Context(), event))
+	require.Len(t, quota.orgs, 1)
+	require.Empty(t, store.checkpoints)
+	require.Zero(t, store.marked)
+}
+
+type fakeCheckpointInbox struct {
+	fakeInbox
+	checkpoints   map[inbox.Message]bool
+	checkpointErr error
+}
+
+func (f *fakeCheckpointInbox) Checkpoint(_ context.Context, message inbox.Message, decide func() bool) (bool, error) {
+	if f.checkpoints[message] {
+		return true, nil
+	}
+	remember := decide()
+	if f.checkpointErr != nil {
+		return false, f.checkpointErr
+	}
+	if remember {
+		if f.checkpoints == nil {
+			f.checkpoints = make(map[inbox.Message]bool)
+		}
+		f.checkpoints[message] = true
+	}
+	return remember, nil
 }
 
 type keyedQuotaStub struct{ *fakeQuota }
@@ -176,7 +254,7 @@ func TestIdempotentBillingDoesNotReplayExpiredEvents(t *testing.T) {
 	event, err := debezium.Parse(keyedEnvelope(time.Now().Add(-13 * time.Hour)))
 	require.NoError(t, err)
 	quota := keyedQuotaStub{allowing()}
-	h := NewIdempotentHandler(nil, &fakeInbox{}, quota)
+	h := NewIdempotentHandler(nil, &fakeCheckpointInbox{}, quota)
 	require.Error(t, h.Consume(t.Context(), event))
 	require.Empty(t, quota.deltas, "an expired event must not reach the meter")
 }
