@@ -33,17 +33,10 @@ SELECT
  (SELECT COALESCE(SUM(a.credits_reserved),0)::numeric FROM ai_inference a WHERE (NOT sqlc.arg(hide_ai)::boolean OR e.type <> 'NUMBER_AI_CREDIT')
  AND a.organization_id=i.organization_id AND a.instance_id=i.id AND a.entitlement_id=e.id AND a.status='RESERVED' AND a.expires_at>date_trunc('milliseconds', clock_timestamp() AT TIME ZONE 'UTC')) AS reserved,
   e.limit_scope,
-  CASE WHEN e.limit_scope = 'RESOURCE' THEN
-    (SELECT count(*) FROM entitlement_resource_usage rc
-      WHERE rc.instance_id = i.id AND rc.entitlement_id = e.id)
-  ELSE 0 END::bigint AS resource_count,
-  CASE WHEN e.limit_scope = 'RESOURCE' THEN
-    (SELECT count(*) FROM entitlement_resource_usage rl
-      WHERE rl.instance_id = i.id AND rl.entitlement_id = e.id
-        AND rl.period_start IS NOT DISTINCT FROM eu.period_start
-        AND (iee.value->>'value')::numeric >= 0
-        AND (rl.value->>'value')::numeric >= (iee.value->>'value')::numeric)
-  ELSE 0 END::bigint AS resources_at_limit
+  CASE WHEN e.limit_scope = 'RESOURCE'
+    THEN entitlement_resource_count(i.id, e.id) ELSE 0 END::bigint AS resource_count,
+  CASE WHEN e.limit_scope = 'RESOURCE'
+    THEN entitlement_resources_at_limit(i.id, e.id, eu.period_start, iee.value) ELSE 0 END::bigint AS resources_at_limit
 FROM instance i
 JOIN instance_effective_entitlement iee
   ON iee.instance_id = i.id
@@ -74,7 +67,10 @@ WHERE i.id = sqlc.arg(instance_id)
 -- With a resource_key, usage_value and period_start are that resource's counter
 -- (NULL when it holds none); without one they are the pair row's, which for a
 -- RESOURCE entitlement is the summary of its highest counter. resource_count and
--- resources_at_limit are as in GetEntitlementsUsageForInstanceWithFallback.
+-- resources_at_limit are as in GetEntitlementsUsageForInstanceWithFallback, and
+-- are 0 unless this is the entitlement's own read: no resource_key, and
+-- with_resource_counts. A reader that discards them (the read of one resource, the
+-- list of a pair's resources) does not pay for two counts over the pair's resources.
 SELECT
   i.id              AS instance_id,
   i.license_id      AS license_id,
@@ -99,17 +95,10 @@ SELECT
   ib.live_ended_at,
  (SELECT COALESCE(SUM(a.credits_reserved),0)::numeric FROM ai_inference a WHERE a.organization_id=i.organization_id AND a.instance_id=i.id AND a.entitlement_id=e.id AND a.status='RESERVED' AND a.expires_at>date_trunc('milliseconds', clock_timestamp() AT TIME ZONE 'UTC')) AS reserved,
   e.limit_scope,
-  CASE WHEN e.limit_scope = 'RESOURCE' THEN
-    (SELECT count(*) FROM entitlement_resource_usage rc
-      WHERE rc.instance_id = i.id AND rc.entitlement_id = e.id)
-  ELSE 0 END::bigint AS resource_count,
-  CASE WHEN e.limit_scope = 'RESOURCE' THEN
-    (SELECT count(*) FROM entitlement_resource_usage rl
-      WHERE rl.instance_id = i.id AND rl.entitlement_id = e.id
-        AND rl.period_start IS NOT DISTINCT FROM eu.period_start
-        AND (iee.value->>'value')::numeric >= 0
-        AND (rl.value->>'value')::numeric >= (iee.value->>'value')::numeric)
-  ELSE 0 END::bigint AS resources_at_limit
+  CASE WHEN e.limit_scope = 'RESOURCE' AND sqlc.narg(resource_key)::text IS NULL AND sqlc.arg(with_resource_counts)::boolean
+    THEN entitlement_resource_count(i.id, e.id) ELSE 0 END::bigint AS resource_count,
+  CASE WHEN e.limit_scope = 'RESOURCE' AND sqlc.narg(resource_key)::text IS NULL AND sqlc.arg(with_resource_counts)::boolean
+    THEN entitlement_resources_at_limit(i.id, e.id, eu.period_start, iee.value) ELSE 0 END::bigint AS resources_at_limit
 FROM (VALUES (true)) AS sentinel(ok)
 LEFT JOIN instance i
   ON i.slug            = sqlc.arg(instance_slug)

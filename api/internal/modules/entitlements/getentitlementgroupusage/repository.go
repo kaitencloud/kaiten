@@ -60,6 +60,9 @@ func (r *QueryRepository) GetEntitlementGroupUsage(ctx context.Context, groupSlu
 			return nil, kaitenerrors.Validation("GetEntitlementGroupUsage.InvalidStoredValue", err.Error())
 		}
 
+		// closedWindow: the pair's row belongs to a window that has closed, so the
+		// usage reads as zero and none of its resources is at its limit now.
+		closedWindow := false
 		isNumberFamily := row.EntitlementType == db.EntitlementTypeNUMBER || row.EntitlementType == db.EntitlementTypeNUMBERAICREDIT
 		if isNumberFamily && row.ResetPeriod != nil {
 			var stored *entitlementvalue.NumberUsageValue
@@ -93,6 +96,10 @@ func (r *QueryRepository) GetEntitlementGroupUsage(ctx context.Context, groupSlu
 				},
 			}
 			item.CurrentPeriodStart, item.CurrentPeriodEnd = &window.Start, &window.End
+			closedWindow = storedPeriodStart == nil || !storedPeriodStart.Equal(window.Start)
+		}
+		if row.LimitScope == db.EntitlementLimitScopeRESOURCE {
+			item.Resources = instancesschema.NewUsageResources(row.ResourceCount, row.ResourcesAtLimit, closedWindow)
 		}
 
 		result = append(result, item)

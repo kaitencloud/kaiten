@@ -52,10 +52,11 @@ func (r *QueryRepository) GetEntitlementResourceUsage(ctx context.Context, insta
 	}
 	done := effectivelookup.Time(ctx, effectivelookup.ReaderREST)
 	result, err := r.repository.GetEntitlementUsageForInstanceOrDefault(ctx, db.GetEntitlementUsageForInstanceOrDefaultParams{
-		ResourceKey:     &resourceKey,
-		OrganizationID:  organizationID,
-		InstanceSlug:    instanceSlug,
-		EntitlementSlug: entitlementSlug,
+		ResourceKey:        &resourceKey,
+		WithResourceCounts: false, // one resource's usage carries no resources block
+		OrganizationID:     organizationID,
+		InstanceSlug:       instanceSlug,
+		EntitlementSlug:    entitlementSlug,
 	})
 	done()
 	if err != nil {

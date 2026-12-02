@@ -867,10 +867,11 @@ func waitForReportedUsage(t *testing.T, organizationID, trackedOrgID uuid.UUID, 
 
 	require.Eventually(t, func() bool {
 		result, err := queries.GetEntitlementUsageForInstanceOrDefault(context.Background(), instancesdb.GetEntitlementUsageForInstanceOrDefaultParams{
-			ResourceKey:     nil,
-			OrganizationID:  organizationID,
-			InstanceSlug:    trackedOrgID.String(),
-			EntitlementSlug: entitlementSlug,
+			ResourceKey:        nil,
+			WithResourceCounts: false,
+			OrganizationID:     organizationID,
+			InstanceSlug:       trackedOrgID.String(),
+			EntitlementSlug:    entitlementSlug,
 		})
 		if err != nil || result.EntitlementID == nil {
 			return false

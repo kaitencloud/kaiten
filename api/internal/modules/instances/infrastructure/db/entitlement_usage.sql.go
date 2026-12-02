@@ -411,35 +411,28 @@ SELECT
   ib.live_ended_at,
  (SELECT COALESCE(SUM(a.credits_reserved),0)::numeric FROM ai_inference a WHERE a.organization_id=i.organization_id AND a.instance_id=i.id AND a.entitlement_id=e.id AND a.status='RESERVED' AND a.expires_at>date_trunc('milliseconds', clock_timestamp() AT TIME ZONE 'UTC')) AS reserved,
   e.limit_scope,
-  CASE WHEN e.limit_scope = 'RESOURCE' THEN
-    (SELECT count(*) FROM entitlement_resource_usage rc
-      WHERE rc.instance_id = i.id AND rc.entitlement_id = e.id)
-  ELSE 0 END::bigint AS resource_count,
-  CASE WHEN e.limit_scope = 'RESOURCE' THEN
-    (SELECT count(*) FROM entitlement_resource_usage rl
-      WHERE rl.instance_id = i.id AND rl.entitlement_id = e.id
-        AND rl.period_start IS NOT DISTINCT FROM eu.period_start
-        AND (iee.value->>'value')::numeric >= 0
-        AND (rl.value->>'value')::numeric >= (iee.value->>'value')::numeric)
-  ELSE 0 END::bigint AS resources_at_limit
+  CASE WHEN e.limit_scope = 'RESOURCE' AND $1::text IS NULL AND $2::boolean
+    THEN entitlement_resource_count(i.id, e.id) ELSE 0 END::bigint AS resource_count,
+  CASE WHEN e.limit_scope = 'RESOURCE' AND $1::text IS NULL AND $2::boolean
+    THEN entitlement_resources_at_limit(i.id, e.id, eu.period_start, iee.value) ELSE 0 END::bigint AS resources_at_limit
 FROM (VALUES (true)) AS sentinel(ok)
 LEFT JOIN instance i
-  ON i.slug            = $2
- AND i.organization_id = $3
+  ON i.slug            = $3
+ AND i.organization_id = $4
 LEFT JOIN entitlement e
-  ON e.slug            = $4
- AND e.organization_id = $3
+  ON e.slug            = $5
+ AND e.organization_id = $4
 LEFT JOIN instance_effective_entitlement iee
   ON iee.instance_id    = i.id
  AND iee.entitlement_id = e.id
 LEFT JOIN entitlement_usage eu
   ON eu.instance_id    = i.id
  AND eu.entitlement_id = e.id
- AND eu.organization_id = $3
+ AND eu.organization_id = $4
 LEFT JOIN entitlement_resource_usage ru
   ON ru.instance_id    = i.id
  AND ru.entitlement_id = e.id
- AND ru.organization_id = $3
+ AND ru.organization_id = $4
  AND ru.resource_key   = $1::text
 LEFT JOIN "license" l
   ON l.id = i.license_id
@@ -449,10 +442,11 @@ LEFT JOIN instance_billing ib
 `
 
 type GetEntitlementUsageForInstanceOrDefaultParams struct {
-	ResourceKey     *string   `json:"resource_key"`
-	InstanceSlug    string    `json:"instance_slug"`
-	OrganizationID  uuid.UUID `json:"organization_id"`
-	EntitlementSlug string    `json:"entitlement_slug"`
+	ResourceKey        *string   `json:"resource_key"`
+	WithResourceCounts bool      `json:"with_resource_counts"`
+	InstanceSlug       string    `json:"instance_slug"`
+	OrganizationID     uuid.UUID `json:"organization_id"`
+	EntitlementSlug    string    `json:"entitlement_slug"`
 }
 
 type GetEntitlementUsageForInstanceOrDefaultRow struct {
@@ -492,11 +486,15 @@ type GetEntitlementUsageForInstanceOrDefaultRow struct {
 // With a resource_key, usage_value and period_start are that resource's counter
 // (NULL when it holds none); without one they are the pair row's, which for a
 // RESOURCE entitlement is the summary of its highest counter. resource_count and
-// resources_at_limit are as in GetEntitlementsUsageForInstanceWithFallback.
+// resources_at_limit are as in GetEntitlementsUsageForInstanceWithFallback, and
+// are 0 unless this is the entitlement's own read: no resource_key, and
+// with_resource_counts. A reader that discards them (the read of one resource, the
+// list of a pair's resources) does not pay for two counts over the pair's resources.
 // The subscription a BILLING_PERIOD window follows (§6.7 rule 5).
 func (q *Queries) GetEntitlementUsageForInstanceOrDefault(ctx context.Context, arg GetEntitlementUsageForInstanceOrDefaultParams) (GetEntitlementUsageForInstanceOrDefaultRow, error) {
 	row := q.db.QueryRow(ctx, getEntitlementUsageForInstanceOrDefault,
 		arg.ResourceKey,
+		arg.WithResourceCounts,
 		arg.InstanceSlug,
 		arg.OrganizationID,
 		arg.EntitlementSlug,
@@ -556,17 +554,10 @@ SELECT
  (SELECT COALESCE(SUM(a.credits_reserved),0)::numeric FROM ai_inference a WHERE (NOT $1::boolean OR e.type <> 'NUMBER_AI_CREDIT')
  AND a.organization_id=i.organization_id AND a.instance_id=i.id AND a.entitlement_id=e.id AND a.status='RESERVED' AND a.expires_at>date_trunc('milliseconds', clock_timestamp() AT TIME ZONE 'UTC')) AS reserved,
   e.limit_scope,
-  CASE WHEN e.limit_scope = 'RESOURCE' THEN
-    (SELECT count(*) FROM entitlement_resource_usage rc
-      WHERE rc.instance_id = i.id AND rc.entitlement_id = e.id)
-  ELSE 0 END::bigint AS resource_count,
-  CASE WHEN e.limit_scope = 'RESOURCE' THEN
-    (SELECT count(*) FROM entitlement_resource_usage rl
-      WHERE rl.instance_id = i.id AND rl.entitlement_id = e.id
-        AND rl.period_start IS NOT DISTINCT FROM eu.period_start
-        AND (iee.value->>'value')::numeric >= 0
-        AND (rl.value->>'value')::numeric >= (iee.value->>'value')::numeric)
-  ELSE 0 END::bigint AS resources_at_limit
+  CASE WHEN e.limit_scope = 'RESOURCE'
+    THEN entitlement_resource_count(i.id, e.id) ELSE 0 END::bigint AS resource_count,
+  CASE WHEN e.limit_scope = 'RESOURCE'
+    THEN entitlement_resources_at_limit(i.id, e.id, eu.period_start, iee.value) ELSE 0 END::bigint AS resources_at_limit
 FROM instance i
 JOIN instance_effective_entitlement iee
   ON iee.instance_id = i.id

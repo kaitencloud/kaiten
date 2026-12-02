@@ -55,10 +55,11 @@ func (r *QueryRepository) List(ctx context.Context, instanceSlug, entitlementSlu
 	// one statement: the usage clock, never the application node's.
 	done := effectivelookup.Time(ctx, effectivelookup.ReaderREST)
 	pair, err := r.repository.GetEntitlementUsageForInstanceOrDefault(ctx, db.GetEntitlementUsageForInstanceOrDefaultParams{
-		ResourceKey:     nil,
-		OrganizationID:  organizationID,
-		InstanceSlug:    instanceSlug,
-		EntitlementSlug: entitlementSlug,
+		ResourceKey:        nil,
+		WithResourceCounts: false, // the list reads the pair's configuration, not its counts
+		OrganizationID:     organizationID,
+		InstanceSlug:       instanceSlug,
+		EntitlementSlug:    entitlementSlug,
 	})
 	done()
 	if err != nil {

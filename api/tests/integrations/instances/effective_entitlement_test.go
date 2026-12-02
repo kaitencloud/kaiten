@@ -204,7 +204,10 @@ SELECT e.id              AS entitlement_id,
        date_trunc('milliseconds', clock_timestamp() AT TIME ZONE 'UTC')::timestamp(3) AS now,
        ''::text AS billing_status,
        NULL::timestamp AS billing_anchor_at,
-       NULL::timestamp AS live_ended_at
+       NULL::timestamp AS live_ended_at,
+       e.limit_scope,
+       0::bigint AS resource_count,
+       0::bigint AS resources_at_limit
 FROM entitlement_group eg
 JOIN entitlement_group_membership egm ON egm.entitlement_group_id = eg.id
 JOIN entitlement e ON e.id = egm.entitlement_id
@@ -363,7 +366,7 @@ func TestEffectiveEntitlementReadersAreUnchanged(t *testing.T) {
 				want := legacyRows[db.GetEntitlementUsageForInstanceOrDefaultRow](t, legacyEntitlementUsageForInstanceOrDefault,
 					instanceSlug, org, entitlementSlug)
 				got, err := instancesDB.GetEntitlementUsageForInstanceOrDefault(ctx, db.GetEntitlementUsageForInstanceOrDefaultParams{
-					ResourceKey: nil, OrganizationID: org, InstanceSlug: instanceSlug, EntitlementSlug: entitlementSlug,
+					ResourceKey: nil, WithResourceCounts: true, OrganizationID: org, InstanceSlug: instanceSlug, EntitlementSlug: entitlementSlug,
 				})
 				require.NoError(t, err)
 				require.Len(t, want, 1)

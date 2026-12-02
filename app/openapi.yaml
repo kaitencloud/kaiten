@@ -5561,6 +5561,9 @@ components:
             - $ref: "#/components/schemas/NumberEntitlementValue"
             - $ref: "#/components/schemas/BooleanEntitlementValue"
             - $ref: "#/components/schemas/ConfigEntitlementValue"
+        resources:
+          $ref: "#/components/schemas/UsageResources"
+          description: "Only on a RESOURCE entitlement: usageValue is its highest counter and licenseValue the limit of each resource; this says how many resources hold a counter and how many have reached the limit, as the entitlement's own usage does. As in the entitlement's own usage, the row carries the counter of its highest resource, its event count included. The detail per resource is listEntitlementResources."
         usageValue:
           description: Current usage value, discriminated by the 'type' field. Null when nothing has been reported yet.
           discriminator:
@@ -5671,7 +5674,7 @@ components:
           type: string
         resources:
           $ref: "#/components/schemas/UsageResources"
-          description: "Only on a RESOURCE entitlement: value is its highest counter and limit the limit of each resource; this says how many resources hold a counter and how many have reached the limit. The detail per resource is listEntitlementResources."
+          description: "Only on a RESOURCE entitlement: value is its highest counter and limit the limit of each resource; this says how many resources hold a counter and how many have reached the limit. The entitlement's own row carries the counter of its highest resource, its event count included: value.event_count is that resource's, not a total over the resources. The detail per resource is listEntitlementResources."
         source:
           description: "license: the licence grants it (add-ons, boosts and an exception may change it); addon: an add-on attached does; exception: only the instance's exception does"
           enum:
@@ -5772,7 +5775,7 @@ components:
           type: string
         resources:
           $ref: "#/components/schemas/UsageResources"
-          description: "Only on a RESOURCE entitlement: value is its highest counter and limit the limit of each resource; this says how many resources hold a counter and how many have reached the limit. The detail per resource is listEntitlementResources."
+          description: "Only on a RESOURCE entitlement: value is its highest counter and limit the limit of each resource; this says how many resources hold a counter and how many have reached the limit. The entitlement's own row carries the counter of its highest resource, its event count included: value.event_count is that resource's, not a total over the resources. The detail per resource is listEntitlementResources."
         source:
           description: "license: the licence grants it (add-ons, boosts and an exception may change it); addon: an add-on attached does; exception: only the instance's exception does"
           enum:
@@ -15722,7 +15725,7 @@ components:
           type: string
         resources:
           $ref: "#/components/schemas/UsageResources"
-          description: "Only on a RESOURCE entitlement: value is its highest counter and limit the limit of each resource; this says how many resources hold a counter and how many have reached the limit. The detail per resource is listEntitlementResources."
+          description: "Only on a RESOURCE entitlement: value is its highest counter and limit the limit of each resource; this says how many resources hold a counter and how many have reached the limit. The entitlement's own row carries the counter of its highest resource, its event count included: value.event_count is that resource's, not a total over the resources. The detail per resource is listEntitlementResources."
         source:
           description: "license: the licence grants it (add-ons, boosts and an exception may change it); addon: an add-on attached does; exception: only the instance's exception does. Null on numeric journal replay; AI phase replay preserves its original snapshot."
           enum:
@@ -27488,7 +27491,7 @@ paths:
       tags:
         - instances
     post:
-      description: "Report a usage metric for one resource of an entitlement whose limitScope is RESOURCE: one counter per resource of the instance, each measured against the entitlement's limit. Same body, headers and answers as reportEntitlementUsageMetric, with the counter, the limit gate and the usage window those of the resource: the answer's value is the resource's counter and its resourceKey names it. A resource needs no declaring; its first accepted report creates its counter, and a refused one creates nothing. A report that would open a resource past the ceiling of resources an entitlement may count on an instance (KAITEN_USAGE_MAX_RESOURCES, 10000 by default) answers 422 ReportEntitlementUsageMetric.ResourceLimitReached. An entitlement whose limitScope is INSTANCE answers 422 ReportEntitlementUsageMetric.ResourceKeyNotAllowed. Only numeric values are accepted here: an AI credit pool counts per instance. Add and remove with append and 1 and -1; set writes the absolute count, which corrects a drift."
+      description: "Report a usage metric for one resource of an entitlement whose limitScope is RESOURCE: one counter per resource of the instance, each measured against the entitlement's limit. Same body, headers and answers as reportEntitlementUsageMetric, with the counter, the limit gate and the usage window those of the resource: the answer's value is the resource's counter and its resourceKey names it. A resource needs no declaring; its first accepted report creates its counter, and a refused one creates nothing. A report that would open a resource past the ceiling of resources an entitlement may count on an instance (KAITEN_USAGE_MAX_RESOURCES, 10000 by default) answers 422 ReportEntitlementUsageMetric.ResourceLimitReached. An entitlement whose limitScope is INSTANCE answers 422 ReportEntitlementUsageMetric.ResourceKeyNotAllowed. Only numeric values are accepted here: an AI credit pool counts per instance. Add and remove with append and 1 and -1; set writes the absolute count, which corrects a drift. Each resource closes its own usage windows, on its own next report: the USAGE_PERIOD_ROLLED_OVER events of an entitlement therefore grow with the number of resources times the number of windows, above all for HOUR and DAY periods."
       operationId: reportEntitlementResourceUsageMetric
       parameters:
         - description: Instance slug

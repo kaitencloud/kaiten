@@ -183,7 +183,7 @@ type EntitlementUsage struct {
 	ResourceKey *string `json:"resourceKey,omitempty" doc:"The resource this usage counts: set on a resource's own usage and on the events of its reports, absent on the usage of an entitlement."`
 	// Resources summarises the counters behind a RESOURCE entitlement's usage:
 	// Value is the highest of them, Limit the limit of each.
-	Resources *UsageResources `json:"resources,omitempty" doc:"Only on a RESOURCE entitlement: value is its highest counter and limit the limit of each resource; this says how many resources hold a counter and how many have reached the limit. The detail per resource is listEntitlementResources."`
+	Resources *UsageResources `json:"resources,omitempty" doc:"Only on a RESOURCE entitlement: value is its highest counter and limit the limit of each resource; this says how many resources hold a counter and how many have reached the limit. The entitlement's own row carries the counter of its highest resource, its event count included: value.event_count is that resource's, not a total over the resources. The detail per resource is listEntitlementResources."`
 }
 
 type AuditTrail struct {
