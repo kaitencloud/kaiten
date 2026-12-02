@@ -99,6 +99,52 @@ describe('RetryableProblem', () => {
   });
 });
 
+describe('RetryableProblem on a screen of another domain', () => {
+  it('draws the alert it is given in place of the billing one, and still reads again when asked', async () => {
+    const onRetry = vi.fn();
+    render(
+      <RetryableProblem
+        alert={<p role="alert">The timeline could not be read</p>}
+        error={apiError(503, { detail: 'the store is busy', status: 503 })}
+        onRetry={onRetry}
+      />,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The timeline could not be read',
+    );
+    expect(screen.queryByText('the store is busy')).toBeNull();
+    expect(screen.queryByText('The data could not be read')).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers the retry or not as the screen says, whatever billing reads in the error', () => {
+    const scope = apiError(403, {
+      code: 'Auth.MissingScope',
+      detail: 'missing required scope: read:features',
+      status: 403,
+    });
+    const { rerender } = render(
+      <RetryableProblem error={scope} onRetry={() => {}} retryable />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+
+    rerender(
+      <RetryableProblem
+        error={apiError(503, { detail: 'busy', status: 503 })}
+        onRetry={() => {}}
+        retryable={false}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+});
+
 describe('the title of a read that failed', () => {
   it.each([500, 502, 503])(
     'does not say a %s was refused: the server could not answer, nobody refused',
