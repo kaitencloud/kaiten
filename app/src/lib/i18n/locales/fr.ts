@@ -8151,6 +8151,33 @@ export default {
         unlimited: 'Illimité',
       },
     },
+    FeatureCatalog: {
+      stage: {
+        PLANNED: 'Planifiée',
+        ALPHA: 'Alpha',
+        BETA: 'Bêta',
+        GA: 'Disponible',
+        DEPRECATED: 'Dépréciée',
+        ARCHIVED: 'Archivée',
+      },
+      target: {
+        none: 'Sans cible',
+      },
+      periodUnit: {
+        year: 'Année',
+        half: 'Semestre',
+        quarter: 'Trimestre',
+        month: 'Mois',
+      },
+      period: {
+        half: 'S{{index}} {{year}}',
+        quarter: 'T{{index}} {{year}}',
+      },
+      periodIndex: {
+        half: 'S{{index}}',
+        quarter: 'T{{index}}',
+      },
+    },
     Targeting: {
       rule: 'Règle',
       variant: 'Variante',
