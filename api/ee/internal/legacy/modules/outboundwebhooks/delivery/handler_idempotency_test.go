@@ -168,6 +168,10 @@ func (q keyedQuotaStub) ConsumeWebhookEvent(ctx context.Context, org, _ string) 
 	return q.Consume(ctx, org, EntitlementSlug)
 }
 
+func (q keyedQuotaStub) GrantedForReplay(ctx context.Context, org, slug string) (bool, error) {
+	return q.Granted(ctx, org, slug)
+}
+
 func TestIdempotentBillingDoesNotReplayExpiredEvents(t *testing.T) {
 	event, err := debezium.Parse(keyedEnvelope(time.Now().Add(-13 * time.Hour)))
 	require.NoError(t, err)

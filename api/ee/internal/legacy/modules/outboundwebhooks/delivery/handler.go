@@ -56,6 +56,7 @@ type eventInbox interface {
 type IdempotentQuota interface {
 	Quota
 	ConsumeWebhookEvent(ctx context.Context, organizationID, eventID string) error
+	GrantedForReplay(ctx context.Context, organizationID, entitlementSlug string) (bool, error)
 }
 
 type Handler struct {
@@ -204,12 +205,14 @@ func (h *Handler) deliver(ctx context.Context, event debezium.Event, requireRece
 	spend := uncounted
 	if !countsItself(event.EventType, payload) {
 		var err error
+		granted := h.quota.Granted
 		if h.eventQuota != nil {
+			granted = h.eventQuota.GrantedForReplay
 			err = h.eventQuota.ConsumeWebhookEvent(ctx, event.OrganizationID, event.ID)
 		} else {
 			err = h.quota.Consume(ctx, event.OrganizationID, EntitlementSlug)
 		}
-		spend = classifySpend(ctx, h.quota, event.OrganizationID, err)
+		spend = classifySpend(ctx, granted, event.OrganizationID, err)
 	}
 	switch spend {
 	case refused:

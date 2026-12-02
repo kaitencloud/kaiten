@@ -175,7 +175,8 @@ func (c *Checker) report(ctx context.Context, organizationID, entitlementSlug st
 	}
 
 	var apiErr *sdk.Error
-	if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound {
+	if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound &&
+		(key == "" || apiErr.Code == "ReportEntitlementUsageMetric.ContextNotFound") {
 		return fmt.Errorf("report %+v of %q: %w: %w", delta, entitlementSlug, ErrNotLicensed, err)
 	}
 
@@ -202,6 +203,16 @@ func (c *Checker) Entitled(ctx context.Context, externalOrganizationID, entitlem
 // value comes back with no limit. Anything else that keeps the KbK from answering is
 // an error, never a no.
 func (c *Checker) Granted(ctx context.Context, organizationID, entitlementSlug string) (bool, error) {
+	return c.granted(ctx, organizationID, entitlementSlug, false)
+}
+
+// GrantedForReplay accepts only the usage API's typed missing-instance and
+// missing-grant errors as no allowance. A routing error is not a licence decision.
+func (c *Checker) GrantedForReplay(ctx context.Context, organizationID, entitlementSlug string) (bool, error) {
+	return c.granted(ctx, organizationID, entitlementSlug, true)
+}
+
+func (c *Checker) granted(ctx context.Context, organizationID, entitlementSlug string, strict bool) (bool, error) {
 	organizationID = strings.TrimSpace(organizationID)
 	if organizationID == "" {
 		return false, nil
@@ -218,7 +229,8 @@ func (c *Checker) Granted(ctx context.Context, organizationID, entitlementSlug s
 	usage, err := client.Instances.GetEntitlementUsageMetric(ctx, organizationID, entitlementSlug)
 	if err != nil {
 		var apiErr *sdk.Error
-		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound {
+		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound &&
+			(!strict || apiErr.Code == "GetEntitlementUsageMetrics.InstanceNotFound" || apiErr.Code == "GetEntitlementUsageMetrics.EntitlementNotAssigned") {
 			return false, nil
 		}
 

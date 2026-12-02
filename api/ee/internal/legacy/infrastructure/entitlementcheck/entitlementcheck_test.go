@@ -126,6 +126,42 @@ func TestVerifiedWebhookRefundIsIdempotentAfterLostReply(t *testing.T) {
 	}, ledger)
 }
 
+func TestWebhookUsageAndGrantDoNotTreatARouteMissAsNoLicence(t *testing.T) {
+	for _, tc := range []struct {
+		name, reportCode, grantCode string
+		missing                     bool
+	}{
+		{name: "gateway route missing"},
+		{name: "wrong grant endpoint", reportCode: "Other.NotFound", grantCode: "GetEntitlementUsageMetrics.EntitlementNotFound"},
+		{name: "instance has no grant", reportCode: "ReportEntitlementUsageMetric.ContextNotFound", grantCode: "GetEntitlementUsageMetrics.EntitlementNotAssigned", missing: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				code := tc.grantCode
+				if r.Method == http.MethodPost {
+					code = tc.reportCode
+				}
+				w.Header().Set("Content-Type", "application/problem+json")
+				w.WriteHeader(http.StatusNotFound)
+				_ = json.NewEncoder(w).Encode(map[string]any{"status": http.StatusNotFound, "code": code})
+			}))
+			t.Cleanup(server.Close)
+			checker, err := New(server.URL, credential(t))
+			require.NoError(t, err)
+			err = checker.ConsumeWebhookEvent(t.Context(), organization, "evt-1")
+			require.Error(t, err)
+			require.Equal(t, tc.missing, errors.Is(err, ErrNotLicensed))
+			granted, err := checker.GrantedForReplay(t.Context(), organization, slug)
+			require.False(t, granted)
+			if tc.missing {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
+			}
+		})
+	}
+}
+
 func TestWebhookDebitRequiresAnEchoedTransactionID(t *testing.T) {
 	url, deltas := kbk(t, http.StatusOK, usage)
 	checker, err := New(url, credential(t))

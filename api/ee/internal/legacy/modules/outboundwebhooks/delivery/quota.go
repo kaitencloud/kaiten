@@ -96,7 +96,7 @@ func countsItself(eventType string, data map[string]any) bool {
 // rejected report to its audit trail. Either way the event goes out. Only a licence
 // that grants no events at all stops it -- and a 409 alone does not say which of the
 // two it is, so a refusal is followed by a read of the grant.
-func classifySpend(ctx context.Context, quota Quota, organizationID string, err error) spend {
+func classifySpend(ctx context.Context, checkGrant func(context.Context, string, string) (bool, error), organizationID string, err error) spend {
 	switch {
 	case err == nil:
 		return spent
@@ -105,7 +105,7 @@ func classifySpend(ctx context.Context, quota Quota, organizationID string, err 
 			"organization_id", organizationID, "entitlement_slug", EntitlementSlug, "error", err)
 		return refused
 	case errors.Is(err, sdk.ErrThresholdExceeded):
-		return overLimit(ctx, quota, organizationID)
+		return overLimit(ctx, checkGrant, organizationID)
 	default:
 		slog.ErrorContext(ctx, "webhook event allowance could not be verified, not sent to Svix",
 			"organization_id", organizationID, "entitlement_slug", EntitlementSlug, "error", err)
@@ -115,8 +115,8 @@ func classifySpend(ctx context.Context, quota Quota, organizationID string, err 
 
 // overLimit tells a licence that grants 0 events, whose every event is over its
 // limit, from one whose month's allowance is used up.
-func overLimit(ctx context.Context, quota Quota, organizationID string) spend {
-	granted, err := quota.Granted(ctx, organizationID, EntitlementSlug)
+func overLimit(ctx context.Context, checkGrant func(context.Context, string, string) (bool, error), organizationID string) spend {
+	granted, err := checkGrant(ctx, organizationID, EntitlementSlug)
 	switch {
 	case err != nil:
 		slog.ErrorContext(ctx, "webhook event over the licence's limit, and its grant could not be read, not sent to Svix",
