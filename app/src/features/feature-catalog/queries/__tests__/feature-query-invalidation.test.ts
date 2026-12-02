@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import {
   getFeatureQueryKey,
   listFeatureHistoryInfiniteQueryKey,
@@ -7,6 +7,8 @@ import {
 } from '@/api-client/@tanstack/react-query.gen';
 import { allFeaturesOptions } from '@/lib/api/all-pages-query-options';
 import {
+  forgetDeletedFeatureQueries,
+  invalidateFeatureHistory,
   invalidateFeatureLists,
   invalidateFeatureQueries,
 } from '../feature-query-invalidation';
@@ -89,5 +91,73 @@ describe('after a write to one Feature', () => {
 
     expect(isStale(client, small)).toBe(true);
     expect(isStale(client, large)).toBe(true);
+  });
+});
+
+describe('after a change of stage, which adds an entry to the history', () => {
+  it('marks the history of the Feature stale, whatever page size it was read with, and nothing else', async () => {
+    const { client, history, list, one, other, otherHistory } = filledClient();
+
+    await invalidateFeatureHistory(client, 'dark-mode');
+
+    expect(isStale(client, history)).toBe(true);
+    for (const key of [list, one, other, otherHistory]) {
+      expect(isStale(client, key)).toBe(false);
+    }
+  });
+});
+
+describe('when the lists are invalidated while none is on screen', () => {
+  it('reads the list again all the same, so that the list route does not draw it from the cache', async () => {
+    const client = new QueryClient();
+    const queryKey = allFeaturesOptions().queryKey;
+    const queryFn = vi.fn().mockResolvedValue({ hasMore: false, items: [] });
+    await client.fetchQuery({ queryFn, queryKey });
+    expect(client.getQueryCache().find({ queryKey })?.getObserversCount()).toBe(
+      0,
+    );
+
+    await invalidateFeatureLists(client);
+
+    expect(queryFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks for every stale list to be read again, not the ones on screen alone', async () => {
+    const { client } = filledClient();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+
+    await invalidateFeatureLists(client);
+
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: listFeaturesQueryKey(),
+      refetchType: 'all',
+    });
+  });
+});
+
+describe('after a Feature is deleted', () => {
+  it('drops the page of the Feature and its history, whatever page size it was read with', () => {
+    const { client, history, one } = filledClient();
+    const other = listFeatureHistoryInfiniteQueryKey({
+      path: { featureSlug: 'dark-mode' },
+      query: { limit: 200 },
+    });
+    client.setQueryData(other, { pageParams: [], pages: [] });
+
+    forgetDeletedFeatureQueries(client, 'dark-mode');
+
+    expect(client.getQueryState(one)).toBeUndefined();
+    expect(client.getQueryState(history)).toBeUndefined();
+    expect(client.getQueryState(other)).toBeUndefined();
+  });
+
+  it('leaves the lists, which the delete marks stale, and another Feature alone', () => {
+    const { client, list, other, otherHistory } = filledClient();
+
+    forgetDeletedFeatureQueries(client, 'dark-mode');
+
+    for (const key of [list, other, otherHistory]) {
+      expect(client.getQueryState(key)).toBeDefined();
+    }
   });
 });
