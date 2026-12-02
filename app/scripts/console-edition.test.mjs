@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -63,11 +63,23 @@ test('explicit Cloud composes the shared root and one leaf without changing CE',
   }
 });
 
-test('the image stages only the selected static output', (t) => {
+test('the image stages only the selected static output and notices', (t) => {
   const script = resolve(root, 'scripts/build-container.sh');
-  for (const [setting, expected] of [['community', 'ce'], ['cloud', 'cloud'], ['invalid', null]]) {
+  const notices = ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'TRADEMARKS.md'];
+  for (const [setting, expected, hasEE] of [
+    ['community', 'ce', false], ['community', 'ce', true],
+    ['cloud', 'cloud', true], ['cloud', null, false], ['invalid', null, false],
+  ]) {
     const workspace = mkdtempSync(join(tmpdir(), 'kaiten-console-image-'));
     t.after(() => rmSync(workspace, { force: true, recursive: true }));
+    mkdirSync(join(workspace, 'scripts'));
+    copyFileSync(resolve(root, '../scripts/package-license-notices.sh'),
+      join(workspace, 'scripts/package-license-notices.sh'));
+    for (const file of notices) writeFileSync(join(workspace, file), file);
+    if (hasEE) {
+      mkdirSync(join(workspace, 'app/ee'), { recursive: true });
+      writeFileSync(join(workspace, 'app/ee/LICENSE'), 'Cloud terms');
+    }
     for (const output of ['app/dist', 'app/.kaiten-cloud/dist']) {
       mkdirSync(join(workspace, output), { recursive: true });
       writeFileSync(join(workspace, output, 'index.html'), 'other edition');
@@ -98,11 +110,17 @@ esac
     });
     if (expected === null) {
       assert.equal(result.status, 1);
-      assert.match(result.stderr, /expected KAITEN_BUILD_EDITION/);
-      assert.throws(() => readFileSync(join(workspace, 'generated')));
+      assert.match(result.stderr, setting === 'cloud' ? /missing app\/ee\/LICENSE/ : /expected KAITEN_BUILD_EDITION/);
+      assert.ok(!existsSync(join(workspace, 'console-out')));
+      if (setting === 'invalid') assert.ok(!existsSync(join(workspace, 'generated')));
     } else {
       assert.equal(result.status, 0, result.stderr);
       assert.equal(readFileSync(join(workspace, 'console-out/index.html'), 'utf8'), expected);
+      const legal = join(workspace, 'console-out/legal/license-notices');
+      for (const file of notices) assert.equal(readFileSync(join(legal, file), 'utf8'), file);
+      const ee = join(legal, 'LICENSE-EE');
+      if (setting === 'cloud') assert.equal(readFileSync(ee, 'utf8'), 'Cloud terms');
+      else assert.ok(!existsSync(ee));
     }
   }
 });

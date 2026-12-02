@@ -13,8 +13,12 @@ import tempfile
 
 TAG = re.compile(r"npd-ee-v([1-9][0-9]\.(?:[1-9]|1[0-2])\.(?:0|[1-9][0-9]*)-rc\.[1-9][0-9]*)")
 GIT = ("git", "--no-replace-objects", "--no-lazy-fetch")
+OSS_NOTICES = ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "TRADEMARKS.md")
+EE_LICENSES = ("api/ee/LICENSE", "app/ee/LICENSE")
 SOURCE_PATHS = (
-    "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "TRADEMARKS.md",
+    *OSS_NOTICES,
+    *EE_LICENSES,
+    "scripts/package-license-notices.sh",
     ".dockerignore", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
     "api/Containerfile", "api/Containerfile.admin-tools", "api/go.mod", "api/go.sum",
     "api/cmd", "api/config", "api/internal", "api/pkg",
@@ -43,12 +47,19 @@ def write_json(path, data):
 
 
 def package(repo, revision, tag, version, out):
-    export(repo, revision, out / "source", *SOURCE_PATHS)
+    source = out / "source"
+    export(repo, revision, source, *SOURCE_PATHS)
+    backend, console = ((source / path).read_bytes() for path in EE_LICENSES)
+    if not backend.strip() or backend != console:
+        raise ValueError("the tagged API and Console EE licenses must be identical and nonempty")
     with tempfile.TemporaryDirectory(dir=out) as work:
         export(repo, revision, work, "charts/kaiten", "api/ee/rehearsal/npd")
         chart = Path(work) / "charts/kaiten"
         if (chart / "charts").exists():
             raise ValueError("expected the standalone charts/kaiten application chart")
+        # The application chart is not EE material; only the images are mixed.
+        for notice in OSS_NOTICES:
+            shutil.copyfile(source / notice, chart / notice)
         subprocess.run(("helm", "package", str(chart), "--version", version,
                         "--app-version", revision, "--destination", str(out)), check=True)
         # Operators render values from the same commit as the chart/images,
@@ -70,7 +81,8 @@ def package(repo, revision, tag, version, out):
             "args": {"KAITEN_BUILD_EDITION": "cloud"},
             "tags": [f"kaiten-npd-ee-{role}:{tag}"],
             "labels": {"org.opencontainers.image.revision": revision,
-                       "org.opencontainers.image.version": tag},
+                       "org.opencontainers.image.version": tag,
+                       "org.opencontainers.image.licenses": "Apache-2.0 AND LicenseRef-Kaiten-EE-1.0"},
             "platforms": ["linux/amd64", "linux/arm64"],
             "output": [f"type=oci,dest={role}.oci.tar"],
             "attest": ["type=provenance,disabled=true", "type=sbom,disabled=true"],

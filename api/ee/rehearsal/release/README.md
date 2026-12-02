@@ -24,6 +24,15 @@ one chart is packaged, `kaiten-26.12.0-rc.1.tgz`; its `appVersion` is the full
 commit ID. `release.json` and the three OCI revision labels record that same ID. The
 `npd/` directory contains the role values renderer, site schema/example, and
 runbook from that revision, separate from the image build context.
+The packager requires matching, nonempty EE licenses in the tagged `api/ee`
+and `app/ee`. Cloud images carry the Apache-2.0 and EE terms and the project
+notices; the API and admin tools store them at `/usr/share/licenses/kaiten/`.
+The Console includes them with its static assets at `/legal/license-notices/`.
+In those directories, `LICENSE-EE` applies only to material built from `ee/`.
+The OCI image license label describes the two scopes; it is not a dual-license
+choice. The Helm package itself is Apache-2.0 and carries only the OSS notices.
+Community builds do not ship the EE terms.
+
 No Helm dependencies are fetched. No Docker action is run by packaging.
 
 ## Inspect the build plan

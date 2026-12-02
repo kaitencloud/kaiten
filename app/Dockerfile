@@ -128,6 +128,8 @@ COPY api/internal/ ./api/internal/
 # CE still builds from the clean source export. The build-only edition input
 # selects what the static image contains, never a runtime browser switch.
 ARG KAITEN_BUILD_EDITION=community
+COPY LICENSE NOTICE THIRD_PARTY_NOTICES.md TRADEMARKS.md ./
+COPY scripts/package-license-notices.sh ./scripts/
 RUN sh app/scripts/build-container.sh
 
 # Production stage - Serve with nginx (non-root)

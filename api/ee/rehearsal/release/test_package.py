@@ -42,6 +42,7 @@ class PackageTest(unittest.TestCase):
             for path in (
                 "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "TRADEMARKS.md",
                 ".dockerignore", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
+                "scripts/package-license-notices.sh",
                 "api/Containerfile", "api/Containerfile.admin-tools", "api/go.mod", "api/go.sum",
                 "api/cmd/main.go", "api/config/config.go", "api/internal/core.go", "api/pkg/core.go",
                 "api/ee/go.mod", "api/ee/go.sum", "api/ee/cmd/main.go", "api/ee/internal/cloud.go",
@@ -51,6 +52,8 @@ class PackageTest(unittest.TestCase):
                 "docker/private-marker", ".github/workflows/marker.yml",
             ):
                 put(path)
+            for path in ("api/ee/LICENSE", "app/ee/LICENSE"):
+                put(path, "Tagged EE license\n")
             run("git", "add", ".")
             run("git", "commit", "-qm", "Tagged fixture")
             tagged_revision = run("git", "rev-parse", "HEAD").stdout.strip()
@@ -59,7 +62,9 @@ class PackageTest(unittest.TestCase):
             # Even a fully qualified-looking branch is not a tag.
             run("git", "branch", "refs/tags/npd-ee-v26.12.0-rc.2")
             put("charts/kaiten/values.yaml", "marker: newer\n")
+            put("api/ee/LICENSE", "Divergent terms\n")
             run("git", "commit", "-qam", "Newer fixture HEAD")
+            run("git", "tag", "npd-ee-v26.12.0-rc.4")
             put("charts/kaiten/values.yaml", "marker: staged\n")
             run("git", "add", "charts/kaiten/values.yaml")
             put("charts/kaiten/values.yaml", "marker: dirty\n")
@@ -80,6 +85,7 @@ class PackageTest(unittest.TestCase):
                 ("npd-ee-v26/12.0-rc.1", "expected npd-ee-v"),
                 ("npd-ee-v26.12.0-rc.2", "exact local tag"),
                 ("npd-ee-v26.12.0-rc.3", "exact local tag"),
+                ("npd-ee-v26.12.0-rc.4", "must be identical and nonempty"),
             ):
                 with self.subTest(tag=invalid):
                     rejected = root / "rejected"
@@ -99,6 +105,9 @@ class PackageTest(unittest.TestCase):
             self.assertRegex(metadata, rf"(?m)^appVersion: ['\"]?{tagged_revision}['\"]?$")
             with tarfile.open(chart) as archive:
                 self.assertEqual(archive.extractfile("kaiten/values.yaml").read(), b"marker: tagged\n")
+                for notice in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "TRADEMARKS.md"):
+                    self.assertEqual(archive.extractfile(f"kaiten/{notice}").read(), b"fixture\n")
+                self.assertNotIn("kaiten/LICENSE-EE", archive.getnames())
             release = json.loads((out / "release.json").read_text())
             self.assertEqual(release, {"tag": TAG, "revision": tagged_revision,
                                        "chart": chart.name, "chartVersion": "26.12.0-rc.1"})
@@ -106,6 +115,9 @@ class PackageTest(unittest.TestCase):
             source = out / "source"
             for retained in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "TRADEMARKS.md"):
                 self.assertEqual((source / retained).read_text(), "fixture\n")
+            for path in ("api/ee/LICENSE", "app/ee/LICENSE"):
+                self.assertEqual((source / path).read_text(), "Tagged EE license\n")
+            self.assertEqual((source / "scripts/package-license-notices.sh").read_text(), "fixture\n")
             self.assertEqual((source / "api/ee/internal/cloud.go").read_text(), "fixture\n")
             self.assertEqual((source / "app/revision.txt").read_text(), "$Format:%H$\n")
             for excluded in (".git", ".github", "charts", "docker", "api/ee/rehearsal", "packages/other",
@@ -141,6 +153,8 @@ class PackageTest(unittest.TestCase):
                 self.assertEqual(target["platforms"], ["linux/amd64", "linux/arm64"])
                 self.assertEqual(target["tags"], [f"kaiten-npd-ee-{role}:{TAG}"])
                 self.assertEqual(target["labels"]["org.opencontainers.image.revision"], tagged_revision)
+                self.assertEqual(target["labels"]["org.opencontainers.image.licenses"],
+                                 "Apache-2.0 AND LicenseRef-Kaiten-EE-1.0")
                 self.assertIn(target["output"], [[{"type": "oci", "dest": f"{role}.oci.tar"}],
                                                  [f"type=oci,dest={role}.oci.tar"]])
                 self.assertIn(target["attest"], [[{"type": "provenance", "disabled": True},

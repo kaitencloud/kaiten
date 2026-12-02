@@ -9,7 +9,8 @@
 infra/
 terraform/
 docker/
-scripts/
+scripts/*
+!scripts/package-license-notices.sh
 
 # Local dependencies, credentials and artifacts
 node_modules/
