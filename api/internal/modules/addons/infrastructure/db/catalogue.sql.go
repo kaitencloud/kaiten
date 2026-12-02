@@ -830,6 +830,7 @@ const listAddonPrices = `-- name: ListAddonPrices :many
 SELECT p.id, p.addon_id, p.billing_model, p.billing_timing, p.billing_period,
        p.unit_amount_decimal::text AS unit_amount_decimal, p.currency::text AS currency, p.meters_entitlement_id,
        coalesce(p.sale_unit_factor::text, '')::text AS sale_unit_factor, e.slug AS entitlement_slug, e.name AS entitlement_name,
+       coalesce(e.user_facing, false)::boolean AS entitlement_user_facing,
        e.sale_unit_singular, e.sale_unit_plural, p.display_label, p.display_order, p.is_default, p.status,
        p.deprecated_at, p.created_at, p.updated_at
 FROM addon_price p
@@ -849,26 +850,27 @@ type ListAddonPricesParams struct {
 }
 
 type ListAddonPricesRow struct {
-	ID                  uuid.UUID        `json:"id"`
-	AddonID             uuid.UUID        `json:"addon_id"`
-	BillingModel        BillingModel     `json:"billing_model"`
-	BillingTiming       BillingTiming    `json:"billing_timing"`
-	BillingPeriod       *BillingPeriod   `json:"billing_period"`
-	UnitAmountDecimal   string           `json:"unit_amount_decimal"`
-	Currency            string           `json:"currency"`
-	MetersEntitlementID *uuid.UUID       `json:"meters_entitlement_id"`
-	SaleUnitFactor      string           `json:"sale_unit_factor"`
-	EntitlementSlug     *string          `json:"entitlement_slug"`
-	EntitlementName     *string          `json:"entitlement_name"`
-	SaleUnitSingular    *string          `json:"sale_unit_singular"`
-	SaleUnitPlural      *string          `json:"sale_unit_plural"`
-	DisplayLabel        *string          `json:"display_label"`
-	DisplayOrder        int32            `json:"display_order"`
-	IsDefault           bool             `json:"is_default"`
-	Status              PriceStatus      `json:"status"`
-	DeprecatedAt        pgtype.Timestamp `json:"deprecated_at"`
-	CreatedAt           pgtype.Timestamp `json:"created_at"`
-	UpdatedAt           pgtype.Timestamp `json:"updated_at"`
+	ID                    uuid.UUID        `json:"id"`
+	AddonID               uuid.UUID        `json:"addon_id"`
+	BillingModel          BillingModel     `json:"billing_model"`
+	BillingTiming         BillingTiming    `json:"billing_timing"`
+	BillingPeriod         *BillingPeriod   `json:"billing_period"`
+	UnitAmountDecimal     string           `json:"unit_amount_decimal"`
+	Currency              string           `json:"currency"`
+	MetersEntitlementID   *uuid.UUID       `json:"meters_entitlement_id"`
+	SaleUnitFactor        string           `json:"sale_unit_factor"`
+	EntitlementSlug       *string          `json:"entitlement_slug"`
+	EntitlementName       *string          `json:"entitlement_name"`
+	EntitlementUserFacing bool             `json:"entitlement_user_facing"`
+	SaleUnitSingular      *string          `json:"sale_unit_singular"`
+	SaleUnitPlural        *string          `json:"sale_unit_plural"`
+	DisplayLabel          *string          `json:"display_label"`
+	DisplayOrder          int32            `json:"display_order"`
+	IsDefault             bool             `json:"is_default"`
+	Status                PriceStatus      `json:"status"`
+	DeprecatedAt          pgtype.Timestamp `json:"deprecated_at"`
+	CreatedAt             pgtype.Timestamp `json:"created_at"`
+	UpdatedAt             pgtype.Timestamp `json:"updated_at"`
 }
 
 func (q *Queries) ListAddonPrices(ctx context.Context, arg ListAddonPricesParams) ([]ListAddonPricesRow, error) {
@@ -897,6 +899,7 @@ func (q *Queries) ListAddonPrices(ctx context.Context, arg ListAddonPricesParams
 			&i.SaleUnitFactor,
 			&i.EntitlementSlug,
 			&i.EntitlementName,
+			&i.EntitlementUserFacing,
 			&i.SaleUnitSingular,
 			&i.SaleUnitPlural,
 			&i.DisplayLabel,
