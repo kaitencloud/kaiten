@@ -8,6 +8,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/config"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/provider"
 	billingstripe "github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/stripe"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/cdc"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/services"
 	"github.com/kaitencloud/kaiten/api/internal/modules/identity/resolvetokenauthorization"
 	"github.com/kaitencloud/kaiten/api/internal/modules/users/resolveauthorization"
@@ -34,6 +35,9 @@ var ErrBackgroundWorkersWithoutDatabase = errors.New(
 // lets services.Container.NewPgNotifyListener treat a mismatch as a wiring bug
 // instead of a supported configuration.
 type Options struct {
+	// CDCConsumers adds edition-owned handlers to the existing CDC stream.
+	CDCConsumers []cdc.Consumer
+
 	// DB is the pool every module builds its own generated sqlc client from.
 	//
 	// Nil is legal and means "construct the application without touching

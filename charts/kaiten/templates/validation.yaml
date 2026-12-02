@@ -62,7 +62,7 @@ code, and code nobody calls is exactly the failure this file fixes.
 {{- end }}
 {{- $cloud := .Values.cloud }}
 {{- if not $cloud.enabled }}
-{{- if or $cloud.migrate.enabled $cloud.demoStatusEnabled $cloud.runtimeDatabase.existingSecret $cloud.svixCatalogue.enabled $cloud.retainedSaaS.enabled $cloud.retainedSaaS.runHooks }}
+{{- if or $cloud.migrate.enabled $cloud.demoStatusEnabled $cloud.runtimeDatabase.existingSecret $cloud.svixCatalogue.enabled $cloud.retainedSaaS.enabled $cloud.retainedSaaS.runHooks $cloud.unifiedSaaS.enabled }}
 {{- fail "SaaS database, migration, demo-status, catalogue and retained-role bindings require cloud.enabled=true" }}
 {{- end }}
 {{- else }}
@@ -93,6 +93,27 @@ code, and code nobody calls is exactly the failure this file fixes.
 {{- $settings := (include "kaiten.retainedSaaS.values" . | fromYaml).Values }}
 {{- if and $settings.dapr.enabled (ne $settings.dapr.appId "saas-api") }}
 {{- fail "retained SaaS must keep the existing saas-api Dapr app ID" }}
+{{- end }}
+{{- end }}
+{{- if $cloud.unifiedSaaS.enabled }}
+{{- if or (not .Values.api.enabled) (not .Values.app.enabled) (not .Values.dapr.enabled) (not .Values.api.daprCallbackSecret) $cloud.retainedSaaS.enabled }}
+{{- fail "unified SaaS requires API, Console, authenticated Dapr, and no retained SaaS Deployment" }}
+{{- end }}
+{{- if or .Values.migrate.enabled $cloud.migrate.enabled $cloud.svixCatalogue.enabled .Values.bootstrap.platformCredential.enabled .Values.usageLedgerPartitions.enabled (has "saas-api" .Values.dapr.extraScopes) }}
+{{- fail "unified SaaS must not render migration or bootstrap jobs, or scope the broker to saas-api" }}
+{{- end }}
+{{- if not (and $cloud.runtimeDatabase.existingSecret $cloud.runtimeDatabase.existingSecretKey) }}
+{{- fail "unified SaaS requires an independently owned SaaS runtime Secret and key" }}
+{{- end }}
+{{- $settings := (include "kaiten.retainedSaaS.values" . | fromYaml).Values }}
+{{- if or $settings.onboarding.enabled $settings.bootstrap.enabled $settings.externalSecrets.enabled $settings.clerk.deleteToken.enabled $settings.clerk.applications $settings.svixEnvironments.environments $settings.svixSigning.webhooks.enabled $settings.svixSigning.clerkWebhook.enabled $settings.env }}
+{{- fail "unified SaaS supports the fleet profile with existing credentials and no provisioning or env overrides" }}
+{{- end }}
+{{- if or (not $settings.kaitenAPIURL) (not $settings.svixApiKey.existingSecret) (not $settings.svixApiKey.key) (not $settings.dogfooding.enabled) (not $settings.dogfooding.tokenSecretName) (not $settings.dogfooding.tokenSecretKey) }}
+{{- fail "unified SaaS requires the retained Core URL and existing Svix and dogfooding key references" }}
+{{- end }}
+{{- if or (not $settings.service.port) (eq (toString $settings.service.port) (toString .Values.api.service.port)) (eq (toString $settings.service.port) (toString .Values.api.service.platformPort)) }}
+{{- fail "unified SaaS requires a port distinct from Core HTTP and Platform" }}
 {{- end }}
 {{- end }}
 {{- $rt := $cloud.runtimeDatabase }}
@@ -134,7 +155,10 @@ code, and code nobody calls is exactly the failure this file fixes.
 {{- fail "cloud.svixCatalogue must use a dedicated key Secret" }}
 {{- end }}
 {{- end }}
-{{- $reserved := list "SAAS_API_DATABASE_CONNECTION_STRING" "KAITEN_EE_DEMO_STATUS_ENABLED" }}
+{{- $reserved := list "SAAS_API_DATABASE_CONNECTION_STRING" "KAITEN_EE_DEMO_STATUS_ENABLED" "KAITEN_EE_UNIFIED_SAAS" }}
+{{- if $cloud.unifiedSaaS.enabled }}
+{{- $reserved = concat $reserved (list "SAAS_API_CONFIG_FILE" "SAAS_API_LISTEN_PORT" "SAAS_API_DOGFOODING_TOKEN_FILE" "SVIX_API_KEY" "KAITEN_DAPR_CALLBACK_TOKEN") }}
+{{- end }}
 {{- range $reserved }}
 {{- if hasKey $.Values.api.env . }}
 {{- fail (printf "Cloud owns %s; do not set it in api.env" .) }}

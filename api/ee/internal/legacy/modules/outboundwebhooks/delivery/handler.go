@@ -21,8 +21,10 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/cdc"
 	"github.com/kaitencloud/kaiten/api/pkg/debezium"
 	svix "github.com/svix/svix-webhooks/go"
 	"go.opentelemetry.io/otel/attribute"
@@ -104,10 +106,35 @@ func (h *Handler) Handle(c fiber.Ctx) error {
 		return c.JSON(fiber.Map{"status": "DROP"})
 	}
 
+	return c.JSON(fiber.Map{"status": h.deliver(ctx, event, false)})
+}
+
+var _ cdc.Consumer = (*Handler)(nil)
+
+// Name is the stable Core dispatcher inbox identity. The SaaS inbox keeps its
+// original key so neither a transport switch nor rollback sends an old event again.
+func (*Handler) Name() string { return "webhook-delivery" }
+
+// Wants preserves the standalone consumer's event coverage. Envelope and
+// organization validation happen at the Core transport, before dispatch.
+func (*Handler) Wants(debezium.Event) bool { return true }
+
+func (h *Handler) Consume(ctx context.Context, event debezium.Event) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if h.deliver(ctx, event, true) == cdc.Retry {
+		return errors.New("webhook delivery needs redelivery")
+	}
+	return nil
+}
+
+// deliver uses the dedicated SaaS inbox explicitly. The Core dispatcher records
+// its own completion; its transaction is not a transaction over SaaS or Svix.
+func (h *Handler) deliver(ctx context.Context, event debezium.Event, requireReceipt bool) cdc.Decision {
 	var payload map[string]any
 	if err := event.ParseData(&payload); err != nil {
 		slog.ErrorContext(ctx, "failed to parse event data", "event_id", event.ID, "error", err)
-		return c.JSON(fiber.Map{"status": "DROP"})
+		return cdc.Drop
 	}
 
 	message := inbox.Message{
@@ -119,11 +146,11 @@ func (h *Handler) Handle(c fiber.Ctx) error {
 	alreadyDelivered, err := h.inbox.AlreadyProcessed(ctx, message)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to read inbox dedup", "event_id", event.ID, "error", err)
-		return c.JSON(fiber.Map{"status": "RETRY"})
+		return cdc.Retry
 	}
 	if alreadyDelivered {
 		slog.InfoContext(ctx, "duplicate CDC event, skipping", "event_id", event.ID, "event_type", event.EventType)
-		return c.JSON(fiber.Map{"status": "SUCCESS"})
+		return cdc.Success
 	}
 
 	messagePayload := map[string]any{
@@ -150,10 +177,9 @@ func (h *Handler) Handle(c fiber.Ctx) error {
 	}
 	switch spend {
 	case refused:
-		h.markProcessed(ctx, message)
-		return c.JSON(fiber.Map{"status": "DROP"})
+		return h.finish(ctx, message, cdc.Drop, requireReceipt)
 	case unverified:
-		return c.JSON(fiber.Map{"status": "RETRY"})
+		return cdc.Retry
 	case spent, overused, uncounted:
 	}
 
@@ -170,42 +196,62 @@ func (h *Handler) Handle(c fiber.Ctx) error {
 		// Not sent, so not spent: a retry consumes it again, a drop never will. An
 		// overused or uncounted event was never counted, so there is nothing to give
 		// back.
+		if requireReceipt && unknownSvixOutcome(err) {
+			slog.ErrorContext(ctx, "CDC webhook provider acceptance is unknown", "event_id", event.ID, "organization_id", event.OrganizationID)
+		}
 		if spend == spent {
-			release(ctx, h.quota, event.OrganizationID)
+			cleanup, cancel := completionContext(ctx, requireReceipt)
+			release(cleanup, h.quota, event.OrganizationID)
+			cancel()
 		}
 
 		if isTransientSvixError(err) {
 			// Deliberately left unrecorded: the redelivery must retry the
 			// send, not read a "processed" row and skip it as a duplicate.
-			return c.JSON(fiber.Map{"status": "RETRY"})
+			return cdc.Retry
 		}
 
 		// A rejection Svix will keep rejecting: record the event and drop it,
 		// rather than hand Dapr a message that can only fail the same way on
 		// every redelivery.
-		h.markProcessed(ctx, message)
-		return c.JSON(fiber.Map{"status": "DROP"})
+		return h.finish(ctx, message, cdc.Drop, requireReceipt)
 	}
 
 	slog.InfoContext(ctx, "event sent to Svix",
 		"event_id", event.ID, "event_type", event.EventType, "organization_id", event.OrganizationID)
 
-	h.markProcessed(ctx, message)
-
-	return c.JSON(fiber.Map{"status": "SUCCESS"})
+	return h.finish(ctx, message, cdc.Success, requireReceipt)
 }
 
-// markProcessed records the event in the inbox, after the Svix call rather
-// than before it. A failure to record is logged and no more: the message is
-// already at Svix, which dedups a redelivery on the EventId sent with it, so
-// a missing inbox row costs an extra API call at worst -- while a missing
-// Svix message costs the customer their webhook. The redelivery that extra call
-// comes from is counted against the licence again: one event too many on the month,
-// against a webhook lost.
-func (h *Handler) markProcessed(ctx context.Context, message inbox.Message) {
-	if _, err := h.inbox.MarkProcessed(ctx, message); err != nil {
-		slog.ErrorContext(ctx, "failed to record inbox dedup", "event_id", message.MessageID, "error", err)
+// A timed-out provider call must not spend the time budget for recording a
+// terminal decision or attempting the existing quota compensation. This
+// bounded finalization cannot send another webhook.
+func completionContext(ctx context.Context, required bool) (context.Context, context.CancelFunc) {
+	if !required {
+		return ctx, func() {}
 	}
+	return context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+}
+
+func (h *Handler) finish(ctx context.Context, message inbox.Message, decision cdc.Decision, requireReceipt bool) cdc.Decision {
+	cleanup, cancel := completionContext(ctx, requireReceipt)
+	defer cancel()
+	if _, err := h.inbox.MarkProcessed(cleanup, message); err != nil {
+		slog.ErrorContext(ctx, "failed to record inbox dedup", "event_id", message.MessageID, "error", err)
+		if requireReceipt {
+			// Do not commit Core's mark while split rollback cannot see the
+			// SaaS result. A retry keeps the same Svix EventId, but the quota
+			// debit is not idempotent; this remains a cutover stop condition.
+			return cdc.Retry
+		}
+	}
+	return decision
+}
+
+// A lost response or server-side error does not prove the message was rejected.
+func unknownSvixOutcome(err error) bool {
+	var svixErr *svix.Error
+	return !errors.As(err, &svixErr) || svixErr.Status() == http.StatusRequestTimeout || svixErr.Status() >= http.StatusInternalServerError
 }
 
 // isTransientSvixError reports whether a failed Svix call is worth retrying.

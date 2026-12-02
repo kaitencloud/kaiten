@@ -13,6 +13,10 @@ cloud:
     existingSecret: ""
     existingSecretKey: SAAS_API_DATABASE_CONNECTION_STRING
   demoStatusEnabled: false
+  # One API Deployment for Core and fleet EE routes; bind existing credentials.
+  unifiedSaaS:
+    enabled: false
+    settings: {}
   # Switch the existing saas-api Helm release to the same image as Core while
   # retaining its independent Dapr app, Service, ingress and DB settings.
   retainedSaaS:

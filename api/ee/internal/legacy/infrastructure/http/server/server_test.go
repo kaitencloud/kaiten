@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/config"
@@ -15,6 +16,15 @@ import (
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/platform/auth"
 	"github.com/stretchr/testify/require"
 )
+
+func TestUnifiedServerRequiresWebhookCredential(t *testing.T) {
+	authorization, err := auth.New("http://127.0.0.1:1/api")
+	require.NoError(t, err)
+	var cfg config.Config
+	cfg.Svix.APIKey = "  "
+	_, err = New(Dependencies{Auth: authorization, UnifiedCDC: true}, cfg)
+	require.ErrorContains(t, err, "unified SaaS requires SVIX_API_KEY")
+}
 
 func TestRetainedServingProfiles(t *testing.T) {
 	for _, profile := range []string{"kbk", "fleet"} {
@@ -79,6 +89,27 @@ func TestRetainedServingProfiles(t *testing.T) {
 			for _, route := range []string{"GET /api/webhooks", "POST /api/plan/session", "PUT /api/beta-features/:flagSlug", "POST /dapr/webhook-delivery/events"} {
 				require.True(t, routes[route], route)
 			}
+			deps.UnifiedCDC = true
+			unified, err := New(deps, cfg)
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, unified.Stop(context.Background())) })
+			require.NotNil(t, unified.Consumer())
+			require.Equal(t, "webhook-delivery", unified.Consumer().Name())
+			res, err = unified.Router().Test(httptest.NewRequest(http.MethodGet, "/dapr/subscribe", nil))
+			require.NoError(t, err)
+			defer res.Body.Close()
+			require.Equal(t, http.StatusNotFound, res.StatusCode)
+			for route := range routes {
+				if strings.Contains(route, " /dapr/") {
+					delete(routes, route)
+				}
+			}
+			unifiedRoutes := map[string]bool{}
+			for _, route := range unified.Router().GetRoutes(true) {
+				unifiedRoutes[route.Method+" "+route.Path] = true
+			}
+			require.Equal(t, routes, unifiedRoutes, "unified EE must keep its HTTP routes but expose no second Dapr transport")
+
 			for _, route := range []string{"GET /api/demo/status", "POST /onboarding", "POST /webhooks/clerk/event", "POST /internal/ext-authz/svix/clerk-webhooks/*", "POST /internal/ext-authz/svix/webhooks/*"} {
 				require.Equal(t, profile == "kbk", routes[route], route)
 			}

@@ -16,7 +16,14 @@ import (
 // Compare the complete live router tables rather than maintaining a partial
 // Cloud deny list. The only preview delta is one GET on the tenant listener.
 // Reuse the production constructors, but no socket, DB or provider is needed.
+func TestUnifiedSaaSRequiresAuthenticatedCallbacks(t *testing.T) {
+	t.Setenv(unifiedSaaSEnv, "true")
+	_, err := NewServer(t.Context(), server.Dependencies{}, config.Config{})
+	require.ErrorContains(t, err, "requires authenticated Dapr callbacks")
+}
+
 func TestCloudPreservesCoreAndPlatformRouteTables(t *testing.T) {
+	t.Setenv(unifiedSaaSEnv, "false")
 	t.Setenv(clerkGatewaySecretFile, "")
 	core, err := server.New(t.Context(), server.Dependencies{}, config.Config{})
 	require.NoError(t, err)

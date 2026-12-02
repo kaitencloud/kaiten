@@ -12,9 +12,17 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
-// Run owns the lifetime of both HTTP listeners and their shared dependencies.
-// Bind both before serving either. A cancellation or a stopped listener then
-// attempts to drain both in parallel before closing workers and reporters.
+// EditionListener is an optional HTTP surface with its own router and port.
+// It cannot register on the tenant, Platform or CDC routers.
+type EditionListener struct {
+	App   *fiber.App
+	Port  uint
+	Ready func(context.Context) bool
+	Close func()
+}
+
+// Run binds every listener before serving any, then drains them before closing
+// workers and reporters.
 func (s *Server) Run(ctx context.Context) error {
 	if s.router == nil || s.platformRouter == nil {
 		return errors.New("application not initialized")
@@ -35,10 +43,19 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	defer func() { _ = platform.Close() }()
 
-	return runListeners(ctx,
-		listenerApp{"core", s.router, core},
-		listenerApp{"platform", s.platformRouter, platform},
-	)
+	listeners := []listenerApp{{"core", s.router, core}, {"platform", s.platformRouter, platform}}
+	if extra := s.deps.EditionListener; extra != nil {
+		if extra.App == nil || extra.Port == 0 {
+			return errors.New("edition listener requires a router and port")
+		}
+		ln, err := bind(ctx, extra.Port, "edition")
+		if err != nil {
+			return err
+		}
+		defer func() { _ = ln.Close() }()
+		listeners = append(listeners, listenerApp{"edition", extra.App, ln})
+	}
+	return runListeners(ctx, listeners...)
 }
 
 // Close releases the application dependencies when used without listeners,
@@ -48,6 +65,9 @@ func (s *Server) Close() {
 }
 
 func (s *Server) closeApplication() {
+	if extra := s.deps.EditionListener; extra != nil && extra.Close != nil {
+		extra.Close()
+	}
 	if s.app != nil {
 		s.app.Close()
 	}
