@@ -125,6 +125,8 @@ spec:
             {{- with $saas }}
             - name: KAITEN_EE_UNIFIED_SAAS
               value: "true"
+            - name: KAITEN_EE_PROVIDER_JWKS_URL
+              value: {{ required "unified SaaS requires the fleet gateway JWKS URL" .Values.ingress.middlewares.jwt.jwksUrl | quote }}
             - name: SAAS_API_IDEMPOTENT_WEBHOOK_BILLING
               value: "true"
             - name: SAAS_API_CONFIG_FILE

@@ -64,7 +64,7 @@ func Run(shutdown context.Context) error {
 		}
 	}()
 
-	role, err := newRole(ctx, shutdown, *cfg, false)
+	role, err := newRole(ctx, shutdown, *cfg, nil)
 	if err != nil {
 		return err
 	}
@@ -90,7 +90,10 @@ type Role struct {
 
 // NewUnified builds the same SaaS application without a broker callback. Core
 // owns listener lifetime and receives the SaaS handler through its dispatcher.
-func NewUnified(ctx context.Context) (*Role, error) {
+func NewUnified(ctx context.Context, authorization auth.Middleware) (*Role, error) {
+	if authorization == nil {
+		return nil, errors.New("unified SaaS requires an in-process Core authorization resolver")
+	}
 	cfg, err := config.LoadConfig()
 	if err != nil {
 		return nil, fmt.Errorf("load retained SaaS config: %w", err)
@@ -98,7 +101,10 @@ func NewUnified(ctx context.Context) (*Role, error) {
 	if !cfg.Svix.IdempotentBilling {
 		return nil, fmt.Errorf("unified SaaS requires idempotent webhook usage reporting")
 	}
-	return newRole(ctx, ctx, *cfg, true)
+	if cfg.Onboarding.Enabled || cfg.Kaiten.ClerkDeleteTokenFile != "" {
+		return nil, errors.New("unified SaaS only supports the fleet profile, not onboarding or Clerk deletion")
+	}
+	return newRole(ctx, ctx, *cfg, authorization)
 }
 
 func (r *Role) Ready(ctx context.Context) bool {
@@ -117,7 +123,8 @@ func (r *Role) Close() {
 	r.pool.Close()
 }
 
-func newRole(parent, startup context.Context, cfg config.Config, unifiedCDC bool) (role *Role, err error) {
+func newRole(parent, startup context.Context, cfg config.Config, authorization auth.Middleware) (role *Role, err error) {
+	unifiedCDC := authorization != nil
 	ctx, cancel := context.WithCancel(parent)
 	defer func() {
 		if role == nil {
@@ -174,9 +181,11 @@ func newRole(parent, startup context.Context, cfg config.Config, unifiedCDC bool
 		}
 	}
 
-	authorization, err := auth.New(cfg.Kaiten.APIURL)
-	if err != nil {
-		return nil, fmt.Errorf("build Core authorization resolver: %w", err)
+	if !unifiedCDC {
+		authorization, err = auth.New(cfg.Kaiten.APIURL)
+		if err != nil {
+			return nil, fmt.Errorf("build Core authorization resolver: %w", err)
+		}
 	}
 
 	deps := server.Dependencies{

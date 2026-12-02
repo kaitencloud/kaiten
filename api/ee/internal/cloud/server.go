@@ -19,9 +19,12 @@ import (
 	"github.com/kaitencloud/kaiten/api/ee/internal/cloudops/clerk"
 	"github.com/kaitencloud/kaiten/api/ee/internal/cloudops/demo"
 	"github.com/kaitencloud/kaiten/api/ee/internal/database/saasdb"
+	legacyauth "github.com/kaitencloud/kaiten/api/ee/internal/legacy/platform/auth"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/runtime"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/http/server"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/services"
+	"github.com/kaitencloud/kaiten/api/internal/kaiten"
+	"github.com/kaitencloud/kaiten/api/internal/platform/auth"
 	"github.com/kaitencloud/kaiten/api/pkg/secretfile"
 )
 
@@ -54,9 +57,17 @@ func NewServer(ctx context.Context, deps server.Dependencies, cfg config.Config)
 			if !deps.RetainCDCDeadLetters {
 				return nil, fmt.Errorf("%s requires retention on an existing, bound CDC dead-letter queue", unifiedSaaSEnv)
 			}
-			role, err := runtime.NewUnified(ctx)
+			verify, err := newProviderJWTVerifier(ctx, os.Getenv(providerJWKSEnv), nil)
 			if err != nil {
 				return nil, err
+			}
+			port := &organizationPort{}
+			role, err := runtime.NewUnified(ctx, legacyauth.Resolver(port.legacyAuthorization))
+			if err != nil {
+				return nil, err
+			}
+			deps.BindEditionCore = func(_ *kaiten.Kaiten, newCredentials func(auth.ProviderJWTVerifier) *auth.OrganizationCredentials) {
+				port.credentials = newCredentials(verify)
 			}
 			deps.EditionListener = &server.EditionListener{
 				App: role.Server.Router(), Port: role.Port,

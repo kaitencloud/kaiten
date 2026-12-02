@@ -1,0 +1,51 @@
+package cloud
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/platform/principal"
+	"github.com/kaitencloud/kaiten/api/internal/modules/identity/getauthorization"
+	"github.com/kaitencloud/kaiten/api/internal/platform/auth"
+	"github.com/kaitencloud/kaiten/api/internal/platform/caller"
+	"github.com/kaitencloud/kaiten/api/pkg/apierrors"
+)
+
+// Bound once during Core construction, before either HTTP listener serves.
+type organizationPort struct {
+	credentials *auth.OrganizationCredentials
+}
+
+func (p *organizationPort) legacyAuthorization(ctx context.Context, bearer string) (*principal.Principal, error) {
+	_, grants, err := resolveOrganization(ctx, p.credentials, bearer)
+	if err != nil {
+		switch apierrors.GetHTTPStatus(err) {
+		case http.StatusUnauthorized:
+			return nil, apierrors.Unauthorized("Auth.InvalidToken", "Core rejected the caller credential")
+		case http.StatusForbidden:
+			return nil, apierrors.Forbidden("Auth.AuthorizationDenied", "Core rejected the caller authorization")
+		default:
+			return nil, apierrors.Unavailable("Auth.AuthorizationUnavailable", "Current Core authorization could not be resolved")
+		}
+	}
+	return &principal.Principal{
+		Token: bearer, Subject: grants.Subject,
+		ExternalOrganizationID: grants.ExternalOrganizationID, Scopes: grants.Scopes,
+	}, nil
+}
+
+func resolveOrganization(ctx context.Context, credentials *auth.OrganizationCredentials, bearer string) (caller.OrganizationCaller, getauthorization.Authorization, error) {
+	if credentials == nil {
+		return caller.OrganizationCaller{}, getauthorization.Authorization{}, apierrors.Unavailable("Auth.AuthorizationUnavailable", "Current Core authorization could not be resolved")
+	}
+	ctx, err := credentials.Resolve(ctx, bearer)
+	if err != nil {
+		return caller.OrganizationCaller{}, getauthorization.Authorization{}, err
+	}
+	cl, err := caller.Organization(ctx)
+	if err != nil {
+		return cl, getauthorization.Authorization{}, err
+	}
+	grants, err := getauthorization.Current(ctx, cl)
+	return cl, grants, err
+}

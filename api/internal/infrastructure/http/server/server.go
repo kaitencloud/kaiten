@@ -49,6 +49,9 @@ type Dependencies struct {
 	RetainCDCDeadLetters bool
 	// EditionListener is a separate HTTP surface attached by the edition root.
 	EditionListener *EditionListener
+	// BindEditionCore runs once at startup, after the Core facades exist and before
+	// any listener starts. Only the trusted edition composition root supplies it.
+	BindEditionCore func(*kaiten.Kaiten, func(auth.ProviderJWTVerifier) *auth.OrganizationCredentials)
 	// DaprCallbackToken is the inbound sidecar credential, not a tenant token
 	// or the Dapr API credential used in the opposite direction.
 	DaprCallbackToken string
@@ -128,7 +131,8 @@ type Server struct {
 	// this process runs, and one shutdown to drain them. This server builds it
 	// (setupApp) and registers endpoints from it (registerModules); it does not
 	// assemble the object graph itself.
-	app *kaiten.Kaiten
+	app                     *kaiten.Kaiten
+	organizationProvisioner *jit.Provisioner
 
 	// ready latches true after the first successful readiness check, so we no
 	// longer recheck the schema version or register connectors. In external
@@ -318,6 +322,10 @@ func (s *Server) setupApplication() error {
 	}
 
 	s.app = app
+	s.organizationProvisioner = jit.NewProvisioner(app.InProcess())
+	if bind := s.deps.BindEditionCore; bind != nil {
+		bind(app, s.organizationCredentials)
+	}
 	return nil
 }
 
@@ -690,7 +698,7 @@ func (s *Server) setupCoreRoutes() (apiGroup, daprGroup fiber.Router) {
 	// transport package. It is legitimate here for the reason the surface exists --
 	// this middleware runs while the request's own principal is still being resolved,
 	// so there is no credential yet to authorize with.
-	apiGroup.Use(jit.NewMiddleware(jit.NewProvisioner(s.app.InProcess())))
+	apiGroup.Use(jit.NewMiddleware(s.organizationProvisioner))
 	usersAuthorization, tokenAuthorization := s.app.AuthorizationResolvers()
 	apiGroup.Use(auth.ResolveAuthorization(usersAuthorization, tokenAuthorization))
 
