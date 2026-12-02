@@ -28,15 +28,18 @@ skeletons are not in the barrel: import them from
 The panel is at most `90vh` high and `sm:max-w-lg` wide. `className` is merged
 over those classes, so `className="sm:max-w-5xl"` widens it. `disablePointerDismissal`
 keeps a click outside from closing the dialog, as `TargetingFormDialog` sets it.
-`onOpenChange` receives the reason as its second argument, so a dialog can refuse the
-closes that lose something and still take the others: the change of stage of a Feature
-ignores them all while its request is out, and the Escape key and the click outside
-while it shows a result.
+`onOpenChange` receives the details of the change as its second argument. Its `reason`
+is `escape-key`, `outside-press` or `close-press` (the cross) for what a person does,
+and the type has `trigger-press`, `focus-out`, `imperative-action` and `none` too. A
+dialog that refuses some closes names the reasons it refuses and takes every other, so
+that it can turn away the closes that lose something and still take the rest: the change
+of stage of a Feature ignores every close while its request is out, and the Escape key
+and the click outside while it shows a result.
 `initialFocus` names what takes the focus when the dialog opens: the first field of
 a form by default, which is the wrong place for a dialog whose first decision is not
 a field. The change of stage of a Feature (`FeatureStageDialog` in
-`app/src/features/feature-catalog/components/stage/`) puts it on the first stage that
-can be chosen.
+`app/src/features/feature-catalog/components/stage/`) puts it on the stage already
+chosen, or else on the first stage that can be chosen.
 
 ```tsx
 // app/src/features/connectors/attio/components/attio-mapping-editor-dialog.tsx (abridged)
@@ -78,7 +81,7 @@ submit button in the footer names it with `form={formId}`, as `ReasonDialog`
 ### When not to use it
 
 - The create and edit dialogs of the entities (customers, instances,
-  entitlements, deployment zones, components) use `StackedFormDialog`, a
+  entitlements, Features, deployment zones, components) use `StackedFormDialog`, a
   functional in `app/src/functionals/stacked-form-dialog/`, and open from a
   route. See [dialog via route](../../../docs/03-patterns/dialog-via-route.md#the-dialog-shell).
 - A dialog with its own anatomy uses the `Dialog` primitives directly, with

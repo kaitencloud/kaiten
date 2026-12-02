@@ -30,7 +30,8 @@ import {
 // Stripe connector, the page that says it is off): it keeps the receipt with a
 // dollar sign, so that these do not read as one invoice. An invoice itself is the
 // receipt with its lines of text. `catalog` is an area too: the section that holds
-// licenses, add-ons, entitlements and vouchers, drawn as the shelf they stand on.
+// Features, licenses, add-ons, entitlements and vouchers, drawn as the shelf they
+// stand on.
 // `ai` is the area of AI credits (the pricing of the models and the models
 // themselves), which holds several entities and so borrows none of their icons.
 // `feature` is a Feature of the catalogue, what the product promises, with its

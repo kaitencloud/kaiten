@@ -5,20 +5,17 @@ aims at, and how both read in the console. The domain owns no page, no route, no
 and no form: the list, the page of a Feature, its timeline and its dialogs are in
 [`features/feature-catalog`](../../features/feature-catalog/README.md).
 
-The domain is written ahead of some of its consumers, on purpose. A Feature is shown on
-the page of a feature flag, of an entitlement, of a Release and of an Instance once they
-are linked to it, and a feature does not import another feature (see
-[Import rules](../../../docs/AI_CONTEXT.md#import-rules)). So its words and its looks are
-written once, in the layer that every feature may import, instead of being extracted from
+The vocabulary is a domain, not a part of the feature, so that a feature that has to show
+a Feature, and so cannot import `features/feature-catalog` (see
+[Import rules](../../../docs/AI_CONTEXT.md#import-rules)), finds its stage, its period and
+their words in the layer every feature may import, written once instead of extracted from
 the first screen and reworked by each one that follows. Part of what `index.ts` exports
-may therefore have no caller yet: it is the vocabulary the screens to come are built
-against.
+has no caller outside `features/feature-catalog`: it is the vocabulary a screen that shows a
+Feature is built against.
 
-The features that consume it:
-
-- `features/feature-catalog`: the list, the page of a Feature and its dialogs;
-- `features/feature-flags`, `features/entitlements`, `features/releases` and
-  `features/instances`, once they show a Feature on their pages.
+The only feature that consumes it is `features/feature-catalog`: the list, the page of a
+Feature and its dialogs. No page of a feature flag, an entitlement, a Release or an Instance
+shows a Feature.
 
 ## What it holds
 
@@ -41,7 +38,8 @@ The icon of the entity is not here: it is `dataModelIcons.feature` in
 - A stage the API did not send. The contract types `Feature.stage` optional and always
   sends it; `FeatureStageBadge` draws nothing for `undefined` and never invents PLANNED. A
   stage that is none of the six, which a later API could send, is a neutral badge with the
-  API's word, so that it does not fail the page.
+  API's word, so that it does not fail the page; `FeatureStageMark` and the tables keyed by
+  stage take the six only.
 - Anything that knows a flag, an entitlement, a Release or an Instance. How a Feature is
   linked to them is for the feature that shows the link.
 
@@ -75,11 +73,12 @@ app/src/domains/feature-catalog/
   app's `Badge`, a `div`, so a sentence that holds one is not a `p`. Each stage has a tinted
   fill and a text drawn from the tokens of the theme, and `data-stage` carries the stage for
   a test. The text keeps above 4.5:1 on the page, a card and a muted row, in both themes
-  (the stories check each surface). ARCHIVED has the lightest tint, because its muted text
-  falls under 4.5:1 on a muted row in the dark theme with a stronger one. `FeatureStageMark`
-  is the solid fill of the same stage as a dot, for a list of choices and a timeline: it is
-  decoration, hidden from assistive technology, and sits beside the name or a sentence that
-  says the stage. A mark is `data-stage-mark`, so that a test counts badges and marks apart.
+  (the stories check each surface, in the dark theme and in the light one). ARCHIVED has the
+  lightest tint, because its muted text falls under 4.5:1 on a muted row in the dark theme
+  with a stronger one. `FeatureStageMark` is the solid fill of the same stage as a dot, for
+  a list of choices and a timeline: it is decoration, hidden from assistive technology, and
+  sits beside the name or a sentence that says the stage. A mark is `data-stage-mark`, so
+  that a test counts badges and marks apart.
 - **A period has four spellings and one spelling each.** A year (`2027`), a half
   (`2027-H1`), a quarter (`2027-Q1`) and a month (`2027-03`), never a day.
   `parseFeaturePeriod` reads what the pattern of the contract reads, nothing else (a test
@@ -99,8 +98,8 @@ app/src/domains/feature-catalog/
   for a reader west of Greenwich too. A year below 1000 keeps its four digits (`March 0027`), which `Intl` alone
   would write as a day. A value that is not a period is printed as it is, so
   that a spelling this build does not know still shows. `useFeaturePeriodFormatter` is the
-  same function bound to the language of the console, for a component and for the columns
-  of a table built in a `useMemo`. `formatFeaturePeriodIndex` writes the part a year does
+  same function bound to the language of the console, for a component (`FeatureTargetLabel`
+  takes it). `formatFeaturePeriodIndex` writes the part a year does
   not say (`T3`, `Mars`), and `FEATURE_PERIOD_UNITS`, `FEATURE_PERIOD_UNIT_LABEL_KEYS` and
   `featurePeriodIndexCount` give a form the units to choose from, their names and how many
   periods each has in a year.
@@ -118,7 +117,9 @@ in English and in French (and in a time zone west of Greenwich), and of the thre
 components and the hook. `components/stories/feature-stage-badge.stories.tsx` and
 `feature-target-label.stories.tsx` show the six stages, the marks, the badge on each surface,
 the four period shapes, a Feature with no target and the longest stage with the longest
-month. They run as tests with a blocking accessibility check, and pass in both themes.
+month. They run as tests with a blocking accessibility check, in the dark theme of the
+storybook; `StagesLight`, `OnEverySurfaceLight` and `EveryStageAimedAtLight` run the stages,
+the surfaces and the targets in the light theme too.
 
 ## Public API
 

@@ -2,7 +2,7 @@
 
 A create or edit dialog can have its own URL. `/customers/new` shows the customers page with the creation dialog open, and closing the dialog navigates back to `/customers`. A route renders the dialog; no `useState` decides whether it is open.
 
-- The URL can be shared and bookmarked, and the back button closes the dialog.
+- The URL can be shared and bookmarked, and the back button closes an open dialog.
 - When the route tree loads the page data before the dialog route renders (see [Where the dialog route sits](#where-the-dialog-route-sits)), the page under the dialog has no loading state: its data is already in the TanStack Query cache.
 - Create and edit dialogs work the same way.
 
@@ -32,7 +32,7 @@ In the code, `/customers/new`, `/integrations/service-accounts/new`, `/catalog/f
 
 ## A dialog route
 
-The component renders the dialog, always open. Its `onOpenChange` navigates back when the dialog closes.
+The component renders the dialog, always open. Its `onOpenChange` navigates to the page beneath when the dialog closes ([Leaving the dialog](#leaving-the-dialog) says what that does to the history).
 
 ```tsx
 // app/src/routes/releases/deployment-zones/new/index.tsx
@@ -305,6 +305,19 @@ export function CustomerFormDialog({
 ```
 
 `FormDialog` (`app/src/components/dialog/`) is a compound shell for compact or specialised dialogs that do not need the stacked one.
+
+### Leaving the dialog
+
+Closing a dialog, or saving it, leaves its address for the page beneath. A plain `navigate`, as in the samples above, adds an entry to the history, so the back button of that page leads into the dialog (after a creation, an empty "New" dialog; after a save, the form with the values just saved) and the page is in the history twice. The dialog routes described here leave that way, except the two of the Features, which go back to where the dialog was opened from. A route that wants the back button never to open a dialog that is done with does the same, with `useRouteDialog`.
+
+`useRouteDialog` (`@/hooks/use-route-dialog`) holds that rule. It is given the address of the dialog, its path and the search parameters it holds, and returns two functions:
+
+- `leave(toPageBeneath)` goes back when the console's history holds an entry below the dialog's (`router.history.canGoBack()`: each entry carries the index the router gave it, which a push raises and a replace keeps, so a reload keeps it and an address opened directly starts at 0). That entry is where the dialog was opened from: the list for a dialog opened over it, the page for one opened from the page. With no entry below, the address was opened directly (a link, a typed address): the dialog replaces its own entry with the page drawn beneath it, which is then the only entry of the console.
+- `replaceWith(page)` replaces the dialog's entry with another page, as the page of what a creation created.
+
+Both do nothing unless the router is still at the dialog's address when they are called, and nothing while a back that `leave` asked for waits for the browser's answer: a Cancel pressed twice in one task goes back once. The answer of a write can come after the person pressed the back button or followed a link, and must not take them back to the dialog's page: they stay where they went, and the toast and the refreshed lists tell them. A person who pressed Back and then Forward before the answer is at the dialog's address, in a dialog that has just opened, and the answer acts on that one: it replaces it with the page of what a creation created, or leaves it for an edit. The Forward button reopens a dialog that was left with Cancel in the same way, with none of what was typed, since its entry is left and not replaced.
+
+The routes of the Features follow it: `app/src/routes/catalog/features/new/index.tsx` leaves for the list and, once the Feature is created, replaces its entry with the page of that Feature, and `app/src/routes/catalog/features/$featureSlug/route.tsx` leaves for the page, without a `mode`, from Cancel, Escape, the cross and a save. The edit dialog opened from a row of the list goes back to the list.
 
 ### The form's `onSuccess`
 

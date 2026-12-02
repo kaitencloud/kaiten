@@ -122,8 +122,8 @@ const columns = useMemo<ColumnDef<Customer>[]>(
 ```
 
 - **Never delete without a confirmation.** `TableDeleteDialog` wraps `DeleteConfirmationDialog` and calls `onConfirm` only once confirmed. `title`, `description`, `confirmDisabled` and `onOpenChange` are optional: `app/src/features/entitlements/components/entitlement-table-actions.tsx` passes `description`, `confirmDisabled` and `onOpenChange` to explain a delete that a license blocks.
-- **A delete that is not allowed** shows `TableForbiddenDeleteButton` with the reason as its `message`.
-- **Other icon buttons** use `TableActionButton`. Its `tooltip` is also its accessible label.
+- **A delete that is not allowed** shows `TableForbiddenDeleteButton` with the reason as its `message`. The reason is also the button's accessible name unless a `label` is given: a row that names the delete of its own record ("Delete Dark mode") gives one, so that a list of them is not a list of the same sentence, and the reason is then its accessible description.
+- **Other icon buttons** use `TableActionButton`. Its `tooltip` is also its accessible label, unless it has an `aria-label` of its own, which the tooltip then describes.
 - **The mutation lives in the actions component of the feature**, next to the table, never in a route. After a delete, refresh the list. Two helpers exist: `optimisticDeleteCallbacks` (`app/src/lib/optimistic-mutations.ts`, used by the entitlement actions) and `forgetDeletedCustomerQueries` (`app/src/domains/customer-management/queries/customer-query-invalidation.ts`, used by the customer actions, which also drops the deleted customer's detail query). See [query key invalidation](../02-conventions/query-key-invalidation.md).
 - Do not build custom buttons when these cover the need.
 
@@ -254,6 +254,8 @@ The lists above, and the invoices of an organization, of a customer or of an ins
 - **The period a feed covers is the API's.** The usage history of an entitlement of an instance, a drawer and not a page, keeps its period in the URL (`?from=` and `?to=` beside `?history=`, written with `replace` so that typing a day adds no history entry).
 
 The usage reports behind an invoice line are the same shape inside cards (`app/src/features/billing/components/line-drilldown/`): the rows read are grouped by the window they counted in, one `TableCard` per window.
+
+The timeline of a Feature (`app/src/features/feature-catalog/components/timeline/`) is a feed of this kind drawn as a list in a card, not as a table. It reads the history under an infinite query, keeps the order of the API (two entries can share an instant, so nothing sorts them), draws `PagedListSkeleton`, `ListEmptyState`, `LoadMoreFooter` and `RetryableProblem`, giving the last two its own alert, since the alert of the billing domain is worded for billing: `LoadMoreFooter` takes it as `problem` and `RetryableProblem` as `alert`, and `retryable` when the screen knows that asking again changes nothing. It keeps a keyboard in its place too: the button of `LoadMoreFooter` reads as disabled while a page is on the way and keeps the focus, and the card announces what came and takes the focus when the control that held it is gone.
 
 ## Pagination and empty states
 
