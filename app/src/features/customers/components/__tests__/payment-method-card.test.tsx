@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
 import type { CustomerBilling, PaymentMethodLabels } from '@/api-client';
 import {
@@ -52,7 +52,12 @@ const VISA: PaymentMethodLabels = {
   status: 'ACTIVE',
 };
 
+/** The day the card is read: how close it is to its expiry counts from it. */
+const NOW = new Date('2027-03-10T12:00:00.000Z');
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
   getAuthToken.mockResolvedValue(
     sessionToken(['read:billing', 'write:billing']),
   );
@@ -61,6 +66,10 @@ beforeEach(() => {
   leave.mockReset();
   stripeIs('connected');
   serveBilling(VISA);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 function stripeIs(standing: StripeStanding) {
@@ -129,9 +138,8 @@ describe('the payment method of a customer', () => {
   });
 
   it('says the card is soon to expire in its last thirty days', async () => {
-    const next = new Date();
-    next.setUTCDate(1);
-    serveBilling({ ...VISA, expMonth: next.getUTCMonth() + 1, expYear: next.getUTCFullYear() });
+    // The card works through March 2027, which ends three weeks after the day it is read.
+    serveBilling({ ...VISA, expMonth: 3, expYear: 2027 });
     renderCard();
 
     expect(await screen.findByText('Expires soon')).toBeInTheDocument();

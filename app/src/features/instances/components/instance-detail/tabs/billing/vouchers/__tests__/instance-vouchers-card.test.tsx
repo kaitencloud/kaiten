@@ -23,6 +23,7 @@ import {
   BOOST_REDEMPTION,
   DISCOUNT_REDEMPTION,
   STORAGE_BOOST,
+  VOUCHERS_NOW,
 } from './vouchers-fixtures';
 
 const getAuthToken = vi.hoisted(() => vi.fn());
@@ -68,9 +69,9 @@ const serve = (redemptions: Redemption[] = [BOOST_REDEMPTION, DISCOUNT_REDEMPTIO
   server.use(handleListInstanceVouchers(() => HttpResponse.json(redemptions)));
 
 beforeEach(() => {
-  // Test while the storage boost is active, without faking async UI timers.
+  // The card reads the state of a redemption from the clock: the boost applies on the day of the fixtures.
   vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date('2026-10-09T10:00:00.000Z'));
+  vi.setSystemTime(new Date(VOUCHERS_NOW));
   toast.error.mockReset();
   toast.success.mockReset();
   getAuthToken.mockResolvedValue(sessionToken(SCOPES));
