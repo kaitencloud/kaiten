@@ -114,6 +114,7 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 		require.Len(t, overage, 1, slug)
 		require.Equal(t, &prices.PriceMeter{
 			EntitlementSlug: "monthly-orders", SaleUnitFactor: "1", SaleUnitSingular: ptr.To("order"), SaleUnitPlural: ptr.To("orders"),
+			UserFacing: true,
 		}, overage[0].Metered, slug)
 	}
 	require.Equal(t, []string{"extra-delivery-drivers public", "priority-support private"}, stringColumn(t, ctx, testDB, `

@@ -125,6 +125,7 @@ SELECT p.addon_id,
        p.currency::text            AS currency,
        coalesce(p.sale_unit_factor::text, '')::text AS sale_unit_factor,
        e.slug                      AS entitlement_slug,
+       coalesce(e.user_facing, false)::boolean AS entitlement_user_facing,
        e.sale_unit_singular,
        e.sale_unit_plural,
        p.display_label,
@@ -146,20 +147,21 @@ type ListPublicAddonPricesParams struct {
 }
 
 type ListPublicAddonPricesRow struct {
-	AddonID           uuid.UUID      `json:"addon_id"`
-	ID                uuid.UUID      `json:"id"`
-	BillingModel      BillingModel   `json:"billing_model"`
-	BillingTiming     BillingTiming  `json:"billing_timing"`
-	BillingPeriod     *BillingPeriod `json:"billing_period"`
-	UnitAmountDecimal string         `json:"unit_amount_decimal"`
-	Currency          string         `json:"currency"`
-	SaleUnitFactor    string         `json:"sale_unit_factor"`
-	EntitlementSlug   *string        `json:"entitlement_slug"`
-	SaleUnitSingular  *string        `json:"sale_unit_singular"`
-	SaleUnitPlural    *string        `json:"sale_unit_plural"`
-	DisplayLabel      *string        `json:"display_label"`
-	DisplayOrder      int32          `json:"display_order"`
-	IsDefault         bool           `json:"is_default"`
+	AddonID               uuid.UUID      `json:"addon_id"`
+	ID                    uuid.UUID      `json:"id"`
+	BillingModel          BillingModel   `json:"billing_model"`
+	BillingTiming         BillingTiming  `json:"billing_timing"`
+	BillingPeriod         *BillingPeriod `json:"billing_period"`
+	UnitAmountDecimal     string         `json:"unit_amount_decimal"`
+	Currency              string         `json:"currency"`
+	SaleUnitFactor        string         `json:"sale_unit_factor"`
+	EntitlementSlug       *string        `json:"entitlement_slug"`
+	EntitlementUserFacing bool           `json:"entitlement_user_facing"`
+	SaleUnitSingular      *string        `json:"sale_unit_singular"`
+	SaleUnitPlural        *string        `json:"sale_unit_plural"`
+	DisplayLabel          *string        `json:"display_label"`
+	DisplayOrder          int32          `json:"display_order"`
+	IsDefault             bool           `json:"is_default"`
 }
 
 func (q *Queries) ListPublicAddonPrices(ctx context.Context, arg ListPublicAddonPricesParams) ([]ListPublicAddonPricesRow, error) {
@@ -181,6 +183,7 @@ func (q *Queries) ListPublicAddonPrices(ctx context.Context, arg ListPublicAddon
 			&i.Currency,
 			&i.SaleUnitFactor,
 			&i.EntitlementSlug,
+			&i.EntitlementUserFacing,
 			&i.SaleUnitSingular,
 			&i.SaleUnitPlural,
 			&i.DisplayLabel,
@@ -437,6 +440,7 @@ SELECT p.license_id,
        p.currency::text            AS currency,
        coalesce(p.sale_unit_factor::text, '')::text AS sale_unit_factor,
        e.slug                      AS entitlement_slug,
+       coalesce(e.user_facing, false)::boolean AS entitlement_user_facing,
        e.sale_unit_singular,
        e.sale_unit_plural,
        p.display_label,
@@ -458,20 +462,21 @@ type ListPublicPlanPricesParams struct {
 }
 
 type ListPublicPlanPricesRow struct {
-	LicenseID         uuid.UUID      `json:"license_id"`
-	ID                uuid.UUID      `json:"id"`
-	BillingModel      BillingModel   `json:"billing_model"`
-	BillingTiming     BillingTiming  `json:"billing_timing"`
-	BillingPeriod     *BillingPeriod `json:"billing_period"`
-	UnitAmountDecimal string         `json:"unit_amount_decimal"`
-	Currency          string         `json:"currency"`
-	SaleUnitFactor    string         `json:"sale_unit_factor"`
-	EntitlementSlug   *string        `json:"entitlement_slug"`
-	SaleUnitSingular  *string        `json:"sale_unit_singular"`
-	SaleUnitPlural    *string        `json:"sale_unit_plural"`
-	DisplayLabel      *string        `json:"display_label"`
-	DisplayOrder      int32          `json:"display_order"`
-	IsDefault         bool           `json:"is_default"`
+	LicenseID             uuid.UUID      `json:"license_id"`
+	ID                    uuid.UUID      `json:"id"`
+	BillingModel          BillingModel   `json:"billing_model"`
+	BillingTiming         BillingTiming  `json:"billing_timing"`
+	BillingPeriod         *BillingPeriod `json:"billing_period"`
+	UnitAmountDecimal     string         `json:"unit_amount_decimal"`
+	Currency              string         `json:"currency"`
+	SaleUnitFactor        string         `json:"sale_unit_factor"`
+	EntitlementSlug       *string        `json:"entitlement_slug"`
+	EntitlementUserFacing bool           `json:"entitlement_user_facing"`
+	SaleUnitSingular      *string        `json:"sale_unit_singular"`
+	SaleUnitPlural        *string        `json:"sale_unit_plural"`
+	DisplayLabel          *string        `json:"display_label"`
+	DisplayOrder          int32          `json:"display_order"`
+	IsDefault             bool           `json:"is_default"`
 }
 
 // ACTIVE prices of the given versions, in display order. Decimals as text.
@@ -494,6 +499,7 @@ func (q *Queries) ListPublicPlanPrices(ctx context.Context, arg ListPublicPlanPr
 			&i.Currency,
 			&i.SaleUnitFactor,
 			&i.EntitlementSlug,
+			&i.EntitlementUserFacing,
 			&i.SaleUnitSingular,
 			&i.SaleUnitPlural,
 			&i.DisplayLabel,

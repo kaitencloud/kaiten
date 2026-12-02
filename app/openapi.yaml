@@ -13900,6 +13900,7 @@ components:
       additionalProperties: false
       properties:
         entitlementSlug:
+          description: "The metered entitlement. Absent when it is not user facing: the sale unit and the price's label still say what is sold"
           examples:
             - tokens
           type: string
@@ -13923,7 +13924,6 @@ components:
             - string
             - "null"
       required:
-        - entitlementSlug
         - saleUnitFactor
         - saleUnitSingular
         - saleUnitPlural

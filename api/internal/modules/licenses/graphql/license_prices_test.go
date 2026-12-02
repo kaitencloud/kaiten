@@ -87,9 +87,9 @@ func (r *fakeRows) Scan(dest ...any) error {
 	*dest[5].(*string) = "2900"
 	*dest[6].(*string) = "EUR"
 	*dest[8].(*string) = ""
-	*dest[15].(*db.PriceStatus) = row.status
-	*dest[17].(*pgtype.Timestamp) = at
+	*dest[16].(*db.PriceStatus) = row.status
 	*dest[18].(*pgtype.Timestamp) = at
+	*dest[19].(*pgtype.Timestamp) = at
 	if row.meters != "" {
 		metered := uuid.New()
 		factor := "1000"
@@ -100,7 +100,7 @@ func (r *fakeRows) Scan(dest ...any) error {
 		*dest[9].(**string) = &row.meters
 	}
 	if row.status == db.PriceStatusDEPRECATED {
-		*dest[16].(*pgtype.Timestamp) = at
+		*dest[17].(*pgtype.Timestamp) = at
 	}
 	return nil
 }
