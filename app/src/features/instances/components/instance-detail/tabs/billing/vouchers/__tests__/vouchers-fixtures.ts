@@ -4,6 +4,14 @@ import {
   buildVoucher,
 } from '../../../../../../../../../e2e/app/_support/fixtures';
 
+/**
+ * The moment the fixtures below are read at: what the instance redeemed and the invoice
+ * to come are dated around it. A redemption is active or expired by the clock (the boost
+ * stops applying on the first of December 2026), so a test that draws the state of one
+ * freezes its clock here, whatever day it runs.
+ */
+export const VOUCHERS_NOW = '2026-10-09T10:00:00.000Z';
+
 /** What the vouchers of the Billing tab are tested on: a boost of storage, a discount, and what an instance redeemed of them. */
 export const STORAGE_BOOST: Voucher = buildVoucher({
   code: 'STORAGE-BOOST-50',
@@ -57,7 +65,7 @@ export const usageOf = (
 /** The invoice the next boundary will issue, as the API composes it: the discount is a field of it. */
 export const upcoming = (total: number, discountTotal = 0): InvoicePreview =>
   ({
-    asOf: '2026-10-09T10:00:00.000Z',
+    asOf: VOUCHERS_NOW,
     boundaryAt: '2026-10-27T00:00:00.000Z',
     currency: 'USD',
     discountTotal,
