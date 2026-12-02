@@ -79,3 +79,14 @@ export async function expectOnScreen(page: Page, control: Locator) {
   expect(box?.x).toBeGreaterThanOrEqual(0);
   expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
 }
+
+/**
+ * A control is where a thumb can press it: wholly across the width of the screen, and in
+ * view after a scroll.
+ */
+export async function expectReachable(page: Page, control: Locator) {
+  await control.scrollIntoViewIfNeeded();
+  // The scroll that brings it in view may still be under way: its place is read once it is whole.
+  await expect(control).toBeInViewport({ ratio: 1 });
+  await expectOnScreen(page, control);
+}

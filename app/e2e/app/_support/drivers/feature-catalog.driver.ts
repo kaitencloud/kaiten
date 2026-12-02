@@ -1,5 +1,6 @@
 import { expect, type Locator } from '@playwright/test';
 import { FilterToolbarDriver } from './filter-toolbar.driver';
+import { showRowsPerPage } from './rows-per-page.driver';
 
 /**
  * The Features of the product: the list at `/catalog/features`, with its search, its Filter
@@ -60,6 +61,43 @@ export class FeatureCatalogDriver extends FilterToolbarDriver {
     await this.link(name).click();
   }
 
+  /**
+   * What the actions of a row offer, in the order they are drawn: the name of each button and
+   * link of its last cell, which the link to the Feature is not part of. A session that may not
+   * write a Feature has no such cell, and its last cell holds nothing to press.
+   */
+  async rowActions(name: string): Promise<string[]> {
+    return this.row(name)
+      .getByRole('cell')
+      .last()
+      .locator('a[href], button')
+      .evaluateAll((controls) =>
+        controls.map(
+          (control) =>
+            control.getAttribute('aria-label') ??
+            (control.textContent ?? '').trim(),
+        ),
+      );
+  }
+
+  /** The actions of a row are exactly these, in this order: read again until they are. */
+  async expectRowActions(name: string, names: string[]) {
+    await expect.poll(() => this.rowActions(name)).toEqual(names);
+  }
+
+  /** The scrolled region that holds the table, which a keyboard reaches so that it can scroll it. */
+  tableRegion(): Locator {
+    return this.page.locator('[data-slot="table-container"]');
+  }
+
+  /** The button in the header of a sortable column, by the name the column shows: it sorts the table when it is pressed. */
+  sortButton(column: string): Locator {
+    return this.page
+      .getByRole('columnheader')
+      .filter({ hasText: new RegExp(`^${column}$`) })
+      .getByRole('button');
+  }
+
   /** The stage badge of a row. */
   stageOf(name: string): Locator {
     return this.row(name).locator('[data-stage]').first();
@@ -73,6 +111,16 @@ export class FeatureCatalogDriver extends FilterToolbarDriver {
   /** The tags of a row, with the "+n" that names the rest. */
   tagsOf(name: string): Locator {
     return this.row(name).getByRole('cell').nth(3);
+  }
+
+  /** The link that opens the dialog of a new Feature: at the end of the toolbar, and in the empty state. */
+  createLink(): Locator {
+    return this.page.getByRole('link', { name: 'Create Feature' });
+  }
+
+  /** The edit action of a row of the list: an icon, named by the Feature it edits. */
+  rowEditLink(name: string): Locator {
+    return this.row(name).getByRole('link', { name: `Edit ${name}` });
   }
 
   /** What the pager says it shows: "Showing 1-10 of 230 records". */
@@ -117,15 +165,9 @@ export class FeatureCatalogDriver extends FilterToolbarDriver {
     await this.pickOptions('Tags', tags);
   }
 
-  /**
-   * Shows more rows of the table at a time than the ten it opens with: the pager is
-   * under the table once there are more rows than a page holds.
-   */
+  /** Shows more rows of the table at a time than the ten it opens with. */
   async showRowsPerPage(size: 20 | 30 | 50) {
-    await this.page.getByRole('combobox', { name: 'Rows per page' }).click();
-    await this.page
-      .getByRole('option', { exact: true, name: String(size) })
-      .click();
+    await showRowsPerPage(this.page, size);
   }
 
   // --- The page of a Feature --------------------------------------------------------
@@ -148,6 +190,32 @@ export class FeatureCatalogDriver extends FilterToolbarDriver {
   /** The header: the name, the stage badge and the description. */
   header(): Locator {
     return this.page.locator('section').filter({ has: this.title() });
+  }
+
+  /**
+   * What the header offers to do, in the order it is drawn: the name of each of its buttons and
+   * links. A session that may not write a Feature is offered none, and the header is then all
+   * the page names the Feature by.
+   */
+  async headerActions(): Promise<string[]> {
+    return this.header()
+      .locator('a[href], button')
+      .evaluateAll((controls) =>
+        controls.map((control) => (control.textContent ?? '').trim()),
+      );
+  }
+
+  /**
+   * The header offers exactly these, in this order. It is read again until it does: the controls
+   * of a Feature are drawn once the scopes of the session are known, not with the page.
+   */
+  async expectHeaderActions(names: string[]) {
+    await expect.poll(() => this.headerActions()).toEqual(names);
+  }
+
+  /** The link, in the header of the page of a Feature, that opens its dialog over the page. */
+  editLink(): Locator {
+    return this.header().getByRole('link', { name: 'Edit' });
   }
 
   /** The card of what names the Feature: its slug, description, tags and dates, by its title. */
@@ -227,180 +295,5 @@ export class FeatureCatalogDriver extends FilterToolbarDriver {
   /** What the timeline says when the history is empty. */
   timelineEmpty(): Locator {
     return this.page.getByTestId('feature-timeline-empty');
-  }
-
-  // --- Writing: the dialog that creates a Feature and the one that changes it ------
-
-  /** The link that opens the dialog of a new Feature: at the end of the toolbar, and in the empty state. */
-  createLink(): Locator {
-    return this.page.getByRole('link', { name: 'Create Feature' });
-  }
-
-  /** The link, in the header of the page of a Feature, that opens its dialog over the page. */
-  editLink(): Locator {
-    return this.header().getByRole('link', { name: 'Edit' });
-  }
-
-  /** The edit action of a row of the list: an icon, named by the Feature it edits. */
-  rowEditLink(name: string): Locator {
-    return this.row(name).getByRole('link', { name: `Edit ${name}` });
-  }
-
-  /** The dialog of a Feature, new or changed. */
-  dialog(): Locator {
-    return this.page.getByRole('dialog');
-  }
-
-  async expectDialogOpen(title: 'New Feature' | 'Edit Feature') {
-    await expect(this.dialog()).toBeVisible();
-    await expect(
-      this.dialog().getByRole('heading', { name: title }),
-    ).toBeVisible();
-  }
-
-  async expectDialogClosed() {
-    await expect(this.dialog()).toHaveCount(0);
-  }
-
-  /** Opens the dialog of a new Feature from the list, by the link a person follows. */
-  async openCreateDialog() {
-    await this.createLink().click();
-    await this.expectDialogOpen('New Feature');
-  }
-
-  /** Goes to the address of the dialog of a new Feature: the list, with the dialog over it. */
-  async gotoNew() {
-    await this.page.goto('/catalog/features/new');
-    await this.expectDialogOpen('New Feature');
-  }
-
-  /**
-   * Goes to the address of the dialog that changes a Feature: its page, with the dialog over
-   * it. The page behind a dialog is out of reach of a role, so it is the title of the tab that
-   * says it is the Feature's.
-   */
-  async gotoEdit(slug: string, name: string) {
-    await this.page.goto(`/catalog/features/${slug}?mode=configure`);
-    await this.expectDialogOpen('Edit Feature');
-    await expect(this.page).toHaveTitle(
-      `${name} · Features · Catalog · Kaiten`,
-    );
-  }
-
-  nameField(): Locator {
-    return this.dialog().getByLabel(/^Name/);
-  }
-
-  slugField(): Locator {
-    return this.dialog().getByLabel(/^Slug/);
-  }
-
-  descriptionField(): Locator {
-    return this.dialog().getByLabel(/^Description/);
-  }
-
-  /** The stage a new Feature is created at: a new Feature's only. */
-  stageSelect(): Locator {
-    return this.dialog().getByRole('combobox', { exact: true, name: 'Stage' });
-  }
-
-  /** The tags input, whose chips and suggestions are the dialog's. */
-  tagsInput(): Locator {
-    return this.dialog().getByRole('combobox', { exact: true, name: 'Tags' });
-  }
-
-  /** The tags of the chips of the dialog, in the order they are drawn. */
-  chipTags(): Promise<string[]> {
-    return this.dialog()
-      .locator('[data-slot="combobox-chip"]')
-      .evaluateAll((chips) =>
-        chips.map((chip) => (chip.textContent ?? '').trim()),
-      );
-  }
-
-  removeTagButton(tag: string): Locator {
-    return this.dialog().getByRole('button', { name: `Remove ${tag}` });
-  }
-
-  /** The reason a tag was not added, under the tags input. */
-  tagRefusal(): Locator {
-    return this.dialog().getByTestId('feature-tag-refusal');
-  }
-
-  targetStageSelect(): Locator {
-    return this.dialog().getByRole('combobox', { name: 'Target stage' });
-  }
-
-  unitSelect(): Locator {
-    return this.dialog().getByRole('combobox', { name: 'Unit' });
-  }
-
-  yearField(): Locator {
-    return this.dialog().getByLabel('Year', { exact: true });
-  }
-
-  /** The select of the half, the quarter or the month, which carries the name of the unit. */
-  indexSelect(unit: 'Half-year' | 'Month' | 'Quarter'): Locator {
-    return this.dialog().getByRole('combobox', { exact: true, name: unit });
-  }
-
-  /** The button that sends the dialog. */
-  submitButton(label: 'Create Feature' | 'Update Feature'): Locator {
-    return this.dialog().getByRole('button', { name: label });
-  }
-
-  /** The refusal of a slug that another Feature has, under the slug. */
-  slugTaken(): Locator {
-    return this.dialog().getByText('Another feature already has this slug.');
-  }
-
-  /** The refusal that no field is to blame for, above the buttons. */
-  refusal(): Locator {
-    return this.dialog().getByTestId('feature-refusal');
-  }
-
-  /** Picks an option of a select of the dialog, whose list opens in a layer of its own. */
-  async choose(select: Locator, option: string) {
-    await select.click();
-    await this.page.getByRole('option', { exact: true, name: option }).click();
-  }
-
-  /** Adds tags to the dialog, one by one, as they are typed and entered. */
-  async addTags(...tags: string[]) {
-    for (const tag of tags) {
-      await this.tagsInput().fill(tag);
-      await this.tagsInput().press('Enter');
-    }
-  }
-
-  /**
-   * Aims the Feature at a stage and a period, by the fields of the dialog. The unit, the
-   * year and the half, quarter or month are set only when they are given.
-   */
-  async aimAt({
-    index,
-    stage,
-    unit,
-    year,
-  }: {
-    /** The label of the choice: `Q2`, `H1` or `March`. */
-    index?: string;
-    stage: string;
-    unit?: 'Half-year' | 'Month' | 'Quarter' | 'Year';
-    year?: string;
-  }) {
-    await this.choose(this.targetStageSelect(), stage);
-    if (unit) {
-      await this.choose(this.unitSelect(), unit);
-    }
-    if (year !== undefined) {
-      await this.yearField().fill(year);
-    }
-    if (index) {
-      await this.choose(
-        this.indexSelect(unit && unit !== 'Year' ? unit : 'Quarter'),
-        index,
-      );
-    }
   }
 }
