@@ -1,5 +1,6 @@
 import { expect, test } from '../_support/app-test';
 import {
+  expectDialogAccessible,
   expectNoAccessibilityViolations,
   settle,
   useLightTheme,
@@ -13,8 +14,8 @@ import {
 } from '../feature-catalog/feature-catalog.scenarios';
 
 // The Features as a person who cannot use a mouse or a screen meets them: no violation on the
-// list, whatever it shows, nor on the page of a Feature and its timeline, in either theme, and a
-// scrolled page that a keyboard reaches.
+// list, whatever it shows, nor on the page of a Feature and its timeline, nor in the dialogs that
+// create and change one, in either theme, and a scrolled page that a keyboard reaches.
 
 async function expectAccessibleInBothThemes(
   page: import('@playwright/test').Page,
@@ -155,5 +156,108 @@ test.describe('accessibility of the page of a Feature', () => {
     await expect
       .poll(() => region.evaluate((element) => element.scrollTop))
       .toBeGreaterThan(0);
+  });
+});
+
+test.describe('accessibility of the dialogs of a Feature', () => {
+  test('has no WCAG A/AA violations in the dialog that creates one, in either theme, and holds the focus until Escape closes it', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
+    await features.gotoList();
+
+    await features.openCreateDialog();
+    await expectAccessibleInBothThemes(page);
+
+    await expectDialogAccessible(page, features.dialog());
+    await expect(page).toHaveURL('/catalog/features');
+  });
+
+  test('has none with tags, a target and the refusal of a tag, in either theme', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
+    await features.gotoNew();
+
+    await features.nameField().fill('Smart search');
+    await features.addTags('search', 'beta');
+    await features.aimAt({
+      index: 'Q2',
+      stage: 'Generally available',
+      unit: 'Quarter',
+      year: '2027',
+    });
+    await features.tagsInput().fill('Not valid');
+    await features.tagsInput().press('Enter');
+    await expect(features.tagRefusal()).toBeVisible();
+
+    await expectAccessibleInBothThemes(page);
+  });
+
+  test('has none with the slug that another Feature has refused on the slug, in either theme', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
+    await features.gotoNew();
+
+    await features.nameField().fill('Dark mode');
+    await features.submitButton('Create Feature').click();
+    await expect(features.slugTaken()).toBeVisible();
+
+    await expectAccessibleInBothThemes(page);
+  });
+
+  test('has none with the suggestions of the tags open', async ({ page }) => {
+    const features = new FeatureCatalogDriver(page);
+    await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
+    await features.gotoNew();
+
+    await features.tagsInput().fill('secu');
+    await expect(
+      page.getByRole('option', { exact: true, name: 'security' }),
+    ).toBeVisible();
+
+    await expectAccessibleInBothThemes(page);
+  });
+
+  test('has none in the dialog that changes a Feature, with its target, in either theme, and holds the focus', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
+
+    await features.gotoEdit('saved-views', 'Saved views');
+    await expectAccessibleInBothThemes(page);
+
+    await expectDialogAccessible(page, features.dialog());
+    await expect(page).toHaveURL('/catalog/features/saved-views');
+  });
+
+  test('names every field of the dialog, and the remove button of each tag', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
+
+    await features.gotoEdit('csv-export', 'CSV export');
+
+    for (const field of [
+      features.nameField(),
+      features.slugField(),
+      features.descriptionField(),
+      features.tagsInput(),
+      features.targetStageSelect(),
+    ]) {
+      await expect(field).toHaveAccessibleName(/./);
+    }
+    await expect(features.removeTagButton('export')).toHaveAccessibleName(
+      'Remove export',
+    );
+    await expect(features.tagsInput()).toHaveAccessibleDescription(
+      /Press Enter or a comma to add a tag/,
+    );
   });
 });

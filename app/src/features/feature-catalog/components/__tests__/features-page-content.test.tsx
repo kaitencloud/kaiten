@@ -165,11 +165,11 @@ describe('the list of Features', () => {
   it('leads each row to its Feature by its slug', async () => {
     await renderList();
 
-    expect(await screen.findByRole('link', { name: /Single sign-on/ })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: /^Single sign-on/ })).toHaveAttribute(
       'href',
       '/catalog/features/single-sign-on',
     );
-    expect(screen.getByRole('link', { name: /Role-based access control/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /^Role-based access control/ })).toHaveAttribute(
       'href',
       '/catalog/features/role-based-access-control',
     );

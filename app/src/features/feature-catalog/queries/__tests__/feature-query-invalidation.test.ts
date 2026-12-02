@@ -1,0 +1,93 @@
+import { QueryClient } from '@tanstack/react-query';
+import { describe, expect, it } from 'vite-plus/test';
+import {
+  getFeatureQueryKey,
+  listFeatureHistoryInfiniteQueryKey,
+  listFeaturesQueryKey,
+} from '@/api-client/@tanstack/react-query.gen';
+import { allFeaturesOptions } from '@/lib/api/all-pages-query-options';
+import {
+  invalidateFeatureLists,
+  invalidateFeatureQueries,
+} from '../feature-query-invalidation';
+
+// What a screen of the Features holds in the cache: the list under the key of its first
+// page, one Feature, the history of that one under its infinite key, and the same of another.
+function filledClient() {
+  const client = new QueryClient();
+  const list = allFeaturesOptions().queryKey;
+  const one = getFeatureQueryKey({ path: { featureSlug: 'dark-mode' } });
+  const other = getFeatureQueryKey({ path: { featureSlug: 'csv-export' } });
+  const history = listFeatureHistoryInfiniteQueryKey({
+    path: { featureSlug: 'dark-mode' },
+    query: { limit: 50 },
+  });
+  const otherHistory = listFeatureHistoryInfiniteQueryKey({
+    path: { featureSlug: 'csv-export' },
+    query: { limit: 50 },
+  });
+  for (const key of [list, one, other, history, otherHistory]) {
+    client.setQueryData(key, { hasMore: false, items: [] });
+  }
+
+  return { client, history, list, one, other, otherHistory };
+}
+
+const isStale = (client: QueryClient, key: readonly unknown[]) =>
+  client.getQueryState(key)?.isInvalidated === true;
+
+describe('after a write that adds a Feature', () => {
+  it('marks the list stale, and nothing else', async () => {
+    const { client, history, list, one, other, otherHistory } = filledClient();
+
+    await invalidateFeatureLists(client);
+
+    expect(isStale(client, list)).toBe(true);
+    for (const key of [one, other, history, otherHistory]) {
+      expect(isStale(client, key)).toBe(false);
+    }
+  });
+
+  it('reaches the list under the key of the generated list, whatever it is read with', () => {
+    const { client, list } = filledClient();
+
+    expect(
+      client.getQueryCache().findAll({ queryKey: listFeaturesQueryKey() }),
+    ).toHaveLength(1);
+    expect(client.getQueryState(list)).toBeDefined();
+  });
+});
+
+describe('after a write to one Feature', () => {
+  it('marks the lists, the page of the Feature and its history stale, and not another Feature’s', async () => {
+    const { client, history, list, one, other, otherHistory } = filledClient();
+
+    await invalidateFeatureQueries(client, 'dark-mode');
+
+    for (const key of [list, one, history]) {
+      expect(isStale(client, key)).toBe(true);
+    }
+    for (const key of [other, otherHistory]) {
+      expect(isStale(client, key)).toBe(false);
+    }
+  });
+
+  it('reaches the history whatever page size it was read with: its key is the prefix of the infinite one', async () => {
+    const client = new QueryClient();
+    const small = listFeatureHistoryInfiniteQueryKey({
+      path: { featureSlug: 'dark-mode' },
+      query: { limit: 10 },
+    });
+    const large = listFeatureHistoryInfiniteQueryKey({
+      path: { featureSlug: 'dark-mode' },
+      query: { limit: 200 },
+    });
+    client.setQueryData(small, { pageParams: [], pages: [] });
+    client.setQueryData(large, { pageParams: [], pages: [] });
+
+    await invalidateFeatureQueries(client, 'dark-mode');
+
+    expect(isStale(client, small)).toBe(true);
+    expect(isStale(client, large)).toBe(true);
+  });
+});

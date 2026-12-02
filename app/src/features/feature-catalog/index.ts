@@ -1,4 +1,8 @@
-export { FeatureDetailPage, FeaturesPageContent } from './components';
+export {
+  FeatureDetailPage,
+  FeatureFormDialog,
+  FeaturesPageContent,
+} from './components';
 export {
   featureHistoryQueryOptions,
   featureQueryOptions,
