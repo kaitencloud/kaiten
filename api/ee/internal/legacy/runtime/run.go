@@ -95,6 +95,9 @@ func NewUnified(ctx context.Context) (*Role, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load retained SaaS config: %w", err)
 	}
+	if !cfg.Svix.IdempotentBilling {
+		return nil, fmt.Errorf("unified SaaS requires idempotent webhook usage reporting")
+	}
 	return newRole(ctx, ctx, *cfg, true)
 }
 

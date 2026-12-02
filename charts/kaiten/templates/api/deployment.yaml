@@ -118,8 +118,14 @@ spec:
                 optional: true
           {{- end }}
           env:
+            {{- if .Values.cloud.retainCDCDeadLetters }}
+            - name: KAITEN_EE_RETAIN_CDC_DEAD_LETTERS
+              value: "true"
+            {{- end }}
             {{- with $saas }}
             - name: KAITEN_EE_UNIFIED_SAAS
+              value: "true"
+            - name: SAAS_API_IDEMPOTENT_WEBHOOK_BILLING
               value: "true"
             - name: SAAS_API_CONFIG_FILE
               value: {{ include "saas-api.configFilePath" . | quote }}

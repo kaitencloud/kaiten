@@ -62,8 +62,8 @@ code, and code nobody calls is exactly the failure this file fixes.
 {{- end }}
 {{- $cloud := .Values.cloud }}
 {{- if not $cloud.enabled }}
-{{- if or $cloud.migrate.enabled $cloud.demoStatusEnabled $cloud.runtimeDatabase.existingSecret $cloud.svixCatalogue.enabled $cloud.retainedSaaS.enabled $cloud.retainedSaaS.runHooks $cloud.unifiedSaaS.enabled }}
-{{- fail "SaaS database, migration, demo-status, catalogue and retained-role bindings require cloud.enabled=true" }}
+{{- if or $cloud.migrate.enabled $cloud.demoStatusEnabled $cloud.retainCDCDeadLetters $cloud.runtimeDatabase.existingSecret $cloud.svixCatalogue.enabled $cloud.retainedSaaS.enabled $cloud.retainedSaaS.runHooks $cloud.unifiedSaaS.enabled }}
+{{- fail "SaaS database, migration, demo-status, dead-letter retention, catalogue and retained-role bindings require cloud.enabled=true" }}
 {{- end }}
 {{- else }}
 {{- $digests := list }}
@@ -95,7 +95,13 @@ code, and code nobody calls is exactly the failure this file fixes.
 {{- fail "retained SaaS must keep the existing saas-api Dapr app ID" }}
 {{- end }}
 {{- end }}
+{{- if and $cloud.retainCDCDeadLetters (not (and .Values.api.enabled .Values.dapr.enabled .Values.api.daprCallbackSecret)) }}
+{{- fail "Cloud dead-letter retention requires Core API and authenticated Dapr" }}
+{{- end }}
 {{- if $cloud.unifiedSaaS.enabled }}
+{{- if not $cloud.retainCDCDeadLetters }}
+{{- fail "unified SaaS requires retention on a verified existing CDC dead-letter binding" }}
+{{- end }}
 {{- if or (not .Values.api.enabled) (not .Values.app.enabled) (not .Values.dapr.enabled) (not .Values.api.daprCallbackSecret) $cloud.retainedSaaS.enabled }}
 {{- fail "unified SaaS requires API, Console, authenticated Dapr, and no retained SaaS Deployment" }}
 {{- end }}
@@ -155,7 +161,7 @@ code, and code nobody calls is exactly the failure this file fixes.
 {{- fail "cloud.svixCatalogue must use a dedicated key Secret" }}
 {{- end }}
 {{- end }}
-{{- $reserved := list "SAAS_API_DATABASE_CONNECTION_STRING" "KAITEN_EE_DEMO_STATUS_ENABLED" "KAITEN_EE_UNIFIED_SAAS" }}
+{{- $reserved := list "SAAS_API_DATABASE_CONNECTION_STRING" "KAITEN_EE_DEMO_STATUS_ENABLED" "KAITEN_EE_UNIFIED_SAAS" "KAITEN_EE_RETAIN_CDC_DEAD_LETTERS" "SAAS_API_IDEMPOTENT_WEBHOOK_BILLING" }}
 {{- if $cloud.unifiedSaaS.enabled }}
 {{- $reserved = concat $reserved (list "SAAS_API_CONFIG_FILE" "SAAS_API_LISTEN_PORT" "SAAS_API_DOGFOODING_TOKEN_FILE" "SVIX_API_KEY" "KAITEN_DAPR_CALLBACK_TOKEN") }}
 {{- end }}

@@ -45,6 +45,8 @@ import (
 type Dependencies struct {
 	// CDCConsumers is set by the edition root, not by a route or request.
 	CDCConsumers []cdc.Consumer
+	// RetainCDCDeadLetters requires a durable queue already bound to the topic.
+	RetainCDCDeadLetters bool
 	// EditionListener is a separate HTTP surface attached by the edition root.
 	EditionListener *EditionListener
 	// DaprCallbackToken is the inbound sidecar credential, not a tenant token
@@ -600,11 +602,12 @@ func (s *Server) setupRoutes() {
 	s.setupPlatformRoutes()
 
 	httpapi.Register(httpapi.Deps{
-		Core:      s.api,
-		Platform:  s.platformAPI,
-		Router:    apiGroup,
-		DaprGroup: daprGroup,
-		App:       s.app,
+		Core:                 s.api,
+		Platform:             s.platformAPI,
+		Router:               apiGroup,
+		DaprGroup:            daprGroup,
+		RetainCDCDeadLetters: s.deps.RetainCDCDeadLetters,
+		App:                  s.app,
 	})
 	s.registerGraphQL(apiGroup)
 	if register := s.deps.RegisterTenantRoutes; register != nil {

@@ -18,12 +18,21 @@ import (
 // Reuse the production constructors, but no socket, DB or provider is needed.
 func TestUnifiedSaaSRequiresAuthenticatedCallbacks(t *testing.T) {
 	t.Setenv(unifiedSaaSEnv, "true")
+	t.Setenv(retainDeadLettersEnv, "false")
 	_, err := NewServer(t.Context(), server.Dependencies{}, config.Config{})
 	require.ErrorContains(t, err, "requires authenticated Dapr callbacks")
 }
 
+func TestUnifiedSaaSRequiresExistingDeadLetterRetention(t *testing.T) {
+	t.Setenv(unifiedSaaSEnv, "true")
+	t.Setenv(retainDeadLettersEnv, "false")
+	_, err := NewServer(t.Context(), server.Dependencies{DaprCallbackToken: "fixture-token"}, config.Config{})
+	require.ErrorContains(t, err, "requires retention on an existing, bound CDC dead-letter queue")
+}
+
 func TestCloudPreservesCoreAndPlatformRouteTables(t *testing.T) {
 	t.Setenv(unifiedSaaSEnv, "false")
+	t.Setenv(retainDeadLettersEnv, "false")
 	t.Setenv(clerkGatewaySecretFile, "")
 	core, err := server.New(t.Context(), server.Dependencies{}, config.Config{})
 	require.NoError(t, err)

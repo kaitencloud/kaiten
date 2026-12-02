@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -12,9 +13,11 @@ import (
 	"github.com/gofiber/fiber/v3"
 
 	"github.com/kaitencloud/kaiten/api/config"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/cdc"
 	"github.com/kaitencloud/kaiten/api/internal/platform/platformidentity"
 	"github.com/kaitencloud/kaiten/api/internal/platform/principal"
 	"github.com/kaitencloud/kaiten/api/pkg/scope"
+	"github.com/kaitencloud/kaiten/api/pkg/subscribers"
 )
 
 // This file is the two-listener boundary as tests. Everything here reads the REAL
@@ -335,6 +338,50 @@ func concretePathParams(path string) string {
 		}
 	}
 	return strings.Join(segments, "/")
+}
+
+func TestRetainedDeadLettersAreOnlyAPublishTarget(t *testing.T) {
+	const token = "synthetic-sidecar-token"
+	for _, retain := range []bool{false, true} {
+		srv, err := New(t.Context(), Dependencies{
+			DaprCallbackToken: token, RetainCDCDeadLetters: retain,
+		}, config.Config{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(srv.Close)
+		discover := httptest.NewRequest(http.MethodGet, "/dapr/subscribe", nil)
+		discover.Header.Set(daprCallbackHeader, token)
+		res, err := srv.Router().Test(discover, fiber.TestConfig{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []subscribers.DaprHTTPSubscriber
+		decodeErr := json.NewDecoder(res.Body).Decode(&got)
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusOK || decodeErr != nil {
+			t.Fatalf("discovery status=%d, decode=%v", res.StatusCode, decodeErr)
+		}
+		want := []subscribers.DaprHTTPSubscriber{{PubsubName: cdc.PubsubName, Topic: cdc.Topic, Route: "/dapr" + cdc.Route, DeadLetterTopic: cdc.DeadLetterTopic}}
+		if !retain {
+			want = append(want, subscribers.DaprHTTPSubscriber{PubsubName: cdc.PubsubName, Topic: cdc.DeadLetterTopic, Route: "/dapr" + cdc.DeadLetterRoute})
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("retain=%t: got %+v, want %+v", retain, got, want)
+		}
+		if retain {
+			req := httptest.NewRequest(http.MethodPost, "/dapr"+cdc.DeadLetterRoute, nil)
+			req.Header.Set(daprCallbackHeader, token)
+			res, err := srv.Router().Test(req, fiber.TestConfig{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = res.Body.Close()
+			if res.StatusCode != http.StatusNotFound {
+				t.Fatalf("disabled dead-letter route returned %d, want 404", res.StatusCode)
+			}
+		}
+	}
 }
 
 func TestDaprCallbackTokenOnlyGuardsSidecarRoutes(t *testing.T) {

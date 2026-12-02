@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -76,6 +77,61 @@ func TestConsumeAndReleaseReportOneUnitEachWay(t *testing.T) {
 	require.NoError(t, checker.Release(context.Background(), organization, slug))
 
 	assert.Equal(t, []float64{1, -1}, *deltas)
+}
+
+func TestVerifiedWebhookRefundIsIdempotentAfterLostReply(t *testing.T) {
+	var mu sync.Mutex
+	ledger := map[string]float64{}
+	refundLost := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		assert.Equal(t, "/instances/"+organization+"/entitlements/"+slug+"/usage", r.URL.Path)
+		var report struct {
+			Value struct{ Value float64 } `json:"value"`
+		}
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&report))
+		key := r.Header.Get("Idempotency-Key")
+		if old, found := ledger[key]; found {
+			assert.Equal(t, old, report.Value.Value)
+		} else {
+			ledger[key] = report.Value.Value
+			if report.Value.Value < 0 {
+				refundLost = true
+				// Commit the credit but lose the answer. A fresh checker
+				// must retry the SAME negative report, not invent a key.
+				http.Error(w, "lost refund reply", http.StatusGatewayTimeout)
+				return
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"transactionId": key})
+	}))
+	t.Cleanup(server.Close)
+	file := credential(t)
+	checker, err := New(server.URL, file)
+	require.NoError(t, err)
+	const eventID = "evt-1"
+	require.NoError(t, checker.ConsumeWebhookEvent(t.Context(), organization, eventID))
+	require.Error(t, checker.RefundWebhookEvent(t.Context(), organization, eventID))
+	checker, err = New(server.URL, file)
+	require.NoError(t, err)
+	require.NoError(t, checker.RefundWebhookEvent(t.Context(), organization, eventID))
+	mu.Lock()
+	defer mu.Unlock()
+	require.True(t, refundLost)
+	require.Equal(t, map[string]float64{
+		WebhookEventKey("debit", organization, eventID):  1,
+		WebhookEventKey("refund", organization, eventID): -1,
+	}, ledger)
+}
+
+func TestWebhookDebitRequiresAnEchoedTransactionID(t *testing.T) {
+	url, deltas := kbk(t, http.StatusOK, usage)
+	checker, err := New(url, credential(t))
+	require.NoError(t, err)
+	require.ErrorContains(t, checker.ConsumeWebhookEvent(t.Context(), organization, "evt-1"), "did not confirm the webhook idempotency key")
+	require.Equal(t, []float64{1}, *deltas, "an incompatible authority may already have counted this report; gate enabling on verified compatibility")
 }
 
 // The licence's limit is reached: the one refusal a caller may present as "your plan

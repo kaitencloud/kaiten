@@ -25,10 +25,23 @@ import (
 	"github.com/kaitencloud/kaiten/api/pkg/secretfile"
 )
 
-const unifiedSaaSEnv = "KAITEN_EE_UNIFIED_SAAS"
+const (
+	unifiedSaaSEnv       = "KAITEN_EE_UNIFIED_SAAS"
+	retainDeadLettersEnv = "KAITEN_EE_RETAIN_CDC_DEAD_LETTERS"
+)
 
 // NewServer supplies the Cloud-only routes, listeners and CDC handlers.
 func NewServer(ctx context.Context, deps server.Dependencies, cfg config.Config) (*server.Server, error) {
+	if raw := os.Getenv(retainDeadLettersEnv); raw != "" {
+		retain, err := strconv.ParseBool(raw)
+		if err != nil {
+			return nil, fmt.Errorf("invalid %s setting", retainDeadLettersEnv)
+		}
+		if retain && deps.DaprCallbackToken == "" {
+			return nil, fmt.Errorf("%s requires authenticated Dapr callbacks", retainDeadLettersEnv)
+		}
+		deps.RetainCDCDeadLetters = retain
+	}
 	if raw := os.Getenv(unifiedSaaSEnv); raw != "" {
 		enabled, err := strconv.ParseBool(raw)
 		if err != nil {
@@ -37,6 +50,9 @@ func NewServer(ctx context.Context, deps server.Dependencies, cfg config.Config)
 		if enabled {
 			if deps.DaprCallbackToken == "" {
 				return nil, fmt.Errorf("%s requires authenticated Dapr callbacks", unifiedSaaSEnv)
+			}
+			if !deps.RetainCDCDeadLetters {
+				return nil, fmt.Errorf("%s requires retention on an existing, bound CDC dead-letter queue", unifiedSaaSEnv)
 			}
 			role, err := runtime.NewUnified(ctx)
 			if err != nil {

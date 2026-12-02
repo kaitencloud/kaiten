@@ -49,12 +49,14 @@ package entitlementcheck
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/kaitencloud/kaiten/api/pkg/dogfooding"
 	"github.com/kaitencloud/kaiten/api/pkg/externalid"
 	"github.com/kaitencloud/kaiten/api/pkg/secretfile"
 	sdk "github.com/kaitencloud/sdk-go"
@@ -105,16 +107,44 @@ func New(apiURL, tokenFile string) (*Checker, error) {
 // Consume reports one more of entitlementSlug for the organization whose internal id
 // is organizationID, or the licence's refusal of it.
 func (c *Checker) Consume(ctx context.Context, organizationID, entitlementSlug string) error {
-	return c.report(ctx, organizationID, entitlementSlug, 1)
+	return c.report(ctx, organizationID, entitlementSlug, 1, "")
 }
 
 // Release reports one fewer of entitlementSlug: the undo of a Consume whose spend did
 // not happen.
 func (c *Checker) Release(ctx context.Context, organizationID, entitlementSlug string) error {
-	return c.report(ctx, organizationID, entitlementSlug, -1)
+	return c.report(ctx, organizationID, entitlementSlug, -1, "")
 }
 
-func (c *Checker) report(ctx context.Context, organizationID, entitlementSlug string, delta float64) error {
+// ConsumeWebhookEvent debits one logical event, not one delivery attempt.
+// Enable it only with a usage authority verified to honor numeric idempotency keys.
+func (c *Checker) ConsumeWebhookEvent(ctx context.Context, organizationID, eventID string) error {
+	return c.reportWebhookEvent(ctx, organizationID, eventID, "debit", 1)
+}
+
+// RefundWebhookEvent credits a verified debit under a separate stable key. It
+// is for reconciliation of a definitively unsent event with delivery fenced,
+// not automatic compensation for a failed or ambiguous provider request. The
+// credit lands in the current usage period; reconcile older debits separately.
+func (c *Checker) RefundWebhookEvent(ctx context.Context, organizationID, eventID string) error {
+	return c.reportWebhookEvent(ctx, organizationID, eventID, "refund", -1)
+}
+
+func (c *Checker) reportWebhookEvent(ctx context.Context, organizationID, eventID, effect string, delta float64) error {
+	if strings.TrimSpace(eventID) == "" {
+		return errors.New("entitlementcheck: webhook event ID is required")
+	}
+	return c.report(ctx, organizationID, dogfooding.WebhookEntitlementSlug, delta, WebhookEventKey(effect, organizationID, eventID))
+}
+
+// WebhookEventKey names an effect identically in both delivery roles. The
+// effect prefix separates meter debits, refunds, and provider requests.
+func WebhookEventKey(effect, organizationID, eventID string) string {
+	identity := fmt.Appendf(nil, "%q:%q", strings.TrimSpace(organizationID), eventID)
+	return fmt.Sprintf("webhook-delivery:%s:%x", effect, sha256.Sum256(identity))
+}
+
+func (c *Checker) report(ctx context.Context, organizationID, entitlementSlug string, delta float64, key string) error {
 	// Nothing acting for no organization has a licence to count against.
 	organizationID = strings.TrimSpace(organizationID)
 	if organizationID == "" {
@@ -129,7 +159,17 @@ func (c *Checker) report(ctx context.Context, organizationID, entitlementSlug st
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
 
-	err = client.Instances.ReportUsage(ctx, organizationID, entitlementSlug, delta)
+	if key == "" {
+		err = client.Instances.ReportUsage(ctx, organizationID, entitlementSlug, delta)
+	} else {
+		var result sdk.UsageReportResult
+		result, err = client.Instances.ReportEntitlementUsage(ctx, organizationID, entitlementSlug, sdk.UsageReportInput{
+			Value: delta, TransactionID: key,
+		})
+		if err == nil && result.TransactionID != key {
+			return errors.New("entitlementcheck: usage authority did not confirm the webhook idempotency key")
+		}
+	}
 	if err == nil {
 		return nil
 	}

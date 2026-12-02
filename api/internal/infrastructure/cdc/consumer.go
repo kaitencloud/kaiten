@@ -89,8 +89,9 @@ const (
 	// backoff, then here.
 	DeadLetterTopic = "kaiten.events.dlq"
 
-	// DeadLetterRoute receives DeadLetterTopic. A dead-letter topic nobody
-	// subscribes to is a queue that grows without bound and is read by no one, which
-	// is the same lost message with a bigger disk bill.
+	// DeadLetterRoute receives DeadLetterTopic in the default logging mode.
+	// An installation can instead retain the delivery on its existing, bound
+	// durable queue for operator reconciliation. It must verify that binding
+	// before removing the subscription and track depth and retention.
 	DeadLetterRoute = "/cdc/dead-letter" // relative to the /dapr group
 )

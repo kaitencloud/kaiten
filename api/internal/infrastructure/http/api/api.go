@@ -38,6 +38,8 @@ type Deps struct {
 	// DaprGroup is the /dapr group. The server creates it before installing any auth
 	// middleware, so subscriber routes are never inside the authentication pipeline.
 	DaprGroup fiber.Router
+	// RetainCDCDeadLetters leaves exhausted deliveries in a pre-existing, bound queue.
+	RetainCDCDeadLetters bool
 	// App is the constructed application. Registration reads use cases off it and
 	// builds nothing -- see the package doc.
 	App *kaiten.Kaiten
@@ -90,5 +92,5 @@ func Register(deps Deps) {
 
 	// Subscriber routes are registered first and their metadata collected, so
 	// GET /dapr/subscribe answers with the complete subscription list.
-	subscribers.Mount(deps.DaprGroup, registerCDC(deps.DaprGroup, deps.App.Events()))
+	subscribers.Mount(deps.DaprGroup, registerCDC(deps.DaprGroup, deps.App.Events(), deps.RetainCDCDeadLetters))
 }

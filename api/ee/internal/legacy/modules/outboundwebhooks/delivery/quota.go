@@ -87,7 +87,7 @@ func countsItself(eventType string, data map[string]any) bool {
 	return false
 }
 
-// consume asks the licence for one more published event.
+// classifySpend interprets the licence response to one more published event.
 //
 // Usage over the allowance never drops an event. Core does the bookkeeping: within
 // a soft limit's overage it counts the event and emits InstanceEntitlementCapExceeded
@@ -96,8 +96,7 @@ func countsItself(eventType string, data map[string]any) bool {
 // rejected report to its audit trail. Either way the event goes out. Only a licence
 // that grants no events at all stops it -- and a 409 alone does not say which of the
 // two it is, so a refusal is followed by a read of the grant.
-func consume(ctx context.Context, quota Quota, organizationID string) spend {
-	err := quota.Consume(ctx, organizationID, EntitlementSlug)
+func classifySpend(ctx context.Context, quota Quota, organizationID string, err error) spend {
 	switch {
 	case err == nil:
 		return spent
