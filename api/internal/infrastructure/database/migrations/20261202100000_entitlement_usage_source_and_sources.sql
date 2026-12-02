@@ -67,7 +67,7 @@ CREATE INDEX "idx_entitlement_source_org" ON "entitlement_source" ("organization
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "entitlement" WHERE "usage_source" = 'COMBINED_USAGE') THEN
-    RAISE EXCEPTION 'entitlement has COMBINED_USAGE rows; delete them before rolling back 20261128100000';
+    RAISE EXCEPTION 'entitlement has COMBINED_USAGE rows; delete them before rolling back 20261202100000';
   END IF;
 END
 $$;
