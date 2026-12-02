@@ -361,6 +361,9 @@ api:
   # Pod-level metadata and security context.
   # Optional known Secret (key token) for sidecar-to-Core callback authentication.
   daprCallbackSecret: ""
+  # Cloud Core only: opt in to callbacks on 127.0.0.1 (e.g. 3502), with no token.
+  # Zero keeps the shared Core listener; do not combine with daprCallbackSecret.
+  daprCallbackPort: 0
   podAnnotations: {}
   podLabels: {}
   podSecurityContext:

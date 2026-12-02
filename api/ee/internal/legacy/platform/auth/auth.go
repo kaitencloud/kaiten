@@ -1,6 +1,5 @@
-// Package auth resolves the caller and current grants through Core's public API.
-// The caller's credential is forwarded unchanged through Core's Envoy trust
-// boundary; JWT claims are never used as authorization grants here.
+// Package auth binds the caller and current grants resolved by Core. Split
+// deployments resolve them through the gateway; unified uses Core in process.
 package auth
 
 import (
@@ -47,13 +46,19 @@ func New(apiURL string) (*JWTMiddleware, error) {
 	}, nil
 }
 
+type Resolver func(context.Context, string) (*principal.Principal, error)
+
 func (j *JWTMiddleware) Authorization() fiber.Handler {
+	return Resolver(j.resolve).Authorization()
+}
+
+func (resolve Resolver) Authorization() fiber.Handler {
 	return func(ctx fiber.Ctx) error {
 		token, err := extractBearerToken(ctx)
 		if err != nil {
 			return err
 		}
-		p, err := j.resolve(ctx.Context(), token)
+		p, err := resolve(ctx.Context(), token)
 		if err != nil {
 			return err
 		}

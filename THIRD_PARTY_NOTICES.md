@@ -21,3 +21,15 @@ For each applicable item, record:
 
 Third-party license obligations must also be reflected in distributed artifacts
 where required by the applicable license.
+
+## go-oidc (Cloud API)
+
+[go-oidc v3.21.0](https://github.com/coreos/go-oidc/tree/v3.21.0) is distributed
+under Apache-2.0 (see [LICENSE](LICENSE)). Its upstream notice is:
+
+> CoreOS Project
+>
+> Copyright 2014 CoreOS, Inc
+>
+> This product includes software developed at CoreOS, Inc.
+> (http://www.coreos.com/).

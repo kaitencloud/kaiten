@@ -18,52 +18,78 @@ import (
 	"github.com/kaitencloud/kaiten/api/config"
 	"github.com/kaitencloud/kaiten/api/ee/internal/cloudops/clerk"
 	"github.com/kaitencloud/kaiten/api/ee/internal/cloudops/demo"
+	"github.com/kaitencloud/kaiten/api/ee/internal/coreports/demoadapter"
 	"github.com/kaitencloud/kaiten/api/ee/internal/database/saasdb"
+	legacyauth "github.com/kaitencloud/kaiten/api/ee/internal/legacy/platform/auth"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/runtime"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/http/server"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/services"
+	"github.com/kaitencloud/kaiten/api/internal/kaiten"
+	"github.com/kaitencloud/kaiten/api/internal/platform/auth"
 	"github.com/kaitencloud/kaiten/api/pkg/secretfile"
 )
 
 const (
 	unifiedSaaSEnv       = "KAITEN_EE_UNIFIED_SAAS"
 	retainDeadLettersEnv = "KAITEN_EE_RETAIN_CDC_DEAD_LETTERS"
+	daprCallbackPortEnv  = "KAITEN_EE_DAPR_CALLBACK_PORT"
 )
 
 // NewServer supplies the Cloud-only routes, listeners and CDC handlers.
 func NewServer(ctx context.Context, deps server.Dependencies, cfg config.Config) (*server.Server, error) {
+	var unified bool
+	if raw := os.Getenv(unifiedSaaSEnv); raw != "" {
+		var err error
+		unified, err = strconv.ParseBool(raw)
+		if err != nil {
+			return nil, fmt.Errorf("invalid %s setting", unifiedSaaSEnv)
+		}
+	}
+	if raw, set := os.LookupEnv(daprCallbackPortEnv); set {
+		port, err := strconv.ParseUint(raw, 10, 16)
+		if err != nil || port == 0 {
+			return nil, fmt.Errorf("invalid %s setting: expected a port from 1 to 65535", daprCallbackPortEnv)
+		}
+		deps.DaprCallbackPort = uint(port)
+	}
+	if deps.DaprCallbackPort != 0 && deps.DaprCallbackToken != "" {
+		return nil, fmt.Errorf("%s cannot be combined with KAITEN_DAPR_CALLBACK_TOKEN", daprCallbackPortEnv)
+	}
+	protectedCallbacks := deps.DaprCallbackToken != "" || deps.DaprCallbackPort != 0
 	if raw := os.Getenv(retainDeadLettersEnv); raw != "" {
 		retain, err := strconv.ParseBool(raw)
 		if err != nil {
 			return nil, fmt.Errorf("invalid %s setting", retainDeadLettersEnv)
 		}
-		if retain && deps.DaprCallbackToken == "" {
-			return nil, fmt.Errorf("%s requires authenticated Dapr callbacks", retainDeadLettersEnv)
-		}
 		deps.RetainCDCDeadLetters = retain
 	}
-	if raw := os.Getenv(unifiedSaaSEnv); raw != "" {
-		enabled, err := strconv.ParseBool(raw)
+	if (unified || deps.RetainCDCDeadLetters) && !protectedCallbacks {
+		return nil, fmt.Errorf("Cloud requires authenticated Dapr callbacks or a dedicated Dapr loopback listener")
+	}
+	if unified {
+		if !deps.RetainCDCDeadLetters {
+			return nil, fmt.Errorf("%s requires retention on an existing, bound CDC dead-letter queue", unifiedSaaSEnv)
+		}
+		verify, err := newProviderJWTVerifier(ctx, os.Getenv(providerJWKSEnv), nil)
 		if err != nil {
-			return nil, fmt.Errorf("invalid %s setting", unifiedSaaSEnv)
+			return nil, err
 		}
-		if enabled {
-			if deps.DaprCallbackToken == "" {
-				return nil, fmt.Errorf("%s requires authenticated Dapr callbacks", unifiedSaaSEnv)
-			}
-			if !deps.RetainCDCDeadLetters {
-				return nil, fmt.Errorf("%s requires retention on an existing, bound CDC dead-letter queue", unifiedSaaSEnv)
-			}
-			role, err := runtime.NewUnified(ctx)
-			if err != nil {
-				return nil, err
-			}
-			deps.EditionListener = &server.EditionListener{
-				App: role.Server.Router(), Port: role.Port,
-				Ready: role.Ready, Close: sync.OnceFunc(role.Close),
-			}
-			deps.CDCConsumers = append(deps.CDCConsumers, role.Server.Consumer())
+		port := &organizationPort{}
+		var core *kaiten.Kaiten // Assigned at startup before either listener serves.
+		demoCore := demoadapter.New(func() *kaiten.Kaiten { return core }, port.caller)
+		role, err := runtime.NewUnified(ctx, legacyauth.Resolver(port.legacyAuthorization), &demoCore)
+		if err != nil {
+			return nil, err
 		}
+		deps.BindEditionCore = func(app *kaiten.Kaiten, newCredentials func(auth.ProviderJWTVerifier) *auth.OrganizationCredentials) {
+			core = app
+			port.credentials = newCredentials(verify)
+		}
+		deps.EditionListener = &server.EditionListener{
+			App: role.Server.Router(), Port: role.Port,
+			Ready: role.Ready, Close: sync.OnceFunc(role.Close),
+		}
+		deps.CDCConsumers = append(deps.CDCConsumers, role.Server.Consumer())
 	}
 	raw := os.Getenv("KAITEN_EE_DEMO_STATUS_ENABLED")
 	if raw != "" {

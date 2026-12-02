@@ -46,6 +46,40 @@ it also needs the trusted flag source. These settings do not activate EE
 delivery or establish installed PostgreSQL permissions, CDC, queue retention,
 or cutover and rollback compatibility.
 
+### Cloud Core: pod-local Dapr callbacks
+
+For either split or unified Cloud, with Dapr enabled, set
+`api.daprCallbackPort: 3502` (or another unused TCP port in the pod). The API
+binds that port only on `127.0.0.1`, and no Service or ingress publishes it.
+The Core, Platform and unified SaaS HTTP listeners do not serve these callbacks.
+Keep the Dapr 1.18.3 injector and Configuration CRD enabled. Dapr's local
+HTTP/gRPC APIs bind to loopback, its kubelet health port is unchanged, and the
+chart selects a dedicated Configuration that denies all inbound service
+invocation on the internal gRPC server. Pubsub subscription discovery,
+callbacks, and app health still use the local app channel. Do not replace the
+chart-owned Dapr annotations; a custom Dapr Configuration or inbound service
+invocation is not supported in this mode.
+
+When opting in, remove both `api.daprCallbackSecret` and
+`api.podAnnotations[dapr.io/app-token-secret]` from the values. Do not remove
+an existing Secret as part of this change. With the port unset or zero,
+unified SaaS still requires the previous shared Core listener with a matching
+callback Secret reference and annotation. The retained SaaS process has its
+own callback configuration; this does not change it or CE.
+
+Keep the existing Core Dapr app ID and RabbitMQ Component; drop the old
+`saas-api` extra scope only when retiring the split consumer. To keep the
+existing durable DLQ in either topology, set `cloud.retainCDCDeadLetters: true`
+(required in unified mode) and verify the durable queue is bound to
+`kaiten.events.dlq` before switching. The chart does not create the queue or
+drain the old one. Check that the new pod has an injected and ready sidecar,
+that the existing Core queue has a consumer, and that service invocation to
+the new sidecar is denied before advancing the cutover.
+
+Loopback isolates the pod, not containers within it. Treat processes sharing
+the pod network namespace, Kubernetes access that can enter it, and publishers
+with access to the CDC broker as trusted.
+
 ## Operator-owned Svix catalogue
 
 `cloud.svixCatalogue.enabled` renders one explicit Job using the matched Cloud

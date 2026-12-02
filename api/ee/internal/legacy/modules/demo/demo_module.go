@@ -2,8 +2,7 @@
 // caller's organization is a demo instance, and letting it self-service seed
 // (or reseed) its demo data.
 //
-// Every domain write goes through kaiten's own public API (internal/
-// infrastructure/kaitenclient): a reset authenticated as the caller, a seed
+// Every domain write goes through Core: a reset authenticated as the caller, a seed
 // as the Ops Team service account the caller creates first — this module
 // owns no domain data of its own beyond run-tracking state (internal/
 // infrastructure/rundb). kaiten remains the source of truth for customers,
@@ -14,13 +13,13 @@ import (
 	"context"
 
 	"github.com/gofiber/fiber/v3"
-	sdk "github.com/kaitencloud/sdk-go"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/background"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/flagcheck"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/rundb"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/demo/getdemostatus"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/demo/resetdemo"
+	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/demo/seed"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/demo/seeddemo"
 )
 
@@ -34,12 +33,13 @@ type UseCases struct {
 	tracker *background.Tracker
 }
 
-func NewUseCases(kaitenClient *sdk.Client, flags *flagcheck.Checker, runs *rundb.Store) *UseCases {
+// NewUseCases wires the shared demo workflows to their Core operations.
+func NewUseCases(core seed.Core, flags *flagcheck.Checker, runs *rundb.Store) *UseCases {
 	tracker := background.NewTracker()
 	return &UseCases{
 		GetDemoStatus: getdemostatus.NewUseCase(flags, runs),
-		SeedDemo:      seeddemo.NewUseCase(kaitenClient, flags, runs, tracker),
-		ResetDemo:     resetdemo.NewUseCase(kaitenClient, flags, runs, tracker),
+		SeedDemo:      seeddemo.NewUseCase(core, flags, runs, tracker),
+		ResetDemo:     resetdemo.NewUseCase(core, flags, runs, tracker),
 		tracker:       tracker,
 	}
 }

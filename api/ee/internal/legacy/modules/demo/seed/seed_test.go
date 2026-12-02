@@ -894,13 +894,13 @@ const callerBearer = "Bearer caller-token"
 
 // newSDKClient builds the client the way the server does, so a call is
 // authenticated by whichever principal its context carries.
-func newSDKClient(t *testing.T, serverURL string) *sdk.Client {
+func newSDKClient(t *testing.T, serverURL string) Core {
 	t.Helper()
 	client, err := kaitenclient.New(serverURL)
 	if err != nil {
 		t.Fatalf("kaitenclient.New() error = %v", err)
 	}
-	return client
+	return NewSDKCore(client)
 }
 
 // callerContext carries the principal of the person who clicked Seed or Reset.
@@ -1285,7 +1285,7 @@ func TestFeatureFlagsTargetLicenseFamilies(t *testing.T) {
 	for _, flag := range featureFlagDefs {
 		raw, err := json.Marshal(flag.Targetings)
 		require.NoError(t, err)
-		assert.NotContainsf(t, string(raw), "__kaiten.license.slug", "flag %s", deref(flag.Slug))
+		assert.NotContainsf(t, string(raw), "__kaiten.license.slug", "flag %s", flag.Slug)
 	}
 }
 

@@ -30,6 +30,40 @@ func TestUnifiedSaaSRequiresExistingDeadLetterRetention(t *testing.T) {
 	require.ErrorContains(t, err, "requires retention on an existing, bound CDC dead-letter queue")
 }
 
+func TestDaprLoopbackInSplitAndUnifiedCloud(t *testing.T) {
+	t.Setenv(unifiedSaaSEnv, "false")
+	t.Setenv(retainDeadLettersEnv, "true")
+	for _, port := range []string{"", "0", "-1", "65536", "127.0.0.1:3502"} {
+		t.Setenv(daprCallbackPortEnv, port)
+		_, err := NewServer(t.Context(), server.Dependencies{}, config.Config{})
+		require.ErrorContains(t, err, "invalid "+daprCallbackPortEnv)
+	}
+	t.Setenv(daprCallbackPortEnv, "3502")
+	split, err := NewServer(t.Context(), server.Dependencies{}, config.Config{})
+	require.NoError(t, err, "split Core can retain the DLQ with loopback and no callback token")
+	t.Cleanup(split.Close)
+	res, err := split.Router().Test(httptest.NewRequest(http.MethodGet, "/dapr/subscribe", nil))
+	require.NoError(t, err)
+	_ = res.Body.Close()
+	require.Equal(t, http.StatusNotFound, res.StatusCode)
+
+	_, err = NewServer(t.Context(), server.Dependencies{DaprCallbackToken: "fixture"}, config.Config{})
+	require.ErrorContains(t, err, "cannot be combined with KAITEN_DAPR_CALLBACK_TOKEN")
+
+	t.Setenv(unifiedSaaSEnv, "true")
+	t.Setenv(retainDeadLettersEnv, "false")
+	_, err = NewServer(t.Context(), server.Dependencies{}, config.Config{})
+	require.ErrorContains(t, err, "requires retention on an existing, bound CDC dead-letter queue")
+
+	// Explicit retention and loopback let construction reach the SaaS config
+	// loader without a token. That loader fails before any external dependency.
+	t.Setenv(retainDeadLettersEnv, "true")
+	t.Setenv(providerJWKSEnv, "https://fixture.invalid/.well-known/jwks.json")
+	t.Setenv("SAAS_API_CONFIG_FILE", t.TempDir()+"/absent.yaml")
+	_, err = NewServer(t.Context(), server.Dependencies{}, config.Config{})
+	require.ErrorContains(t, err, "load retained SaaS config")
+}
+
 func TestCloudPreservesCoreAndPlatformRouteTables(t *testing.T) {
 	t.Setenv(unifiedSaaSEnv, "false")
 	t.Setenv(retainDeadLettersEnv, "false")

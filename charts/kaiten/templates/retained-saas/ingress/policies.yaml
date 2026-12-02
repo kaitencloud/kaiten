@@ -23,17 +23,11 @@ rotatable.
 {{- if $mw.cors.enabled }}
 # ---- Kaiten credentials (ksh_) — CORS only, deliberately no extAuth ----
 #
-# The credential reaches this service as the caller sent it. This service
-# forwards it, unchanged, to Core's GET /api/authorization at kaitenAPIURL, and
-# kaiten's own -pat route exchanges it there before Core resolves the caller's
-# current grants (internal/platform/auth). Its calls to Core forward it the same
-# way.
-#
-# Exchanging it here as well broke every ksh_ call on these paths: the internal
-# JWT kaiten's /api/tokens/validate mints is unsigned, so the one this service
-# forwarded landed on kaiten's Clerk JWT route, was refused, and came back as
-# 401 Auth.InvalidToken (demo.kaiten.sh, 2026-11-02). Nothing here reads JWT
-# claims, so an exchange has nothing to supply.
+# Forward the raw credential unchanged. Unified SaaS validates it in process
+# using Core's organization-token validator. Split SaaS forwards it to Core's
+# GET /api/authorization, where Core's own -pat route handles the exchange.
+# The exchanged JWT is unsigned: it belongs only on the Core transport behind
+# its own ext_authz filter, not on the SaaS listener.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:

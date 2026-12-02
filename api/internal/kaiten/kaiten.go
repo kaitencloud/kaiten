@@ -11,6 +11,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/cdc"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/services"
 	"github.com/kaitencloud/kaiten/api/internal/modules/identity/resolvetokenauthorization"
+	"github.com/kaitencloud/kaiten/api/internal/modules/identity/validatetoken"
 	"github.com/kaitencloud/kaiten/api/internal/modules/users/resolveauthorization"
 	"github.com/kaitencloud/kaiten/api/internal/platform/currentuser"
 )
@@ -174,6 +175,11 @@ func (k *Kaiten) OnStop(fn func()) {
 // Safe to call on an application that started nothing.
 func (k *Kaiten) Close() {
 	k.workers.StopAll()
+}
+
+// OrganizationTokenValidator is the same tenant credential validator used by Envoy ext_authz.
+func (k *Kaiten) OrganizationTokenValidator() validatetoken.UseCase {
+	return k.modules.Identity.ValidateToken
 }
 
 // AuthorizationResolvers are authentication-path ports: they resolve grants
