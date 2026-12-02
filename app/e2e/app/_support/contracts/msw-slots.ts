@@ -7,6 +7,7 @@ import type { SerializedConnectorAppModel } from '../model/connector-app-model';
 import type { SerializedCustomerAppModel } from '../model/customer-app-model';
 import type { SerializedDashboardAppModel } from '../model/dashboard-app-model';
 import type { SerializedEntitlementAppModel } from '../model/entitlement-app-model';
+import type { SerializedFeatureCatalogAppModel } from '../model/feature-catalog-app-model';
 import type { SerializedFeatureFlagAppModel } from '../model/feature-flag-app-model';
 import type { SerializedInstanceAppModel } from '../model/instance-app-model';
 import type { SerializedLicenseAppModel } from '../model/license-app-model';
@@ -32,6 +33,10 @@ export type E2EMswConfig = {
   customers?: SerializedCustomerAppModel;
   dashboard?: SerializedDashboardAppModel;
   entitlements?: SerializedEntitlementAppModel;
+  // The Features of the catalogue, with their stage, their target and their
+  // history: the Releases a change of stage may name are the ones this slot is
+  // given, or those of `releaseManagement` when the page serves both.
+  featureCatalog?: SerializedFeatureCatalogAppModel;
   featureFlags?: SerializedFeatureFlagAppModel;
   // Mocking a backend and opening its platform gate are independent decisions.
   // An absent slot answers with no flags in E2E; dev may opt into passthrough.
