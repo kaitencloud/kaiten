@@ -14,8 +14,8 @@ import (
 )
 
 // combinedUsagePrevious is the migration right before
-// 20261128100000_entitlement_usage_source_and_sources.
-const combinedUsagePrevious = 20261126120000
+// 20261202100000_entitlement_usage_source_and_sources.
+const combinedUsagePrevious = 20261201094500
 
 // TestCombinedUsageMigration_ABackfilledDatabaseHoldsEveryEntitlementAsCalculated
 // upgrades a database that has entitlements of every type, written before the
