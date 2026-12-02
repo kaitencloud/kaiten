@@ -69,15 +69,73 @@ describe('the foot of a feed the server pages', () => {
     expect(fetchNextPage).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the button from being pressed while a page is on the way', () => {
+  it('keeps the button from reading another page while one is on the way, and keeps the focus on it', async () => {
+    const fetchNextPage = vi.fn();
+    const { rerender } = render(
+      <LoadMoreFooter
+        loadMoreLabel="Load more"
+        query={{ ...idle, fetchNextPage, hasNextPage: true }}
+      />,
+    );
+    const button = screen.getByRole('button', { name: 'Load more' });
+    await userEvent.tab();
+    expect(button).toHaveFocus();
+
+    rerender(
+      <LoadMoreFooter
+        loadMoreLabel="Load more"
+        query={{
+          ...idle,
+          fetchNextPage,
+          hasNextPage: true,
+          isFetchingNextPage: true,
+        }}
+      />,
+    );
+    await userEvent.keyboard('{Enter}');
+    await userEvent.click(button);
+
+    // It reads as disabled without being so, which would send the focus to the page.
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).not.toHaveAttribute('disabled');
+    expect(button).toHaveFocus();
+    expect(fetchNextPage).not.toHaveBeenCalled();
+  });
+
+  it('says why the next page could not be read in the alert it is given, in place of its own', () => {
     render(
       <LoadMoreFooter
         loadMoreLabel="Load more"
-        query={{ ...idle, hasNextPage: true, isFetchingNextPage: true }}
+        problem={<p role="alert">The entries could not be read</p>}
+        query={{
+          ...idle,
+          error: new ApiError({
+            data: { detail: 'the store is busy', status: 503 },
+            status: 503,
+          }),
+          hasNextPage: true,
+          isFetchNextPageError: true,
+        }}
       />,
     );
 
-    expect(screen.getByRole('button', { name: 'Load more' })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The entries could not be read',
+    );
+    expect(screen.queryByText('the store is busy')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Load more' })).toBeEnabled();
+  });
+
+  it('says nothing of a refusal when the next page was not refused, whatever alert it is given', () => {
+    render(
+      <LoadMoreFooter
+        loadMoreLabel="Load more"
+        problem={<p role="alert">The entries could not be read</p>}
+        query={{ ...idle, hasNextPage: true }}
+      />,
+    );
+
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('says why the next page could not be read, and keeps the button to ask again', () => {
