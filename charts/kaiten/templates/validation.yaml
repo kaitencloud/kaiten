@@ -64,6 +64,7 @@ code, and code nobody calls is exactly the failure this file fixes.
 {{- if $cloud.managed.enabled }}
 {{- include "kaiten.managed.validate" . }}
 {{- end }}
+{{- include "kaiten.existingCredentials.validate" . }}
 {{- $loopback := .Values.api.daprCallbackPort }}
 {{- if and $loopback (ne (toString $loopback) "0") }}
 {{- if not (and $cloud.enabled .Values.api.enabled .Values.dapr.enabled (not $cloud.retainedSaaS.enabled)) }}

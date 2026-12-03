@@ -38,6 +38,16 @@ cloud:
   # retaining its independent Dapr app, Service, ingress and DB settings.
   # Declarative bindings for the two-release Cloud layout. Retained/split
   # values are not used to provision this profile.
+  # Chart-owned pulls for an initialized installation. Names must be new or
+  # already owned by this release; provider references and durable outputs only.
+  existingCredentials:
+    enabled: false
+    storeRef: {kind: SecretStore, name: ""}
+    secrets: {} # Secret name -> {Kubernetes key: ESO {key, property}}
+    platformExport:
+      enabled: false
+      sourceSecret: {name: kaiten-platform-credential, key: platform-token}
+      remoteRef: {} # same existing provider {key, property}; never rotate
   managed:
     enabled: false
     storeRef: {kind: SecretStore, name: ""}

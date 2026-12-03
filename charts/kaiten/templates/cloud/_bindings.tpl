@@ -24,7 +24,7 @@ vendor: {}
 {{- end }}
 {{- end }}
 
-{{- define "kaiten.managed.externalSecret" -}}
+{{- define "kaiten.cloud.externalSecret" -}}
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
@@ -38,7 +38,7 @@ metadata:
   {{- end }}
 spec:
   secretStoreRef:
-    {{- toYaml .root.Values.cloud.managed.storeRef | nindent 4 }}
+    {{- toYaml .storeRef | nindent 4 }}
   target:
     name: {{ .name }}
     creationPolicy: Owner

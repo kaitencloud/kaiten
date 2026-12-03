@@ -32,6 +32,12 @@ Set `migrate.coreTargetFingerprint` and `migrate.saasTargetFingerprint` from tho
 
 Run `helm upgrade --install kaiten-infra CHART -n NAMESPACE -f cloud-infra.yaml --wait --wait-for-jobs --timeout 15m`. Before applying `kaiten`, read the current-generation RabbitmqCluster replica status, each topology resource’s Ready condition, and DebeziumServer Ready status. Flux uses native health expressions and a dependency at the expected version in [the example](../kaiten/examples/cloud-flux.yaml). On upgrade keep the existing publication, slot, offset volume and active queue. Do not rename or drain them blindly. These gates do not replace a test delivery and a check that offsets advance.
 
+## Chart-owned bindings for existing databases
+
+For an initialized Cloud installation, overlay `examples/cloud-existing-databases.yaml` on `examples/cloud-infra.yaml` and replace every fixture reference and fingerprint. `cloud.enabled: true` with `cloud.existingDatabases: true` creates the same release-native DDL, runtime and CDC ExternalSecrets as managed mode. Each runtime ref must reuse its corresponding attested migration provider property; this preserves the existing credential wiring. Separate runtime/migration credentials belong to the managed profile. Core and EE targets must still be distinct and independently pinned. Only the reviewed `migrate.allowCorePending` versions can run; the existing EE v3 ledger is verified without EE DDL. No marker, role provisioning or initialization is performed.
+
+This mode preserves the configured RabbitMQ topology and Debezium replication settings instead of replacing them with managed defaults. Keep the live queue names, binding policy, storage classes, publication, slot and offset storage. Supply all five CDC provider refs, including `username`; do not set `cdcRole` or `coreBaseline`. The DDL pulls run before the migration Job; runtime pulls are ordinary resources and survive hook cleanup. Do not use inline DSNs or `existingSecret` overrides together with these chart-owned bindings.
+
 ## Cloud handoff on existing databases (external bindings)
 
 Enable `migrate.saas.enabled` on this existing infra hook with separate Core and

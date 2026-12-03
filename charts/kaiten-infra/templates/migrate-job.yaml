@@ -56,7 +56,7 @@ spec:
             - cloud-up
             - {{ printf "--core-target-fingerprint=%s" .Values.migrate.coreTargetFingerprint | quote }}
             - {{ printf "--saas-target-fingerprint=%s" .Values.migrate.saasTargetFingerprint | quote }}
-            {{- if .Values.cloud.enabled }}
+            {{- if and .Values.cloud.enabled (not .Values.cloud.existingDatabases) }}
             - {{ printf "--core-baseline=%s" (toString .Values.cloud.coreBaseline) | quote }}
             - {{ printf "--outbox-publication=%s" .Values.debeziumServer.replication.publicationName | quote }}
             - {{ printf "--cdc-role=%s" .Values.cloud.database.cdcRole | quote }}
