@@ -61,14 +61,16 @@ func (q *Queries) CountEntitlementReferences(ctx context.Context, arg CountEntit
 const createEntitlement = `-- name: CreateEntitlement :one
 INSERT INTO entitlement (name, slug, description, type, aggregation_method, organization_id, icon,
                          unit_singular, unit_plural, sale_unit_singular, sale_unit_plural, sale_unit_factor, user_facing,
-                         display_order, warning_threshold_percent, reset_period, reset_anchor, usage_source)
+                         display_order, warning_threshold_percent, reset_period, reset_anchor, usage_source,
+                         limit_scope)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
         $8, $9, $10, $11,
         $12, $13, $14,
         $15,
         $16, $17,
-        COALESCE($18::entitlement_usage_source, 'CALCULATED_USAGE'))
-RETURNING id, name, slug, description, type, aggregation_method, organization_id, icon, unit_singular, unit_plural, sale_unit_singular, sale_unit_plural, sale_unit_factor, user_facing, display_order, warning_threshold_percent, reset_period, reset_anchor, created_at, updated_at, usage_source
+        COALESCE($18::entitlement_usage_source, 'CALCULATED_USAGE'),
+        $19)
+RETURNING id, name, slug, description, type, aggregation_method, organization_id, icon, unit_singular, unit_plural, sale_unit_singular, sale_unit_plural, sale_unit_factor, user_facing, display_order, warning_threshold_percent, reset_period, reset_anchor, created_at, updated_at, usage_source, limit_scope
 `
 
 type CreateEntitlementParams struct {
@@ -90,6 +92,7 @@ type CreateEntitlementParams struct {
 	ResetPeriod             *EntitlementResetPeriod `json:"reset_period"`
 	ResetAnchor             *EntitlementResetAnchor `json:"reset_anchor"`
 	UsageSource             *EntitlementUsageSource `json:"usage_source"`
+	LimitScope              EntitlementLimitScope   `json:"limit_scope"`
 }
 
 // usage_source is the column's default (CALCULATED_USAGE) when the caller names
@@ -114,6 +117,7 @@ func (q *Queries) CreateEntitlement(ctx context.Context, arg CreateEntitlementPa
 		arg.ResetPeriod,
 		arg.ResetAnchor,
 		arg.UsageSource,
+		arg.LimitScope,
 	)
 	var i Entitlement
 	err := row.Scan(
@@ -138,6 +142,7 @@ func (q *Queries) CreateEntitlement(ctx context.Context, arg CreateEntitlementPa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.UsageSource,
+		&i.LimitScope,
 	)
 	return i, err
 }
@@ -147,7 +152,7 @@ DELETE
 FROM entitlement e
 WHERE e.slug = $1
   AND e.organization_id = $2
-RETURNING e.id, e.name, e.slug, e.description, e.type, e.aggregation_method, e.organization_id, e.icon, e.unit_singular, e.unit_plural, e.sale_unit_singular, e.sale_unit_plural, e.sale_unit_factor, e.user_facing, e.display_order, e.warning_threshold_percent, e.reset_period, e.reset_anchor, e.created_at, e.updated_at, e.usage_source
+RETURNING e.id, e.name, e.slug, e.description, e.type, e.aggregation_method, e.organization_id, e.icon, e.unit_singular, e.unit_plural, e.sale_unit_singular, e.sale_unit_plural, e.sale_unit_factor, e.user_facing, e.display_order, e.warning_threshold_percent, e.reset_period, e.reset_anchor, e.created_at, e.updated_at, e.usage_source, e.limit_scope
 `
 
 type DeleteEntitlementParams struct {
@@ -180,6 +185,7 @@ func (q *Queries) DeleteEntitlement(ctx context.Context, arg DeleteEntitlementPa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.UsageSource,
+		&i.LimitScope,
 	)
 	return i, err
 }
@@ -221,7 +227,8 @@ SELECT e.id,
        e.reset_anchor,
        e.created_at,
        e.updated_at,
-       e.usage_source
+       e.usage_source,
+       e.limit_scope
 FROM entitlement e
 WHERE e.organization_id = $1
   AND e.slug = $2
@@ -257,6 +264,7 @@ func (q *Queries) GetEntitlement(ctx context.Context, arg GetEntitlementParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.UsageSource,
+		&i.LimitScope,
 	)
 	return i, err
 }
@@ -282,7 +290,8 @@ SELECT e.id,
        e.reset_anchor,
        e.created_at,
        e.updated_at,
-       e.usage_source
+       e.usage_source,
+       e.limit_scope
 FROM entitlement e
 WHERE e.organization_id = $1
   AND e.slug = $2
@@ -318,6 +327,7 @@ func (q *Queries) GetEntitlementBySlug(ctx context.Context, arg GetEntitlementBy
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.UsageSource,
+		&i.LimitScope,
 	)
 	return i, err
 }
@@ -343,7 +353,8 @@ SELECT e.id,
        e.reset_anchor,
        e.created_at,
        e.updated_at,
-       e.usage_source
+       e.usage_source,
+       e.limit_scope
 FROM entitlement e
 WHERE e.organization_id = $1
 `
@@ -384,6 +395,7 @@ func (q *Queries) GetEntitlements(ctx context.Context, organizationID uuid.UUID)
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.UsageSource,
+			&i.LimitScope,
 		); err != nil {
 			return nil, err
 		}
@@ -416,7 +428,8 @@ SELECT e.id,
        e.reset_anchor,
        e.created_at,
        e.updated_at,
-       e.usage_source
+       e.usage_source,
+       e.limit_scope
 FROM entitlement e
 WHERE (NOT $1::boolean OR e.type <> 'NUMBER_AI_CREDIT')
  AND e.organization_id = $2
@@ -478,6 +491,7 @@ func (q *Queries) GetEntitlementsByCursor(ctx context.Context, arg GetEntitlemen
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.UsageSource,
+			&i.LimitScope,
 		); err != nil {
 			return nil, err
 		}
@@ -633,7 +647,7 @@ func (q *Queries) LockEntitlementForUpdate(ctx context.Context, arg LockEntitlem
 }
 
 const lockSourceEntitlements = `-- name: LockSourceEntitlements :many
-SELECT e.id, e.slug, e.type, e.aggregation_method, e.usage_source, e.reset_period, e.reset_anchor
+SELECT e.id, e.slug, e.type, e.aggregation_method, e.usage_source, e.limit_scope, e.reset_period, e.reset_anchor
 FROM entitlement e
 WHERE e.organization_id = $1
   AND e.slug = ANY ($2::text[])
@@ -652,6 +666,7 @@ type LockSourceEntitlementsRow struct {
 	Type              EntitlementType         `json:"type"`
 	AggregationMethod *AggregationMethod      `json:"aggregation_method"`
 	UsageSource       EntitlementUsageSource  `json:"usage_source"`
+	LimitScope        EntitlementLimitScope   `json:"limit_scope"`
 	ResetPeriod       *EntitlementResetPeriod `json:"reset_period"`
 	ResetAnchor       *EntitlementResetAnchor `json:"reset_anchor"`
 }
@@ -659,7 +674,8 @@ type LockSourceEntitlementsRow struct {
 // What a combined entitlement would sum, share-locked in id order until the
 // transaction ends: nobody changes a source's type, window or existence under
 // the write that checks them, and a source cannot adopt a reset period or be
-// deleted before this write has stored its link.
+// deleted before this write has stored its link. limit_scope is read with the
+// rest: a source counts for the whole instance, never per resource.
 func (q *Queries) LockSourceEntitlements(ctx context.Context, arg LockSourceEntitlementsParams) ([]LockSourceEntitlementsRow, error) {
 	rows, err := q.db.Query(ctx, lockSourceEntitlements, arg.OrganizationID, arg.Slugs)
 	if err != nil {
@@ -675,6 +691,7 @@ func (q *Queries) LockSourceEntitlements(ctx context.Context, arg LockSourceEnti
 			&i.Type,
 			&i.AggregationMethod,
 			&i.UsageSource,
+			&i.LimitScope,
 			&i.ResetPeriod,
 			&i.ResetAnchor,
 		); err != nil {
@@ -737,7 +754,7 @@ SET name               = $1,
     updated_at         = now()
 WHERE e.slug = $14
   AND e.organization_id = $15
-RETURNING e.id, e.name, e.slug, e.description, e.type, e.aggregation_method, e.organization_id, e.icon, e.unit_singular, e.unit_plural, e.sale_unit_singular, e.sale_unit_plural, e.sale_unit_factor, e.user_facing, e.display_order, e.warning_threshold_percent, e.reset_period, e.reset_anchor, e.created_at, e.updated_at, e.usage_source
+RETURNING e.id, e.name, e.slug, e.description, e.type, e.aggregation_method, e.organization_id, e.icon, e.unit_singular, e.unit_plural, e.sale_unit_singular, e.sale_unit_plural, e.sale_unit_factor, e.user_facing, e.display_order, e.warning_threshold_percent, e.reset_period, e.reset_anchor, e.created_at, e.updated_at, e.usage_source, e.limit_scope
 `
 
 type UpdateEntitlementParams struct {
@@ -804,6 +821,7 @@ func (q *Queries) UpdateEntitlement(ctx context.Context, arg UpdateEntitlementPa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.UsageSource,
+		&i.LimitScope,
 	)
 	return i, err
 }

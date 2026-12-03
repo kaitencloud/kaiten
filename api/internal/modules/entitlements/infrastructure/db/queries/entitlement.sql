@@ -24,7 +24,8 @@ SELECT e.id,
        e.reset_anchor,
        e.created_at,
        e.updated_at,
-       e.usage_source
+       e.usage_source,
+       e.limit_scope
 FROM entitlement e
 WHERE e.organization_id = sqlc.arg(organization_id);
 
@@ -55,7 +56,8 @@ SELECT e.id,
        e.reset_anchor,
        e.created_at,
        e.updated_at,
-       e.usage_source
+       e.usage_source,
+       e.limit_scope
 FROM entitlement e
 WHERE (NOT sqlc.arg(hide_ai)::boolean OR e.type <> 'NUMBER_AI_CREDIT')
  AND e.organization_id = sqlc.arg(organization_id)
@@ -72,13 +74,15 @@ LIMIT sqlc.arg(limit_plus_one);
 -- none: a writer that knows nothing of combined entitlements keeps working.
 INSERT INTO entitlement (name, slug, description, type, aggregation_method, organization_id, icon,
                          unit_singular, unit_plural, sale_unit_singular, sale_unit_plural, sale_unit_factor, user_facing,
-                         display_order, warning_threshold_percent, reset_period, reset_anchor, usage_source)
+                         display_order, warning_threshold_percent, reset_period, reset_anchor, usage_source,
+                         limit_scope)
 VALUES ($1, $2, $3, $4, $5, sqlc.arg(organization_id), sqlc.arg(icon),
         sqlc.arg(unit_singular), sqlc.arg(unit_plural), sqlc.arg(sale_unit_singular), sqlc.arg(sale_unit_plural),
         sqlc.arg(sale_unit_factor), sqlc.arg(user_facing), sqlc.arg(display_order),
         sqlc.arg(warning_threshold_percent),
         sqlc.arg(reset_period), sqlc.arg(reset_anchor),
-        COALESCE(sqlc.narg(usage_source)::entitlement_usage_source, 'CALCULATED_USAGE'))
+        COALESCE(sqlc.narg(usage_source)::entitlement_usage_source, 'CALCULATED_USAGE'),
+        sqlc.arg(limit_scope))
 RETURNING *;
 
 
@@ -103,7 +107,8 @@ SELECT e.id,
        e.reset_anchor,
        e.created_at,
        e.updated_at,
-       e.usage_source
+       e.usage_source,
+       e.limit_scope
 FROM entitlement e
 WHERE e.organization_id = sqlc.arg(organization_id)
   AND e.slug = sqlc.arg(slug);
@@ -164,7 +169,8 @@ SELECT e.id,
        e.reset_anchor,
        e.created_at,
        e.updated_at,
-       e.usage_source
+       e.usage_source,
+       e.limit_scope
 FROM entitlement e
 WHERE e.organization_id = sqlc.arg(organization_id)
   AND e.slug = sqlc.arg(entitlement_slug);
@@ -221,8 +227,9 @@ ORDER BY c.slug;
 -- What a combined entitlement would sum, share-locked in id order until the
 -- transaction ends: nobody changes a source's type, window or existence under
 -- the write that checks them, and a source cannot adopt a reset period or be
--- deleted before this write has stored its link.
-SELECT e.id, e.slug, e.type, e.aggregation_method, e.usage_source, e.reset_period, e.reset_anchor
+-- deleted before this write has stored its link. limit_scope is read with the
+-- rest: a source counts for the whole instance, never per resource.
+SELECT e.id, e.slug, e.type, e.aggregation_method, e.usage_source, e.limit_scope, e.reset_period, e.reset_anchor
 FROM entitlement e
 WHERE e.organization_id = sqlc.arg(organization_id)
   AND e.slug = ANY (sqlc.arg(slugs)::text[])

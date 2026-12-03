@@ -13,6 +13,9 @@ import { UNLIMITED_THRESHOLD } from './entitlement-enforcement';
  * sum and nothing is enforced on it, so it is not granted to a license, an
  * add-on or a boost, and it takes no exception, no usage report and no price.
  *
+ * It sums counters that apply to the whole instance, so it counts per instance
+ * itself, and none of its sources counts per resource (`limitScope` RESOURCE).
+ *
  * Mirrors the rules of `api/internal/modules/entitlements/combined`; keep the
  * two in step, since the API refuses a source that breaks them.
  */
@@ -20,7 +23,12 @@ import { UNLIMITED_THRESHOLD } from './entitlement-enforcement';
 /** The fields of a definition these rules read. */
 type SummableDefinition = Pick<
   Entitlement,
-  'aggregationMethod' | 'resetAnchor' | 'resetPeriod' | 'type' | 'usageSource'
+  | 'aggregationMethod'
+  | 'limitScope'
+  | 'resetAnchor'
+  | 'resetPeriod'
+  | 'type'
+  | 'usageSource'
 >;
 
 const SUMMABLE_TYPES: ReadonlyArray<Entitlement['type']> = [
@@ -35,6 +43,15 @@ const SUMMABLE_AGGREGATIONS: ReadonlyArray<Entitlement['aggregationMethod']> = [
 export const isCombinedEntitlement = (
   entitlement: Pick<Entitlement, 'usageSource'>,
 ): boolean => entitlement.usageSource === 'COMBINED_USAGE';
+
+/**
+ * Whether the entitlement keeps one counter for each resource of an instance
+ * (`limitScope` RESOURCE) instead of one for the instance. Only a number has a
+ * scope: the API says none for a flag or a configuration.
+ */
+export const isPerResourceEntitlement = (
+  entitlement: Pick<Entitlement, 'limitScope'>,
+): boolean => entitlement.limitScope === 'RESOURCE';
 
 /**
  * Whether a license, an add-on, a voucher boost or an exception can name the
@@ -63,7 +80,9 @@ export const isSameUsageWindow = (
 /**
  * Whether an entitlement can be summed by a combined one that already sums
  * `chosen`: a NUMBER or NUMBER_AI_CREDIT entitlement that is not combined (no sum
- * of sums), aggregated by SUM or COUNT (a weighted sum of an average, a maximum
+ * of sums) and does not count per resource (a combined entitlement sums counters
+ * that apply to the whole instance, and a per-resource one keeps one for each
+ * resource), aggregated by SUM or COUNT (a weighted sum of an average, a maximum
  * or a latest value means nothing), on the same window as the others, lifetime
  * included.
  */
@@ -74,6 +93,7 @@ export function isEligibleSource(
   return (
     SUMMABLE_TYPES.includes(candidate.type) &&
     !isCombinedEntitlement(candidate) &&
+    !isPerResourceEntitlement(candidate) &&
     SUMMABLE_AGGREGATIONS.includes(candidate.aggregationMethod) &&
     chosen.every((other) => isSameUsageWindow(candidate, other))
   );

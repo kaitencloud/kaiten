@@ -7,6 +7,7 @@ const buildEntitlement = ({
   description = null,
   icon,
   id,
+  limitScope,
   name,
   slug,
   type = 'NUMBER',
@@ -28,6 +29,7 @@ const buildEntitlement = ({
   description?: string | null;
   icon?: string;
   id: string;
+  limitScope?: Entitlement['limitScope'];
   name: string;
   slug: string;
   type?: string;
@@ -49,6 +51,7 @@ const buildEntitlement = ({
   description,
   icon,
   id,
+  limitScope,
   name,
   slug,
   type: type as Entitlement['type'],
@@ -312,6 +315,29 @@ export function createCombinableEntitlementsModel() {
 }
 
 /**
+ * The same, with a counter that is kept for each resource of an instance, "Sources per Competitor",
+ * on the same lifetime window and summed like the others. A combined entitlement sums counters that
+ * apply to the whole instance, so the form never offers it as a source, and the API refuses it.
+ */
+export function createCombinableWithPerResourceModel() {
+  return new EntitlementAppModel({
+    entitlements: [
+      ...summableEntitlements(),
+      buildEntitlement({
+        aggregationMethod: 'SUM',
+        description:
+          'Sources followed for each competitor, against the same limit',
+        id: 'entitlement-sources-per-competitor',
+        limitScope: 'RESOURCE',
+        name: 'Sources per Competitor',
+        slug: 'sources-per-competitor',
+        type: 'NUMBER',
+      }),
+    ],
+  });
+}
+
+/**
  * The same, with the combined entitlement a vendor shows its customers in place of the
  * two behind it: "Credits", weighted 0.4 on the Firecrawl credits and 0.6 on the AI
  * credits, and the only one that is user facing.
@@ -386,6 +412,44 @@ export function createMonthlyCombinedEntitlementModel() {
         usageSource: 'COMBINED_USAGE',
       }),
       ...summableEntitlements(),
+    ],
+  });
+}
+
+/**
+ * One NUMBER entitlement that counts per resource and one that counts per instance, as the API
+ * returns them (`limitScope` RESOURCE and INSTANCE), and a flag, which has none. What the limit
+ * applies to is chosen once, so every partial edit has to leave it as it is.
+ */
+export function createResourceEntitlementModel() {
+  return new EntitlementAppModel({
+    entitlements: [
+      buildEntitlement({
+        aggregationMethod: 'SUM',
+        description:
+          'Sources followed for each competitor, against the same limit',
+        id: 'entitlement-sources-per-competitor',
+        limitScope: 'RESOURCE',
+        name: 'Sources per Competitor',
+        slug: 'sources-per-competitor',
+        type: 'NUMBER',
+      }),
+      buildEntitlement({
+        aggregationMethod: 'SUM',
+        description: 'API calls of the instance',
+        id: 'entitlement-api-calls',
+        limitScope: 'INSTANCE',
+        name: 'API Calls',
+        slug: 'api-calls',
+        type: 'NUMBER',
+      }),
+      buildEntitlement({
+        description: 'Grants access to the advanced analytics dashboard',
+        id: 'entitlement-advanced-analytics',
+        name: 'Advanced Analytics',
+        slug: 'advanced-analytics',
+        type: 'BOOLEAN',
+      }),
     ],
   });
 }

@@ -141,9 +141,9 @@ export type ResolvedSources = {
 
 /**
  * The sources a combined entitlement names, read in the catalogue and checked: each must
- * exist (404), be a number that is not combined itself, be summed or counted, and share
- * its window with the others, lifetime included. They come back alphabetically by slug,
- * as the API lists them, with the window they share.
+ * exist (404), be a number that is not combined itself and does not count per resource, be
+ * summed or counted, and share its window with the others, lifetime included. They come back
+ * alphabetically by slug, as the API lists them, with the window they share.
  */
 export function resolveSources(
   operation: Operation,
@@ -175,6 +175,13 @@ export function resolveSources(
         422,
         `${operation}.SourceIsCombined`,
         `source "${entitlementSlug}" is a combined entitlement itself: a combined entitlement cannot sum another`,
+      );
+    }
+    if (source.limitScope === 'RESOURCE') {
+      throw new BillingProblem(
+        422,
+        `${operation}.SourceIsPerResource`,
+        `source "${entitlementSlug}" counts per resource: a combined entitlement sums counters that apply to the whole instance`,
       );
     }
     if (

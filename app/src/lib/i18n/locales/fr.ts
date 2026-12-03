@@ -2211,11 +2211,40 @@ export default {
                   'Aucun rapport n’a été accepté pendant cette période.',
               },
               loadMore: 'Charger plus de rapports',
+              resourceFilter: 'Ressource : {{resource}}',
+              clearResource: 'Afficher les rapports de toutes les ressources',
               OutsideRetention: {
                 title_one: 'Au-delà de votre rétention de {{count}} mois',
                 title_other: 'Au-delà de votre rétention de {{count}} mois',
                 titleUnknown: 'Au-delà de ce que votre organisation conserve',
                 showFrom: 'Afficher à partir du {{date}}',
+              },
+            },
+            resources: {
+              summary_one: '{{count}} ressource, {{atLimit}} à la limite',
+              summary_other: '{{count}} ressources, {{atLimit}} à la limite',
+              none: 'Aucune ressource pour l’instant',
+              highest_one: 'Le chiffre est le compteur de l’unique ressource',
+              highest_other:
+                'Le chiffre est le compteur le plus haut parmi {{count}} ressources',
+              title: 'Ressources',
+              description:
+                '{{entitlement}} sur {{instance}} : un compteur par ressource, chacun mesuré face à la même limite ({{limit}}).',
+              region: 'Ressources de {{entitlement}}',
+              loading: 'Chargement des ressources',
+              loadMore: 'Charger plus de ressources',
+              historyLabel:
+                'Historique d’usage de {{entitlement}} pour {{resource}}',
+              columns: {
+                resource: 'Ressource',
+                usage: 'Utilisation',
+                status: 'Statut',
+                reports: 'Rapports',
+              },
+              Empty: {
+                title: 'Aucune ressource',
+                description:
+                  'Aucune ressource ne détient de compteur pour ce droit. Le premier rapport accepté pour une ressource en crée un.',
               },
             },
           },
@@ -3454,6 +3483,7 @@ export default {
             groups: 'Groupes',
             type: 'Type',
             aggregationMethod: "Méthode d'agrégation",
+            limitScope: "La limite s'applique à",
             icon: 'Icône',
             userFacing: 'Visible côté client',
             displayOrder: "Ordre d'affichage",
@@ -3483,6 +3513,7 @@ export default {
             groupSearch: 'Rechercher des groupes',
             type: 'Sélectionner un type',
             aggregationMethod: "Sélectionner une méthode d'agrégation",
+            limitScope: "Choisir à quoi la limite s'applique",
             displayOrder: '0',
             unitSingular: 'siège',
             unitPlural: 'sièges',
@@ -3510,6 +3541,12 @@ export default {
             type: 'Le type de droit (Booléen, Nombre ou Config)',
             aggregationMethod:
               "Comment plusieurs événements d'utilisation sont combinés",
+            limitScope:
+              "Un compteur par instance mesure l'instance entière face à la limite. Un compteur par ressource donne à chaque ressource de l'instance (un concurrent, une source, un projet) son propre compteur face à la même limite ; aucun prix ne peut le mesurer, et un droit combiné ne peut pas l'additionner. Ce choix ne pourra plus être modifié.",
+            limitScopeLocked:
+              'Défini à la création du droit, il ne peut plus changer.',
+            limitScopeCombined:
+              'Un droit combiné additionne des compteurs qui s’appliquent à l’instance entière : il compte donc lui aussi par instance.',
             icon: 'Choisissez une icône pour représenter ce droit',
             userFacing:
               'Affiche ce droit dans les composants destinés aux clients (pages de plans et tarifs) et dans le portail client',
@@ -3588,12 +3625,16 @@ export default {
               "Une source doit être agrégée par Somme ou Comptage : une somme pondérée d'une moyenne, d'un minimum, d'un maximum ou d'une dernière valeur n'a pas de sens.",
             sourceIsCombined:
               'Une source ne peut pas être elle-même un droit combiné : un droit combiné n’en additionne pas un autre.',
+            sourceIsPerResource:
+              'Une source ne peut pas compter par ressource : un droit combiné additionne des compteurs qui s’appliquent à l’instance entière.',
             sourceUnsupportedType:
               'Une source doit être un droit de type Nombre ou Crédit.',
             sourceNotFound:
               "L'une des sources n'existe plus. Choisissez-en une autre.",
             sourceWindowLocked:
               "Ce droit est une source d'un droit combiné, dont les sources partagent une même fenêtre d'usage : il ne peut donc pas prendre de cadence de remise à zéro. Retirez-le d'abord du droit combiné, ou gardez-le en compteur à vie.",
+            combinedLimitScope:
+              'Un droit combiné compte par instance : il additionne des compteurs qui s’appliquent à l’instance entière. Un droit qui compte par ressource a un usage calculé.',
           },
           Notices: {
             resetAnchorBackToCalendar:
@@ -3730,6 +3771,7 @@ export default {
               type: 'Type',
               aggregationMethod: "Méthode d'agrégation",
               usageSource: "Source de l'usage",
+              limitScope: "La limite s'applique à",
               resetPeriod: "Remise à zéro de l'usage",
               resetPeriodDerived:
                 "Remise à zéro de l'usage (celle de ses sources)",
@@ -3816,6 +3858,11 @@ export default {
       UsageSources: {
         CALCULATED_USAGE: 'Calculé',
         COMBINED_USAGE: 'Combiné',
+        combinedUnavailable: 'Combiné (pas avec un compteur par ressource)',
+      },
+      LimitScopes: {
+        INSTANCE: 'Un compteur par instance',
+        RESOURCE: 'Un compteur par ressource',
       },
       ResetPeriods: {
         NONE: 'Jamais (à vie)',
@@ -7771,6 +7818,7 @@ export default {
         Columns: {
           report: 'Rapport',
           reportedAt: 'Reçu le',
+          resource: 'Ressource',
           behavior: 'Mode',
           value: 'Valeur',
           counter: 'Compteur',
@@ -8018,6 +8066,7 @@ export default {
         INSTANCE_ENTITLEMENT_EXCEPTION_CREATED: 'Exception de droit créée',
         INSTANCE_ENTITLEMENT_EXCEPTION_EXPIRED: 'Exception de droit expirée',
         INSTANCE_ENTITLEMENT_EXCEPTION_REVOKED: 'Exception de droit révoquée',
+        INSTANCE_ENTITLEMENT_RESOURCE_DELETED: "Ressource d'un droit supprimée",
         INSTANCE_ENTITLEMENT_USAGE_PERIOD_ROLLED_OVER:
           "Nouvelle période d'usage",
         INSTANCE_ENTITLEMENT_USAGE_REACHED: 'Droit entièrement consommé',

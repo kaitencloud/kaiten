@@ -83,12 +83,14 @@ import {
 } from '../customers/customers.scenarios';
 import {
   createCombinableEntitlementsModel,
+  createCombinableWithPerResourceModel,
   createCombinedEntitlementModel,
   createDeletableEntitlementModel,
   createEmptyEntitlementsModel,
   createEntitlementsListModel,
   createPeriodicEntitlementModel,
   createReferencedEntitlementModel,
+  createResourceEntitlementModel,
   createReferencedLastEntitlementModel,
   createUnitEntitlementModel,
   createIconedEntitlementModel,
@@ -114,6 +116,7 @@ import {
   createPagedBilledInstancesModels,
   createCombinedUsageInstancesModel,
   createProvenanceInstancesModel,
+  createResourcesInstancesModel,
   createTypedMetadataInstanceModel,
 } from '../instances/instances.scenarios';
 import {
@@ -215,6 +218,7 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createCombinedUsageInstancesModel,
   ],
   ['instances/createProvenanceInstancesModel', createProvenanceInstancesModel],
+  ['instances/createResourcesInstancesModel', createResourcesInstancesModel],
   [
     'instances/createPagedBilledInstancesModels',
     createPagedBilledInstancesModels,
@@ -233,6 +237,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createCombinableEntitlementsModel,
   ],
   [
+    'entitlements/createCombinableWithPerResourceModel',
+    createCombinableWithPerResourceModel,
+  ],
+  [
     'entitlements/createCombinedEntitlementModel',
     createCombinedEntitlementModel,
   ],
@@ -241,6 +249,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createMonthlyCombinedEntitlementModel,
   ],
   ['entitlements/createUnitEntitlementModel', createUnitEntitlementModel],
+  [
+    'entitlements/createResourceEntitlementModel',
+    createResourceEntitlementModel,
+  ],
   ['entitlements/createIconedEntitlementModel', createIconedEntitlementModel],
   [
     'entitlements/createThresholdEntitlementModel',

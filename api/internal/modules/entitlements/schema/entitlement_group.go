@@ -44,4 +44,7 @@ type EntitlementGroupUsage struct {
 	// reset period). See Entitlement.ResetPeriod.
 	CurrentPeriodStart *time.Time `json:"currentPeriodStart,omitempty" doc:"Start of the current usage window (inclusive). Null for a lifetime entitlement."`
 	CurrentPeriodEnd   *time.Time `json:"currentPeriodEnd,omitempty" doc:"End of the current usage window (exclusive). Null for a lifetime entitlement."`
+	// Resources is the block the entitlement's own usage carries, built by the
+	// same function (instancesschema.NewUsageResources) from the same counts.
+	Resources *instancesschema.UsageResources `json:"resources,omitempty" doc:"Only on a RESOURCE entitlement: usageValue is its highest counter and licenseValue the limit of each resource; this says how many resources hold a counter and how many have reached the limit, as the entitlement's own usage does. As in the entitlement's own usage, the row carries the counter of its highest resource, its event count included. The detail per resource is listEntitlementResources."`
 }
