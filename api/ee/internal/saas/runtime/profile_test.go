@@ -60,6 +60,11 @@ func TestVendorProfileUsesExistingInputs(t *testing.T) {
 		},
 	}
 	require.NoError(t, validateUnifiedProfile("vendor", cfg))
+	t.Run("generic webhook key does not block startup", func(t *testing.T) {
+		withInvalidKey := cfg
+		withInvalidKey.Svix.WebhooksSigningSecretPath = file("malformed-generic-signing")
+		require.NoError(t, validateUnifiedProfile("vendor", withInvalidKey))
+	})
 	remote := cfg
 	remote.Kaiten.DogfoodingAPIURL = "https://other.example.invalid/api"
 	require.ErrorContains(t, validateUnifiedProfile("vendor", remote), "its own KbK control plane")

@@ -46,6 +46,11 @@ jobs:
               migration_baseline=46828e544fc87c47307489c66570fdf5855bfb1b
               migration_paths+=(api/ee/internal/database/history/migrations)
               ;;
+            npd-ee-v26.12.0-rc.6)
+              # KbK Svix startup hotfix; neither migration tree may change from RC.5.
+              migration_baseline=d591704d1b0bc96825a010516e4c53ac5d70d0c2
+              migration_paths+=(api/ee/internal/database/history/migrations)
+              ;;
           esac
           git diff --exit-code "$migration_baseline" HEAD -- "${migration_paths[@]}"
           python3 api/ee/rehearsal/release/package.py "$CANDIDATE_TAG" "$RUNNER_TEMP/cloud"

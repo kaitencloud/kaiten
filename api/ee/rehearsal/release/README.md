@@ -62,7 +62,8 @@ match and publishes three images at `ghcr.io/kaitencloud/cloud/{api,console,admi
 and one chart at `oci://ghcr.io/kaitencloud/cloud/charts/kaiten`. Neither
 `main` pushes nor ordinary Community release tags trigger it. An initial
 GHCR package is private by default; a maintainer must set the Cloud packages
-to public and verify anonymous pulls before wiring NPD.
+to public and verify anonymous pulls before wiring NPD. The RC.6 KbK startup
+hotfix requires both migration trees to match the published RC.5 source.
 
 Use the four digests in the workflow summary with [the retained NPD handoff](../npd/retained.md).
 Local archives and mutable tags are not GitOps pins. Load installation

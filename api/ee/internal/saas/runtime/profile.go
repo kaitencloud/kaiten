@@ -59,9 +59,11 @@ func validateVendorInputs(cfg config.Config) error {
 			return fmt.Errorf("unified vendor profile requires a readable, nonempty %s file", input.name)
 		}
 	}
+	// The legacy generic /webhooks route has no handler behind it. Its
+	// request-time verifier still rejects a bad key, but that key must not
+	// prevent Core or the active vendor callbacks from starting.
 	for _, input := range []struct{ name, path string }{
 		{"onboarding signing key", cfg.Svix.OnboardingSigningSecretPath},
-		{"Svix webhook signing key", cfg.Svix.WebhooksSigningSecretPath},
 		{"Clerk webhook signing key", cfg.Svix.ClerkWebhookSigningSecretPath},
 	} {
 		key, err := secretfile.Read(input.path)

@@ -70,6 +70,15 @@ func TestCheck_DeniesInvalidSignature(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 }
 
+func TestCheck_DeniesMalformedSigningKey(t *testing.T) {
+	t.Parallel()
+
+	app := newTestApp(writeSecretFile(t, "whsec_not-base64!"), "")
+	payload := []byte(`{}`)
+	resp := postCheck(t, app, "/internal/ext-authz/svix/webhooks", payload, signedRequest(t, testSecret, payload))
+	require.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+}
+
 func TestCheck_AllowsValidSignatureOnPathPrefixSuffixedRoute(t *testing.T) {
 	t.Parallel()
 
