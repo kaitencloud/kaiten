@@ -99,9 +99,9 @@ func pricesFake(rows ...priceRow) *fakeDBTX {
 			*dest[1].(*uuid.UUID) = row.addonID
 			*dest[5].(*string) = "2900"
 			*dest[6].(*string) = "EUR"
-			*dest[16].(*db.PriceStatus) = row.status
-			*dest[18].(*pgtype.Timestamp) = pgtype.Timestamp{Time: at, Valid: true}
+			*dest[17].(*db.PriceStatus) = row.status
 			*dest[19].(*pgtype.Timestamp) = pgtype.Timestamp{Time: at, Valid: true}
+			*dest[20].(*pgtype.Timestamp) = pgtype.Timestamp{Time: at, Valid: true}
 		}}
 	}}
 }

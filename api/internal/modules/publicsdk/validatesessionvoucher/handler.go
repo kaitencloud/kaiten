@@ -111,6 +111,11 @@ func summary(v catalogue.Voucher) *SessionVoucher {
 		}
 	}
 	for _, g := range v.Grants {
+		// An entitlement that is not user facing is not named to the end
+		// customer; the voucher still applies to it in full.
+		if !g.EntitlementUserFacing {
+			continue
+		}
 		out.Boosts = append(out.Boosts, SessionBoost{EntitlementSlug: g.EntitlementSlug, ModifierType: g.ModifierType, ModifierValue: g.ModifierValue, Value: g.Value})
 	}
 	if len(v.FlagGrants) > 0 {

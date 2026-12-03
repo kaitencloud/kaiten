@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
 import type { AnchorHTMLAttributes } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
 import type { Redemption } from '@/api-client';
 import {
@@ -23,6 +23,7 @@ import {
   BOOST_REDEMPTION,
   DISCOUNT_REDEMPTION,
   STORAGE_BOOST,
+  VOUCHERS_NOW,
 } from './vouchers-fixtures';
 
 const getAuthToken = vi.hoisted(() => vi.fn());
@@ -68,11 +69,18 @@ const serve = (redemptions: Redemption[] = [BOOST_REDEMPTION, DISCOUNT_REDEMPTIO
   server.use(handleListInstanceVouchers(() => HttpResponse.json(redemptions)));
 
 beforeEach(() => {
+  // The card reads the state of a redemption from the clock: the boost applies on the day of the fixtures.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(VOUCHERS_NOW));
   toast.error.mockReset();
   toast.success.mockReset();
   getAuthToken.mockResolvedValue(sessionToken(SCOPES));
   server.use(handleGetBillingCapabilities({ body: billingCapabilitiesProfiles.stackWithVouchers() }));
   serve();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 const renderCard = () => renderWithClient(<InstanceVouchersCard instanceSlug="globex-production" />);

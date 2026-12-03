@@ -12,8 +12,22 @@ import { billingCapabilitiesProfiles } from '@/test-fixtures/storybook-billing-f
 import { StorybookRouter } from '@/test-fixtures/storybook-router';
 import { PaymentMethodCard } from '../customer-detail/payment-method/payment-method-card';
 
+// The day the stories are read: how close a card is to its expiry counts from it,
+// so the stories say the same on every run.
+const NOW = Date.parse('2027-03-10T12:00:00.000Z');
+
 const meta = {
   title: 'Features/Customers/PaymentMethod',
+  // Not a spy: the instrumentation of the stories reads the clock itself, and a spy
+  // on it would observe its own reads for ever.
+  beforeEach: () => {
+    const now = Date.now;
+    Date.now = () => NOW;
+
+    return () => {
+      Date.now = now;
+    };
+  },
   parameters: { layout: 'padded' },
   tags: ['autodocs'],
 } satisfies Meta;
@@ -79,16 +93,11 @@ export const Active: Story = {
   },
 };
 
+// The card works through March 2027, which ends three weeks after the day the stories are read.
 export const ExpiresSoon: Story = {
   parameters: {
     msw: {
-      handlers: handlers(
-        billing({
-          ...VISA,
-          expMonth: new Date().getUTCMonth() + 1,
-          expYear: new Date().getUTCFullYear(),
-        }),
-      ),
+      handlers: handlers(billing({ ...VISA, expMonth: 3, expYear: 2027 })),
     },
   },
   render: card,

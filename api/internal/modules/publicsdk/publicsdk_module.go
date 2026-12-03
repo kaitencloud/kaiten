@@ -155,7 +155,7 @@ func NewUseCases(svc services.Container, from Ports) *UseCases {
 			AIPolicy: aiusage.Policy{Flags: svc.PlatformFlags},
 			Gate:     billingGate, UserProvider: svc.UserProvider, Catalog: catalog, Subscriber: from.Subscriber,
 			CustomerBilling: from.CustomerBilling, OpenSetup: from.OpenSetup, CompleteSetup: from.CompleteSetup,
-			Invoices: from.Invoices, BillingEmails: from.BillingEmails,
+			Invoices: from.Invoices, BillingEmails: from.BillingEmails, UserFacing: createsessioncheckout.UserFacingFrom(sessionDeps.Queries),
 		}),
 		CreateCheckoutSession: createcheckoutsession.NewUseCase(createcheckoutsession.Deps{
 			AIPolicy: aiusage.Policy{Flags: svc.PlatformFlags},

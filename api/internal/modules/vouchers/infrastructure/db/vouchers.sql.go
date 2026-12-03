@@ -142,7 +142,7 @@ func (q *Queries) DeleteVoucherGrants(ctx context.Context, arg DeleteVoucherGran
 }
 
 const getBoostableEntitlement = `-- name: GetBoostableEntitlement :one
-SELECT id, type
+SELECT id, type, usage_source
 FROM entitlement
 WHERE organization_id = $1
   AND slug = $2
@@ -154,14 +154,15 @@ type GetBoostableEntitlementParams struct {
 }
 
 type GetBoostableEntitlementRow struct {
-	ID   uuid.UUID       `json:"id"`
-	Type EntitlementType `json:"type"`
+	ID          uuid.UUID              `json:"id"`
+	Type        EntitlementType        `json:"type"`
+	UsageSource EntitlementUsageSource `json:"usage_source"`
 }
 
 func (q *Queries) GetBoostableEntitlement(ctx context.Context, arg GetBoostableEntitlementParams) (GetBoostableEntitlementRow, error) {
 	row := q.db.QueryRow(ctx, getBoostableEntitlement, arg.OrganizationID, arg.Slug)
 	var i GetBoostableEntitlementRow
-	err := row.Scan(&i.ID, &i.Type)
+	err := row.Scan(&i.ID, &i.Type, &i.UsageSource)
 	return i, err
 }
 
@@ -433,7 +434,7 @@ func (q *Queries) ListVoucherFlagGrants(ctx context.Context, arg ListVoucherFlag
 
 const listVoucherGrants = `-- name: ListVoucherGrants :many
 SELECT g.voucher_id, g.modifier_type, coalesce(g.modifier_value::text, '')::text AS modifier_value, e.slug AS entitlement_slug,
-       g.entitlement_id, g.value, e.type AS entitlement_type
+       g.entitlement_id, g.value, e.type AS entitlement_type, e.user_facing AS entitlement_user_facing
 FROM voucher_entitlement_grant g
 JOIN entitlement e ON e.id = g.entitlement_id AND e.organization_id = g.organization_id
 WHERE g.organization_id = $1
@@ -447,13 +448,14 @@ type ListVoucherGrantsParams struct {
 }
 
 type ListVoucherGrantsRow struct {
-	VoucherID       uuid.UUID         `json:"voucher_id"`
-	ModifierType    BoostModifierType `json:"modifier_type"`
-	ModifierValue   string            `json:"modifier_value"`
-	EntitlementSlug string            `json:"entitlement_slug"`
-	EntitlementID   uuid.UUID         `json:"entitlement_id"`
-	Value           []byte            `json:"value"`
-	EntitlementType EntitlementType   `json:"entitlement_type"`
+	VoucherID             uuid.UUID         `json:"voucher_id"`
+	ModifierType          BoostModifierType `json:"modifier_type"`
+	ModifierValue         string            `json:"modifier_value"`
+	EntitlementSlug       string            `json:"entitlement_slug"`
+	EntitlementID         uuid.UUID         `json:"entitlement_id"`
+	Value                 []byte            `json:"value"`
+	EntitlementType       EntitlementType   `json:"entitlement_type"`
+	EntitlementUserFacing bool              `json:"entitlement_user_facing"`
 }
 
 func (q *Queries) ListVoucherGrants(ctx context.Context, arg ListVoucherGrantsParams) ([]ListVoucherGrantsRow, error) {
@@ -473,6 +475,7 @@ func (q *Queries) ListVoucherGrants(ctx context.Context, arg ListVoucherGrantsPa
 			&i.EntitlementID,
 			&i.Value,
 			&i.EntitlementType,
+			&i.EntitlementUserFacing,
 		); err != nil {
 			return nil, err
 		}
