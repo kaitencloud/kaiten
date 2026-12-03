@@ -8,8 +8,12 @@ happily and then never work, and the place that failure surfaces (a Job in
 CreateContainerConfigError, a DebeziumServer that stays not-Ready) does not
 name the value that would have fixed it.
 */}}
-{{- if .Values.cloud.enabled }}
-{{- $db := .Values.cloud.database }}
+{{- $cloud := .Values.cloud }}
+{{- if and $cloud.existingDatabases (not $cloud.enabled) }}
+{{- fail "cloud.existingDatabases requires cloud.enabled" }}
+{{- end }}
+{{- if $cloud.enabled }}
+{{- $db := $cloud.database }}
 {{- if or (ne .Release.Name "kaiten-infra") .Values.reference.enabled }}
 {{- fail "managed Cloud requires release kaiten-infra and cannot be combined with reference mode" }}
 {{- end }}
@@ -25,8 +29,8 @@ name the value that would have fixed it.
 {{- if not (regexMatch "^[^[:space:]@]+@sha256:[0-9a-f]{64}$" .Values.migrate.image.reference) }}
 {{- fail "managed Cloud requires migrate.image.reference pinned to the matched Cloud admin-tools digest" }}
 {{- end }}
-{{- if not (and (regexMatch "^[1-9][0-9]+$" (toString .Values.cloud.coreBaseline)) $db.cdcRole (gt (int .Values.cloud.migrationDeadlineSeconds) 0)) }}
-{{- fail "managed Cloud requires a reviewed cloud.coreBaseline, CDC login and positive migration deadline" }}
+{{- if le (int $cloud.migrationDeadlineSeconds) 0 }}
+{{- fail "Cloud requires a positive migration deadline" }}
 {{- end }}
 {{- range $binding, $ref := pick $db "coreMigration" "eeMigration" "coreRuntime" "eeRuntime" }}
 {{- $_ := required (printf "cloud.database.%s.key is required" $binding) $ref.key }}
@@ -36,21 +40,40 @@ name the value that would have fixed it.
 {{- range $ref := $bindings }}
 {{- $identities = append $identities (list $ref.key ($ref.property | default "") | toJson) }}
 {{- end }}
+{{- if $cloud.existingDatabases }}
+{{- if or $cloud.coreBaseline $db.cdcRole }}
+{{- fail "Cloud existing databases use the guarded handoff without cloud.coreBaseline or cdcRole" }}
+{{- end }}
+{{- if eq (index $identities 0) (index $identities 1) }}
+{{- fail "Cloud existing databases require different Core and EE migration provider bindings" }}
+{{- end }}
+{{- if not (and (eq (index $identities 0) (index $identities 2)) (eq (index $identities 1) (index $identities 3))) }}
+{{- fail "Cloud existing runtime credentials must reuse the attested migration provider bindings for each database" }}
+{{- end }}
+{{- else }}
+{{- if not (and (regexMatch "^[1-9][0-9]+$" (toString $cloud.coreBaseline)) $db.cdcRole) }}
+{{- fail "managed Cloud requires a reviewed cloud.coreBaseline and CDC login" }}
+{{- end }}
 {{- if ne (len $identities) (len (uniq $identities)) }}
 {{- fail "managed Cloud requires separate migration and runtime provider bindings" }}
 {{- end }}
-{{- range $key := list "hostname" "dbname" "password" "sslmode" }}
+{{- end }}
+{{- $cdcKeys := list "hostname" "dbname" "password" "sslmode" }}
+{{- if $cloud.existingDatabases }}
+{{- $cdcKeys = append $cdcKeys "username" }}
+{{- end }}
+{{- range $key := $cdcKeys }}
 {{- $ref := index $db.cdc $key | default dict }}
 {{- $_ := required (printf "cloud.database.cdc.%s.key is required" $key) $ref.key }}
 {{- end }}
-{{- if ne (len $db.cdc) 4 }}
-{{- fail "managed Cloud only accepts hostname, dbname, password and sslmode CDC provider refs; set the login as cdcRole" }}
+{{- if ne (len $db.cdc) (len $cdcKeys) }}
+{{- fail (printf "Cloud CDC accepts only these provider refs: %s" (join ", " $cdcKeys)) }}
 {{- end }}
-{{- if .Values.rabbitmq.topology.queues }}
+{{- if and (not $cloud.existingDatabases) .Values.rabbitmq.topology.queues }}
 {{- fail "managed Cloud declares the Core queue and DLQ; remove legacy queue overrides after verifying the retired queue can be pruned" }}
 {{- end }}
 {{- $rep := .Values.debeziumServer.replication }}
-{{- if not (and (eq $rep.publicationAutocreateMode "disabled") (eq $rep.tableInclude "public.outbox_events") (eq $rep.schemaInclude "public") (eq $rep.skippedOperations "u,d,t") (eq .Values.debeziumServer.storage.type "persistent") (eq .Values.debeziumServer.sink.exchange "kaiten.events")) }}
+{{- if and (not $cloud.existingDatabases) (not (and (eq $rep.publicationAutocreateMode "disabled") (eq $rep.tableInclude "public.outbox_events") (eq $rep.schemaInclude "public") (eq $rep.skippedOperations "u,d,t") (eq .Values.debeziumServer.storage.type "persistent") (eq .Values.debeziumServer.sink.exchange "kaiten.events"))) }}
 {{- fail "managed Cloud requires the Core outbox, migrator-owned publication (autocreate disabled), insert-only CDC and persistent offsets" }}
 {{- end }}
 {{- end }}

@@ -1,9 +1,10 @@
-{{- if and (or .Values.rabbitmq.topology.enabled .Values.cloud.enabled) (not .Values.reference.enabled) }}
+{{- $managed := and .Values.cloud.enabled (not .Values.cloud.existingDatabases) }}
+{{- if and (or .Values.rabbitmq.topology.enabled $managed) (not .Values.reference.enabled) }}
 {{- $broker := include "kaiten-infra.rabbitmqName" . }}
 {{- $ref := dict "name" $broker "namespace" .Release.Namespace }}
 {{- $topic := .Values.debeziumServer.sink.exchange }}
 {{- $topologies := list (dict "topic" $topic "id" "events" "queues" .Values.rabbitmq.topology.queues) }}
-{{- if .Values.cloud.enabled }}
+{{- if $managed }}
 {{- $topologies = list
       (dict "topic" $topic "id" "events" "queues" (list (dict "name" (printf "kaiten-api-%s" $topic))))
       (dict "topic" (printf "%s.dlq" $topic) "id" "dlq" "queues" (list (dict "name" (printf "kaiten-api-%s.dlq" $topic)))) }}

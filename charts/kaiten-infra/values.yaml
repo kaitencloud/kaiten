@@ -1,13 +1,14 @@
-# Managed two-release Cloud mode. Provider references only; defaults remain CE.
+# Two-release Cloud mode. Provider references only; defaults remain CE.
 cloud:
   enabled: false
+  existingDatabases: false # use the guarded handoff for initialized Core/EE; keep existing broker and CDC settings
   storeRef: {kind: SecretStore, name: ""}
   database:
     coreMigration: {}
     eeMigration: {}
     coreRuntime: {}
     eeRuntime: {}
-    cdc: {} # hostname, dbname, password and sslmode remoteRefs; username is cdcRole
+    cdc: {} # hostname, dbname, password, sslmode; include username in existingDatabases mode
     cdcRole: ""
   coreBaseline: "" # reviewed upper bound on Core initialization; additional versions must be allowed explicitly
   migrationDeadlineSeconds: 600

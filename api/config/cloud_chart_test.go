@@ -6,13 +6,14 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
 
-func TestManagedCloudChartPackages(t *testing.T) {
+func TestCloudChartPackages(t *testing.T) {
 	helm, err := exec.LookPath("helm")
 	if err != nil {
 		t.Skip("helm is required to verify install and upgrade inventories")
@@ -20,12 +21,16 @@ func TestManagedCloudChartPackages(t *testing.T) {
 	for _, profile := range []struct {
 		release string
 		values  string
+		overlay string
 	}{
-		{"kaiten-infra", "cloud-infra.yaml"},
-		{"kaiten", "cloud-vendor.yaml"},
-		{"kaiten", "cloud-fleet.yaml"},
+		{"kaiten-infra", "cloud-infra.yaml", ""},
+		{"kaiten", "cloud-vendor.yaml", ""},
+		{"kaiten", "cloud-fleet.yaml", ""},
+		{"kaiten-infra", "cloud-infra.yaml", "cloud-existing-databases.yaml"},
+		{"kaiten", "cloud-vendor.yaml", "cloud-existing-vendor.yaml"},
+		{"kaiten", "cloud-fleet.yaml", "cloud-existing-fleet.yaml"},
 	} {
-		t.Run(profile.values, func(t *testing.T) {
+		t.Run(profile.values+profile.overlay, func(t *testing.T) {
 			out := t.TempDir()
 			chart := filepath.Join("../../charts", profile.release)
 			pkg, err := exec.Command(helm, "package", chart, "--destination", out).CombinedOutput()
@@ -34,6 +39,9 @@ func TestManagedCloudChartPackages(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, packageName, 1)
 			args := []string{"template", profile.release, packageName[0], "--namespace", "fixture", "-f", filepath.Join(chart, "examples", profile.values)}
+			if profile.overlay != "" {
+				args = append(args, "-f", filepath.Join(chart, "examples", profile.overlay))
+			}
 			install, err := exec.Command(helm, args...).CombinedOutput()
 			require.NoError(t, err, "%s", install)
 			args = append(args, "--is-upgrade")
@@ -42,36 +50,42 @@ func TestManagedCloudChartPackages(t *testing.T) {
 			require.Equal(t, string(install), string(upgrade), "install and upgrade render the same hooks and bindings")
 			docs := chartInventory(t, install)
 			for key, doc := range docs {
-				require.NotContains(t, doc.Name, "saas-api", key)
+				if profile.overlay == "" {
+					require.NotContains(t, doc.Name, "saas-api", key)
+				}
 				require.NotEqual(t, "Secret", doc.Kind, "no rendered secret values")
 			}
-			switch profile.values {
-			case "cloud-infra.yaml":
-				assertHook(t, docs["Job/kaiten-infra-migrate"], "0")
-				assertHook(t, docs["ExternalSecret/kaiten-infra-core-ddl"], "-10")
-				assertHook(t, docs["ExternalSecret/kaiten-infra-ee-ddl"], "-10")
-				for _, name := range []string{"kaiten-infra-core-runtime", "kaiten-infra-ee-runtime", "kaiten-infra-cdc"} {
-					require.Empty(t, docs["ExternalSecret/"+name].Annotations)
-					require.Contains(t, docs, "ExternalSecret/"+name)
-				}
-				require.Contains(t, docs, "Binding/kaiten-infra-rabbitmq-kaiten-api-kaiten-events-dlq")
-				require.Contains(t, docs, "DebeziumServer/kaiten-infra-debezium-server")
-			case "cloud-vendor.yaml":
-				assertHook(t, docs["Role/kaiten-vendor-provision"], "-20")
-				assertHook(t, docs["ExternalSecret/kaiten-vendor-bootstrap-inputs"], "-10")
-				assertHook(t, docs["Job/kaiten-vendor-provision"], "0")
-				for _, name := range []string{"kaiten-platform-export", "kaiten-zone-example"} {
-					require.Contains(t, docs, "PushSecret/"+name)
-					require.Empty(t, docs["PushSecret/"+name].Annotations)
-					require.Equal(t, "IfNotExists", docs["PushSecret/"+name].Spec["updatePolicy"])
-					require.Equal(t, "None", docs["PushSecret/"+name].Spec["deletionPolicy"])
-				}
-			case "cloud-fleet.yaml":
-				require.Contains(t, docs, "ExternalSecret/kaiten-fleet-runtime")
-				for _, doc := range docs {
-					require.NotEqual(t, "PushSecret", doc.Kind)
-					require.NotEqual(t, "Job", doc.Kind)
-					require.NotContains(t, doc.Name, "vendor-provision")
+			if profile.overlay != "" {
+				assertExistingCloud(t, docs, string(install), profile.overlay)
+			} else {
+				switch profile.values {
+				case "cloud-infra.yaml":
+					assertHook(t, docs["Job/kaiten-infra-migrate"], "0")
+					assertHook(t, docs["ExternalSecret/kaiten-infra-core-ddl"], "-10")
+					assertHook(t, docs["ExternalSecret/kaiten-infra-ee-ddl"], "-10")
+					for _, name := range []string{"kaiten-infra-core-runtime", "kaiten-infra-ee-runtime", "kaiten-infra-cdc"} {
+						require.Empty(t, docs["ExternalSecret/"+name].Annotations)
+						require.Contains(t, docs, "ExternalSecret/"+name)
+					}
+					require.Contains(t, docs, "Binding/kaiten-infra-rabbitmq-kaiten-api-kaiten-events-dlq")
+					require.Contains(t, docs, "DebeziumServer/kaiten-infra-debezium-server")
+				case "cloud-vendor.yaml":
+					assertHook(t, docs["Role/kaiten-vendor-provision"], "-20")
+					assertHook(t, docs["ExternalSecret/kaiten-vendor-bootstrap-inputs"], "-10")
+					assertHook(t, docs["Job/kaiten-vendor-provision"], "0")
+					for _, name := range []string{"kaiten-platform-export", "kaiten-zone-example"} {
+						require.Contains(t, docs, "PushSecret/"+name)
+						require.Empty(t, docs["PushSecret/"+name].Annotations)
+						require.Equal(t, "IfNotExists", docs["PushSecret/"+name].Spec["updatePolicy"])
+						require.Equal(t, "None", docs["PushSecret/"+name].Spec["deletionPolicy"])
+					}
+				case "cloud-fleet.yaml":
+					require.Contains(t, docs, "ExternalSecret/kaiten-fleet-runtime")
+					for _, doc := range docs {
+						require.NotEqual(t, "PushSecret", doc.Kind)
+						require.NotEqual(t, "Job", doc.Kind)
+						require.NotContains(t, doc.Name, "vendor-provision")
+					}
 				}
 			}
 			if profile.release == "kaiten" {
@@ -82,6 +96,78 @@ func TestManagedCloudChartPackages(t *testing.T) {
 				require.NotContains(t, string(install), "kaiten-infra-core-ddl")
 			}
 		})
+	}
+}
+
+func TestCloudExistingBindingRefusals(t *testing.T) {
+	helm, err := exec.LookPath("helm")
+	if err != nil {
+		t.Skip("helm is required")
+	}
+	for _, test := range []struct {
+		release, base, overlay, setting, message string
+	}{
+		{"kaiten-infra", "cloud-infra.yaml", "cloud-existing-databases.yaml", "migrate.coreTargetFingerprint=", "requires migrate.coreTargetFingerprint"},
+		{"kaiten-infra", "cloud-infra.yaml", "cloud-existing-databases.yaml", "cloud.database.eeMigration.key=cloud/database/core", "different Core and EE"},
+		{"kaiten-infra", "cloud-infra.yaml", "cloud-existing-databases.yaml", "cloud.database.coreRuntime.key=cloud/database/ee", "reuse the attested migration provider bindings"},
+		{"kaiten-infra", "cloud-infra.yaml", "cloud-existing-databases.yaml", "cloud.coreBaseline=20261201094500", "without cloud.coreBaseline"},
+		{"kaiten-infra", "cloud-infra.yaml", "cloud-existing-databases.yaml", "cloud.database.cdc.username.key=", "cdc.username.key is required"},
+		{"kaiten-infra", "cloud-infra.yaml", "cloud-existing-databases.yaml", "cloud.existingDatabases=false", "managed Cloud requires a reviewed"},
+		{"kaiten", "cloud-vendor.yaml", "cloud-existing-vendor.yaml", "cloud.managed.enabled=true", "without managed provisioning"},
+		{"kaiten", "cloud-vendor.yaml", "cloud-existing-vendor.yaml", "cloud.existingCredentials.secrets.kaiten-issued-tokens.token.key=unsafe", "must not replace infra bindings or durable"},
+		{"kaiten", "cloud-vendor.yaml", "cloud-existing-vendor.yaml", "api.secret.existingSecret=orphan", "release-native infra runtime"},
+		{"kaiten", "cloud-fleet.yaml", "cloud-existing-fleet.yaml", "cloud.existingCredentials.platformExport.enabled=true", "requires the vendor profile"},
+	} {
+		t.Run(test.setting, func(t *testing.T) {
+			chart := filepath.Join("../../charts", test.release)
+			flag := "--set-string"
+			if strings.HasSuffix(test.setting, "=true") || strings.HasSuffix(test.setting, "=false") {
+				flag = "--set"
+			}
+			output, err := exec.Command(helm, "template", test.release, chart, "-f", filepath.Join(chart, "examples", test.base), "-f", filepath.Join(chart, "examples", test.overlay), flag, test.setting).CombinedOutput()
+			require.Error(t, err)
+			require.Contains(t, string(output), test.message)
+		})
+	}
+}
+
+func assertExistingCloud(t *testing.T, docs map[string]chartInventoryItem, manifest, overlay string) {
+	t.Helper()
+	switch overlay {
+	case "cloud-existing-databases.yaml":
+		assertHook(t, docs["Job/kaiten-infra-migrate"], "0")
+		for _, name := range []string{"kaiten-infra-core-ddl", "kaiten-infra-ee-ddl"} {
+			assertHook(t, docs["ExternalSecret/"+name], "-10")
+		}
+		for _, name := range []string{"kaiten-infra-core-runtime", "kaiten-infra-ee-runtime", "kaiten-infra-cdc"} {
+			require.Contains(t, docs, "ExternalSecret/"+name)
+			require.Empty(t, docs["ExternalSecret/"+name].Annotations)
+		}
+		require.Contains(t, manifest, "--allow-core-pending=20261202100000")
+		require.NotContains(t, manifest, "--core-baseline=")
+		require.NotContains(t, manifest, "--outbox-publication=")
+		require.NotContains(t, manifest, "--cdc-role=")
+		require.Contains(t, manifest, "secretKey: \"username\"")
+		require.Contains(t, docs, "Queue/kaiten-infra-rabbitmq-saas-api-kaiten-events")
+		require.NotContains(t, docs, "Exchange/kaiten-infra-rabbitmq-dlq")
+	case "cloud-existing-vendor.yaml":
+		for _, name := range []string{"kaiten-clerk-applications", "kaiten-svix-environments", "kaiten-signing"} {
+			require.Contains(t, docs, "ExternalSecret/"+name)
+		}
+		export := docs["PushSecret/kaiten-platform-export"]
+		require.Equal(t, "IfNotExists", export.Spec["updatePolicy"])
+		require.Equal(t, "None", export.Spec["deletionPolicy"])
+		require.Contains(t, manifest, "kaiten-issued-tokens")
+		require.Contains(t, manifest, "kaiten-platform-credential")
+		for _, doc := range docs {
+			require.NotEqual(t, "Job", doc.Kind)
+		}
+	case "cloud-existing-fleet.yaml":
+		require.Contains(t, docs, "ExternalSecret/kaiten-fleet-runtime")
+		for _, doc := range docs {
+			require.NotEqual(t, "PushSecret", doc.Kind)
+			require.NotEqual(t, "Job", doc.Kind)
+		}
 	}
 }
 

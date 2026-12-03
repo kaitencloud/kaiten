@@ -1,0 +1,24 @@
+# Overlay on cloud-infra.yaml for initialized databases. Replace all refs and
+# independently attest both fingerprints; these fixture pins are not deployable.
+cloud:
+  existingDatabases: true
+  coreBaseline: ""
+  database:
+    coreMigration: {key: cloud/database/core, property: dsn}
+    coreRuntime: {key: cloud/database/core, property: dsn}
+    eeMigration: {key: cloud/database/ee, property: dsn}
+    eeRuntime: {key: cloud/database/ee, property: dsn}
+    cdcRole: ""
+    cdc:
+      username: {key: cloud/database/cdc, property: username}
+migrate:
+  allowCorePending: ["20261202100000"]
+rabbitmq:
+  topology:
+    enabled: true
+    queues:
+      - {name: kaiten-api-kaiten.events}
+      - {name: saas-api-kaiten.events} # parked durable queue; preserve existing binding policy
+debeziumServer:
+  replication:
+    publicationAutocreateMode: filtered # preserve the existing publication and slot
