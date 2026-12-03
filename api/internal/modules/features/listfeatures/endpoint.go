@@ -28,7 +28,7 @@ type Request struct {
 	// before the query.
 	Tags   []string `query:"tag,explode" maxItems:"20" maxLength:"50" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" doc:"Only the Features carrying every one of these tags; repeat the parameter for several (at most 20). Each value has the form of a Feature's tag."`
 	Cursor string   `query:"cursor" doc:"Opaque pagination cursor from a previous response's nextCursor"`
-	Limit  int32    `query:"limit" minimum:"1" maximum:"200" doc:"Maximum number of entries to return (default 50, max 200)"`
+	Limit  int32    `query:"limit" default:"50" minimum:"1" maximum:"200" doc:"Maximum number of entries to return (default 50, max 200)"`
 }
 
 type Response struct {

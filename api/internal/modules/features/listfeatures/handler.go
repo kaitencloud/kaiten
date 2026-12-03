@@ -60,7 +60,7 @@ func (u *UseCase) Execute(ctx context.Context, filter Filter, cursor string, lim
 	}
 	features := make([]*schema.Feature, 0, len(rows))
 	for _, row := range rows {
-		feature, err := catalogue.ToFeature(row.Feature, row.Deletable)
+		feature, err := catalogue.ToFeature(row.Feature, catalogue.Joined{Deletable: row.Deletable, CreatedByName: row.CreatedByName, UpdatedByName: row.UpdatedByName})
 		if err != nil {
 			return pagination.Page[*schema.Feature]{}, err
 		}

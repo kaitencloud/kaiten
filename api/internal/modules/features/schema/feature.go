@@ -56,7 +56,9 @@ type Feature struct {
 	Target      *FeatureTarget `json:"target,omitempty" doc:"The stage the Feature aims at next, and when. Absent when none is set. An update without it removes the target; each change of target is recorded in the Feature's history (a TARGET entry). Reaching the stage does not clear it."`
 	Tags        []string       `json:"tags" required:"false" nullable:"false" maxItems:"20" minLength:"1" maxLength:"50" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" example:"reporting" doc:"Flat labels: at most 20 as sent, duplicates included, each 1 to 50 lowercase letters and digits in words joined by single hyphens. The server then removes duplicates and sorts them. Always present in responses; an update without it empties the list."`
 	Deletable   bool           `json:"deletable" readOnly:"true" doc:"Whether the Feature can be deleted: true while it has never left PLANNED. Once it has, it is archived instead, by changing its stage to ARCHIVED."`
+	CreatedBy   shared.User    `json:"createdBy" readOnly:"true" doc:"Who created the Feature; a service account is a user"`
 	CreatedAt   time.Time      `json:"createdAt" readOnly:"true"`
+	UpdatedBy   shared.User    `json:"updatedBy" readOnly:"true" doc:"Who last changed the Feature: an update, or a change of its stage. The creator until then."`
 	UpdatedAt   time.Time      `json:"updatedAt" readOnly:"true"`
 }
 
@@ -93,8 +95,8 @@ const (
 // it. Members later steps add (the Instances concerned, the Zones) are
 // optional, so the shape only grows.
 type FeatureWarning struct {
-	Code    string `json:"code" example:"GA_WITHOUT_CARRIER" doc:"What was noticed. An open set: clients must tolerate a code they do not know. GA_WITHOUT_CARRIER: the Feature moved to GA and nothing records where it is carried; name the Release it came with when changing its stage."`
-	Message string `json:"message" example:"Nothing records where this Feature is carried. Name the Release it came with when you change its stage." doc:"The same, as an English sentence"`
+	Code    string `json:"code" example:"GA_WITHOUT_CARRIER" doc:"What was noticed. An open set: clients must tolerate a code they do not know. GA_WITHOUT_CARRIER: the Feature moved to GA, and no change of its stage, this one or an earlier one, names the Release it came with (releaseSlug), so nothing records where it is carried. It is avoided by naming the Release with the move to GA; recording where a Feature is carried after the move arrives with a later step of the feature catalogue."`
+	Message string `json:"message" example:"Nothing records where this Feature is carried: no change of its stage names the Release it came with." doc:"The same, as an English sentence"`
 }
 
 // HistoryKind is the kind of fact a history entry records.
