@@ -20,7 +20,7 @@ type HistoryLister interface {
 type Request struct {
 	FeatureSlug string `path:"featureSlug" doc:"Feature slug" example:"csv-export"`
 	Cursor      string `query:"cursor" doc:"Opaque pagination cursor from a previous response's nextCursor"`
-	Limit       int32  `query:"limit" minimum:"1" maximum:"200" doc:"Maximum number of entries to return (default 50, max 200)"`
+	Limit       int32  `query:"limit" default:"50" minimum:"1" maximum:"200" doc:"Maximum number of entries to return (default 50, max 200)"`
 }
 
 type Response struct {

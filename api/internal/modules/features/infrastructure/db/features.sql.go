@@ -114,8 +114,12 @@ SELECT f.id, f.organization_id, f.slug, f.name, f.description, f.stage, f.stage_
                     WHERE h.organization_id = f.organization_id
                       AND h.feature_id = f.id
                       AND h.kind = 'STAGE'
-                      AND h.to_stage <> 'PLANNED'))::boolean AS deletable
+                      AND h.to_stage <> 'PLANNED'))::boolean AS deletable,
+       creator.name AS created_by_name,
+       updater.name AS updated_by_name
 FROM feature f
+  INNER JOIN "user" creator ON creator.id = f.created_by_id
+  INNER JOIN "user" updater ON updater.id = f.updated_by_id
 WHERE f.organization_id = $1
   AND f.slug = $2
 `
@@ -126,13 +130,16 @@ type GetFeatureParams struct {
 }
 
 type GetFeatureRow struct {
-	Feature   Feature `json:"feature"`
-	Deletable bool    `json:"deletable"`
+	Feature       Feature `json:"feature"`
+	Deletable     bool    `json:"deletable"`
+	CreatedByName string  `json:"created_by_name"`
+	UpdatedByName string  `json:"updated_by_name"`
 }
 
 // A Feature with its deletion rule: deletable while no STAGE entry of its
 // history has ever moved it to another stage than PLANNED. The history only
-// grows while the Feature lives, so once false it stays false.
+// grows while the Feature lives, so once false it stays false. Its two authors'
+// names come along; a user is only ever soft-deleted, so both joins match.
 func (q *Queries) GetFeature(ctx context.Context, arg GetFeatureParams) (GetFeatureRow, error) {
 	row := q.db.QueryRow(ctx, getFeature, arg.OrganizationID, arg.Slug)
 	var i GetFeatureRow
@@ -153,6 +160,8 @@ func (q *Queries) GetFeature(ctx context.Context, arg GetFeatureParams) (GetFeat
 		&i.Feature.UpdatedAt,
 		&i.Feature.UpdatedByID,
 		&i.Deletable,
+		&i.CreatedByName,
+		&i.UpdatedByName,
 	)
 	return i, err
 }
@@ -192,8 +201,12 @@ SELECT f.id, f.organization_id, f.slug, f.name, f.description, f.stage, f.stage_
                     WHERE h.organization_id = f.organization_id
                       AND h.feature_id = f.id
                       AND h.kind = 'STAGE'
-                      AND h.to_stage <> 'PLANNED'))::boolean AS deletable
+                      AND h.to_stage <> 'PLANNED'))::boolean AS deletable,
+       creator.name AS created_by_name,
+       updater.name AS updated_by_name
 FROM feature f
+  INNER JOIN "user" creator ON creator.id = f.created_by_id
+  INNER JOIN "user" updater ON updater.id = f.updated_by_id
 WHERE f.organization_id = $1
   AND (cardinality($2::text[]) = 0 OR f.stage::text = ANY ($2::text[]))
   AND f.tags @> $3::text[]
@@ -213,14 +226,16 @@ type ListFeaturesParams struct {
 }
 
 type ListFeaturesRow struct {
-	Feature   Feature `json:"feature"`
-	Deletable bool    `json:"deletable"`
+	Feature       Feature `json:"feature"`
+	Deletable     bool    `json:"deletable"`
+	CreatedByName string  `json:"created_by_name"`
+	UpdatedByName string  `json:"updated_by_name"`
 }
 
 // One page of the organization's Features, newest first, with GetFeature's
-// deletion rule. An empty stages list keeps every stage, ARCHIVED included;
-// tags keeps the Features carrying every one of them, and the empty list is
-// contained in every list. Fetched one row past the page.
+// deletion rule and authors. An empty stages list keeps every stage, ARCHIVED
+// included; tags keeps the Features carrying every one of them, and the empty
+// list is contained in every list. Fetched one row past the page.
 func (q *Queries) ListFeatures(ctx context.Context, arg ListFeaturesParams) ([]ListFeaturesRow, error) {
 	rows, err := q.db.Query(ctx, listFeatures,
 		arg.OrganizationID,
@@ -254,6 +269,8 @@ func (q *Queries) ListFeatures(ctx context.Context, arg ListFeaturesParams) ([]L
 			&i.Feature.UpdatedAt,
 			&i.Feature.UpdatedByID,
 			&i.Deletable,
+			&i.CreatedByName,
+			&i.UpdatedByName,
 		); err != nil {
 			return nil, err
 		}

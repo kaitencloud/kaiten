@@ -11,6 +11,7 @@ import (
 
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/events"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/schema"
+	shared "github.com/kaitencloud/kaiten/api/internal/shared/user"
 )
 
 func TestCreateFeature(t *testing.T) {
@@ -28,6 +29,9 @@ func TestCreateFeature(t *testing.T) {
 		require.True(t, created.Deletable, "a Feature that never left PLANNED can be deleted")
 		requireSameInstant(t, created.CreatedAt, created.StageSince, "stageSince is the creation's instant")
 		requireSameInstant(t, created.CreatedAt, created.UpdatedAt)
+		caller := shared.User{ID: testDb.DefaultData.UserID, Name: testDb.DefaultData.Name}
+		require.Equal(t, caller, created.CreatedBy, "the caller created it")
+		require.Equal(t, caller, created.UpdatedBy, "and is its last editor")
 		// tags is always an array; the optional members are absent, not null.
 		body := members(t, raw)
 		require.Equal(t, []any{}, body["tags"])

@@ -23,6 +23,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/infrastructure/db"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/schema"
 	"github.com/kaitencloud/kaiten/api/internal/platform/currentuser"
+	shared "github.com/kaitencloud/kaiten/api/internal/shared/user"
 	"github.com/kaitencloud/kaiten/api/pkg/apierrors"
 )
 
@@ -98,16 +99,23 @@ func Get(ctx context.Context, q *db.Queries, organizationID uuid.UUID, slug, ope
 	if err != nil {
 		return nil, err
 	}
-	return ToFeature(row.Feature, row.Deletable)
+	return ToFeature(row.Feature, Joined{Deletable: row.Deletable, CreatedByName: row.CreatedByName, UpdatedByName: row.UpdatedByName})
 }
 
 func notFound(operation, slug string) error {
 	return apierrors.NotFoundf(operation+".NotFound", "Feature %q not found", slug)
 }
 
-// ToFeature presents a Feature row. deletable is the deletion rule's answer,
-// which the read queries compute.
-func ToFeature(row db.Feature, deletable bool) (*schema.Feature, error) {
+// Joined is what the read queries compute beside a Feature's row: the
+// deletion rule's answer and its two authors' names.
+type Joined struct {
+	Deletable     bool
+	CreatedByName string
+	UpdatedByName string
+}
+
+// ToFeature presents a Feature row with what its read joined to it.
+func ToFeature(row db.Feature, joined Joined) (*schema.Feature, error) {
 	target, err := StoredTarget(row)
 	if err != nil {
 		return nil, err
@@ -129,8 +137,10 @@ func ToFeature(row db.Feature, deletable bool) (*schema.Feature, error) {
 		StageSince:  row.StageSince.Time,
 		Target:      presented,
 		Tags:        tags,
-		Deletable:   deletable,
+		Deletable:   joined.Deletable,
+		CreatedBy:   shared.User{ID: row.CreatedByID, Name: joined.CreatedByName},
 		CreatedAt:   row.CreatedAt.Time,
+		UpdatedBy:   shared.User{ID: row.UpdatedByID, Name: joined.UpdatedByName},
 		UpdatedAt:   row.UpdatedAt.Time,
 	}, nil
 }

@@ -5977,6 +5977,10 @@ components:
           format: date-time
           readOnly: true
           type: string
+        createdBy:
+          $ref: "#/components/schemas/User"
+          description: Who created the Feature; a service account is a user
+          readOnly: true
         deletable:
           description: "Whether the Feature can be deleted: true while it has never left PLANNED. Once it has, it is archived instead, by changing its stage to ARCHIVED."
           readOnly: true
@@ -6040,13 +6044,19 @@ components:
           format: date-time
           readOnly: true
           type: string
+        updatedBy:
+          $ref: "#/components/schemas/User"
+          description: "Who last changed the Feature: an update, or a change of its stage. The creator until then."
+          readOnly: true
       required:
         - id
         - slug
         - name
         - stageSince
         - deletable
+        - createdBy
         - createdAt
+        - updatedBy
         - updatedAt
       type: object
     FeatureChangedDelivered:
@@ -6088,6 +6098,10 @@ components:
           format: date-time
           readOnly: true
           type: string
+        createdBy:
+          $ref: "#/components/schemas/User"
+          description: Who created the Feature; a service account is a user
+          readOnly: true
         customerSessionId:
           description: "With via customer_session: the session"
           format: uuid
@@ -6155,6 +6169,10 @@ components:
           format: date-time
           readOnly: true
           type: string
+        updatedBy:
+          $ref: "#/components/schemas/User"
+          description: "Who last changed the Feature: an update, or a change of its stage. The creator until then."
+          readOnly: true
         via:
           description: "customer_session: written through a kst_ customer session, under the vendor principal that minted it. checkout_session: written by an anonymous checkout, under system:kaiten. Absent otherwise"
           enum:
@@ -6167,7 +6185,9 @@ components:
         - name
         - stageSince
         - deletable
+        - createdBy
         - createdAt
+        - updatedBy
         - updatedAt
       type: object
       x-kaiten-payload: "#/components/schemas/Feature"
@@ -6584,14 +6604,14 @@ components:
       additionalProperties: false
       properties:
         code:
-          description: "What was noticed. An open set: clients must tolerate a code they do not know. GA_WITHOUT_CARRIER: the Feature moved to GA and nothing records where it is carried; name the Release it came with when changing its stage."
+          description: "What was noticed. An open set: clients must tolerate a code they do not know. GA_WITHOUT_CARRIER: the Feature moved to GA, and no change of its stage, this one or an earlier one, names the Release it came with (releaseSlug), so nothing records where it is carried. It is avoided by naming the Release with the move to GA; recording where a Feature is carried after the move arrives with a later step of the feature catalogue."
           examples:
             - GA_WITHOUT_CARRIER
           type: string
         message:
           description: The same, as an English sentence
           examples:
-            - Nothing records where this Feature is carried. Name the Release it came with when you change its stage.
+            - "Nothing records where this Feature is carried: no change of its stage names the Release it came with."
           type: string
       required:
         - code
@@ -25711,6 +25731,7 @@ paths:
           in: query
           name: limit
           schema:
+            default: 50
             description: Maximum number of entries to return (default 50, max 200)
             format: int32
             maximum: 200
@@ -26083,6 +26104,7 @@ paths:
           in: query
           name: limit
           schema:
+            default: 50
             description: Maximum number of entries to return (default 50, max 200)
             format: int32
             maximum: 200

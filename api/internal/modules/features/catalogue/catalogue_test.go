@@ -14,6 +14,7 @@ import (
 
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/infrastructure/db"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/schema"
+	shared "github.com/kaitencloud/kaiten/api/internal/shared/user"
 	"github.com/kaitencloud/kaiten/api/pkg/apierrors"
 )
 
@@ -37,21 +38,23 @@ func TestToFeaturePresentsTheRow(t *testing.T) {
 	row.Tags = []string{"export", "reporting"}
 	storedTarget(&row, db.FeatureStageGA, db.FeatureTargetPeriodUnitHALF, day(2027, time.July))
 
-	feature, err := ToFeature(row, true)
+	feature, err := ToFeature(row, Joined{Deletable: true, CreatedByName: "Ada", UpdatedByName: "Grace"})
 	require.NoError(t, err)
 	require.Equal(t, &schema.Feature{
 		ID: row.ID, Slug: "csv-export", Name: "CSV export", Description: &description,
 		Stage: schema.Beta, StageSince: row.StageSince.Time,
 		Target:    &schema.FeatureTarget{Stage: schema.GA, Period: "2027-H2"},
 		Tags:      []string{"export", "reporting"},
-		Deletable: true, CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time,
+		Deletable: true,
+		CreatedBy: shared.User{ID: row.CreatedByID, Name: "Ada"}, CreatedAt: row.CreatedAt.Time,
+		UpdatedBy: shared.User{ID: row.UpdatedByID, Name: "Grace"}, UpdatedAt: row.UpdatedAt.Time,
 	}, feature)
 }
 
 // tags is always an array in the contract: a row read with none answers an
 // empty list, never null.
 func TestToFeatureAnswersNoTagsAsAnEmptyList(t *testing.T) {
-	feature, err := ToFeature(featureRow(), false)
+	feature, err := ToFeature(featureRow(), Joined{})
 	require.NoError(t, err)
 	require.NotNil(t, feature.Tags)
 	require.Empty(t, feature.Tags)
@@ -64,13 +67,13 @@ func TestToFeatureAnswersNoTagsAsAnEmptyList(t *testing.T) {
 func TestToFeatureReportsATargetItCannotSpell(t *testing.T) {
 	misaligned := featureRow()
 	storedTarget(&misaligned, db.FeatureStageGA, db.FeatureTargetPeriodUnitQUARTER, day(2027, time.February))
-	_, err := ToFeature(misaligned, false)
+	_, err := ToFeature(misaligned, Joined{})
 	require.Error(t, err)
 
 	partial := featureRow()
 	stage := db.FeatureStageGA
 	partial.TargetStage = &stage
-	_, err = ToFeature(partial, false)
+	_, err = ToFeature(partial, Joined{})
 	require.Error(t, err)
 }
 

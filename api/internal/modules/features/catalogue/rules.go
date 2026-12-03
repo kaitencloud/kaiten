@@ -3,7 +3,12 @@ package catalogue
 import "github.com/kaitencloud/kaiten/api/internal/modules/features/schema"
 
 // gaWithoutCarrier is GA_WITHOUT_CARRIER's sentence.
-const gaWithoutCarrier = "Nothing records where this Feature is carried. Name the Release it came with when you change its stage."
+//
+// It states the fact and gives no advice: once the move is made, step 1 has no
+// way to name the Release afterwards (another move to GA is refused as
+// AlreadyInStage), so "name the Release" could only send a person away and
+// back again. Recording where a Feature is carried after the fact is step 3's.
+const gaWithoutCarrier = "Nothing records where this Feature is carried: no change of its stage names the Release it came with."
 
 // StageWarnings is the warning rule: what a change of stage to `to` notices
 // without refusing it. No move is refused for a business reason; a warning

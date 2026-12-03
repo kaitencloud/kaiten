@@ -61,32 +61,41 @@ FOR UPDATE;
 -- name: GetFeature :one
 -- A Feature with its deletion rule: deletable while no STAGE entry of its
 -- history has ever moved it to another stage than PLANNED. The history only
--- grows while the Feature lives, so once false it stays false.
+-- grows while the Feature lives, so once false it stays false. Its two authors'
+-- names come along; a user is only ever soft-deleted, so both joins match.
 SELECT sqlc.embed(f),
        (NOT EXISTS (SELECT 1
                     FROM feature_history h
                     WHERE h.organization_id = f.organization_id
                       AND h.feature_id = f.id
                       AND h.kind = 'STAGE'
-                      AND h.to_stage <> 'PLANNED'))::boolean AS deletable
+                      AND h.to_stage <> 'PLANNED'))::boolean AS deletable,
+       creator.name AS created_by_name,
+       updater.name AS updated_by_name
 FROM feature f
+  INNER JOIN "user" creator ON creator.id = f.created_by_id
+  INNER JOIN "user" updater ON updater.id = f.updated_by_id
 WHERE f.organization_id = sqlc.arg(organization_id)
   AND f.slug = sqlc.arg(slug);
 
 
 -- name: ListFeatures :many
 -- One page of the organization's Features, newest first, with GetFeature's
--- deletion rule. An empty stages list keeps every stage, ARCHIVED included;
--- tags keeps the Features carrying every one of them, and the empty list is
--- contained in every list. Fetched one row past the page.
+-- deletion rule and authors. An empty stages list keeps every stage, ARCHIVED
+-- included; tags keeps the Features carrying every one of them, and the empty
+-- list is contained in every list. Fetched one row past the page.
 SELECT sqlc.embed(f),
        (NOT EXISTS (SELECT 1
                     FROM feature_history h
                     WHERE h.organization_id = f.organization_id
                       AND h.feature_id = f.id
                       AND h.kind = 'STAGE'
-                      AND h.to_stage <> 'PLANNED'))::boolean AS deletable
+                      AND h.to_stage <> 'PLANNED'))::boolean AS deletable,
+       creator.name AS created_by_name,
+       updater.name AS updated_by_name
 FROM feature f
+  INNER JOIN "user" creator ON creator.id = f.created_by_id
+  INNER JOIN "user" updater ON updater.id = f.updated_by_id
 WHERE f.organization_id = sqlc.arg(organization_id)
   AND (cardinality(sqlc.arg(stages)::text[]) = 0 OR f.stage::text = ANY (sqlc.arg(stages)::text[]))
   AND f.tags @> sqlc.arg(tags)::text[]
