@@ -16309,7 +16309,7 @@ components:
         customer:
           $ref: "#/components/schemas/PortalCustomer"
         entitlements:
-          description: "The instance's effective entitlements: its licence's, raised or added by add-ons and boosts"
+          description: "The instance's effective entitlements that are user-facing: its licence's, raised or added by add-ons and boosts. An entitlement that is not user-facing is not listed."
           items:
             $ref: "#/components/schemas/PortalEntitlement"
           type: array
