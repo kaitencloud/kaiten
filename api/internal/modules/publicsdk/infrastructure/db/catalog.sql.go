@@ -592,3 +592,40 @@ func (q *Queries) ListPublicPlans(ctx context.Context, arg ListPublicPlansParams
 	}
 	return items, nil
 }
+
+const listUserFacingEntitlementSlugs = `-- name: ListUserFacingEntitlementSlugs :many
+SELECT e.slug
+FROM entitlement e
+WHERE e.organization_id = $1
+  AND e.slug = ANY ($2::text[])
+  AND e.user_facing
+ORDER BY e.slug
+`
+
+type ListUserFacingEntitlementSlugsParams struct {
+	OrganizationID uuid.UUID `json:"organization_id"`
+	Slugs          []string  `json:"slugs"`
+}
+
+// Which of the slugs name an entitlement of the organization that is user
+// facing: the ones a customer session may name. A checkout refused for a quota
+// lists only these.
+func (q *Queries) ListUserFacingEntitlementSlugs(ctx context.Context, arg ListUserFacingEntitlementSlugsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listUserFacingEntitlementSlugs, arg.OrganizationID, arg.Slugs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var slug string
+		if err := rows.Scan(&slug); err != nil {
+			return nil, err
+		}
+		items = append(items, slug)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
