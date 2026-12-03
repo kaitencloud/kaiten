@@ -24,18 +24,25 @@ const coreDSNEnv = "KAITEN_DATABASE_CONNECTION_STRING"
 
 func cloudUpCommand() *cobra.Command {
 	var allowed []int64
-	var corePin, saasPin string
+	var corePin, saasPin, publication, cdcRole string
+	var baseline int64
 	cmd := &cobra.Command{
 		Use:   "cloud-up",
-		Short: "Check both existing databases, then migrate Core followed by SaaS",
+		Short: "Check both Cloud databases, then migrate Core followed by SaaS",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if baseline != 0 || publication != "" || cdcRole != "" {
+				return managedCloudUp(cmd.Context(), os.Getenv(coreDSNEnv), os.Getenv(dsnEnv), cloudBinding{corePin, saasPin, baseline, allowed, publication, cdcRole})
+			}
 			return cloudUp(cmd.Context(), os.Getenv(coreDSNEnv), os.Getenv(dsnEnv), corePin, saasPin, allowed)
 		},
 	}
-	cmd.Flags().StringVar(&corePin, "core-target-fingerprint", "", "required fingerprint of the existing Core database")
-	cmd.Flags().StringVar(&saasPin, "saas-target-fingerprint", "", "required fingerprint of the existing SaaS database")
+	cmd.Flags().StringVar(&corePin, "core-target-fingerprint", "", "required fingerprint of the Core database")
+	cmd.Flags().StringVar(&saasPin, "saas-target-fingerprint", "", "required fingerprint of the SaaS database")
 	cmd.Flags().Int64SliceVar(&allowed, "allow-core-pending", nil, "reviewed pending Core versions; already-applied versions are allowed on retry")
+	cmd.Flags().Int64Var(&baseline, "core-baseline", 0, "approved Core initialization version; enables stable database binding pins")
+	cmd.Flags().StringVar(&publication, "outbox-publication", "", "publication name for the Core outbox (managed Cloud)")
+	cmd.Flags().StringVar(&cdcRole, "cdc-role", "", "scoped PostgreSQL login for the Core outbox (managed Cloud)")
 	return cmd
 }
 

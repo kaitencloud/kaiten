@@ -32,6 +32,16 @@ const (
 // write it into a values file before the deployment that creates it has
 // run.
 func UpsertPlatformIdentity(ctx context.Context, client kubernetes.Interface, namespace, name, externalID, organizationID string) error {
+	return publishPlatformIdentity(ctx, client, namespace, name, externalID, organizationID, false)
+}
+
+// PublishFirstPlatformIdentity records the first verified binding without
+// overwriting a concurrent or pre-existing ConfigMap.
+func PublishFirstPlatformIdentity(ctx context.Context, client kubernetes.Interface, namespace, name, externalID, organizationID string) error {
+	return publishPlatformIdentity(ctx, client, namespace, name, externalID, organizationID, true)
+}
+
+func publishPlatformIdentity(ctx context.Context, client kubernetes.Interface, namespace, name, externalID, organizationID string, firstOnly bool) error {
 	data := map[string]string{
 		PlatformIdentityExternalIDKey: externalID,
 		PlatformIdentityOrgIDKey:      organizationID,
@@ -46,7 +56,7 @@ func UpsertPlatformIdentity(ctx context.Context, client kubernetes.Interface, na
 	if err == nil {
 		return nil
 	}
-	if !k8serrors.IsAlreadyExists(err) {
+	if firstOnly || !k8serrors.IsAlreadyExists(err) {
 		return fmt.Errorf("create configmap %q: %w", name, err)
 	}
 

@@ -9,7 +9,7 @@
 {{- $_ := set $context "UnifiedListener" false -}}
 {{- $_ := set $context.Release "Name" $credentials.namePrefix -}}
 {{- $_ := mergeOverwrite $context.Values (deepCopy $credentials.settings) -}}
-{{- $_ := set $context "KeepCredentials" true -}}
+{{- $_ := set $context "KeepCredentials" $credentials.retain -}}
 {{- toYaml $context -}}
 {{- else if .Values.cloud.retainedSaaS.enabled -}}
 {{- include "kaiten.retainedSaaS.values" . -}}
@@ -41,6 +41,11 @@ annotations:
 {{- $vendor := dict -}}
 {{- if and $unified (eq .Values.cloud.unifiedSaaS.profile "vendor") -}}
 {{- $vendor = .Values.cloud.unifiedSaaS.vendorSecrets -}}
+{{- end -}}
+{{- if and $unified .Values.cloud.managed.enabled -}}
+{{- $bindings := include "kaiten.managed.appBindings" . | fromYaml -}}
+{{- $vendor = $bindings.vendor -}}
+{{- $settings = mergeOverwrite $settings $bindings.settings -}}
 {{- end -}}
 {{- toYaml (dict "UnifiedListener" $unified "VendorSecrets" $vendor "Values" $settings "Release" .Release "Chart" (dict "Name" .Chart.Name "Version" .Chart.Version "AppVersion" .Chart.AppVersion)) -}}
 {{- end -}}

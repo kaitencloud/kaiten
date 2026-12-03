@@ -85,6 +85,10 @@ func connect(ctx context.Context, dsn string) (*pgx.Conn, error) {
 // Up uses the same Goose provider, version table and PostgreSQL advisory lock
 // ID as the legacy binary, with preflight before Goose can write even version 0.
 func Up(ctx context.Context, dsn string) error {
+	return up(ctx, dsn, prepareMigrationSession)
+}
+
+func up(ctx context.Context, dsn string, prepare func(context.Context, *pgx.Conn) error) error {
 	cfg, err := saasdb.ParseConnConfig(dsn)
 	if err != nil {
 		return err
@@ -98,7 +102,7 @@ func Up(ctx context.Context, dsn string) error {
 	// Instead, hold the legacy session lock on the physical connection, from
 	// before inspection through DB.Close. Each replacement connection (if
 	// needed) must acquire it and pass preflight too. No second locker is needed.
-	db := stdlib.OpenDB(*cfg, stdlib.OptionAfterConnect(prepareMigrationSession))
+	db := stdlib.OpenDB(*cfg, stdlib.OptionAfterConnect(prepare))
 	defer db.Close()
 	db.SetMaxOpenConns(1)
 	provider, err := goose.NewProvider(goose.DialectPostgres, db, fsys,

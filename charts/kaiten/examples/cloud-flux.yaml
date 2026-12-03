@@ -1,0 +1,81 @@
+# Configure both OCIRepository objects in this namespace with pinned,
+# matched packages. Inline the corresponding example values (or use your
+# existing GitOps valuesFrom ConfigMaps). The store/controllers are platform
+# dependencies, not Kaiten releases.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kaiten-infra
+  namespace: kaiten
+  labels:
+    kaiten.cloud/bundle: reviewed-cloud-bundle
+spec:
+  interval: 10m
+  releaseName: kaiten-infra
+  chartRef:
+    kind: OCIRepository
+    name: kaiten-infra-reviewed-cloud-bundle
+  timeout: 15m
+  install: {disableWait: false, disableWaitForJobs: false}
+  upgrade: {disableWait: false, disableWaitForJobs: false}
+  waitStrategy: {name: poller}
+  healthCheckExprs:
+    - apiVersion: rabbitmq.com/v1beta1
+      kind: RabbitmqCluster
+      current: >-
+        has(status.conditions) && status.conditions.exists(c,
+          c.type == 'AllReplicasReady' && c.status == 'True')
+    - apiVersion: rabbitmq.com/v1beta1
+      kind: Exchange
+      current: &topology >-
+        has(status.observedGeneration) && status.observedGeneration == metadata.generation &&
+        has(status.conditions) && status.conditions.exists(c, c.type == 'Ready' && c.status == 'True')
+    - apiVersion: rabbitmq.com/v1beta1
+      kind: Queue
+      current: *topology
+    - apiVersion: rabbitmq.com/v1beta1
+      kind: Binding
+      current: *topology
+    - apiVersion: debezium.io/v1alpha1
+      kind: DebeziumServer
+      current: *topology
+    - apiVersion: external-secrets.io/v1
+      kind: ExternalSecret
+      current: &synced >-
+        has(status.conditions) && status.conditions.exists(c, c.type == 'Ready' && c.status == 'True')
+  values: {} # charts/kaiten-infra/examples/cloud-infra.yaml
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kaiten
+  namespace: kaiten
+  labels:
+    kaiten.cloud/bundle: reviewed-cloud-bundle
+spec:
+  interval: 10m
+  releaseName: kaiten
+  chartRef:
+    kind: OCIRepository
+    name: kaiten-reviewed-cloud-bundle
+  dependsOn:
+    - name: kaiten-infra
+      readyExpr: >-
+        dep.spec.chartRef.name == 'kaiten-infra-reviewed-cloud-bundle' &&
+        dep.metadata.labels['kaiten.cloud/bundle'] == self.metadata.labels['kaiten.cloud/bundle'] &&
+        dep.metadata.generation == dep.status.observedGeneration &&
+        dep.status.conditions.exists(c, c.type == 'Ready' && c.status == 'True' &&
+          c.observedGeneration == dep.metadata.generation)
+  timeout: 15m
+  install: {disableWait: false, disableWaitForJobs: false}
+  upgrade: {disableWait: false, disableWaitForJobs: false}
+  waitStrategy: {name: poller}
+  healthCheckExprs:
+    - apiVersion: external-secrets.io/v1
+      kind: ExternalSecret
+      current: &app_synced >-
+        has(status.conditions) && status.conditions.exists(c, c.type == 'Ready' && c.status == 'True')
+    - apiVersion: external-secrets.io/v1alpha1
+      kind: PushSecret
+      current: *app_synced
+  values: {} # cloud-vendor.yaml or cloud-fleet.yaml

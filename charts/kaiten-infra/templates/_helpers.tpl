@@ -46,7 +46,11 @@ description; a refusal names the two values that would fix it.
 */}}
 
 {{- define "kaiten-infra.migrateSecretName" -}}
-{{- .Values.migrate.database.existingSecret | default (printf "%s-migrate-db" (include "kaiten-infra.fullname" .)) }}
+{{- if .Values.cloud.enabled -}}
+{{- printf "%s-core-ddl" .Release.Name -}}
+{{- else -}}
+{{- .Values.migrate.database.existingSecret | default (printf "%s-migrate-db" (include "kaiten-infra.fullname" .)) -}}
+{{- end -}}
 {{- end }}
 
 {{/* The key inside it. The chart's own Secret uses the environment variable's
@@ -59,8 +63,20 @@ KAITEN_DATABASE_CONNECTION_STRING
 {{- end -}}
 {{- end }}
 
+{{- define "kaiten-infra.saasMigrationSecretName" -}}
+{{- if .Values.cloud.enabled -}}
+{{- printf "%s-ee-ddl" .Release.Name -}}
+{{- else -}}
+{{- .Values.migrate.saas.existingSecret -}}
+{{- end -}}
+{{- end }}
+
 {{- define "kaiten-infra.debeziumSecretName" -}}
-{{- .Values.debeziumServer.database.existingSecret | default (printf "%s-debezium-db" (include "kaiten-infra.fullname" .)) }}
+{{- if .Values.cloud.enabled -}}
+{{- printf "%s-cdc" .Release.Name -}}
+{{- else -}}
+{{- .Values.debeziumServer.database.existingSecret | default (printf "%s-debezium-db" (include "kaiten-infra.fullname" .)) -}}
+{{- end -}}
 {{- end }}
 
 {{/* Did the operator give us the Debezium connection as values? Any one field

@@ -11,7 +11,28 @@ separately configured compatible TLS/HA database or broker where required. This
 is not a production or data migration procedure. The legacy values and Job
 ownership are unchanged; do not convert an existing release to this profile.
 
-## Cloud handoff on existing databases
+## Managed Cloud install and upgrade
+
+The [Cloud infra values](examples/cloud-infra.yaml) opt in to chart-owned ESO and broker bindings. Install in the same namespace as the `kaiten` release. The platform supplies storage, ESO and its scoped store, RabbitMQ and Topology operators, Debezium and Dapr. Use the same digest-pinned Cloud admin-tools as the app. The chart owns no provider accounts or database server.
+
+Prepare distinct Core and EE databases (empty on a new installation), migration owners, DML-only runtime logins, and a scoped Core replication login. Use PostgreSQL with logical WAL and an endpoint with session affinity. Configure database ownership/DDL privileges, `public` schema access and scoped runtime default grants on objects created by the migrators. The CDC login needs CONNECT, schema USAGE and permission to execute `pg_logical_emit_message` for heartbeats; only the migrator grants it table SELECT. Place the separate DSNs and CDC hostname, database name, password and SSL mode in the provider store. ESO creates the Kubernetes Secrets.
+
+During database provisioning, set a distinct database comment of the form `kaiten-cloud:<uuid>` on each database. Independently attest the database/role, then run the following read-only query as the intended **migration** login to generate each pin. Backups that preserve the markers and OIDs must not be installed with the original pins and credentials. Do not derive pins from pods or unverified Secret references.
+
+```sql
+SELECT pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(
+    pg_catalog.json_build_array(d.datname::text, d.oid::text,
+        pg_catalog.current_schema()::text, current_user::text,
+        pg_catalog.shobj_description(d.oid, 'pg_database'))::text, 'UTF8')), 'hex')
+FROM pg_catalog.pg_database AS d
+WHERE d.datname = pg_catalog.current_database();
+```
+
+Set `migrate.coreTargetFingerprint` and `migrate.saasTargetFingerprint` from those independent bindings. Keep a reviewed `cloud.coreBaseline` for initialization; set `migrate.allowCorePending` to reviewed later versions. The same command runs on install and upgrade, rechecks the ledgers under the migration locks and accepts only a known applied Core prefix. EE v3 is verified, not rebuilt; older populated schemas still need separate review. Hook ExternalSecrets are created before the Job supplies both DSNs, and cleaned up after success. The existing outbox publication is checked rather than replaced. Ordinary DB Secrets, the Core exchange/queue and DLQ, and connector storage stay separate from those hooks.
+
+Run `helm upgrade --install kaiten-infra CHART -n NAMESPACE -f cloud-infra.yaml --wait --wait-for-jobs --timeout 15m`. Before applying `kaiten`, read the current-generation RabbitmqCluster replica status, each topology resource’s Ready condition, and DebeziumServer Ready status. Flux uses native health expressions and a dependency at the expected version in [the example](../kaiten/examples/cloud-flux.yaml). On upgrade keep the existing publication, slot, offset volume and active queue. Do not rename or drain them blindly. These gates do not replace a test delivery and a check that offsets advance.
+
+## Cloud handoff on existing databases (external bindings)
 
 Enable `migrate.saas.enabled` on this existing infra hook with separate Core and
 SaaS migration Secret references and the matching Cloud admin-tools image. Pin

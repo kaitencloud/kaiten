@@ -8,14 +8,60 @@ happily and then never work, and the place that failure surfaces (a Job in
 CreateContainerConfigError, a DebeziumServer that stays not-Ready) does not
 name the value that would have fixed it.
 */}}
-{{- if and .Values.migrate.enabled (not .Values.migrate.database.connectionString) (not .Values.migrate.database.existingSecret) }}
+{{- if .Values.cloud.enabled }}
+{{- $db := .Values.cloud.database }}
+{{- if or (ne .Release.Name "kaiten-infra") .Values.reference.enabled }}
+{{- fail "managed Cloud requires release kaiten-infra and cannot be combined with reference mode" }}
+{{- end }}
+{{- if not (and .Values.migrate.enabled .Values.migrate.saas.enabled .Values.debeziumServer.enabled .Values.rabbitmq.enabled) }}
+{{- fail "managed Cloud requires both migrations, RabbitMQ and Debezium" }}
+{{- end }}
+{{- if or .Values.migrate.database.existingSecret .Values.migrate.database.connectionString .Values.migrate.saas.existingSecret .Values.debeziumServer.database.existingSecret (include "kaiten-infra.debeziumCredentialsFromValues" .) }}
+{{- fail "managed Cloud supplies its own ESO bindings; remove inline and existingSecret database overrides" }}
+{{- end }}
+{{- if not (and (has .Values.cloud.storeRef.kind (list "SecretStore" "ClusterSecretStore")) .Values.cloud.storeRef.name) }}
+{{- fail "managed Cloud requires cloud.storeRef kind and name" }}
+{{- end }}
+{{- if not (regexMatch "^[^[:space:]@]+@sha256:[0-9a-f]{64}$" .Values.migrate.image.reference) }}
+{{- fail "managed Cloud requires migrate.image.reference pinned to the matched Cloud admin-tools digest" }}
+{{- end }}
+{{- if not (and (regexMatch "^[1-9][0-9]+$" (toString .Values.cloud.coreBaseline)) $db.cdcRole (gt (int .Values.cloud.migrationDeadlineSeconds) 0)) }}
+{{- fail "managed Cloud requires a reviewed cloud.coreBaseline, CDC login and positive migration deadline" }}
+{{- end }}
+{{- range $binding, $ref := pick $db "coreMigration" "eeMigration" "coreRuntime" "eeRuntime" }}
+{{- $_ := required (printf "cloud.database.%s.key is required" $binding) $ref.key }}
+{{- end }}
+{{- $bindings := list $db.coreMigration $db.eeMigration $db.coreRuntime $db.eeRuntime }}
+{{- $identities := list }}
+{{- range $ref := $bindings }}
+{{- $identities = append $identities (list $ref.key ($ref.property | default "") | toJson) }}
+{{- end }}
+{{- if ne (len $identities) (len (uniq $identities)) }}
+{{- fail "managed Cloud requires separate migration and runtime provider bindings" }}
+{{- end }}
+{{- range $key := list "hostname" "dbname" "password" "sslmode" }}
+{{- $ref := index $db.cdc $key | default dict }}
+{{- $_ := required (printf "cloud.database.cdc.%s.key is required" $key) $ref.key }}
+{{- end }}
+{{- if ne (len $db.cdc) 4 }}
+{{- fail "managed Cloud only accepts hostname, dbname, password and sslmode CDC provider refs; set the login as cdcRole" }}
+{{- end }}
+{{- if .Values.rabbitmq.topology.queues }}
+{{- fail "managed Cloud declares the Core queue and DLQ; remove legacy queue overrides after verifying the retired queue can be pruned" }}
+{{- end }}
+{{- $rep := .Values.debeziumServer.replication }}
+{{- if not (and (eq $rep.publicationAutocreateMode "disabled") (eq $rep.tableInclude "public.outbox_events") (eq $rep.schemaInclude "public") (eq $rep.skippedOperations "u,d,t") (eq .Values.debeziumServer.storage.type "persistent") (eq .Values.debeziumServer.sink.exchange "kaiten.events")) }}
+{{- fail "managed Cloud requires the Core outbox, migrator-owned publication (autocreate disabled), insert-only CDC and persistent offsets" }}
+{{- end }}
+{{- end }}
+{{- if and (not .Values.cloud.enabled) .Values.migrate.enabled (not .Values.migrate.database.connectionString) (not .Values.migrate.database.existingSecret) }}
 {{- fail "migrate.enabled=true needs the database connection string from one of two places: set migrate.database.connectionString and this chart renders the Secret holding it, or set migrate.database.existingSecret to the name of a Secret you created yourself (with migrate.database.existingSecretKey if the key is not KAITEN_DATABASE_CONNECTION_STRING). Or set migrate.enabled=false and run the migrations another way." }}
 {{- end }}
 {{- if .Values.migrate.saas.enabled }}
-{{- if not (and .Values.migrate.enabled .Values.migrate.database.existingSecret .Values.migrate.saas.existingSecret .Values.migrate.saas.existingSecretKey) }}
+{{- if and (not .Values.cloud.enabled) (not (and .Values.migrate.enabled .Values.migrate.database.existingSecret .Values.migrate.saas.existingSecret .Values.migrate.saas.existingSecretKey)) }}
 {{- fail "migrate.saas.enabled requires the existing Core and SaaS migration Secret references and the enabled infra hook" }}
 {{- end }}
-{{- if and (eq .Values.migrate.database.existingSecret .Values.migrate.saas.existingSecret) (eq .Values.migrate.database.existingSecretKey .Values.migrate.saas.existingSecretKey) }}
+{{- if and (not .Values.cloud.enabled) (eq .Values.migrate.database.existingSecret .Values.migrate.saas.existingSecret) (eq .Values.migrate.database.existingSecretKey .Values.migrate.saas.existingSecretKey) }}
 {{- fail "the Cloud migration hook requires distinct Core and SaaS credential bindings" }}
 {{- end }}
 {{- $pinPattern := "^[0-9a-f]{64}$" }}
@@ -31,7 +77,7 @@ name the value that would have fixed it.
 {{- else if or .Values.migrate.allowCorePending .Values.migrate.coreTargetFingerprint .Values.migrate.saasTargetFingerprint }}
 {{- fail "migrate.allowCorePending and target fingerprints are only used by the Cloud migration hook" }}
 {{- end }}
-{{- if and .Values.debeziumServer.enabled (not (include "kaiten-infra.debeziumCredentialsFromValues" .)) (not .Values.debeziumServer.database.existingSecret) }}
+{{- if and (not .Values.cloud.enabled) .Values.debeziumServer.enabled (not (include "kaiten-infra.debeziumCredentialsFromValues" .)) (not .Values.debeziumServer.database.existingSecret) }}
 {{- fail "debeziumServer.enabled=true needs database credentials from one of two places: fill in debeziumServer.database.credentials (hostname, dbname, username, password, sslmode) and this chart renders the Secret, or set debeziumServer.database.existingSecret to the name of a Secret you created yourself holding those same keys. Or set debeziumServer.enabled=false." }}
 {{- end }}
 {{- if and .Values.migrate.database.connectionString .Values.migrate.database.existingSecret }}

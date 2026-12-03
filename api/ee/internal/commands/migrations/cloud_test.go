@@ -21,8 +21,9 @@ import (
 )
 
 const (
-	previousCoreVersion int64 = 20261126120000
-	viewerCoreVersion   int64 = 20261201094500
+	previousCoreVersion       int64 = 20261126120000
+	viewerCoreVersion         int64 = 20261201094500
+	entitlementSourcesVersion int64 = 20261202100000
 )
 
 func TestCloudUpRequiresDistinctTargetPins(t *testing.T) {
@@ -51,7 +52,8 @@ func TestCloudUpExistingDatabases(t *testing.T) {
 	core := fixtureConn(t, coreDSN)
 	saas := fixtureConn(t, saasDSN)
 	corePin := fixturePin(t, core)
-	allowed := []int64{viewerCoreVersion}
+	// Synthetic migration fixture only; this does not authorize a release.
+	allowed := []int64{viewerCoreVersion, entitlementSourcesVersion}
 
 	// An uninitialized SaaS target must not get a ledger, nor may Core apply.
 	require.ErrorContains(t, cloudUp(ctx, coreDSN, saasDSN, corePin, strings.Repeat("a", 64), allowed), "no SaaS delta is approved")
@@ -104,7 +106,7 @@ func TestCloudUpExistingDatabases(t *testing.T) {
 		result := waitForCloudLock(t, blocker, func(ctx context.Context) error {
 			return cloudUp(ctx, coreDSN, saasDSN, corePin, saasPin, allowed)
 		})
-		require.Equal(t, viewerCoreVersion, fixtureVersion(t, core), "Core must commit before waiting for the SaaS lock")
+		require.Equal(t, entitlementSourcesVersion, fixtureVersion(t, core), "Core must commit before waiting for the SaaS lock")
 		_, err := blocker.Exec(t.Context(), "UPDATE goose_db_version SET tstamp = tstamp + interval '1 second' WHERE version_id = 0")
 		require.NoError(t, err)
 		unlockCloud(t, blocker)
@@ -120,11 +122,17 @@ func TestCloudUpExistingDatabases(t *testing.T) {
 
 func cloudFixture(t *testing.T) (string, string) {
 	t.Helper()
+	return cloudFixtureAt(t, previousCoreVersion)
+}
+
+func cloudFixtureAt(t *testing.T, coreThrough int64) (string, string) {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("requires disposable PostgreSQL")
 	}
 	ctx := t.Context()
-	pg, err := postgres.Run(ctx, "postgres:17.4", postgres.WithDatabase("core"), postgres.BasicWaitStrategies())
+	pg, err := postgres.Run(ctx, "postgres:17.4", postgres.WithDatabase("core"), postgres.BasicWaitStrategies(),
+		testcontainers.WithCmd("postgres", "-c", "wal_level=logical"))
 	testcontainers.CleanupContainer(t, pg)
 	require.NoError(t, err)
 	adminDSN, err := pg.ConnectionString(ctx, "sslmode=disable")
@@ -138,6 +146,12 @@ func cloudFixture(t *testing.T) (string, string) {
 	require.NoError(t, err)
 	_, err = admin.Exec(ctx, "CREATE DATABASE saas OWNER fixture_saas_migrator")
 	require.NoError(t, err)
+	_, err = admin.Exec(ctx, `COMMENT ON DATABASE core IS 'kaiten-cloud:0c0c0000-0000-4000-8000-000000000001';
+		COMMENT ON DATABASE saas IS 'kaiten-cloud:0c0c0000-0000-4000-8000-000000000002';
+		CREATE ROLE fixture_cdc LOGIN REPLICATION;
+		GRANT USAGE ON SCHEMA public TO fixture_cdc;
+		GRANT EXECUTE ON FUNCTION pg_catalog.pg_logical_emit_message(boolean, text, text, boolean) TO fixture_cdc`)
+	require.NoError(t, err)
 	fixtureURL, err := url.Parse(adminDSN)
 	require.NoError(t, err)
 	fixtureURL.User = url.UserPassword("fixture_core_migrator", "fixture-core-only")
@@ -145,6 +159,9 @@ func cloudFixture(t *testing.T) (string, string) {
 	fixtureURL.Path = "/saas"
 	fixtureURL.User = url.UserPassword("fixture_saas_migrator", "fixture-saas-only")
 	saasDSN := fixtureURL.String()
+	if coreThrough == 0 {
+		return coreDSN, saasDSN
+	}
 
 	db, err := sql.Open("pgx", coreDSN)
 	require.NoError(t, err)
@@ -153,7 +170,7 @@ func cloudFixture(t *testing.T) (string, string) {
 	require.NoError(t, err)
 	provider, err := goose.NewProvider(goose.DialectPostgres, db, files)
 	require.NoError(t, err)
-	_, err = provider.UpTo(ctx, previousCoreVersion)
+	_, err = provider.UpTo(ctx, coreThrough)
 	require.NoError(t, err)
 	return coreDSN, saasDSN
 }

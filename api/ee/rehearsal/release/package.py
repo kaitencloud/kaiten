@@ -2,6 +2,8 @@
 """Prepare the local-only NPD EE chart and optional OCI build plan."""
 
 import argparse
+import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -60,6 +62,12 @@ def package(repo, revision, tag, version, out):
         # The application chart is not EE material; only the images are mixed.
         for notice in OSS_NOTICES:
             shutil.copyfile(source / notice, chart / notice)
+        # Optional fleet catalogue import uses the contract of the matched
+        # package, never a URL on the not-yet-serving application.
+        contract = (source / "app/openapi.yaml").read_bytes()
+        (chart / "files").mkdir(exist_ok=True)
+        (chart / "files/cloud-openapi.yaml.gz").write_bytes(gzip.compress(contract, mtime=0))
+        (chart / "files/cloud-openapi.sha256").write_text(hashlib.sha256(contract).hexdigest() + "\n", encoding="ascii")
         subprocess.run(("helm", "package", str(chart), "--version", version,
                         "--app-version", revision, "--destination", str(out)), check=True)
         # Operators render values from the same commit as the chart/images,

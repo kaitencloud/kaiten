@@ -1,5 +1,5 @@
-// Package target verifies the independently pinned identity of an already
-// initialized PostgreSQL migration target. It never writes to the database.
+// Package target verifies the independently pinned identity of a PostgreSQL
+// migration target. It never writes to the database.
 package target
 
 import (

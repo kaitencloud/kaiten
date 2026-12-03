@@ -1,3 +1,17 @@
+# Managed two-release Cloud mode. Provider references only; defaults remain CE.
+cloud:
+  enabled: false
+  storeRef: {kind: SecretStore, name: ""}
+  database:
+    coreMigration: {}
+    eeMigration: {}
+    coreRuntime: {}
+    eeRuntime: {}
+    cdc: {} # hostname, dbname, password and sslmode remoteRefs; username is cdcRole
+    cdcRole: ""
+  coreBaseline: "" # reviewed upper bound on Core initialization; additional versions must be allowed explicitly
+  migrationDeadlineSeconds: 600
+
 rabbitmq:
   enabled: true
   replicas: 1
@@ -216,6 +230,7 @@ debeziumServer:
 migrate:
   enabled: true
   image:
+    reference: "" # managed Cloud requires the matched admin-tools digest
     repository: ghcr.io/kaitencloud/admin-tools
     tag: latest
     pullPolicy: IfNotPresent
