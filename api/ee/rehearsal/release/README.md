@@ -64,7 +64,15 @@ The tag commit must be on that branch, based directly on the pinned source
 and this runbook. The Core tree must be exactly RC.6 plus
 `20261202100000_entitlement_usage_source_and_sources.sql` from #131; the EE
 migration tree must be byte-for-byte identical to RC.6. This exception is
-specific to RC.7. Do not tag for a later delta without reviewing its guard.
+specific to RC.7.
+
+RC.8 is the chart-only existing-bindings follow-up, based directly on tested
+source `c0ce73108fe264ff428006566a99ab3414c2b71a` on the same feature branch.
+Only the publisher and this runbook may differ in its tag commit. Both migration
+trees must be byte-for-byte identical to RC.7. The publisher pins Helm `v4.2.4`
+to match chart CI and runs the packaged reference checks plus existing-binding
+render/refusal tests before publication. Do not tag for a later delta without
+reviewing its guard.
 
 The workflow publishes the three images under `ghcr.io/kaitencloud/cloud/`,
 `oci://ghcr.io/kaitencloud/cloud/charts/kaiten` and the matching

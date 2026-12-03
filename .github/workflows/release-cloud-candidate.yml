@@ -26,6 +26,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: azure/setup-helm@v5.0.1
+        with:
+          version: v4.2.4 # match charts-ci; never publish with an unpinned Helm release
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -67,6 +69,18 @@ jobs:
               git diff --exit-code d591704d1b0bc96825a010516e4c53ac5d70d0c2 HEAD -- \
                 api/ee/internal/database/history/migrations
               ;;
+            npd-ee-v26.12.0-rc.8)
+              # Chart-only follow-up to RC.7, tested on the combined branch.
+              source=c0ce73108fe264ff428006566a99ab3414c2b71a
+              git merge-base --is-ancestor HEAD refs/remotes/origin/feat/unify-saas-api-ee
+              test "$(git rev-parse HEAD^)" = "$source"
+              git diff --exit-code "$source" HEAD -- . \
+                ':(exclude).github/workflows/release-cloud-candidate.yml' \
+                ':(exclude)api/ee/rehearsal/release/README.md'
+              # No further DDL: RC.7 Core delta and unchanged EE history only.
+              migration_baseline=af0a070a2cc8e898e4e7a50292736685cdacf6d9
+              migration_paths+=(api/ee/internal/database/history/migrations)
+              ;;
           esac
           git diff --exit-code "$migration_baseline" HEAD -- "${migration_paths[@]}"
           test "$(git rev-parse "refs/tags/$CANDIDATE_TAG^{commit}")" = "$(git rev-parse HEAD)"
@@ -79,6 +93,9 @@ jobs:
             --app-version "$revision" --destination "$out"
           sh scripts/tests/test-chart-reference.sh "$out/kaiten-infra-$version+npd.tgz" \
             "$out/$(jq -er '.chart' "$out/release.json")"
+          if [[ "$CANDIDATE_TAG" == npd-ee-v26.12.0-rc.8 ]]; then
+            (cd api && go test ./config/cloud_chart_test.go -count=1)
+          fi
 
       - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
