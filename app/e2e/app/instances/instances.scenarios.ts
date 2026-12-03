@@ -786,7 +786,7 @@ export function createProvenanceInstancesModel() {
 /**
  * An instance whose license grants the counters behind two combined entitlements, which the
  * API appends to its usage as it reads, and the mocks compute from the entitlements slot: `credits`, the sum of the Firecrawl credits at 0.4
- * and the AI credits at 0.6 (the example of the ADR: 300 of 1,000 and 100 of 1,000 count for
+ * and the AI credits at 0.6 (the worked example: 300 of 1,000 and 100 of 1,000 count for
  * 120 of 400 and 60 of 600, which is 180 of 1,000), and `capacity`, the seats at 2 and the
  * storage at 1, unlimited as soon as the storage is. A combined row has no license grant, no
  * provenance and no history of its own: its sources have them. The catalogue that names them

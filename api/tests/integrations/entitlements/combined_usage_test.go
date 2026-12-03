@@ -131,7 +131,7 @@ func sourceSlugs(sources []schema.EntitlementSource) []string {
 // -- create --
 
 func TestCreateCombinedEntitlement(t *testing.T) {
-	t.Run("TheADRExample_SumsTwoSourcesAtTheirWeights", func(t *testing.T) {
+	t.Run("TheWorkedExample_SumsTwoSourcesAtTheirWeights", func(t *testing.T) {
 		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
 		newSource(t, "firecrawl-credits")
 		newSource(t, "scraped-pages")
@@ -282,7 +282,7 @@ func TestCreateCombinedEntitlement(t *testing.T) {
 	})
 }
 
-// A credit pool is a source like any NUMBER: it is the case the ADR starts from.
+// A credit pool is a source like any NUMBER: it is the case combined entitlements are for.
 func TestCreateCombinedEntitlement_ACreditPoolIsASource(t *testing.T) {
 	t.Run("WhenAIIsOn_ThePoolIsSummed", func(t *testing.T) {
 		aiServer := tests.NewTestServer(testDb, tests.TestServerOptions{PlatformFlags: aitest.Flags(true)})

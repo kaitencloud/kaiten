@@ -24,7 +24,7 @@ import (
 )
 
 // A combined entitlement is the weighted sum of its sources' usage, computed
-// when it is read (ADR "A combined entitlement"). Nothing is stored for it and
+// when it is read. Nothing is stored for it and
 // nothing is enforced on it: these tests read it through every route that does.
 
 func postEntitlement(t *testing.T, payload entitlementschema.Entitlement) entitlementschema.Entitlement {
@@ -90,7 +90,7 @@ func readsAs(t *testing.T, usage instanceschema.EntitlementUsage, used, limit fl
 	assert.InDelta(t, limit, usage.Limit.Number.Value, 1e-9, "limit of %s", usage.EntitlementSlug)
 }
 
-// creditsWorld is the ADR's: two sources, 1000 granted on each, counted at 0.4 and 0.6.
+// creditsWorld is the worked example: two sources, 1000 granted on each, counted at 0.4 and 0.6.
 type creditsWorld struct {
 	credits  entitlementschema.Entitlement
 	license  *licenseschema.License

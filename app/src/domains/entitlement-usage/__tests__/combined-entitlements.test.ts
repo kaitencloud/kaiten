@@ -175,7 +175,7 @@ describe('combineGrants', () => {
   const grants = (bySlug: Record<string, number>) => (slug: string) =>
     bySlug[slug];
 
-  // The example of the ADR: 1000 granted on each source, weights 0.4 and 0.6.
+  // The worked example: 1000 granted on each source, weights 0.4 and 0.6.
   it('sums the weighted grants of the sources, as the API does for the limit', () => {
     expect(
       combineGrants(

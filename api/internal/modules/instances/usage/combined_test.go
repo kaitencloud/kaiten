@@ -17,9 +17,9 @@ func weight(t *testing.T, s string) decimal.Decimal {
 	return d
 }
 
-// TestCombine_ADRExample is the ADR's table: 1000 granted on each source, 300
+// TestCombine_WorkedExample is the worked example: 1000 granted on each source, 300
 // used of the one counted at 0.4 and 100 of the one counted at 0.6.
-func TestCombine_ADRExample(t *testing.T) {
+func TestCombine_WorkedExample(t *testing.T) {
 	got, ok := Combine([]CombinedSource{
 		{Slug: "firecrawl-credits", Weight: weight(t, "0.4"), Counter: Counter{Value: 300, EventCount: 3}, Threshold: 1000},
 		{Slug: "ai-credits", Weight: weight(t, "0.6"), Counter: Counter{Value: 100, EventCount: 2}, Threshold: 1000},

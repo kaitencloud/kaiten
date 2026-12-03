@@ -8,8 +8,8 @@
 -- meaningful for that family only, and the API reports it only there. It is NOT
 -- NULL with a default, so every writer that inserts an entitlement without it
 -- (the API's create included) keeps working: CALCULATED_USAGE is every row that
--- exists today. This is the ADR's "set on every existing NUMBER-family row",
--- also set on BOOLEAN and CONFIG rows, which never expose it. The meter_type
+-- exists today. It is set on every existing NUMBER-family row, and also on
+-- BOOLEAN and CONFIG rows, which never expose it. The meter_type
 -- enum dropped in 20260813000000 had a member of the same name; its type is
 -- gone, this one is a new one.
 CREATE TYPE "entitlement_usage_source" AS ENUM ('CALCULATED_USAGE', 'COMBINED_USAGE');

@@ -47,7 +47,7 @@ func definition(t *testing.T, sources ...string) catalogue.Combined {
 	return combined
 }
 
-func TestWithCombined_ADRExample(t *testing.T) {
+func TestWithCombined_WorkedExample(t *testing.T) {
 	usages := []schema.EntitlementUsage{
 		granted("firecrawl-credits", 300, 1000, 3, 0),
 		granted("ai-credits", 100, 1000, 2, 0),

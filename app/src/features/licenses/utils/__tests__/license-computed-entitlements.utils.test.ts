@@ -41,7 +41,7 @@ const credits = definition({
 });
 
 describe('buildComputedEntitlements', () => {
-  // The example of the ADR: 1,000 granted on each source, at 0.4 and 0.6.
+  // The worked example: 1,000 granted on each source, at 0.4 and 0.6.
   it('sums the weighted grants of the sources the version grants', () => {
     const [computed] = buildComputedEntitlements(
       [firecrawl, ai, credits],
