@@ -22,7 +22,6 @@ const COMPLETIONS =
   /\/api\/customers\/[^/]+\/billing\/payment-method-session\/[^/]+\/complete$/;
 const DETACHES = /\/api\/customers\/[^/]+\/billing\/payment-method$/;
 const PORTALS = /\/api\/customers\/[^/]+\/billing\/portal-session$/;
-const ORIGIN = 'http://127.0.0.1:3100';
 
 type Models = ReturnType<typeof createStripeCustomersModels>;
 
@@ -174,6 +173,7 @@ test.describe('the payment method of a customer', () => {
 
 test.describe('saving a payment method on the page Stripe hosts', () => {
   test('sends the customer there with the address of their page to come back to, and keeps no card', async ({
+    baseURL,
     page,
   }) => {
     const method = new CustomerPaymentMethodDriver(page);
@@ -186,7 +186,7 @@ test.describe('saving a payment method on the page Stripe hosts', () => {
     await page.waitForURL('https://checkout.stripe.com/c/pay/cs_test_0001');
     expect(sessions).toEqual([
       {
-        body: { returnUrl: `${ORIGIN}/customers/beta-industries` },
+        body: { returnUrl: `${baseURL}/customers/beta-industries` },
         method: 'POST',
         pathname:
           '/api/customers/beta-industries/billing/payment-method-session',
@@ -305,6 +305,7 @@ test.describe('saving a payment method on the page Stripe hosts', () => {
   });
 
   test('asks which currency it is set up in when the customer has no contract to take it from', async ({
+    baseURL,
     page,
   }) => {
     const method = new CustomerPaymentMethodDriver(page);
@@ -329,11 +330,11 @@ test.describe('saving a payment method on the page Stripe hosts', () => {
     await page.waitForURL('https://checkout.stripe.com/c/pay/cs_test_0001');
     expect(sessions).toHaveLength(2);
     expect(sessions[0].body).toEqual({
-      returnUrl: `${ORIGIN}/customers/gamma-labs`,
+      returnUrl: `${baseURL}/customers/gamma-labs`,
     });
     expect(sessions[1].body).toEqual({
       currency: 'USD',
-      returnUrl: `${ORIGIN}/customers/gamma-labs`,
+      returnUrl: `${baseURL}/customers/gamma-labs`,
     });
   });
 
@@ -452,6 +453,7 @@ test.describe('saving a payment method on the page Stripe hosts', () => {
 
 test.describe('the portal of Stripe', () => {
   test('is opened with the address of the page to come back to, for a customer Stripe knows', async ({
+    baseURL,
     page,
   }) => {
     const method = new CustomerPaymentMethodDriver(page);
@@ -464,7 +466,7 @@ test.describe('the portal of Stripe', () => {
     await page.waitForURL('https://billing.stripe.com/p/session/bps_cus_acme');
     expect(portals).toEqual([
       {
-        body: { returnUrl: `${ORIGIN}/customers/acme-corp` },
+        body: { returnUrl: `${baseURL}/customers/acme-corp` },
         method: 'POST',
         pathname: '/api/customers/acme-corp/billing/portal-session',
       },

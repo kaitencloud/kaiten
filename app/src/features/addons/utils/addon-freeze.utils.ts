@@ -1,3 +1,5 @@
+import { lookupProblemCode, type ProblemCodeTable } from '@/lib/errors';
+
 /**
  * What says a version can no longer be changed where it is. The API refuses to
  * change what a version sells for two reasons, each with its own code, and answers
@@ -10,7 +12,7 @@
  */
 export type AddonFreezeReason = 'archived' | 'billed';
 
-const FREEZE_REASON_BY_CODE: Record<string, AddonFreezeReason> = {
+const FREEZE_REASON_BY_CODE: ProblemCodeTable<AddonFreezeReason> = {
   'AssignAddonEntitlement.BillingActive': 'billed',
   'CreateAddonPrice.BillingActive': 'billed',
   'CreateAddonPrice.VersionArchived': 'archived',
@@ -22,7 +24,7 @@ const FREEZE_REASON_BY_CODE: Record<string, AddonFreezeReason> = {
 export const getAddonFreezeReason = (
   code: string | undefined,
 ): AddonFreezeReason | undefined =>
-  code === undefined ? undefined : FREEZE_REASON_BY_CODE[code];
+  lookupProblemCode(FREEZE_REASON_BY_CODE, code);
 
 // Typed against the reasons, since no check reads a key built from a value at run
 // time.

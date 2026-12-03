@@ -23,7 +23,6 @@ describe('where a refusal of a voucher is shown', () => {
     ['CreateVoucher.DuplicateGrant', 'grants', 'offer'],
     ['CreateVoucher.InvalidGrant', 'grants', 'offer'],
     ['CreateVoucher.EntitlementNotFound', 'grants', 'offer'],
-    ['CreateVoucher.BoostUnsupportedEntitlementType', 'grants', 'offer'],
     ['CreateVoucher.SelectedPricesRequired', 'applicableLicensePriceIds', 'offer'],
     ['CreateVoucher.PriceNotFound', 'applicableLicensePriceIds', 'offer'],
     ['CreateVoucher.UnsupportedType', 'voucherType', 'type'],
@@ -78,9 +77,9 @@ describe('where a refusal of a voucher is shown', () => {
   });
 
   it('puts none on a field when it is about none: it is shown above the buttons', () => {
-    expect(getVoucherRefusalTarget(refusal('Billing.Down', 'be back', 503), PERCENT)).toBeNull();
+    expect(getVoucherRefusalTarget(refusal('Billing.EntitlementCheckUnavailable', 'be back', 503), PERCENT)).toBeNull();
     expect(
-      getVoucherRefusalTarget(refusal('CreateVoucher.SomethingNew', 'new'), PERCENT),
+      getVoucherRefusalTarget(refusal('Test.SomethingNew', 'new'), PERCENT),
     ).toBeNull();
     expect(getVoucherRefusalTarget(new Error('network'), PERCENT)).toBeNull();
   });

@@ -157,5 +157,7 @@ export const aiHandlers = (
   graphqlOperationHandler({
     AiAddonGrants: (variables) => model.aiAddonGrants(variables),
     AiRateCard: (variables) => model.aiRateCard(variables),
+    // The licence matrix asks for every pool at once: the same seed answers it.
+    LicenseMatrixAddonGrants: (variables) => model.aiAddonGrants(variables),
   }),
 ];

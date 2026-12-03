@@ -6,6 +6,7 @@ import type { Voucher } from '@/api-client';
 import {
   invalidateVoucherQueries,
   placeRefusalOnFields,
+  type RefusalFields,
 } from '@/domains/billing';
 import { useAppForm } from '@/hooks/form';
 import { saveVoucherOnFresh } from '../queries';
@@ -19,7 +20,7 @@ import {
 // prose, in `detail`, and does not locate it.
 const REFUSAL_FIELDS = {
   byCode: { 'UpdateVoucher.MaxRedemptionsBelowCount': 'maxRedemptions' },
-} as const;
+} as const satisfies RefusalFields;
 
 type UseVoucherEditFormOptions = {
   /** Called once the API accepted the change. */

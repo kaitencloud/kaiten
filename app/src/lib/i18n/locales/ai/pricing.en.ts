@@ -133,22 +133,7 @@ export default {
     poolNotGranted: 'Pool not granted',
     invalid: 'Cannot be priced',
     invalidHint: 'The rule has no usable rate',
-    negativeMargin: 'Negative margin',
-    label: {
-      priced:
-        '{{model}} on {{version}}: {{credits}} credits for the reference call',
-      perCredit: '{{cost}} per credit',
-      costPartial: 'partial vendor cost',
-      margin: 'margin {{margin}}',
-      invalid: '{{model}} on {{version}}: the rule cannot price the call',
-      archived: '{{model}} on {{version}}: archived model, not authorized',
-      flagged:
-        '{{model}} on {{version}}: the version grants the pool but has no rule, calls are refused',
-      notGranted: '{{model}} on {{version}}: pool not granted, no rule',
-      throughAddon:
-        '{{model}} on {{version}}: an add-on can grant the pool, no rule',
-      notAuthorized: '{{model}} on {{version}}: not authorized, no rule',
-    },
+    position: '{{model}} on {{version}}:',
   },
   wildcard: {
     anyTyped: 'Any model · {{type}}',
@@ -159,12 +144,7 @@ export default {
     noneHint: 'Models without their own rule are refused',
     add: '+ Add wildcard',
     noRate: 'no rate',
-    label: {
-      none: 'Any model on {{version}}: no wildcard',
-      priced:
-        'Any model on {{version}}: {{credits}} credits for the reference call, {{rates}}',
-      rates: 'Any model on {{version}}: {{rates}}',
-    },
+    position: 'Any model on {{version}}:',
   },
   rateUnits: {
     perRequest: '/ request',

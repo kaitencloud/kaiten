@@ -1019,9 +1019,12 @@ var pinnedGraphQLResolvers = map[string]string{
 	"Instance.EntitlementExceptions": "read:instances",
 	// The instance's own integration records, which GET /instances returns
 	// inside the instance.
-	"Instance.Integrations":          "",
-	"Instance.License":               "read:licenses",
-	"License.Entitlements":           "read:licenses",
+	"Instance.Integrations": "",
+	"Instance.License":      "read:licenses",
+	"License.Entitlements":  "read:licenses",
+	// The working notes beside the grants, as GET
+	// /licenses/{slug}/entitlement-notes serves them under the same scope.
+	"License.EntitlementNotes":       "read:licenses",
 	"License.Family":                 "read:licenses",
 	"LicenseFamily.CurrentVersion":   "read:licenses",
 	"License.Instances":              "read:instances",

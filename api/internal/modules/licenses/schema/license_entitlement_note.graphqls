@@ -1,0 +1,30 @@
+"""
+A working note on one cell of a license version -- the version and one
+entitlement -- for whoever designs the catalogue: a text, and whether the cell
+is still to decide. It sits beside the grant and grants nothing: no instance
+reads it. To decide exists on a DRAFT version only, never on a cell the version
+grants, and a version with a cell to decide is not published.
+"""
+type LicenseEntitlementNote {
+  """Slug of the entitlement the note is about."""
+  entitlementSlug: String!
+  """The note's text, at most 500 characters; empty when the cell is only marked to decide."""
+  note: String!
+  """Whether the cell is still to decide."""
+  toDecide: Boolean!
+  """Who first wrote a note on this cell."""
+  createdBy: User!
+  createdAt: Time!
+  """Who last changed the note or its mark, a new grant clearing the mark included."""
+  updatedBy: User!
+  updatedAt: Time!
+}
+
+extend type License {
+  """
+  The notes on this version's cells, one per entitlement that has one, ordered
+  by entitlement slug: what GET /licenses/{slug}/entitlement-notes returns.
+  Read in one query for every version of a page.
+  """
+  entitlementNotes: [LicenseEntitlementNote!]!
+}

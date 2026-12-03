@@ -13,6 +13,7 @@ playwright-report
 
 # Vite
 dist/
+dist-e2e*/
 
 # Production
 build

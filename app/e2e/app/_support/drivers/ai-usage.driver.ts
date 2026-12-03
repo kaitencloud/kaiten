@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { pressOutsideSheet } from '../assertions/overlay';
 
 /**
  * Instance › AI usage (`/customers/instances/$slug/ai-usage`): the balance of a
@@ -85,6 +86,11 @@ export class AiUsageDriver {
   async closeReceipt() {
     await this.receiptButton(/^Close$/).click();
     await expect(this.receipt()).toHaveCount(0);
+  }
+
+  /** A press on the overlay beside the receipt, which has no role to find it by. */
+  async pressOutside() {
+    await pressOutsideSheet(this.page);
   }
 
   // --- Refund ----------------------------------------------------------------

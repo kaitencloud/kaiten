@@ -158,7 +158,12 @@ SELECT e.id              AS entitlement_id,
        coalesce(ib.status::text, '')::text AS billing_status,
        ib.anchor_at AS billing_anchor_at,
        ib.live_ended_at,
-       e.usage_source
+       e.usage_source,
+       e.limit_scope,
+       CASE WHEN e.limit_scope = 'RESOURCE'
+         THEN entitlement_resource_count(i.id, e.id) ELSE 0 END::bigint AS resource_count,
+       CASE WHEN e.limit_scope = 'RESOURCE'
+         THEN entitlement_resources_at_limit(i.id, e.id, eu.period_start, iee.value) ELSE 0 END::bigint AS resources_at_limit
 FROM entitlement_group eg
 JOIN entitlement_group_membership egm ON egm.entitlement_group_id = eg.id
 JOIN entitlement e ON e.id = egm.entitlement_id
@@ -194,6 +199,9 @@ type GetEntitlementGroupUsageRow struct {
 	BillingAnchorAt  pgtype.Timestamp        `json:"billing_anchor_at"`
 	LiveEndedAt      pgtype.Timestamp        `json:"live_ended_at"`
 	UsageSource      EntitlementUsageSource  `json:"usage_source"`
+	LimitScope       EntitlementLimitScope   `json:"limit_scope"`
+	ResourceCount    int64                   `json:"resource_count"`
+	ResourcesAtLimit int64                   `json:"resources_at_limit"`
 }
 
 // One row per member of the group; effective_value is NULL for a member the
@@ -201,6 +209,9 @@ type GetEntitlementGroupUsageRow struct {
 // every other reader of an instance's entitlement value. now is the same
 // database-time value on every returned row: folded into this query instead
 // of a separate GetDatabaseNow round trip.
+// For a RESOURCE member usage_value is the pair row's summary (its highest
+// counter), and resource_count and resources_at_limit describe the counters behind
+// it, through the same two functions as the entitlement's own read.
 // The subscription a BILLING_PERIOD window follows (§6.7 rule 5).
 func (q *Queries) GetEntitlementGroupUsage(ctx context.Context, arg GetEntitlementGroupUsageParams) ([]GetEntitlementGroupUsageRow, error) {
 	rows, err := q.db.Query(ctx, getEntitlementGroupUsage,
@@ -232,6 +243,9 @@ func (q *Queries) GetEntitlementGroupUsage(ctx context.Context, arg GetEntitleme
 			&i.BillingAnchorAt,
 			&i.LiveEndedAt,
 			&i.UsageSource,
+			&i.LimitScope,
+			&i.ResourceCount,
+			&i.ResourcesAtLimit,
 		); err != nil {
 			return nil, err
 		}

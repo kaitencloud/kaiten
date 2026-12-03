@@ -77,7 +77,7 @@ Never edit these files by hand; regenerate them.
 | `app/src/api-client/**`, git-ignored: absent after a clone | `pnpm run generate` in `app/`. REST comes from `app/openapi.yaml`, GraphQL from the `.graphqls` schemas under `api/`. |
 | `app/src/lib/api/scopes.gen.ts`, `app/src/lib/api/operation-scopes.gen.ts` | `pnpm run generate` in `app/` |
 | `app/src/routeTree.gen.ts` (CE) / `app/.kaiten-cloud/routeTree.gen.ts` (Cloud) | written by the TanStack Router plugin when the dev server or a build runs; see [console edition inputs](01-architecture/console-editions.md) |
-| `app/openapi.yaml`, `app/platform-openapi.yaml` | `task generate:oas` from the repository root, from the Go source |
+| `app/openapi.yaml`, `app/platform-openapi.yaml`, `app/error-codes.json` | `task generate:oas` from the repository root, from the Go source |
 
 After a fresh clone, run `pnpm run generate` before the type check or the tests. [api-generation.md](01-architecture/api-generation.md) explains the chain.
 
@@ -125,7 +125,7 @@ No command checks the [principles](#principles), the placement rules that need j
 - Forms use TanStack Form and Zod through `useAppForm` from `@/hooks/form`. Wire the DOM form as `<form onSubmit={createFormSubmitHandler(form.handleSubmit)}>`. A custom handler calls `e.preventDefault()` and `e.stopPropagation()` before `form.handleSubmit()`. See [forms](03-patterns/forms.md).
 - After a mutation, invalidate with the generated query key functions, such as `listReleasesQueryKey()`, not hand-written arrays. An entity read through both REST and GraphQL needs both keys invalidated. See [query key invalidation](02-conventions/query-key-invalidation.md).
 - A form that updates an object the API replaces as a whole (a full `PUT`) re-reads the object first and sends only what it changed, with `writeOnFresh` from `@/lib/api/fresh-write`: it narrows the race with another tab, it does not remove it (the last writer wins until the API checks a version). See [forms](03-patterns/forms.md#updating-an-object-the-api-replaces-as-a-whole).
-- A small create or edit form opens in a dialog controlled by the route ([dialog via route](03-patterns/dialog-via-route.md)). A long or multi-step flow gets a full page, as `/releases/new`, `/feature-flags/new` and `/integrations/webhooks/new` (a catalogue of 123 events to choose from) do.
+- A small create or edit form opens in a dialog controlled by the route ([dialog via route](03-patterns/dialog-via-route.md)). A long or multi-step flow gets a full page, as `/releases/new`, `/feature-flags/new` and `/integrations/webhooks/new` (a catalogue of 124 events to choose from) do.
 - UI primitives and their wrappers live in `@/components/ui/`; class names merge with `cn` from `@/lib/utils`.
 - User-visible text goes through i18n. Add each key to both `app/src/lib/i18n/locales/en.ts` and `fr.ts`. See [i18n](02-conventions/i18n.md).
 - An API error becomes a user-facing message with `getApiErrorMessage` from `@/lib/errors`, usually passed to `toast.error`. See [error handling](02-conventions/error-handling.md).

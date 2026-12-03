@@ -138,8 +138,15 @@ export const parseThresholdInput = (
   return parsed;
 };
 
+/**
+ * The highest overage a grant takes: the API stores it as a SMALLINT and
+ * refuses more (`math.MaxInt16`).
+ */
+export const MAX_OVERAGE_PERCENT = 32_767;
+
 // Percent typed for a capped NUMBER grant. Empty means "no overage", i.e. a
-// hard limit; anything else must be a whole percentage >= 0.
+// hard limit; anything else must be a whole percentage from 0 to
+// MAX_OVERAGE_PERCENT.
 export const parseOveragePercentInput = (input: string): number | null => {
   const trimmed = input.trim();
 
@@ -149,7 +156,7 @@ export const parseOveragePercentInput = (input: string): number | null => {
 
   const parsed = Number(trimmed.replace(/%$/, '').trim());
 
-  if (!Number.isInteger(parsed) || parsed < 0) {
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > MAX_OVERAGE_PERCENT) {
     return null;
   }
 

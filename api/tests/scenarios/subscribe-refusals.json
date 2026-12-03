@@ -1,0 +1,34 @@
+{
+  "name": "subscribe-refusals",
+  "doc": "The order in which a subscribe is refused, and that a live subscription is refused before anything else is read.",
+  "setup": [
+    {"call":"POST /customers","body":{"name":"acme","billingEmail":"billing@acme.test"},"save":{"acme.slug":"slug","acme.id":"id"}},
+    {"call":"POST /entitlements","body":{"name":"tokens","slug":"tokens","description":"tokens","type":"NUMBER","aggregationMethod":"SUM","resetPeriod":"MONTH"}},
+    {"call":"POST /licenses","body":{"name":"Pro","description":"d","type":"PAID","isDefault":false,"lifecycleState":"PUBLISHED"},"save":{"pro.slug":"slug","pro.id":"id"}},
+    {"call":"POST /licenses/{pro.slug}/entitlements","body":{"entitlementSlug":"tokens","value":{"type":"number","value":100000},"limitCapExceededOveragePercent":50}},
+    {"call":"POST /licenses/{pro.slug}/prices","body":{"billingModel":"FLAT_FEE","billingPeriod":"MONTHLY","currency":"EUR","unitAmountDecimal":"2900"},"save":{"monthly.id":"id"}},
+    {"call":"POST /licenses/{pro.slug}/prices","body":{"billingModel":"FLAT_FEE","billingPeriod":"MONTHLY","currency":"EUR","unitAmountDecimal":"1900"},"save":{"old.id":"id"}},
+    {"call":"POST /licenses/{pro.slug}/prices","body":{"billingModel":"OVERAGE","currency":"EUR","unitAmountDecimal":"800","meteredEntitlementSlug":"tokens"},"save":{"usage.id":"id"}},
+    {"call":"POST /licenses/{pro.slug}/prices/{old.id}/deprecate"},
+    {"call":"POST /licenses","body":{"name":"Next","description":"d","type":"PAID","isDefault":false,"lifecycleState":"PUBLISHED"},"save":{"next.slug":"slug","next.id":"id"}},
+    {"call":"POST /licenses/{next.slug}/prices","body":{"billingModel":"FLAT_FEE","billingPeriod":"MONTHLY","currency":"EUR","unitAmountDecimal":"5900"},"save":{"other.id":"id"}},
+    {"call":"POST /licenses","body":{"name":"Lab","description":"d","type":"PAID","isDefault":false,"lifecycleState":"DRAFT"},"save":{"lab.slug":"slug","lab.id":"id"}},
+    {"call":"POST /licenses/{lab.slug}/prices","body":{"billingModel":"FLAT_FEE","billingPeriod":"MONTHLY","currency":"EUR","unitAmountDecimal":"900"},"save":{"labprice.id":"id"}},
+    {"call":"POST /instances","body":{"name":"Acme prod","description":"d","customerId":"{acme.id}","licenseId":"{pro.id}","startLicenseDate":"2020-01-01T00:00:00Z","endLicenseDate":"2099-01-01T00:00:00Z","metadata":{}},"save":{"prod.slug":"slug","prod.id":"id"}},
+    {"call":"POST /instances","body":{"name":"Acme labs","description":"d","customerId":"{acme.id}","licenseId":"{lab.id}","startLicenseDate":"2020-01-01T00:00:00Z","endLicenseDate":"2099-01-01T00:00:00Z","metadata":{}},"save":{"labs.slug":"slug","labs.id":"id"}}
+  ],
+  "steps": [
+    {"call":"POST /instances/nope/billing","body":{"basePriceId":"{monthly.id}"},"expect":{"status":404,"code":"SubscribeInstance.InstanceNotFound"}},
+    {"call":"POST /instances/{labs.slug}/billing","body":{"basePriceId":"{labprice.id}"},"expect":{"status":422,"code":"SubscribeInstance.LicenseNotPublished"}},
+    {"call":"POST /instances/{prod.slug}/billing","body":{"basePriceId":"00000000-0000-4000-8000-000000000000"},"expect":{"status":404,"code":"SubscribeInstance.PriceNotFound"}},
+    {"call":"POST /instances/{prod.slug}/billing","body":{"basePriceId":"{other.id}"},"expect":{"status":422,"code":"SubscribeInstance.PriceNotOnInstanceLicense"}},
+    {"call":"POST /instances/{prod.slug}/billing","body":{"basePriceId":"{usage.id}"},"expect":{"status":422,"code":"SubscribeInstance.PriceNotFlatFee"}},
+    {"call":"POST /instances/{prod.slug}/billing","body":{"basePriceId":"{old.id}"},"expect":{"status":422,"code":"SubscribeInstance.PriceDeprecated"}},
+    {"call":"POST /instances/{prod.slug}/billing","note":"three faults: the trial is refused first","body":{"basePriceId":"{monthly.id}","trialDays":366,"daysUntilDue":400,"startAt":"2999-01-01T00:00:00Z"},"expect":{"status":422,"code":"SubscribeInstance.InvalidTrialDays"}},
+    {"call":"POST /instances/{prod.slug}/billing","body":{"basePriceId":"{monthly.id}","daysUntilDue":400,"startAt":"2999-01-01T00:00:00Z"},"expect":{"status":422,"code":"SubscribeInstance.InvalidDaysUntilDue"}},
+    {"call":"POST /instances/{prod.slug}/billing","body":{"basePriceId":"{monthly.id}","startAt":"2999-01-01T00:00:00Z"},"expect":{"status":422,"code":"SubscribeInstance.StartAtInFuture"}},
+    {"call":"POST /instances/{prod.slug}/billing","body":{"basePriceId":"{monthly.id}","startAt":"2000-01-01T00:00:00Z"},"expect":{"status":422,"code":"SubscribeInstance.StartAtTooEarly"}},
+    {"call":"POST /instances/{prod.slug}/billing","body":{"basePriceId":"{monthly.id}","daysUntilDue":14},"expect":{"status":201,"body":{"status":"ACTIVE","daysUntilDue":14,"activationInvoice.total":2900}}},
+    {"call":"POST /instances/{prod.slug}/billing","note":"a live subscription is refused before the price is read","body":{"basePriceId":"00000000-0000-4000-8000-000000000000"},"expect":{"status":409,"code":"SubscribeInstance.AlreadySubscribed"}}
+  ]
+}

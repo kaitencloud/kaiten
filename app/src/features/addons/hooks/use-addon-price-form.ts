@@ -4,6 +4,7 @@ import {
   handleBillingProblem,
   isMeteredModel,
   placeRefusalOnFields,
+  type RefusalFields,
 } from '@/domains/billing';
 import { useAppForm } from '@/hooks/form';
 import {
@@ -33,6 +34,7 @@ const REFUSAL_FIELDS = {
     'CreateAddonPrice.EntitlementNotGranted': 'meteredEntitlementSlug',
     'CreateAddonPrice.UnsupportedAggregation': 'meteredEntitlementSlug',
     'CreateAddonPrice.UnsupportedEntitlementType': 'meteredEntitlementSlug',
+    'CreateAddonPrice.UnsupportedLimitScope': 'meteredEntitlementSlug',
   },
   byLocation: {
     billingModel: 'billingModel',
@@ -44,7 +46,7 @@ const REFUSAL_FIELDS = {
     meteredEntitlementSlug: 'meteredEntitlementSlug',
     unitAmountDecimal: 'amount',
   },
-} as const;
+} as const satisfies RefusalFields;
 
 type UseAddonPriceFormOptions = {
   addonSlug: string;

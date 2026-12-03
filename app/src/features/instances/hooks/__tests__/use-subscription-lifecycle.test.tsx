@@ -53,7 +53,7 @@ describe('a refusal that says the screen is out of date', () => {
   it.each([
     [422, 'CancelSubscription.InvalidReason'],
     [403, 'Auth.MissingScope'],
-    [500, 'Internal'],
+    [500, 'INTERNAL'],
     [503, 'CancelSubscription.ProviderUnavailable'],
   ])('is not a %i: %s', (status, code) => {
     expect(isOutOfDate(problem(status, code))).toBe(false);

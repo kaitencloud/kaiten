@@ -46,9 +46,12 @@ const dayLabelFormatters = new Map<string, Intl.DateTimeFormat>();
 const getDayLabelFormatter = (locale: string) => {
   let formatter = dayLabelFormatters.get(locale);
   if (!formatter) {
+    // The days are the UTC days the events are counted in: the label of one is
+    // read in UTC too, or east of UTC+12 it names the next day.
     formatter = new Intl.DateTimeFormat(locale, {
       day: 'numeric',
       month: 'short',
+      timeZone: 'UTC',
     });
     dayLabelFormatters.set(locale, formatter);
   }
@@ -63,59 +66,17 @@ export const formatDayLabel = (iso: string, locale: string) => {
   );
 };
 
-const relativeTimeFormatters = new Map<string, Intl.RelativeTimeFormat>();
-
-const getRelativeTimeFormatter = (locale: string) => {
-  let formatter = relativeTimeFormatters.get(locale);
-  if (!formatter) {
-    formatter = new Intl.RelativeTimeFormat(locale, {
-      numeric: 'auto',
-    });
-    relativeTimeFormatters.set(locale, formatter);
-  }
-  return formatter;
-};
-
-export const formatRelativeTimeToNow = (
-  timestamp: string,
-  locale: string,
-  now = new Date(),
-) => {
-  const diffSeconds = Math.round(
-    (new Date(timestamp).getTime() - now.getTime()) / 1000,
-  );
-  const relativeFormatter = getRelativeTimeFormatter(locale);
-  const absoluteDiffSeconds = Math.abs(diffSeconds);
-
-  if (absoluteDiffSeconds < 60) {
-    return relativeFormatter.format(diffSeconds, 'second');
-  }
-
-  const diffMinutes = Math.round(diffSeconds / 60);
-
-  if (absoluteDiffSeconds < 3_600) {
-    return relativeFormatter.format(diffMinutes, 'minute');
-  }
-
-  const diffHours = Math.round(diffSeconds / 3_600);
-
-  if (absoluteDiffSeconds < 86_400) {
-    return relativeFormatter.format(diffHours, 'hour');
-  }
-
-  const diffDays = Math.round(diffSeconds / 86_400);
-
-  return relativeFormatter.format(diffDays, 'day');
-};
-
+// Today is the UTC day of now, as the days of this tab are: the timeline counts
+// events per UTC day and names each day in UTC, so the "Today" card has to
+// agree with them, whatever the zone of the browser.
 export const isToday = (timestamp: string) => {
   const date = new Date(timestamp);
   const now = new Date();
 
   return (
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate()
+    date.getUTCFullYear() === now.getUTCFullYear() &&
+    date.getUTCMonth() === now.getUTCMonth() &&
+    date.getUTCDate() === now.getUTCDate()
   );
 };
 
@@ -155,12 +116,16 @@ export const buildAuditTrailEntitlementOptions = (
   );
 };
 
+// An entitlement that counts per resource has no one value to follow over time: the events
+// of its reports carry the counter of one resource each, and the entitlement's own value
+// (its highest counter) is never in an event. It is left out of the chart and of the total
+// of a group, which would otherwise add up counters of different resources.
 export const buildValueOverTimeNumericEntitlementOptions = (
   entitlementsRows: InstanceEntitlementRow[],
 ) =>
-  buildAuditTrailEntitlementOptions(entitlementsRows).filter(
-    (entitlement) => entitlement.type === 'NUMBER',
-  );
+  buildAuditTrailEntitlementOptions(
+    entitlementsRows.filter((entitlement) => !entitlement.resources),
+  ).filter((entitlement) => entitlement.type === 'NUMBER');
 
 export const buildValueOverTimeNumericGroupOptions = (
   entitlementsRows: InstanceEntitlementRow[],
@@ -170,7 +135,8 @@ export const buildValueOverTimeNumericGroupOptions = (
   for (const entitlement of entitlementsRows) {
     if (
       entitlement.entitlementType !== 'NUMBER' ||
-      !entitlement.entitlementSlug
+      !entitlement.entitlementSlug ||
+      entitlement.resources
     ) {
       continue;
     }

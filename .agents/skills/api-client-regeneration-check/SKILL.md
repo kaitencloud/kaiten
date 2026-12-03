@@ -17,7 +17,8 @@ Keep generated API client artifacts synchronized with backend contracts.
    - frontend compile errors in generated type consumers
 3. Run the regeneration sequence:
    - from the repository root, `task generate:oas` when the Go API changed: it
-     rewrites `app/openapi.yaml` and `app/platform-openapi.yaml` from the Go
+     rewrites `app/openapi.yaml`, `app/platform-openapi.yaml` and
+     `app/error-codes.json` (the problem codes the API answers) from the Go
      source;
    - then `pnpm run generate` in `app/` (OpenAPI SDK, then GraphQL types).
      `task generate` at the root runs both steps. Always run the full
@@ -25,7 +26,7 @@ Keep generated API client artifacts synchronized with backend contracts.
      the GraphQL types under `src/api-client/graphql`.
 4. Verify generated outputs are not manually edited (`app/src/api-client/**`,
    `app/src/lib/api/scopes.gen.ts`, `app/src/lib/api/operation-scopes.gen.ts`,
-   `app/openapi.yaml`).
+   `app/openapi.yaml`, `app/error-codes.json`).
 5. Update feature schemas/forms that extend generated Zod contracts.
 6. Report contract deltas and required follow-up refactors.
 

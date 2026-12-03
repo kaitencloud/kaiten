@@ -158,6 +158,9 @@ models:
   CombinedSourceUsage:
     model:
       - github.com/kaitencloud/kaiten/api/internal/modules/instances/schema.CombinedSourceUsage
+  EntitlementUsageResources:
+    model:
+      - github.com/kaitencloud/kaiten/api/internal/modules/instances/schema.UsageResources
   InstanceStatus:
     model:
       - github.com/kaitencloud/kaiten/api/internal/modules/instances/schema.InstanceStatus
@@ -256,6 +259,9 @@ models:
   LicenseType:
     model:
       - github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema.Type
+  LicenseEntitlementNote:
+    model:
+      - github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema.LicenseEntitlementNote
   LicenseEntitlement:
     model:
       - github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema.LicenseEntitlement
@@ -283,6 +289,9 @@ models:
   EntitlementSource:
     model:
       - github.com/kaitencloud/kaiten/api/internal/modules/entitlements/schema.EntitlementSource
+  EntitlementLimitScope:
+    model:
+      - github.com/kaitencloud/kaiten/api/internal/modules/entitlements/schema.LimitScope
   EntitlementResetPeriod:
     model:
       - github.com/kaitencloud/kaiten/api/internal/modules/entitlements/period.ResetPeriod

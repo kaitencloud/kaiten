@@ -46,8 +46,11 @@ function PickerFrame({
 const groupTrigger = (title: string) =>
   screen.getByRole('button', { name: new RegExp(`^${title}\\b`) });
 
+// Pasted, not typed: the tests are about what a query matches, and a query typed key by key
+// draws the whole catalogue again for each key.
 async function search(user: ReturnType<typeof userEvent.setup>, query: string) {
-  await user.type(screen.getByRole('searchbox', { name: 'Search events' }), query);
+  await user.click(screen.getByRole('searchbox', { name: 'Search events' }));
+  await user.paste(query);
 }
 
 describe('WebhookEventPicker', () => {
@@ -157,7 +160,7 @@ describe('WebhookEventPicker', () => {
     const user = userEvent.setup();
     const onValue = vi.fn();
     render(<PickerFrame initial={[CUSTOMER_CREATED]} onValue={onValue} />);
-    const billing = screen.getByRole('button', { name: 'Billing' });
+    const billing = screen.getByRole('button', { name: /^Billing/ });
 
     expect(billing).toHaveAttribute('aria-pressed', 'false');
     await user.click(billing);

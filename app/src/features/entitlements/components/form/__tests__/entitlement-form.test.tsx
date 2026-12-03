@@ -82,6 +82,22 @@ vi.mock('react-i18next', () => ({
           "Remise à zéro de l'usage",
         'Pages.Entitlements.Mutation.Form.Labels.resetAnchor':
           'Fenêtre alignée sur',
+        'Pages.Entitlements.Mutation.Form.Labels.limitScope':
+          "La limite s'applique à",
+        'Pages.Entitlements.Mutation.Form.Descriptions.limitScope':
+          'Choisi une fois',
+        'Pages.Entitlements.Mutation.Form.Descriptions.limitScopeLocked':
+          'Défini à la création du droit',
+        'Pages.Entitlements.Mutation.Form.Descriptions.limitScopeCombined':
+          'Un droit combiné compte par instance',
+        'Pages.Entitlements.LimitScopes.INSTANCE': 'Un compteur par instance',
+        'Pages.Entitlements.LimitScopes.RESOURCE': 'Un compteur par ressource',
+        'Pages.Entitlements.Mutation.Form.Labels.usageSource':
+          "Source de l'usage",
+        'Pages.Entitlements.UsageSources.CALCULATED_USAGE': 'Calculé',
+        'Pages.Entitlements.UsageSources.COMBINED_USAGE': 'Combiné',
+        'Pages.Entitlements.UsageSources.combinedUnavailable':
+          'Combiné (pas avec un compteur par ressource)',
         'Pages.Entitlements.EntitlementTypes.BOOLEAN': 'Booléen',
         'Pages.Entitlements.EntitlementTypes.NUMBER': 'Nombre',
         'Pages.Entitlements.EntitlementTypes.CONFIG': 'Config',
@@ -110,6 +126,11 @@ vi.mock('../../groups/entitlement-group-selector', () => ({
   EntitlementGroupSelector: () => (
     <div data-testid="entitlement-group-selector" />
   ),
+}));
+
+// The lines of sources read the store of a real form, which the mock of the form hook has none of.
+vi.mock('../entitlement-sources-fields', () => ({
+  EntitlementSourcesFields: () => <div data-testid="entitlement-sources-fields" />,
 }));
 
 vi.mock('@/components/form/fields/form-field', () => ({
@@ -192,6 +213,7 @@ vi.mock('@/hooks/form', () => ({
           SelectField: ({
             getOptionLabel,
             getOptionValue,
+            isOptionDisabled,
             label,
             options = [],
             ...props
@@ -201,6 +223,7 @@ vi.mock('@/hooks/form', () => ({
               <select {...props}>
                 {options.map((option: unknown) => (
                   <option
+                    disabled={isOptionDisabled?.(option) ?? false}
                     key={getOptionValue(option)}
                     value={getOptionValue(option)}
                   >
@@ -273,14 +296,13 @@ describe('EntitlementForm', () => {
   });
 
   describe('Create mode', () => {
-    it('renders the form with create button when no entitlement is provided', () => {
+    it('offers to create, not to update, when no entitlement is provided', () => {
       render(<EntitlementForm />, { wrapper: createWrapper() });
 
-      expect(screen.getByTestId('app-form')).toBeInTheDocument();
-      expect(screen.getByTestId('field-name')).toBeInTheDocument();
-      expect(screen.getByTestId('field-description')).toBeInTheDocument();
-      expect(screen.getByTestId('field-groupSlugs')).toBeInTheDocument();
-      expect(screen.getByText('Créer')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Créer' })).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Mettre à jour' }),
+      ).not.toBeInTheDocument();
     });
 
     it('keeps ordinary identity and unit fields visible without AI disclosures', () => {
@@ -292,20 +314,6 @@ describe('EntitlementForm', () => {
       expect(screen.queryByTestId('field-warningThresholdPercent')).not.toBeInTheDocument();
     });
 
-    it('renders all form fields', () => {
-      render(<EntitlementForm />, { wrapper: createWrapper() });
-
-      expect(screen.getByTestId('field-name')).toBeInTheDocument();
-      expect(screen.getByTestId('field-description')).toBeInTheDocument();
-      expect(
-        screen.getByTestId('entitlement-group-selector'),
-      ).toBeInTheDocument();
-      expect(screen.getByTestId('field-type')).toBeInTheDocument();
-      expect(
-        screen.getByRole('option', { name: 'Config' }),
-      ).toBeInTheDocument();
-    });
-
     it('names the Type and Aggregation options in the language of the console', () => {
       render(<EntitlementForm />, { wrapper: createWrapper() });
 
@@ -313,6 +321,7 @@ describe('EntitlementForm', () => {
         screen.getByRole('option', { name: 'Booléen' }),
       ).toBeInTheDocument();
       expect(screen.getByRole('option', { name: 'Nombre' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Config' })).toBeInTheDocument();
       expect(screen.getByRole('option', { name: 'Somme' })).toBeInTheDocument();
       expect(
         screen.getByRole('option', { name: 'Comptage' }),
@@ -324,7 +333,7 @@ describe('EntitlementForm', () => {
   });
 
   describe('Edit mode', () => {
-    it('renders the form with update button when entitlement is provided', () => {
+    it('offers to update, not to create, when an entitlement is provided', () => {
       const mockEntitlement: Entitlement = {
         id: '1',
         name: 'Test Entitlement',
@@ -339,8 +348,12 @@ describe('EntitlementForm', () => {
         wrapper: createWrapper(),
       });
 
-      expect(screen.getByTestId('app-form')).toBeInTheDocument();
-      expect(screen.getByText('Mettre à jour')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Mettre à jour' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Créer' }),
+      ).not.toBeInTheDocument();
     });
 
     it('collapses the dialog to a single step when editing a non-NUMBER entitlement', () => {
@@ -392,6 +405,134 @@ describe('EntitlementForm', () => {
       );
 
       expect(screen.getByTestId('field-type')).toBeInTheDocument();
+    });
+  });
+
+  // What the limit applies to is a choice of a NUMBER entitlement, made once.
+  describe('Limit scope field', () => {
+    const scopeSelect = () =>
+      within(screen.getByTestId('field-limitScope')).getByRole('combobox');
+
+    it('offers one counter for each instance or for each resource, in the language of the console', () => {
+      render(<EntitlementForm />, { wrapper: createWrapper() });
+
+      expect(screen.getByText("La limite s'applique à")).toBeInTheDocument();
+      expect(
+        within(scopeSelect())
+          .getAllByRole('option')
+          .map((option) => option.textContent),
+      ).toEqual(['Un compteur par instance', 'Un compteur par ressource']);
+      expect(scopeSelect()).toBeEnabled();
+      expect(scopeSelect()).toHaveAttribute('description', 'Choisi une fois');
+    });
+
+    it.each(['BOOLEAN', 'CONFIG'])('is not asked of a %s entitlement, which counts nothing', (type) => {
+      formState.values = { ...defaultFormValues, type };
+      render(<EntitlementForm />, { wrapper: createWrapper() });
+
+      expect(screen.queryByTestId('field-limitScope')).not.toBeInTheDocument();
+    });
+
+    it('is not asked of an AI credit pool, which is one balance for each instance', () => {
+      rollout.available = true;
+      formState.values = { ...defaultFormValues, type: 'NUMBER_AI_CREDIT' };
+      render(<EntitlementForm />, { wrapper: createWrapper() });
+
+      expect(screen.queryByTestId('field-limitScope')).not.toBeInTheDocument();
+    });
+
+    it('shows what an existing entitlement has, locked, as the aggregation method is', () => {
+      const perResource: Entitlement = {
+        id: '1',
+        name: 'Sources per competitor',
+        description: null,
+        type: 'NUMBER',
+        aggregationMethod: 'SUM',
+        limitScope: 'RESOURCE',
+        createdAt: '2026-03-01T09:00:00.000Z',
+        updatedAt: '2026-03-01T09:00:00.000Z',
+      };
+
+      render(<EntitlementForm entitlement={perResource} layout="dialog" />, {
+        wrapper: createWrapper(),
+      });
+
+      expect(scopeSelect()).toBeDisabled();
+      expect(scopeSelect()).toHaveAttribute(
+        'description',
+        'Défini à la création du droit',
+      );
+    });
+  });
+
+  // One counter for each resource and a combined usage exclude each other, in the two fields
+  // that make the choices.
+  describe('Limit scope and usage source, which exclude each other', () => {
+    const scopeSelect = () =>
+      within(screen.getByTestId('field-limitScope')).getByRole('combobox');
+    const usageSourceOptions = () =>
+      within(
+        within(screen.getByTestId('field-usageSource')).getByRole('combobox'),
+      ).getAllByRole('option') as HTMLOptionElement[];
+
+    it('offers both while neither is chosen', () => {
+      render(<EntitlementForm />, { wrapper: createWrapper() });
+
+      expect(usageSourceOptions().map((option) => [option.textContent, option.disabled])).toEqual([
+        ['Calculé', false],
+        ['Combiné', false],
+      ]);
+      expect(scopeSelect()).toBeEnabled();
+    });
+
+    it('lists Combined with the reason it cannot be chosen while the limit applies to each resource', () => {
+      formState.values = { ...defaultFormValues, limitScope: 'RESOURCE' };
+      render(<EntitlementForm />, { wrapper: createWrapper() });
+
+      expect(usageSourceOptions().map((option) => [option.textContent, option.disabled])).toEqual([
+        ['Calculé', false],
+        ['Combiné (pas avec un compteur par ressource)', true],
+      ]);
+      expect(scopeSelect()).toBeEnabled();
+    });
+
+    it('locks the limit once the usage is combined, and says why', () => {
+      formState.values = {
+        ...defaultFormValues,
+        limitScope: 'INSTANCE',
+        usageSource: 'COMBINED_USAGE',
+      };
+      render(<EntitlementForm />, { wrapper: createWrapper() });
+
+      expect(scopeSelect()).toBeDisabled();
+      expect(scopeSelect()).toHaveAttribute('description', 'Un droit combiné compte par instance');
+      expect(usageSourceOptions().every((option) => !option.disabled)).toBe(true);
+    });
+
+    it('says the same on a combined entitlement that exists, whose limit is locked either way', () => {
+      formState.values = { ...defaultFormValues, usageSource: 'COMBINED_USAGE' };
+      const combined: Entitlement = {
+        id: '2',
+        name: 'Credits',
+        description: null,
+        type: 'NUMBER',
+        aggregationMethod: 'SUM',
+        limitScope: 'INSTANCE',
+        usageSource: 'COMBINED_USAGE',
+        sources: [
+          { entitlementSlug: 'ai-credits', weight: '0.6' },
+          { entitlementSlug: 'firecrawl-credits', weight: '0.4' },
+        ],
+        createdAt: '2026-03-01T09:00:00.000Z',
+        updatedAt: '2026-03-01T09:00:00.000Z',
+      };
+
+      render(<EntitlementForm entitlement={combined} layout="dialog" />, {
+        wrapper: createWrapper(),
+      });
+
+      expect(scopeSelect()).toBeDisabled();
+      expect(scopeSelect()).toHaveAttribute('description', 'Un droit combiné compte par instance');
     });
   });
 
@@ -719,18 +860,9 @@ describe('EntitlementForm', () => {
   });
 
   describe('Form structure', () => {
-    it('renders submit button', () => {
-      render(<EntitlementForm />, { wrapper: createWrapper() });
-
-      const buttons = screen.getAllByRole('button');
-      expect(buttons.length).toBeGreaterThan(0);
-    });
-
     it('has proper form element', () => {
       render(<EntitlementForm layout="dialog" />, { wrapper: createWrapper() });
 
-      // The real form is wrapped by the component, app-form is from our mock
-      expect(screen.getByTestId('app-form')).toBeInTheDocument();
       const form = document.querySelector('form');
       const submitButton = screen.getByRole('button', { name: 'Créer' });
 

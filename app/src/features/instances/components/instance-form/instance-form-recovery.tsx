@@ -69,6 +69,7 @@ function InstanceListLink() {
     <Button
       nativeButton={false}
       render={<Link to="/customers/instances" />}
+      role="link"
       size="sm"
       variant="outline"
     >
@@ -94,6 +95,22 @@ export function InstanceRecoveryNotices() {
   return (
     <div className="space-y-4">
       <FormRecoveryAlert
+        finishLink={(created) => (
+          <Button
+            nativeButton={false}
+            render={
+              <Link
+                params={{ instanceSlug: created.id }}
+                to="/customers/instances/$instanceSlug"
+              />
+            }
+            role="link"
+            size="sm"
+            variant="outline"
+          >
+            {t('Pages.Customers.Instances.Mutation.Form.Recovery.finish')}
+          </Button>
+        )}
         recovery={recovery}
         stepLabels={INSTANCE_RECOVERY_STEP_LABEL_KEYS.map((key) => t(key))}
       >

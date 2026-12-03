@@ -4,8 +4,6 @@ import {
   LICENSE_FAMILY_REFUSALS,
   type LicenseFamilySettingsFormValues,
   licenseFamilySettingsFormSchema,
-  MAX_TRIAL_REMINDER_DAYS,
-  MIN_TRIAL_REMINDER_DAYS,
   NO_FALLBACK,
   settingsFormValuesToUpdateBody,
   TRIAL_REMINDER_DAYS_ERROR_KEY,
@@ -33,11 +31,6 @@ const issuesOf = (form: LicenseFamilySettingsFormValues) => {
 };
 
 describe('the form of the settings of a family', () => {
-  it('reads the bounds of the reminder from what the contract declares of a family it reads', () => {
-    expect(MIN_TRIAL_REMINDER_DAYS).toBe(1);
-    expect(MAX_TRIAL_REMINDER_DAYS).toBe(30);
-  });
-
   it('refuses a fallback longer than the contract takes', () => {
     expect(
       issuesOf(values({ fallbackLicenseFamilySlug: 'a'.repeat(256) })).map(

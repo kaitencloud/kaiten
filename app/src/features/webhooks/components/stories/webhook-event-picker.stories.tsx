@@ -109,9 +109,9 @@ export const PresetBilling: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    await userEvent.click(canvas.getByRole('button', { name: 'Billing' }));
+    await userEvent.click(canvas.getByRole('button', { name: /^Billing \d/ }));
 
-    await expect(canvas.getByRole('button', { name: 'Billing' })).toHaveAttribute(
+    await expect(canvas.getByRole('button', { name: /^Billing \d/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );

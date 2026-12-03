@@ -83,12 +83,14 @@ import {
 } from '../customers/customers.scenarios';
 import {
   createCombinableEntitlementsModel,
+  createCombinableWithPerResourceModel,
   createCombinedEntitlementModel,
   createDeletableEntitlementModel,
   createEmptyEntitlementsModel,
   createEntitlementsListModel,
   createPeriodicEntitlementModel,
   createReferencedEntitlementModel,
+  createResourceEntitlementModel,
   createReferencedLastEntitlementModel,
   createUnitEntitlementModel,
   createIconedEntitlementModel,
@@ -102,6 +104,7 @@ import {
   createFeatureFlagsListModel,
   createNumberFeatureFlagModel,
   createObjectFeatureFlagModel,
+  createTargetingRulesFeatureFlagModel,
 } from '../feature-flags/feature-flags.scenarios';
 import {
   createBilledInstancesModel,
@@ -114,18 +117,32 @@ import {
   createPagedBilledInstancesModels,
   createCombinedUsageInstancesModel,
   createProvenanceInstancesModel,
+  createResourcesInstancesModel,
   createTypedMetadataInstanceModel,
 } from '../instances/instances.scenarios';
 import {
+  createAccessAdministratorModel,
+  createAccessModel,
+  createAccessReaderModel,
+} from '../access/access.scenarios';
+import {
   createAnonymousCheckoutBillingModel,
   createEmptyPublishableKeysBillingModel,
+  createNumericIdPublishableKeyModel,
   createPublishableKeysBillingModel,
   createSdkServiceAccount,
+  createServiceAccountsModel,
 } from '../integrations/integrations.scenarios';
 import {
   createAiMeterCatalogModel,
   createBilledCatalogModel,
   createCombinedGrantsModel,
+  createLicenseMatrixAddonsModel,
+  createLicenseMatrixAiModel,
+  createLicenseMatrixEditModel,
+  createLicenseMatrixModel,
+  createLicenseMatrixNotesModel,
+  createLicenseMatrixSaveModel,
   createDraftPricesModel,
   createFamilySettingsCatalogModel,
   createFreeDraftModel,
@@ -146,6 +163,8 @@ import {
   createComponentsCatalogModel,
   createDeploymentFlowModel,
   createDeploymentZoneEditModel,
+  createDeploymentZoneLifecycleModel,
+  createNumericSlugZoneModel,
   createReleaseCreationModel,
   createReleaseManagementReadModel,
   createSupersededReleaseModel,
@@ -215,6 +234,7 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createCombinedUsageInstancesModel,
   ],
   ['instances/createProvenanceInstancesModel', createProvenanceInstancesModel],
+  ['instances/createResourcesInstancesModel', createResourcesInstancesModel],
   [
     'instances/createPagedBilledInstancesModels',
     createPagedBilledInstancesModels,
@@ -233,6 +253,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createCombinableEntitlementsModel,
   ],
   [
+    'entitlements/createCombinableWithPerResourceModel',
+    createCombinableWithPerResourceModel,
+  ],
+  [
     'entitlements/createCombinedEntitlementModel',
     createCombinedEntitlementModel,
   ],
@@ -241,6 +265,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createMonthlyCombinedEntitlementModel,
   ],
   ['entitlements/createUnitEntitlementModel', createUnitEntitlementModel],
+  [
+    'entitlements/createResourceEntitlementModel',
+    createResourceEntitlementModel,
+  ],
   ['entitlements/createIconedEntitlementModel', createIconedEntitlementModel],
   [
     'entitlements/createThresholdEntitlementModel',
@@ -254,6 +282,19 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   ['licenses/createAiMeterCatalogModel', createAiMeterCatalogModel],
   ['licenses/createBilledCatalogModel', createBilledCatalogModel],
   ['licenses/createCombinedGrantsModel', createCombinedGrantsModel],
+  ['licenses/createLicenseMatrixModel', createLicenseMatrixModel],
+  ['licenses/createLicenseMatrixEditModel', createLicenseMatrixEditModel],
+  ['licenses/createLicenseMatrixNotesModel', createLicenseMatrixNotesModel],
+  ['licenses/createLicenseMatrixAiModel', () => createLicenseMatrixAiModel()],
+  [
+    'licenses/createLicenseMatrixAiModel({ aiDisabled: true })',
+    () => createLicenseMatrixAiModel({ aiDisabled: true }),
+  ],
+  ['licenses/createLicenseMatrixAddonsModel', createLicenseMatrixAddonsModel],
+  [
+    'licenses/createLicenseMatrixSaveModel',
+    () => createLicenseMatrixSaveModel(),
+  ],
   ['licenses/createDraftPricesModel', createDraftPricesModel],
   ['licenses/createFreeDraftModel', createFreeDraftModel],
   ['licenses/createPricedFamiliesModel', createPricedFamiliesModel],
@@ -376,6 +417,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   ],
   ['feature-flags/createNumberFeatureFlagModel', createNumberFeatureFlagModel],
   ['feature-flags/createObjectFeatureFlagModel', createObjectFeatureFlagModel],
+  [
+    'feature-flags/createTargetingRulesFeatureFlagModel',
+    createTargetingRulesFeatureFlagModel,
+  ],
   ['instances/createInstancesListModel', createInstancesListModel],
   ['instances/createEmptyInstancesModel', createEmptyInstancesModel],
   ['instances/createEditableInstanceModel', createEditableInstanceModel],
@@ -389,7 +434,11 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     'instances/createCustomerScopedInstanceModel',
     createCustomerScopedInstanceModel,
   ],
+  ['access/createAccessModel', createAccessModel],
+  ['access/createAccessAdministratorModel', createAccessAdministratorModel],
+  ['access/createAccessReaderModel', createAccessReaderModel],
   ['integrations/createSdkServiceAccount', createSdkServiceAccount],
+  ['integrations/createServiceAccountsModel', createServiceAccountsModel],
   [
     'integrations/createAnonymousCheckoutBillingModel',
     createAnonymousCheckoutBillingModel,
@@ -401,6 +450,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   [
     'integrations/createEmptyPublishableKeysBillingModel',
     createEmptyPublishableKeysBillingModel,
+  ],
+  [
+    'integrations/createNumericIdPublishableKeyModel',
+    createNumericIdPublishableKeyModel,
   ],
   ['licenses/createLicenseCatalogModel', createLicenseCatalogModel],
   ['plan/createPlanModel', createPlanModel],
@@ -440,6 +493,11 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createDeploymentZoneEditModel,
   ],
   ['release-management/createDeploymentFlowModel', createDeploymentFlowModel],
+  ['release-management/createNumericSlugZoneModel', createNumericSlugZoneModel],
+  [
+    'release-management/createDeploymentZoneLifecycleModel',
+    createDeploymentZoneLifecycleModel,
+  ],
   [
     'release-management/createSupersededReleaseModel',
     createSupersededReleaseModel,

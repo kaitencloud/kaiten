@@ -35,6 +35,11 @@ type LicenseLifecycleActionProps = {
     | 'slug'
     | 'version'
   >;
+  /**
+   * Shows the action disabled, with what this key says on hover and focus,
+   * for a reason the caller knows, such as changes of the version not saved.
+   */
+  unavailableKey?: string;
 };
 
 // What publishing changes for what the version sells, where there is something
@@ -58,6 +63,7 @@ function PublishBillingNote() {
 export function LicenseLifecycleAction({
   appearance,
   license,
+  unavailableKey,
 }: LicenseLifecycleActionProps) {
   const { isPending, run, transition } = useLicenseLifecycleTransition(license);
   const { isEnabled: hasBilling } = useBillingCapabilities();
@@ -67,8 +73,13 @@ export function LicenseLifecycleAction({
     <VersionLifecycleAction
       appearance={appearance}
       available={allowed}
-      blocked={isLifecycleTransitionBlocked(license)}
-      blockedKey="Pages.Licenses.LifecycleActions.archiveDefaultUnavailable"
+      blocked={
+        unavailableKey !== undefined || isLifecycleTransitionBlocked(license)
+      }
+      blockedKey={
+        unavailableKey ??
+        'Pages.Licenses.LifecycleActions.archiveDefaultUnavailable'
+      }
       isPending={isPending}
       keys={LIFECYCLE_ACTION_KEYS}
       name={license.name}

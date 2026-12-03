@@ -31,6 +31,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/instances/getinstance"
 	"github.com/kaitencloud/kaiten/api/internal/modules/instances/getinstances"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicense"
+	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicenseentitlementnotes"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicenseentitlements"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicensefamily"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicenses"
@@ -102,8 +103,10 @@ var typeScopes = map[string]string{
 	"EntitlementUsage":     getentitlementsusagemetrics.RequiredScope,
 	// REST returns a combined entitlement's sources inside its usage.
 	"CombinedSourceUsage": getentitlementsusagemetrics.RequiredScope,
-	"Instance":            getinstance.RequiredScope,
-	"InstanceAddon":       listinstanceaddons.RequiredScope,
+	// The counters behind a RESOURCE entitlement's usage, read with it.
+	"EntitlementUsageResources": getentitlementsusagemetrics.RequiredScope,
+	"Instance":                  getinstance.RequiredScope,
+	"InstanceAddon":             listinstanceaddons.RequiredScope,
 	// Billing data: an instance list that selects it needs read:billing too,
 	// so the console fetches it in a document of its own (§13.14).
 	"InstanceBillingSummary": getinstancebilling.RequiredScope,
@@ -111,6 +114,8 @@ var typeScopes = map[string]string{
 	"License":                getlicense.RequiredScope,
 	"LicenseAddonGrant":      listaddonentitlements.RequiredScope,
 	"LicenseEntitlement":     getlicenseentitlements.RequiredScope,
+	// A working note beside a grant, read with the licence as REST reads it.
+	"LicenseEntitlementNote": getlicenseentitlementnotes.RequiredScope,
 	"LicenseFamily":          getlicensefamily.RequiredScope,
 	"LicenseFamilyView":      getlicensefamily.RequiredScope,
 	"LicensePage":            getlicenses.RequiredScope,

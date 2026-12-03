@@ -7,7 +7,7 @@ The catalog of the components an organization ships. A component is a named, ver
 | URL | Route file | What it renders |
 | --- | --- | --- |
 | `/releases/components` | `app/src/routes/releases/components/route.tsx` | `ComponentsPageContent`. The loader preloads the component list and the release overview. The route is a layout: its `<Outlet />` renders after the page. |
-| `/releases/components/new` | `app/src/routes/releases/components/new/index.tsx` | `ComponentFormDialog`, opened over the catalog. Closing the dialog, or creating the component, navigates back to `/releases/components`. |
+| `/releases/components/new` | `app/src/routes/releases/components/new/index.tsx` | `ComponentFormDialog`, opened over the catalog. Closing the dialog, or creating the component, leaves it once: it goes back to where it was opened from, or, when its address was opened directly, `/releases/components` takes its place. |
 
 The workspace shell and its internal tabs come from `app/src/domains/release-management/components`. The creation dialog is not part of this feature: the release form of `features/releases` opens it as well, so it lives in `app/src/domains/release-management/component-catalog`. See [dialog via route](../../../docs/03-patterns/dialog-via-route.md) for the pattern.
 
@@ -79,7 +79,7 @@ The feature has no mutation. Creating a component through the dialog invalidates
 - `app/src/features/components/components/__tests__/components-page-content.test.tsx`: the catalog and its cards, expansion, the navigation to the dialog route, the name filter, the releases dialog, with the status of a superseded release, and the empty state.
 - `app/src/features/components/components/__tests__/component-releases-display.test.tsx`: the releases dialog against the real English and French bundles: each status reads in the active language, and no raw English word is left in French.
 - `app/src/features/components/components/stories/components-catalog.stories.tsx`: `Features/Components/ComponentCatalog`, with a `Default` and an `Empty` story. It runs in `pnpm run test:stories`.
-- `app/e2e/app/release-management/components.create.spec.ts` creates a component from the catalog, and `workspace.read.spec.ts` opens the Components tab. `release-status.read.spec.ts` checks the status of a superseded release in the releases dialog, in English and in French.
+- `app/e2e/app/release-management/components.create.spec.ts` creates a component from the catalog, `components.create.dialog-leaving.spec.ts` in the same folder proves how its dialog is left, and `workspace.read.spec.ts` opens the Components tab. `release-status.read.spec.ts` checks the status of a superseded release in the releases dialog, in English and in French.
 - The dialog's schema is tested where it lives: `app/src/domains/release-management/component-catalog/schemas/__tests__/component-form.schema.test.ts`.
 
 [Testing](../../../docs/06-testing/README.md) says how to choose between these kinds of test.

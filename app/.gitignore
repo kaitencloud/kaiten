@@ -25,3 +25,6 @@ cel-engine/target/
 # their typings and a package.json (rebuild with: pnpm run build:wasm, from app/)
 public/wasm/
 .vitest/
+
+# The production build the application E2E suite serves (playwright.app.config.ts)
+dist-e2e*

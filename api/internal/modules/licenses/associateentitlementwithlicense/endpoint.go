@@ -32,7 +32,7 @@ func RegisterEndpoint(api huma.API, app Associator) {
 		Method:      http.MethodPost,
 		Path:        "/licenses/{licenseSlug}/entitlements",
 		Summary:     "Associate an entitlement with a license",
-		Description: "Associate an entitlement with a license by providing the license slug and entitlement details",
+		Description: "Associate an entitlement with a license by providing the license slug and entitlement details. The grant decides its cell: a mark to decide on it (see update-license-entitlement-notes) is cleared, and the note's text kept.",
 		Tags:        []string{"licenses"},
 		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusInternalServerError, http.StatusServiceUnavailable},
 	}, RequiredScope, func(ctx context.Context, request *Request) (*struct{}, error) {

@@ -57,6 +57,7 @@ const opened = {
 } as Entitlement;
 
 let stored: Entitlement;
+let created: unknown[];
 let updates: Array<{ body: unknown; entitlementSlug: string }>;
 let queryClient: QueryClient;
 
@@ -74,8 +75,14 @@ beforeEach(() => {
   toast.success.mockReset();
   navigate.mockReset();
   stored = opened;
+  created = [];
   updates = [];
   server.use(
+    handleCreateEntitlement(async ({ request }) => {
+      created.push(await request.json());
+
+      return HttpResponse.json({ ...opened, slug: 'created' }, { status: 201 });
+    }),
     handleGetEntitlement(() => HttpResponse.json(stored)),
     handleListEntitlements({ body: { hasMore: false, items: [] } }),
     handleUpdateEntitlement(async ({ params, request }) => {
@@ -299,6 +306,130 @@ describe('the form of a combined entitlement', () => {
     expect(onSuccess).toHaveBeenCalledWith(credits);
   });
 
+  it('sends one counter for each instance with the creation of one: it counts per instance as it sums the counters of the whole instance', async () => {
+    const created: unknown[] = [];
+    server.use(
+      handleCreateEntitlement(async ({ request }) => {
+        created.push(await request.json());
+
+        return HttpResponse.json(credits, { status: 201 });
+      }),
+    );
+    renderHook(() => useEntitlementMutationForm(undefined, vi.fn()), {
+      wrapper,
+    });
+
+    await submit({ name: 'Credits', sources, type: 'NUMBER', usageSource: 'COMBINED_USAGE' });
+
+    expect(created[0]).toMatchObject({
+      limitScope: 'INSTANCE',
+      usageSource: 'COMBINED_USAGE',
+    });
+  });
+
+  // Whatever scope the values still hold: an input stored before the two choices were made
+  // exclusive says RESOURCE, which the API refuses on a combined entitlement.
+  it('sends one counter for each instance whatever scope the values hold, which is what a combined entitlement is', async () => {
+    const created: unknown[] = [];
+    server.use(
+      handleCreateEntitlement(async ({ request }) => {
+        created.push(await request.json());
+
+        return HttpResponse.json(credits, { status: 201 });
+      }),
+    );
+    renderHook(() => useEntitlementMutationForm(undefined, vi.fn()), {
+      wrapper,
+    });
+
+    await submit({
+      limitScope: 'RESOURCE',
+      name: 'Credits',
+      sources,
+      type: 'NUMBER',
+      usageSource: 'COMBINED_USAGE',
+    });
+
+    expect(created[0]).toMatchObject({
+      limitScope: 'INSTANCE',
+      usageSource: 'COMBINED_USAGE',
+    });
+  });
+
+  it('echoes one counter for each instance on an edit, as a combined entitlement stores it, whatever scope the values hold', async () => {
+    stored = { ...credits, limitScope: 'INSTANCE' } as Entitlement;
+    renderHook(() => useEntitlementMutationForm(stored), { wrapper });
+
+    await submit({ description: 'Another description', limitScope: 'RESOURCE' });
+
+    expect(updates).toHaveLength(1);
+    expect(updates[0].body).toMatchObject({
+      description: 'Another description',
+      limitScope: 'INSTANCE',
+      usageSource: 'COMBINED_USAGE',
+    });
+  });
+
+  // The fields keep the two choices apart, and the form holds them apart when a field changes: a
+  // combined entitlement is always summed, and always one counter for each instance. A restore
+  // sets the values with `reset`, which no listener hears: `entitlementRecovery` mends what it
+  // brings back (see the creation page's test), and the body above sends the scope whatever the
+  // values hold.
+  describe('what it keeps of the values when a field changes them', () => {
+    const changed = (values: Record<string, unknown>) => {
+      const setFieldValue = vi.fn();
+      captured.options.listeners.onChange({
+        formApi: {
+          setFieldValue,
+          state: {
+            values: {
+              ...captured.options.defaultValues,
+              aggregationMethod: 'SUM',
+              limitScope: 'INSTANCE',
+              type: 'NUMBER',
+              ...values,
+            },
+          },
+        },
+      });
+
+      return setFieldValue;
+    };
+
+    it('takes a combined entitlement that counts per resource back to one counter for each instance', () => {
+      renderHook(() => useEntitlementMutationForm(), { wrapper });
+
+      const setFieldValue = changed({ limitScope: 'RESOURCE', usageSource: 'COMBINED_USAGE' });
+
+      expect(setFieldValue).toHaveBeenCalledTimes(1);
+      expect(setFieldValue).toHaveBeenCalledWith('limitScope', 'INSTANCE');
+    });
+
+    it('takes a combined entitlement that is not summed back to a sum, as it did before', () => {
+      renderHook(() => useEntitlementMutationForm(), { wrapper });
+
+      const setFieldValue = changed({
+        aggregationMethod: 'AVERAGE',
+        usageSource: 'COMBINED_USAGE',
+      });
+
+      expect(setFieldValue).toHaveBeenCalledTimes(1);
+      expect(setFieldValue).toHaveBeenCalledWith('aggregationMethod', 'SUM');
+    });
+
+    it.each([
+      ['a combined entitlement that counts per instance', { usageSource: 'COMBINED_USAGE' }],
+      ['a calculated one that counts per resource', { limitScope: 'RESOURCE', usageSource: 'CALCULATED_USAGE' }],
+      ['a calculated one that counts per instance', { usageSource: 'CALCULATED_USAGE' }],
+      // Only a NUMBER has the choice: the scope a flag still holds from before is not read.
+      ['a flag that kept the choice from a number', { limitScope: 'RESOURCE', type: 'BOOLEAN', usageSource: 'COMBINED_USAGE' }],
+    ])('leaves %s as it is', (_name, values) => {
+      renderHook(() => useEntitlementMutationForm(), { wrapper });
+
+      expect(changed(values)).not.toHaveBeenCalled();
+    });
+  });
+
   it('creates a calculated number as calculated, with no source, even if lines were left on the form', async () => {
     const created: unknown[] = [];
     server.use(
@@ -427,6 +558,7 @@ describe('the form of a combined entitlement', () => {
     ['UpdateEntitlement.SourceWindowMismatch', 'sourceWindowMismatch'],
     ['UpdateEntitlement.CombinedWindowMismatch', 'sourceWindowMismatch'],
     ['UpdateEntitlement.SourceIsCombined', 'sourceIsCombined'],
+    ['UpdateEntitlement.SourceIsPerResource', 'sourceIsPerResource'],
     [
       'UpdateEntitlement.SourceUnsupportedAggregation',
       'sourceUnsupportedAggregation',
@@ -438,11 +570,14 @@ describe('the form of a combined entitlement', () => {
     async (code, sentence) => {
       stored = credits;
       renderHook(() => useEntitlementMutationForm(credits), { wrapper });
+      // The API answers a source that does not exist with a 404, the other
+      // refusals about the sources with a 422.
+      const status = code === 'UpdateEntitlement.SourceNotFound' ? 404 : 422;
       server.use(
         handleUpdateEntitlement(() =>
           HttpResponse.json(
-            { code, detail: 'The API says it in English', status: 422 },
-            { status: 422 },
+            { code, detail: 'The API says it in English', status },
+            { status },
           ),
         ),
       );
@@ -469,6 +604,88 @@ describe('the form of a combined entitlement', () => {
       expect(toast.error).not.toHaveBeenCalled();
     },
   );
+
+  // The same refusal on a creation, which names the sources the form read from the catalogue
+  // before another tab made one of them count per resource.
+  it('shows the refusal of a source that counts per resource on the sources of a creation', async () => {
+    renderHook(() => useEntitlementMutationForm(), { wrapper });
+    server.use(
+      handleCreateEntitlement(() =>
+        HttpResponse.json(
+          {
+            code: 'CreateEntitlement.SourceIsPerResource',
+            detail: 'The API says it in English',
+            status: 422,
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    const setFieldMeta = vi.fn();
+    const formApi = {
+      getFieldMeta: () => ({}),
+      getFieldValue: () => sources,
+      setFieldMeta,
+      store: { subscribe: () => ({ unsubscribe: vi.fn() }) },
+    };
+
+    await act(() =>
+      captured.options.onSubmit({
+        formApi,
+        value: {
+          ...captured.options.defaultValues,
+          name: 'Credits',
+          sources,
+          usageSource: 'COMBINED_USAGE',
+        },
+      }),
+    );
+
+    expect(setFieldMeta).toHaveBeenCalledWith('sources', expect.any(Function));
+    const [, update] = setFieldMeta.mock.calls[0];
+    expect(update({}).errorMap.onServer.message).toBe(
+      'Pages.Entitlements.Mutation.Form.Refusals.sourceIsPerResource',
+    );
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  // The form holds the scope of a combined entitlement at one counter for each instance and locks
+  // it, so a refusal of it has no control to be shown on that the person could use to mend it.
+  it('says above the buttons that a combined entitlement counts per instance', async () => {
+    const { result } = renderHook(() => useEntitlementMutationForm(), { wrapper });
+    server.use(
+      handleCreateEntitlement(() =>
+        HttpResponse.json(
+          {
+            code: 'CreateEntitlement.CombinedLimitScopeMustBeInstance',
+            detail: 'The API says it in English',
+            status: 422,
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    const setFieldMeta = vi.fn();
+
+    await act(() =>
+      captured.options.onSubmit({
+        formApi: { getFieldMeta: () => ({}), setFieldMeta },
+        value: {
+          ...captured.options.defaultValues,
+          limitScope: 'RESOURCE',
+          name: 'Credits',
+          sources,
+          usageSource: 'COMBINED_USAGE',
+        },
+      }),
+    );
+
+    expect(result.current.refusal).toBe(
+      'Pages.Entitlements.Mutation.Form.Refusals.combinedLimitScope',
+    );
+    expect(setFieldMeta).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
 
   it('says that an entitlement a combined one sums cannot take a reset cadence above the buttons', async () => {
     stored = opened;
@@ -501,5 +718,96 @@ describe('the form of a combined entitlement', () => {
     );
     expect(setFieldMeta).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
+  });
+});
+
+// What the limit applies to is chosen once, for a NUMBER, and is nobody else's: the API refuses a
+// scope on a Boolean or a Config entitlement (400), and an AI credit pool is one balance per instance.
+describe('what the form sends of what the limit applies to', () => {
+  it('sends the choice of a creation: one counter for each resource', async () => {
+    renderHook(() => useEntitlementMutationForm(), { wrapper });
+
+    await submit({ limitScope: 'RESOURCE', name: 'Sources per competitor' });
+
+    expect(created).toEqual([
+      expect.objectContaining({
+        limitScope: 'RESOURCE',
+        name: 'Sources per competitor',
+        type: 'NUMBER',
+      }),
+    ]);
+  });
+
+  it('sends the default of the form, one counter for each instance, when nothing was chosen', async () => {
+    renderHook(() => useEntitlementMutationForm(), { wrapper });
+
+    await submit({ name: 'API calls' });
+
+    expect(created).toEqual([expect.objectContaining({ limitScope: 'INSTANCE' })]);
+  });
+
+  it.each(['BOOLEAN', 'CONFIG'] as const)(
+    'leaves the choice behind when the type moved to %s after it was made',
+    async (type) => {
+      renderHook(() => useEntitlementMutationForm(), { wrapper });
+
+      await submit({
+        aggregationMethod: undefined,
+        limitScope: 'RESOURCE',
+        name: 'A flag',
+        type,
+      });
+
+      expect(created).toHaveLength(1);
+      expect(created[0]).not.toHaveProperty('limitScope');
+    },
+  );
+
+  it('leaves it out for an AI credit pool, which counts per instance', async () => {
+    setAiAccessInputsForTest(queryClient, { capability: true, flag: true });
+    renderHook(() => useEntitlementMutationForm(), { wrapper });
+
+    await submit({
+      limitScope: 'RESOURCE',
+      name: 'Credits',
+      type: 'NUMBER_AI_CREDIT',
+    });
+
+    expect(created).toHaveLength(1);
+    expect(created[0]).not.toHaveProperty('limitScope');
+  });
+
+  it('echoes what an edit leaves alone, which cannot change, so the PUT is never read as a change of it', async () => {
+    const perResource = { ...opened, limitScope: 'RESOURCE' } as Entitlement;
+    stored = perResource;
+    renderHook(() => useEntitlementMutationForm(perResource), { wrapper });
+
+    await submit({ description: 'Sources followed for each competitor' });
+
+    expect(updates).toEqual([
+      {
+        body: expect.objectContaining({
+          description: 'Sources followed for each competitor',
+          limitScope: 'RESOURCE',
+        }),
+        entitlementSlug: 'api-calls',
+      },
+    ]);
+  });
+
+  it('has none to echo for an entitlement that has none', async () => {
+    const flag = {
+      ...opened,
+      aggregationMethod: undefined,
+      slug: 'sso',
+      type: 'BOOLEAN',
+    } as Entitlement;
+    stored = flag;
+    renderHook(() => useEntitlementMutationForm(flag), { wrapper });
+
+    await submit({ description: 'Single sign-on' });
+
+    expect(updates).toHaveLength(1);
+    expect(updates[0].body).not.toHaveProperty('limitScope');
   });
 });

@@ -22,7 +22,12 @@ import {
   invalidateAiQueries,
   useAiAccess,
 } from '@/domains/ai-credits';
-import { getApiErrorMessage, isApiError, isProblem } from '@/lib/errors';
+import {
+  getApiErrorMessage,
+  isApiError,
+  isProblem,
+  isProblemCode,
+} from '@/lib/errors';
 
 type ModelRemovalDialogProps = {
   model: Model;
@@ -34,7 +39,7 @@ type ModelRemovalDialogProps = {
 const isInUse = (error: unknown) =>
   isApiError(error) &&
   isProblem(error.data) &&
-  error.data.code === 'DeleteModel.InUse';
+  isProblemCode(error.data.code, 'DeleteModel.InUse');
 
 /**
  * Asked when Delete is pressed on a model. A model no rule names is deleted,

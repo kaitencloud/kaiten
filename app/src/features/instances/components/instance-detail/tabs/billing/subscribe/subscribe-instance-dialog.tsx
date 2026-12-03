@@ -17,7 +17,7 @@ import { SubscribeInstanceForm } from './subscribe-instance-form';
 import { SubscribedState } from './subscribed-state';
 
 type SubscribeInstanceDialogProps = {
-  /** Called when the dialog is closed: the route leads back to the tab. */
+  /** Called when the dialog is closed: the route goes back to where it was opened from. */
   onClose: () => void;
 };
 
@@ -94,10 +94,11 @@ function SubscribeContent({
 
 /**
  * The dialog that subscribes an instance, a route of its own over the Billing tab
- * (`/billing/subscribe`): closing it leads back to the tab, and a link to it
- * opens it. Once the subscription has started it says so, with the way to the
- * invoice of the first period, and stays until it is closed; until then a
- * refusal leaves it open with what was typed.
+ * (`/billing/subscribe`): closing it goes back to where it was opened from (the
+ * tab, when its address was opened directly), and a link to it opens it. Once the
+ * subscription has started it says so, with the way to the invoice of the first
+ * period, and stays until it is closed; until then a refusal leaves it open with
+ * what was typed.
  */
 export function SubscribeInstanceDialog({
   onClose,

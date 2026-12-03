@@ -21,7 +21,14 @@ import { LicenseLifecycleAction } from '../license-lifecycle-action';
 
 const mocks = vi.hoisted(() => ({
   invalidateLicenseLists: vi.fn(),
-  queryClient: { invalidateQueries: vi.fn(), setQueryData: vi.fn() },
+  queryClient: {
+    // The catalogue the refusal of cells to decide names its entitlements from.
+    getQueryData: vi.fn(() => ({
+      items: [{ name: 'Single sign-on', slug: 'sso' }],
+    })),
+    invalidateQueries: vi.fn(),
+    setQueryData: vi.fn(),
+  },
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
 }));
@@ -31,6 +38,7 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 
 vi.mock('../../queries', () => ({
+  entitlementsQueryOptions: { queryKey: ['entitlements'] },
   invalidateLicenseLists: mocks.invalidateLicenseLists,
 }));
 
@@ -41,8 +49,13 @@ vi.mock('sonner', () => ({
 vi.mock('react-i18next', () => ({
   // Keys come back verbatim, followed by the version they name when any.
   useTranslation: () => ({
-    t: (key: string, values?: { name?: string; version?: string }) =>
-      values ? `${key} (${values.name} v${values.version})` : key,
+    t: (
+      key: string,
+      values?: { name?: string; names?: string; version?: string },
+    ) => {
+      if (values?.names !== undefined) return `${key} (${values.names})`;
+      return values ? `${key} (${values.name} v${values.version})` : key;
+    },
   }),
 }));
 
@@ -264,6 +277,46 @@ describe('LicenseLifecycleAction', () => {
         name: 'Pages.Licenses.LifecycleActions.publish.label',
       }),
     ).toBeEnabled();
+  });
+
+  it('says which cells are still to decide when the API refuses to publish a draft', async () => {
+    server.use(
+      handlePublishLicense(() =>
+        HttpResponse.json(
+          {
+            code: 'PublishLicense.CellsToDecide',
+            detail: 'License "starter-v2" still has entitlements to decide',
+            errors: [{ location: 'entitlement', message: 'to decide', value: 'sso' }],
+            status: 409,
+            title: 'Conflict',
+          },
+          {
+            status: 409,
+            headers: { 'Content-Type': 'application/problem+json' },
+          },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderAction(makeLicense({ lifecycleState: 'DRAFT' }));
+
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Pages.Licenses.LifecycleActions.publish.label',
+      }),
+    );
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Pages.Licenses.LifecycleActions.publish.confirm',
+      }),
+    );
+
+    await waitFor(() =>
+      expect(mocks.toastError).toHaveBeenCalledWith(
+        'Pages.Licenses.Matrix.Refusals.cellsToDecide (Single sign-on)',
+      ),
+    );
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
   });
 
   it("reports the API's reason when it refuses the transition", async () => {

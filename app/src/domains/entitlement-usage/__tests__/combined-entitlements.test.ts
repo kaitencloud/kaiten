@@ -7,6 +7,7 @@ import {
   isCombinedEntitlement,
   isEligibleSource,
   isGrantableEntitlement,
+  isPerResourceEntitlement,
   isSameUsageWindow,
   sharedWindow,
 } from '../combined-entitlements';
@@ -36,6 +37,17 @@ describe('isCombinedEntitlement and isGrantableEntitlement', () => {
   });
 });
 
+describe('isPerResourceEntitlement', () => {
+  it('tells an entitlement that keeps one counter for each resource from every other', () => {
+    expect(isPerResourceEntitlement({ limitScope: 'RESOURCE' })).toBe(true);
+    expect(isPerResourceEntitlement({ limitScope: 'INSTANCE' })).toBe(false);
+  });
+
+  it('reads a definition with no scope, a flag or a configuration, as counting for the whole instance', () => {
+    expect(isPerResourceEntitlement({})).toBe(false);
+  });
+});
+
 describe('isEligibleSource', () => {
   it('accepts a summed or counted NUMBER and NUMBER_AI_CREDIT entitlement', () => {
     expect(isEligibleSource(definition())).toBe(true);
@@ -47,16 +59,51 @@ describe('isEligibleSource', () => {
     ).toBe(true);
   });
 
+  it('accepts an entitlement that counts for the whole instance, whether or not it says so', () => {
+    expect(isEligibleSource(definition({ limitScope: 'INSTANCE' }))).toBe(true);
+    expect(isEligibleSource(definition({ limitScope: undefined }))).toBe(true);
+    expect(
+      isEligibleSource(
+        definition({ limitScope: 'INSTANCE', type: 'NUMBER_AI_CREDIT' }),
+      ),
+    ).toBe(true);
+  });
+
   it.each([
     ['a flag', { type: 'BOOLEAN' }],
     ['a configuration', { type: 'CONFIG' }],
     ['a combined entitlement, no sum of sums', { usageSource: 'COMBINED_USAGE' }],
+    [
+      'an entitlement that counts per resource, whose counters are not the instance\'s',
+      { limitScope: 'RESOURCE' },
+    ],
     ['an average', { aggregationMethod: 'AVERAGE' }],
     ['a minimum', { aggregationMethod: 'MIN' }],
     ['a maximum', { aggregationMethod: 'MAX' }],
     ['a latest value', { aggregationMethod: 'LATEST' }],
   ] as const)('refuses %s', (_name, overrides) => {
     expect(isEligibleSource(definition(overrides))).toBe(false);
+  });
+
+  it('refuses a per-resource entitlement whatever the window it shares with the other sources', () => {
+    const monthly = definition({
+      resetAnchor: 'CALENDAR',
+      resetPeriod: 'MONTH',
+    });
+
+    expect(
+      isEligibleSource(definition({ limitScope: 'RESOURCE' }), [definition()]),
+    ).toBe(false);
+    expect(
+      isEligibleSource(
+        definition({
+          limitScope: 'RESOURCE',
+          resetAnchor: 'CALENDAR',
+          resetPeriod: 'MONTH',
+        }),
+        [monthly],
+      ),
+    ).toBe(false);
   });
 
   it('keeps to the window the sources already chosen share, lifetime included', () => {

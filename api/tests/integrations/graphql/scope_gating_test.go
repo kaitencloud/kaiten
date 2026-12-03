@@ -354,7 +354,7 @@ func TestGraphQL_EveryReadScopeReadsEverything(t *testing.T) {
 						customer { slug }
 						license { slug }
 						deploymentZone { slug }
-						entitlementUsage { entitlementSlug value limit }
+						entitlementUsage { entitlementSlug value limit resourceKey resources { count atLimit } }
 					}
 				}
 			}
@@ -384,6 +384,7 @@ func TestGraphQL_EveryReadScopeReadsEverything(t *testing.T) {
 					instances { slug }
 					prices { id }
 					addonGrants { addonSlug value }
+					entitlementNotes { entitlementSlug note toDecide updatedBy { name } }
 					entitlements {
 						entitlementSlug value unlimited
 						entitlement { slug entitlementGroups { slug } }

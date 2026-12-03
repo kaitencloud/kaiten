@@ -160,7 +160,7 @@ describe('deprecating a price', () => {
     let looked = 0;
     server.use(
       handleDeprecateLicensePrice(() =>
-        refusal(409, { code: 'DeprecateLicensePrice.LastDefault', detail: 'it is the last default price' }),
+        refusal(409, { code: 'DeprecateLicensePrice.AlreadyDeprecated', detail: 'it is already deprecated' }),
       ),
       handleGetInstances(() => {
         looked += 1;
@@ -172,7 +172,7 @@ describe('deprecating a price', () => {
 
     await userEvent.click(await confirm());
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('it is the last default price');
+    expect(await screen.findByRole('alert')).toHaveTextContent('it is already deprecated');
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByTestId('plan-change-instances')).toBeNull();
     expect(looked).toBe(0);

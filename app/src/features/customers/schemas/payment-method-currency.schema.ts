@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { zNewPaymentMethodSession } from '@/api-client/zod.gen';
 import { CURRENCY_EXPONENTS } from '@/lib/currency-exponents';
+import type { RefusalFields } from '@/domains/billing';
 
 const CURRENCY_ERROR_KEY =
   'Pages.Customers.Detail.paymentMethod.Currency.Errors.currency';
@@ -32,4 +33,4 @@ export const PAYMENT_METHOD_CURRENCY_REFUSAL_FIELDS = {
     'CreatePaymentMethodSession.CurrencyRequired': 'currency',
     'CreatePaymentMethodSession.InvalidCurrency': 'currency',
   },
-} as const;
+} as const satisfies RefusalFields;

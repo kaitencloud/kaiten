@@ -68,6 +68,13 @@ var consoleAuthoringOperations = map[string]string{
 	// questions and asks the lists; the admin surface of the product will get a
 	// contract of its own rather than this screen's.
 	"getDashboardSummary": "the console's home in one response; SDK callers read the lists and the usage it summarizes",
+
+	// The notes on the cells of a licence version: a working note of the person
+	// who designs the catalogue in the console's licence matrix, and whether a
+	// cell is still to decide. They grant nothing and no instance reads them, and
+	// a machine client managing licences writes the grants it already decided.
+	"get-license-entitlement-notes":    "the licence matrix's working notes; no caller outside the console designs a catalogue with them",
+	"update-license-entitlement-notes": "the licence matrix's working notes and its to-decide marks; SDK callers write grants, which clear a mark",
 }
 
 /*
@@ -103,8 +110,18 @@ const awaitsAIRefund = "AI refund: the SDK regenerates its typed client after th
 // operation joined the contract after the SDK pin.
 const awaitsServiceAccountDelete = "service accounts: the SDK adds Delete after the contract"
 
+// awaitsResources is the reason of the operations on the resources of an
+// entitlement that counts per resource (limitScope RESOURCE): report, read, list
+// and delete one. They join the contract first, and the SDK models them after it.
+const awaitsResources = "per-resource entitlements: the SDK models them after the contract"
+
 var awaitingSDKOperations = map[string]string{
 	"delete-service-account": awaitsServiceAccountDelete,
+
+	"reportEntitlementResourceUsageMetric": awaitsResources,
+	"getEntitlementResourceUsageMetrics":   awaitsResources,
+	"listEntitlementResources":             awaitsResources,
+	"deleteEntitlementResource":            awaitsResources,
 
 	"listOrganizationAiInferences": awaitsAIHistory,
 	"refundAiInference":            awaitsAIRefund,

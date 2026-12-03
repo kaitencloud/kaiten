@@ -122,7 +122,7 @@ describe('the warning threshold of an entitlement, as the mocks keep it', () => 
         warningThresholdPercent: 0,
       });
 
-      expect(response.status).toBe(422);
+      expect(response.status).toBe(400);
       expect(await response.json()).toMatchObject({
         code: 'UpdateEntitlement.InvalidEnforcementPolicyConfiguration',
       });
@@ -133,7 +133,7 @@ describe('the warning threshold of an entitlement, as the mocks keep it', () => 
       type: 'BOOLEAN',
       warningThresholdPercent: 0,
     });
-    expect(created.status).toBe(422);
+    expect(created.status).toBe(400);
     expect(await created.json()).toMatchObject({
       code: 'CreateEntitlement.InvalidEnforcementPolicyConfiguration',
     });
@@ -276,6 +276,28 @@ describe('a combined entitlement, as the mocks keep it', () => {
       'CreateEntitlement.SourceIsCombined',
     ],
     [
+      'a source that counts per resource',
+      {
+        sources: [
+          { entitlementSlug: 'ai-credits' },
+          { entitlementSlug: 'sources-per-competitor' },
+        ],
+      },
+      422,
+      'CreateEntitlement.SourceIsPerResource',
+    ],
+    [
+      'a source that counts per resource and is averaged as well, which is told for what it is first',
+      {
+        sources: [
+          { entitlementSlug: 'ai-credits' },
+          { entitlementSlug: 'latency-per-resource' },
+        ],
+      },
+      422,
+      'CreateEntitlement.SourceIsPerResource',
+    ],
+    [
       'a source that is a flag',
       {
         sources: [
@@ -351,6 +373,11 @@ describe('a combined entitlement, as the mocks keep it', () => {
       source('firecrawl-credits'),
       source('monthly-requests', monthly),
       source('latency', { aggregationMethod: 'AVERAGE' }),
+      source('sources-per-competitor', { limitScope: 'RESOURCE' }),
+      source('latency-per-resource', {
+        aggregationMethod: 'AVERAGE',
+        limitScope: 'RESOURCE',
+      }),
       entitlement('sso', 'BOOLEAN'),
       combined('total'),
     );
@@ -473,6 +500,39 @@ describe('a combined entitlement, as the mocks keep it', () => {
     ).toEqual({ code: 'UpdateEntitlement.CombinedWindowMismatch', status: 422 });
   });
 
+  it('refuses, on an update, a source that counts per resource, and keeps the sources it has', async () => {
+    install(
+      source('firecrawl-credits'),
+      source('ai-credits'),
+      source('sources-per-competitor', { limitScope: 'RESOURCE' }),
+      combined('credits'),
+    );
+    const put = (body: Record<string, unknown>) =>
+      send('PUT', '/entitlements/credits', {
+        aggregationMethod: 'SUM',
+        name: 'Credits',
+        type: 'NUMBER',
+        usageSource: 'COMBINED_USAGE',
+        ...body,
+      });
+
+    expect(
+      await refusal(
+        await put({
+          sources: [
+            { entitlementSlug: 'ai-credits', weight: '0.6' },
+            { entitlementSlug: 'firecrawl-credits', weight: '0.4' },
+            { entitlementSlug: 'sources-per-competitor' },
+          ],
+        }),
+      ),
+    ).toEqual({ code: 'UpdateEntitlement.SourceIsPerResource', status: 422 });
+    expect((await read('credits')).sources).toEqual([
+      { entitlementSlug: 'ai-credits', weight: '0.6' },
+      { entitlementSlug: 'firecrawl-credits', weight: '0.4' },
+    ]);
+  });
+
   it('refuses to give an entitlement that a combined one sums a reset period, and a usage source to a flag', async () => {
     install(source('firecrawl-credits'), source('ai-credits'), combined('credits'), entitlement('sso', 'BOOLEAN'));
 
@@ -575,5 +635,358 @@ describe('a combined entitlement on an instance, as the mocks compute it', () =>
 
     expect(row('throughput')).toBeUndefined();
     expect(row('seats')).toBeDefined();
+  });
+});
+
+// What the limit applies to, as the API keeps it: the number family has one, one counter for each
+// instance unless it was made with one for each resource, and it never changes.
+describe('the limit scope of an entitlement, as the mocks keep it', () => {
+  const problem = async (response: Response) =>
+    (await response.json()) as { code?: string };
+
+  it('gives an entitlement of the number family one counter for each instance unless it says otherwise, and none to the others', async () => {
+    install(
+      entitlement('qa-requests', 'NUMBER'),
+      entitlement('qa-credits', 'NUMBER_AI_CREDIT'),
+      entitlement('qa-flag', 'BOOLEAN'),
+      entitlement('qa-config', 'CONFIG'),
+      entitlement('qa-sources', 'NUMBER', { limitScope: 'RESOURCE' }),
+    );
+
+    expect((await read('qa-requests')).limitScope).toBe('INSTANCE');
+    expect((await read('qa-credits')).limitScope).toBe('INSTANCE');
+    expect((await read('qa-flag')).limitScope).toBeUndefined();
+    expect((await read('qa-config')).limitScope).toBeUndefined();
+    expect((await read('qa-sources')).limitScope).toBe('RESOURCE');
+  });
+
+  it('makes an entitlement with the scope it is given, and one counter for each instance when it is given none', async () => {
+    install();
+
+    const perResource = await send('POST', '/entitlements', {
+      aggregationMethod: 'SUM',
+      limitScope: 'RESOURCE',
+      name: 'Sources per competitor',
+      type: 'NUMBER',
+    });
+    const plain = await send('POST', '/entitlements', {
+      aggregationMethod: 'SUM',
+      name: 'Requests',
+      type: 'NUMBER',
+    });
+
+    expect(perResource.status).toBe(201);
+    expect(((await perResource.json()) as Entitlement).limitScope).toBe('RESOURCE');
+    expect(((await plain.json()) as Entitlement).limitScope).toBe('INSTANCE');
+  });
+
+  it('refuses a scope on a boolean or a config entitlement with a 400, and RESOURCE on an AI credit pool with a 422 of its own', async () => {
+    install();
+
+    for (const type of ['BOOLEAN', 'CONFIG']) {
+      const refused = await send('POST', '/entitlements', {
+        limitScope: 'INSTANCE',
+        name: 'Flag',
+        type,
+      });
+
+      expect(refused.status, type).toBe(400);
+      expect(await problem(refused), type).toMatchObject({
+        code: 'CreateEntitlement.InvalidLimitScope',
+      });
+    }
+    const pool = await send('POST', '/entitlements', {
+      aggregationMethod: 'SUM',
+      limitScope: 'RESOURCE',
+      name: 'Credits',
+      type: 'NUMBER_AI_CREDIT',
+    });
+    expect(pool.status).toBe(422);
+    expect(await problem(pool)).toMatchObject({
+      code: 'CreateEntitlement.AiCreditPoolRequiresInstanceScope',
+    });
+    // INSTANCE is what a pool is, and is accepted.
+    const instancePool = await send('POST', '/entitlements', {
+      aggregationMethod: 'SUM',
+      limitScope: 'INSTANCE',
+      name: 'Credits',
+      type: 'NUMBER_AI_CREDIT',
+    });
+    expect(instancePool.status).toBe(201);
+  });
+
+  it('never changes it: a PUT leaves it out or echoes it, and refuses another with a 400', async () => {
+    install(entitlement('qa-sources', 'NUMBER', { limitScope: 'RESOURCE' }));
+    const put = (body: Record<string, unknown>) =>
+      send('PUT', '/entitlements/qa-sources', {
+        aggregationMethod: 'SUM',
+        name: 'Sources',
+        type: 'NUMBER',
+        ...body,
+      });
+
+    const echoed = await put({ limitScope: 'RESOURCE' });
+    expect(echoed.status).toBe(200);
+    // Left out, the stored one stands: a PUT replaces the entitlement, never what is immutable.
+    const left = await put({ description: 'Edited' });
+    expect(left.status).toBe(200);
+    expect((await read('qa-sources')).limitScope).toBe('RESOURCE');
+
+    const changed = await put({ limitScope: 'INSTANCE' });
+    expect(changed.status).toBe(400);
+    expect(await problem(changed)).toMatchObject({
+      code: 'UpdateEntitlement.ImmutableLimitScope',
+    });
+    expect((await read('qa-sources')).limitScope).toBe('RESOURCE');
+  });
+
+  // A combined entitlement sums counters that apply to the whole instance, so it counts per
+  // instance too, and neither the scope nor where the usage comes from changes afterwards.
+  it('refuses RESOURCE on a combined entitlement with a 422 of its own, before its sources are read, and takes INSTANCE or none', async () => {
+    install(
+      entitlement('ai-credits', 'NUMBER'),
+      entitlement('firecrawl-credits', 'NUMBER'),
+    );
+    const create = (body: Record<string, unknown>) =>
+      send('POST', '/entitlements', {
+        aggregationMethod: 'SUM',
+        name: 'Credits',
+        type: 'NUMBER',
+        usageSource: 'COMBINED_USAGE',
+        ...body,
+      });
+    const sources = [
+      { entitlementSlug: 'ai-credits' },
+      { entitlementSlug: 'firecrawl-credits' },
+    ];
+
+    for (const body of [{ sources }, {}, { sources: [{ entitlementSlug: 'ghost' }] }]) {
+      const refused = await create({ ...body, limitScope: 'RESOURCE' });
+
+      expect(refused.status).toBe(422);
+      expect(await problem(refused)).toMatchObject({
+        code: 'CreateEntitlement.CombinedLimitScopeMustBeInstance',
+      });
+    }
+    expect((await create({ limitScope: 'INSTANCE', sources })).status).toBe(201);
+    expect(
+      ((await (await create({ name: 'Other credits', sources })).json()) as Entitlement)
+        .limitScope,
+    ).toBe('INSTANCE');
+    // A number that is calculated may still count for each resource.
+    expect(
+      (
+        await send('POST', '/entitlements', {
+          aggregationMethod: 'SUM',
+          limitScope: 'RESOURCE',
+          name: 'Sources per competitor',
+          type: 'NUMBER',
+          usageSource: 'CALCULATED_USAGE',
+        })
+      ).status,
+    ).toBe(201);
+  });
+
+  it('keeps a combined entitlement per instance, and a per-resource one calculated: a PUT changes neither', async () => {
+    install(
+      entitlement('ai-credits', 'NUMBER'),
+      entitlement('firecrawl-credits', 'NUMBER'),
+      entitlement('credits', 'NUMBER', {
+        limitScope: 'INSTANCE',
+        sources: [
+          { entitlementSlug: 'ai-credits', weight: '1' },
+          { entitlementSlug: 'firecrawl-credits', weight: '1' },
+        ],
+        usageSource: 'COMBINED_USAGE',
+      }),
+      entitlement('qa-sources', 'NUMBER', { limitScope: 'RESOURCE' }),
+    );
+
+    const toResource = await send('PUT', '/entitlements/credits', {
+      aggregationMethod: 'SUM',
+      limitScope: 'RESOURCE',
+      name: 'Credits',
+      sources: [
+        { entitlementSlug: 'ai-credits' },
+        { entitlementSlug: 'firecrawl-credits' },
+      ],
+      type: 'NUMBER',
+      usageSource: 'COMBINED_USAGE',
+    });
+    expect(toResource.status).toBe(400);
+    expect(await problem(toResource)).toMatchObject({
+      code: 'UpdateEntitlement.ImmutableLimitScope',
+    });
+    expect((await read('credits')).limitScope).toBe('INSTANCE');
+
+    const toCombined = await send('PUT', '/entitlements/qa-sources', {
+      aggregationMethod: 'SUM',
+      limitScope: 'RESOURCE',
+      name: 'Sources',
+      sources: [
+        { entitlementSlug: 'ai-credits' },
+        { entitlementSlug: 'firecrawl-credits' },
+      ],
+      type: 'NUMBER',
+      usageSource: 'COMBINED_USAGE',
+    });
+    expect(toCombined.status).toBe(400);
+    expect(await problem(toCombined)).toMatchObject({
+      code: 'UpdateEntitlement.ImmutableUsageSource',
+    });
+    expect((await read('qa-sources')).usageSource).toBe('CALCULATED_USAGE');
+  });
+
+  it('refuses a scope on the update of a boolean entitlement, which has none to keep', async () => {
+    install(entitlement('qa-flag', 'BOOLEAN'));
+
+    const refused = await send('PUT', '/entitlements/qa-flag', {
+      limitScope: 'INSTANCE',
+      name: 'Flag',
+      type: 'BOOLEAN',
+    });
+
+    expect(refused.status).toBe(400);
+    expect(await problem(refused)).toMatchObject({
+      code: 'UpdateEntitlement.InvalidLimitScope',
+    });
+  });
+});
+
+// A PUT that breaks two rules is refused with the first of them, in the order of the API's
+// (`updateentitlement`): the endpoint's own, what is immutable (the usage source, the limit scope,
+// a stored cadence), what the fields say of themselves, and last the sources, which are the one
+// check that reads other entitlements. So a combined entitlement that names another scope is told
+// that the scope cannot change, whatever sources it names with it.
+describe('the order in which the mocks refuse a PUT', () => {
+  const monthly = { resetAnchor: 'CALENDAR', resetPeriod: 'MONTH' } as const;
+  const world = () =>
+    install(
+      entitlement('ai-credits', 'NUMBER'),
+      entitlement('firecrawl-credits', 'NUMBER'),
+      entitlement('sources-per-competitor', 'NUMBER', {
+        limitScope: 'RESOURCE',
+      }),
+      entitlement('credits', 'NUMBER', {
+        sources: [
+          { entitlementSlug: 'ai-credits', weight: '0.6' },
+          { entitlementSlug: 'firecrawl-credits', weight: '0.4' },
+        ],
+        usageSource: 'COMBINED_USAGE',
+      }),
+      entitlement('monthly-seats', 'NUMBER', monthly),
+      entitlement('sso', 'BOOLEAN'),
+    );
+  const put = async (slug: string, body: Record<string, unknown>) => {
+    const response = await send('PUT', `/entitlements/${slug}`, {
+      aggregationMethod: 'SUM',
+      name: slug,
+      type: 'NUMBER',
+      ...body,
+    });
+    const refused = response.ok
+      ? undefined
+      : ((await response.json()) as { code?: string });
+
+    return { code: refused?.code, status: response.status };
+  };
+  const perResourceSources = [
+    { entitlementSlug: 'ai-credits' },
+    { entitlementSlug: 'sources-per-competitor' },
+  ];
+
+  it.each([
+    [
+      'ImmutableLimitScope',
+      400,
+      'SourceIsPerResource',
+      'credits',
+      {
+        limitScope: 'RESOURCE',
+        sources: perResourceSources,
+        usageSource: 'COMBINED_USAGE',
+      },
+    ],
+    [
+      'ImmutableLimitScope',
+      400,
+      'CombinedWarningThreshold',
+      'credits',
+      {
+        limitScope: 'RESOURCE',
+        sources: [
+          { entitlementSlug: 'ai-credits' },
+          { entitlementSlug: 'firecrawl-credits' },
+        ],
+        usageSource: 'COMBINED_USAGE',
+        warningThresholdPercent: 50,
+      },
+    ],
+    [
+      'ImmutableUsageSource',
+      400,
+      'SourceIsPerResource',
+      'credits',
+      { sources: perResourceSources, usageSource: 'CALCULATED_USAGE' },
+    ],
+    [
+      'ImmutableResetPeriod',
+      400,
+      'SourcesNotAllowed',
+      'monthly-seats',
+      { sources: [{ entitlementSlug: 'ai-credits' }] },
+    ],
+    [
+      'InvalidResetAnchor',
+      422,
+      'SourceWindowLocked',
+      'firecrawl-credits',
+      { resetAnchor: 'BILLING_PERIOD', resetPeriod: 'DAY' },
+    ],
+    [
+      'InvalidEnforcementPolicyConfiguration',
+      400,
+      'InvalidResetAnchor',
+      'sso',
+      {
+        aggregationMethod: undefined,
+        resetAnchor: 'BILLING_PERIOD',
+        resetPeriod: 'DAY',
+        type: 'BOOLEAN',
+        warningThresholdPercent: 10,
+      },
+    ],
+  ])('answers %s (%i) and not %s', async (code, status, _later, slug, body) => {
+    world();
+
+    expect(await put(slug, body)).toEqual({
+      code: `UpdateEntitlement.${code}`,
+      status,
+    });
+  });
+
+  it('keeps the sources and the scope of a combined entitlement that was refused for its scope', async () => {
+    world();
+
+    await put('credits', {
+      limitScope: 'RESOURCE',
+      sources: perResourceSources,
+      usageSource: 'COMBINED_USAGE',
+    });
+
+    expect(await read('credits')).toMatchObject({
+      limitScope: 'INSTANCE',
+      sources: [
+        { entitlementSlug: 'ai-credits', weight: '0.6' },
+        { entitlementSlug: 'firecrawl-credits', weight: '0.4' },
+      ],
+    });
+  });
+
+  it('refuses a new slug before it looks for the entitlement, as the endpoint does', async () => {
+    world();
+
+    expect((await put('ghost', { slug: 'another' })).status).toBe(422);
+    expect((await put('ghost', {})).status).toBe(404);
   });
 });

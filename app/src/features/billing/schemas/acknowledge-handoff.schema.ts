@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { HandoffBooking } from '@/api-client';
 import { zHandoffBooking } from '@/api-client/zod.gen';
 import { EXTERNAL_REFERENCE_MAX_LENGTH } from './external-reference';
+import type { RefusalFields } from '@/domains/billing';
 
 /**
  * Acknowledging a handed-off invoice by hand: the number the accounting system
@@ -28,7 +29,7 @@ export type AcknowledgeHandoffFormValues = z.infer<
 export const ACKNOWLEDGE_REFUSAL_FIELDS = {
   byCode: { 'AckHandoff.InvalidExternalReference': 'externalReference' },
   byLocation: { externalReference: 'externalReference' },
-} as const;
+} as const satisfies RefusalFields;
 
 export const initialAcknowledgeHandoffValues: AcknowledgeHandoffFormValues = {
   externalReference: '',

@@ -3,6 +3,7 @@ import type { InvoicePayment } from '@/api-client';
 import { zInvoicePayment } from '@/api-client/zod.gen';
 import { dateTimeInputToInstant } from '@/lib/date-time-input';
 import { EXTERNAL_REFERENCE_MAX_LENGTH } from './external-reference';
+import type { RefusalFields } from '@/domains/billing';
 
 const isPastOrNow = (value: string) => {
   const instant = dateTimeInputToInstant(value);
@@ -52,7 +53,7 @@ export const MARK_PAID_REFUSAL_FIELDS = {
     note: 'note',
     paidAt: 'paidAt',
   },
-} as const;
+} as const satisfies RefusalFields;
 
 export const initialMarkPaidValues: MarkPaidFormValues = {
   externalReference: '',

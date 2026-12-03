@@ -10,65 +10,22 @@ import {
   isPeriodicEntitlement,
   isSoftLimit,
 } from '@/domains/entitlement-usage';
-import type { ServedProvenance } from './entitlement-provenance.utils';
-import {
-  type InstanceCombinedSource,
-  isCombinedRow,
-  nameSources,
-  readUsageSource,
-} from './combined-usage';
+import { isCombinedRow, nameSources, readUsageSource } from './combined-usage';
+import type {
+  InstanceEntitlementGroup,
+  InstanceEntitlementGroupOption,
+  InstanceEntitlementRow,
+} from './instance-detail-entitlements.types';
 import {
   buildCatalogueLookups,
   buildUsageOnlyRow,
 } from './usage-only-entitlement-row';
 
-export type InstanceEntitlementGroup = {
-  id: string;
-  name: string;
-  slug: string;
-};
-
-export type InstanceEntitlementGroupOption = {
-  label: string;
-  value: string;
-};
-
-export type InstanceEntitlementRow = {
-  entitlementId: string;
-  entitlementGroups: InstanceEntitlementGroup[];
-  entitlementIcon?: string | null;
-  entitlementName: string;
-  entitlementSlug: string | null;
-  entitlementType: 'NUMBER' | 'BOOLEAN' | 'CONFIG';
-  // Keep the catalogue's original type for labels; numeric-family grants are
-  // normalized to NUMBER in entitlementType for usage, status and history.
-  catalogueEntitlementType?: NonNullable<Entitlement['type']> | null;
-  value: number;
-  // Bounds of the usage window this value belongs to; both absent for a
-  // lifetime counter. Start is inclusive, end exclusive.
-  currentPeriodStart?: string | null;
-  currentPeriodEnd?: string | null;
-  threshold: number | null;
-  // Enforcement for this grant, derived from its own numeric value: -1 when
-  // the value is unlimited, 0 for a hard limit, a positive percentage for a
-  // soft limit the API still accepts usage above `threshold` for. Null for
-  // the non-numeric grants that have no cap to exceed.
-  limitCapExceededOveragePercent: number | null;
-  enabled: boolean | null;
-  // Where the effective value comes from: the license grants it (the add-ons and
-  // the vouchers of the instance may change it), or only its add-ons do. Rows built
-  // without a usage behind them come from the license.
-  source?: EntitlementUsage['source'];
-  // What the license, the add-ons and the vouchers each contribute to the effective
-  // value, as the API sends it. Absent when the API sent none.
-  provenance?: ServedProvenance | null;
-  // Where the usage of a counter comes from. A combined one is the weighted sum of its
-  // sources, computed when it is read: nothing is reported on it, it is granted by no
-  // license, and nothing is enforced on it.
-  usageSource?: Entitlement['usageSource'] | null;
-  // What each source of a combined row contributes, before its weight, as the API sends it.
-  sources?: InstanceCombinedSource[] | null;
-};
+export type {
+  InstanceEntitlementGroup,
+  InstanceEntitlementGroupOption,
+  InstanceEntitlementRow,
+} from './instance-detail-entitlements.types';
 
 export const isSoftLimitEntitlement = (entitlement: InstanceEntitlementRow) =>
   entitlement.entitlementType === 'NUMBER' &&
@@ -208,6 +165,7 @@ export const buildEntitlementsRows = (
         usageSourceBySlug,
       ),
       sources: nameSources(usage, nameBySlug),
+      resources: usage?.resources ?? null,
     } as const;
   });
 
@@ -243,6 +201,21 @@ export const buildInstanceEntitlementGroupOptions = (
     left.label.localeCompare(right.label),
   );
 };
+
+/**
+ * The row a `?resources=` names: only an entitlement that counts per resource has a `resources`
+ * block, so any other slug opens nothing.
+ */
+export const findResourcesRow = <Row extends InstanceEntitlementRow>(
+  rows: readonly Row[],
+  entitlementSlug: string | undefined,
+): Row | undefined =>
+  entitlementSlug === undefined
+    ? undefined
+    : rows.find(
+        (row) =>
+          row.entitlementSlug === entitlementSlug && Boolean(row.resources),
+      );
 
 export const isEntitlementInGroup = (
   entitlement: InstanceEntitlementRow,

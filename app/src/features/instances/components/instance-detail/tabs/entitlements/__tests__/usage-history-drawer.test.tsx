@@ -22,6 +22,7 @@ import {
 import { pickDay, pickerValue } from '@/test-fixtures/date-picker-test-support';
 import type { UsageHistoryRange } from '../../../../../queries';
 import { UsageHistoryDrawer } from '../usage-history';
+import { TEST_ZONES, useTimeZone } from '@/test-fixtures/time-zone';
 
 const downloadBlob = vi.hoisted(() => vi.fn());
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
@@ -86,12 +87,16 @@ function serveHistory(...pages: UsageReportPage[]) {
 // a state stands for the URL here, and `onRangeChange` is what the tab navigates with.
 function Harness({
   initial = {},
+  onClearResource = () => undefined,
   onClose,
   onRangeChange,
+  resource,
 }: {
   initial?: UsageHistoryRange;
+  onClearResource?: () => void;
   onClose: () => void;
   onRangeChange?: (range: UsageHistoryRange) => void;
+  resource?: string;
 }) {
   const [range, setRange] = useState(initial);
 
@@ -101,12 +106,14 @@ function Harness({
       entitlementSlug="api-calls"
       instanceName="Globex Production"
       instanceSlug="globex-production"
+      onClearResource={onClearResource}
       onClose={onClose}
       onRangeChange={(next) => {
         onRangeChange?.(next);
         setRange(next);
       }}
       range={range}
+      resource={resource}
     />
   );
 }
@@ -115,7 +122,9 @@ const renderDrawer = (
   onClose = vi.fn(),
   options: {
     initial?: UsageHistoryRange;
+    onClearResource?: () => void;
     onRangeChange?: (range: UsageHistoryRange) => void;
+    resource?: string;
   } = {},
 ) => {
   renderWithClient(<Harness onClose={onClose} {...options} />);
@@ -142,35 +151,39 @@ describe('the usage history of an entitlement', () => {
     ).toHaveAttribute('aria-busy', 'true');
   });
 
-  it('lists the reports in the order they were accepted, with the columns of an audit', async () => {
-    serveHistory({ items: [report(1), report(2, { behavior: 'set', limitValue: undefined })] });
-    renderDrawer();
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    const table = await screen.findByRole('table');
-    expect(
-      within(table)
-        .getAllByRole('columnheader')
-        .map((header) => header.textContent),
-    ).toEqual([
-      'Report',
-      'Reported at',
-      'Behavior',
-      'Value',
-      'Counter',
-      'Change',
-      'Limit',
-      'Transaction',
-      'Properties',
-    ]);
-    const [first, second] = within(table).getAllByRole('row').slice(1);
-    expect(first).toHaveTextContent('Mar 2, 2027, 10:00 AM (UTC)');
-    expect(first).toHaveTextContent('Append');
-    expect(first).toHaveTextContent('0 → 800');
-    expect(first).toHaveTextContent('100,000');
-    expect(first).toHaveTextContent('tx-1');
-    expect(second).toHaveTextContent('Set');
-    expect(second).toHaveTextContent('No limit');
-    expect(screen.queryByText(/reports? shown/)).toBeNull();
+    it('lists the reports in the order they were accepted, with the columns of an audit', async () => {
+      serveHistory({ items: [report(1), report(2, { behavior: 'set', limitValue: undefined })] });
+      renderDrawer();
+
+      const table = await screen.findByRole('table');
+      expect(
+        within(table)
+          .getAllByRole('columnheader')
+          .map((header) => header.textContent),
+      ).toEqual([
+        'Report',
+        'Reported at',
+        'Behavior',
+        'Value',
+        'Counter',
+        'Change',
+        'Limit',
+        'Transaction',
+        'Properties',
+      ]);
+      const [first, second] = within(table).getAllByRole('row').slice(1);
+      expect(first).toHaveTextContent('Mar 2, 2027, 10:00 AM (UTC)');
+      expect(first).toHaveTextContent('Append');
+      expect(first).toHaveTextContent('0 → 800');
+      expect(first).toHaveTextContent('100,000');
+      expect(first).toHaveTextContent('tx-1');
+      expect(second).toHaveTextContent('Set');
+      expect(second).toHaveTextContent('No limit');
+      expect(screen.queryByText(/reports? shown/)).toBeNull();
+    });
   });
 
   it('asks the API for the pair, a page of a hundred and no period', async () => {
@@ -213,49 +226,61 @@ describe('the usage history of an entitlement', () => {
     expect(screen.getAllByText('Limit changed')).toHaveLength(1);
   });
 
-  it('reads the reports of the days typed, in UTC, the second day being where the period ends', async () => {
-    const asked = serveHistory({ items: [report(1)] });
-    renderDrawer();
-    await screen.findByRole('table');
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    await pickDay(userEvent.setup(), screen.getByLabelText('From'), '2027-03-01');
-    await pickDay(userEvent.setup(), screen.getByLabelText('Before'), '2027-04-01');
+    it('reads the reports of the days typed, in UTC, the second day being where the period ends', async () => {
+      const asked = serveHistory({ items: [report(1)] });
+      renderDrawer();
+      await screen.findByRole('table');
 
-    await waitFor(() => expect(asked.length).toBeGreaterThan(1));
-    const last = asked.at(-1);
-    expect(last?.get('from')).toBe('2027-03-01T00:00:00.000Z');
-    expect(last?.get('to')).toBe('2027-04-01T00:00:00.000Z');
-    expect(last?.has('afterSeq')).toBe(false);
-  });
+      await pickDay(userEvent.setup(), screen.getByLabelText('From'), '2027-03-01');
+      await pickDay(userEvent.setup(), screen.getByLabelText('Before'), '2027-04-01');
 
-  it('reads the period it is given, from the URL, and shows it in the fields', async () => {
-    const asked = serveHistory({ items: [report(1)] });
-    renderDrawer(vi.fn(), {
-      initial: {
-        from: '2027-03-01T00:00:00.000Z',
-        to: '2027-04-01T00:00:00.000Z',
-      },
+      await waitFor(() => expect(asked.length).toBeGreaterThan(1));
+      const last = asked.at(-1);
+      expect(last?.get('from')).toBe('2027-03-01T00:00:00.000Z');
+      expect(last?.get('to')).toBe('2027-04-01T00:00:00.000Z');
+      expect(last?.has('afterSeq')).toBe(false);
     });
-
-    await screen.findByRole('table');
-
-    expect(asked[0].get('from')).toBe('2027-03-01T00:00:00.000Z');
-    expect(asked[0].get('to')).toBe('2027-04-01T00:00:00.000Z');
-    expect(pickerValue(screen.getByLabelText('From'))).toBe('2027-03-01');
-    expect(pickerValue(screen.getByLabelText('Before'))).toBe('2027-04-01');
   });
 
-  it('writes the period typed for the URL to keep, and reads the reports of it', async () => {
-    serveHistory({ items: [report(1)] });
-    const onRangeChange = vi.fn();
-    renderDrawer(vi.fn(), { onRangeChange });
-    await screen.findByRole('table');
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    await pickDay(userEvent.setup(), screen.getByLabelText('From'), '2027-03-01');
+    it('reads the period it is given, from the URL, and shows it in the fields', async () => {
+      const asked = serveHistory({ items: [report(1)] });
+      renderDrawer(vi.fn(), {
+        initial: {
+          from: '2027-03-01T00:00:00.000Z',
+          to: '2027-04-01T00:00:00.000Z',
+        },
+      });
 
-    expect(onRangeChange).toHaveBeenLastCalledWith({
-      from: '2027-03-01T00:00:00.000Z',
-      to: undefined,
+      await screen.findByRole('table');
+
+      expect(asked[0].get('from')).toBe('2027-03-01T00:00:00.000Z');
+      expect(asked[0].get('to')).toBe('2027-04-01T00:00:00.000Z');
+      expect(pickerValue(screen.getByLabelText('From'))).toBe('2027-03-01');
+      expect(pickerValue(screen.getByLabelText('Before'))).toBe('2027-04-01');
+    });
+  });
+
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
+
+    it('writes the period typed for the URL to keep, and reads the reports of it', async () => {
+      serveHistory({ items: [report(1)] });
+      const onRangeChange = vi.fn();
+      renderDrawer(vi.fn(), { onRangeChange });
+      await screen.findByRole('table');
+
+      await pickDay(userEvent.setup(), screen.getByLabelText('From'), '2027-03-01');
+
+      expect(onRangeChange).toHaveBeenLastCalledWith({
+        from: '2027-03-01T00:00:00.000Z',
+        to: undefined,
+      });
     });
   });
 
@@ -304,6 +329,94 @@ describe('the usage history of an entitlement', () => {
   });
 });
 
+// An entitlement that counts per resource has one counter for each resource of the instance,
+// and the reports of all of them share one journal. The drawer is narrowed to one of them by the
+// URL (`?resource=`), which a link from the list of resources writes.
+describe('the usage history of one resource', () => {
+  it('asks the API for the resource only, and says so in a chip that takes it off', async () => {
+    const asked = serveHistory({
+      items: [report(1, { resourceKey: 'stigg' })],
+    });
+    const onClearResource = vi.fn();
+    renderDrawer(vi.fn(), { onClearResource, resource: 'stigg' });
+
+    await screen.findByRole('table');
+
+    expect(asked[0].get('resourceKey')).toBe('stigg');
+    expect(screen.getByText('Resource: stigg')).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'Show the reports of every resource',
+      }),
+    );
+    expect(onClearResource).toHaveBeenCalledOnce();
+  });
+
+  it('names the resource each report counted for, in a column of its own', async () => {
+    serveHistory({
+      items: [
+        report(1, { resourceKey: 'stigg' }),
+        report(2, { resourceKey: 'paid' }),
+      ],
+    });
+    renderDrawer();
+
+    const table = await screen.findByRole('table');
+
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent),
+    ).toEqual([
+      'Report',
+      'Reported at',
+      'Resource',
+      'Behavior',
+      'Value',
+      'Counter',
+      'Change',
+      'Limit',
+      'Transaction',
+      'Properties',
+    ]);
+    const [first, second] = within(table).getAllByRole('row').slice(1);
+    expect(first).toHaveTextContent('stigg');
+    expect(second).toHaveTextContent('paid');
+  });
+
+  it('has neither chip nor column for an entitlement that counts per instance', async () => {
+    const asked = serveHistory({ items: [report(1)] });
+    renderDrawer();
+
+    await screen.findByRole('table');
+
+    expect(asked[0].has('resourceKey')).toBe(false);
+    expect(screen.queryByText(/^Resource:/)).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Resource' })).toBeNull();
+  });
+
+  it('exports the reports of the resource shown, as the CSV matches the screen', async () => {
+    serveHistory({ items: [report(1, { resourceKey: 'stigg' })] });
+    const exported: URL[] = [];
+    server.use(
+      handleExportUsageReports(({ request }) => {
+        exported.push(new URL(request.url));
+
+        return new HttpResponse('report_seq\n1\n', {
+          headers: { 'Content-Type': 'text/csv' },
+        });
+      }),
+    );
+    renderDrawer(vi.fn(), { resource: 'stigg' });
+    await screen.findByRole('table');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+
+    await waitFor(() => expect(exported).toHaveLength(1));
+    expect(exported[0].searchParams.get('resourceKey')).toBe('stigg');
+  });
+});
+
 describe('a period that reaches before what the organization keeps', () => {
   const outsideRetention = () =>
     refusal(422, {
@@ -318,43 +431,47 @@ describe('a period that reaches before what the organization keeps', () => {
       ],
     });
 
-  it('says beyond how many months, where the kept usage begins, and offers to start there', async () => {
-    server.use(
-      handleGetBillingCapabilities({ body: billingCapabilitiesProfiles.stack() }),
-    );
-    const asked: URLSearchParams[] = [];
-    server.use(
-      handleListUsageReports(({ request }) => {
-        const params = new URL(request.url).searchParams;
-        asked.push(params);
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-        // Only the period typed is refused: the first read has none.
-        return params.has('from') &&
-          Date.parse(params.get('from') ?? '') < Date.parse('2026-04-16T00:00:00Z')
-          ? outsideRetention()
-          : HttpResponse.json({ items: [report(1)] });
-      }),
-    );
-    renderDrawer();
-    await screen.findByRole('table');
+    it('says beyond how many months, where the kept usage begins, and offers to start there', async () => {
+      server.use(
+        handleGetBillingCapabilities({ body: billingCapabilitiesProfiles.stack() }),
+      );
+      const asked: URLSearchParams[] = [];
+      server.use(
+        handleListUsageReports(({ request }) => {
+          const params = new URL(request.url).searchParams;
+          asked.push(params);
 
-    await pickDay(userEvent.setup(), screen.getByLabelText('From'), '2020-01-01');
+          // Only the period typed is refused: the first read has none.
+          return params.has('from') &&
+            Date.parse(params.get('from') ?? '') < Date.parse('2026-04-16T00:00:00Z')
+            ? outsideRetention()
+            : HttpResponse.json({ items: [report(1)] });
+        }),
+      );
+      renderDrawer();
+      await screen.findByRole('table');
 
-    const notice = await screen.findByTestId('usage-history-outside-retention');
-    // The capabilities the retention is read from are the app's, usually cached
-    // before a drawer opens: here they arrive after the refusal.
-    expect(
-      await within(notice).findByText('Beyond your retention of 18 months'),
-    ).toBeInTheDocument();
-    expect(notice).toHaveTextContent('Usage before Apr 15, 2026 (UTC) is no longer kept.');
-    // The first day that begins inside what is kept: a period is typed in days.
-    await userEvent.click(
-      within(notice).getByRole('button', { name: 'Show from Apr 16, 2026 (UTC)' }),
-    );
+      await pickDay(userEvent.setup(), screen.getByLabelText('From'), '2020-01-01');
 
-    expect(await screen.findByRole('table')).toBeInTheDocument();
-    expect(asked.at(-1)?.get('from')).toBe('2026-04-16T00:00:00.000Z');
-    expect(pickerValue(screen.getByLabelText('From'))).toBe('2026-04-16');
+      const notice = await screen.findByTestId('usage-history-outside-retention');
+      // The capabilities the retention is read from are the app's, usually cached
+      // before a drawer opens: here they arrive after the refusal.
+      expect(
+        await within(notice).findByText('Beyond your retention of 18 months'),
+      ).toBeInTheDocument();
+      expect(notice).toHaveTextContent('Usage before Apr 15, 2026 (UTC) is no longer kept.');
+      // The first day that begins inside what is kept: a period is typed in days.
+      await userEvent.click(
+        within(notice).getByRole('button', { name: 'Show from Apr 16, 2026 (UTC)' }),
+      );
+
+      expect(await screen.findByRole('table')).toBeInTheDocument();
+      expect(asked.at(-1)?.get('from')).toBe('2026-04-16T00:00:00.000Z');
+      expect(pickerValue(screen.getByLabelText('From'))).toBe('2026-04-16');
+    });
   });
 
   it('is told with billing off, since the history is not billing\'s', async () => {
@@ -375,16 +492,20 @@ describe('a period that reaches before what the organization keeps', () => {
     ).toBeInTheDocument();
   });
 
-  it('says it without a number of months when the capabilities do not', async () => {
-    server.use(handleListUsageReports(() => outsideRetention()));
-    renderDrawer();
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    expect(
-      await screen.findByText('Beyond what your organization keeps'),
-    ).toBeInTheDocument();
-    expect(screen.getByTestId('usage-history-outside-retention')).toHaveTextContent(
-      'Usage before Apr 15, 2026 (UTC) is no longer kept.',
-    );
+    it('says it without a number of months when the capabilities do not', async () => {
+      server.use(handleListUsageReports(() => outsideRetention()));
+      renderDrawer();
+
+      expect(
+        await screen.findByText('Beyond what your organization keeps'),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('usage-history-outside-retention')).toHaveTextContent(
+        'Usage before Apr 15, 2026 (UTC) is no longer kept.',
+      );
+    });
   });
 });
 

@@ -1,3 +1,4 @@
+import type { ProblemCode } from '@/lib/errors';
 import { getProblem } from './billing-problem';
 
 /**
@@ -10,9 +11,10 @@ import { getProblem } from './billing-problem';
  * with links, so that the person knows what to settle first.
  */
 
-const INSTANCE_CODE = 'DeleteInstance.BillingActive';
-const CUSTOMER_CODE = 'DeleteCustomer.BillingActive';
-const ENTITLEMENT_CODE = 'DeleteEntitlement.InUseConflict';
+const INSTANCE_CODE = 'DeleteInstance.BillingActive' satisfies ProblemCode;
+const CUSTOMER_CODE = 'DeleteCustomer.BillingActive' satisfies ProblemCode;
+const ENTITLEMENT_CODE =
+  'DeleteEntitlement.InUseConflict' satisfies ProblemCode;
 
 /** What can still reference an entitlement, in the order a dialog lists it. */
 export const ENTITLEMENT_REFERENCE_KEYS = [

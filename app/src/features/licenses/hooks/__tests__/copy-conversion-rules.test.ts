@@ -21,3 +21,29 @@ it('copies each active rule with nullable identity, continues after failures, an
   expect(calls[0]).toEqual({ entitlementSlug: 'credits', modelSlug: null, requestType: null, rates: { perRequest: '0.25' }, minimumCreditsPerRequest: '0', maximumCreditsPerRequest: null, chargeOnError: 'NEVER' });
   expect(results.map(({ error }) => Boolean(error))).toEqual([false, true, false]);
 });
+
+it('skips the rules the target already has a copy of when it finishes a copy', async () => {
+  const rule = (id: string, modelSlug: string | null) =>
+    ({ id, entitlementSlug: 'credits', modelSlug, requestType: null, rates: { perRequest: '1' }, minimumCreditsPerRequest: '0', maximumCreditsPerRequest: null, chargeOnError: 'NEVER' }) as ConversionRule;
+  const created: unknown[] = [];
+  server.use(
+    handleListConversionRules(({ params }) =>
+      HttpResponse.json(
+        params.licenseSlug === 'base-version'
+          ? [rule('a', null), rule('b', 'gpt')]
+          : [rule('copy-of-a', null)],
+      ),
+    ),
+    handleCreateConversionRule(async ({ request }) => {
+      created.push(await request.json());
+      return HttpResponse.json(rule('copy-of-b', 'gpt'), { status: 201 });
+    }),
+  );
+
+  const results = await copyConversionRules('base-version', 'next-version', {
+    skipCopied: true,
+  });
+
+  expect(created).toEqual([expect.objectContaining({ modelSlug: 'gpt' })]);
+  expect(results).toHaveLength(1);
+});

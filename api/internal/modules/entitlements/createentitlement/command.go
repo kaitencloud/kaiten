@@ -12,6 +12,7 @@ type Command struct {
 	AggregationMethod       *schema.AggregationMethod  `json:"aggregationMethod,omitempty"`
 	UsageSource             *schema.UsageSource        `json:"usageSource,omitempty"`
 	Sources                 []schema.EntitlementSource `json:"sources,omitempty"`
+	LimitScope              *schema.LimitScope         `json:"limitScope,omitempty"`
 	Slug                    *string                    `json:"slug,omitempty"`
 	GroupSlugs              []string                   `json:"groupSlugs,omitempty"`
 	Icon                    *string                    `json:"icon,omitempty"`

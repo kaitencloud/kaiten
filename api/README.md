@@ -35,6 +35,7 @@ it performs no domain operation and is not the human-only `/me` profile API.
 | `cmd/admin-tools` | The operational CLI (`kaiten-admin-tools`): database migrations (`migrate up`, `status`, `version`, `down-to`) and the administration of organizations, users, platform tokens and service tokens. It runs as a Helm job or a one-shot compose service. |
 | `internal/serve`, `internal/admin` | Core serving startup and administrative command assembly, reused by edition entrypoints. The API does not link the admin package. |
 | `cmd/seeder` | Seeds a database with test data and writes development tokens. |
+| `cmd/errorcodes` | Prints the problem codes the API can answer, with their HTTP status, as `app/error-codes.json` (see [Generate](#generate)). |
 | `cmd/checkapierrors` | Checks that every operation declares the error statuses it returns. CI runs it with `go run ./cmd/checkapierrors`. |
 | `cmd/schema-docs` | Regenerates `docs/database_schema.md`. It is a separate Go module. |
 | `config/` | Configuration loading ([below](#configuration)). |
@@ -198,14 +199,24 @@ task generate:oas
 ```
 
 It writes the Core document to `api/openapi.yaml` (git-ignored) and to
-`app/openapi.yaml`, and the Platform document to `app/platform-openapi.yaml`.
-The two files under `app/` are committed. To print a document yourself, from
-`api/`:
+`app/openapi.yaml`, the Platform document to `app/platform-openapi.yaml`, and
+the list of problem codes to `app/error-codes.json`. The three files under
+`app/` are committed. To print one yourself, from `api/`:
 
 ```bash
 go run cmd/docs/main.go openapi            # Core document, on stdout
 go run cmd/docs/main.go platform-openapi   # Platform document, on stdout
+go run ./cmd/errorcodes                    # problem codes and statuses, on stdout
 ```
+
+`app/error-codes.json` lists every `UseCase.Reason` code the Go source can
+answer, with the status each is answered with and the `Retry-After` some
+carry, plus the generic codes derived from the error kind (`NOT_FOUND`,
+`VALIDATION_FAILED`, ...). `internal/errorcodes` reads it from the source, the
+way `tests/architecture` reads Appendix A of the billing specification; no server
+or database is involved. It fails when one code is answered with two statuses.
+The console's tests check their mocked refusals against it. The CI codegen job
+fails when the committed file is stale.
 
 After a change to the API contract, regenerate the console's client with
 `pnpm run generate` from `app/`.

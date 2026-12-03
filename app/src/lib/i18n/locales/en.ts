@@ -1267,6 +1267,9 @@ export default {
               deployment: 'Deployment',
               metadata: 'Metadata',
             },
+            Recovery: {
+              finish: 'Open the instance',
+            },
             createButton: 'Create Instance',
             updateButton: 'Update Instance',
             createSuccess: 'Instance created successfully',
@@ -2170,11 +2173,39 @@ export default {
                 description: 'No report was accepted during this period.',
               },
               loadMore: 'Load more reports',
+              resourceFilter: 'Resource: {{resource}}',
+              clearResource: 'Show the reports of every resource',
               OutsideRetention: {
                 title_one: 'Beyond your retention of {{count}} month',
                 title_other: 'Beyond your retention of {{count}} months',
                 titleUnknown: 'Beyond what your organization keeps',
                 showFrom: 'Show from {{date}}',
+              },
+            },
+            resources: {
+              summary_one: '{{count}} resource, {{atLimit}} at limit',
+              summary_other: '{{count}} resources, {{atLimit}} at limit',
+              none: 'No resource yet',
+              highest_one: 'The figure is the counter of the only resource',
+              highest_other:
+                'The figure is the highest counter among {{count}} resources',
+              title: 'Resources',
+              description:
+                '{{entitlement}} on {{instance}}: one counter for each resource, each measured against the same limit ({{limit}}).',
+              region: 'Resources of {{entitlement}}',
+              loading: 'Loading the resources',
+              loadMore: 'Load more resources',
+              historyLabel: 'Usage history of {{entitlement}} for {{resource}}',
+              columns: {
+                resource: 'Resource',
+                usage: 'Usage',
+                status: 'Status',
+                reports: 'Reports',
+              },
+              Empty: {
+                title: 'No resources',
+                description:
+                  'No resource holds a counter for this entitlement. The first accepted report for a resource creates it.',
               },
             },
           },
@@ -2330,6 +2361,265 @@ export default {
     Licenses: {
       title: 'Licenses',
       subtitle: 'Manage licenses and entitlement limits',
+      Matrix: {
+        Tabs: {
+          list: 'List',
+          matrix: 'Matrix',
+        },
+        region: 'Licenses compared, entitlement by entitlement',
+        corner: 'Entitlement',
+        group: '{{name}} · {{count}}',
+        groupIncluded: '{{included}} of {{total}}',
+        noGroup: 'In no group',
+        noColumn: 'No license is shown. Choose some under “Licenses”.',
+        noMatch: 'No entitlement matches “{{q}}”.',
+        noDifference: 'Every entitlement reads the same in the licenses shown.',
+        noEntitlement: 'The catalog has no entitlement yet.',
+        Toolbar: {
+          search: 'Search an entitlement',
+          differencesOnly: 'Differences only',
+          rowCount_one: '{{count}} entitlement',
+          rowCount_other: '{{count}} entitlements',
+          columnCount_one: '{{count}} version',
+          columnCount_other: '{{count}} versions',
+          columns_one: '{{count}} license',
+          columns_other: '{{count}} licenses',
+          columnsLabel: 'Licenses shown',
+          archived: 'Archived',
+          export: 'Export CSV',
+          exportSaved: 'Exports the saved values only',
+        },
+        Head: {
+          chooseVersion: 'Version of {{name}} shown',
+          versionOption: 'v{{number}} · {{state}}',
+          versionNumber: 'v{{number}}',
+          allVersions: 'Show every version of {{name}}',
+          oneVersion: 'Show one version of {{name}}',
+          draftExists: 'v{{number}} draft →',
+          publishUnsaved:
+            'Save or discard the changes of this version before you publish it',
+          publishToDecide:
+            'Decide the cells of this version marked to decide before you publish it',
+          publishContinued:
+            'Save or discard the changes of a published version of this license first: saving puts them on this draft',
+          publishSaving:
+            'Wait for the save to end before you publish this version',
+          toDecide_one: '{{count}} to decide',
+          toDecide_other: '{{count}} to decide',
+          noInstance: 'No instance',
+          instances_one: '{{count}} instance',
+          instances_other: '{{count}} instances',
+        },
+        Row: {
+          combined: 'Combined',
+          perResource: 'Per resource',
+          otherGroups_one: 'Also in {{count}} other group',
+          otherGroups_other: 'Also in {{count}} other groups',
+        },
+        Cell: {
+          notIncluded: 'Not included',
+          included: 'Included',
+          unlimited: 'Unlimited',
+          softLimit: '{{limit}}, soft limit +{{percent}}%',
+          softShort: 'soft +{{percent}}%',
+          perResource: '{{value}} per resource',
+          perResourceShort: 'per resource',
+          computed: '{{total}}, computed from its sources: {{parts}}',
+          computedNone: 'Not included: this version grants none of its sources',
+          followsUnsaved:
+            'Reads unsaved changes of its sources; saved: {{saved}}.',
+          addon: 'Add-on',
+          addonNamed: 'Add-on · {{name}}',
+          changed: '{{value}}, changed from {{before}}, not saved',
+          changedNewDraft:
+            '{{value}}, changed from {{before}}, not saved: goes to a new draft of this license',
+          toDecide: 'To decide',
+          note: 'Note: {{note}}',
+          noteChanged: 'Note changed, not saved.',
+          quoted: '“{{note}}”',
+          noNote: 'No note',
+        },
+        Csv: {
+          group: 'Group',
+          entitlement: 'Entitlement',
+          slug: 'Slug',
+          column: '{{name}} v{{number}}',
+          note: '{{column}} · note',
+          toDecide: '{{column}} · to decide',
+          toDecideMark: 'To decide',
+        },
+        Editor: {
+          title: 'Edit {{name}}',
+          mode: 'What this version includes of {{name}}',
+          limitMode: 'Limit',
+          limit: 'Limit',
+          atLimit: 'At the limit',
+          hard: 'Hard',
+          soft: 'Soft',
+          overage: 'Overage allowance (%)',
+          configMode: 'Configuration',
+          config: 'Configuration of {{name}}',
+          revert: 'Undo the change',
+          note: 'Note on {{name}}',
+          notePlaceholder: 'Why, what is open, whom to ask',
+          noteCounter: '{{count}}/{{max}} characters',
+          noteTitle: 'Note on {{name}}',
+          openNote: 'Note and to decide: {{name}}',
+          Errors: {
+            noteTooLong: 'A note is 500 characters at most',
+            limitRequired: 'Enter a limit',
+            limitInvalid: 'A limit is a whole number, 0 or more',
+            overageInvalid: 'The overage is a whole percentage, up to 32,767%',
+            overageRequired: 'A soft limit allows an overage above 0%',
+            configInvalidJson: 'This is not valid JSON',
+            configNotObject: 'A configuration is a JSON object',
+          },
+        },
+        Changes: {
+          region: 'Unsaved changes',
+          count_one: '{{count}} unsaved change',
+          count_other: '{{count}} unsaved changes',
+          versions_one: 'on {{count}} license version',
+          versions_other: 'on {{count}} license versions',
+          discard: 'Discard',
+          review: 'Review changes',
+          copies_one: '{{count}} draft made by a save is not finished',
+          copies_other: '{{count}} drafts made by a save are not finished',
+        },
+        Addons: {
+          readFailed:
+            'What add-ons grant on {{families}} could not be read: those cells do not say which add-on grants them.',
+          retry: 'Try again',
+        },
+        Discard: {
+          title_one: 'Discard {{count}} unsaved change?',
+          title_other: 'Discard {{count}} unsaved changes?',
+          description:
+            'The cells you changed in the matrix go back to their saved values. Nothing was sent.',
+          edits:
+            'The cells you changed in the matrix go back to their saved values; none of these changes was sent.',
+          partial_one:
+            'A save that stopped part-way already wrote some of the changes on draft {{drafts}}: they stay there, and the draft will not get the rest.',
+          partial_other:
+            'A save that stopped part-way already wrote some of the changes on drafts {{drafts}}: they stay there, and those drafts will not get the rest.',
+          unfinished_one:
+            'Draft {{drafts}} was made by a save that did not finish. It stays a draft with what that save wrote: {{lacks}} still to come from {{bases}} will not be written, and nothing will mark it as unfinished.',
+          unfinished_other:
+            'Drafts {{drafts}} were made by a save that did not finish. They stay drafts with what that save wrote: {{lacks}} still to come from {{bases}} will not be written, and nothing will mark them as unfinished.',
+          unfinishedComplete_one:
+            'Draft {{drafts}} was made by a save that did not finish. It stays a draft with what that save wrote, and nothing will mark it as unfinished.',
+          unfinishedComplete_other:
+            'Drafts {{drafts}} were made by a save that did not finish. They stay drafts with what that save wrote, and nothing will mark them as unfinished.',
+          version: '{{name}} v{{number}}',
+          Lacks: {
+            grants: 'the grants',
+            notes: 'the notes',
+            prices: 'the prices',
+            rules: 'the conversion rules',
+          },
+          keep: 'Keep editing',
+          confirm: 'Discard',
+        },
+        Review: {
+          title: 'Review changes',
+          description:
+            'What saving writes, license by license. A published version keeps its values: their changes go to a draft, and only its notes are written on it. Nothing is published.',
+          reading: 'Reading the licenses again…',
+          readFailed: 'The licenses could not be read again: {{reason}}',
+          retry: 'Try again',
+          keepEditing: 'Keep editing',
+          save: 'Save as drafts',
+          saving: 'Saving…',
+          overwrite: 'Overwrite and save',
+          routeNew: 'v{{from}}, published → v{{to}}, draft',
+          routeNewUnknown: 'v{{from}}, published → new draft',
+          routeDraft: 'v{{from}}, draft',
+          routeArchived: 'v{{from}}, archived',
+          routeGone: 'v{{from}}, deleted',
+          routePublished: 'v{{from}}, published',
+          routeNotesInPlace:
+            'v{{from}}: its notes, written on it. What its instances get does not change.',
+          noteOf: 'Note on {{name}}',
+          notesCopied_one: 'Takes the note of v{{from}}.',
+          notesCopied_other: 'Takes the {{count}} notes of v{{from}}.',
+          noteNew:
+            'v{{from}} stays as it is, and so does what its instances get. The changes go to a new draft.',
+          noteContinue:
+            'v{{from}} stays as it is, and so does what its instances get. The changes go to its draft, v{{to}}.',
+          choice: 'Where the changes to {{name}} go',
+          choiceContinue: 'Continue v{{number}}, draft',
+          choiceNew: 'Start another draft from v{{number}}',
+          finishCopy:
+            'Finishes this draft: the changes listed, and the prices of the version it was made from.',
+          copied:
+            'Also copies, as they are in the version it was made from: {{names}}.',
+          forgotten:
+            'This version is no longer a draft: the matrix no longer finishes it.',
+          drop: 'Drop these changes',
+          upToDate: 'Nothing is left to write.',
+          change: 'from {{before}} to {{after}}',
+          Blocked: {
+            archived:
+              'This version is archived: its changes cannot be saved. Discard them.',
+            aiUnavailable:
+              'AI credits are off: no draft can be made of a version that grants AI credits.',
+            gone: 'This version was deleted since the matrix read it: its changes cannot be saved.',
+            meteredByPrice:
+              'A price this draft copies meters {{names}}, which the draft would not grant. Include it again, or deprecate the price on the License page first.',
+            secondNewDraft:
+              'This save already starts a draft of this license from v{{number}}. Save first: these changes can then go to that draft.',
+          },
+          Moved: {
+            title: 'Where some changes go has changed',
+            description:
+              'A draft these changes were to continue was published or deleted since this review, so they now go to a new draft. Nothing was written: check where each license goes below, then save again.',
+          },
+          Conflicts: {
+            title: 'Changed since the matrix was read',
+            description:
+              'These cells were saved by someone else after the matrix read them. Saving writes your values over theirs; Reload takes theirs.',
+            item: '{{name}} in {{license}} v{{number}}: now {{now}}, yours {{after}}',
+            noteItem:
+              'The note on {{name}} in {{license}} v{{number}}: now {{now}}, yours {{after}}',
+            reload: 'Reload',
+          },
+        },
+        Save: {
+          saved_one: 'Saved on {{count}} draft. Nothing was published.',
+          saved_other: 'Saved on {{count}} drafts. Nothing was published.',
+          notesSaved: 'Notes saved. Nothing else changed.',
+          notDraft:
+            'v{{number}} was published meanwhile, so nothing was written on it; saving again puts these changes on a new draft',
+          failed:
+            'The save of {{name}} stopped: {{reason}}. What was written stays; what is left is still marked in the matrix, and saving again completes it.',
+        },
+        NewLicense: {
+          open: 'New license',
+          title: 'New license',
+          description:
+            'A new license, created as a draft and shown as a column. Nothing is published.',
+          name: 'Name',
+          start: 'Starts with',
+          startEmpty: 'No entitlement',
+          startFrom: 'The entitlements of {{name}} v{{number}}',
+          create: 'Create the draft',
+          created: '{{name}} was created as a draft.',
+          Errors: {
+            name: 'Enter a name',
+            nameTooLong: 'A name has at most 100 characters',
+          },
+        },
+        Refusals: {
+          cellsToDecide:
+            'This version still has entitlements to decide: {{names}}. Decide them, or clear their mark, before publishing it.',
+          toDecideOnDraftOnly:
+            'Only a draft has cells to decide. The note can still be saved without the mark.',
+          entitlementGranted:
+            'This version grants {{names}}: a granted cell is decided, and cannot be marked to decide.',
+          entitlementIsCombined:
+            'A combined entitlement is never granted, so it has nothing to decide.',
+        },
+      },
       Public: {
         label: 'Public catalog',
         switchLabel: 'List {{name}} in the public catalog',
@@ -2695,6 +2985,7 @@ export default {
           },
           Errors: {
             name: 'Name is required',
+            nameTooLong: 'A name has at most 100 characters',
             savedAsDraft: 'Saved as a draft, not published: {{reason}}',
           },
           createSuccess: 'License created successfully',
@@ -2920,7 +3211,7 @@ export default {
         configError: 'Configuration must be valid JSON',
         overagePercentPlaceholder: 'e.g. 10',
         overagePercentError:
-          'Overage allowance must be a whole percentage greater than or equal to 0',
+          'Overage allowance must be a whole percentage from 0 to 32,767',
         Status: {
           enabled: 'Enabled',
           disabled: 'Disabled',
@@ -3404,6 +3695,7 @@ export default {
             groups: 'Groups',
             type: 'Type',
             aggregationMethod: 'Aggregation Method',
+            limitScope: 'Limit applies to',
             icon: 'Icon',
             userFacing: 'User facing',
             displayOrder: 'Display order',
@@ -3432,6 +3724,7 @@ export default {
             groupSearch: 'Search groups',
             type: 'Select a type',
             aggregationMethod: 'Select an aggregation method',
+            limitScope: 'Select what the limit applies to',
             displayOrder: '0',
             unitSingular: 'seat',
             unitPlural: 'seats',
@@ -3459,6 +3752,12 @@ export default {
               'Associate this entitlement with one or more groups for filtering and reporting.',
             type: 'The type of entitlement (Boolean, Number or Config)',
             aggregationMethod: 'How multiple usage events are combined',
+            limitScope:
+              "One counter per instance measures the whole instance against the limit. One counter per resource gives each resource of the instance (a competitor, a source, a project) its own counter against the same limit; no price can meter it, and a combined entitlement cannot sum it. It can't be changed afterwards.",
+            limitScopeLocked:
+              "Set when the entitlement was created. It can't be changed.",
+            limitScopeCombined:
+              'A combined entitlement sums counters that apply to the whole instance, so it counts per instance too.',
             icon: 'Pick an icon to represent this entitlement',
             userFacing:
               'Display this entitlement in customer-facing components such as plan and pricing pages, and in the customer portal',
@@ -3535,12 +3834,16 @@ export default {
               'A source must be aggregated by Sum or Count: a weighted sum of an average, a minimum, a maximum or a latest value means nothing.',
             sourceIsCombined:
               'A source cannot be a combined entitlement itself: a combined entitlement cannot sum another.',
+            sourceIsPerResource:
+              'A source cannot count per resource: a combined entitlement sums counters that apply to the whole instance.',
             sourceUnsupportedType:
               'A source must be a Number or a Credits entitlement.',
             sourceNotFound:
               'One of the sources does not exist any more. Choose another one.',
             sourceWindowLocked:
               'This entitlement is a source of a combined entitlement, whose sources share one usage window, so it cannot take a reset cadence. Remove it from the combined entitlement first, or keep it a lifetime counter.',
+            combinedLimitScope:
+              'A combined entitlement counts per instance: it sums counters that apply to the whole instance. An entitlement that counts per resource has its usage Calculated.',
           },
           Notices: {
             resetAnchorBackToCalendar:
@@ -3675,6 +3978,7 @@ export default {
               type: 'Type',
               aggregationMethod: 'Aggregation Method',
               usageSource: 'Usage source',
+              limitScope: 'Limit applies to',
               resetPeriod: 'Usage resets',
               resetPeriodDerived: 'Usage resets (from its sources)',
               resetAnchor: 'Window aligned on',
@@ -3760,6 +4064,11 @@ export default {
       UsageSources: {
         CALCULATED_USAGE: 'Calculated',
         COMBINED_USAGE: 'Combined',
+        combinedUnavailable: 'Combined (not with one counter per resource)',
+      },
+      LimitScopes: {
+        INSTANCE: 'One counter per instance',
+        RESOURCE: 'One counter per resource',
       },
       ResetPeriods: {
         NONE: 'Never (lifetime)',
@@ -5362,6 +5671,12 @@ export default {
             title: 'Held: {{reason}}',
             description:
               'After the period closed, the usage journal behind this invoice failed a consistency check. The invoice was composed but not issued: billing does not bill an amount it cannot vouch for.',
+            descriptionItemLimit_one:
+              '{{provider}} takes at most {{count}} line on one invoice, and this draft needs {{items}}. The invoice was composed but not issued.',
+            descriptionItemLimit_other:
+              '{{provider}} takes at most {{count}} lines on one invoice, and this draft needs {{items}}. The invoice was composed but not issued.',
+            descriptionProviderLimit:
+              'The payment provider takes fewer lines than this draft has. The invoice was composed but not issued.',
             Columns: {
               meter: 'Meter',
               check: 'Check',
@@ -7640,6 +7955,7 @@ export default {
         Columns: {
           report: 'Report',
           reportedAt: 'Reported at',
+          resource: 'Resource',
           behavior: 'Behavior',
           value: 'Value',
           counter: 'Counter',
@@ -7886,6 +8202,7 @@ export default {
         INSTANCE_ENTITLEMENT_EXCEPTION_CREATED: 'Entitlement exception created',
         INSTANCE_ENTITLEMENT_EXCEPTION_EXPIRED: 'Entitlement exception expired',
         INSTANCE_ENTITLEMENT_EXCEPTION_REVOKED: 'Entitlement exception revoked',
+        INSTANCE_ENTITLEMENT_RESOURCE_DELETED: 'Entitlement resource deleted',
         INSTANCE_ENTITLEMENT_USAGE_PERIOD_ROLLED_OVER:
           'Usage period rolled over',
         INSTANCE_ENTITLEMENT_USAGE_REACHED: 'Entitlement fully used',
@@ -8063,6 +8380,7 @@ export default {
         testContextPlaceholder: '{ "user": { "cohort": "beta" } }',
         testContextInvalid: 'This is not valid JSON',
         testRun: 'Run the rule',
+        testRunFailed: 'The rule could not be run',
         testMatched: 'Matched',
         testNotMatched: 'Did not match',
         testInvalidRule: 'The rule has errors and was not run',

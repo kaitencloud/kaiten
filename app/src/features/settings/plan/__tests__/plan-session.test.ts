@@ -17,7 +17,7 @@ describe('planSessionProblem', () => {
   });
 
   it('reads any other 403 as a caller who is not an administrator', () => {
-    expect(planSessionProblem(refused(403, 'Auth.InsufficientScope'))).toBe(
+    expect(planSessionProblem(refused(403, 'RequireScope.MissingScope'))).toBe(
       'forbidden',
     );
     expect(planSessionProblem(refused(403))).toBe('forbidden');

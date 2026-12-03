@@ -7,6 +7,7 @@ import {
 } from '../_support/assertions/layout';
 import { LicenseCommercialDriver } from '../_support/drivers/license-commercial.driver';
 import { LicenseDetailDriver } from '../_support/drivers/license-detail.driver';
+import { LicenseMatrixDriver } from '../_support/drivers/license-matrix.driver';
 import { InstanceBillingDriver } from '../_support/drivers/instance-billing.driver';
 import { LicensePreviewDriver } from '../_support/drivers/license-preview.driver';
 import { LicensePriceDrawerDriver } from '../_support/drivers/license-price-drawer.driver';
@@ -15,7 +16,12 @@ import { installBillingAppMocks } from '../_support/mocks/install-billing-app-mo
 import { installLicenseAppMocks } from '../_support/mocks/install-license-app-mocks';
 import { createBillingStackModel } from '../billing/billing.scenarios';
 import { installPreviewWorld } from '../licenses/licenses.preview-world';
-import { createPricedCatalogModel } from '../licenses/licenses.scenarios';
+import {
+  createLicenseMatrixModel,
+  createLicenseMatrixNotesModel,
+  createLicenseMatrixSaveModel,
+  createPricedCatalogModel,
+} from '../licenses/licenses.scenarios';
 
 // The narrowest phone billing is checked at: narrower than the Pixel 5, which
 // the rest of the mobile suite uses.
@@ -140,5 +146,107 @@ test.describe('the preview of an invoice with an instance, add-ons and a code, o
     await expectNoHorizontalScroll(page, WIDTH);
     // The row of an add-on keeps its parts inside the dialog.
     await expectInside(preview.dialog(), preview.addOnRows().first());
+  });
+});
+
+test.describe('the licence matrix, on the narrowest phone', () => {
+  test('keeps the width of the screen, its grid scrolling inside its frame', async ({
+    page,
+  }) => {
+    await installLicenseAppMocks(page, createLicenseMatrixModel());
+    await page.goto('/catalog/licenses?view=matrix&all=starter');
+    const grid = page.getByRole('table', {
+      name: 'Licenses compared, entitlement by entitlement',
+    });
+    await expect(grid).toBeVisible();
+
+    await expectNoHorizontalScroll(page, WIDTH);
+    await expectScrollsInside(grid);
+  });
+
+  test('fits the review of the changes and the dialog of a new licence on the screen', async ({
+    page,
+  }) => {
+    await installLicenseAppMocks(page, createLicenseMatrixSaveModel());
+    const matrix = new LicenseMatrixDriver(page);
+    await matrix.goto(2);
+
+    await matrix.setLimit('Seats', 'Starter', '15');
+    await matrix.openReview();
+    // The sheet slides in from the side: its place is read once it is there.
+    await expect
+      .poll(async () => {
+        const box = await matrix.review().boundingBox();
+        return (box?.x ?? 0) + (box?.width ?? 0);
+      })
+      .toBeLessThanOrEqual(WIDTH);
+    await expectWithinScreen(matrix.review());
+    await expectNoHorizontalScroll(page, WIDTH);
+    await matrix.review().getByRole('button', { name: 'Keep editing' }).click();
+    await expect(matrix.review()).toBeHidden();
+
+    await matrix.matrix().getByRole('button', { name: 'New license' }).click();
+    await expect(matrix.newLicenseDialog()).toBeVisible();
+    await expectWithinScreen(matrix.newLicenseDialog());
+    await expectNoHorizontalScroll(page, WIDTH);
+  });
+
+  test('fits the editor of a cell, its four choices and its note, on the screen', async ({
+    page,
+  }) => {
+    await installLicenseAppMocks(page, createLicenseMatrixNotesModel());
+    const matrix = new LicenseMatrixDriver(page);
+    await matrix.goto(2);
+    await page.getByRole('button', { name: 'v2 draft →' }).click();
+    await expect(matrix.columnHead('Starter')).toContainText('1 to decide');
+
+    const editor = await matrix.openEditor('Exports', 'Starter');
+    await expect(
+      editor.getByRole('button', { name: 'To decide' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await expectWithinScreen(editor);
+    await expectNoHorizontalScroll(page, WIDTH);
+  });
+  // A phone with its keyboard open leaves the editor a third of its height:
+  // the tallest editors scroll inside their popover, down to Apply.
+  test('keeps Apply of the soft-limit and configuration editors reachable with the keyboard open', async ({
+    page,
+  }) => {
+    await installLicenseAppMocks(page, createLicenseMatrixSaveModel());
+    const matrix = new LicenseMatrixDriver(page);
+    await matrix.goto(2);
+    await page.setViewportSize({ height: 420, width: WIDTH });
+
+    for (const entitlement of ['Seats', 'Branding']) {
+      const editor = await matrix.openEditor(entitlement, 'Pro');
+      if (entitlement === 'Seats') {
+        // Soft, with its overage: the number editor at its tallest.
+        await expect(
+          editor.getByRole('textbox', { name: /Overage/ }),
+        ).toBeVisible();
+      } else {
+        // The JSON editor is fetched when first drawn, and is taller than the
+        // placeholder it replaces: the editor at its full height first.
+        await expect(
+          editor.getByRole('textbox', { name: 'Configuration of Branding' }),
+        ).toBeVisible();
+      }
+      const popover = page.locator('[data-slot="popover-content"][data-open]');
+      const box = await popover.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box?.y ?? -1).toBeGreaterThanOrEqual(0);
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(420);
+
+      const apply = editor.getByRole('button', { name: 'Apply' });
+      // The popover may still be placed or measured once more after a
+      // scroll: scroll again until Apply is in view.
+      await expect(async () => {
+        await apply.scrollIntoViewIfNeeded();
+        await expect(apply).toBeInViewport({ timeout: 1_000 });
+      }).toPass();
+      await expectWithinScreen(popover);
+      await editor.getByRole('button', { name: 'Cancel' }).click();
+      await expect(editor).toBeHidden();
+    }
   });
 });

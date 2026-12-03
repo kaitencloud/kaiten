@@ -123,9 +123,11 @@ export class WebhooksFormDriver {
     return this.picker().getByRole('listitem').getByRole('checkbox');
   }
 
-  /** A preset pill, a toggle button named by its label. */
+  /** A preset pill, a toggle button named by its label then its event count. */
   preset(label: string): Locator {
-    return this.picker().getByRole('button', { name: label, exact: true });
+    return this.picker().getByRole('button', {
+      name: new RegExp(`^${escapeRegExp(label)} \\d`),
+    });
   }
 
   // --- Selection -----------------------------------------------------------
@@ -142,10 +144,6 @@ export class WebhooksFormDriver {
   /** A chip of the Selection card, by the text it shows (a NAME, or "All 4 events"). */
   chip(name: string): Locator {
     return this.selection().getByRole('listitem').filter({ hasText: name });
-  }
-
-  async removeChip(name: string) {
-    await this.chip(name).getByRole('button').click();
   }
 
   // --- Actions -------------------------------------------------------------

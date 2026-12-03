@@ -4,6 +4,7 @@ import { zCustomer } from '@/api-client/zod.gen';
 import { billingEmailSchema } from '@/domains/customer-management';
 import { generateSlug } from '@/functionals/slug';
 import { isShadowedCustomerSlug } from '../utils/customer-path';
+import type { RefusalFields } from '@/domains/billing';
 
 const customerDomainSchema = z
   .string()
@@ -120,4 +121,4 @@ export const CUSTOMER_REFUSAL_FIELDS = {
     'CreateCustomer.InvalidBillingEmail': 'billingEmail',
     'UpdateCustomer.InvalidBillingEmail': 'billingEmail',
   },
-} as const;
+} as const satisfies RefusalFields;

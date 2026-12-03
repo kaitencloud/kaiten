@@ -7,7 +7,9 @@ import {
   setLocalReferenceCall,
   useAiAccess,
 } from '@/domains/ai-credits';
+import { useDirtyGuard } from '@/hooks/use-dirty-guard';
 import { cn } from '@/lib/utils';
+import { dropsRuleForm } from './drops-rule-form';
 import { type AiRequestType, readDecimalInput } from './engine';
 import {
   DiscardChangesDialog,
@@ -23,7 +25,6 @@ import { type CellRef, formatCell, parseCell } from './rate-card-model';
 import { ReferenceCallBar } from './reference-call-bar';
 import { focusCell, revealCell } from './reveal-cell';
 import { RequestTypeTabs } from './request-type-tabs';
-import { useDirtyGuard } from './use-dirty-guard';
 import { usePricingLabels } from './use-pricing-labels';
 import type { RateCardView } from './use-rate-card';
 
@@ -42,7 +43,7 @@ export function PricingRateCard({ search, view }: PricingRateCardProps) {
   const navigate = useNavigate();
   const access = useAiAccess();
   const labels = usePricingLabels();
-  const guard = useDirtyGuard();
+  const guard = useDirtyGuard({ drops: dropsRuleForm });
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const target = useCellPanelTarget(view);
   const { pool } = view;

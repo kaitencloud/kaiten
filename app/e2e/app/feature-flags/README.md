@@ -28,8 +28,8 @@ The console has no screen that deletes a feature flag, so the pack has no delete
 | `feature-flags.read.number.spec.ts` | A number flag: its variants (`basic`, `pro`, `enterprise`) and its two basic targeting rules. | `createNumberFeatureFlagModel()` | `number` |
 | `feature-flags.read.object.spec.ts` | An object flag: its variants, its targeting rule, and a Try it evaluation that falls back to the default variant. | `createObjectFeatureFlagModel()` | `object` |
 | `feature-flags.create.spec.ts` | Opening `/feature-flags/new`, walking the four steps, submitting, and finding the new flag in the list. | `createEmptyFeatureFlagsModel()` | `boolean` (the form default) |
-| `feature-flags.create.string.spec.ts` | The same stepper with another name and description. It keeps the form's default type and default variants. | `createEmptyFeatureFlagsModel()` | `boolean` (the form default) |
 | `feature-flags.update.spec.ts` | Configure mode: renaming the flag and its slug, adding a basic targeting rule, landing on the new slug, and the list showing the new name. | `createEditableFeatureFlagModel()` | `string` |
+| `feature-flags.targeting.spec.ts` | Configure mode on a flag with three basic rules: editing one (name and variant), deleting one after a cancelled and a confirmed question, and moving them with the arrows. Each test checks the update the page sends, the Targeting tab of the detail right after the save, and the same tab after the list is loaded again. | `createTargetingRulesFeatureFlagModel()` | `string` |
 | `feature-flags.toggle.spec.ts` | Switching to the list view (`?view=list`), toggling a flag from its card and confirming, the success toast, the tracked `feature_flag_toggled` event and the new state. | `createFeatureFlagsListModel()` | `boolean` |
 | `feature-flags.evaluation.spec.ts` | Try it with invalid JSON, then with a context that matches a rule, then the sample in the Try it history tab. | `createEvaluableFeatureFlagModel()` | `string` |
 | `feature-flags.errors.spec.ts` | A create that fails with a 500 shows an error toast, keeps the user on `/feature-flags/new` and leaves the list unchanged. | `createEmptyFeatureFlagsModel()` | `boolean` (the form default) |
@@ -45,10 +45,11 @@ The scenarios are in `feature-flags.scenarios.ts`. Each factory returns a `Featu
 
 ## Not covered yet
 
-- Creating a flag of type `string`, `number` or `object`: both create specs keep the default type, `boolean`.
+- Creating a flag of type `string`, `number` or `object`: the create spec keeps the default type, `boolean`.
 - Try it on a flag whose targeting or default variant uses `rollout_percentage` or `rollout_date`.
 - Editing the default variant, and a flag whose default variant is not `basic`.
-- Editing variants, and editing, deleting or reordering a targeting rule.
+- Editing variants.
+- Editing a targeting rule of type `rollout_percentage` or `rollout_date`, and reordering by dragging: the targeting spec edits `basic` rules and moves them with the arrows.
 
 ## Writing a spec here
 

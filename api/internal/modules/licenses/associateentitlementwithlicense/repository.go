@@ -12,6 +12,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/uow"
 	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements/licenseview"
 	entitlementvalue "github.com/kaitencloud/kaiten/api/internal/modules/entitlements/value"
+	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/entitlementnotes"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/infrastructure/db"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/prices"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema"
@@ -120,6 +121,12 @@ func (r *CommandRepository) AssociateEntitlementToLicense(ctx context.Context, l
 		return nil, err
 	}
 
+	// The grant decides its cell: a mark "to decide" on it goes, in this
+	// transaction, and the note's text stays.
+	if err := entitlementnotes.ClearToDecide(ctx, r.q(ctx), organizationID, res.LicenseID, res.EntitlementID, userID); err != nil {
+		return nil, err
+	}
+
 	valueMap, err := entitlementvalue.ToMap(res.Value)
 	if err != nil {
 		return nil, err
@@ -138,6 +145,12 @@ func (r *CommandRepository) AssociateEntitlementToLicense(ctx context.Context, l
 		Value:                          valueMap,
 		LimitCapExceededOveragePercent: int16PtrToInt32Ptr(res.LimitCapExceededOveragePercent),
 	}, nil
+}
+
+// LockLicense takes the version FOR SHARE, so a new grant and a write of notes
+// on it run one after the other. Call it first in the grant's transaction.
+func (r *CommandRepository) LockLicense(ctx context.Context, licenseSlug string, organizationID uuid.UUID) error {
+	return entitlementnotes.LockForGrant(ctx, r.q(ctx), organizationID, licenseSlug)
 }
 
 // resolveOveragePercent derives the license_entitlement column value for

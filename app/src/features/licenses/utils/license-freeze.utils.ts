@@ -1,3 +1,5 @@
+import { lookupProblemCode, type ProblemCodeTable } from '@/lib/errors';
+
 /**
  * What says a version can no longer be changed where it is. The API refuses a
  * change to what a version sells for three reasons, each with its own code, and
@@ -10,7 +12,7 @@
  */
 export type VersionFreezeReason = 'archived' | 'billed' | 'published';
 
-const FREEZE_REASON_BY_CODE: Record<string, VersionFreezeReason> = {
+const FREEZE_REASON_BY_CODE: ProblemCodeTable<VersionFreezeReason> = {
   'AssociateEntitlementToLicense.BillingActive': 'billed',
   'CreateLicensePrice.BillingActive': 'billed',
   'CreateLicensePrice.VersionArchived': 'archived',
@@ -23,7 +25,7 @@ const FREEZE_REASON_BY_CODE: Record<string, VersionFreezeReason> = {
 export const getVersionFreezeReason = (
   code: string | undefined,
 ): VersionFreezeReason | undefined =>
-  code === undefined ? undefined : FREEZE_REASON_BY_CODE[code];
+  lookupProblemCode(FREEZE_REASON_BY_CODE, code);
 
 // Typed against the reasons, since no check reads a key built from a value at
 // run time.

@@ -284,7 +284,7 @@ test.describe('the panel of a checkout, when the API refuses it', () => {
     const checkouts = new CheckoutSessionsDriver(page);
     const model = createCheckoutSessionsBillingModel();
     model.checkoutSessions.armProblem('getCheckoutSessionAdmin', {
-      code: 'GetCheckoutSessionAdmin.Unavailable',
+      code: 'UNAVAILABLE',
       detail: 'The checkouts could not be read right now',
       status: 503,
     });

@@ -10,6 +10,41 @@ export class EntitlementFormDriver {
     });
   }
 
+  dialog(): Locator {
+    return this.page.getByRole('dialog');
+  }
+
+  /** The Cancel of the first step: the way out of the dialog, which asks before it discards what an AI credit pool was given. */
+  cancelButton(): Locator {
+    return this.dialog().getByRole('button', { name: 'Cancel', exact: true });
+  }
+
+  /** The dialog is open and its form is drawn. */
+  async expectDialogOpen(title: string) {
+    await expect(this.page.getByRole('dialog', { name: title })).toBeVisible();
+    await expect(this.nameField()).toBeVisible();
+  }
+
+  async expectDialogClosed() {
+    await expect(this.dialog()).toHaveCount(0);
+  }
+
+  /** What is asked when the dialog of an AI credit pool is left with changes that were not saved. */
+  discardQuestion(): Locator {
+    return this.page.getByRole('alertdialog', {
+      name: 'Discard your changes?',
+    });
+  }
+
+  confirmDiscard(): Locator {
+    return this.discardQuestion().getByRole('button', { name: 'Discard' });
+  }
+
+  /** The answer that keeps the dialog open, whose button reads Cancel as the dialog's own does. */
+  declineDiscard(): Locator {
+    return this.discardQuestion().getByRole('button', { name: 'Cancel' });
+  }
+
   /**
    * Advance from the identity step to the type step of the wizard.
    * Only present when creating, or when editing a NUMBER entitlement — a
@@ -224,10 +259,10 @@ export class EntitlementFormDriver {
   /** The entitlements the picker of a line offers. */
   async offeredSources(position: number): Promise<string[]> {
     await this.sourceTrigger(position).click();
-    const names = await this.sourceLists()
-      .last()
-      .getByRole('option')
-      .allInnerTexts();
+    // The options mount a moment after the list opens: wait for the first one.
+    const options = this.sourceLists().last().getByRole('option');
+    await expect(options.first()).toBeVisible();
+    const names = await options.allInnerTexts();
     await this.page.keyboard.press('Escape');
     await expect(this.sourceLists()).toHaveCount(0);
 
@@ -260,6 +295,29 @@ export class EntitlementFormDriver {
   /** What is said before the button that saves new sources or weights. */
   revalueHint(): Locator {
     return this.page.getByTestId('combined-revalue-hint');
+  }
+
+  // What the limit applies to is a base-ui Select too, reached through the FormItem.
+  limitScopeTrigger(): Locator {
+    return this.page
+      .locator('[data-field-name="limitScope"]')
+      .getByRole('combobox');
+  }
+
+  /** Open the choice of what the limit applies to and pick the option with the given visible label. */
+  async selectLimitScope(label: string) {
+    await this.limitScopeTrigger().click();
+    await this.page.getByRole('option', { name: label, exact: true }).click();
+  }
+
+  /** The type of the entitlement, which decides which fields the second step holds. */
+  typeTrigger(): Locator {
+    return this.page.locator('[data-field-name="type"]').getByRole('combobox');
+  }
+
+  async selectType(label: string) {
+    await this.typeTrigger().click();
+    await this.page.getByRole('option', { name: label, exact: true }).click();
   }
 
   /** The offer to take back what was typed and not sent (creation page only). */

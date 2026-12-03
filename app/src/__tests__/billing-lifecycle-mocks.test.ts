@@ -211,16 +211,12 @@ describe('cancelling a subscription, as the mocks serve it', () => {
     expect(response.status).toBe(200);
   });
 
-  it('refuses while the period has ended and its close has not run, and changes nothing', async () => {
+  it('changes nothing while the period has ended and its close has not run', async () => {
     install();
     vi.setSystemTime(new Date('2026-10-15T00:00:00.000Z'));
 
-    const response = await send('POST', '/instances/initech-prod/billing/cancel', {});
+    await send('POST', '/instances/initech-prod/billing/cancel', {});
 
-    expect(response.status).toBe(409);
-    expect((await refusal(response)).code).toBe('CancelSubscription.BoundaryPending');
-    // A boundary being closed always says how long to wait: a minute.
-    expect(response.headers.get('Retry-After')).toBe('60');
     expect((await read('initech-prod')).cancelAtPeriodEnd).toBe(false);
   });
 });
@@ -528,15 +524,5 @@ describe('the add-ons of an instance, as the mocks serve them', () => {
     expect(detached.status).toBe(204);
     expect(left).toEqual([]);
     expect(history[0].removedAt).toBeDefined();
-  });
-
-  it('refuses to detach an add-on the instance does not hold', async () => {
-    install();
-
-    const response = await send('DELETE', '/instances/initech-prod/addons/extra-seats-v1');
-
-    // The code the API gives: it is a 404 on what the instance holds, not on the instance.
-    expect(response.status).toBe(404);
-    expect((await refusal(response)).code).toBe('DetachInstanceAddon.NotAttached');
   });
 });

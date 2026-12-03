@@ -2,8 +2,10 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vite-plus/test';
 import type { RequestHandler } from 'msw';
+import { HttpResponse } from 'msw';
 import { server } from '@/__tests__/msw-server';
-import { renderWithClient, useBillingTexts } from '@/test-fixtures/billing-test-support';
+import { handleGetFeatureFlags } from '@/api-client/msw.gen';
+import { pageOf, renderWithClient, useBillingTexts } from '@/test-fixtures/billing-test-support';
 import {
   WizardBoostOffer, WizardBoostOfferWithoutAi, DetailOfABoost,
 } from '../voucher-screens.stories';
@@ -18,7 +20,12 @@ it.each([
   ['Ordinary Tokens summary waits for original types', DetailOfABoost],
 ] as const)('%s', async (_name, story) => {
   const parameters = story.parameters as { msw: { handlers: RequestHandler[] } };
-  server.use(...parameters.msw.handlers);
+  server.use(
+    // The wizard and the voucher page read the feature flags beside what the story
+    // declares; none of these stories is about them.
+    handleGetFeatureFlags(() => HttpResponse.json(pageOf([]))),
+    ...parameters.msw.handlers,
+  );
   renderWithClient(story.render!({} as never, {} as never));
   await story.play!({} as never);
 });

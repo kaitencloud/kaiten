@@ -1,4 +1,9 @@
-import { expect, expectToast, test } from '../_support/app-test';
+import {
+  expect,
+  expectToast,
+  expectToastGone,
+  test,
+} from '../_support/app-test';
 import { recordWrites } from '../_support/assertions/requests';
 import { CustomerDetailDriver } from '../_support/drivers/customer-detail.driver';
 import { CustomerFormDriver } from '../_support/drivers/customer-form.driver';
@@ -104,11 +109,15 @@ test.describe('the billing e-mail of a customer', () => {
       name: 'Acme Europe',
     });
 
+    // The same toast comes back with the second update: let the first one go, so that
+    // the one waited for below is the second.
+    await expectToastGone(page, 'Customer updated successfully');
     await detail.startEdit();
     await form.fill({ billingEmail: 'accounts@acme.com' });
     await form.updateButton().click();
 
     await expectToast(page, 'Customer updated successfully');
+    await expect.poll(() => writes.length).toBe(2);
     expect(writes[1].body).toMatchObject({ billingEmail: 'accounts@acme.com' });
     await expect(detail.detailsRow('Billing e-mail')).toContainText(
       'accounts@acme.com',

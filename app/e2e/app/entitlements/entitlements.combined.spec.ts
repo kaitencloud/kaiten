@@ -4,6 +4,7 @@ import { EntitlementsListDriver } from '../_support/drivers/entitlements-list.dr
 import { installEntitlementAppMocks } from '../_support/mocks/install-entitlement-app-mocks';
 import {
   createCombinableEntitlementsModel,
+  createCombinableWithPerResourceModel,
   createCombinedEntitlementModel,
   createMonthlyCombinedEntitlementModel,
 } from './entitlements.scenarios';
@@ -107,6 +108,88 @@ test.describe('creating a combined entitlement', () => {
     expect(await form.offeredSources(2)).toEqual(['Monthly Exports']);
   });
 
+  // A combined entitlement sums counters that apply to the whole instance: one that is kept for each
+  // resource of an instance is not one of them, so no line offers it, and the API refuses it.
+  test('never offers an entitlement that counts per resource, which a combined one cannot sum', async ({
+    page,
+  }) => {
+    const model = createCombinableWithPerResourceModel();
+    const form = new EntitlementFormDriver(page);
+
+    await installEntitlementAppMocks(page, model);
+    await page.goto('/catalog/entitlements/new');
+    await form.fill({ name: 'Credits' });
+    await form.clickNext();
+    await form.selectUsageSource('Combined');
+
+    // The catalogue holds it, summed and on the lifetime window of the first two, and it is not offered.
+    expect(await form.offeredSources(1)).toEqual([
+      'AI Credits',
+      'Firecrawl Credits',
+      'Monthly Exports',
+      'Monthly Requests',
+    ]);
+    await form.chooseSource(1, 'Firecrawl Credits');
+    expect(await form.offeredSources(2)).toEqual(['AI Credits']);
+  });
+
+  // One counter for each resource and a combined usage exclude each other, and the form keeps them
+  // apart: combined is listed and cannot be chosen while the limit applies to each resource, and
+  // choosing it holds the limit at one counter for each instance, locked.
+  test('keeps one counter for each resource and a combined usage apart', async ({
+    page,
+  }) => {
+    const model = createCombinableEntitlementsModel();
+    const form = new EntitlementFormDriver(page);
+    const writes = recordWrites(page, /\/api\/entitlements$/);
+
+    await installEntitlementAppMocks(page, model);
+    await page.goto('/catalog/entitlements/new');
+    await form.fill({ name: 'Credits' });
+    await form.clickNext();
+
+    await form.selectLimitScope('One counter per resource');
+    await form.usageSourceTrigger().click();
+    const unavailable = page.getByRole('option', {
+      name: 'Combined (not with one counter per resource)',
+    });
+    await expect(unavailable).toHaveAttribute('aria-disabled', 'true');
+    await unavailable.click({ force: true });
+    await expect(form.usageSourceTrigger()).toContainText('Calculated');
+    await expect(form.sourceRows()).toHaveCount(0);
+
+    // Back to the instance, combined is offered; choosing it locks the limit there.
+    await page.keyboard.press('Escape');
+    await form.selectLimitScope('One counter per instance');
+    await form.selectUsageSource('Combined');
+    await expect(form.limitScopeTrigger()).toBeDisabled();
+    await expect(form.limitScopeTrigger()).toContainText(
+      'One counter per instance',
+    );
+    await expect(
+      page
+        .locator('[data-field-name="limitScope"]')
+        .getByText(
+          /A combined entitlement sums counters that apply to the whole instance/,
+        ),
+    ).toBeVisible();
+
+    await form.chooseSource(1, 'Firecrawl Credits');
+    await form.chooseSource(2, 'AI Credits');
+    await form.submitButton().click();
+
+    await expect(page).toHaveURL('/catalog/entitlements/credits');
+    expect(writes).toHaveLength(1);
+    expect(writes[0].body).toMatchObject({
+      limitScope: 'INSTANCE',
+      usageSource: 'COMBINED_USAGE',
+    });
+    const stored = await page.evaluate(async () =>
+      (await fetch('/api/entitlements/credits')).json(),
+    );
+    expect(stored.limitScope).toBe('INSTANCE');
+  });
+
   test('is not sent with fewer than two sources or a weight that is not a positive number', async ({
     page,
   }) => {
@@ -181,6 +264,48 @@ test.describe('creating a combined entitlement', () => {
     // The refusal is about what was typed: changing a source takes it back.
     await form.setSourceWeight(1, '2');
     await expect(sources).not.toContainText('do not share one usage window');
+    await form.submitButton().click();
+    await expect(page).toHaveURL('/catalog/entitlements/credits');
+  });
+
+  // A combined entitlement counts per instance, and the form locks the limit there: the API refuses
+  // another scope on a creation, and there is no control the person could change to mend it. The
+  // refusal is said above the buttons, which stay in view, and goes with the next send.
+  test('says above the buttons that a combined entitlement counts per instance, in the words of the console', async ({
+    page,
+  }) => {
+    const model = createCombinableEntitlementsModel();
+    const form = new EntitlementFormDriver(page);
+    const detail = 'limitScope must be INSTANCE for a combined entitlement';
+    model.setNextProblem('create', {
+      code: 'CreateEntitlement.CombinedLimitScopeMustBeInstance',
+      detail,
+      status: 422,
+    });
+
+    await installEntitlementAppMocks(page, model);
+    await page.goto('/catalog/entitlements/new');
+    await form.fill({ name: 'Credits' });
+    await form.clickNext();
+    await form.selectUsageSource('Combined');
+    await form.chooseSource(1, 'Firecrawl Credits');
+    await form.chooseSource(2, 'AI Credits');
+    await form.submitButton().click();
+
+    const refusal = page.getByTestId('entitlement-refusal');
+    await expect(refusal).toContainText(
+      'A combined entitlement counts per instance: it sums counters that apply to the whole instance.',
+    );
+    await expect(page.getByText(detail)).toHaveCount(0);
+    await expect(refusal).toBeInViewport();
+    const [refused, send] = await Promise.all([
+      refusal.boundingBox(),
+      form.submitButton().boundingBox(),
+    ]);
+    expect(refused!.y + refused!.height).toBeLessThanOrEqual(send!.y);
+    await expect(page).toHaveURL(/\/catalog\/entitlements\/new/);
+
+    // Nothing to change: it is sent again as it is, and the refusal goes.
     await form.submitButton().click();
     await expect(page).toHaveURL('/catalog/entitlements/credits');
   });

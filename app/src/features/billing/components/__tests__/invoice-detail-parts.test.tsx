@@ -307,6 +307,104 @@ describe('the banner of a held draft', () => {
 
     expect(screen.getByText('LEDGER_NEW_CHECK')).toBeInTheDocument();
   });
+
+  describe('held for the line limit of the payment provider', () => {
+    // No meter failed: the draft is held because Stripe takes fewer lines than
+    // it has, so the API sends the limit and the number of lines it needs, and
+    // no pair.
+    const overLimit = () =>
+      held({
+        holdDetail: {
+          itemLimit: { items: 142, limit: 100, providerKind: 'STRIPE' },
+          pairs: [],
+        },
+        holdReason: 'PROVIDER_ITEM_LIMIT',
+        providerKind: 'STRIPE',
+      });
+
+    it('says the limit of the provider and the number of lines the draft needs', () => {
+      render(<HoldBanner invoice={overLimit()} />);
+
+      expect(screen.getByTestId('hold-banner')).toHaveAttribute(
+        'data-hold-reason',
+        'PROVIDER_ITEM_LIMIT',
+      );
+      expect(
+        screen.getByText('Held: More lines than the payment provider accepts'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          /Stripe takes at most 100 lines on one invoice, and this draft needs 142/,
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('draws no table of meters, and does not blame a check of the usage journal', () => {
+      render(<HoldBanner invoice={overLimit()} />);
+
+      expect(screen.queryByRole('table')).toBeNull();
+      expect(screen.queryByText(/consistency check/)).toBeNull();
+    });
+
+    it('still says what each way out does', () => {
+      render(<HoldBanner invoice={overLimit()} />);
+
+      expect(screen.getByText(/pushed to Stripe/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/under the provider the subscription uses now/),
+      ).toBeInTheDocument();
+    });
+
+    it('says it in French', async () => {
+      await testI18n.changeLanguage('fr');
+      try {
+        render(<HoldBanner invoice={overLimit()} />);
+
+        expect(
+          screen.getByText(
+            /Stripe accepte au plus 100 lignes sur une facture, et ce brouillon en demande 142/,
+          ),
+        ).toBeInTheDocument();
+        expect(screen.queryByRole('table')).toBeNull();
+        expect(screen.queryByText(/contrôle de cohérence/)).toBeNull();
+      } finally {
+        await testI18n.changeLanguage('en');
+      }
+    });
+
+    it('still names the reason when the API sends no limit, without a check of the journal', () => {
+      render(
+        <HoldBanner
+          invoice={held({
+            holdDetail: { pairs: [] },
+            holdReason: 'PROVIDER_ITEM_LIMIT',
+          })}
+        />,
+      );
+
+      expect(
+        screen.getByText(/The payment provider takes fewer lines than this draft has/),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/consistency check/)).toBeNull();
+      expect(screen.queryByRole('table')).toBeNull();
+    });
+
+    it('keeps the table of the meters when the API sends pairs with a limit', () => {
+      render(
+        <HoldBanner
+          invoice={held({
+            holdDetail: {
+              itemLimit: { items: 142, limit: 100, providerKind: 'STRIPE' },
+              pairs: held().holdDetail?.pairs ?? [],
+            },
+            holdReason: 'PROVIDER_ITEM_LIMIT',
+          })}
+        />,
+      );
+
+      expect(screen.getByRole('table')).toBeInTheDocument();
+    });
+  });
 });
 
 describe('the chain of replacements', () => {

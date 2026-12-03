@@ -19,8 +19,11 @@ type Command struct {
 	UsageSource *schema.UsageSource `json:"usageSource,omitempty" example:"COMBINED_USAGE"`
 	// A combined entitlement's sources, replaced as a whole: absent or empty is
 	// refused, so a client that does not know the field cannot drop them.
-	Sources    []schema.EntitlementSource `json:"sources,omitempty"`
-	GroupSlugs []string                   `json:"groupSlugs,omitempty"`
+	Sources []schema.EntitlementSource `json:"sources,omitempty"`
+	// Immutable, like Type: omitted or equal to the stored value, nothing
+	// changes; anything else is rejected.
+	LimitScope *schema.LimitScope `json:"limitScope,omitempty" example:"RESOURCE"`
+	GroupSlugs []string           `json:"groupSlugs,omitempty"`
 	// Icon token (provider:name). Overwrites the stored value; null clears it.
 	Icon *string `json:"icon,omitempty" example:"lucide:rocket"`
 	// Unit fields overwrite the stored values; absent/null clears them.

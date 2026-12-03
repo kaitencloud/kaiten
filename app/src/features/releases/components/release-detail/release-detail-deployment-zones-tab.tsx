@@ -64,24 +64,23 @@ export function ReleaseDetailDeploymentZonesTab() {
           </span>
         ),
       },
-      createActionsColumn<ReleaseDetailLinkedDeploymentZone>(
-        (deploymentZone) =>
-          deploymentZone.slug ? (
-            <TableActionButton
-              tooltip={t(
-                'Pages.Releases.Detail.links.openDeploymentZone',
-                'Open deployment zone',
-              )}
-              asChild
+      createActionsColumn<ReleaseDetailLinkedDeploymentZone>((deploymentZone) =>
+        deploymentZone.slug ? (
+          <TableActionButton
+            tooltip={t(
+              'Pages.Releases.Detail.links.openDeploymentZone',
+              'Open deployment zone',
+            )}
+            asChild
+          >
+            <Link
+              to="/releases/deployment-zones/$zoneSlug"
+              params={{ zoneSlug: deploymentZone.slug }}
             >
-              <Link
-                to="/releases/deployment-zones/$zoneSlug"
-                params={{ zoneSlug: deploymentZone.slug }}
-              >
-                <ArrowRight className="size-4" />
-              </Link>
-            </TableActionButton>
-          ) : null,
+              <ArrowRight className="size-4" />
+            </Link>
+          </TableActionButton>
+        ) : null,
       ),
     ],
     [locale, t],

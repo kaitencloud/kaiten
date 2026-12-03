@@ -1,8 +1,8 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, HttpResponse } from 'msw';
 import type { AnchorHTMLAttributes } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
 import type { SubscriptionTerms } from '@/api-client';
 import {
@@ -39,6 +39,10 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 
 useBillingTexts();
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
   toast.error.mockReset();
@@ -260,13 +264,16 @@ describe('the payment terms dialog', () => {
           : HttpResponse.json(subscription({ daysUntilDueOverride: 45 }));
       }),
     );
+    // The wait the API names is a second: the clock runs, and is moved past it once the dialog says so.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const { onClose } = renderDialog();
     await userEvent.type(await daysField(), '45');
 
     await userEvent.click(await save());
 
     expect(await screen.findByTestId('boundary-closing')).toHaveTextContent('Closing the period');
-    await waitFor(() => expect(onClose).toHaveBeenCalled(), { timeout: 4000 });
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(bodies).toEqual([{ daysUntilDue: 45 }, { daysUntilDue: 45 }]);
   });
 

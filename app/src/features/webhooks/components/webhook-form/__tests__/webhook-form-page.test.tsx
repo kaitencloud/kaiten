@@ -120,6 +120,12 @@ function renderPage(webhook?: ApiWebhook) {
 }
 
 const urlInput = () => screen.getByRole('textbox', { name: 'Webhook URL' });
+// Pasted, not typed, where the test is about what the URL is and not about typing it: a URL typed
+// key by key validates the whole form again for each key.
+const pasteUrl = async (user: ReturnType<typeof userEvent.setup>, url: string) => {
+  await user.click(urlInput());
+  await user.paste(url);
+};
 const createButton = () => screen.getByRole('button', { name: 'Create Webhook' });
 const saveButton = () => screen.getByRole('button', { name: 'Save' });
 
@@ -139,7 +145,7 @@ describe('WebhookFormPage, create', () => {
       expect(screen.getByRole('heading', { name: 'New Webhook' })).toBeVisible();
       expect(createButton()).toBeDisabled();
 
-      await user.type(urlInput(), '  https://hooks.example.com/kaiten  ');
+      await pasteUrl(user, '  https://hooks.example.com/kaiten  ');
       expect(createButton()).toBeDisabled();
       await user.click(screen.getByRole('button', { name: /^Models\b/ }));
       await user.click(screen.getByRole('checkbox', { name: 'Model created' }));
@@ -181,7 +187,7 @@ describe('WebhookFormPage, create', () => {
       serveWebhooks({ refuseCreate: true });
       renderPage();
 
-      await user.type(urlInput(), 'https://hooks.example.com/kaiten');
+      await pasteUrl(user, 'https://hooks.example.com/kaiten');
       await tickCustomerCreated(user);
       await user.click(createButton());
 
@@ -203,7 +209,7 @@ describe('WebhookFormPage, create', () => {
     serveWebhooks();
     renderPage();
 
-    await user.type(urlInput(), 'ftp://files.example.com');
+    await pasteUrl(user, 'ftp://files.example.com');
     await user.tab();
 
     expect(await screen.findByText('Enter a valid http or https URL.')).toBeVisible();
@@ -217,7 +223,7 @@ describe('WebhookFormPage, create', () => {
     serveWebhooks();
     renderPage();
 
-    await user.type(urlInput(), url);
+    await pasteUrl(user, url);
 
     expect(await screen.findByText('Sent as chat messages')).toBeVisible();
     expect(
@@ -235,7 +241,7 @@ describe('WebhookFormPage, create', () => {
     serveWebhooks();
     renderPage();
 
-    await user.type(urlInput(), 'https://hooks.slack.com/workflows/T000/A000/1/XXXX');
+    await pasteUrl(user, 'https://hooks.slack.com/workflows/T000/A000/1/XXXX');
 
     expect(screen.queryByText('Sent as chat messages')).toBeNull();
   });
@@ -300,7 +306,7 @@ describe('WebhookFormPage, edit', () => {
         'true',
       );
       await user.clear(urlInput());
-      await user.type(urlInput(), 'https://api.example.com/hooks/new');
+      await pasteUrl(user, 'https://api.example.com/hooks/new');
       await user.click(saveButton());
 
       await waitFor(() => {

@@ -5,6 +5,7 @@ import {
   getQuantityProblem,
   MAX_ADDON_QUANTITY,
 } from '../utils/instance-addons.utils';
+import type { RefusalFields } from '@/domains/billing';
 
 const ADDON_ERROR_KEY =
   'Pages.Customers.Instances.Detail.Billing.Addons.Attach.Errors.addon';
@@ -113,4 +114,4 @@ export const ATTACH_ADDON_REFUSAL_FIELDS = {
     'AttachInstanceAddon.QuantityExceedsMax': 'quantity',
   },
   byLocation: { addonSlug: 'addonSlug', quantity: 'quantity' },
-} as const;
+} as const satisfies RefusalFields;

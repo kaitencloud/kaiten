@@ -34,7 +34,10 @@ type AddonFormDialogProps = {
   addon?: Addon;
   /** The family a new version joins; a new family when left out. */
   family?: AddonFamily;
-  /** Closes the dialog: the route leads back to the page under it. */
+  /**
+   * Leaves the dialog: the route goes back to where it was opened from, or takes the place of its
+   * entry with the page beneath.
+   */
   onClose: () => void;
   /** Called once the API accepted the version, with what it answered. */
   onSaved: (saved: Addon) => void;

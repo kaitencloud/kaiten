@@ -1,6 +1,8 @@
+import type { ProblemCodeTable } from './problem-code';
+
 // Specific management/report codes override server English details only for
 // this feature; all older error handling keeps its existing contract.
-export const AI_API_ERROR_KEYS: Record<string, string> = {
+export const AI_API_ERROR_KEYS: ProblemCodeTable<string> = {
   'AIUsage.Disabled': 'AI.Errors.unavailable',
   'ReportEntitlementUsageMetric.AiIdempotencyKeyUnsupported':
     'AI.Errors.aiIdempotencyKeyUnsupported',
@@ -29,7 +31,6 @@ export const AI_API_ERROR_KEYS: Record<string, string> = {
   'UpdateConversionRule.InvalidRates': 'Errors.api.VALIDATION',
   'UpdateConversionRule.InvalidBounds': 'AI.invalidMaximum',
   'UpdateConversionRule.InvalidPricing': 'AI.invalidMaximum',
-  'UpdateConversionRule.InvalidRequestType': 'Errors.api.VALIDATION',
   'UpdateConversionRule.LicenseNotFound': 'Errors.api.NOT_FOUND',
   'UpdateConversionRule.ReferenceNotFound': 'Errors.api.NOT_FOUND',
   'GetConversionRule.LicenseNotFound': 'Errors.api.NOT_FOUND',

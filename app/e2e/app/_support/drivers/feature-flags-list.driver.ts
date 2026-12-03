@@ -34,16 +34,8 @@ export class FeatureFlagsListDriver {
     await this.page.getByRole('button', { name: 'List', exact: true }).click();
   }
 
-  async switchToTableView() {
-    await this.page.getByRole('button', { name: 'Table', exact: true }).click();
-  }
-
   async openFlag(name: string) {
     await this.tableRow(name).click();
-  }
-
-  async openConfigureFromCard(name: string) {
-    await this.card(name).getByRole('link', { name: 'Configure' }).click();
   }
 
   async toggleFromCard(name: string) {

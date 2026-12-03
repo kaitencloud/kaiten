@@ -12,9 +12,11 @@ import {
   getProblemCode,
   placeRefusalOnFields,
   setProblemFieldError,
+  type RefusalFields,
 } from '@/domains/billing';
 import type { FormRecovery } from '@/functionals/form-recovery';
 import { useAppForm } from '@/hooks/form';
+import type { ProblemCode } from '@/lib/errors';
 import {
   invalidatePublishableKeyQueries,
   publishableKeysQueryOptions,
@@ -46,10 +48,11 @@ const REFUSAL_FIELDS = {
     turnstileSecret: 'turnstileSecret',
     turnstileSiteKey: 'turnstileSiteKey',
   },
-} as const;
+} as const satisfies RefusalFields;
 
 /** The refusal of a change to a key that was revoked in the meantime. */
-export const REVOKED_REFUSAL = 'UpdatePublishableKey.Revoked';
+export const REVOKED_REFUSAL =
+  'UpdatePublishableKey.Revoked' satisfies ProblemCode;
 
 /**
  * The refusals of a key that would open the anonymous checkout without a site key and a
@@ -57,16 +60,16 @@ export const REVOKED_REFUSAL = 'UpdatePublishableKey.Revoked';
  * said in the console's words, as the form's own rule says them, and not in the API's
  * developer-facing sentence.
  */
-const TURNSTILE_REFUSALS = new Set([
+const TURNSTILE_REFUSALS: ReadonlySet<string> = new Set([
   'CreatePublishableKey.TurnstileNotConfigured',
   'UpdatePublishableKey.TurnstileNotConfigured',
-]);
+] as const satisfies readonly ProblemCode[]);
 
 /** The refusals of a secret on a deployment that has no Vault to store it in. */
-const VAULT_REFUSALS = new Set([
+const VAULT_REFUSALS: ReadonlySet<string> = new Set([
   'CreatePublishableKey.VaultNotConfigured',
   'UpdatePublishableKey.VaultNotConfigured',
-]);
+] as const satisfies readonly ProblemCode[]);
 
 // The fields whose change takes back the refusal of the switch: it is about what they
 // say together. The choice made on a stored secret does the same from its buttons, which
@@ -181,13 +184,21 @@ export function usePublishableKeyForm({
           // elsewhere in the meantime: the key is read again, and the form stops saying
           // that one is stored. The PATCH reads the secret from the values alone, so the
           // values the form opened with need no change.
-          if (publishableKey && formApi.state.values.turnstileSecretAction === 'keep') {
+          if (
+            publishableKey &&
+            formApi.state.values.turnstileSecretAction === 'keep'
+          ) {
             void invalidatePublishableKeyQueries(queryClient);
             // A read that fails leaves the form as it was: the refusal is said anyway.
             const keys = await queryClient
-              .fetchQuery({ ...publishableKeysQueryOptions(true), staleTime: 0 })
+              .fetchQuery({
+                ...publishableKeysQueryOptions(true),
+                staleTime: 0,
+              })
               .catch(() => undefined);
-            const fresh = keys?.items.find(({ id }) => id === publishableKey.id);
+            const fresh = keys?.items.find(
+              ({ id }) => id === publishableKey.id,
+            );
             if (fresh && !fresh.turnstileSecretConfigured) {
               formApi.setFieldValue('turnstileSecretOnFile', false);
               formApi.setFieldValue('turnstileSecretAction', 'set');

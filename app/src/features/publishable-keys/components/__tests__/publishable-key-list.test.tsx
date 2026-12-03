@@ -1,14 +1,19 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { Suspense } from 'react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import { useBillingTexts } from '@/test-fixtures/billing-test-support';
+import {
+  createLoadedPageClient,
+  renderWithClient,
+  useBillingTexts,
+} from '@/test-fixtures/billing-test-support';
 import { buildPublishableKey } from '../../../../../e2e/app/_support/fixtures';
+import { publishableKeysQueryOptions } from '../../queries';
 import { PublishableKeysPageContent } from '..';
 import {
   LEGACY,
   PRICING,
   READ_ONLY_SCOPES,
-  renderScreen,
   serveKeys,
   sessionWith,
 } from './publishable-key-test-support';
@@ -28,13 +33,22 @@ beforeEach(() => {
   getAuthToken.mockResolvedValue(sessionWith());
 });
 
-const page = (includeRevoked = false, onChange = vi.fn()) =>
-  renderScreen(
-    <PublishableKeysPageContent
-      includeRevoked={includeRevoked}
-      onIncludeRevokedChange={onChange}
-    />,
+// The page as its route draws it: the keys are loaded first, so the page never suspends, and never
+// shows a fallback that React keeps for 300 ms before the list.
+const page = async (includeRevoked = false, onChange = vi.fn()) => {
+  const client = createLoadedPageClient();
+  await client.ensureQueryData(publishableKeysQueryOptions(includeRevoked));
+
+  return renderWithClient(
+    <Suspense fallback={null}>
+      <PublishableKeysPageContent
+        includeRevoked={includeRevoked}
+        onIncludeRevokedChange={onChange}
+      />
+    </Suspense>,
+    client,
   );
+};
 
 const row = (label: string) =>
   screen.getByRole('row', { name: new RegExp(label) });
@@ -42,7 +56,7 @@ const row = (label: string) =>
 describe('the list of publishable keys', () => {
   it('lists the live keys with what tells them apart, and never a key', async () => {
     serveKeys();
-    page();
+    await page();
 
     expect(await screen.findByRole('row', { name: /pricing/ })).toBeVisible();
     const pricing = row('pricing');
@@ -72,7 +86,7 @@ describe('the list of publishable keys', () => {
       revokedAt: '2026-08-15T12:00:00Z',
     });
     serveKeys([PRICING, open, revoked, LEGACY]);
-    page(true);
+    await page(true);
 
     expect(
       await screen.findByRole('row', { name: /storefront checkout/ }),
@@ -95,7 +109,7 @@ describe('the list of publishable keys', () => {
 
   it('says in a few words what a key is for, and leads to the switches that decide what it lists', async () => {
     serveKeys();
-    page();
+    await page();
 
     const intro = await screen.findByTestId('publishable-keys-intro');
     expect(intro).toHaveTextContent(/Kaiten-Publishable-Key/);
@@ -111,7 +125,7 @@ describe('the list of publishable keys', () => {
 
   it('asks the API for the revoked keys when the page says so, and shows them as revoked', async () => {
     const requested = serveKeys();
-    page(true);
+    await page(true);
 
     expect(await screen.findByText('Legacy checkout')).toBeVisible();
     expect(within(row('Legacy checkout')).getByText('Revoked')).toBeVisible();
@@ -129,7 +143,7 @@ describe('the list of publishable keys', () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     serveKeys();
-    page(false, onChange);
+    await page(false, onChange);
 
     await user.click(
       await screen.findByRole('switch', { name: 'Include revoked' }),
@@ -141,7 +155,7 @@ describe('the list of publishable keys', () => {
   it('folds away the origins past the third, and opens them on request', async () => {
     const user = userEvent.setup();
     serveKeys();
-    page();
+    await page();
 
     const storefront = await screen.findByRole('row', { name: /Storefront/ });
     expect(within(storefront).queryByText('https://asia.store.acme.test')).toBeNull();
@@ -159,7 +173,7 @@ describe('the list of publishable keys', () => {
   it('searches by label, by the end of the key and by origin', async () => {
     const user = userEvent.setup();
     serveKeys();
-    page();
+    await page();
     await screen.findByRole('row', { name: /pricing/ });
     const search = screen.getByRole('textbox');
 
@@ -179,7 +193,7 @@ describe('the list of publishable keys', () => {
 
   it('offers to issue a key, to edit one and to revoke one to a session that may write them', async () => {
     serveKeys();
-    page();
+    await page();
 
     expect(
       await screen.findByRole('link', { name: 'New publishable key' }),
@@ -195,7 +209,7 @@ describe('the list of publishable keys', () => {
   it('offers none of them to a session that may only read the keys', async () => {
     getAuthToken.mockResolvedValue(sessionWith(READ_ONLY_SCOPES));
     serveKeys();
-    page();
+    await page();
 
     expect(await screen.findByRole('row', { name: /pricing/ })).toBeVisible();
     expect(
@@ -209,7 +223,7 @@ describe('the list of publishable keys', () => {
 
   it('says where a key comes from when there is none, with the way to issue one', async () => {
     serveKeys([]);
-    page();
+    await page();
 
     const empty = await screen.findByTestId('publishable-keys-empty');
     expect(empty).toHaveTextContent('No publishable key yet');

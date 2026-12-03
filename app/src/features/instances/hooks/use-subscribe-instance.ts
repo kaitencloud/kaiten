@@ -4,9 +4,11 @@ import {
   getProblemCode,
   invalidateInstanceBillingQueries,
 } from '@/domains/billing';
+import { type ProblemCode } from '@/lib/errors';
 
 /** The refusal that says the tab is out of date: someone subscribed the instance after it was read. */
-const ALREADY_SUBSCRIBED = 'SubscribeInstance.AlreadySubscribed';
+const ALREADY_SUBSCRIBED =
+  'SubscribeInstance.AlreadySubscribed' satisfies ProblemCode;
 
 /**
  * Subscribes an instance. It is not optimistic: the dialog says what the API

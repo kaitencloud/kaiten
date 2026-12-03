@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { InstanceBilling, SubscriptionTerms } from '@/api-client';
 import { zSubscriptionTerms } from '@/api-client/zod.gen';
-import { isValidDaysUntilDue } from '@/domains/billing';
+import { isValidDaysUntilDue, type RefusalFields } from '@/domains/billing';
 
 const DAYS_UNTIL_DUE_ERROR_KEY =
   'Pages.Customers.Instances.Detail.Billing.Terms.Errors.daysUntilDue';
@@ -73,4 +73,4 @@ export const PAYMENT_TERMS_REFUSAL_FIELDS = {
     'UpdateInstanceBilling.ProviderNotConnected': 'providerKind',
     'UpdateInstanceBilling.UnsupportedCurrency': 'providerKind',
   },
-} as const;
+} as const satisfies RefusalFields;

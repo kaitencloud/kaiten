@@ -158,4 +158,9 @@ export class VoucherDetailDriver {
   saveButton(): Locator {
     return this.dialog().getByRole('button', { exact: true, name: 'Save' });
   }
+
+  /** The Cancel of the dialog: the way out that is not a write. */
+  cancelButton(): Locator {
+    return this.dialog().getByRole('button', { exact: true, name: 'Cancel' });
+  }
 }

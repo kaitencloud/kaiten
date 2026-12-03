@@ -1,12 +1,14 @@
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useQuery } from '@tanstack/react-query';
-import { FlaskConical } from 'lucide-react';
+import { AlertCircle, FlaskConical } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { testTargetingRule } from '@/api-client';
 import type { TargetingRuleRehearsal } from '@/api-client';
 import { allInstancesOptions } from '@/lib/api/all-pages-query-options';
+import { getApiErrorMessage } from '@/lib/errors';
 import {
   Dialog,
   DialogBody,
@@ -50,6 +52,8 @@ export function CelTestDialog({ rule }: { rule: string }) {
   const [rehearsal, setRehearsal] = useState<TargetingRuleRehearsal | null>(
     null,
   );
+  // Why the last run produced no outcome, in the API's own words.
+  const [runError, setRunError] = useState<string | null>(null);
 
   // Fetched only once the dialog opens: most rules are saved without ever
   // being rehearsed, and the list is only needed here.
@@ -59,7 +63,20 @@ export function CelTestDialog({ rule }: { rule: string }) {
   });
   const instances = instancesPage?.items ?? [];
 
+  // What a run left on the screen belongs to that run: a new run, or a dialog
+  // that is closed and opened again, starts from a clean slate.
+  const clearOutcome = () => {
+    setRehearsal(null);
+    setRunError(null);
+  };
+
+  const handleOpenChange = (next: boolean) => {
+    if (!next) clearOutcome();
+    setOpen(next);
+  };
+
   const run = async () => {
+    clearOutcome();
     let context: Record<string, unknown> = {};
     if (contextJson.trim() !== '') {
       try {
@@ -90,15 +107,15 @@ export function CelTestDialog({ rule }: { rule: string }) {
         throwOnError: true,
       });
       setRehearsal(data);
-    } catch {
-      setRehearsal(null);
+    } catch (error) {
+      setRunError(getApiErrorMessage(error));
     } finally {
       setIsRunning(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       {/* A disabled button swallows hover, so the reason sits on a wrapper. */}
       <span
         title={
@@ -221,6 +238,16 @@ export function CelTestDialog({ rule }: { rule: string }) {
           <Button type="button" onClick={run} disabled={isRunning}>
             {t('Features.Targeting.Editor.testRun')}
           </Button>
+
+          {runError && (
+            <Alert variant="destructive">
+              <AlertCircle aria-hidden />
+              <AlertTitle>
+                {t('Features.Targeting.Editor.testRunFailed')}
+              </AlertTitle>
+              <AlertDescription>{runError}</AlertDescription>
+            </Alert>
+          )}
 
           {rehearsal && <RehearsalOutcome rehearsal={rehearsal} />}
         </DialogBody>

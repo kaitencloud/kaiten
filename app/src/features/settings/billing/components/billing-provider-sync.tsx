@@ -70,7 +70,10 @@ export function ProviderSyncLine({ kind }: ProviderSyncLineProps) {
         <span title={standing.at}>{text}</span>
       </p>
       {standing.kind === 'ok' ? null : (
-        <p className="pl-5.5 text-xs" data-testid="billing-provider-last-success">
+        <p
+          className="pl-5.5 text-xs"
+          data-testid="billing-provider-last-success"
+        >
           {standing.lastSuccess ? (
             <span title={standing.lastSuccess}>
               {t(`${base}.lastSuccess`, {

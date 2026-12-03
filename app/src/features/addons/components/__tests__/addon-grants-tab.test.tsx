@@ -1,4 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { useRouterState } from '@tanstack/react-router';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { Suspense } from 'react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -17,32 +20,36 @@ import {
   handleUnassignAddonEntitlement,
   handleUpdateAddonEntitlement,
 } from '@/api-client/msw.gen';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import {
+  createLoadedPageClient,
   pageOf,
   refusal,
   sessionToken,
   useBillingTexts,
 } from '@/test-fixtures/billing-test-support';
+import { renderWithRouteHistory } from '@/test-fixtures/route-history-test-support';
 import { buildGrant } from '../../../../../e2e/app/_support/fixtures/build-pricing';
 import { buildLicense } from '../../../../../e2e/app/_support/fixtures/build-license';
 import { billingCapabilitiesProfiles } from '../../../../../e2e/app/_support/model/billing-capabilities';
+import { addonCompatibilityQueryOptions, addonLicenseFamiliesQueryOptions } from '@/domains/billing';
+import { addonGrantsQueryOptions, addonQueryOptions, entitlementsQueryOptions } from '../../queries';
 import { AddonGrantsTab } from '../grants';
 import {
   API_CALLS,
   ENTITLEMENTS,
   licenseFamily,
-  renderScreen,
   SEATS_DRAFT,
   seatsGrant,
 } from './addon-test-support';
 
 const getAuthToken = vi.hoisted(() => vi.fn());
-const navigate = vi.hoisted(() => vi.fn());
 
 vi.mock('@/lib/auth-token', () => ({ getAuthToken }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+// The router is the real one of the provider the tab is mounted in: the dialog leaves through its history.
 vi.mock('@tanstack/react-router', async () =>
-  (await import('./addon-test-support')).createAddonRouterModule(navigate),
+  (await import('./addon-test-support')).createAddonRouterModule(vi.fn(), true),
 );
 
 useBillingTexts();
@@ -50,7 +57,6 @@ useBillingTexts();
 const SCOPES = ['read:billing', 'read:addons', 'write:addons', 'read:licenses'];
 
 beforeEach(() => {
-  navigate.mockReset();
   getAuthToken.mockResolvedValue(sessionToken(SCOPES));
   server.use(
     handleGetBillingCapabilities({ body: billingCapabilitiesProfiles.stackWithAddons() }),
@@ -62,8 +68,76 @@ beforeEach(() => {
   );
 });
 
-const renderTab = (grantParam?: string) =>
-  renderScreen(<AddonGrantsTab addonSlug={SEATS_DRAFT.slug} grantParam={grantParam} />);
+// The client of the tab on screen, and how many times the grants of a license were read.
+let tabClient: ReturnType<typeof createLoadedPageClient>;
+let licenseReads = 0;
+
+beforeEach(() => {
+  licenseReads = 0;
+});
+
+/**
+ * Resolves once the grants of the license have been read and shown: a warning that is going to
+ * appear has appeared by then, so that a test that expects none can look.
+ */
+async function licenseGrantsShown() {
+  await waitFor(() => expect(licenseReads).toBeGreaterThan(0));
+  await waitFor(() => expect(tabClient.isFetching()).toBe(0));
+  await act(async () => {});
+}
+
+const OVERVIEW = `/catalog/addons/${SEATS_DRAFT.slug}`;
+const TAB = `${OVERVIEW}/entitlements`;
+// The route of the tab, as the route tree writes it: the dialog leaves for it.
+const TAB_ROUTE = '/catalog/addons/$addonSlug/entitlements';
+
+/** What the browser holds when a link of the tab opened the dialog: the tab, then the dialog over it. */
+const openedFromTheTab = (grantParam?: string) =>
+  grantParam === undefined ? [TAB] : [TAB, `${TAB}?grant=${grantParam}`];
+
+/**
+ * The tab as its route draws it: the grant it opens is the one the address holds, as the route's
+ * search holds it, which follows the page the router has loaded and not the one it is going to.
+ */
+function TabAtItsAddress() {
+  const grant = useRouterState({
+    select: (state) => (state.resolvedLocation?.search as { grant?: string } | undefined)?.grant,
+  });
+
+  return <AddonGrantsTab addonSlug={SEATS_DRAFT.slug} grantParam={grant} />;
+}
+
+type Routes = NonNullable<Parameters<typeof renderWithRouteHistory>[1]['routes']>;
+
+/** The tab in the console's providers, on a history that is the test's to read: the dialog its address names leaves through it. */
+async function renderTab(
+  grantParam?: string,
+  entries = openedFromTheTab(grantParam),
+  routes: Routes = [TAB_ROUTE],
+) {
+  // What the route loads before the tab is drawn, as it loads it: the tab never suspends, so no
+  // fallback is shown and then replaced, which React holds back for 300 ms.
+  const client = createLoadedPageClient();
+  tabClient = client;
+  await Promise.all([
+    client.ensureQueryData(addonQueryOptions(SEATS_DRAFT.slug)),
+    client.ensureQueryData(addonGrantsQueryOptions(SEATS_DRAFT.slug)),
+    client.ensureQueryData(entitlementsQueryOptions),
+    client.prefetchQuery(addonCompatibilityQueryOptions(SEATS_DRAFT.slug)),
+    client.prefetchQuery(addonLicenseFamiliesQueryOptions()),
+  ]);
+
+  return renderWithRouteHistory(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <Suspense fallback={null}>
+          <TabAtItsAddress />
+        </Suspense>
+      </TooltipProvider>
+    </QueryClientProvider>,
+    { entries, routes },
+  );
+}
 
 /** Records what the API is asked to give the version. */
 function serveAssign(answer?: (body: NewAddonGrant) => Response) {
@@ -93,7 +167,7 @@ const choose = async (name: string) => {
 
 describe('the grants of a version', () => {
   it('say what one unit gives, how it combines with the license, and the overage it allows', async () => {
-    renderTab();
+    await renderTab();
 
     const row = (await screen.findByText('Seats')).closest('tr');
 
@@ -126,7 +200,7 @@ describe('the grants of a version', () => {
         ],
       }),
     );
-    renderTab();
+    await renderTab();
 
     expect(await screen.findByText('Enabled')).toBeInTheDocument();
     expect(screen.getByText('Hard limit')).toBeInTheDocument();
@@ -134,7 +208,7 @@ describe('the grants of a version', () => {
   });
 
   it('offer to add one, while an entitlement is left to grant and the session may write', async () => {
-    renderTab();
+    await renderTab();
 
     expect(await screen.findByRole('link', { name: 'Add entitlement' })).toHaveAttribute(
       'href',
@@ -144,7 +218,7 @@ describe('the grants of a version', () => {
 
   it('are only read by a session that may not write them', async () => {
     getAuthToken.mockResolvedValue(sessionToken(['read:billing', 'read:addons']));
-    renderTab();
+    await renderTab();
 
     await screen.findByText('Seats');
 
@@ -157,7 +231,7 @@ describe('the grants of a version', () => {
     server.use(
       handleListEntitlements({ body: pageOf([ENTITLEMENTS[0]!]) }),
     );
-    renderTab();
+    await renderTab();
 
     await screen.findByText('Seats');
 
@@ -168,7 +242,7 @@ describe('the grants of a version', () => {
 describe('giving a version a grant', () => {
   it("sends a number that adds to the license's, with no overage so that it inherits the license's", async () => {
     const bodies = serveAssign();
-    renderTab('new');
+    const route = await renderTab('new');
     await choose('API Calls');
 
     await userEvent.type(await screen.findByLabelText(/Value per unit/), '1000');
@@ -184,12 +258,14 @@ describe('giving a version a grant', () => {
     });
     // The contract declares an integer and not a null: left empty, the member is not there.
     expect(bodies[0]).not.toHaveProperty('limitCapExceededOveragePercent');
-    await waitFor(() => expect(navigate).toHaveBeenCalled());
+    // The dialog is left by going back to the tab it was opened from.
+    await waitFor(() => expect(route.at()).toBe(TAB));
+    expect(route.navigations).toEqual([{ action: 'BACK', to: TAB }]);
   });
 
   it("sends the overage that was typed, which replaces the license's", async () => {
     const bodies = serveAssign();
-    renderTab('new');
+    await renderTab('new');
     await choose('API Calls');
 
     await userEvent.type(await screen.findByLabelText(/Value per unit/), '1000');
@@ -205,7 +281,7 @@ describe('giving a version a grant', () => {
 
   it("sends a flag as enabled, with none of the members of a number", async () => {
     const bodies = serveAssign();
-    renderTab('new');
+    await renderTab('new');
     await choose('Advanced Analytics');
 
     await userEvent.click(await screen.findByRole('button', { name: 'Add entitlement' }));
@@ -219,7 +295,7 @@ describe('giving a version a grant', () => {
 
   it('asks for an entitlement before it asks the API: nothing is sent while none is chosen', async () => {
     const bodies = serveAssign();
-    renderTab('new');
+    await renderTab('new');
 
     expect(await screen.findByRole('button', { name: 'Add entitlement' })).toBeDisabled();
     expect(bodies).toEqual([]);
@@ -227,7 +303,7 @@ describe('giving a version a grant', () => {
 
   it('asks for a value before it asks the API, and says what is wrong with it', async () => {
     const bodies = serveAssign();
-    renderTab('new');
+    await renderTab('new');
     await choose('API Calls');
     const value = await screen.findByLabelText(/Value per unit/);
 
@@ -246,14 +322,14 @@ describe('giving a version a grant', () => {
         detail: 'value.type must be "number" for NUMBER entitlements',
       }),
     );
-    renderTab('new');
+    const route = await renderTab('new');
     await choose('API Calls');
     await userEvent.type(await screen.findByLabelText(/Value per unit/), '1000');
 
     await userEvent.click(await screen.findByRole('button', { name: 'Add entitlement' }));
 
     expect(await screen.findByText('value.type must be "number" for NUMBER entitlements')).toBeInTheDocument();
-    expect(navigate).not.toHaveBeenCalled();
+    expect(route.navigations).toEqual([]);
   });
 
   it('leads to a new version when an instance with a live subscription holds this one', async () => {
@@ -263,7 +339,7 @@ describe('giving a version a grant', () => {
         detail: 'an instance with a live subscription holds this add-on version',
       }),
     );
-    renderTab('new');
+    await renderTab('new');
     await choose('API Calls');
     await userEvent.type(await screen.findByLabelText(/Value per unit/), '1000');
 
@@ -293,22 +369,25 @@ describe("the overage a grant allows, against the license's", () => {
     server.use(
       handleListAddonCompatibility({ body: { familySlugs: ['pro'] } }),
       handleListLicenseFamilies({ body: pageOf([licenseFamily('pro', pro)]) }),
-      handleGetLicenseEntitlements({
-        body: pageOf([
-          buildGrant({
-            entitlement: API_CALLS,
-            license: pro,
-            overagePercent: percent,
-            value: 100_000,
-          }),
-        ]),
+      handleGetLicenseEntitlements(() => {
+        licenseReads += 1;
+        return HttpResponse.json(
+          pageOf([
+            buildGrant({
+              entitlement: API_CALLS,
+              license: pro,
+              overagePercent: percent,
+              value: 100_000,
+            }),
+          ]),
+        );
       }),
     );
   };
 
   it("is warned about when the own overage of the add-on is lower, and about nothing else", async () => {
     serveLicense(50);
-    renderTab('new');
+    await renderTab('new');
     await choose('API Calls');
     await userEvent.type(await screen.findByLabelText(/Value per unit/), '1000');
     const overage = screen.getByLabelText(/Overage allowance/);
@@ -330,20 +409,21 @@ describe("the overage a grant allows, against the license's", () => {
   it('is not warned about when the session may not read licenses', async () => {
     getAuthToken.mockResolvedValue(sessionToken(['read:billing', 'read:addons', 'write:addons']));
     serveLicense(50);
-    renderTab('new');
+    await renderTab('new');
     await choose('API Calls');
     await userEvent.type(await screen.findByLabelText(/Value per unit/), '1000');
 
     await userEvent.type(screen.getByLabelText(/Overage allowance/), '20');
-    await new Promise((resolve) => setTimeout(resolve, 100));
 
+    // The grants of the license are never asked for, so there is nothing to compare with.
+    expect(licenseReads).toBe(0);
     expect(screen.queryByTestId('license-overage-warning')).toBeNull();
     expect(screen.queryByTestId('license-value-warning')).toBeNull();
   });
 
   it('is not warned about for a grant of 0, which the API ignores with its allowance', async () => {
     serveLicense(50);
-    renderTab('new');
+    await renderTab('new');
     await choose('API Calls');
     await userEvent.type(await screen.findByLabelText(/Value per unit/), '1000');
     await userEvent.type(screen.getByLabelText(/Overage allowance/), '20');
@@ -363,8 +443,11 @@ describe("the value a grant sets, against the license's", () => {
     server.use(
       handleListAddonCompatibility({ body: { familySlugs: ['pro'] } }),
       handleListLicenseFamilies({ body: pageOf([licenseFamily('pro', pro)]) }),
-      handleGetLicenseEntitlements({
-        body: pageOf([buildGrant({ entitlement: API_CALLS, license: pro, overagePercent: 50, value: 100_000 })]),
+      handleGetLicenseEntitlements(() => {
+        licenseReads += 1;
+        return HttpResponse.json(
+          pageOf([buildGrant({ entitlement: API_CALLS, license: pro, overagePercent: 50, value: 100_000 })]),
+        );
       }),
     );
   });
@@ -375,13 +458,13 @@ describe("the value a grant sets, against the license's", () => {
   };
 
   it('is warned about when an override is lower, and about nothing else', async () => {
-    renderTab('new');
+    await renderTab('new');
     await choose('API Calls');
     const value = await screen.findByLabelText(/Value per unit/);
     await userEvent.type(value, '2000');
 
     // Combined by MAX, as it starts: the larger of the two stays.
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await licenseGrantsShown();
     expect(screen.queryByTestId('license-value-warning')).toBeNull();
 
     await chooseBehavior('Override');
@@ -402,15 +485,14 @@ describe("the value a grant sets, against the license's", () => {
   });
 
   it('is not warned about for an unlimited override or one of 0', async () => {
-    renderTab('new');
+    await renderTab('new');
     await choose('API Calls');
     await chooseBehavior('Override');
     await userEvent.type(await screen.findByLabelText(/Value per unit/), '0');
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await licenseGrantsShown();
     expect(screen.queryByTestId('license-value-warning')).toBeNull();
 
     await userEvent.click(screen.getByRole('checkbox', { name: 'Unlimited' }));
-    await new Promise((resolve) => setTimeout(resolve, 100));
     expect(screen.queryByTestId('license-value-warning')).toBeNull();
   });
 });
@@ -427,7 +509,7 @@ describe('editing and removing a grant', () => {
         return HttpResponse.json(seatsGrant());
       }),
     );
-    renderTab('seats');
+    await renderTab('seats');
 
     const value = await screen.findByLabelText(/Value per unit/);
     expect(value).toHaveValue('5');
@@ -454,7 +536,7 @@ describe('editing and removing a grant', () => {
         return HttpResponse.json(seatsGrant());
       }),
     );
-    renderTab('seats');
+    await renderTab('seats');
 
     const value = await screen.findByLabelText(/Value per unit/);
     await userEvent.clear(value);
@@ -480,7 +562,7 @@ describe('editing and removing a grant', () => {
         return HttpResponse.json(seatsGrant());
       }),
     );
-    renderTab('seats');
+    await renderTab('seats');
 
     const value = await screen.findByLabelText(/Value per unit/);
     await userEvent.clear(value);
@@ -491,10 +573,12 @@ describe('editing and removing a grant', () => {
     expect(bodies).toHaveLength(0);
   });
 
-  it('leaves a link to a grant the version does not have, and one to a dialog that cannot open', async () => {
-    renderTab('ghost');
+  it('leaves a link to a grant the version does not have, and one to a dialog that cannot open, by taking the place of its entry', async () => {
+    await renderTab('ghost');
 
-    expect(await screen.findByTestId('left')).toHaveAttribute('data-to', '/catalog/addons/$addonSlug/entitlements');
+    const left = await screen.findByTestId('left');
+    expect(left).toHaveAttribute('data-to', '/catalog/addons/$addonSlug/entitlements');
+    expect(left).toHaveAttribute('data-replace', 'true');
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -507,7 +591,7 @@ describe('editing and removing a grant', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    renderTab();
+    await renderTab();
 
     await userEvent.click(await screen.findByRole('button', { name: 'Remove Seats' }));
     const confirmation = await screen.findByRole('alertdialog');
@@ -526,11 +610,148 @@ describe('editing and removing a grant', () => {
         }),
       ),
     );
-    renderTab();
+    await renderTab();
 
     await userEvent.click(await screen.findByRole('button', { name: 'Remove Seats' }));
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
 
     await waitFor(() => expect(screen.getAllByRole('alertdialog').some((candidate) => within(candidate).queryByRole('link', { name: 'Create a new version' }))).toBe(true));
+  });
+});
+
+describe('leaving the dialog of a grant', () => {
+  const cancel = async () =>
+    userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+  const dialogGone = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+  it.each(['Cancel', 'Escape'])('goes back to the tab it was opened from with %s', async (way) => {
+    const route = await renderTab('new');
+    await screen.findByRole('dialog');
+
+    if (way === 'Escape') {
+      await userEvent.keyboard('{Escape}');
+    } else {
+      await cancel();
+    }
+
+    await dialogGone();
+    expect(route.at()).toBe(TAB);
+    expect(route.navigations).toEqual([{ action: 'BACK', to: TAB }]);
+    // The dialog's entry is still above, as after a back.
+    expect(route.entries()).toEqual([TAB, `${TAB}?grant=new`]);
+  });
+
+  it('goes back to the tab when it was opened from a page that is not the tab', async () => {
+    const route = await renderTab('new', [OVERVIEW, `${TAB}?grant=new`]);
+
+    await cancel();
+
+    await dialogGone();
+    expect(route.at()).toBe(OVERVIEW);
+    expect(route.navigations).toEqual([{ action: 'BACK', to: OVERVIEW }]);
+  });
+
+  it('takes the place of its own entry with the tab, keeping the other parameters, when its address was opened directly', async () => {
+    const route = await renderTab('new', [`${TAB}?grant=new&other=1`]);
+
+    await cancel();
+
+    await dialogGone();
+    expect(route.at()).toBe(`${TAB}?other=1`);
+    expect(route.navigations).toEqual([{ action: 'REPLACE', to: `${TAB}?other=1` }]);
+    expect(route.entries()).toEqual([`${TAB}?other=1`]);
+    expect(route.history.canGoBack()).toBe(false);
+  });
+
+  it('goes back for the grant of an entitlement whose slug reads as a number, which the router writes between quotes', async () => {
+    const year = { ...API_CALLS, name: 'Year', slug: '2024' };
+    server.use(
+      handleListEntitlements({ body: pageOf([...ENTITLEMENTS, year]) }),
+      handleListAddonEntitlements({ body: [{ ...seatsGrant(), entitlementSlug: '2024' }] }),
+    );
+    const route = await renderTab('2024', [TAB, `${TAB}?grant=%222024%22`]);
+    await screen.findByRole('dialog');
+
+    await cancel();
+
+    await dialogGone();
+    expect(route.at()).toBe(TAB);
+    expect(route.navigations).toEqual([{ action: 'BACK', to: TAB }]);
+  });
+
+  it('goes back to the tab, and shows the way to the next version over it, when the version cannot be changed', async () => {
+    serveAssign(() =>
+      refusal(409, {
+        code: 'AssignAddonEntitlement.BillingActive',
+        detail: 'an instance with a live subscription holds this add-on version',
+      }),
+    );
+    const route = await renderTab('new');
+    await choose('API Calls');
+    await userEvent.type(await screen.findByLabelText(/Value per unit/), '1000');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Add entitlement' }));
+
+    // The dialog of the refusal is the tab's own: it is there once the grant has been left.
+    const frozen = await screen.findByRole('alertdialog');
+    expect(within(frozen).getByRole('link', { name: 'Create a new version' })).toBeInTheDocument();
+    await dialogGone();
+    // A refusal ends the person's own write: it goes back like a close, so the tab is held once.
+    expect(route.at()).toBe(TAB);
+    expect(route.navigations).toEqual([{ action: 'BACK', to: TAB }]);
+    expect(route.entries()).toEqual([TAB, `${TAB}?grant=new`]);
+    expect(screen.getByRole('alertdialog')).toBe(frozen);
+  });
+
+  it('takes the place of its own entry with the tab, and shows the way to the next version over it, when the version cannot be changed and its address was opened directly', async () => {
+    serveAssign(() =>
+      refusal(409, {
+        code: 'AssignAddonEntitlement.BillingActive',
+        detail: 'an instance with a live subscription holds this add-on version',
+      }),
+    );
+    const route = await renderTab('new', [`${TAB}?grant=new`]);
+    await choose('API Calls');
+    await userEvent.type(await screen.findByLabelText(/Value per unit/), '1000');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Add entitlement' }));
+
+    const frozen = await screen.findByRole('alertdialog');
+    expect(within(frozen).getByRole('link', { name: 'Create a new version' })).toBeInTheDocument();
+    await dialogGone();
+    expect(route.at()).toBe(TAB);
+    expect(route.navigations).toEqual([{ action: 'REPLACE', to: TAB }]);
+    expect(route.entries()).toEqual([TAB]);
+    expect(screen.getByRole('alertdialog')).toBe(frozen);
+  });
+
+  it('does nothing when it is left while the page the person went back to is still loading', async () => {
+    let release!: () => void;
+    const loading = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const entries = [OVERVIEW, `${TAB}?grant=new`];
+    // The router of the helper holds the page the person goes back to.
+    const route = await renderTab('new', entries, [
+      { loader: () => loading, path: '/catalog/addons/$addonSlug' },
+      TAB_ROUTE,
+    ]);
+    await screen.findByRole('dialog');
+
+    // The back button, before the dialog is left: the router is pending on the page it leads to, the
+    // history is already there, and the tab is drawn with that location.
+    act(() => route.history.back());
+    await waitFor(() => expect(route.router.state.status).toBe('pending'));
+    route.navigations.length = 0;
+    await cancel();
+
+    expect(route.at()).toBe(OVERVIEW);
+    expect(route.navigations).toEqual([]);
+
+    release();
+    await waitFor(() => expect(route.router.state.status).toBe('idle'));
+    expect(route.at()).toBe(OVERVIEW);
+    expect(route.navigations).toEqual([]);
+    expect(route.entries()).toEqual(entries);
   });
 });

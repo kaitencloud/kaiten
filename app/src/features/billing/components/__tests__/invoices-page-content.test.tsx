@@ -15,8 +15,10 @@ import {
   renderWithClient,
   useBillingTexts,
 } from '@/test-fixtures/billing-test-support';
+import { invoicesQueryOptions } from '@/domains/billing';
 import { billingCapabilitiesProfiles } from '../../../../../e2e/app/_support/model/billing-capabilities';
-import type { InvoicesSearch } from '../../schemas/invoices-search.schema';
+import { handoffQueryOptions } from '../../queries';
+import { readInvoicesLoaderDeps, type InvoicesSearch } from '../../schemas/invoices-search.schema';
 import { InvoicesPageContent } from '../invoices/invoices-page-content';
 
 vi.mock('@tanstack/react-router', async () =>
@@ -41,18 +43,33 @@ function serveInvoices(...pages: PageInvoiceSummary[]) {
   return asked;
 }
 
-const renderPage = (search: InvoicesSearch = {}) =>
-  renderWithClient(
+// The page as its route draws it: the route loads what the view shows first (as `loader` of
+// `routes/invoices/index.tsx` does), so the page never suspends, and never shows a fallback that
+// React keeps for 300 ms before the page.
+const renderPage = async (search: InvoicesSearch = {}) => {
+  const client = createLoadedPageClient();
+  const deps = readInvoicesLoaderDeps(search);
+  const invoices = invoicesQueryOptions(deps.scope);
+
+  if (deps.queue) {
+    void client.prefetchQuery(invoices);
+    await client.ensureQueryData(handoffQueryOptions(deps.queue));
+  } else {
+    await client.ensureQueryData(invoices);
+  }
+
+  return renderWithClient(
     <Suspense fallback={null}>
       <InvoicesPageContent onScopeChange={vi.fn()} search={search} />
     </Suspense>,
-    createLoadedPageClient(),
+    client,
   );
+};
 
 describe('the page of the invoices', () => {
   it('titles the list', async () => {
     serveInvoices(pageOf([invoiceRow('inv-1', 'Initech')]));
-    renderPage();
+    await renderPage();
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Invoices' }),
@@ -69,7 +86,7 @@ describe('the page of the invoices', () => {
       pageOf([invoiceRow('inv-1', 'Initech')], 'cursor-2'),
       pageOf([invoiceRow('inv-2', 'Globex')]),
     );
-    renderPage({ customerSlug: 'initech' });
+    await renderPage({ customerSlug: 'initech' });
 
     expect(await screen.findByText('Globex')).toBeInTheDocument();
     expect(screen.getByText('Initech')).toBeInTheDocument();
@@ -83,7 +100,7 @@ describe('the page of the invoices', () => {
 
   it('asks the API for the scope and for no other filter: the rest is the page\'s', async () => {
     const asked = serveInvoices(pageOf([invoiceRow('inv-1', 'Initech')]));
-    renderPage({ instanceSlug: 'initech-production' });
+    await renderPage({ instanceSlug: 'initech-production' });
 
     await screen.findByText('Initech');
 
@@ -99,7 +116,7 @@ describe('the page of the invoices, opened by a link', () => {
         invoiceRow('inv-2', 'Globex'),
       ]),
     );
-    renderPage({ status: 'PUSH_FAILED' });
+    await renderPage({ status: 'PUSH_FAILED' });
 
     expect(await screen.findByText('Initech')).toBeInTheDocument();
     expect(screen.queryByText('Globex')).toBeNull();
@@ -108,7 +125,7 @@ describe('the page of the invoices, opened by a link', () => {
 
   it('asks the API for the scope alone: the filter of the link is the page\'s', async () => {
     const asked = serveInvoices(pageOf([invoiceRow('inv-1', 'Initech')]));
-    renderPage({ customerSlug: 'initech', status: 'PUSH_FAILED', view: 'held' });
+    await renderPage({ customerSlug: 'initech', status: 'PUSH_FAILED', view: 'held' });
 
     await waitFor(() => expect(asked).toHaveLength(1));
     expect([...asked[0].keys()].sort()).toEqual(['customerSlug', 'limit']);
@@ -125,7 +142,7 @@ describe('who collects, on the page of the invoices', () => {
 
   it('is not a column while NoOp collects every invoice', async () => {
     serveInvoices(pageOf(rows));
-    renderPage();
+    await renderPage();
 
     await screen.findByText('Initech');
     expect(providerHeader()).toBeNull();
@@ -138,7 +155,7 @@ describe('who collects, on the page of the invoices', () => {
       }),
     );
     serveInvoices(pageOf(rows));
-    renderPage();
+    await renderPage();
 
     await screen.findByText('Initech');
     expect(await screen.findByRole('columnheader', { name: 'Provider' })).toBeInTheDocument();
@@ -153,7 +170,7 @@ describe('who collects, on the page of the invoices', () => {
     serveInvoices(
       pageOf([invoiceRow('inv-1', 'Initech', { providerKind: 'STRIPE' }), rows[1]]),
     );
-    renderPage();
+    await renderPage();
 
     await screen.findByText('Initech');
     expect(await screen.findByRole('columnheader', { name: 'Provider' })).toBeInTheDocument();
@@ -166,7 +183,7 @@ describe('who collects, on the page of the invoices', () => {
       }),
     );
     serveInvoices(pageOf(rows));
-    renderPage();
+    await renderPage();
 
     await screen.findByText('Initech');
     expect(providerHeader()).toBeNull();
@@ -193,7 +210,7 @@ describe('the status views, on the page of the invoices', () => {
       }),
     );
     const asked = serveInvoices(pageOf(rows));
-    renderPage();
+    await renderPage();
 
     await screen.findByRole('link', { name: 'Handoff 1' });
 
@@ -215,7 +232,7 @@ describe('the status views, on the page of the invoices', () => {
 
   it('draw every invoice on the bare path', async () => {
     serveInvoices(pageOf(rows));
-    renderPage();
+    await renderPage();
 
     expect(await screen.findByText('Initech')).toBeInTheDocument();
     expect(screen.getByText('Globex')).toBeInTheDocument();
@@ -224,7 +241,7 @@ describe('the status views, on the page of the invoices', () => {
 
   it('keep the overdue invoices in the overdue view', async () => {
     serveInvoices(pageOf(rows));
-    renderPage({ view: 'overdue' });
+    await renderPage({ view: 'overdue' });
 
     expect(await screen.findByText('Globex')).toBeInTheDocument();
     expect(screen.queryByText('Initech')).toBeNull();
@@ -233,7 +250,7 @@ describe('the status views, on the page of the invoices', () => {
 
   it('keep the held invoices in the held view, and leave the filters to narrow them further', async () => {
     serveInvoices(pageOf(rows));
-    renderPage({ view: 'held' });
+    await renderPage({ view: 'held' });
 
     expect(await screen.findByText('Umbrella')).toBeInTheDocument();
     expect(screen.queryByText('Initech')).toBeNull();
@@ -242,7 +259,7 @@ describe('the status views, on the page of the invoices', () => {
 
   it('say so when a view holds nothing', async () => {
     serveInvoices(pageOf([invoiceRow('inv-ok', 'Initech')]));
-    renderPage({ view: 'held' });
+    await renderPage({ view: 'held' });
 
     expect(await screen.findByTestId('invoices-empty')).toBeInTheDocument();
     expect(screen.queryByText('Initech')).toBeNull();
@@ -250,7 +267,7 @@ describe('the status views, on the page of the invoices', () => {
 
   it('are All, Overdue and Held where billing says nothing of NoOp, and the list stays as it was', async () => {
     serveInvoices(pageOf([invoiceRow('inv-1', 'Initech')]));
-    renderPage();
+    await renderPage();
 
     await screen.findByText('Initech');
 

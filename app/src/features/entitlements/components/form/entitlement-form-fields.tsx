@@ -12,6 +12,7 @@ import FormField from '@/components/form/fields/form-field';
 import FormControl from '@/components/form/form-control';
 import { NumberInput } from '@/components/ui/number-input';
 import { cn } from '@/lib/utils';
+import { EntitlementLimitScopeField } from './entitlement-limit-scope-field';
 import { EntitlementResetPeriodFields } from './entitlement-reset-period-fields';
 import { EntitlementSlugField } from './entitlement-slug-field';
 import { EntitlementSourcesFields } from './entitlement-sources-fields';
@@ -206,15 +207,20 @@ export function EntitlementTypeFields({
         </form.AppField>
       )}
       <form.Subscribe
-        selector={(state: any) => [state.values.type, state.values.usageSource]}
+        selector={(state: any) => [
+          state.values.type,
+          state.values.usageSource,
+          state.values.limitScope,
+        ]}
       >
-        {([type, usageSource]: string[]) =>
+        {([type, usageSource, limitScope]: string[]) =>
           type === 'NUMBER' || (aiEnabled && type === 'NUMBER_AI_CREDIT') ? (
             <>
               {type === 'NUMBER' ? (
                 <EntitlementUsageSourceField
                   entitlement={entitlement}
                   form={form}
+                  perResource={limitScope === 'RESOURCE'}
                 />
               ) : null}
               {type === 'NUMBER' && usageSource === 'COMBINED_USAGE' ? (
@@ -255,6 +261,13 @@ export function EntitlementTypeFields({
                   )}
                 </form.AppField>
               )}
+              {type === 'NUMBER' ? (
+                <EntitlementLimitScopeField
+                  combined={usageSource === 'COMBINED_USAGE'}
+                  entitlement={entitlement}
+                  form={form}
+                />
+              ) : null}
               {type === 'NUMBER_AI_CREDIT' ? (
                 <form.AppField name="warningThresholdPercent">
                   {() => (

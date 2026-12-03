@@ -203,6 +203,7 @@ func TestCheckoutSessionStart(t *testing.T) {
 	require.Nil(t, read.CustomerSlug)
 	require.Nil(t, read.CompletedAt)
 	require.False(t, read.RequiresPaymentMethod)
+	require.False(t, read.PaymentMethodSaved)
 	require.Equal(t, fiber.StatusUnauthorized, readCheckout(t, uuid.NewString(), *opened.Token).StatusCode, "another session's id")
 	require.Equal(t, fiber.StatusUnauthorized, readCheckout(t, id, "ksc_unknown").StatusCode)
 	req := commonfixture.NewJSONRequest(t, "GET", checkoutSessionsPath+"/"+id, nil)

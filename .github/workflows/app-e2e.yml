@@ -130,16 +130,21 @@ jobs:
     # (libicudata.so.74 missing). Move with the Playwright release that
     # supports the next image.
     runs-on: ubuntu-24.04
-    # A shard's tests take 13 to 22 minutes. Its setup takes about one, except
-    # when the Ubuntu mirror is slow: `playwright install --with-deps` then spends
-    # 6 to 14 minutes fetching fonts (23 MB at 39 kB/s), and two or three shards a
-    # run hit it. At 30 the slowest was cancelled in every run with a test left.
+    # The tests of a shard, plus room for a slow Ubuntu mirror: a shard's setup
+    # takes about one minute, except when `playwright install --with-deps`
+    # spends 6 to 14 minutes fetching fonts (23 MB at 39 kB/s), which two or
+    # three shards a run hit. Lower it once the shard times on a production
+    # build are known.
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # About 150 tests a shard: a shard ran past 30 minutes at 190 when the runner was slow to install its packages.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        # About 300 tests a shard. The suite serves a production build, which the
+        # Playwright config builds in each shard: a separate build job would need
+        # its own install and codegen, plus an artifact to upload and download for
+        # every shard. Size the matrix from the shard times of the runs. Playwright
+        # splits by test count, in file order, and has no split by duration.
+        shard: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         working-directory: app
@@ -221,6 +226,45 @@ jobs:
         with:
           name: dev-mock-report
           path: app/bootstrap-playwright-report
+
+  e2e_moved_date:
+    name: E2E App, billing and instances played at another date
+    # Nightly only. A spec that reads the real clock without freezing it passes on the
+    # day it was written and fails on the day it bites: a month end, a leap day, a
+    # retention window that closes. E2E_NOW plays the packs that bill and that read
+    # periods at a date that is not today (see app/e2e/README.md), so such a spec
+    # fails here weeks before the real date reaches it. Move the date forward to
+    # look further ahead; a failure at this date and not at the real one is a spec
+    # that reads the clock without saying so.
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+
+      - name: Setup app E2E toolchain
+        uses: ./.github/actions/setup-app-e2e
+
+      - name: Run the billing and instances packs at 1 March 2028
+        run: ./node_modules/.bin/playwright test -c playwright.app.config.ts e2e/app/billing e2e/app/instances --project=chromium
+        env:
+          E2E_NOW: '2028-03-01T10:00:00Z'
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-moved-date-report
+          path: app/playwright-report
+          retention-days: 14
+
+      - name: Summarize first attempts and retries
+        if: always()
+        run: node scripts/test-report.mjs app-test-results.json
 
   publish_trace_preview:
     name: Publish E2E trace preview
@@ -352,7 +396,7 @@ jobs:
   notify_nightly_failure:
     name: Notify nightly failure
     runs-on: ubuntu-latest
-    needs: [e2e_storybook, e2e_app, browser_smoke, dev_mock_smoke]
+    needs: [e2e_storybook, e2e_app, browser_smoke, dev_mock_smoke, e2e_moved_date]
     if: |
       always() &&
       github.event_name == 'schedule' &&
@@ -376,6 +420,7 @@ jobs:
               `- App job: \`${{ needs.e2e_app.result }}\``,
               `- Firefox/WebKit job: \`${{ needs.browser_smoke.result }}\``,
               `- Dev mock bootstrap: \`${{ needs.dev_mock_smoke.result }}\``,
+              `- Billing and instances at another date: \`${{ needs.e2e_moved_date.result }}\``,
               '',
               'Inspect the Playwright HTML reports uploaded as run artifacts.',
               'When fixed, close the issue. Auto-deduplicated by title (one issue per day).',

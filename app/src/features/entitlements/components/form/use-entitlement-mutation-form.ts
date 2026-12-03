@@ -6,7 +6,7 @@ import type { EntitlementWritable, Entitlement } from '@/api-client';
 import { handleBillingProblem, setProblemFieldError } from '@/domains/billing';
 import type { FormRecovery } from '@/functionals/form-recovery';
 import { useAppForm } from '@/hooks/form';
-import { getApiErrorMessage } from '@/lib/errors';
+import { type ProblemReasonOf, getApiErrorMessage } from '@/lib/errors';
 import { useEntitlementFormMutations } from '../../hooks';
 import {
   conditionUnitFields,
@@ -31,12 +31,15 @@ const FORM = 'Pages.Entitlements.Mutation.Form';
 // What the API refuses in the sources of a combined entitlement, by the end of its code:
 // a create and an update refuse the same things, in the same words. They are about what
 // the person chose, so they are shown on the sources, which they can change.
-const SOURCE_REFUSALS: Record<string, string> = {
+const SOURCE_REFUSALS: Partial<
+  Record<ProblemReasonOf<'CreateEntitlement' | 'UpdateEntitlement'>, string>
+> = {
   CombinedSourceDuplicate: `${FORM}.Errors.sourceDuplicate`,
   CombinedSourceWeightInvalid: `${FORM}.Errors.sourceWeight`,
   CombinedSourcesRequired: `${FORM}.Errors.sourcesMin`,
   CombinedWindowMismatch: `${FORM}.Refusals.sourceWindowMismatch`,
   SourceIsCombined: `${FORM}.Refusals.sourceIsCombined`,
+  SourceIsPerResource: `${FORM}.Refusals.sourceIsPerResource`,
   SourceNotFound: `${FORM}.Refusals.sourceNotFound`,
   SourceUnsupportedAggregation: `${FORM}.Refusals.sourceUnsupportedAggregation`,
   SourceUnsupportedType: `${FORM}.Refusals.sourceUnsupportedType`,
@@ -63,6 +66,11 @@ const REFUSALS: Record<string, Refusal> = {
   // other refusals about the window are, and the cadence can be taken back.
   'UpdateEntitlement.SourceWindowLocked': {
     messageKey: `${FORM}.Refusals.sourceWindowLocked`,
+  },
+  // A combined entitlement counts per instance, and the form holds the choice there and locks
+  // it, so the person cannot change it to mend the refusal: shown above the buttons.
+  'CreateEntitlement.CombinedLimitScopeMustBeInstance': {
+    messageKey: `${FORM}.Refusals.combinedLimitScope`,
   },
   'CreateEntitlement.SlugConflict': {
     field: 'slug',
@@ -131,6 +139,17 @@ const entitlementFormValuesToBody = (
     body.resetPeriod = undefined;
     body.resetAnchor = undefined;
     body.warningThresholdPercent = undefined;
+    // It sums counters that apply to the whole instance, so it counts per instance too,
+    // whatever scope the values still hold (an input stored before the two were made
+    // exclusive says RESOURCE). A combined entitlement is always INSTANCE, so an edit
+    // echoes what is stored, and the API refuses the other on a creation.
+    body.limitScope = 'INSTANCE';
+  }
+  // Only a NUMBER chooses what its limit applies to: the API refuses a scope on a Boolean or
+  // a Config entitlement (400), and an AI credit pool is one balance per instance, so a form
+  // that was switched to one of them leaves the choice it held behind.
+  if (body.type !== 'NUMBER') {
+    body.limitScope = undefined;
   }
   conditionUnitFields(body);
 
@@ -184,13 +203,21 @@ export const useEntitlementMutationForm = (
     },
     listeners: {
       onChange: ({ formApi }) => {
+        const combined = isCombinedFormValues(formApi.state.values);
         // A credit pool and a combined entitlement are always summed.
         if (
-          (formApi.state.values.type === 'NUMBER_AI_CREDIT' ||
-            isCombinedFormValues(formApi.state.values)) &&
+          (formApi.state.values.type === 'NUMBER_AI_CREDIT' || combined) &&
           formApi.state.values.aggregationMethod !== 'SUM'
         )
           formApi.setFieldValue('aggregationMethod', 'SUM');
+        // A combined entitlement sums counters that apply to the whole instance, so it counts
+        // per instance too. The fields keep the two choices apart (combined is not offered
+        // while the limit applies to each resource, and the scope is locked once combined is
+        // chosen); this keeps them apart for any change of the values. It does not hear a
+        // restore, which sets them with `reset`: `entitlementRecovery` mends those, and the
+        // body sends INSTANCE for a combined entitlement whatever the values hold.
+        if (combined && formApi.state.values.limitScope !== 'INSTANCE')
+          formApi.setFieldValue('limitScope', 'INSTANCE');
       },
     },
     onSubmit: async ({ formApi, value }) => {

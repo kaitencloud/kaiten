@@ -153,6 +153,40 @@ export const createEntitlements = (): Entitlement[] => [
     unitPlural: 'exports',
     unitSingular: 'export',
   }),
+  // One counter for each competitor an instance follows, each against the same limit.
+  buildEntitlement({
+    aggregationMethod: 'SUM',
+    description:
+      'Sources followed for each competitor, a counter for each competitor against the same limit',
+    displayOrder: 7,
+    limitScope: 'RESOURCE',
+    name: 'Sources per Competitor',
+    slug: 'sources-per-competitor',
+    type: 'NUMBER',
+    unitPlural: 'sources',
+    unitSingular: 'source',
+  }),
+  // Granted by no version: the weighted sum of two monthly counters, the API
+  // calls and the shared AI credit pool, which each version makes from what it
+  // grants of them (unlimited where the API calls are).
+  buildEntitlement({
+    aggregationMethod: 'SUM',
+    description:
+      'API calls and AI credits counted together: a unit per hundred calls, a unit per credit',
+    displayOrder: 8,
+    name: 'Usage Units',
+    resetAnchor: 'CALENDAR',
+    resetPeriod: 'MONTH',
+    slug: 'usage-units',
+    sources: [
+      { entitlementSlug: 'api-calls', weight: '0.01' },
+      { entitlementSlug: 'ai-credits', weight: '1' },
+    ],
+    type: 'NUMBER',
+    unitPlural: 'units',
+    unitSingular: 'unit',
+    usageSource: 'COMBINED_USAGE',
+  }),
 ];
 
 type CommercialFields = Pick<
@@ -334,6 +368,7 @@ const GRANTS: Record<string, Record<string, Grant>> = {
     'api-calls': -1,
     'priority-support': true,
     seats: 250,
+    'sources-per-competitor': 4,
     'storage-gb': { overagePercent: 20, value: 5_000 },
   },
 };

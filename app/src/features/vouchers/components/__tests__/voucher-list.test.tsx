@@ -1,14 +1,20 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { Suspense } from 'react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
 import type { Voucher } from '@/api-client';
 import { handleListVouchers } from '@/api-client/msw.gen';
-import { useBillingTexts } from '@/test-fixtures/billing-test-support';
+import {
+  createLoadedPageClient,
+  renderWithClient,
+  useBillingTexts,
+} from '@/test-fixtures/billing-test-support';
 import { buildVoucher } from '../../../../../e2e/app/_support/fixtures';
+import { vouchersQueryOptions } from '../../queries';
 import { VouchersPageContent } from '../index';
-import { renderScreen, serveReferences, sessionWith } from './voucher-test-support';
+import { serveReferences, sessionWith } from './voucher-test-support';
 
 const getAuthToken = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
@@ -83,11 +89,25 @@ beforeEach(() => {
   serveList();
 });
 
+// The list as its route draws it: the vouchers are loaded first, so the page never suspends, and
+// never shows a fallback that React keeps for 300 ms before the list.
+const renderList = async () => {
+  const client = createLoadedPageClient();
+  await client.ensureQueryData(vouchersQueryOptions);
+
+  return renderWithClient(
+    <Suspense fallback={null}>
+      <VouchersPageContent />
+    </Suspense>,
+    client,
+  );
+};
+
 const row = (name: string) => screen.getByRole('row', { name: new RegExp(name) });
 
 describe('the list of vouchers', () => {
   it('lists each voucher with its code, its kind, its state, how often it was redeemed, until when and for whom', async () => {
-    renderScreen(<VouchersPageContent />);
+    await renderList();
 
     await screen.findByText('Welcome spring');
     expect(row('Welcome spring')).toHaveTextContent('WELCOME-SPRING-2027');
@@ -102,7 +122,7 @@ describe('the list of vouchers', () => {
   });
 
   it('shows the state the API stored, and says when an active voucher starts', async () => {
-    renderScreen(<VouchersPageContent />);
+    await renderList();
 
     await screen.findByText('Welcome spring');
     expect(row('Hooli agreement')).toHaveTextContent('Fully redeemed');
@@ -115,7 +135,7 @@ describe('the list of vouchers', () => {
     serveList([
       { ...BOOST, expiresAt: null, maxRedemptions: null, startsAt: null } as never,
     ]);
-    renderScreen(<VouchersPageContent />);
+    await renderList();
 
     await screen.findByText('Tokens times two');
     expect(row('Tokens times two')).toHaveTextContent('0 (no limit)');
@@ -124,7 +144,7 @@ describe('the list of vouchers', () => {
   });
 
   it('names the customer a voucher is reserved for, when the session may list customers', async () => {
-    renderScreen(<VouchersPageContent />);
+    await renderList();
 
     await screen.findByText('Welcome spring');
     await waitFor(() => expect(row('Hooli agreement')).toHaveTextContent('Hooli'));
@@ -132,7 +152,7 @@ describe('the list of vouchers', () => {
   });
 
   it('leads each row to its voucher by its id', async () => {
-    renderScreen(<VouchersPageContent />);
+    await renderList();
 
     expect(await screen.findByRole('link', { name: /Welcome spring/ })).toHaveAttribute(
       'href',
@@ -141,7 +161,7 @@ describe('the list of vouchers', () => {
   });
 
   it('offers a new voucher to a session that may write them only', async () => {
-    const { unmount } = renderScreen(<VouchersPageContent />);
+    const { unmount } = await renderList();
     expect(await screen.findByRole('link', { name: /New voucher/ })).toHaveAttribute(
       'href',
       '/catalog/vouchers/new',
@@ -149,14 +169,14 @@ describe('the list of vouchers', () => {
     unmount();
 
     getAuthToken.mockResolvedValue(sessionWith(['read:vouchers', 'read:customers']));
-    renderScreen(<VouchersPageContent />);
+    await renderList();
 
     await screen.findByText('Welcome spring');
     expect(screen.queryByRole('link', { name: /New voucher/ })).not.toBeInTheDocument();
   });
 
   it('has the search as its only text field: a code is found by searching, not by a field of its own', async () => {
-    renderScreen(<VouchersPageContent />);
+    await renderList();
 
     await screen.findByText('Welcome spring');
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
@@ -166,7 +186,7 @@ describe('the list of vouchers', () => {
 
   it('says where a voucher comes from when there is none, and offers to make one', async () => {
     serveList([]);
-    renderScreen(<VouchersPageContent />);
+    await renderList();
 
     const empty = await screen.findByTestId('vouchers-empty');
     expect(empty).toHaveTextContent('No voucher yet');
@@ -176,7 +196,7 @@ describe('the list of vouchers', () => {
 
 describe('the search of the list', () => {
   it('matches the name, the code or the customer, in any case and in part', async () => {
-    renderScreen(<VouchersPageContent />);
+    await renderList();
     await screen.findByText('Welcome spring');
     const search = screen.getByPlaceholderText('Name, code or customer');
 
@@ -191,7 +211,7 @@ describe('the search of the list', () => {
   });
 
   it('says no voucher matches, and takes the filters off', async () => {
-    renderScreen(<VouchersPageContent />);
+    await renderList();
     await screen.findByText('Welcome spring');
 
     await userEvent.type(screen.getByPlaceholderText('Name, code or customer'), 'zzz');
@@ -204,7 +224,7 @@ describe('the search of the list', () => {
   });
 
   it('keeps what is typed in the memory of the page: the code is in no address and no storage', async () => {
-    renderScreen(<VouchersPageContent />);
+    await renderList();
     await screen.findByText('Welcome spring');
 
     await userEvent.type(screen.getByPlaceholderText('Name, code or customer'), 'WELCOME-SPRING');

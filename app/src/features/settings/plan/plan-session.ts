@@ -1,7 +1,7 @@
 import { KaitenSessionClient } from '@kaitencloud/client';
 import { queryOptions } from '@tanstack/react-query';
 import env from '@/env';
-import { isApiError } from '@/lib/errors';
+import { isApiError, isProblemCode } from '@/lib/errors';
 import { createPlanSession } from './plan.api';
 import type { PlanSession, PlanSessionProblem } from './types';
 
@@ -29,10 +29,16 @@ export function planSessionProblem(error: unknown): PlanSessionProblem {
   }
 
   const code = (error.data as { code?: unknown } | null | undefined)?.code;
-  if (code === 'CreatePlanSession.NotEnabled') {
+  if (
+    typeof code === 'string' &&
+    isProblemCode(code, 'CreatePlanSession.NotEnabled')
+  ) {
     return 'not-enabled';
   }
-  if (code === 'CreatePlanSession.NotProvisioned') {
+  if (
+    typeof code === 'string' &&
+    isProblemCode(code, 'CreatePlanSession.NotProvisioned')
+  ) {
     return 'not-provisioned';
   }
   if (error.status === 403) {

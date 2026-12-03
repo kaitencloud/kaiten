@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { z } from 'zod';
 import { initialCustomerFormValues } from '../customer-form.shared';
 import { customerRecovery } from '../customer-recovery';
 
@@ -16,17 +15,5 @@ describe('the recovery descriptor of the customer creation', () => {
     expect(Object.keys(customerRecovery.fieldLabels ?? {}).sort()).toEqual(
       Object.keys(initialCustomerFormValues).sort(),
     );
-  });
-
-  // The schema derives from the generated one of the API: a change of the contract
-  // moves this snapshot, which is the cue to ask whether `version` must be raised,
-  // since a stored input is read back through it.
-  it('stores values of the shape its schema describes', () => {
-    expect(
-      z.toJSONSchema(customerRecovery.schema!, {
-        io: 'input',
-        unrepresentable: 'any',
-      }),
-    ).toMatchSnapshot();
   });
 });

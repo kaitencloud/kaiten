@@ -23,7 +23,9 @@ test('offers back a half-filled add-on after a reload, and forgets it once sent'
   await form.expectOpen('New add-on');
   await expect(recovery.offer()).toHaveCount(0);
   await form.fill({ description: 'Ten more projects', name: 'Extra projects' });
-  await expect.poll(() => readConsoleStorage(page)).toContain('Ten more projects');
+  await expect
+    .poll(() => readConsoleStorage(page))
+    .toContain('Ten more projects');
 
   await page.reload();
   await form.expectOpen('New add-on');

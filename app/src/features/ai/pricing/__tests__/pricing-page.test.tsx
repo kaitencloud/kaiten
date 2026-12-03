@@ -112,10 +112,10 @@ describe('the rate card over the mock world', () => {
 
     await waitFor(() => expect(haiku).toHaveTextContent('60%'));
     expect(opus).toHaveTextContent('-500%');
-    expect(within(opus).getByRole('img')).toHaveAccessibleName(
-      i18n.t('AI.Pricing.cell.negativeMargin'),
-    );
-    expect(within(haiku).queryByRole('img')).toBeNull();
+    // The sign is read out with the rest of the cell; the icon repeats it to the eye.
+    expect(opus).toHaveAccessibleName(expect.stringContaining('-500%'));
+    expect(opus.querySelector('.lucide-trending-down')).not.toBeNull();
+    expect(haiku.querySelector('.lucide-trending-down')).toBeNull();
 
     fireEvent.change(value, { target: { value: '' } });
     await waitFor(() => expect(haiku).not.toHaveTextContent('%'));
@@ -159,7 +159,7 @@ describe('the rate card over the mock world', () => {
     expect(sonnet).not.toHaveTextContent('/ credit');
     expect(sonnet).not.toHaveTextContent('%');
     expect(sonnet).toHaveAccessibleName(
-      expect.stringContaining(i18n.t('AI.Pricing.cell.label.costPartial')),
+      expect.stringContaining(i18n.t('AI.Pricing.cell.costPartial')),
     );
 
     const aside = await screen.findByRole('complementary');

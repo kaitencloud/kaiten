@@ -1,0 +1,9 @@
+{
+  "$comment": "Problem codes the console accepts although no API answers them, each with the reason it is accepted. Maintained by hand. Every mocked refusal of a test is checked against error-codes.json and error-codes.saas-api.json; a code listed here passes that check at any HTTP status, unless the entry carries a \"status\" that limits it to that one, and joins the ProblemCode type. None of the entries is read by a mock or a table of the console today: they stand for the codes the console makes up in its own source. Add an entry only for a code the console itself makes up, or an answer that comes from neither API, never to silence a mock that disagrees with the API. A test that deliberately uses a code the API does not know takes the reserved prefix \"Test.\" instead (Test.Unknown) and needs no entry here.",
+  "codes": [
+    {"code":"GRAPHQL_ERROR","reason":"Made up by the console for a GraphQL response that carries errors and no problem code of its own; never received from a network."},
+    {"code":"NETWORK","reason":"Made up by the console for a request that got no answer at all; never received from a network."},
+    {"code":"NOT_A_COUNT","reason":"Made up by the console's credit-pricing reference calls for a value that is not a count; never received from a network."},
+    {"code":"NOT_A_QUANTITY","reason":"Made up by the console's credit-pricing reference calls for a value that is not a quantity; never received from a network."}
+  ]
+}

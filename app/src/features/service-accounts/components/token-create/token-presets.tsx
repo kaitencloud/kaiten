@@ -1,5 +1,4 @@
 import { CircleCheck, Circle } from 'lucide-react';
-import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { API_SCOPE_PERMISSIONS } from '@/lib/api/scopes.gen';
 import { cn } from '@/lib/utils';
@@ -57,17 +56,14 @@ function PresetToggle({
 }) {
   const { t } = useTranslation();
   const grants = usePresetGrants(presetId);
-  const id = useId();
   const Indicator = applied ? CircleCheck : Circle;
 
-  // Named by its label alone, so a screen reader announces "Data plane, toggle
-  // button, pressed" and reads the rest as its description.
+  // Named by all it shows, its label first, so that it can be called by any of
+  // the words on it: "Data plane …, toggle button, pressed".
   return (
     <button
       type="button"
       aria-pressed={applied}
-      aria-labelledby={`${id}-label`}
-      aria-describedby={`${id}-description ${id}-grants`}
       onClick={onToggle}
       className={cn(
         'flex items-start gap-3 rounded-md border p-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
@@ -82,19 +78,13 @@ function PresetToggle({
         aria-hidden
       />
       <span className="min-w-0 space-y-1">
-        <span id={`${id}-label`} className="block text-sm font-medium">
+        <span className="block text-sm font-medium">
           {t(`${SCOPES_I18N_PREFIX}.Presets.${presetId}.label`)}
         </span>
-        <span
-          id={`${id}-description`}
-          className="block text-xs text-muted-foreground"
-        >
+        <span className="block text-xs text-muted-foreground">
           {t(`${SCOPES_I18N_PREFIX}.Presets.${presetId}.description`)}
         </span>
-        <span
-          id={`${id}-grants`}
-          className="block text-xs text-muted-foreground"
-        >
+        <span className="block text-xs text-muted-foreground">
           {grants}
         </span>
       </span>

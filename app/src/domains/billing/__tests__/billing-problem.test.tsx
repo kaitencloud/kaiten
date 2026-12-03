@@ -123,7 +123,7 @@ describe('handleBillingProblem', () => {
   it('keeps no detail for a problem that gave none, rather than its title', () => {
     expect(
       handleBillingProblem(
-        apiError(422, { code: 'X.Y', status: 422, title: 'Unprocessable Entity' }),
+        apiError(422, { code: 'Test.Unclassified', status: 422, title: 'Unprocessable Entity' }),
       ).detail,
     ).toBeUndefined();
   });
@@ -277,7 +277,7 @@ describe('handleBillingProblem', () => {
   it('reads a 429 as temporary whatever its code, and a code that ends in RateLimited whatever its status', () => {
     expect(handleBillingProblem(apiError(429, 'slow down')).kind).toBe('rate-limited');
     expect(
-      handleBillingProblem(apiError(422, { code: 'Anything.RateLimited', status: 422 })).kind,
+      handleBillingProblem(apiError(422, { code: 'Test.RateLimited', status: 422 })).kind,
     ).toBe('rate-limited');
   });
 
@@ -439,12 +439,12 @@ describe('setProblemFieldError', () => {
     const form = await mountDialog();
 
     act(() => {
-      setProblemFieldError(form, 'note', 'frozen', { code: 'X.Frozen' });
+      setProblemFieldError(form, 'note', 'frozen', { code: 'Test.Frozen' });
     });
 
     await screen.findByText('frozen');
     expect(form.getFieldMeta('note')?.errorMap.onServer).toEqual({
-      code: 'X.Frozen',
+      code: 'Test.Frozen',
       message: 'frozen',
     });
   });

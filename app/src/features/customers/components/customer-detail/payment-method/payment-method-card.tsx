@@ -20,6 +20,7 @@ import { useSetupReturn } from '../../../hooks/use-setup-return';
 import { CurrencyDialog } from './currency-dialog';
 import { PaymentMethodSummary } from './payment-method-summary';
 import { RemoveDialog } from './remove-dialog';
+import { isProblemCode } from '@/lib/errors';
 
 type PaymentMethodCardProps = {
   customerSlug: string;
@@ -87,7 +88,10 @@ export function PaymentMethodCard({
       await actions.setup.start();
     } catch (error) {
       if (
-        getProblemCode(error) === 'CreatePaymentMethodSession.CurrencyRequired'
+        isProblemCode(
+          getProblemCode(error),
+          'CreatePaymentMethodSession.CurrencyRequired',
+        )
       ) {
         setDialog('currency');
       }
@@ -178,8 +182,10 @@ export function PaymentMethodCard({
 
   const setupFailed =
     actions.setup.error &&
-    getProblemCode(actions.setup.error) !==
-      'CreatePaymentMethodSession.CurrencyRequired';
+    !isProblemCode(
+      getProblemCode(actions.setup.error),
+      'CreatePaymentMethodSession.CurrencyRequired',
+    );
 
   return (
     <section data-testid="payment-method-card">

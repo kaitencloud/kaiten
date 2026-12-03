@@ -134,7 +134,7 @@ test.describe('capabilities that cannot be read', () => {
     // components observed the query before this line, which the machine's speed
     // decides. What has to hold is that the console carries the reason and
     // nothing else, and that the user is shown no error at all.
-    expect(warnings.length).toBeGreaterThan(0);
+    await expect.poll(() => warnings.length).toBeGreaterThan(0);
     expect(new Set(warnings).size).toBe(1);
 
     await page.goto('/invoices');

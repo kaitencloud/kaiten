@@ -89,7 +89,9 @@ export const sourcesToBody = (
  * removal. Echoes the early-warning threshold unless the edit overrides it: the
  * API stores 0 (the warning off) for a numeric entitlement sent without one. Only a
  * numeric entitlement echoes it: the API returns 0 for every type but refuses any
- * threshold on the others, so a boolean or a config entitlement sends none.
+ * threshold on the others, so a boolean or a config entitlement sends none. The same
+ * goes for what the limit applies to (`limitScope`): only the number family has one,
+ * the API refuses it on the others, and it never changes, so an update carries the stored one.
  *
  * A numeric entitlement echoes where its usage comes from (`usageSource`, which is
  * immutable), and a combined one its sources too: the PUT replaces them as a whole
@@ -125,6 +127,7 @@ export const entitlementToUpdateBody = (
     ...(isNumberFamily(entitlement.type)
       ? {
           usageSource: entitlement.usageSource,
+          limitScope: entitlement.limitScope,
           warningThresholdPercent: combined
             ? undefined
             : (entitlement.warningThresholdPercent ?? undefined),
@@ -136,6 +139,7 @@ export const entitlementToUpdateBody = (
 
   if (!isNumberFamily(body.type)) {
     delete body.aggregationMethod;
+    delete body.limitScope;
     delete body.warningThresholdPercent;
   }
 

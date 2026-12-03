@@ -1,7 +1,14 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { getApiErrorMessage, isApiError, isProblem } from '@/lib/errors';
+import {
+  type ProblemCode,
+  getApiErrorMessage,
+  hasProblemOperation,
+  isApiError,
+  isProblem,
+  isProblemCode,
+} from '@/lib/errors';
 import { formatCredits } from '../format';
 import {
   heldRefund,
@@ -21,7 +28,8 @@ type RefundFlowOptions = {
   onReviewed: (left: string) => void;
 };
 
-const KEY_REUSED = 'RefundAiInference.IdempotencyKeyReused';
+const KEY_REUSED =
+  'RefundAiInference.IdempotencyKeyReused' satisfies ProblemCode;
 const newKey = () => `refund-${crypto.randomUUID()}`;
 
 /** The API's refusal, when it answered a problem document. */
@@ -131,14 +139,14 @@ export function useRefundFlow({
       keep(null);
       const stillLeft = problem?.errors?.[0]?.value;
       setMessage(
-        problem?.code === 'RefundAiInference.ExceedsRefundable' &&
+        isProblemCode(problem?.code, 'RefundAiInference.ExceedsRefundable') &&
           (typeof stillLeft === 'string' || typeof stillLeft === 'number')
           ? t('AI.Receipt.refund.exceedsLeft', {
               left: formatCredits(stillLeft),
             })
           : getApiErrorMessage(error),
       );
-      if (problem?.code?.startsWith('RefundAiInference.')) {
+      if (hasProblemOperation(problem?.code, 'RefundAiInference')) {
         void writes.refresh();
       }
     }
