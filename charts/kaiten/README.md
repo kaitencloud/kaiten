@@ -46,6 +46,28 @@ it also needs the trusted flag source. These settings do not activate EE
 delivery or establish installed PostgreSQL permissions, CDC, queue retention,
 or cutover and rollback compatibility.
 
+### Unified Cloud vendor profile
+
+Set `cloud.unifiedSaaS.profile: vendor` only for the KbK authority. Use the
+same existing Core and EE stores; keep `cloud.unifiedSaaS.settings.dogfooding.apiUrl`
+explicitly pointed at KbK's own public Core API and keep the separate Platform
+API URL for the scoped Clerk deletion credential. The default `fleet` profile
+continues to reject vendor callback configuration.
+
+Set the existing onboarding and Dogfooding token references in `settings`
+and the existing signing, Clerk deletion, and per-zone provider key references
+in `vendorSecrets`. The Clerk and Svix directory projections include only the
+configured application and environment names. Keep the existing Secret writers
+and credential distribution separate from this serving release. The vendor
+profile does not render an ExternalSecret, PushSecret, bootstrap Job or migration
+Job. Resolve and verify credential ownership before retiring a split release.
+
+The gateway keeps the separate signed callback routes and verification policies;
+Clerk deletion also verifies the signature at the serving handler. The EE listener
+still has no Dapr subscription. The Core subscription dispatches both Core and EE
+handlers in the same process. Enable delivery only after verifying keyed usage
+against the authority and fencing the old consumer.
+
 ### Cloud Core: pod-local Dapr callbacks
 
 For either split or unified Cloud, with Dapr enabled, set

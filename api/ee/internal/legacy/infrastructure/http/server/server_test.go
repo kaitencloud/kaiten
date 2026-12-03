@@ -1,14 +1,21 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+	svix "github.com/svix/svix-webhooks/go"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/config"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/entitlementcheck"
@@ -16,7 +23,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/kaitenclient"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/demo/seed"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/platform/auth"
-	"github.com/stretchr/testify/require"
+	"github.com/kaitencloud/kaiten/api/pkg/externalid"
 )
 
 func TestUnifiedServerRequiresWebhookCredential(t *testing.T) {
@@ -28,6 +35,54 @@ func TestUnifiedServerRequiresWebhookCredential(t *testing.T) {
 	require.ErrorContains(t, err, "unified SaaS requires SVIX_API_KEY")
 }
 
+func TestUnifiedVendorClerkCallbackUsesScopedPlatformClient(t *testing.T) {
+	const externalOrg = "org_unified_fixture"
+	const bearer = "synthetic-clerk-deletion-token"
+	calls := make(chan string, 3)
+	platform := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls <- r.Method + " " + r.URL.Path + " " + r.Header.Get("Authorization")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer platform.Close()
+	secret := "whsec_" + base64.StdEncoding.EncodeToString([]byte("synthetic-clerk-signing-key"))
+	path := filepath.Join(t.TempDir(), "signing")
+	require.NoError(t, os.WriteFile(path, []byte(secret), 0o600))
+	authorization, err := auth.New(platform.URL)
+	require.NoError(t, err)
+	quota, err := entitlementcheck.New(platform.URL, path)
+	require.NoError(t, err)
+	cfg := config.Config{
+		Kaiten: config.Kaiten{PlatformAPIURL: platform.URL},
+		Svix:   config.Svix{APIKey: "stub-key", ClerkWebhookSigningSecretPath: path, IdempotentBilling: true},
+	}
+	app, err := New(Dependencies{Auth: authorization, WebhookQuota: quota, WebhookEntitlements: quota, UnifiedCDC: true, ClerkDeleteToken: bearer}, cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, app.Stop(context.Background())) })
+	payload := []byte(`{"type":"organization.deleted","data":{"id":"org_unified_fixture"}}`)
+	verifier, err := svix.NewWebhook(secret)
+	require.NoError(t, err)
+	now := time.Now()
+	sig, err := verifier.Sign("msg_fixture", now, payload)
+	require.NoError(t, err)
+	request := func(signature string) int {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/webhooks/clerk/event", bytes.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("svix-id", "msg_fixture")
+		req.Header.Set("svix-timestamp", strconv.FormatInt(now.Unix(), 10))
+		req.Header.Set("svix-signature", signature)
+		res, err := app.Router().Test(req)
+		require.NoError(t, err)
+		defer res.Body.Close()
+		return res.StatusCode
+	}
+	require.Equal(t, http.StatusUnauthorized, request(""))
+	require.Empty(t, calls)
+	require.Equal(t, http.StatusOK, request(sig))
+	require.Len(t, calls, 1)
+	require.Equal(t, "DELETE /platform/organizations/"+externalid.DeriveOrganizationID(externalOrg).String()+" Bearer "+bearer, <-calls)
+}
+
 func TestRetainedServingProfiles(t *testing.T) {
 	for _, profile := range []string{"kbk", "fleet"} {
 		t.Run(profile, func(t *testing.T) {
@@ -36,7 +91,7 @@ func TestRetainedServingProfiles(t *testing.T) {
 			const core = "http://127.0.0.1:1/api"
 			dir := t.TempDir()
 			secret := filepath.Join(dir, "key")
-			require.NoError(t, os.WriteFile(secret, []byte("fixture-only"), 0600))
+			require.NoError(t, os.WriteFile(secret, []byte("fixture-only"), 0o600))
 			authorization, err := auth.New(core)
 			require.NoError(t, err)
 			quota, err := entitlementcheck.New(core, secret)

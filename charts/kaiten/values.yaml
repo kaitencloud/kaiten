@@ -16,10 +16,19 @@ cloud:
   # Enable only after verifying the existing durable CDC dead-letter binding.
   # No queue is created by this setting; the application stops consuming it.
   retainCDCDeadLetters: false
-  # One API Deployment for Core and fleet EE routes; bind existing credentials.
+  # One API Deployment for Core and EE routes; bind existing credentials.
   unifiedSaaS:
     enabled: false
+    profile: fleet # vendor additionally serves KbK onboarding and signed callbacks
     settings: {}
+    # Vendor-only runtime references. The serving chart does not own these Secrets.
+    vendorSecrets:
+      onboardingSigning: {name: "", key: ""}
+      webhookSigning: {name: "", key: ""}
+      clerkWebhookSigning: {name: "", key: ""}
+      clerkDeletion: {name: "", key: ""}
+      clerkApplications: "" # Secret with one key per configured Clerk application
+      svixEnvironments: "" # Secret with one key per configured Svix environment
   # Switch the existing saas-api Helm release to the same image as Core while
   # retaining its independent Dapr app, Service, ingress and DB settings.
   retainedSaaS:

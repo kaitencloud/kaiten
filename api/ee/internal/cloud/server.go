@@ -31,12 +31,14 @@ import (
 
 const (
 	unifiedSaaSEnv       = "KAITEN_EE_UNIFIED_SAAS"
+	unifiedProfileEnv    = "KAITEN_EE_UNIFIED_SAAS_PROFILE"
 	retainDeadLettersEnv = "KAITEN_EE_RETAIN_CDC_DEAD_LETTERS"
 	daprCallbackPortEnv  = "KAITEN_EE_DAPR_CALLBACK_PORT"
 )
 
 // NewServer supplies the Cloud-only routes, listeners and CDC handlers.
 func NewServer(ctx context.Context, deps server.Dependencies, cfg config.Config) (*server.Server, error) {
+	profile := os.Getenv(unifiedProfileEnv)
 	var unified bool
 	if raw := os.Getenv(unifiedSaaSEnv); raw != "" {
 		var err error
@@ -66,7 +68,13 @@ func NewServer(ctx context.Context, deps server.Dependencies, cfg config.Config)
 	if (unified || deps.RetainCDCDeadLetters) && !protectedCallbacks {
 		return nil, fmt.Errorf("Cloud requires authenticated Dapr callbacks or a dedicated Dapr loopback listener")
 	}
+	if profile != "" && !unified {
+		return nil, fmt.Errorf("%s requires %s", unifiedProfileEnv, unifiedSaaSEnv)
+	}
 	if unified {
+		if profile == "vendor" && deps.DaprCallbackPort == 0 {
+			return nil, fmt.Errorf("unified vendor requires a pod-local Dapr callback port")
+		}
 		if !deps.RetainCDCDeadLetters {
 			return nil, fmt.Errorf("%s requires retention on an existing, bound CDC dead-letter queue", unifiedSaaSEnv)
 		}
@@ -77,7 +85,7 @@ func NewServer(ctx context.Context, deps server.Dependencies, cfg config.Config)
 		port := &organizationPort{}
 		var core *kaiten.Kaiten // Assigned at startup before either listener serves.
 		demoCore := demoadapter.New(func() *kaiten.Kaiten { return core }, port.caller)
-		role, err := runtime.NewUnified(ctx, legacyauth.Resolver(port.legacyAuthorization), &demoCore)
+		role, err := runtime.NewUnified(ctx, profile, legacyauth.Resolver(port.legacyAuthorization), &demoCore)
 		if err != nil {
 			return nil, err
 		}

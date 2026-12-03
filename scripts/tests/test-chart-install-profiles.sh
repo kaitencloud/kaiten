@@ -234,6 +234,59 @@ must_fail 'Cloud owns KAITEN_DAPR_CALLBACK_TOKEN' -f "$render/cloud-values.yaml"
 must_fail_unified 'mutually exclusive' -f "$render/shared-callback-values.yaml" --set api.daprCallbackPort=3502
 must_fail_unified 'or scope the broker to saas-api' --set api.daprCallbackPort=3502,'dapr.extraScopes={saas-api}'
 must_fail_unified 'requires retention on a verified existing' --set api.daprCallbackPort=3502,cloud.retainCDCDeadLetters=false
+
+cat > "$render/vendor-values.yaml" <<'EOF'
+cloud:
+  unifiedSaaS:
+    profile: vendor
+    vendorSecrets:
+      onboardingSigning: {name: fixture-onboarding, key: onboarding-signature}
+      webhookSigning: {name: fixture-verifiers, key: webhook-signature}
+      clerkWebhookSigning: {name: fixture-verifiers, key: clerk-signature}
+      clerkDeletion: {name: fixture-deleter, key: platform-token}
+      clerkApplications: fixture-clerk-applications
+      svixEnvironments: fixture-svix-environments
+    settings:
+      kaitenPlatformAPIURL: http://kaiten-api:3001/api
+      dogfooding:
+        apiUrl: https://fixture.example.invalid/api
+      onboarding:
+        enabled: true
+        checkoutZoneSlug: fixture-zone
+        tokenSecretName: fixture-issued-tokens
+        tokenSecretKey: onboarding
+      clerk:
+        applications: [{name: fixture-clerk-app}]
+        deleteToken: {enabled: true}
+      svixEnvironments:
+        environments: [{name: fixture-svix-env}]
+      svixSigning:
+        webhooks: {enabled: true}
+        clerkWebhook: {enabled: true}
+      ingress:
+        enabled: true
+        host: fixture.example.invalid
+        gatewayName: fixture-gateway
+        gatewayNamespace: fixture-ingress
+        kaitenApi:
+          service: {name: kaiten-api, port: 3000}
+        middlewares:
+          jwt: {enabled: true, jwksUrl: https://fixture.example.invalid/.well-known/jwks.json}
+EOF
+render_unified --set api.daprCallbackPort=3502 -f "$render/vendor-values.yaml" > "$render/vendor"
+[ "$(grep -c '^kind: Deployment$' "$render/vendor")" -eq 2 ]
+[ "$(grep -c '^kind: Component$' "$render/vendor")" -eq 1 ]
+for value in 'name: KAITEN_EE_UNIFIED_SAAS_PROFILE' 'name: kaiten-ee-http-onboarding' 'value: "/onboarding"'     'name: kaiten-ee-http-clerk-webhooks' 'value: "/webhooks/clerk"' 'name: kaiten-ee-http-webhooks'     'name: "fixture-verifiers"' 'secretName: "fixture-deleter"' 'key: "onboarding-signature"'     'path: "fixture-clerk-app"' 'path: "fixture-svix-env"' 'onboardingSigningSecret' 'failOpen: false'; do
+    grep -Fq "$value" "$render/vendor"
+done
+! grep -Eq '^kind: (Job|CronJob|Secret|ExternalSecret|PushSecret)$|--serve-retained-saas|dapr.io/app-id: "saas-api"|value: "/dapr' "$render/vendor" || exit 1
+! grep -Eq 'KAITEN_EE_UNIFIED_SAAS_PROFILE|saas-onboarding-token|saas-signing' "$render/unified" || exit 1
+must_fail_unified 'unified fleet profile does not support vendor callbacks' -f "$render/vendor-values.yaml"     --set api.daprCallbackPort=3502,cloud.unifiedSaaS.profile=fleet
+must_fail_unified 'unified vendor requires a pod-local Dapr callback port' -f "$render/vendor-values.yaml" -f "$render/shared-callback-values.yaml"
+must_fail_unified 'requires an existing Secret name and key for onboardingSigning' -f "$render/vendor-values.yaml"     --set api.daprCallbackPort=3502,cloud.unifiedSaaS.vendorSecrets.onboardingSigning.key=
+must_fail_unified 'must not provision' -f "$render/vendor-values.yaml"     --set api.daprCallbackPort=3502,cloud.unifiedSaaS.settings.bootstrap.enabled=true
+must_fail_unified 'must use its own KbK control-plane API' -f "$render/vendor-values.yaml"     --set api.daprCallbackPort=3502,cloud.unifiedSaaS.settings.dogfooding.apiUrl=https://other.example.invalid/api
+must_fail_unified 'Cloud owns KAITEN_EE_UNIFIED_SAAS_PROFILE' -f "$render/vendor-values.yaml"     --set api.daprCallbackPort=3502,api.env.KAITEN_EE_UNIFIED_SAAS_PROFILE=fleet
 for port in 3000 3001 8080 3500 3501 50001 50002 9090; do
     must_fail_unified 'Dapr loopback port conflict' --set api.daprCallbackPort="$port"
 done

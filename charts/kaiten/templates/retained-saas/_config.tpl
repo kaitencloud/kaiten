@@ -29,7 +29,9 @@ makes an edit take effect. */}}
 {{- define "saas-api.configFile" -}}
 {{- $svixSigningDir := trimSuffix "/" .Values.svixSigning.mountPath }}
 {{- $onboardingSecretPath := "" }}
-{{- if and .Values.bootstrap.enabled .Values.bootstrap.svix.onboardingURL }}
+{{- if .VendorSecrets }}
+{{- $onboardingSecretPath = printf "%s/onboardingSigningSecret" $svixSigningDir }}
+{{- else if and .Values.bootstrap.enabled .Values.bootstrap.svix.onboardingURL }}
 {{- $onboardingSecretPath = printf "%s/%s" $svixSigningDir .Values.bootstrap.svix.onboardingSecretKey }}
 {{- end }}
 server:
