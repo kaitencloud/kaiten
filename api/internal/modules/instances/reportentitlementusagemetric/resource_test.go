@@ -58,7 +58,7 @@ func TestMaxResourcesFallsBackToItsDefault(t *testing.T) {
 		set  int
 		want int
 	}{
-		// The number the ADR settles on, written out so that moving it is a decision.
+		// The default ceiling, written out so that moving it is a decision.
 		{"nothing set", 0, 10_000},
 		{"a negative count", -3, 10_000},
 		{"a count", 250, 250},
