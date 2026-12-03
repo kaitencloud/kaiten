@@ -36,7 +36,8 @@ func TestManagedCloudChartPackages(t *testing.T) {
 			args := []string{"template", profile.release, packageName[0], "--namespace", "fixture", "-f", filepath.Join(chart, "examples", profile.values)}
 			install, err := exec.Command(helm, args...).CombinedOutput()
 			require.NoError(t, err, "%s", install)
-			upgrade, err := exec.Command(helm, append(args, "--is-upgrade")...).CombinedOutput()
+			args = append(args, "--is-upgrade")
+			upgrade, err := exec.Command(helm, args...).CombinedOutput()
 			require.NoError(t, err, "%s", upgrade)
 			require.Equal(t, string(install), string(upgrade), "install and upgrade render the same hooks and bindings")
 			docs := chartInventory(t, install)
@@ -105,11 +106,11 @@ func chartInventory(t *testing.T, manifest []byte) map[string]chartInventoryItem
 	objects := map[string]chartInventoryItem{}
 	for {
 		var obj chartObject
-		if err := dec.Decode(&obj); errors.Is(err, io.EOF) {
+		err := dec.Decode(&obj)
+		if errors.Is(err, io.EOF) {
 			return objects
-		} else {
-			require.NoError(t, err)
 		}
+		require.NoError(t, err)
 		if obj.Kind == "" {
 			continue
 		}
