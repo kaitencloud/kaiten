@@ -206,6 +206,7 @@ SELECT p.id,
        p.meters_entitlement_id,
        coalesce(p.sale_unit_factor::text, '')::text AS sale_unit_factor,
        e.slug                      AS entitlement_slug,
+       coalesce(e.user_facing, false)::boolean AS entitlement_user_facing,
        e.sale_unit_singular,
        e.sale_unit_plural,
        p.display_label,
@@ -229,24 +230,25 @@ type GetLicensePriceParams struct {
 }
 
 type GetLicensePriceRow struct {
-	ID                  uuid.UUID        `json:"id"`
-	BillingModel        BillingModel     `json:"billing_model"`
-	BillingTiming       BillingTiming    `json:"billing_timing"`
-	BillingPeriod       *BillingPeriod   `json:"billing_period"`
-	UnitAmountDecimal   string           `json:"unit_amount_decimal"`
-	Currency            string           `json:"currency"`
-	MetersEntitlementID *uuid.UUID       `json:"meters_entitlement_id"`
-	SaleUnitFactor      string           `json:"sale_unit_factor"`
-	EntitlementSlug     *string          `json:"entitlement_slug"`
-	SaleUnitSingular    *string          `json:"sale_unit_singular"`
-	SaleUnitPlural      *string          `json:"sale_unit_plural"`
-	DisplayLabel        *string          `json:"display_label"`
-	DisplayOrder        int32            `json:"display_order"`
-	IsDefault           bool             `json:"is_default"`
-	Status              PriceStatus      `json:"status"`
-	DeprecatedAt        pgtype.Timestamp `json:"deprecated_at"`
-	CreatedAt           pgtype.Timestamp `json:"created_at"`
-	UpdatedAt           pgtype.Timestamp `json:"updated_at"`
+	ID                    uuid.UUID        `json:"id"`
+	BillingModel          BillingModel     `json:"billing_model"`
+	BillingTiming         BillingTiming    `json:"billing_timing"`
+	BillingPeriod         *BillingPeriod   `json:"billing_period"`
+	UnitAmountDecimal     string           `json:"unit_amount_decimal"`
+	Currency              string           `json:"currency"`
+	MetersEntitlementID   *uuid.UUID       `json:"meters_entitlement_id"`
+	SaleUnitFactor        string           `json:"sale_unit_factor"`
+	EntitlementSlug       *string          `json:"entitlement_slug"`
+	EntitlementUserFacing bool             `json:"entitlement_user_facing"`
+	SaleUnitSingular      *string          `json:"sale_unit_singular"`
+	SaleUnitPlural        *string          `json:"sale_unit_plural"`
+	DisplayLabel          *string          `json:"display_label"`
+	DisplayOrder          int32            `json:"display_order"`
+	IsDefault             bool             `json:"is_default"`
+	Status                PriceStatus      `json:"status"`
+	DeprecatedAt          pgtype.Timestamp `json:"deprecated_at"`
+	CreatedAt             pgtype.Timestamp `json:"created_at"`
+	UpdatedAt             pgtype.Timestamp `json:"updated_at"`
 }
 
 func (q *Queries) GetLicensePrice(ctx context.Context, arg GetLicensePriceParams) (GetLicensePriceRow, error) {
@@ -262,6 +264,7 @@ func (q *Queries) GetLicensePrice(ctx context.Context, arg GetLicensePriceParams
 		&i.MetersEntitlementID,
 		&i.SaleUnitFactor,
 		&i.EntitlementSlug,
+		&i.EntitlementUserFacing,
 		&i.SaleUnitSingular,
 		&i.SaleUnitPlural,
 		&i.DisplayLabel,
@@ -319,7 +322,8 @@ SELECT e.id,
        e.sale_unit_singular,
        e.sale_unit_plural,
        le.value                 AS grant_value,
-       le.limit_cap_exceeded_overage_percent AS grant_overage_percent
+       le.limit_cap_exceeded_overage_percent AS grant_overage_percent,
+       e.usage_source
 FROM entitlement e
 LEFT JOIN license_entitlement le
   ON le.entitlement_id = e.id
@@ -347,6 +351,7 @@ type GetPricingEntitlementRow struct {
 	SaleUnitPlural      *string                 `json:"sale_unit_plural"`
 	GrantValue          []byte                  `json:"grant_value"`
 	GrantOveragePercent *int16                  `json:"grant_overage_percent"`
+	UsageSource         EntitlementUsageSource  `json:"usage_source"`
 }
 
 // The entitlement a metered price would meter, with the version's grant of it
@@ -367,6 +372,7 @@ func (q *Queries) GetPricingEntitlement(ctx context.Context, arg GetPricingEntit
 		&i.SaleUnitPlural,
 		&i.GrantValue,
 		&i.GrantOveragePercent,
+		&i.UsageSource,
 	)
 	return i, err
 }
@@ -430,6 +436,7 @@ SELECT p.id,
        p.meters_entitlement_id,
        coalesce(p.sale_unit_factor::text, '')::text AS sale_unit_factor,
        e.slug                      AS entitlement_slug,
+       coalesce(e.user_facing, false)::boolean AS entitlement_user_facing,
        e.sale_unit_singular,
        e.sale_unit_plural,
        p.display_label,
@@ -458,24 +465,25 @@ type ListLicensePricesParams struct {
 }
 
 type ListLicensePricesRow struct {
-	ID                  uuid.UUID        `json:"id"`
-	BillingModel        BillingModel     `json:"billing_model"`
-	BillingTiming       BillingTiming    `json:"billing_timing"`
-	BillingPeriod       *BillingPeriod   `json:"billing_period"`
-	UnitAmountDecimal   string           `json:"unit_amount_decimal"`
-	Currency            string           `json:"currency"`
-	MetersEntitlementID *uuid.UUID       `json:"meters_entitlement_id"`
-	SaleUnitFactor      string           `json:"sale_unit_factor"`
-	EntitlementSlug     *string          `json:"entitlement_slug"`
-	SaleUnitSingular    *string          `json:"sale_unit_singular"`
-	SaleUnitPlural      *string          `json:"sale_unit_plural"`
-	DisplayLabel        *string          `json:"display_label"`
-	DisplayOrder        int32            `json:"display_order"`
-	IsDefault           bool             `json:"is_default"`
-	Status              PriceStatus      `json:"status"`
-	DeprecatedAt        pgtype.Timestamp `json:"deprecated_at"`
-	CreatedAt           pgtype.Timestamp `json:"created_at"`
-	UpdatedAt           pgtype.Timestamp `json:"updated_at"`
+	ID                    uuid.UUID        `json:"id"`
+	BillingModel          BillingModel     `json:"billing_model"`
+	BillingTiming         BillingTiming    `json:"billing_timing"`
+	BillingPeriod         *BillingPeriod   `json:"billing_period"`
+	UnitAmountDecimal     string           `json:"unit_amount_decimal"`
+	Currency              string           `json:"currency"`
+	MetersEntitlementID   *uuid.UUID       `json:"meters_entitlement_id"`
+	SaleUnitFactor        string           `json:"sale_unit_factor"`
+	EntitlementSlug       *string          `json:"entitlement_slug"`
+	EntitlementUserFacing bool             `json:"entitlement_user_facing"`
+	SaleUnitSingular      *string          `json:"sale_unit_singular"`
+	SaleUnitPlural        *string          `json:"sale_unit_plural"`
+	DisplayLabel          *string          `json:"display_label"`
+	DisplayOrder          int32            `json:"display_order"`
+	IsDefault             bool             `json:"is_default"`
+	Status                PriceStatus      `json:"status"`
+	DeprecatedAt          pgtype.Timestamp `json:"deprecated_at"`
+	CreatedAt             pgtype.Timestamp `json:"created_at"`
+	UpdatedAt             pgtype.Timestamp `json:"updated_at"`
 }
 
 // A version's prices in display order, each with what it meters. Decimals come
@@ -505,6 +513,7 @@ func (q *Queries) ListLicensePrices(ctx context.Context, arg ListLicensePricesPa
 			&i.MetersEntitlementID,
 			&i.SaleUnitFactor,
 			&i.EntitlementSlug,
+			&i.EntitlementUserFacing,
 			&i.SaleUnitSingular,
 			&i.SaleUnitPlural,
 			&i.DisplayLabel,
@@ -536,6 +545,7 @@ SELECT p.license_id,
        p.meters_entitlement_id,
        coalesce(p.sale_unit_factor::text, '')::text AS sale_unit_factor,
        e.slug                      AS entitlement_slug,
+       coalesce(e.user_facing, false)::boolean AS entitlement_user_facing,
        e.sale_unit_singular,
        e.sale_unit_plural,
        p.display_label,
@@ -560,25 +570,26 @@ type ListLicensePricesByLicensesParams struct {
 }
 
 type ListLicensePricesByLicensesRow struct {
-	LicenseID           uuid.UUID        `json:"license_id"`
-	ID                  uuid.UUID        `json:"id"`
-	BillingModel        BillingModel     `json:"billing_model"`
-	BillingTiming       BillingTiming    `json:"billing_timing"`
-	BillingPeriod       *BillingPeriod   `json:"billing_period"`
-	UnitAmountDecimal   string           `json:"unit_amount_decimal"`
-	Currency            string           `json:"currency"`
-	MetersEntitlementID *uuid.UUID       `json:"meters_entitlement_id"`
-	SaleUnitFactor      string           `json:"sale_unit_factor"`
-	EntitlementSlug     *string          `json:"entitlement_slug"`
-	SaleUnitSingular    *string          `json:"sale_unit_singular"`
-	SaleUnitPlural      *string          `json:"sale_unit_plural"`
-	DisplayLabel        *string          `json:"display_label"`
-	DisplayOrder        int32            `json:"display_order"`
-	IsDefault           bool             `json:"is_default"`
-	Status              PriceStatus      `json:"status"`
-	DeprecatedAt        pgtype.Timestamp `json:"deprecated_at"`
-	CreatedAt           pgtype.Timestamp `json:"created_at"`
-	UpdatedAt           pgtype.Timestamp `json:"updated_at"`
+	LicenseID             uuid.UUID        `json:"license_id"`
+	ID                    uuid.UUID        `json:"id"`
+	BillingModel          BillingModel     `json:"billing_model"`
+	BillingTiming         BillingTiming    `json:"billing_timing"`
+	BillingPeriod         *BillingPeriod   `json:"billing_period"`
+	UnitAmountDecimal     string           `json:"unit_amount_decimal"`
+	Currency              string           `json:"currency"`
+	MetersEntitlementID   *uuid.UUID       `json:"meters_entitlement_id"`
+	SaleUnitFactor        string           `json:"sale_unit_factor"`
+	EntitlementSlug       *string          `json:"entitlement_slug"`
+	EntitlementUserFacing bool             `json:"entitlement_user_facing"`
+	SaleUnitSingular      *string          `json:"sale_unit_singular"`
+	SaleUnitPlural        *string          `json:"sale_unit_plural"`
+	DisplayLabel          *string          `json:"display_label"`
+	DisplayOrder          int32            `json:"display_order"`
+	IsDefault             bool             `json:"is_default"`
+	Status                PriceStatus      `json:"status"`
+	DeprecatedAt          pgtype.Timestamp `json:"deprecated_at"`
+	CreatedAt             pgtype.Timestamp `json:"created_at"`
+	UpdatedAt             pgtype.Timestamp `json:"updated_at"`
 }
 
 // The prices of several versions in display order, every status: what
@@ -605,6 +616,7 @@ func (q *Queries) ListLicensePricesByLicenses(ctx context.Context, arg ListLicen
 			&i.MetersEntitlementID,
 			&i.SaleUnitFactor,
 			&i.EntitlementSlug,
+			&i.EntitlementUserFacing,
 			&i.SaleUnitSingular,
 			&i.SaleUnitPlural,
 			&i.DisplayLabel,

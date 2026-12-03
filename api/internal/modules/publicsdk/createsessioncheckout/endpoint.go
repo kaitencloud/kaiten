@@ -40,7 +40,8 @@ func RegisterEndpoint(api huma.API, app Checkouter) {
 			"409 .AlreadySubscribed (any other live subscription), .SetupSessionIncomplete (no payment method was saved on the setup page); " +
 			"422 .InstanceRequired, .NotSelfServe, .PriceNotPublic, .PriceNotFlatFee, .BillingEmailRequired, .InvalidReturnUrl, " +
 			".ProviderCannotCapturePayment, .VoucherInvalid, .AddonInvalid, .AddonNotPublic, .QuantityExceedsMax, .CurrencyMismatch, " +
-			".QuotaExceeded (the instance uses more than the plan allows: errors[0].value.entitlementSlugs, location body.licensePriceId); " +
+			".QuotaExceeded (the instance uses more than the plan allows: errors[0].value.entitlementSlugs, location body.licensePriceId; " +
+			"the list names only the entitlements shown to the customer, and may be empty); " +
 			"503 .ProviderUnavailable (Retry-After).",
 		Tags:          []string{"public"},
 		Metadata:      kaitenhuma.AlsoResponds(http.StatusOK, "A preview (dryRun), or requires_payment_method with the hosted setup page: nothing was subscribed"),

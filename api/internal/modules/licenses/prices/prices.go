@@ -60,6 +60,10 @@ type PriceMeter struct {
 	SaleUnitFactor   string  `json:"saleUnitFactor" doc:"Measured units in one sale unit, captured when the price was created (1 when the entitlement has no sale unit): 10000 bills per 10,000 tokens." example:"10000"`
 	SaleUnitSingular *string `json:"saleUnitSingular" doc:"The sale unit's singular label; null when the entitlement has none" example:"10k tokens"`
 	SaleUnitPlural   *string `json:"saleUnitPlural" doc:"The sale unit's plural label; null when the entitlement has none" example:"10k tokens"`
+
+	// UserFacing is whether the entitlement is shown to the end customer. The
+	// public answers leave the slug out of a price that meters one that is not.
+	UserFacing bool `json:"-"`
 }
 
 // LicensePriceEvent is the payload of LICENSE_PRICE_CREATED and LICENSE_PRICE_DEPRECATED:
