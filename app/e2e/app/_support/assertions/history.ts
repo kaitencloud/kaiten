@@ -1,0 +1,89 @@
+import { expect, type Page } from '@playwright/test';
+import { expectDialogClosed } from './toast';
+
+// What a spec says about the browser's history when it checks how a dialog that has its own
+// address is left. Such a dialog is left by going back to where it was opened from, so that the
+// back button never opens a dialog that is done with. A dialog opened by its address alone, a
+// link from outside or a typed address, has nothing of the console below it: it takes the place
+// of its own entry with the page beneath it, and that page is then the only entry of the
+// console. Whether an entry of the console is below the page is read where the router keeps it,
+// in the state of the entry (`__TSR_index`, which its `canGoBack` reads); the rest is the browser's
+// own back button.
+//
+// - `arriveFromAnotherPage` puts a spec on a page that has an entry of the console below it, and
+//   proves that it does. A spec uses it before it opens a dialog from its control and leaves it,
+//   whether by a Cancel, a key or a save: that is the setting in which the dialog's entry has a
+//   page below it that the person is led back to. A `page.goto` has none, so a spec that opens
+//   the dialog after one proves the other case, below.
+// - `expectBackLeavesFor` proves that the browser's back button, pressed on the page the dialog
+//   was left for, leaves it for the page before and opens no dialog. A spec uses it after the
+//   dialog was left, by the person or by the answer of a write, as many times as there are pages
+//   it wants to see the history hold once.
+// - `expectOnlyEntry` proves that the page the dialog was left for is the only entry of the
+//   console: the dialog's entry was replaced by the page, not kept below it, and the back button
+//   leaves the console. A spec uses it as its last step, after a dialog that its first
+//   `page.goto` opened was left and the address of the page was asserted: the dialog, still
+//   open, is an only entry too.
+// - `expectEntryBelow` is what `arriveFromAnotherPage` proves, for a spec that reaches the page
+//   another way, by the tabs of a page for instance.
+
+/** The index of the current entry among the ones the console wrote: 0 for the first of them. */
+const consoleIndex = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window.history.state as { __TSR_index?: number } | null)?.__TSR_index ??
+      0,
+  );
+
+/**
+ * The page has an entry of the console below it: it was reached from another page of the
+ * console, by a link, and not by its address.
+ */
+export async function expectEntryBelow(page: Page) {
+  await expect
+    .poll(() => consoleIndex(page), {
+      message: 'an entry of the console is below this page',
+    })
+    .toBeGreaterThan(0);
+}
+
+/**
+ * Opens `elsewhere` by its address, then `follow`s a link of the console from it to the page the
+ * spec goes on from, so that the page has an entry below it. `follow` is the click on a link, a
+ * row, a tab or a breadcrumb of `elsewhere`, never a `page.goto`, and waits for what it led to.
+ */
+export async function arriveFromAnotherPage(
+  page: Page,
+  elsewhere: string,
+  follow: () => Promise<unknown>,
+) {
+  await page.goto(elsewhere);
+  await follow();
+  await expectEntryBelow(page);
+}
+
+/**
+ * The back button leaves this page for `address`, the page before it, and no dialog is open
+ * there: the back button does not lead to the dialog that was left.
+ */
+export async function expectBackLeavesFor(page: Page, address: string) {
+  await page.goBack();
+  await expect(page).toHaveURL(address);
+  await expectDialogClosed(page);
+}
+
+/**
+ * This page is the only entry of the console: nothing of it is below, and the back button leaves
+ * it for the blank page the spec started on. It leaves the console, so it is the last step of a
+ * spec, the page is the first one the spec opened, and the spec has asserted where it is: a
+ * dialog that was not left is an only entry as well.
+ */
+export async function expectOnlyEntry(page: Page) {
+  await expect
+    .poll(() => consoleIndex(page), {
+      message: 'no entry of the console is below this page',
+    })
+    .toBe(0);
+  await page.goBack();
+  await expect(page).toHaveURL('about:blank');
+}
