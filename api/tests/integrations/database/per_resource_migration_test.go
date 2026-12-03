@@ -33,6 +33,21 @@ func TestPerResourceMigration_ExistingRowsReadInstance(t *testing.T) {
 	pool, err := database.ConnectDB(connString)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
+	scopeChecks := func() []string {
+		rows, err := pool.Query(ctx, `SELECT conname FROM pg_constraint
+			WHERE conrelid = 'entitlement'::regclass AND conname LIKE 'entitlement\_limit\_scope\_%' ORDER BY conname`)
+		require.NoError(t, err)
+		defer rows.Close()
+		var names []string
+		for rows.Next() {
+			var name string
+			require.NoError(t, rows.Scan(&name))
+			names = append(names, name)
+		}
+		require.NoError(t, rows.Err())
+		return names
+	}
+	require.Empty(t, scopeChecks(), "Down leaves neither check on the scope behind")
 	organizationID := uuid.New()
 	mustExecPool(ctx, t, pool, `INSERT INTO organization (id, external_id, name) VALUES ($1, 'org', 'org')`, organizationID)
 	for slug, spec := range map[string][2]string{
@@ -54,6 +69,8 @@ func TestPerResourceMigration_ExistingRowsReadInstance(t *testing.T) {
 		        'append', 'SUM', 1, 0, 1, 1, 0, 10)`, organizationID, uuid.New(), uuid.New(), uuid.New())
 
 	require.NoError(t, database.RunMigrations(connString))
+	require.Equal(t, []string{"entitlement_limit_scope_combined_check", "entitlement_limit_scope_resource_check"}, scopeChecks(),
+		"Up adds the check that keeps RESOURCE to a NUMBER and the one that keeps it from a combined entitlement")
 
 	rows, err := pool.Query(ctx, `SELECT slug, limit_scope::text FROM entitlement ORDER BY slug`)
 	require.NoError(t, err)
@@ -112,6 +129,62 @@ func TestPerResourceMigration_Constraints(t *testing.T) {
 			})
 		})
 	}
+
+	// A combined entitlement sums counters that apply to the whole instance, so it counts per
+	// instance itself. The database keeps the two apart for any writer that gets there: the
+	// use case refuses a combined entitlement that counts per resource before it stores it.
+	insertCombined := func(ctx context.Context, t *testing.T, tx pgx.Tx, scope string) (uuid.UUID, error) {
+		t.Helper()
+		organizationID := insertOrganization(ctx, t, tx, uuid.New())
+		var id uuid.UUID
+		err := tx.QueryRow(ctx, `
+			INSERT INTO entitlement (organization_id, name, slug, type, aggregation_method, usage_source, limit_scope)
+			VALUES ($1, 'combined', 'combined', 'NUMBER', 'SUM', 'COMBINED_USAGE', $2) RETURNING id`, organizationID, scope).Scan(&id)
+		return id, err
+	}
+
+	t.Run("ACombinedEntitlementCountsPerInstance", func(t *testing.T) {
+		withRollback(t, func(ctx context.Context, tx pgx.Tx) {
+			_, err := insertCombined(ctx, t, tx, "INSTANCE")
+			require.NoError(t, err)
+		})
+	})
+	t.Run("ACombinedEntitlementMayNotCountPerResource", func(t *testing.T) {
+		withRollback(t, func(ctx context.Context, tx pgx.Tx) {
+			_, err := insertCombined(ctx, t, tx, "RESOURCE")
+			assertViolates(t, err, "entitlement_limit_scope_combined_check")
+		})
+	})
+	t.Run("ACombinedEntitlementIsNotMovedToPerResource", func(t *testing.T) {
+		withRollback(t, func(ctx context.Context, tx pgx.Tx) {
+			id, err := insertCombined(ctx, t, tx, "INSTANCE")
+			require.NoError(t, err)
+
+			_, err = tx.Exec(ctx, `UPDATE entitlement SET limit_scope = 'RESOURCE' WHERE id = $1`, id)
+
+			assertViolates(t, err, "entitlement_limit_scope_combined_check")
+		})
+	})
+	t.Run("APerResourceEntitlementDoesNotBecomeCombined", func(t *testing.T) {
+		withRollback(t, func(ctx context.Context, tx pgx.Tx) {
+			require.NoError(t, insertEntitlement(ctx, t, tx, "NUMBER", "RESOURCE"))
+
+			_, err := tx.Exec(ctx, `UPDATE entitlement SET usage_source = 'COMBINED_USAGE' WHERE limit_scope = 'RESOURCE'`)
+
+			assertViolates(t, err, "entitlement_limit_scope_combined_check")
+		})
+	})
+	t.Run("ANumberThatCountsPerResourceStaysCalculated", func(t *testing.T) {
+		withRollback(t, func(ctx context.Context, tx pgx.Tx) {
+			organizationID := insertOrganization(ctx, t, tx, uuid.New())
+
+			_, err := tx.Exec(ctx, `
+				INSERT INTO entitlement (organization_id, name, slug, type, aggregation_method, usage_source, limit_scope)
+				VALUES ($1, 'per-resource', 'per-resource', 'NUMBER', 'SUM', 'CALCULATED_USAGE', 'RESOURCE')`, organizationID)
+
+			require.NoError(t, err)
+		})
+	})
 
 	insertResource := func(ctx context.Context, tx pgx.Tx, key string, value string) error {
 		// The key and the value are under test, not the foreign keys.

@@ -29,6 +29,16 @@ ALTER TABLE "entitlement"
     "limit_scope" = 'INSTANCE' OR "type" = 'NUMBER'
   );
 
+-- A combined entitlement (usage_source COMBINED_USAGE, 20261202100000) is the weighted
+-- sum of other entitlements' counters, each one for the whole instance: it is one
+-- itself, so it is never RESOURCE. Neither column changes once the entitlement exists.
+-- The other half of the rule, that none of its sources is RESOURCE, spans rows, which
+-- a CHECK cannot read: the use case enforces it under the sources' lock.
+ALTER TABLE "entitlement"
+  ADD CONSTRAINT "entitlement_limit_scope_combined_check" CHECK (
+    "limit_scope" = 'INSTANCE' OR "usage_source" <> 'COMBINED_USAGE'
+  );
+
 -- One counter per (instance, entitlement, resource). value and period_start are
 -- those of entitlement_usage, and every window decision is the entitlement's: a
 -- resource has its own window start, the reset configuration is shared.
@@ -141,6 +151,7 @@ DROP FUNCTION IF EXISTS entitlement_resource_count(UUID, UUID);
 
 DROP TABLE IF EXISTS "entitlement_resource_usage";
 
+ALTER TABLE "entitlement" DROP CONSTRAINT IF EXISTS "entitlement_limit_scope_combined_check";
 ALTER TABLE "entitlement" DROP CONSTRAINT IF EXISTS "entitlement_limit_scope_resource_check";
 ALTER TABLE "entitlement" DROP COLUMN IF EXISTS "limit_scope";
 

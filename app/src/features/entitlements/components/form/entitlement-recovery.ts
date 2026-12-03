@@ -2,7 +2,12 @@ import { defineFormRecovery } from '@/functionals/form-recovery';
 import {
   type EntitlementFormValues,
   entitlementFormSchema,
+  isCombinedFormValues,
 } from './entitlement-form.shared';
+
+const limitScopeLabel = {
+  key: 'Pages.Entitlements.Mutation.Form.Labels.limitScope',
+};
 
 /**
  * What the creation page of an entitlement keeps when it is left unsent, and
@@ -52,6 +57,20 @@ export const entitlementRecovery = defineFormRecovery<EntitlementFormValues>({
     ],
   },
   schema: entitlementFormSchema,
+  // An input stored before a combined entitlement was held at one counter per instance may
+  // carry the pair the form no longer lets anyone choose: a combined usage and a limit that
+  // applies to each resource. Resuming puts the values in with `reset`, which the listener of
+  // the form does not hear, so the locked control would say RESOURCE until something else was
+  // changed. `reconcile` runs once the restored values are in the form, with or without a list
+  // of references to wait for, and says what it changed, as the restore does for a value it
+  // reset: the person is told. A `version` would not mend it, only offer the input with a warning.
+  reconcile: (values) =>
+    isCombinedFormValues(values) && values.limitScope !== 'INSTANCE'
+      ? {
+          notes: [{ kind: 'reset', field: limitScopeLabel }],
+          values: { ...values, limitScope: 'INSTANCE' },
+        }
+      : { notes: [], values },
   fieldLabels: {
     name: { key: 'Pages.Entitlements.Mutation.Form.Labels.name' },
     slug: { key: 'Pages.Entitlements.Mutation.Form.Labels.slug' },
@@ -70,7 +89,7 @@ export const entitlementRecovery = defineFormRecovery<EntitlementFormValues>({
     aggregationMethod: {
       key: 'Pages.Entitlements.Mutation.Form.Labels.aggregationMethod',
     },
-    limitScope: { key: 'Pages.Entitlements.Mutation.Form.Labels.limitScope' },
+    limitScope: limitScopeLabel,
     warningThresholdPercent: { key: 'AI.warningThreshold' },
     unitSingular: {
       key: 'Pages.Entitlements.Mutation.Form.Labels.unitSingular',

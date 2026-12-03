@@ -30,6 +30,11 @@ import { stableUuid } from './stable-uuid';
  * The current window of a pair is the one its usage says (`currentPeriodStart`): the mocks
  * have no clock to phase a cadence by, and a counter whose window is another reads zero, as
  * a counter of a closed window does.
+ *
+ * A combined entitlement always counts per instance and has no counter to fold a report into:
+ * the report answers `EntitlementIsCombined`, before it asks what the route is for, and the
+ * three other routes answer `NotPerResource`, as the API does for any entitlement that counts
+ * per instance.
  */
 
 /** What the API allows a resource key: 1 to 128 characters, and neither `.` nor `..`. */
@@ -89,6 +94,8 @@ export type SerializedInstanceEntitlementResources = {
 
 /** A pair the instances know: its usage as it is served, which is absent once nothing grants the entitlement. */
 type KnownPair = {
+  /** Whether the entitlement is the weighted sum of others (`usageSource` COMBINED_USAGE). */
+  combined: boolean;
   found: 'ok';
   usage: EntitlementUsage | undefined;
 };
@@ -518,6 +525,15 @@ export class InstanceEntitlementResources {
     const pair = this.host.lookup(instanceSlug, entitlementSlug);
     if (pair.found !== 'ok') {
       throw contextNotFound(instanceSlug, entitlementSlug);
+    }
+    // A combined entitlement is read, never reported on, and the API says so as soon as it
+    // has resolved the pair: before it asks whether the route is the right one for the scope.
+    if (pair.combined) {
+      throw new BillingProblem(
+        422,
+        `${operation}.EntitlementIsCombined`,
+        `entitlement "${entitlementSlug}" is a combined entitlement: its usage is the weighted sum of its sources', computed when read; report on a source`,
+      );
     }
     if (!this.isPerResource(entitlementSlug)) {
       throw new BillingProblem(

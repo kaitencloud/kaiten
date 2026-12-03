@@ -20,6 +20,11 @@ const getOptionLabel = (option: unknown) =>
 type EntitlementLimitScopeFieldProps = {
   entitlement?: Entitlement;
   form: any;
+  /**
+   * Whether the usage is the weighted sum of other entitlements. It sums counters that apply
+   * to the whole instance, so it counts per instance too: the choice is held there and locked.
+   */
+  combined?: boolean;
 };
 
 /**
@@ -28,14 +33,16 @@ type EntitlementLimitScopeFieldProps = {
  * measured against the same limit. Like the aggregation method it is chosen once: an
  * existing entitlement shows it read-only, since the counters already kept would mean
  * something else under the other choice. The form shows it for a NUMBER only, which is
- * the one type that has it.
+ * the one type that has it. A combined entitlement is always one counter for each
+ * instance: the choice is locked there, and says why.
  */
 export function EntitlementLimitScopeField({
   entitlement,
   form,
+  combined = false,
 }: EntitlementLimitScopeFieldProps) {
   const { t } = useTranslation();
-  const locked = Boolean(entitlement);
+  const locked = Boolean(entitlement) || combined;
 
   return (
     <form.AppField name="limitScope">
@@ -46,11 +53,15 @@ export function EntitlementLimitScopeField({
             'Pages.Entitlements.Mutation.Form.Placeholders.limitScope',
           )}
           description={
-            locked
+            combined
               ? t(
-                  'Pages.Entitlements.Mutation.Form.Descriptions.limitScopeLocked',
+                  'Pages.Entitlements.Mutation.Form.Descriptions.limitScopeCombined',
                 )
-              : t('Pages.Entitlements.Mutation.Form.Descriptions.limitScope')
+              : locked
+                ? t(
+                    'Pages.Entitlements.Mutation.Form.Descriptions.limitScopeLocked',
+                  )
+                : t('Pages.Entitlements.Mutation.Form.Descriptions.limitScope')
           }
           options={limitScopeOptions}
           getOptionValue={getOptionValue}

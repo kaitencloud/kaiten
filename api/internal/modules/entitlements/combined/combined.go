@@ -6,6 +6,12 @@
 // the usage of other entitlements, its sources, computed when it is read. Both
 // writers call Resolve inside their transaction, so what they check is still
 // true when they store the links.
+//
+// It sums counters that apply to the whole instance, so it counts per instance
+// itself: creating one with limitScope RESOURCE is refused, and the database
+// refuses it to any other writer. Resolve refuses the other half of the rule, a
+// source that counts per resource. limitScope and usageSource are both immutable,
+// so no update can bring either state about afterwards.
 package combined
 
 import (
@@ -73,6 +79,9 @@ func RefuseWarningThreshold(operation string, warningThresholdPercent *int32) er
 //   - a NUMBER or NUMBER_AI_CREDIT entitlement (.SourceUnsupportedType, 422), the
 //     AI pool answering AIUsage.Disabled while AI is off;
 //   - not combined itself: no sum of sums (.SourceIsCombined, 422);
+//   - not per resource (limitScope INSTANCE): a combined entitlement sums counters
+//     that apply to the whole instance, and a per-resource entitlement keeps one
+//     for each resource (.SourceIsPerResource, 422);
 //   - aggregated by SUM or COUNT: a weighted sum of an average, a maximum or a
 //     latest value means nothing (.SourceUnsupportedAggregation, 422);
 //   - on the same resetPeriod and resetAnchor as the others, lifetime included
@@ -129,6 +138,10 @@ func Resolve(
 		if row.UsageSource == db.EntitlementUsageSourceCOMBINEDUSAGE {
 			return nil, kaitenerrors.UnprocessableEntityf(operation+".SourceIsCombined",
 				"source %q is a combined entitlement itself: a combined entitlement cannot sum another", row.Slug)
+		}
+		if row.LimitScope == db.EntitlementLimitScopeRESOURCE {
+			return nil, kaitenerrors.UnprocessableEntityf(operation+".SourceIsPerResource",
+				"source %q counts per resource: a combined entitlement sums counters that apply to the whole instance", row.Slug)
 		}
 		if row.AggregationMethod == nil ||
 			(*row.AggregationMethod != db.AggregationMethodSUM && *row.AggregationMethod != db.AggregationMethodCOUNT) {

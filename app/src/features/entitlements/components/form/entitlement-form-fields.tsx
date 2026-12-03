@@ -207,15 +207,20 @@ export function EntitlementTypeFields({
         </form.AppField>
       )}
       <form.Subscribe
-        selector={(state: any) => [state.values.type, state.values.usageSource]}
+        selector={(state: any) => [
+          state.values.type,
+          state.values.usageSource,
+          state.values.limitScope,
+        ]}
       >
-        {([type, usageSource]: string[]) =>
+        {([type, usageSource, limitScope]: string[]) =>
           type === 'NUMBER' || (aiEnabled && type === 'NUMBER_AI_CREDIT') ? (
             <>
               {type === 'NUMBER' ? (
                 <EntitlementUsageSourceField
                   entitlement={entitlement}
                   form={form}
+                  perResource={limitScope === 'RESOURCE'}
                 />
               ) : null}
               {type === 'NUMBER' && usageSource === 'COMBINED_USAGE' ? (
@@ -258,6 +263,7 @@ export function EntitlementTypeFields({
               )}
               {type === 'NUMBER' ? (
                 <EntitlementLimitScopeField
+                  combined={usageSource === 'COMBINED_USAGE'}
                   entitlement={entitlement}
                   form={form}
                 />

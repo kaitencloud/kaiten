@@ -315,6 +315,29 @@ export function createCombinableEntitlementsModel() {
 }
 
 /**
+ * The same, with a counter that is kept for each resource of an instance, "Sources per Competitor",
+ * on the same lifetime window and summed like the others. A combined entitlement sums counters that
+ * apply to the whole instance, so the form never offers it as a source, and the API refuses it.
+ */
+export function createCombinableWithPerResourceModel() {
+  return new EntitlementAppModel({
+    entitlements: [
+      ...summableEntitlements(),
+      buildEntitlement({
+        aggregationMethod: 'SUM',
+        description:
+          'Sources followed for each competitor, against the same limit',
+        id: 'entitlement-sources-per-competitor',
+        limitScope: 'RESOURCE',
+        name: 'Sources per Competitor',
+        slug: 'sources-per-competitor',
+        type: 'NUMBER',
+      }),
+    ],
+  });
+}
+
+/**
  * The same, with the combined entitlement a vendor shows its customers in place of the
  * two behind it: "Credits", weighted 0.4 on the Firecrawl credits and 0.6 on the AI
  * credits, and the only one that is user facing.

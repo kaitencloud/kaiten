@@ -647,7 +647,7 @@ func (q *Queries) LockEntitlementForUpdate(ctx context.Context, arg LockEntitlem
 }
 
 const lockSourceEntitlements = `-- name: LockSourceEntitlements :many
-SELECT e.id, e.slug, e.type, e.aggregation_method, e.usage_source, e.reset_period, e.reset_anchor
+SELECT e.id, e.slug, e.type, e.aggregation_method, e.usage_source, e.limit_scope, e.reset_period, e.reset_anchor
 FROM entitlement e
 WHERE e.organization_id = $1
   AND e.slug = ANY ($2::text[])
@@ -666,6 +666,7 @@ type LockSourceEntitlementsRow struct {
 	Type              EntitlementType         `json:"type"`
 	AggregationMethod *AggregationMethod      `json:"aggregation_method"`
 	UsageSource       EntitlementUsageSource  `json:"usage_source"`
+	LimitScope        EntitlementLimitScope   `json:"limit_scope"`
 	ResetPeriod       *EntitlementResetPeriod `json:"reset_period"`
 	ResetAnchor       *EntitlementResetAnchor `json:"reset_anchor"`
 }
@@ -673,7 +674,8 @@ type LockSourceEntitlementsRow struct {
 // What a combined entitlement would sum, share-locked in id order until the
 // transaction ends: nobody changes a source's type, window or existence under
 // the write that checks them, and a source cannot adopt a reset period or be
-// deleted before this write has stored its link.
+// deleted before this write has stored its link. limit_scope is read with the
+// rest: a source counts for the whole instance, never per resource.
 func (q *Queries) LockSourceEntitlements(ctx context.Context, arg LockSourceEntitlementsParams) ([]LockSourceEntitlementsRow, error) {
 	rows, err := q.db.Query(ctx, lockSourceEntitlements, arg.OrganizationID, arg.Slugs)
 	if err != nil {
@@ -689,6 +691,7 @@ func (q *Queries) LockSourceEntitlements(ctx context.Context, arg LockSourceEnti
 			&i.Type,
 			&i.AggregationMethod,
 			&i.UsageSource,
+			&i.LimitScope,
 			&i.ResetPeriod,
 			&i.ResetAnchor,
 		); err != nil {

@@ -90,6 +90,11 @@ func (h *UseCase) Execute(ctx context.Context, command *Command, slug string) er
 				return kaitenerrors.Validation("UpdateEntitlement.ImmutableAggregationMethod", "aggregationMethod is immutable and cannot be changed after creation")
 			}
 		}
+		// usageSource and limitScope are both immutable: that is what keeps a combined
+		// entitlement from counting per resource, and a per-resource one from becoming
+		// combined (the database refuses the pair too). That none of a combined
+		// entitlement's sources counts per resource is checked each time the sources are
+		// written, by combined.Resolve.
 		if command.UsageSource != nil {
 			if currentEntitlement.UsageSource == nil || *command.UsageSource != *currentEntitlement.UsageSource {
 				return kaitenerrors.Validation("UpdateEntitlement.ImmutableUsageSource", "usageSource is immutable and cannot be changed after creation")

@@ -374,13 +374,16 @@ func TestValidateCombinedSources(t *testing.T) {
 
 func TestValidateLimitScope(t *testing.T) {
 	resource, instance := ptr.To(schema.LimitScopeResource), ptr.To(schema.LimitScopeInstance)
+	calculated, combined := ptr.To(schema.CalculatedUsage), ptr.To(schema.CombinedUsage)
 
 	tests := []struct {
 		name            string
 		entitlementType schema.Type
+		usageSource     *schema.UsageSource
 		scope           *schema.LimitScope
 		wantErr         bool
 		wantPool        bool // the 422 of a credit pool, not the 400 of a type with no scope
+		wantCombined    bool // the 422 of a combined entitlement, which counts per instance too
 	}{
 		{name: "no scope on a number", entitlementType: schema.Number},
 		{name: "no scope on a flag", entitlementType: schema.Boolean},
@@ -394,15 +397,30 @@ func TestValidateLimitScope(t *testing.T) {
 		{name: "RESOURCE on a config", entitlementType: schema.Config, scope: resource, wantErr: true},
 		{name: "INSTANCE on a config", entitlementType: schema.Config, scope: instance, wantErr: true},
 		{name: "unknown scope", entitlementType: schema.Number, scope: ptr.To(schema.LimitScope("TENANT")), wantErr: true},
+
+		// A combined entitlement sums counters that apply to the whole instance: it counts per
+		// instance itself.
+		{name: "no scope on a combined number", entitlementType: schema.Number, usageSource: combined},
+		{name: "INSTANCE on a combined number", entitlementType: schema.Number, usageSource: combined, scope: instance},
+		{name: "RESOURCE on a combined number", entitlementType: schema.Number, usageSource: combined, scope: resource, wantErr: true, wantCombined: true},
+		{name: "RESOURCE on a calculated number", entitlementType: schema.Number, usageSource: calculated, scope: resource},
+		{name: "INSTANCE on a calculated number", entitlementType: schema.Number, usageSource: calculated, scope: instance},
+		// Each of the other refusals still says what it was: the type and the value come first.
+		{name: "RESOURCE on a combined pool is the pool's", entitlementType: schema.NumberAICredit, usageSource: combined, scope: resource, wantErr: true, wantPool: true},
+		{name: "RESOURCE on a combined flag is the flag's", entitlementType: schema.Boolean, usageSource: combined, scope: resource, wantErr: true},
+		{name: "an unknown scope on a combined number is no combined refusal", entitlementType: schema.Number, usageSource: combined, scope: ptr.To(schema.LimitScope("TENANT")), wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := schema.ValidateLimitScope(tt.entitlementType, tt.scope)
+			err := schema.ValidateLimitScope(tt.entitlementType, tt.usageSource, tt.scope)
 			if (err != nil) != tt.wantErr {
-				t.Fatalf("ValidateLimitScope(%s, %v) error = %v, wantErr %v", tt.entitlementType, tt.scope, err, tt.wantErr)
+				t.Fatalf("ValidateLimitScope(%s, %v, %v) error = %v, wantErr %v", tt.entitlementType, tt.usageSource, tt.scope, err, tt.wantErr)
 			}
 			if got := errors.Is(err, schema.ErrAICreditPoolLimitScope); got != tt.wantPool {
-				t.Errorf("ValidateLimitScope(%s, %v) is the credit pool's refusal = %v, want %v", tt.entitlementType, tt.scope, got, tt.wantPool)
+				t.Errorf("ValidateLimitScope(%s, %v, %v) is the credit pool's refusal = %v, want %v", tt.entitlementType, tt.usageSource, tt.scope, got, tt.wantPool)
+			}
+			if got := errors.Is(err, schema.ErrCombinedLimitScope); got != tt.wantCombined {
+				t.Errorf("ValidateLimitScope(%s, %v, %v) is the combined entitlement's refusal = %v, want %v", tt.entitlementType, tt.usageSource, tt.scope, got, tt.wantCombined)
 			}
 		})
 	}

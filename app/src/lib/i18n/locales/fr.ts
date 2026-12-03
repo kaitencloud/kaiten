@@ -3542,9 +3542,11 @@ export default {
             aggregationMethod:
               "Comment plusieurs événements d'utilisation sont combinés",
             limitScope:
-              "Un compteur par instance mesure l'instance entière face à la limite. Un compteur par ressource donne à chaque ressource de l'instance (un concurrent, une source, un projet) son propre compteur face à la même limite, et aucun prix ne peut le mesurer. Ce choix ne pourra plus être modifié.",
+              "Un compteur par instance mesure l'instance entière face à la limite. Un compteur par ressource donne à chaque ressource de l'instance (un concurrent, une source, un projet) son propre compteur face à la même limite ; aucun prix ne peut le mesurer, et un droit combiné ne peut pas l'additionner. Ce choix ne pourra plus être modifié.",
             limitScopeLocked:
               'Défini à la création du droit, il ne peut plus changer.',
+            limitScopeCombined:
+              'Un droit combiné additionne des compteurs qui s’appliquent à l’instance entière : il compte donc lui aussi par instance.',
             icon: 'Choisissez une icône pour représenter ce droit',
             userFacing:
               'Affiche ce droit dans les composants destinés aux clients (pages de plans et tarifs) et dans le portail client',
@@ -3623,12 +3625,16 @@ export default {
               "Une source doit être agrégée par Somme ou Comptage : une somme pondérée d'une moyenne, d'un minimum, d'un maximum ou d'une dernière valeur n'a pas de sens.",
             sourceIsCombined:
               'Une source ne peut pas être elle-même un droit combiné : un droit combiné n’en additionne pas un autre.',
+            sourceIsPerResource:
+              'Une source ne peut pas compter par ressource : un droit combiné additionne des compteurs qui s’appliquent à l’instance entière.',
             sourceUnsupportedType:
               'Une source doit être un droit de type Nombre ou Crédit.',
             sourceNotFound:
               "L'une des sources n'existe plus. Choisissez-en une autre.",
             sourceWindowLocked:
               "Ce droit est une source d'un droit combiné, dont les sources partagent une même fenêtre d'usage : il ne peut donc pas prendre de cadence de remise à zéro. Retirez-le d'abord du droit combiné, ou gardez-le en compteur à vie.",
+            combinedLimitScope:
+              'Un droit combiné compte par instance : il additionne des compteurs qui s’appliquent à l’instance entière. Un droit qui compte par ressource a un usage calculé.',
           },
           Notices: {
             resetAnchorBackToCalendar:
@@ -3852,6 +3858,7 @@ export default {
       UsageSources: {
         CALCULATED_USAGE: 'Calculé',
         COMBINED_USAGE: 'Combiné',
+        combinedUnavailable: 'Combiné (pas avec un compteur par ressource)',
       },
       LimitScopes: {
         INSTANCE: 'Un compteur par instance',

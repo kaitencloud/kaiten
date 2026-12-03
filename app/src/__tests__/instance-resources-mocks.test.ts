@@ -6,7 +6,14 @@ import type {
 } from '@/api-client';
 import { createMockHandlers, undeclaredApiRequest } from '@/e2e/msw/handlers';
 import type { E2EMswConfig } from '../../e2e/app/_support/contracts/msw-slots';
-import { createResourcesInstancesModel } from '../../e2e/app/instances/instances.scenarios';
+import {
+  createCombinedEntitlementModel,
+  createMonthlyCombinedEntitlementModel,
+} from '../../e2e/app/entitlements/entitlements.scenarios';
+import {
+  createCombinedUsageInstancesModel,
+  createResourcesInstancesModel,
+} from '../../e2e/app/instances/instances.scenarios';
 import { BillingProblem } from '../../e2e/app/_support/model/billing-problem';
 import { isResourceKey } from '../../e2e/app/_support/model/instance-entitlement-resources';
 import { InstanceAppModel } from '../../e2e/app/_support/model/instance-app-model';
@@ -752,6 +759,134 @@ describe('an entitlement that counts per resource and that no license grants', (
     expect((await problem(forget)).code).toBe(
       'DeleteEntitlementResource.ContextNotFound',
     );
+  });
+});
+
+// A combined entitlement is the weighted sum of other entitlements' usage, computed when it is read: it
+// counts per instance, and has no counter of its own to fold a report into, so it has no resources.
+// The API resolves the pair as for any entitlement, without asking for the grant, so what the four
+// routes answer does not depend on a source being granted to the instance. The report says it is
+// combined as soon as it has resolved the pair, before it asks whether the route is the right one for
+// an entitlement that counts per instance; the three others say the entitlement has no resources.
+describe('a combined entitlement, on the routes of the resources', () => {
+  const COMBINED = '/instances/nagare-prod/entitlements';
+  const installCombined = (catalogue = createCombinedEntitlementModel()) => {
+    const config: E2EMswConfig = {
+      entitlements: catalogue.serializeForMsw(),
+      instances: createCombinedUsageInstancesModel().serializeForMsw(),
+    };
+    server.use(
+      ...createMockHandlers(config, 'off', undefined, true),
+      undeclaredApiRequest,
+    );
+  };
+  const refused = async (response: Response) => ({
+    code: (await problem(response)).code,
+    status: response.status,
+  });
+  const routesOf = (slug: string, resource = 'stigg') => ({
+    forget: () => send('DELETE', `${COMBINED}/${slug}/resources/${resource}`),
+    list: () => send('GET', `${COMBINED}/${slug}/resources`),
+    read: () => send('GET', `${COMBINED}/${slug}/resources/${resource}/usage`),
+    report: (value: unknown = { type: 'number', value: 1 }) =>
+      send('POST', `${COMBINED}/${slug}/resources/${resource}/usage`, {
+        behavior: 'append',
+        value,
+      }),
+  });
+
+  it.each([
+    [
+      'with a row, since one of its sources is granted',
+      'credits',
+      createCombinedEntitlementModel,
+    ],
+    [
+      'with none, since none of its sources is granted',
+      'throughput',
+      createMonthlyCombinedEntitlementModel,
+    ],
+  ])('is refused on the four, %s', async (_name, slug, catalogue) => {
+    installCombined(catalogue());
+    const routes = routesOf(slug);
+
+    expect(await refused(await routes.report())).toEqual({
+      code: 'ReportEntitlementUsageMetric.EntitlementIsCombined',
+      status: 422,
+    });
+    expect(await refused(await routes.read())).toEqual({
+      code: 'GetEntitlementResourceUsage.NotPerResource',
+      status: 422,
+    });
+    expect(await refused(await routes.list())).toEqual({
+      code: 'ListEntitlementResources.NotPerResource',
+      status: 422,
+    });
+    expect(await refused(await routes.forget())).toEqual({
+      code: 'DeleteEntitlementResource.NotPerResource',
+      status: 422,
+    });
+  });
+
+  it('says that the report is on a combined entitlement and not that the route is the wrong one, and names the source to report on', async () => {
+    installCombined();
+
+    const response = await routesOf('credits').report();
+
+    expect(response.status).toBe(422);
+    const refusal = await problem(response);
+    expect(refusal.code).not.toBe('ReportEntitlementUsageMetric.ResourceKeyNotAllowed');
+    expect(refusal.errors).toBeUndefined();
+    expect(JSON.stringify(refusal)).toContain('report on a source');
+  });
+
+  it('is refused after what the report says of itself, and the pair it names, as the API refuses', async () => {
+    installCombined();
+    const routes = routesOf('credits');
+
+    // The key, the value and the pair are checked first: they are what the API reads before it
+    // knows what the entitlement is.
+    expect(
+      await refused(await routesOf('credits', 'a b').report()),
+    ).toEqual({
+      code: 'ReportEntitlementUsageMetric.InvalidResourceKey',
+      status: 422,
+    });
+    expect(
+      await refused(await routes.report({ type: 'ai_usage', value: 1 })),
+    ).toEqual({
+      code: 'ReportEntitlementUsageMetric.InvalidValueType',
+      status: 422,
+    });
+    for (const path of [
+      '/instances/nowhere/entitlements/credits/resources/stigg/usage',
+      `${COMBINED}/ghost/resources/stigg/usage`,
+    ]) {
+      expect(
+        await refused(
+          await send('POST', path, {
+            behavior: 'append',
+            value: { type: 'number', value: 1 },
+          }),
+        ),
+      ).toEqual({
+        code: 'ReportEntitlementUsageMetric.ContextNotFound',
+        status: 404,
+      });
+    }
+  });
+
+  it('keeps no counter of the refused report, and still reads as the sum of its sources', async () => {
+    installCombined();
+
+    await routesOf('credits').report();
+
+    const rows = (await (
+      await send('GET', `${COMBINED}/usage`)
+    ).json()) as Array<Record<string, any>>;
+    const credits = rows.find((row) => row.entitlementSlug === 'credits')!;
+    expect(credits.value).toMatchObject({ type: 'number', value: 180 });
+    expect(credits.resources).toBeUndefined();
   });
 });
 

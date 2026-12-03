@@ -83,6 +83,7 @@ import {
 } from '../customers/customers.scenarios';
 import {
   createCombinableEntitlementsModel,
+  createCombinableWithPerResourceModel,
   createCombinedEntitlementModel,
   createDeletableEntitlementModel,
   createEmptyEntitlementsModel,
@@ -234,6 +235,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   [
     'entitlements/createCombinableEntitlementsModel',
     createCombinableEntitlementsModel,
+  ],
+  [
+    'entitlements/createCombinableWithPerResourceModel',
+    createCombinableWithPerResourceModel,
   ],
   [
     'entitlements/createCombinedEntitlementModel',

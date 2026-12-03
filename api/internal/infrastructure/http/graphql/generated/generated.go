@@ -3611,14 +3611,15 @@ type Entitlement {
 
   """
   What a COMBINED_USAGE entitlement sums, each source with its weight. Null for
-  any other entitlement.
+  any other entitlement. A source counts per instance (limitScope INSTANCE):
+  an entitlement that counts per resource cannot be one.
   """
   sources: [EntitlementSource!]
 
   """
   What the limit applies to (NUMBER family only; null for BOOLEAN and CONFIG).
   A RESOURCE entitlement counts per resource, and its usage reads as its
-  highest counter. Immutable.
+  highest counter. A combined entitlement is always INSTANCE. Immutable.
   """
   limitScope: EntitlementLimitScope
 

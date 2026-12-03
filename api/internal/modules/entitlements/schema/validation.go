@@ -126,14 +126,24 @@ func ValidateTypeConfiguration(entitlementType Type, aggregationMethod *Aggregat
 // than the 400 of a scope on a type that has none.
 var ErrAICreditPoolLimitScope = errors.New("an AI credit pool is one balance per instance: limitScope must be INSTANCE")
 
+// ErrCombinedLimitScope is RESOURCE on a combined entitlement: it sums counters
+// that apply to the whole instance, so it counts per instance itself. It is a 422
+// .CombinedLimitScopeMustBeInstance rather than the 400 of .InvalidLimitScope: the
+// value is a valid one for a NUMBER, it is the combination with usageSource that
+// is refused, as with .CombinedAggregationMustBeSum.
+var ErrCombinedLimitScope = errors.New("a combined entitlement sums counters that apply to the whole instance, so it counts per instance too: omit limitScope or send INSTANCE")
+
 // ValidateLimitScope enforces where limitScope may be set: on NUMBER (either
-// value) and on NUMBER_AI_CREDIT (INSTANCE only, ErrAICreditPoolLimitScope
-// otherwise); BOOLEAN and CONFIG have no counter to scope, so any value is
-// refused there. A nil scope is always valid -- it means INSTANCE, or none.
-// Mirrors entitlement_limit_scope_resource_check in the database. Does not
-// enforce immutability: that is checked against the stored entitlement at the
-// update handler layer.
-func ValidateLimitScope(entitlementType Type, scope *LimitScope) error {
+// value, but INSTANCE only for a combined one, ErrCombinedLimitScope otherwise)
+// and on NUMBER_AI_CREDIT (INSTANCE only, ErrAICreditPoolLimitScope otherwise);
+// BOOLEAN and CONFIG have no counter to scope, so any value is refused there. A
+// nil scope is always valid -- it means INSTANCE, or none. usageSource is the one
+// the request names, nil for the default (calculated).
+// Mirrors entitlement_limit_scope_resource_check and
+// entitlement_limit_scope_combined_check in the database. Does not enforce
+// immutability: that is checked against the stored entitlement at the update
+// handler layer.
+func ValidateLimitScope(entitlementType Type, usageSource *UsageSource, scope *LimitScope) error {
 	if scope == nil {
 		return nil
 	}
@@ -142,6 +152,9 @@ func ValidateLimitScope(entitlementType Type, scope *LimitScope) error {
 	}
 	switch entitlementType {
 	case Number:
+		if *scope == LimitScopeResource && usageSource != nil && *usageSource == CombinedUsage {
+			return ErrCombinedLimitScope
+		}
 		return nil
 	case NumberAICredit:
 		if *scope == LimitScopeResource {

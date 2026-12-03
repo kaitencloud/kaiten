@@ -80,11 +80,17 @@ func (h *UseCase) Execute(ctx context.Context, request *Command) (*schema.Entitl
 	}
 
 	// Absent is INSTANCE, which is also what the column holds for a type that
-	// has no scope: the API never says so for BOOLEAN and CONFIG.
+	// has no scope: the API never says so for BOOLEAN and CONFIG. A credit pool and
+	// a combined entitlement are INSTANCE only, and each is refused with a 422 of its
+	// own, not the 400 of a value the type cannot carry: RESOURCE is a valid scope for
+	// a NUMBER, it is what the entitlement is that refuses it.
 	resolvedLimitScope := schema.LimitScopeInstance
-	if err := schema.ValidateLimitScope(request.Type, request.LimitScope); errors.Is(err, schema.ErrAICreditPoolLimitScope) {
+	switch err := schema.ValidateLimitScope(request.Type, request.UsageSource, request.LimitScope); {
+	case errors.Is(err, schema.ErrAICreditPoolLimitScope):
 		return nil, kaitenerrors.UnprocessableEntity("CreateEntitlement.AiCreditPoolRequiresInstanceScope", err.Error())
-	} else if err != nil {
+	case errors.Is(err, schema.ErrCombinedLimitScope):
+		return nil, kaitenerrors.UnprocessableEntity("CreateEntitlement.CombinedLimitScopeMustBeInstance", err.Error())
+	case err != nil:
 		return nil, kaitenerrors.Validation("CreateEntitlement.InvalidLimitScope", err.Error())
 	}
 	if request.LimitScope != nil {

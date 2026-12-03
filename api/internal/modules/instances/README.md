@@ -460,7 +460,13 @@ exception -- and raising it raises it for every resource.
 `.InvalidResourceKey`, and `.ResourceLimitReached` when a report would open a
 resource past `KAITEN_USAGE_MAX_RESOURCES` (the counters already there keep
 counting; deleting one frees its place). The read, list and delete answer
-`NotPerResource` on an `INSTANCE` entitlement. A metered or overage price cannot
+`NotPerResource` on an `INSTANCE` entitlement. A combined entitlement
+(`usageSource: COMBINED_USAGE`) is always `INSTANCE` and has no counter to report
+on, so a report to it, on the entitlement's route or on a resource's, answers
+`ReportEntitlementUsageMetric.EntitlementIsCombined` as soon as the pair is
+resolved, before the route is checked: `.ResourceKeyNotAllowed` is for the other
+`INSTANCE` entitlements. The read, list and delete answer it `NotPerResource`, as
+they do any `INSTANCE` entitlement. A metered or overage price cannot
 meter a `RESOURCE` entitlement (`CreateLicensePrice.UnsupportedLimitScope`,
 `UpdateLicensePrice.UnsupportedLimitScope`, `CreateAddonPrice.UnsupportedLimitScope`):
 an invoice has no line per resource. A seeder's `WriteSnapshot` refuses one too.

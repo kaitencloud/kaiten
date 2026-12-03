@@ -88,8 +88,16 @@ vi.mock('react-i18next', () => ({
           'Choisi une fois',
         'Pages.Entitlements.Mutation.Form.Descriptions.limitScopeLocked':
           'Défini à la création du droit',
+        'Pages.Entitlements.Mutation.Form.Descriptions.limitScopeCombined':
+          'Un droit combiné compte par instance',
         'Pages.Entitlements.LimitScopes.INSTANCE': 'Un compteur par instance',
         'Pages.Entitlements.LimitScopes.RESOURCE': 'Un compteur par ressource',
+        'Pages.Entitlements.Mutation.Form.Labels.usageSource':
+          "Source de l'usage",
+        'Pages.Entitlements.UsageSources.CALCULATED_USAGE': 'Calculé',
+        'Pages.Entitlements.UsageSources.COMBINED_USAGE': 'Combiné',
+        'Pages.Entitlements.UsageSources.combinedUnavailable':
+          'Combiné (pas avec un compteur par ressource)',
         'Pages.Entitlements.EntitlementTypes.BOOLEAN': 'Booléen',
         'Pages.Entitlements.EntitlementTypes.NUMBER': 'Nombre',
         'Pages.Entitlements.EntitlementTypes.CONFIG': 'Config',
@@ -118,6 +126,11 @@ vi.mock('../../groups/entitlement-group-selector', () => ({
   EntitlementGroupSelector: () => (
     <div data-testid="entitlement-group-selector" />
   ),
+}));
+
+// The lines of sources read the store of a real form, which the mock of the form hook has none of.
+vi.mock('../entitlement-sources-fields', () => ({
+  EntitlementSourcesFields: () => <div data-testid="entitlement-sources-fields" />,
 }));
 
 vi.mock('@/components/form/fields/form-field', () => ({
@@ -200,6 +213,7 @@ vi.mock('@/hooks/form', () => ({
           SelectField: ({
             getOptionLabel,
             getOptionValue,
+            isOptionDisabled,
             label,
             options = [],
             ...props
@@ -209,6 +223,7 @@ vi.mock('@/hooks/form', () => ({
               <select {...props}>
                 {options.map((option: unknown) => (
                   <option
+                    disabled={isOptionDisabled?.(option) ?? false}
                     key={getOptionValue(option)}
                     value={getOptionValue(option)}
                   >
@@ -457,6 +472,77 @@ describe('EntitlementForm', () => {
         'description',
         'Défini à la création du droit',
       );
+    });
+  });
+
+  // One counter for each resource and a combined usage exclude each other, in the two fields
+  // that make the choices.
+  describe('Limit scope and usage source, which exclude each other', () => {
+    const scopeSelect = () =>
+      within(screen.getByTestId('field-limitScope')).getByRole('combobox');
+    const usageSourceOptions = () =>
+      within(
+        within(screen.getByTestId('field-usageSource')).getByRole('combobox'),
+      ).getAllByRole('option') as HTMLOptionElement[];
+
+    it('offers both while neither is chosen', () => {
+      render(<EntitlementForm />, { wrapper: createWrapper() });
+
+      expect(usageSourceOptions().map((option) => [option.textContent, option.disabled])).toEqual([
+        ['Calculé', false],
+        ['Combiné', false],
+      ]);
+      expect(scopeSelect()).toBeEnabled();
+    });
+
+    it('lists Combined with the reason it cannot be chosen while the limit applies to each resource', () => {
+      formState.values = { ...defaultFormValues, limitScope: 'RESOURCE' };
+      render(<EntitlementForm />, { wrapper: createWrapper() });
+
+      expect(usageSourceOptions().map((option) => [option.textContent, option.disabled])).toEqual([
+        ['Calculé', false],
+        ['Combiné (pas avec un compteur par ressource)', true],
+      ]);
+      expect(scopeSelect()).toBeEnabled();
+    });
+
+    it('locks the limit once the usage is combined, and says why', () => {
+      formState.values = {
+        ...defaultFormValues,
+        limitScope: 'INSTANCE',
+        usageSource: 'COMBINED_USAGE',
+      };
+      render(<EntitlementForm />, { wrapper: createWrapper() });
+
+      expect(scopeSelect()).toBeDisabled();
+      expect(scopeSelect()).toHaveAttribute('description', 'Un droit combiné compte par instance');
+      expect(usageSourceOptions().every((option) => !option.disabled)).toBe(true);
+    });
+
+    it('says the same on a combined entitlement that exists, whose limit is locked either way', () => {
+      formState.values = { ...defaultFormValues, usageSource: 'COMBINED_USAGE' };
+      const combined: Entitlement = {
+        id: '2',
+        name: 'Credits',
+        description: null,
+        type: 'NUMBER',
+        aggregationMethod: 'SUM',
+        limitScope: 'INSTANCE',
+        usageSource: 'COMBINED_USAGE',
+        sources: [
+          { entitlementSlug: 'ai-credits', weight: '0.6' },
+          { entitlementSlug: 'firecrawl-credits', weight: '0.4' },
+        ],
+        createdAt: '2026-03-01T09:00:00.000Z',
+        updatedAt: '2026-03-01T09:00:00.000Z',
+      };
+
+      render(<EntitlementForm entitlement={combined} layout="dialog" />, {
+        wrapper: createWrapper(),
+      });
+
+      expect(scopeSelect()).toBeDisabled();
+      expect(scopeSelect()).toHaveAttribute('description', 'Un droit combiné compte par instance');
     });
   });
 

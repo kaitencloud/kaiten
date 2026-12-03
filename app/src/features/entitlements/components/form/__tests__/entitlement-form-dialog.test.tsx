@@ -132,4 +132,21 @@ describe('the dialog of a combined entitlement', () => {
     expect(screen.queryByRole('combobox', { name: /^Reset period/ })).not.toBeInTheDocument();
     expect(screen.queryByTestId('combined-revalue-hint')).not.toBeInTheDocument();
   });
+
+  // It sums counters that apply to the whole instance, so it counts per instance itself: the limit
+  // is shown on one counter for each instance, locked, with the reason.
+  it('shows the limit locked on one counter for each instance, and says why', async () => {
+    server.use(handleListEntitlements(() => HttpResponse.json({
+      hasMore: false, items: [source('ai-credits', 'AI Credits'), source('firecrawl-credits', 'Firecrawl Credits'), combined],
+    })));
+    const person = userEvent.setup();
+    render(<DialogHarness onClose={vi.fn()} definition={{ ...combined, limitScope: 'INSTANCE' }} />);
+
+    await person.click(await screen.findByRole('button', { name: 'Next' }));
+
+    const scope = await screen.findByRole('combobox', { name: /^Limit applies to/ });
+    expect(scope).toBeDisabled();
+    expect(scope).toHaveTextContent('One counter per instance');
+    expect(screen.getByText(/A combined entitlement sums counters that apply to the whole instance/)).toBeInTheDocument();
+  });
 });

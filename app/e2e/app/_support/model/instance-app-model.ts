@@ -409,11 +409,13 @@ export class InstanceAppModel {
 
   /**
    * Where a pair stands for the routes of the resources: the instance has to exist, and the
-   * entitlement has to be one it uses, was granted, keeps counters or a journal of, or counts
-   * per resource. The API resolves the slug in the catalogue and does not ask for the grant
-   * (a resource outlives the license that granted its entitlement), so an entitlement that
-   * counts per resource and that nothing grants is a pair with no usage: its list is empty and
-   * its delete answers 204, where only a slug the world does not know is a 404.
+   * entitlement has to be one it uses, was granted, keeps counters or a journal of, counts
+   * per resource, or sums others. The API resolves the slug in the catalogue and does not ask
+   * for the grant (a resource outlives the license that granted its entitlement), so an
+   * entitlement that counts per resource and that nothing grants is a pair with no usage: its
+   * list is empty and its delete answers 204, and a combined entitlement none of whose sources
+   * is granted is one too, which the routes refuse as they refuse one that has a row. Only a
+   * slug the world does not know is a 404.
    */
   private lookupPair(
     instanceSlug: string,
@@ -428,8 +430,14 @@ export class InstanceAppModel {
     const usage = this.effectiveUsages(instanceSlug).find(
       (row) => row.entitlementSlug === entitlementSlug,
     );
+    const combined = (this.entitlementCatalogue?.() ?? []).some(
+      (entitlement) =>
+        entitlement.slug === entitlementSlug &&
+        entitlement.usageSource === 'COMBINED_USAGE',
+    );
     if (
       !usage &&
+      !combined &&
       !this.resources.holds(instanceSlug, entitlementSlug) &&
       !this.resources.isPerResource(entitlementSlug) &&
       !this.usageHistory.hasPair(instanceSlug, entitlementSlug)
@@ -437,7 +445,7 @@ export class InstanceAppModel {
       return { found: 'entitlement' };
     }
 
-    return { found: 'ok', usage };
+    return { combined, found: 'ok', usage };
   }
 
   /** `POST .../resources/{resourceKey}/usage`: a usage report for one resource of an entitlement. */
