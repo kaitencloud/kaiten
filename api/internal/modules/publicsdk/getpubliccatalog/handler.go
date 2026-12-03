@@ -132,10 +132,15 @@ func (u *UseCase) ExecuteWithinOperation(ctx context.Context, organizationID uui
 	for _, r := range priceRows {
 		pricesByLicense[r.LicenseID] = append(pricesByLicense[r.LicenseID], toPrice(r))
 	}
+	combinedRows, err := q.ListPublicPlanCombinedGrants(ctx, db.ListPublicPlanCombinedGrantsParams{HideAi: !u.deps.AIPolicy.Enabled(ctx), OrganizationID: organizationID, LicenseIds: licenseIDs})
+	if err != nil {
+		return nil, err
+	}
 	grantsByLicense := map[uuid.UUID][]PublicPlanEntitlement{}
 	for _, r := range grantRows {
 		grantsByLicense[r.LicenseID] = append(grantsByLicense[r.LicenseID], toPlanEntitlement(r))
 	}
+	withCombinedGrants(grantsByLicense, combinedRows)
 
 	for _, p := range plans {
 		plan := PublicPlan{
@@ -306,6 +311,7 @@ type priceRow struct {
 	Currency          string
 	SaleUnitFactor    string
 	EntitlementSlug   *string
+	UserFacing        bool
 	SaleUnitSingular  *string
 	SaleUnitPlural    *string
 	DisplayLabel      *string
@@ -342,7 +348,7 @@ func toPrice[T db.ListPublicPlanPricesRow | db.ListPublicAddonPricesRow](row T) 
 			factor = decimal.NewFromInt(1)
 		}
 		price.Metered = &PublicMeter{
-			EntitlementSlug:  *r.EntitlementSlug,
+			EntitlementSlug:  meteredSlug(*r.EntitlementSlug, r.UserFacing),
 			SaleUnitFactor:   money.FormatDecimal(factor),
 			SaleUnitSingular: r.SaleUnitSingular,
 			SaleUnitPlural:   r.SaleUnitPlural,
@@ -356,12 +362,12 @@ func asPriceRow[T db.ListPublicPlanPricesRow | db.ListPublicAddonPricesRow](row 
 	case db.ListPublicPlanPricesRow:
 		return priceRow{
 			r.ID, r.BillingModel, r.BillingTiming, r.BillingPeriod, r.UnitAmountDecimal, r.Currency,
-			r.SaleUnitFactor, r.EntitlementSlug, r.SaleUnitSingular, r.SaleUnitPlural, r.DisplayLabel, r.DisplayOrder, r.IsDefault,
+			r.SaleUnitFactor, r.EntitlementSlug, r.EntitlementUserFacing, r.SaleUnitSingular, r.SaleUnitPlural, r.DisplayLabel, r.DisplayOrder, r.IsDefault,
 		}
 	case db.ListPublicAddonPricesRow:
 		return priceRow{
 			r.ID, r.BillingModel, r.BillingTiming, r.BillingPeriod, r.UnitAmountDecimal, r.Currency,
-			r.SaleUnitFactor, r.EntitlementSlug, r.SaleUnitSingular, r.SaleUnitPlural, r.DisplayLabel, r.DisplayOrder, r.IsDefault,
+			r.SaleUnitFactor, r.EntitlementSlug, r.EntitlementUserFacing, r.SaleUnitSingular, r.SaleUnitPlural, r.DisplayLabel, r.DisplayOrder, r.IsDefault,
 		}
 	}
 	panic("unreachable: the type set has two members")
@@ -426,6 +432,17 @@ func nonNil[T any](items []T) []T {
 	return items
 }
 
+// meteredSlug is the slug a public answer names for the entitlement a price
+// meters: none for one that is not user facing, which the end customer is not
+// told of. The sale unit and the label stay, they are what makes the price
+// readable.
+func meteredSlug(slug string, userFacing bool) *string {
+	if !userFacing {
+		return nil
+	}
+	return &slug
+}
+
 // PriceFrom shows a licence price as the public surface does.
 func PriceFrom(price prices.Price) PublicPrice {
 	out := PublicPrice{
@@ -443,7 +460,7 @@ func PriceFrom(price prices.Price) PublicPrice {
 	}
 	if price.Metered != nil {
 		out.Metered = &PublicMeter{
-			EntitlementSlug: price.Metered.EntitlementSlug, SaleUnitFactor: price.Metered.SaleUnitFactor,
+			EntitlementSlug: meteredSlug(price.Metered.EntitlementSlug, price.Metered.UserFacing), SaleUnitFactor: price.Metered.SaleUnitFactor,
 			SaleUnitSingular: price.Metered.SaleUnitSingular, SaleUnitPlural: price.Metered.SaleUnitPlural,
 		}
 	}

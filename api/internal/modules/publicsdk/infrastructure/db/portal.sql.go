@@ -97,8 +97,8 @@ type ListPortalEntitlementNamesRow struct {
 }
 
 // The names and types of the entitlements the portal shows, for its quotas: the
-// user-facing ones, as the public catalogue lists them. An internal counter
-// never reaches the browser.
+// user-facing ones, as the public catalogue lists them. An internal counter, a
+// source of a combined entitlement for one, never reaches the browser.
 func (q *Queries) ListPortalEntitlementNames(ctx context.Context, arg ListPortalEntitlementNamesParams) ([]ListPortalEntitlementNamesRow, error) {
 	rows, err := q.db.Query(ctx, listPortalEntitlementNames, arg.OrganizationID, arg.Ids)
 	if err != nil {
