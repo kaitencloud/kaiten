@@ -46,7 +46,7 @@ func (s *Server) Run(ctx context.Context) error {
 	listeners := []listenerApp{{"core", s.router, core}, {"platform", s.platformRouter, platform}}
 	if port := s.deps.DaprCallbackPort; port != 0 {
 		if s.daprRouter == nil {
-			return errors.New("Dapr callback router not initialized")
+			return errors.New("dapr callback router not initialized")
 		}
 		ln, err := bindHost(ctx, "127.0.0.1", port, "dapr callback")
 		if err != nil {

@@ -22,7 +22,7 @@ func (d Dependencies) validateDaprCallbackPort(cfg config.Config) error {
 	}
 	if port > 65535 || port == cfg.Server.Port || port == cfg.Server.PlatformPort ||
 		(d.EditionListener != nil && port == d.EditionListener.Port) {
-		return errors.New("Dapr callback listener requires a valid port distinct from Core, Platform and SaaS")
+		return errors.New("dapr callback listener requires a valid port distinct from Core, Platform and SaaS")
 	}
 	return nil
 }
