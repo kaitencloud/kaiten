@@ -21,7 +21,11 @@ cloud:
     enabled: false
     profile: fleet # vendor additionally serves KbK onboarding and signed callbacks
     settings: {}
-    # Vendor-only runtime references. The serving chart does not own these Secrets.
+    # Vendor only: reconcile existing credential producers without running bootstrap.
+    credentialResources:
+      namePrefix: "" # set to the existing resource name prefix to enable
+      settings: {}  # producer settings on top of the vendor runtime settings
+    # Vendor-only runtime references to Secrets, not Secret values.
     vendorSecrets:
       onboardingSigning: {name: "", key: ""}
       webhookSigning: {name: "", key: ""}
