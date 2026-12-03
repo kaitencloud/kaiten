@@ -58,6 +58,9 @@ func TestScopedHumanManagement(t *testing.T) {
 	require.NoError(t, err)
 	_, err = manage.CreateRole(t.Context(), org, reader, role("reader-cannot-write"))
 	require.Equal(t, "Users.MissingPermission", apierrors.GetCode(err))
+	_, err = manage.SetAssignments(t.Context(), org, manager, target, schema.UserRoleAssignments{})
+	require.Equal(t, "Users.CannotDelegate", apierrors.GetCode(err), "manager cannot remove a Viewer role broader than their own access")
+	assign(target, nil, nil)
 	_, err = manage.Me(t.Context(), org, target)
 	require.NoError(t, err, "unassigned enabled humans can still see /me vocabulary")
 

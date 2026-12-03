@@ -129,15 +129,25 @@ func TestStoredAuthorization(t *testing.T) {
 		require.EqualValues(t, 1, scalar(t, testDB, `SELECT count(*) FROM user_administrator_bootstrap`))
 	})
 
-	t.Run("later humans denied and bootstrap survives removal", func(t *testing.T) {
+	t.Run("later humans start as viewers and bootstrap survives removal", func(t *testing.T) {
 		require.NoError(t, testDB.Reset())
 		first, err := provision.Execute(t.Context(), command(org))
 		require.NoError(t, err)
-		second, err := provision.Execute(t.Context(), command(org))
+		later := command(org)
+		second, err := provision.Execute(t.Context(), later)
 		require.NoError(t, err)
 		actual, err := store.Resolve(t.Context(), org, second)
 		require.NoError(t, err)
 		require.True(t, actual.Enabled)
+		require.Equal(t, []string{schema.RoleViewer}, actual.Roles)
+
+		// Exercise provisioning again directly, not a cached HTTP sign-in.
+		_, err = store.ReplaceAuthorization(t.Context(), org, first, second, schema.UserAuthorization{Enabled: true})
+		require.NoError(t, err)
+		_, err = provision.Execute(t.Context(), later)
+		require.NoError(t, err)
+		actual, err = store.Resolve(t.Context(), org, second)
+		require.NoError(t, err)
 		require.Empty(t, actual.Roles)
 		require.Equal(t, []string{scope.Read(scope.Profile)}, actual.EffectiveScopes())
 		// Out-of-band Platform deletion is intentionally unchanged and can remove
@@ -150,7 +160,7 @@ func TestStoredAuthorization(t *testing.T) {
 		require.NoError(t, err)
 		actual, err = store.Resolve(t.Context(), org, third)
 		require.NoError(t, err)
-		require.False(t, actual.IsAdministrator())
+		require.Equal(t, []string{schema.RoleViewer}, actual.Roles)
 		_, err = testDB.DbPool.Exec(t.Context(), `DELETE FROM organization WHERE id=$1`, org)
 		require.NoError(t, err)
 		require.EqualValues(t, 1, scalar(t, testDB, `SELECT count(*) FROM organization_administrator_bootstrap`))
