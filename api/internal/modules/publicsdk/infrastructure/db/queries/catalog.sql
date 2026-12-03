@@ -181,3 +181,15 @@ WHERE c.organization_id = sqlc.arg(organization_id)
   AND c.addon_id = ANY (sqlc.arg(addon_ids)::uuid[])
   AND f.is_public
 ORDER BY c.addon_id, f.slug;
+
+
+-- name: ListUserFacingEntitlementSlugs :many
+-- Which of the slugs name an entitlement of the organization that is user
+-- facing: the ones a customer session may name. A checkout refused for a quota
+-- lists only these.
+SELECT e.slug
+FROM entitlement e
+WHERE e.organization_id = sqlc.arg(organization_id)
+  AND e.slug = ANY (sqlc.arg(slugs)::text[])
+  AND e.user_facing
+ORDER BY e.slug;
