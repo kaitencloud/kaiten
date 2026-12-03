@@ -14,6 +14,10 @@ import (
 
 const sessionPortalPath = "/api/public/session/portal"
 
+// userFacing makes an entitlement a vendor shows its customers: in the public
+// catalogue and in the customer portal.
+func userFacing(payload map[string]any) { payload["userFacing"] = true }
+
 func portalOf(t *testing.T, token string) getsessionportal.SessionPortal {
 	t.Helper()
 	return commonfixture.AssertJSONResponse[getsessionportal.SessionPortal](t,
@@ -24,10 +28,12 @@ func portalOf(t *testing.T, token string) getsessionportal.SessionPortal {
 // for a session bound to the customer only, the customer and its instances.
 func TestSessionPortal(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
-	newEntitlement(t, "seats", 0)
+	newEntitlement(t, "seats", 0, userFacing) // the portal lists what is user facing
+	newEntitlement(t, "audit-events", 0)      // an internal counter, not user facing
 	pro := newDefaultVersion(t, "Pro", "PAID")
 	makePublic(t, pro.FamilySlug)
 	grant(t, pro.Slug, "seats", 10, 50)
+	grant(t, pro.Slug, "audit-events", -1, -1)
 	monthly := createPrice(t, pro.Slug, defaultFlatFee("2900", "MONTHLY"))
 	community := newDefaultVersion(t, "Community", "FREE")
 	makePublic(t, community.FamilySlug)
@@ -59,7 +65,7 @@ func TestSessionPortal(t *testing.T) {
 	require.True(t, portal.Subscription.CurrentPeriodEnd.Equal(started.CurrentPeriodEnd))
 	require.Nil(t, portal.Trial, "TRIAL only")
 
-	require.Len(t, portal.Entitlements, 1)
+	require.Len(t, portal.Entitlements, 1, "audit-events is granted, but not user facing: the portal leaves it out")
 	seats := portal.Entitlements[0]
 	require.Equal(t, "seats", seats.Slug)
 	require.Equal(t, "NUMBER", seats.Type)

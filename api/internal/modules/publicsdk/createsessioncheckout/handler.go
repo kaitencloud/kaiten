@@ -25,6 +25,7 @@ package createsessioncheckout
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -39,6 +40,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/billing/subscribeinstance"
 	customerschema "github.com/kaitencloud/kaiten/api/internal/modules/customers/schema"
 	"github.com/kaitencloud/kaiten/api/internal/modules/publicsdk/getpubliccatalog"
+	"github.com/kaitencloud/kaiten/api/internal/modules/publicsdk/infrastructure/db"
 	"github.com/kaitencloud/kaiten/api/internal/modules/publicsdk/sessions"
 	"github.com/kaitencloud/kaiten/api/internal/platform/currentuser"
 	"github.com/kaitencloud/kaiten/api/internal/shared/aiusage"
@@ -140,6 +142,17 @@ type (
 	}
 )
 
+// UserFacingFilter keeps, of the entitlement slugs it is given, the ones of the
+// organization that are user facing: what a customer session may name.
+type UserFacingFilter func(ctx context.Context, organizationID uuid.UUID, slugs []string) ([]string, error)
+
+// UserFacingFrom is the filter that reads the user_facing flag of the slugs.
+func UserFacingFrom(queries func(ctx context.Context) *db.Queries) UserFacingFilter {
+	return func(ctx context.Context, organizationID uuid.UUID, slugs []string) ([]string, error) {
+		return queries(ctx).ListUserFacingEntitlementSlugs(ctx, db.ListUserFacingEntitlementSlugsParams{OrganizationID: organizationID, Slugs: slugs})
+	}
+}
+
 // Deps is what a checkout needs.
 type Deps struct {
 	AIPolicy        aiusage.Policy
@@ -152,6 +165,7 @@ type Deps struct {
 	CompleteSetup   SetupSessionCompleter
 	Invoices        InvoiceReader
 	BillingEmails   BillingEmailSetter
+	UserFacing      UserFacingFilter
 }
 
 type UseCase struct{ deps Deps }
@@ -247,7 +261,7 @@ func (u *UseCase) Execute(ctx context.Context, session Session, request SessionC
 	dry.ProviderKind, dry.CollectionMethod, dry.DryRun = "NOOP", ptr(sendInvoice), true
 	preview, err := u.deps.Subscriber.ExecuteWithinOperation(ctx, instanceSlug, dry)
 	if err != nil {
-		return nil, translate(err)
+		return nil, u.refused(ctx, user.OrganizationID, err)
 	}
 	due := dueToday(preview, price.Currency)
 	if request.DryRun {
@@ -316,7 +330,7 @@ func (u *UseCase) Execute(ctx context.Context, session Session, request SessionC
 	}
 	started, err := u.deps.Subscriber.ExecuteWithinOperation(ctx, instanceSlug, subscribe)
 	if err != nil {
-		return nil, translate(err)
+		return nil, u.refused(ctx, user.OrganizationID, err)
 	}
 
 	subscription := sessions.SubscriptionFrom(started.InstanceBilling)
@@ -445,6 +459,48 @@ func translate(err error) error {
 		return kaitenerrors.UnprocessableEntity(operation+".PriceNotPublic", "this plan's version is no longer on sale")
 	}
 	return err
+}
+
+// refused is translate for the refusals of the subscribe, with the checkout's
+// quota refusal left naming only what the customer is shown.
+func (u *UseCase) refused(ctx context.Context, organizationID uuid.UUID, err error) error {
+	err = translate(err)
+	var refusal *kaitenerrors.Error
+	if !errors.As(err, &refusal) || refusal.Code != operation+".QuotaExceeded" {
+		return err
+	}
+	return userFacingQuota(ctx, u.deps.UserFacing, organizationID, refusal)
+}
+
+// userFacingQuota is the quota refusal with entitlementSlugs cut down to the
+// user-facing entitlements of the organization, empty when none is left. The
+// organization API's own refusal still names them all. It fails closed: when the
+// flags cannot be read, or the detail is not the list it should be, the list is
+// empty and the error is logged, never passed on unfiltered.
+func userFacingQuota(ctx context.Context, filter UserFacingFilter, organizationID uuid.UUID, refusal *kaitenerrors.Error) error {
+	shown := []string{}
+	var named []string
+	if len(refusal.Errors) > 0 && refusal.Errors[0] != nil {
+		if value, ok := refusal.Errors[0].Value.(map[string]any); ok {
+			named, ok = value["entitlementSlugs"].([]string)
+			if !ok {
+				slog.ErrorContext(ctx, "checkout quota refusal: entitlementSlugs is not a list of slugs; none is named")
+			}
+		}
+	}
+	if len(named) > 0 {
+		visible, err := filter(ctx, organizationID, named)
+		if err != nil {
+			slog.ErrorContext(ctx, "checkout quota refusal: the user-facing flags could not be read; no entitlement is named", "error", err)
+		} else {
+			shown = slices.DeleteFunc(slices.Clone(named), func(slug string) bool { return !slices.Contains(visible, slug) })
+		}
+	}
+	details := relocated(refusal.Errors)
+	if len(details) > 0 {
+		details[0].Value = map[string]any{"entitlementSlugs": shown}
+	}
+	return kaitenerrors.UnprocessableEntityWithErrors(refusal.Code, refusal.Message, details...)
 }
 
 // relocated points a subscription's refusal details at the checkout's own body:

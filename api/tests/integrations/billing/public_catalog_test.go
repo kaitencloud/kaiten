@@ -145,7 +145,7 @@ func TestPublicCatalog(t *testing.T) {
 		require.Equal(t, "OVERAGE", overage.BillingModel)
 		require.Nil(t, overage.UnitAmount, "half a cent is not a whole number of minor units")
 		require.Equal(t, "0.5", overage.UnitAmountDecimal)
-		require.Equal(t, "tokens", overage.Metered.EntitlementSlug)
+		require.Equal(t, "tokens", *overage.Metered.EntitlementSlug)
 		require.Equal(t, "10000", overage.Metered.SaleUnitFactor)
 
 		require.Len(t, plan.Entitlements, 1, "the internal entitlement is not listed")

@@ -107,7 +107,8 @@ func listForLicenses(ctx context.Context, queries *db.Queries, organizationID uu
 			ID: row.ID, BillingModel: row.BillingModel, BillingTiming: row.BillingTiming, BillingPeriod: row.BillingPeriod,
 			UnitAmountDecimal: row.UnitAmountDecimal, Currency: row.Currency, MetersEntitlementID: row.MetersEntitlementID,
 			SaleUnitFactor: row.SaleUnitFactor, EntitlementSlug: row.EntitlementSlug, SaleUnitSingular: row.SaleUnitSingular,
-			SaleUnitPlural: row.SaleUnitPlural, DisplayLabel: row.DisplayLabel, DisplayOrder: row.DisplayOrder,
+			SaleUnitPlural: row.SaleUnitPlural, EntitlementUserFacing: row.EntitlementUserFacing,
+			DisplayLabel: row.DisplayLabel, DisplayOrder: row.DisplayOrder,
 			IsDefault: row.IsDefault, Status: row.Status, DeprecatedAt: row.DeprecatedAt, CreatedAt: row.CreatedAt,
 			UpdatedAt: row.UpdatedAt,
 		}))
@@ -163,6 +164,7 @@ func fromRow(row db.ListLicensePricesRow) Price {
 			SaleUnitFactor:   money.FormatDecimal(factor),
 			SaleUnitSingular: row.SaleUnitSingular,
 			SaleUnitPlural:   row.SaleUnitPlural,
+			UserFacing:       row.EntitlementUserFacing,
 		}
 	}
 	return price
