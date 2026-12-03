@@ -36,15 +36,18 @@ jobs:
           # Only these candidates may include the reviewed Viewer backfill
           # (#136). All others still require the 26.11.4 Core migration tree.
           migration_baseline=8c7376f9e198b1817fd3ef51c82657e3f2cd2beb
+          migration_paths=(api/internal/infrastructure/database/migrations)
           case "$CANDIDATE_TAG" in
-            npd-ee-v26.12.0-rc.4|npd-ee-v26.12.0-rc.5)
+            npd-ee-v26.12.0-rc.4)
               migration_baseline=da52d1bf573cd805028166c3d25a0e321635dd7f
               ;;
+            npd-ee-v26.12.0-rc.5)
+              # RC.4 is an ancestor and has exactly the same reviewed Core tree.
+              migration_baseline=46828e544fc87c47307489c66570fdf5855bfb1b
+              migration_paths+=(api/ee/internal/database/history/migrations)
+              ;;
           esac
-          git diff --exit-code "$migration_baseline" HEAD -- api/internal/infrastructure/database/migrations
-          if [[ "$CANDIDATE_TAG" == npd-ee-v26.12.0-rc.5 ]]; then
-            git diff --exit-code 46828e544fc87c47307489c66570fdf5855bfb1b HEAD -- api/ee/internal/database/history/migrations
-          fi
+          git diff --exit-code "$migration_baseline" HEAD -- "${migration_paths[@]}"
           python3 api/ee/rehearsal/release/package.py "$CANDIDATE_TAG" "$RUNNER_TEMP/cloud"
 
       - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
