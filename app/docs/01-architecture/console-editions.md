@@ -18,14 +18,13 @@ KAITEN_CONSOLE_EDITION=cloud pnpm run serve
 For the local-dev wrapper (`app/scripts/local-dev.mjs`), use `--edition cloud`.
 The wrapper defaults to `ce` and ignores an inherited `KAITEN_CONSOLE_EDITION`.
 
-Cloud composes one virtual input for the existing TanStack Router plugin:
-mount the physical routes unchanged under the same root, then add the demo
-status leaf. Vite and the edition-selected TypeScript config resolve the same
-route-tree import in the shared entrypoint. Cloud route generation, temporary
-files, Vite cache and build output stay in ignored `.kaiten-cloud/`. If running
+Both editions discover the same physical routes and use the same root layout.
+The shared entrypoint resolves the route tree selected by Vite and its matching
+TypeScript config. Cloud route generation, temporary files, Vite cache and
+build output stay in ignored `.kaiten-cloud/`. If running
 `typecheck` separately, select the same edition after generating its route tree.
-The shared REST and GraphQL codegen inputs are unchanged; the pilot adds no
-codegen. Keep `public/` shared-only and import Cloud CSS/assets from Cloud
+The shared REST and GraphQL codegen inputs are unchanged. Keep `public/`
+shared-only and import Cloud CSS/assets from Cloud
 source. The shared Tailwind entry does not scan the EE source or output tree.
 
 The shared `app/Dockerfile` uses the same `KAITEN_BUILD_EDITION=cloud` build
@@ -33,12 +32,9 @@ argument as the backend roles. The builder stages only the selected static
 output for nginx. Community release jobs use the default argument and the
 clean CE export. No Cloud registry or publication configuration is implied.
 
-The local pilot is at `/settings/demo-status`. Use it with the Cloud backend
-and a signed-in sandbox organization. It reads `GET /api/demo/status` via the
-existing session transport, with no client-supplied tenant or extra entitlement.
-Only the server decides sandbox admission. The Cloud build does not show the
-existing seed/reset controls against the status-only backend. The Apache
-screens and routes remain in shared source and CE behavior is unchanged.
+The existing demo banner and Settings controls follow the same
+`demo-sandbox` flag in both editions. They use the existing demo API; the
+server remains responsible for sandbox admission.
 
 ## Release build comparison
 
@@ -78,10 +74,8 @@ diff -qr "$hold/ce.dist" app/dist
 ```
 
 Keep `app/.kaiten-cloud` present for the last CE build. Compare shared route
-IDs, parents and input hashes across the two trees and verify that only
-Cloud has the typed, lazy-loaded `/settings/demo-status` leaf. Check CE chunks,
-CSS, any maps, and copied public assets for Cloud-only inputs (for example,
-`cloud-demo-status-panel`). `/demo/status` is not a leakage marker; shared
-Community code already uses that API. Keep the exact input and output
+IDs and parents across the two trees. They should match. Check CE chunks,
+CSS, any maps, and copied public assets for EE inputs. `/demo/status` is not
+a leakage marker; shared Community code already uses that API. Keep the exact input and output
 hashes with the test record. These checks do not certify OCI layers,
 publication, or a remote cache.

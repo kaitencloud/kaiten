@@ -3,6 +3,8 @@ package cdc
 import (
 	"context"
 
+	"golang.org/x/sync/semaphore"
+
 	"github.com/kaitencloud/kaiten/api/pkg/debezium"
 )
 
@@ -37,6 +39,18 @@ type Consumer interface {
 
 	// Consume does the work.
 	Consume(ctx context.Context, event debezium.Event) error
+}
+
+// LimitConcurrency caps a consumer's positive number of in-flight deliveries.
+// Dispatcher acquires the permit before taking a receipt connection, so a
+// waiting delivery holds no database resources. Other consumers are unaffected.
+func LimitConcurrency(consumer Consumer, limit int64) Consumer {
+	return &limitedConsumer{Consumer: consumer, permits: semaphore.NewWeighted(limit)}
+}
+
+type limitedConsumer struct {
+	Consumer
+	permits *semaphore.Weighted
 }
 
 // Decision is what a delivery is worth to the broker. The three values are Dapr's

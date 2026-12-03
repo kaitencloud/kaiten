@@ -233,6 +233,19 @@ migrate:
     # that keeps its secrets in an external store feeds it.
     existingSecret: ""
     existingSecretKey: KAITEN_DATABASE_CONNECTION_STRING
+  # Existing-database Cloud handoff. The same hook runs both targets using a
+  # Cloud admin-tools image. No SaaS delta is allowed during this handoff.
+  saas:
+    enabled: false
+    existingSecret: ""
+    existingSecretKey: ""
+  # Only versions reviewed for this rollout. An already-applied version is
+  # accepted on retry. Not used by the Core-only hook.
+  allowCorePending: []
+  # Independently capture each existing target's SHA-256 fingerprint using
+  # the read-only query in README.md. Required only for the Cloud hook.
+  coreTargetFingerprint: ""
+  saasTargetFingerprint: ""
 
 # This chart used to render ExternalSecret objects for both credentials above,
 # plus a Vault ACL policy, a Kubernetes auth role, a ServiceAccount and a

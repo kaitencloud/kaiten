@@ -11,6 +11,48 @@ separately configured compatible TLS/HA database or broker where required. This
 is not a production or data migration procedure. The legacy values and Job
 ownership are unchanged; do not convert an existing release to this profile.
 
+## Cloud handoff on existing databases
+
+Enable `migrate.saas.enabled` on this existing infra hook with separate Core and
+SaaS migration Secret references and the matching Cloud admin-tools image. Pin
+`migrate.coreTargetFingerprint` and `migrate.saasTargetFingerprint` as two distinct,
+quoted, lowercase SHA-256 hex strings. Set `migrate.allowCorePending` to the
+reviewed Core versions (quoted strings), or omit it if none is pending.
+
+Obtain each pin separately using the read-only query below, through an
+independently verified connection to the intended database with the same
+migration schema on `search_path` as the Job. Do not derive or refresh pins from
+the Job's unverified Secret references. Use PostgreSQL directly or an endpoint
+with session affinity for the whole connection, not transaction/statement
+pooling. The query needs access to read the existing Goose ledger, not a new
+permission or an extension.
+
+```sql
+WITH baseline AS (
+    SELECT (SELECT CASE WHEN is_applied AND pg_catalog.isfinite(tstamp) THEN tstamp END
+            FROM goose_db_version WHERE version_id = 0) AS initialized_at
+)
+SELECT pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(
+    pg_catalog.json_build_array(d.datname::text, d.oid::text,
+        pg_catalog.current_schema()::text, b.initialized_at)::text, 'UTF8')), 'hex')
+FROM pg_catalog.pg_database AS d CROSS JOIN baseline AS b
+WHERE d.datname = pg_catalog.current_database() AND b.initialized_at IS NOT NULL;
+```
+
+Require exactly one result per database. Each pin binds the database name and
+OID, migration schema and original Goose version-zero timestamp. It does not
+contain credentials. A physical copy can preserve all of these identifiers;
+keep such copies on separately verified endpoints and never reuse their
+migration credentials for the handoff.
+
+The single pre-install/pre-upgrade Job checks both targets and histories before
+any writes. It then rechecks Core under Goose's advisory lock on the migration
+session, applies approved Core migrations, and takes the SaaS migration lock
+to recheck the pinned, existing v3 store without writing to it. Do not enable a
+second migration or bootstrap Job, or mount migration credentials in serving
+pods. If SaaS verification fails after Core commits, fix the cause and retry;
+do not roll back the schema.
+
 ## Build or obtain the assembled archive
 
 Use the `kaiten-infra` archive from the chart build, not the bare source chart.

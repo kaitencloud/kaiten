@@ -1,9 +1,5 @@
 /// <reference types="vite/client" />
 
-interface ImportMetaEnv {
-  readonly KAITEN_DEMO_STATUS_ONLY?: boolean;
-}
-
 declare module 'virtual:dev-tokens' {
   import type { DevToken } from '@/lib/local-auth';
   const tokens: DevToken[];

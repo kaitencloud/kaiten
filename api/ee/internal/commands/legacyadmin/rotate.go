@@ -15,7 +15,7 @@ import (
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/commands/legacyadmin/kbkprovisioning"
 	"github.com/kaitencloud/kaiten/api/ee/internal/commands/legacyadmin/svixprovisioning"
-	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/kbkbootstrap"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/kbkbootstrap"
 )
 
 // Defaults for the rotation, and the reasoning is the whole design:

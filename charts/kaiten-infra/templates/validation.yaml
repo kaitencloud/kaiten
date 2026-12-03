@@ -11,6 +11,26 @@ name the value that would have fixed it.
 {{- if and .Values.migrate.enabled (not .Values.migrate.database.connectionString) (not .Values.migrate.database.existingSecret) }}
 {{- fail "migrate.enabled=true needs the database connection string from one of two places: set migrate.database.connectionString and this chart renders the Secret holding it, or set migrate.database.existingSecret to the name of a Secret you created yourself (with migrate.database.existingSecretKey if the key is not KAITEN_DATABASE_CONNECTION_STRING). Or set migrate.enabled=false and run the migrations another way." }}
 {{- end }}
+{{- if .Values.migrate.saas.enabled }}
+{{- if not (and .Values.migrate.enabled .Values.migrate.database.existingSecret .Values.migrate.saas.existingSecret .Values.migrate.saas.existingSecretKey) }}
+{{- fail "migrate.saas.enabled requires the existing Core and SaaS migration Secret references and the enabled infra hook" }}
+{{- end }}
+{{- if and (eq .Values.migrate.database.existingSecret .Values.migrate.saas.existingSecret) (eq .Values.migrate.database.existingSecretKey .Values.migrate.saas.existingSecretKey) }}
+{{- fail "the Cloud migration hook requires distinct Core and SaaS credential bindings" }}
+{{- end }}
+{{- $pinPattern := "^[0-9a-f]{64}$" }}
+{{- if not (and (kindIs "string" .Values.migrate.coreTargetFingerprint) (regexMatch $pinPattern (toString .Values.migrate.coreTargetFingerprint))) }}
+{{- fail "the Cloud migration hook requires migrate.coreTargetFingerprint as a 64-character lowercase SHA-256 hex string" }}
+{{- end }}
+{{- if not (and (kindIs "string" .Values.migrate.saasTargetFingerprint) (regexMatch $pinPattern (toString .Values.migrate.saasTargetFingerprint))) }}
+{{- fail "the Cloud migration hook requires migrate.saasTargetFingerprint as a 64-character lowercase SHA-256 hex string" }}
+{{- end }}
+{{- if eq .Values.migrate.coreTargetFingerprint .Values.migrate.saasTargetFingerprint }}
+{{- fail "the Cloud migration hook requires distinct Core and SaaS target fingerprints" }}
+{{- end }}
+{{- else if or .Values.migrate.allowCorePending .Values.migrate.coreTargetFingerprint .Values.migrate.saasTargetFingerprint }}
+{{- fail "migrate.allowCorePending and target fingerprints are only used by the Cloud migration hook" }}
+{{- end }}
 {{- if and .Values.debeziumServer.enabled (not (include "kaiten-infra.debeziumCredentialsFromValues" .)) (not .Values.debeziumServer.database.existingSecret) }}
 {{- fail "debeziumServer.enabled=true needs database credentials from one of two places: fill in debeziumServer.database.credentials (hostname, dbname, username, password, sslmode) and this chart renders the Secret, or set debeziumServer.database.existingSecret to the name of a Secret you created yourself holding those same keys. Or set debeziumServer.enabled=false." }}
 {{- end }}

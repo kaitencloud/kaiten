@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/platform/principal"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/platform/principal"
 	"github.com/kaitencloud/kaiten/api/internal/modules/identity/getauthorization"
 	"github.com/kaitencloud/kaiten/api/internal/platform/auth"
 	"github.com/kaitencloud/kaiten/api/internal/platform/caller"
@@ -16,7 +16,7 @@ type organizationPort struct {
 	credentials *auth.OrganizationCredentials
 }
 
-func (p *organizationPort) legacyAuthorization(ctx context.Context, bearer string) (*principal.Principal, error) {
+func (p *organizationPort) saasAuthorization(ctx context.Context, bearer string) (*principal.Principal, error) {
 	_, grants, err := resolveOrganization(ctx, p.credentials, bearer)
 	if err != nil {
 		switch apierrors.GetHTTPStatus(err) {

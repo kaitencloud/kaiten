@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/demo/seed"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/seed"
 	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements/period"
 	entitlementschema "github.com/kaitencloud/kaiten/api/internal/modules/entitlements/schema"
 	flagschema "github.com/kaitencloud/kaiten/api/internal/modules/featureflags/schema"

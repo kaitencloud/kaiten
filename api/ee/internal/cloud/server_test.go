@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kaitencloud/kaiten/api/config"
@@ -36,6 +37,18 @@ func TestUnifiedVendorRequiresLoopbackCallback(t *testing.T) {
 	t.Setenv(retainDeadLettersEnv, "true")
 	_, err := NewServer(t.Context(), server.Dependencies{DaprCallbackToken: "fixture-token"}, config.Config{})
 	require.ErrorContains(t, err, "unified vendor requires a pod-local Dapr callback port")
+}
+
+func TestUnifiedVendorRequiresCorePoolHeadroom(t *testing.T) {
+	t.Setenv(unifiedSaaSEnv, "true")
+	t.Setenv(unifiedProfileEnv, "vendor")
+	t.Setenv(retainDeadLettersEnv, "true")
+	t.Setenv(daprCallbackPortEnv, "3502")
+	pool, err := pgxpool.New(t.Context(), "postgres://fixture@127.0.0.1:1/fixture?pool_max_conns=1")
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	_, err = NewServer(t.Context(), server.Dependencies{DB: pool}, config.Config{})
+	require.ErrorContains(t, err, "requires at least two Core database connections")
 }
 
 func TestDaprLoopbackInSplitAndUnifiedCloud(t *testing.T) {
@@ -75,7 +88,7 @@ func TestDaprLoopbackInSplitAndUnifiedCloud(t *testing.T) {
 func TestCloudPreservesCoreAndPlatformRouteTables(t *testing.T) {
 	t.Setenv(unifiedSaaSEnv, "false")
 	t.Setenv(retainDeadLettersEnv, "false")
-	t.Setenv(clerkGatewaySecretFile, "")
+	t.Setenv(clerkGatewaySigningPathEnv, "")
 	core, err := server.New(t.Context(), server.Dependencies{}, config.Config{})
 	require.NoError(t, err)
 	t.Cleanup(core.Close)

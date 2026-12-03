@@ -19,9 +19,13 @@ import (
 	"github.com/kaitencloud/kaiten/api/ee/internal/cloudops/clerk"
 	"github.com/kaitencloud/kaiten/api/ee/internal/cloudops/demo"
 	"github.com/kaitencloud/kaiten/api/ee/internal/coreports/demoadapter"
+	"github.com/kaitencloud/kaiten/api/ee/internal/coreports/onboardingadapter"
 	"github.com/kaitencloud/kaiten/api/ee/internal/database/saasdb"
-	legacyauth "github.com/kaitencloud/kaiten/api/ee/internal/legacy/platform/auth"
-	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/runtime"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/incomingwebhooks/clerk/common"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/onboarding"
+	saasauth "github.com/kaitencloud/kaiten/api/ee/internal/saas/platform/auth"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/runtime"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/cdc"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/http/server"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/services"
 	"github.com/kaitencloud/kaiten/api/internal/kaiten"
@@ -66,11 +70,12 @@ func NewServer(ctx context.Context, deps server.Dependencies, cfg config.Config)
 		deps.RetainCDCDeadLetters = retain
 	}
 	if (unified || deps.RetainCDCDeadLetters) && !protectedCallbacks {
-		return nil, fmt.Errorf("Cloud requires authenticated Dapr callbacks or a dedicated Dapr loopback listener")
+		return nil, fmt.Errorf("cloud requires authenticated Dapr callbacks or a dedicated Dapr loopback listener")
 	}
 	if profile != "" && !unified {
 		return nil, fmt.Errorf("%s requires %s", unifiedProfileEnv, unifiedSaaSEnv)
 	}
+	var startCheckoutSweep func()
 	if unified {
 		if profile == "vendor" && deps.DaprCallbackPort == 0 {
 			return nil, fmt.Errorf("unified vendor requires a pod-local Dapr callback port")
@@ -78,26 +83,49 @@ func NewServer(ctx context.Context, deps server.Dependencies, cfg config.Config)
 		if !deps.RetainCDCDeadLetters {
 			return nil, fmt.Errorf("%s requires retention on an existing, bound CDC dead-letter queue", unifiedSaaSEnv)
 		}
+		if profile == "vendor" && (deps.DB == nil || deps.DB.Config().MaxConns < 2) {
+			return nil, fmt.Errorf("unified vendor requires at least two Core database connections for independent webhook metering")
+		}
 		verify, err := newProviderJWTVerifier(ctx, os.Getenv(providerJWKSEnv), nil)
 		if err != nil {
 			return nil, err
 		}
 		port := &organizationPort{}
 		var core *kaiten.Kaiten // Assigned at startup before either listener serves.
-		demoCore := demoadapter.New(func() *kaiten.Kaiten { return core }, port.caller)
-		role, err := runtime.NewUnified(ctx, profile, legacyauth.Resolver(port.legacyAuthorization), &demoCore)
+		facade := func() *kaiten.Kaiten { return core }
+		demoCore := demoadapter.New(facade, port.caller)
+		clerkPort := &clerkDeletionPort{}
+		ports := runtime.CorePorts{
+			Demo: &demoCore,
+			Onboarding: func(tokenFile string) onboarding.CorePort {
+				return onboardingadapter.New(facade, port.caller, tokenFile)
+			},
+			ClerkDeletes: func(bearer string) common.Deleter {
+				clerkPort.bearer = bearer
+				return clerkPort
+			},
+			ControlPlane: controlPlanePort{core: facade, authenticate: port.caller},
+		}
+		role, err := runtime.NewUnified(ctx, profile, saasauth.Resolver(port.saasAuthorization), ports)
 		if err != nil {
 			return nil, err
 		}
 		deps.BindEditionCore = func(app *kaiten.Kaiten, newCredentials func(auth.ProviderJWTVerifier) *auth.OrganizationCredentials) {
 			core = app
 			port.credentials = newCredentials(verify)
+			clerkPort.credentials = auth.NewPlatform(app.Modules().Identity.ValidatePlatformToken)
+			clerkPort.platform = app.Platform()
 		}
+		startCheckoutSweep = role.Server.StartCheckoutSweep
 		deps.EditionListener = &server.EditionListener{
 			App: role.Server.Router(), Port: role.Port,
 			Ready: role.Ready, Close: sync.OnceFunc(role.Close),
 		}
-		deps.CDCConsumers = append(deps.CDCConsumers, role.Server.Consumer())
+		consumer := role.Server.Consumer()
+		if profile == "vendor" {
+			consumer = limitVendorWebhookReceipts(consumer, deps.DB.Config().MaxConns)
+		}
+		deps.CDCConsumers = append(deps.CDCConsumers, consumer)
 	}
 	raw := os.Getenv("KAITEN_EE_DEMO_STATUS_ENABLED")
 	if raw != "" {
@@ -119,7 +147,7 @@ func NewServer(ctx context.Context, deps server.Dependencies, cfg config.Config)
 		}
 		return nil, err
 	}
-	if file := os.Getenv(clerkGatewaySecretFile); file != "" {
+	if file := os.Getenv(clerkGatewaySigningPathEnv); file != "" {
 		var verifier clerk.Verifier
 		if filepath.IsAbs(file) && filepath.Clean(file) == file && strings.TrimSpace(file) == file {
 			// Reload the mounted key per check, including after Kubernetes rotates
@@ -134,10 +162,20 @@ func NewServer(ctx context.Context, deps server.Dependencies, cfg config.Config)
 		// and it cannot invoke a deleter or demand a Platform bearer.
 		clerk.RegisterGatewayCheck(s.PlatformRouter(), verifier)
 	}
+	if startCheckoutSweep != nil {
+		startCheckoutSweep()
+	}
 	return s, nil
 }
 
-const clerkGatewaySecretFile = "KAITEN_EE_KBK_CLERK_GATEWAY_SIGNING_SECRET_FILE"
+func limitVendorWebhookReceipts(consumer cdc.Consumer, maxCoreConns int32) cdc.Consumer {
+	// A vendor delivery holds its receipt connection while authenticating and
+	// committing a keyed debit using a separate connection from the same pool.
+	// Reserve capacity for that work before taking any receipt connection.
+	return cdc.LimitConcurrency(consumer, int64(maxCoreConns/2))
+}
+
+const clerkGatewaySigningPathEnv = "KAITEN_EE_KBK_CLERK_GATEWAY_SIGNING_SECRET_FILE"
 
 func registerDemoStatus(ctx context.Context, dsn string) func(fiber.Router, services.PlatformFlags) func() {
 	return func(router fiber.Router, flags services.PlatformFlags) func() {

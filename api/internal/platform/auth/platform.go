@@ -52,45 +52,55 @@ func (p *PlatformMiddleware) Authorization() fiber.Handler {
 			return err
 		}
 
-		// Shape first, and this is the credential-class refusal rather than an
-		// authentication one: a `ksh_` here is a well-formed credential presented to
-		// the wrong surface, and it gets the same 403 and the same code an
-		// organization credential got when this listener spoke JWTs -- and that
-		// caller.Organization gives on the Core API in the other direction.
-		//
-		// Answering by prefix means an organization credential is refused without
-		// being looked up, so this listener never touches the tenant credential
-		// table and cannot become an oracle for it.
-		if !strings.HasPrefix(tokenString, token.PrefixPlatform) {
-			return kaitenerrors.Forbidden(principal.ErrCodeWrongCredentialKind,
-				principal.ErrMsgWrongCredentialKind)
+		resolved, err := p.Resolve(ctx.Context(), tokenString)
+		if err != nil {
+			return err
 		}
-
-		platformTokenID, scopes, ok := p.validator.ValidatePlatformToken(ctx.Context(), tokenString)
-		if !ok {
-			// One message for every rejection past the prefix: no such row, a hash
-			// mismatch, an expired or revoked credential. A caller learns the
-			// credential did not work and nothing about which check stopped it.
-			return kaitenerrors.Unauthorized("Auth.InvalidPlatformToken", "Invalid platform token")
-		}
-
-		ctx.SetContext(principal.ContextWithPrincipal(ctx.Context(), &principal.Principal{
-			Token: tokenString,
-			Kind:  principal.KindPlatform,
-			// The platform identity's own row id, pinned by a migration rather than
-			// read off the credential. JIT does not run on this listener at all -- it
-			// would upsert an organization, which is the implicit attachment this
-			// whole design forbids -- so the principal has to be complete here.
-			UserID:          platformidentity.ID,
-			OrganizationID:  uuid.Nil,
-			PlatformTokenID: platformTokenID,
-			Scopes:          scopes,
-			// No Provisioning: there is nothing to provision. The identity already
-			// exists -- a migration created it -- and it has no organization to resolve.
-			Provisioning: principal.Provisioning{},
-		}))
+		ctx.SetContext(resolved)
 		return ctx.Next()
 	}
+}
+
+// Resolve authenticates a raw Platform credential for either transport.
+// Only the validated credential supplies the Platform identity and scopes.
+func (p *PlatformMiddleware) Resolve(ctx context.Context, tokenString string) (context.Context, error) {
+	// Shape first, and this is the credential-class refusal rather than an
+	// authentication one: a `ksh_` here is a well-formed credential presented to
+	// the wrong surface, and it gets the same 403 and the same code an
+	// organization credential got when this listener spoke JWTs -- and that
+	// caller.Organization gives on the Core API in the other direction.
+	//
+	// Answering by prefix means an organization credential is refused without
+	// being looked up, so this listener never touches the tenant credential
+	// table and cannot become an oracle for it.
+	if !strings.HasPrefix(tokenString, token.PrefixPlatform) {
+		return nil, kaitenerrors.Forbidden(principal.ErrCodeWrongCredentialKind,
+			principal.ErrMsgWrongCredentialKind)
+	}
+
+	platformTokenID, scopes, ok := p.validator.ValidatePlatformToken(ctx, tokenString)
+	if !ok {
+		// One message for every rejection past the prefix: no such row, a hash
+		// mismatch, an expired or revoked credential. A caller learns the
+		// credential did not work and nothing about which check stopped it.
+		return nil, kaitenerrors.Unauthorized("Auth.InvalidPlatformToken", "Invalid platform token")
+	}
+
+	return principal.ContextWithPrincipal(ctx, &principal.Principal{
+		Token: tokenString,
+		Kind:  principal.KindPlatform,
+		// The platform identity's own row id, pinned by a migration rather than
+		// read off the credential. JIT does not run on this listener at all -- it
+		// would upsert an organization, which is the implicit attachment this
+		// whole design forbids -- so the principal has to be complete here.
+		UserID:          platformidentity.ID,
+		OrganizationID:  uuid.Nil,
+		PlatformTokenID: platformTokenID,
+		Scopes:          scopes,
+		// No Provisioning: there is nothing to provision. The identity already
+		// exists -- a migration created it -- and it has no organization to resolve.
+		Provisioning: principal.Provisioning{},
+	}), nil
 }
 
 // Compile-time proof that both middlewares satisfy the same interface: the server

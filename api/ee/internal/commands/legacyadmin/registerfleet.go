@@ -10,7 +10,7 @@ import (
 	sdk "github.com/kaitencloud/sdk-go"
 	"github.com/spf13/cobra"
 
-	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/kbkbootstrap"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/kbkbootstrap"
 )
 
 // registerFleetTimeout covers a licence read, a zone read, two creates and a PATCH.

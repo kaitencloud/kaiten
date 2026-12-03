@@ -5,7 +5,7 @@ import (
 
 	sdk "github.com/kaitencloud/sdk-go"
 
-	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/demo/seed"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/seed"
 	"github.com/kaitencloud/kaiten/api/internal/kaiten"
 	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements/createentitlement"
 	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements/createentitlementgroup"

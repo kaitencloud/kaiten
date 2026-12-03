@@ -82,6 +82,52 @@ grep -q '^kind: DebeziumServer$' "$render/legacy"
 grep -Fq 'schema.include.list: "legacy"' "$render/legacy"
 grep -Fq 'skipped.operations: "c"' "$render/legacy"
 grep -q '^kind: Job$' "$render/legacy"
+grep -Fq 'args: ["migrate", "up"]' "$render/legacy"
+! grep -Eq 'SAAS_API_DATABASE_CONNECTION_STRING|target-fingerprint' "$render/legacy" || exit 1
+
+# Same infra hook for the Cloud handoff; only that Job receives both refs.
+core_pin=$(printf '%064d' 1)
+saas_pin=$(printf '%064d' 2)
+cloud_infra() {
+    helm template kaiten-infra charts/kaiten-infra -n fixture \
+        --set migrate.database.existingSecret=fixture-core-ddl \
+        --set debeziumServer.enabled=false --set migrate.saas.enabled=true \
+        --set migrate.saas.existingSecret=fixture-ee-ddl --set migrate.saas.existingSecretKey=ddl-dsn \
+        --set-string migrate.coreTargetFingerprint="$core_pin" \
+        --set-string migrate.saasTargetFingerprint="$saas_pin" "$@"
+}
+cloud_infra --set-string 'migrate.allowCorePending[0]=20261201094500' > "$render/cloud-infra"
+[ "$(grep -c '^kind: Job$' "$render/cloud-infra")" -eq 1 ]
+for literal in '"helm.sh/hook": pre-install,pre-upgrade' 'name: kaiten-infra-migrate' \
+    '- cloud-up' '--allow-core-pending=20261201094500' 'name: "fixture-core-ddl"' \
+    "--core-target-fingerprint=$core_pin" "--saas-target-fingerprint=$saas_pin" \
+    'name: "fixture-ee-ddl"' 'key: "ddl-dsn"'; do
+    grep -Fq -- "$literal" "$render/cloud-infra"
+done
+if helm template kaiten-infra charts/kaiten-infra --set migrate.database.existingSecret=fixture-core-ddl \
+    --set debeziumServer.enabled=false --set migrate.saas.enabled=true > "$render/rejected-cloud-infra" 2>&1; then
+    echo 'FAIL: Cloud hook accepted a missing SaaS migration Secret reference' >&2
+    exit 1
+fi
+grep -Fq 'requires the existing Core and SaaS migration Secret references' "$render/rejected-cloud-infra"
+must_fail_cloud_infra() {
+    message=$1
+    shift
+    if cloud_infra "$@" > "$render/rejected-cloud-infra" 2>&1; then
+        echo "FAIL: Cloud hook unexpectedly accepted: $*" >&2
+        exit 1
+    fi
+    grep -Fq "$message" "$render/rejected-cloud-infra" || { cat "$render/rejected-cloud-infra" >&2; exit 1; }
+}
+for pin in migrate.coreTargetFingerprint migrate.saasTargetFingerprint; do
+    for invalid in '' not-a-hash; do
+        must_fail_cloud_infra "requires $pin as a 64-character lowercase SHA-256 hex string" \
+            --set-string "$pin=$invalid"
+    done
+done
+must_fail_cloud_infra 'requires distinct Core and SaaS target fingerprints' \
+    --set-string migrate.saasTargetFingerprint="$core_pin"
+must_fail_cloud_infra 'target fingerprints are only used by the Cloud migration hook' --set migrate.saas.enabled=false
 # Cloud preview references synthetic images and Secret names only. A plain
 # SaaS Job and the serving deployments are mutually exclusive profiles.
 api_image="registry.invalid/cloud/api@sha256:$(printf '%064d' 1)"

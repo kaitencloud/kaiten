@@ -134,6 +134,13 @@ func InTransaction(ctx context.Context) bool {
 	return ok
 }
 
+// WithoutTransaction keeps the request lifetime but prevents an operation
+// from joining a transaction owned by its caller. Use at an explicit port
+// boundary where it must commit independently, as it would over HTTP.
+func WithoutTransaction(ctx context.Context) context.Context {
+	return context.WithValue(ctx, txDBTXKey{}, struct{}{})
+}
+
 func (u *UnitOfWork) DBTX(ctx context.Context) DBTX {
 	if tx, ok := ctx.Value(txDBTXKey{}).(pgx.Tx); ok {
 		return tx

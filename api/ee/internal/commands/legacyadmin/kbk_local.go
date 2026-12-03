@@ -14,7 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/commands/legacyadmin/kbkprovisioning"
-	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/kbkbootstrap"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/kbkbootstrap"
 )
 
 const (

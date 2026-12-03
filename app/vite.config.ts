@@ -391,7 +391,6 @@ export default defineConfig({
   ...(consoleEdition.cloud
     ? {
         cacheDir: consoleEdition.cacheDir,
-        define: { 'import.meta.env.KAITEN_DEMO_STATUS_ONLY': 'true' },
       }
     : {}),
   ...(!consoleEdition.cloud

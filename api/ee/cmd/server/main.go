@@ -9,7 +9,7 @@ import (
 	"syscall"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/cloud"
-	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/runtime"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/runtime"
 	"github.com/kaitencloud/kaiten/api/internal/serve"
 )
 

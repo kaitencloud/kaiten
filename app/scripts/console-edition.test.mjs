@@ -25,26 +25,19 @@ test('a clean CE input requires no EE files and keeps physical route defaults', 
   }
 });
 
-test('explicit Cloud composes the shared root and one leaf without changing CE', (t) => {
+test('explicit Cloud keeps physical routes and separates its build artifacts', (t) => {
   // The edition control test must also run in a clean CE source export.
   const fixture = mkdtempSync(join(tmpdir(), 'kaiten-mixed-input-'));
   t.after(() => rmSync(fixture, { force: true, recursive: true }));
-  mkdirSync(join(fixture, 'ee/routes'), { recursive: true });
-  writeFileSync(join(fixture, 'ee/routes/demo-status.tsx'), '// synthetic Cloud leaf');
+  mkdirSync(join(fixture, 'ee'));
+  writeFileSync(join(fixture, 'ee/tsconfig.json'), '{}');
   const firstCE = consoleInputs(fixture, 'ce');
   const cloud = consoleInputs(fixture, 'cloud');
   assert.ok(cloud.cloud);
-  assert.deepEqual(cloud.router.virtualRouteConfig, {
-    type: 'root',
-    file: 'routes/__root.tsx',
-    children: [
-      { type: 'physical', pathPrefix: '', directory: 'routes' },
-      {
-        type: 'route',
-        path: '/settings/demo-status',
-        file: '../ee/routes/demo-status.tsx',
-      },
-    ],
+  assert.deepEqual(cloud.router, {
+    ...firstCE.router,
+    generatedRouteTree: cloud.routeTree,
+    tmpDir: resolve(fixture, '.kaiten-cloud/router-tmp'),
   });
   const output = resolve(fixture, '.kaiten-cloud');
   for (const path of [

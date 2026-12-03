@@ -162,7 +162,7 @@ Use the same prepare → partitions → serve sequence above for each role. Repl
 `kaiten-merge-smoke` in resource names and namespace flags with the actual role
 name; use explicit NPD context and operator-owned sites. Once Gateway routes
 and policies report programmed, open each Console in a separate browser site,
-check authenticated dashboard and `/settings/demo-status`, and verify that a
+check the authenticated dashboard and existing demo status API, and verify that a
 session from the other issuer is denied. Check API and Console route placement,
 Core readiness, one successful scoped fleet flag read, and that disallowing the
 flag source returns false/unavailable without taking down Core. Verify the

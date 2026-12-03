@@ -28,8 +28,8 @@ export function consoleInputs(
     throw new Error('KAITEN_CONSOLE_EDITION must be ce or cloud');
   }
 
-  const leaf = 'ee/routes/demo-status.tsx';
-  if (!existsSync(resolve(root, leaf))) {
+  const tsconfig = resolve(root, 'ee/tsconfig.json');
+  if (!existsSync(tsconfig)) {
     throw new Error(
       'The Cloud console requires app/ee; use the CE default in a Community export',
     );
@@ -40,28 +40,13 @@ export function consoleInputs(
   return {
     cloud: true as const,
     routeTree,
-    tsconfig: resolve(root, 'ee/tsconfig.json'),
+    tsconfig,
     cacheDir: resolve(work, 'vite'),
     outDir: resolve(work, 'dist'),
     router: {
       ...sharedRouter,
-      routesDirectory: './src',
       generatedRouteTree: routeTree,
       tmpDir: resolve(work, 'router-tmp'),
-      // This is one static generator input. The zero-prefix mount keeps the
-      // Apache routes at their original IDs and uses the same root layout.
-      virtualRouteConfig: {
-        type: 'root' as const,
-        file: 'routes/__root.tsx',
-        children: [
-          { type: 'physical' as const, pathPrefix: '', directory: 'routes' },
-          {
-            type: 'route' as const,
-            path: '/settings/demo-status',
-            file: `../${leaf}`,
-          },
-        ],
-      },
     },
   };
 }

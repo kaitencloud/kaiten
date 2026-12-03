@@ -44,7 +44,18 @@ spec:
         - name: migrate
           image: "{{ .Values.migrate.image.repository }}:{{ .Values.migrate.image.tag }}"
           imagePullPolicy: {{ .Values.migrate.image.pullPolicy }}
+          {{- if .Values.migrate.saas.enabled }}
+          args:
+            - migrate
+            - cloud-up
+            - {{ printf "--core-target-fingerprint=%s" .Values.migrate.coreTargetFingerprint | quote }}
+            - {{ printf "--saas-target-fingerprint=%s" .Values.migrate.saasTargetFingerprint | quote }}
+            {{- range .Values.migrate.allowCorePending }}
+            - {{ printf "--allow-core-pending=%s" (toString .) | quote }}
+            {{- end }}
+          {{- else }}
           args: ["migrate", "up"]
+          {{- end }}
           resources:
             requests:
               cpu: 50m
@@ -66,4 +77,11 @@ spec:
                   going to appear. */}}
                   name: {{ include "kaiten-infra.migrateSecretName" . | quote }}
                   key: {{ include "kaiten-infra.migrateSecretKey" . | quote }}
+            {{- if .Values.migrate.saas.enabled }}
+            - name: SAAS_API_DATABASE_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.migrate.saas.existingSecret | quote }}
+                  key: {{ .Values.migrate.saas.existingSecretKey | quote }}
+            {{- end }}
 {{- end }}

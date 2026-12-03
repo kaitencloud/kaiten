@@ -1,13 +1,12 @@
 # Cloud edition port
 
 The nested Go module builds with `GOWORK=off` and resolves Core to `..`.
-Core does not import this module. The Cloud `kaiten-api` binary can run the
-ordinary Core process or `--serve-retained-saas` to take over the existing SaaS
-release. They are separate deployments so the two roles retain separate DB
-permissions, listeners and Dapr identities. `kaiten-admin-tools` is the separate
-operator binary. See [the retained role](internal/legacy/README.md) and [the
-NPD handoff](rehearsal/npd/retained.md). Use only disposable credentials and
-fixtures for local tests.
+Core does not import this module. In unified Cloud mode, `kaiten-api` runs
+Core and the [SaaS handlers](internal/saas/README.md) in one deployment with
+one Dapr subscription. The SaaS database and credentials stay separate.
+`--serve-retained-saas` is the split rollback entrypoint, not a second
+workload in unified mode. `kaiten-admin-tools` is the separate operator
+binary. Use only disposable credentials and fixtures for local tests.
 
 ## Local development preview
 
@@ -41,6 +40,19 @@ adds only the documented private paths, outside `/api`. These are backend
 architecture checks, not provider/worker parity or an installed rehearsal.
 
 ## Implemented serving slices
+
+In the unified vendor role, onboarding and checkout call the organization-
+scoped Core facade with the existing KbK onboarding credential, read again
+for each operation and each list page. The checkout sweep starts after Core
+is bound. A valid Clerk signature permits the callback to reach the handler;
+a separate Platform credential authorizes the deletion. The local operation
+uses the former Platform SDK's 30-second deadline, or the caller's earlier one.
+Neither port falls back to HTTP on refusal. Vendor flag evaluation and webhook
+quota use the existing Dogfooding credential and Core scope checks. The keyed
+usage debit commits separately from the CDC receipt. The vendor requires at
+least two Core database connections and admits webhook receipts to at most half
+the pool before opening their transactions, leaving capacity for the debit.
+Standalone still calls KbK; the split entrypoint keeps its HTTP adapters.
 
 `cmd/server` uses the shared Core process and adds legacy `GET /api/demo/status`
 only when `KAITEN_EE_DEMO_STATUS_ENABLED=true`. The Core and Platform listeners

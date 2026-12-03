@@ -26,7 +26,7 @@ import (
 func TestCloudClerkGatewayCheck(t *testing.T) {
 	t.Setenv("KAITEN_EE_DEMO_STATUS_ENABLED", "false")
 	keyFile := filepath.Join(t.TempDir(), "gateway-signing-key")
-	t.Setenv(clerkGatewaySecretFile, keyFile)
+	t.Setenv(clerkGatewaySigningPathEnv, keyFile)
 
 	core, err := server.New(t.Context(), server.Dependencies{}, config.Config{})
 	require.NoError(t, err)
@@ -100,7 +100,7 @@ func TestCloudClerkGatewayCheck(t *testing.T) {
 
 func TestCloudClerkGatewayRejectsInvalidKeyPathWithoutDroppingCore(t *testing.T) {
 	t.Setenv("KAITEN_EE_DEMO_STATUS_ENABLED", "false")
-	t.Setenv(clerkGatewaySecretFile, "relative/path")
+	t.Setenv(clerkGatewaySigningPathEnv, "relative/path")
 	s, err := NewServer(t.Context(), server.Dependencies{}, config.Config{})
 	require.NoError(t, err)
 	t.Cleanup(s.Close)

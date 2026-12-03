@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/demo/seed"
-	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/platform/principal"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/seed"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/platform/principal"
 	"github.com/kaitencloud/kaiten/api/internal/kaiten"
 	"github.com/kaitencloud/kaiten/api/internal/platform/caller"
 	"github.com/kaitencloud/kaiten/api/pkg/apierrors"

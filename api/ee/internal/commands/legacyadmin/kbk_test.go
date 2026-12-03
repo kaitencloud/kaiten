@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/commands/legacyadmin/kbkprovisioning"
-	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/kbkbootstrap"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/kbkbootstrap"
 )
 
 // issuedTokenSpecs is the set two commands agree on -- kbk-bootstrap mints it,

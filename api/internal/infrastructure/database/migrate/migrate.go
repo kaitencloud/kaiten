@@ -5,10 +5,13 @@ package migrate
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 
-	_ "github.com/jackc/pgx/v5/stdlib" // Register the pgx database/sql driver.
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
 
@@ -17,13 +20,13 @@ import (
 
 // openDB opens a database/sql connection over the pgx stdlib driver and
 // verifies connectivity with a ping. Callers are responsible for closing it.
-func openDB(connString string) (*sql.DB, error) {
+func openDB(ctx context.Context, connString string) (*sql.DB, error) {
 	db, err := sql.Open("pgx", connString)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database connection: %w", err)
 	}
 
-	if err := db.Ping(); err != nil {
+	if err := db.PingContext(ctx); err != nil {
 		if closeErr := db.Close(); closeErr != nil {
 			slog.Warn("failed to close database connection", "error", closeErr)
 		}
@@ -33,27 +36,25 @@ func openDB(connString string) (*sql.DB, error) {
 	return db, nil
 }
 
-// newProvider builds a goose provider over the embedded migrations, guarded
+// newSessionLockedProvider builds a Goose provider over the embedded migrations, guarded
 // by a Postgres advisory-lock session locker so concurrent migrators (e.g.
 // a Helm pre-upgrade hook overlapping an operator's manual `migrate up`)
 // serialize instead of corrupting goose_db_version.
-func newProvider(db *sql.DB) (*goose.Provider, error) {
+func newSessionLockedProvider(db *sql.DB) (*goose.Provider, error) {
+	sessionLocker, err := lock.NewPostgresSessionLocker()
+	if err != nil {
+		return nil, fmt.Errorf("failed to create migration session locker: %w", err)
+	}
+	return newProvider(db, goose.WithSessionLocker(sessionLocker))
+}
+
+func newProvider(db *sql.DB, opts ...goose.ProviderOption) (*goose.Provider, error) {
 	fsys, err := database.MigrationFiles()
 	if err != nil {
 		return nil, fmt.Errorf("failed to access embedded migrations: %w", err)
 	}
 
-	sessionLocker, err := lock.NewPostgresSessionLocker()
-	if err != nil {
-		return nil, fmt.Errorf("failed to create migration session locker: %w", err)
-	}
-
-	provider, err := goose.NewProvider(
-		goose.DialectPostgres,
-		db,
-		fsys,
-		goose.WithSessionLocker(sessionLocker),
-	)
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, fsys, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create migration provider: %w", err)
 	}
@@ -63,9 +64,14 @@ func newProvider(db *sql.DB) (*goose.Provider, error) {
 
 // Up applies all pending migrations to the database at connString.
 func Up(connString string) error {
+	return UpContext(context.Background(), connString)
+}
+
+// UpContext applies Core migrations with the provided cancellation context.
+func UpContext(ctx context.Context, connString string) error {
 	slog.Info("Starting database migrations.")
 
-	db, err := openDB(connString)
+	db, err := openDB(ctx, connString)
 	if err != nil {
 		return err
 	}
@@ -75,13 +81,47 @@ func Up(connString string) error {
 		}
 	}(db)
 
-	provider, err := newProvider(db)
+	provider, err := newSessionLockedProvider(db)
 	if err != nil {
 		return err
 	}
+	return applyUp(ctx, provider)
+}
 
-	ctx := context.Background()
+// UpChecked is the opt-in path for migrating an existing installation. check
+// must validate the target and its ledger before Goose is allowed to use it.
+func UpChecked(ctx context.Context, cfg *pgx.ConnConfig, check func(context.Context, *pgx.Conn) error) error {
+	// Goose v3 Up calls HasPending before it acquires a SessionLocker, and
+	// HasPending can create the ledger. Lock and check before giving Goose
+	// the physical session. The lock lives until close; a replacement
+	// connection must independently acquire it and pass the same check.
+	db := stdlib.OpenDB(*cfg, stdlib.OptionAfterConnect(func(ctx context.Context, conn *pgx.Conn) (err error) {
+		defer func() {
+			if err != nil {
+				// pgx stdlib does not close the connection on hook failure.
+				CloseSession(ctx, conn)
+			}
+		}()
+		if err := LockSession(ctx, conn); err != nil {
+			return err
+		}
+		return check(ctx, conn)
+	}))
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	provider, err := newProvider(db, goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		return err
+	}
+	err = applyUp(ctx, provider)
+	var connectErr *pgconn.ConnectError
+	if errors.As(err, &connectErr) {
+		return errors.New("cannot connect to the Core migration database")
+	}
+	return err
+}
 
+func applyUp(ctx context.Context, provider *goose.Provider) error {
 	// goose applies each migration in its own transaction, so a failure
 	// leaves the database at the last successfully applied version - there
 	// is no partially-applied migration to unwind. Recovery is fix-forward
@@ -116,7 +156,7 @@ func Up(connString string) error {
 // Status returns the applied/pending state of every migration known
 // to this binary.
 func Status(ctx context.Context, connString string) ([]*goose.MigrationStatus, error) {
-	db, err := openDB(connString)
+	db, err := openDB(ctx, connString)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +166,7 @@ func Status(ctx context.Context, connString string) ([]*goose.MigrationStatus, e
 		}
 	}(db)
 
-	provider, err := newProvider(db)
+	provider, err := newSessionLockedProvider(db)
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +185,7 @@ func Status(ctx context.Context, connString string) ([]*goose.MigrationStatus, e
 // behind an explicit operator opt-in (see cmd/admin-tools's `migrate
 // down-to`), not call it unconditionally.
 func DownTo(ctx context.Context, connString string, version int64) error {
-	db, err := openDB(connString)
+	db, err := openDB(ctx, connString)
 	if err != nil {
 		return err
 	}
@@ -155,7 +195,7 @@ func DownTo(ctx context.Context, connString string, version int64) error {
 		}
 	}(db)
 
-	provider, err := newProvider(db)
+	provider, err := newSessionLockedProvider(db)
 	if err != nil {
 		return err
 	}

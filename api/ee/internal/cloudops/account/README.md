@@ -3,10 +3,7 @@
 `GET /api/cloud/account/plan-usage` is a **candidate**, mounted only in the
 package's synthetic Fiber test. It takes no tenant, instance, customer, query,
 or body input. It is not in either server's selection, published contracts, the
-Console's edition route map, or the shared API client. The matching
-[`app/ee` transport](../../../../../app/ee/features/plan-usage/plan-usage.api.ts)
-is tested against an injected Core tenant GET; it is not an SDK shim, and no
-Console screen calls it.
+Console's route map, or the shared API client. No Console screen calls it.
 
 ## Retained first-party flows and source provenance
 
@@ -163,17 +160,13 @@ From the Kaiten root, with dependencies already cached:
   go test -mod=readonly -race -count=1 ./internal/cloudops/account)
 (cd api/ee && env GOPROXY=off GOWORK=off GOSUMDB=off GOTOOLCHAIN=local \
   go vet -mod=readonly ./internal/cloudops/account)
-node --test app/ee/features/plan-usage/plan-usage.test.mts app/scripts/console-edition.test.mjs
-tsc --noEmit --strict --target es2021 --module esnext app/ee/features/plan-usage/plan-usage.api.ts
 ```
 
 The Go tests use the real Core authorization use case over synthetic grants
 and an injected principal. The composed billing read uses a fixture-only
 authoritative lookup and a fake KbK round tripper. It does not test an
 installed gateway, binding publisher, service credential issuer, DB or KbK.
-The Node tests test the transport projection, errors, abort and static edition
-inputs, not the generated client or a built Console bundle. Read-only server
-package graphs for CE and Cloud keep the public SDK handlers and exclude the
+Read-only server package graphs for CE and Cloud keep the public SDK handlers and exclude the
 new account package. Neither the existing Plan screen, legacy mint/renewal,
 SDK, generated contracts nor any payment return was changed.
 

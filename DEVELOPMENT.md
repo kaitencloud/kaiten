@@ -48,8 +48,8 @@ ignored `dev/oss/` and `dev/saas/`; never share or point a deployment at
 these directories. The projects have separate Docker networks, storage and
 brokers. The SaaS project starts a separate logical database with its own
 migration and read-only runtime roles inside **its own local Postgres**.
-The SaaS Console includes `/settings/demo-status`; sandbox access still
-requires the server-side flag. No SaaS demo writes are installed.
+The Console uses the shared demo UI and its existing server-side flag. This
+local preview serves demo status only and is not a seed/reset exercise.
 
 Use `sh scripts/local-edition.sh <oss|saas> status` to see service states
 and `stop` instead of deleting containers or volumes. Stop each Console via

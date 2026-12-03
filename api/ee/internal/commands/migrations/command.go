@@ -50,7 +50,7 @@ func Register(root *cobra.Command) error {
 			operation("status", "Print applied and pending SaaS migrations (read-only)", printStatus),
 			operation("version", "Print current and expected SaaS versions; exit nonzero if behind (read-only)", printVersion),
 		)
-		group.AddCommand(saas)
+		group.AddCommand(saas, cloudUpCommand())
 		return nil
 	}
 	return errors.New("shared migration command not found")

@@ -13,9 +13,10 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
-	"github.com/pressly/goose/v3/lock"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/database/saasdb"
+	"github.com/kaitencloud/kaiten/api/ee/internal/database/target"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database/migrate"
 )
 
 //go:embed migrations/*.sql
@@ -36,16 +37,49 @@ func (s State) AppliedAt(version int) time.Time { return s.appliedAt[version] }
 // Read inspects the catalog and ledger without invoking Goose. Goose Status and
 // GetDBVersion may initialize a missing ledger; read operations here never do.
 func Read(ctx context.Context, dsn string) (State, error) {
-	cfg, err := saasdb.ParseConnConfig(dsn)
+	conn, err := connect(ctx, dsn)
 	if err != nil {
 		return State{}, err
 	}
-	conn, err := pgx.ConnectConfig(ctx, cfg)
-	if err != nil {
-		return State{}, errors.New("cannot connect to the dedicated SaaS database; check the migration credential and database access")
-	}
 	defer closeConnection(ctx, conn)
 	return inspect(ctx, conn)
+}
+
+// CheckCloudTarget checks the pinned, already-current legacy SaaS store.
+// After Core applies, take the existing SaaS migration lock and recheck on
+// the same session. Do not invoke Goose: this handoff permits zero SaaS delta.
+func CheckCloudTarget(ctx context.Context, dsn, fingerprint string, locked bool) error {
+	const cloudVersion = 3
+	conn, err := connect(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer closeConnection(ctx, conn)
+	if locked {
+		if err := migrate.LockSession(ctx, conn); err != nil {
+			return err
+		}
+	}
+	state, err := inspect(ctx, conn)
+	if err != nil {
+		return err
+	}
+	if state.Version() != cloudVersion {
+		return fmt.Errorf("expected existing SaaS version %d, got %d; no SaaS delta is approved", cloudVersion, state.Version())
+	}
+	return target.Verify(ctx, conn, fingerprint)
+}
+
+func connect(ctx context.Context, dsn string) (*pgx.Conn, error) {
+	cfg, err := saasdb.ParseConnConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		return nil, errors.New("cannot connect to the dedicated SaaS database; check the migration credential and database access")
+	}
+	return conn, nil
 }
 
 // Up uses the same Goose provider, version table and PostgreSQL advisory lock
@@ -97,10 +131,8 @@ func prepareMigrationSession(ctx context.Context, conn *pgx.Conn) (err error) {
 			closeConnection(ctx, conn)
 		}
 	}()
-	lockCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-	defer cancel()
-	if _, err := conn.Exec(lockCtx, "SELECT pg_catalog.pg_advisory_lock($1)", lock.DefaultLockID); err != nil {
-		return fmt.Errorf("acquire the SaaS migration advisory lock: %w", err)
+	if err := migrate.LockSession(ctx, conn); err != nil {
+		return err
 	}
 	state, err := inspect(ctx, conn)
 	if err != nil {
@@ -109,6 +141,8 @@ func prepareMigrationSession(ctx context.Context, conn *pgx.Conn) (err error) {
 	return state.checkUp()
 }
 
+func closeConnection(ctx context.Context, conn *pgx.Conn) { migrate.CloseSession(ctx, conn) }
+
 func (s State) checkUp() error {
 	// Applying 3 to an existing 1/2 would drop demo ownership slugs. The raw
 	// legacy SQL must not guess how to preserve that data (or who still owns it).
@@ -116,10 +150,4 @@ func (s State) checkUp() error {
 		return &targetError{fmt.Sprintf("version %d requires a separate reviewed upgrade to preserve demo ownership", s.version)}
 	}
 	return nil
-}
-
-func closeConnection(ctx context.Context, conn *pgx.Conn) {
-	closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	_ = conn.Close(closeCtx)
 }

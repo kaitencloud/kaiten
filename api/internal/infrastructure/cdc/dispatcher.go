@@ -183,6 +183,15 @@ func (d *Dispatcher) consume(
 		}
 	}()
 
+	if limited, ok := consumer.(*limitedConsumer); ok {
+		if err := limited.permits.Acquire(ctx, 1); err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, "delivery admission cancelled")
+			return err
+		}
+		defer limited.permits.Release(1)
+	}
+
 	var consumed bool
 	err = d.uof.Transact(ctx, func(ctx context.Context) error {
 		repo := inbox.NewInboxRepository(inboxdb.New(d.uof.DBTX(ctx)))
