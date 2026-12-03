@@ -1,0 +1,50 @@
+{{- if .Values.usageLedgerPartitions.enabled }}
+{{- $p := .Values.usageLedgerPartitions }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  # Kubernetes' controller adds a suffix to the Job name.
+  name: {{ printf "%s-usage-partitions" (include "kaiten.fullname" . | trunc 35 | trimSuffix "-") }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kaiten.labels" . | nindent 4 }}
+spec:
+  schedule: {{ $p.schedule | quote }}
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 300
+      template:
+        spec:
+          restartPolicy: Never
+          enableServiceLinks: false
+          automountServiceAccountToken: false
+          {{- with .Values.global.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: ensure-partitions
+              image: {{ include "kaiten.migrationImage" . | quote }}
+              imagePullPolicy: {{ .Values.migrate.image.pullPolicy }}
+              args: ["usage-ledger", "ensure-partitions"]
+              env:
+                - name: KAITEN_DATABASE_CONNECTION_STRING
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $p.database.existingSecret | quote }}
+                      key: {{ $p.database.existingSecretKey | quote }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                {{- toYaml .Values.migrate.resources | nindent 16 }}
+{{- end }}

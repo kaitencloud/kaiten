@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { options, parseServices, inspect, waitReady } from './local-ready.mjs';
 
-const config = { services: ['api'], oneShots: ['bootstrap'], urls: ['http://localhost:6060/api/healthz'], timeout: 1000 };
+const config = { services: ['api'], oneShots: ['bootstrap'], urls: ['http://localhost:6060/api/readyz'], timeout: 1000 };
 const ready = [{ Service: 'api', State: 'running' }, { Service: 'bootstrap', State: 'exited', ExitCode: 0 }];
 
 test('Compose JSON supports both array and JSON-lines output', () => {
@@ -22,11 +22,12 @@ test('failed one-shots/unhealthy/exited applications never become ready', () => 
 });
 
 test('fake clock bounds startup and actual HTTP result gates readiness', async () => {
+  assert.deepEqual(options([]).urls, config.urls);
   let clock = 0, calls = 0;
   await assert.rejects(waitReady(config, {
     now: () => clock, sleep: async ms => { clock += ms; }, snapshot: async () => ready,
-    probe: async () => { calls++; return false; },
-  }), /Startup timed out.*healthz/);
+    probe: async (url) => { assert.equal(new URL(url).pathname, "/api/readyz"); calls++; return false; },
+  }), /Startup timed out.*readyz/);
   assert.equal(clock, 1000);
   assert.equal(calls, 2);
   clock = 0;

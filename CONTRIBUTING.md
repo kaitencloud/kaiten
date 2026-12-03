@@ -4,14 +4,9 @@ Thank you for helping. This file is the short path from a clone to a pull reques
 [DEVELOPMENT.md](./DEVELOPMENT.md) is the authoritative guide to running the stack and is
 not repeated here.
 
-Unless a repository or component explicitly states otherwise, Kaiten's
-open-source code is licensed under the
-[Apache License, Version 2.0](./LICENSE).
-
-By submitting a contribution for inclusion in Kaiten, you agree that the
-contribution is submitted under the terms of the project's Apache-2.0 license,
-consistent with Section 5 of that license, and you certify your contribution
-under the [Developer Certificate of Origin 1.1](#developer-certificate-of-origin)
+Check the [applicable license](#contribution-licensing) before submitting
+your change. Certify your right to submit it under those terms with the
+[Developer Certificate of Origin 1.1](#developer-certificate-of-origin)
 ("DCO").
 
 ## Before you open a pull request
@@ -195,7 +190,8 @@ change, and attach screenshots or a short recording for a visible UI change. CI 
 `app-e2e.yml` for the frontend, `charts-ci.yml` for the charts, `theme-ci.yml` for
 the theme, and `pre-commit-ci.yml` on every pull request. `go-ci.yml` runs on every
 pull request too, so that its checks report and can be required, and its jobs run
-only when the API, its OpenAPI documents or a `*.queries.ts` file changed.
+when a pull request touches the API, its contracts, the Community edition checks,
+or the workflow itself.
 
 A pull request should explain:
 
@@ -253,7 +249,7 @@ Kaiten uses the Developer Certificate of Origin 1.1 rather than a Contributor
 License Agreement.
 
 The DCO is a lightweight certification that you wrote the contribution, or
-otherwise have the right to submit it under the project's open-source license.
+otherwise have the right to submit it under the applicable terms.
 
 The complete DCO text is available in [DCO.md](./DCO.md).
 
@@ -317,9 +313,11 @@ Kaiten follows a license-in / license-out model for the open-source project:
 - contributors retain any copyright they hold in their original contributions;
 - KAITEN INC and all other recipients receive the rights granted by Apache-2.0.
 
-Kaiten may also offer hosted services, support, integrations, or separate
-commercial software. Those offerings do not change the Apache-2.0 license
-applicable to the open-source Kaiten code.
+Submissions to Apache-2.0 code follow Section 5 of the
+[Apache License](./LICENSE). For separately licensed EE material under
+`api/ee` or `app/ee` in the full source tree, you must have the right to
+submit the change under the terms in that directory’s `LICENSE`. The DCO does
+not assign copyright or change any prior Apache-2.0 or third-party grant.
 
 ## Third-party dependencies and copied material
 

@@ -1,0 +1,19 @@
+{{- if .Values.reference.enabled }}
+{{- $name := printf "%s-reference-state" .Release.Name }}
+{{- $next := include "kaiten-infra.referenceState" . | fromJson }}
+{{- if and .Release.IsUpgrade (gt (int .Release.Revision) 1) }}
+{{- /* Helm template --is-upgrade uses revision 1; live upgrades use the
+actual revision and read the release's recorded intent before applying. */}}
+{{- $object := lookup "v1" "ConfigMap" .Release.Namespace $name }}
+{{- include "kaiten-infra.validateReferenceTransition" (dict "previous" ($object.data | default dict) "next" $next) }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+data:
+  {{- $next | toYaml | nindent 2 }}
+{{- end }}

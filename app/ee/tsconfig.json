@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "exclude": ["**/node_modules", "../src/routeTree.gen.ts", "../.kaiten-cloud"],
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["../src/*"],
+      "@route-tree": ["../.kaiten-cloud/routeTree.gen.ts"]
+    }
+  }
+}

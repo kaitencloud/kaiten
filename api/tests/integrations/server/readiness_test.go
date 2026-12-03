@@ -19,6 +19,7 @@ import (
 
 	"github.com/kaitencloud/kaiten/api/config"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database/migrate"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/http/server"
 	"github.com/kaitencloud/kaiten/api/internal/modules/connectors/attio"
 )
@@ -37,32 +38,7 @@ func TestReadyzGatesOnSchemaVersion(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
-	container, err := postgres.Run(
-		ctx,
-		"postgres:17-alpine",
-		postgres.WithDatabase("kaiten"),
-		postgres.WithUsername("kaiten"),
-		postgres.WithPassword("kaiten"),
-		postgres.BasicWaitStrategies(),
-	)
-	if err != nil {
-		t.Fatalf("failed to start postgres container: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = container.Terminate(context.Background())
-	})
-
-	connString, err := container.ConnectionString(ctx)
-	if err != nil {
-		t.Fatalf("failed to get connection string: %v", err)
-	}
-	host, err := container.Host(ctx)
-	if err != nil {
-		t.Fatalf("failed to get container host: %v", err)
-	}
-	if strings.Contains(strings.ToLower(connString), "localhost") {
-		connString = strings.Replace(connString, "localhost", host, 1)
-	}
+	connString := newPostgres(t, ctx)
 
 	pool, err := database.ConnectDB(connString)
 	if err != nil {
@@ -94,7 +70,7 @@ func TestReadyzGatesOnSchemaVersion(t *testing.T) {
 
 	assertReadyz(503)
 
-	if err := database.RunMigrations(connString); err != nil {
+	if err := migrate.Up(connString); err != nil {
 		t.Fatalf("RunMigrations() error = %v", err)
 	}
 
@@ -113,4 +89,36 @@ func TestReadyzGatesOnSchemaVersion(t *testing.T) {
 	if registered != 1 {
 		t.Fatalf("connector rows for %s = %d, want 1", attio.Name, registered)
 	}
+}
+
+func newPostgres(t *testing.T, ctx context.Context) string {
+	t.Helper()
+	container, err := postgres.Run(
+		ctx,
+		"postgres:17-alpine",
+		postgres.WithDatabase("kaiten"),
+		postgres.WithUsername("kaiten"),
+		postgres.WithPassword("kaiten"),
+		postgres.BasicWaitStrategies(),
+	)
+	if err != nil {
+		t.Fatalf("failed to start postgres container: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = container.Terminate(context.Background())
+	})
+
+	connString, err := container.ConnectionString(ctx)
+	if err != nil {
+		t.Fatalf("failed to get connection string: %v", err)
+	}
+	host, err := container.Host(ctx)
+	if err != nil {
+		t.Fatalf("failed to get container host: %v", err)
+	}
+	if strings.Contains(strings.ToLower(connString), "localhost") {
+		connString = strings.Replace(connString, "localhost", host, 1)
+	}
+
+	return connString
 }

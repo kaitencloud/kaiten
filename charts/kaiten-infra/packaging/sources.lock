@@ -1,0 +1,13 @@
+# filename SHA-256 public upstream URL
+cert-manager.yaml c04a51295adda2b1a775146751f973e787190778c7f35180861d9678876e5c74 https://github.com/cert-manager/cert-manager/releases/download/v1.21.3/cert-manager.yaml
+cluster-operator.yml 3ccd8a7c8a7f319ff21c444f3599829242f3cc1c18ae2dedea170cfcefeb8681 https://github.com/rabbitmq/cluster-operator/releases/download/v2.23.3/cluster-operator.yml
+messaging-topology-operator-with-certmanager.yaml 1c58de4f838fe49a156cd67b3c6f00ecb2782eef4f6fa9cf95f664fc19f4164f https://github.com/rabbitmq/messaging-topology-operator/releases/download/v1.20.6/messaging-topology-operator-with-certmanager.yaml
+dapr-1.18.3.tgz ace724ac2f5911df9932424fb7664304c28aa5b43714a2324d2b3dc6900d355d https://dapr.github.io/helm-charts/dapr-1.18.3.tgz
+debezium-operator-3.6.0.tgz f7e567f73e4b8ea667a45ac3444bc29a8dac2a74c7c427d05892b19e6c3a2339 https://github.com/debezium/debezium-operator/releases/download/v3.6.0.Final/debezium-operator-3.6.0.tgz
+cert-manager-LICENSE c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4 https://raw.githubusercontent.com/cert-manager/cert-manager/v1.21.3/LICENSE
+cert-manager-LICENSES 03883931d6227ab3e3f00e57c7cec198d0ea204570854c36b6236867fe82ae1d https://raw.githubusercontent.com/cert-manager/cert-manager/v1.21.3/LICENSES
+cluster-operator-LICENSE 9343f5b1b62ea515a5c68112bdb62ad94ce8316e8c5c0f382e5b6a47ee26128e https://raw.githubusercontent.com/rabbitmq/cluster-operator/v2.23.3/LICENSE.txt
+topology-operator-LICENSE 4b89d4518bd135ab4ee154a7bce722246b57a98c3d7efc1a09409898160c2bd1 https://raw.githubusercontent.com/rabbitmq/messaging-topology-operator/v1.20.6/LICENSE.txt
+topology-operator-NOTICE 7b1519faac14ca2ad6e48504d26ecf996025b4f7e5e923a7268286945ac10b2f https://raw.githubusercontent.com/rabbitmq/messaging-topology-operator/v1.20.6/NOTICE.txt
+dapr-LICENSE 9523eacf5421b65637420755c00b5175f7804b6a6eb736b86cd10ea6b3937dcf https://raw.githubusercontent.com/dapr/dapr/v1.18.3/LICENSE
+debezium-operator-LICENSE 58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd https://raw.githubusercontent.com/debezium/debezium-operator/v3.6.0.Final/LICENSE.txt

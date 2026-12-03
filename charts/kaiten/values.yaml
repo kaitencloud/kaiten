@@ -1,6 +1,136 @@
 global:
   imagePullSecrets: []
 
+# Unpublished Cloud preview. References only; the chart does not create a DB,
+# populate credentials, create the existing broker binding, or attest artifacts.
+cloud:
+  enabled: false
+  images:
+    api: ""        # full digest-pinned image reference
+    console: ""
+    adminTools: "" # the same image for Core and SaaS admin commands
+  runtimeDatabase:
+    existingSecret: ""
+    existingSecretKey: SAAS_API_DATABASE_CONNECTION_STRING
+  demoStatusEnabled: false
+  # Enable only after verifying the existing durable CDC dead-letter binding.
+  # No queue is created by this setting; the application stops consuming it.
+  retainCDCDeadLetters: false
+  # One API Deployment for Core and EE routes; bind existing credentials.
+  unifiedSaaS:
+    enabled: false
+    profile: fleet # vendor additionally serves KbK onboarding and signed callbacks
+    settings: {}
+    # Vendor only: reconcile existing credential producers without running bootstrap.
+    credentialResources:
+      retain: true # disable in a normal upgrade before removing these older objects
+      namePrefix: "" # set to the existing resource name prefix to enable
+      settings: {}  # producer settings on top of the vendor runtime settings
+    # Vendor-only runtime references to Secrets, not Secret values.
+    vendorSecrets:
+      onboardingSigning: {name: "", key: ""}
+      webhookSigning: {name: "", key: ""}
+      clerkWebhookSigning: {name: "", key: ""}
+      clerkDeletion: {name: "", key: ""}
+      clerkApplications: "" # Secret with one key per configured Clerk application
+      svixEnvironments: "" # Secret with one key per configured Svix environment
+  # Switch the existing saas-api Helm release to the same image as Core while
+  # retaining its independent Dapr app, Service, ingress and DB settings.
+  # Declarative bindings for the two-release Cloud layout. Retained/split
+  # values are not used to provision this profile.
+  # Chart-owned pulls for an initialized installation. Names must be new or
+  # already owned by this release; provider references and durable outputs only.
+  existingCredentials:
+    enabled: false
+    storeRef: {kind: SecretStore, name: ""}
+    secrets: {} # Secret name -> {Kubernetes key: ESO {key, property}}
+    platformExport:
+      enabled: false
+      sourceSecret: {name: kaiten-platform-credential, key: platform-token}
+      remoteRef: {} # same existing provider {key, property}; never rotate
+  managed:
+    enabled: false
+    storeRef: {kind: SecretStore, name: ""}
+    fleet:
+      svixKey: {}
+      zoneToken: {}
+      organizationExternalId: ""
+      catalogue: {enabled: false, origin: "https://api.svix.com", keySHA256: ""}
+    vendor:
+      issuerDatabase: {}
+      clerkBootstrapKey: {}
+      clerkApplicationKeys: {} # application name -> ESO {key, property}
+      svixEnvironmentKeys: {} # environment name -> ESO {key, property}
+      webhookSigning: {}
+      clerkSigning: {}
+      serviceAccountAnnotations: {} # scoped identity for Svix root access
+      platformScopes: []
+      fleets: [] # same shape as KAITEN_KBK_FLEETS
+      registrations: []
+      svix:
+        region: ""
+        readerRole: ""
+        rootSecretId: ""
+        environment: {name: "", type: ""}
+        tokenName: kaiten-managed
+        onboardingUrl: ""
+        onboardingEventTypes: [com.kaiten.instance.v1.deployed, com.kaiten.instance.v1.deleted]
+      exports:
+        storeRef: {kind: SecretStore, name: ""}
+        platform: {}
+        zones: {} # declared zone slug -> ESO {key, property}
+  retainedSaaS:
+    enabled: false
+    # Keep the legacy migration, bootstrap and catalogue Jobs off during a
+    # serving-only handoff. Opt in separately when intentionally operating them.
+    runHooks: false
+    settings: {}
+  svixCatalogue:
+    enabled: false # standalone operator phase; never an install/upgrade hook
+    serviceAccountName: ""
+    origin: ""
+    specConfigMap: ""
+    specSHA256: ""
+    keySecret: ""
+    keySHA256: ""
+  migrate:
+    enabled: false # explicit preparation stage only; API and console disabled
+    serviceAccountName: "" # dedicated existing ServiceAccount, token not mounted
+    database:
+      existingSecret: ""
+      existingSecretKey: SAAS_API_DATABASE_CONNECTION_STRING
+
+# Optional, application-owned Core schema Job. Leave off for a pre-migrated DB
+# or an existing installation whose legacy infra release owns migrations.
+# This hook never creates a database, a role or a Secret.
+migrate:
+  enabled: false
+  activeDeadlineSeconds: 600
+  image:
+    repository: ghcr.io/kaitencloud/admin-tools
+    tag: "" # defaults to api.image.tag
+    pullPolicy: IfNotPresent
+  database:
+    existingSecret: "" # dedicated migration credential Secret, in this namespace
+    existingSecretKey: KAITEN_DATABASE_CONNECTION_STRING
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+# Optional application maintenance for a DML-only serving role. Uses the same
+# matched admin image as migrate, but runs only the partition creation command.
+# Leave disabled if an external scheduler is responsible for partition creation.
+usageLedgerPartitions:
+  enabled: false
+  schedule: "17 2 * * *" # UTC
+  database:
+    existingSecret: "" # schema-owner DSN; may reuse the migration Secret
+    existingSecretKey: KAITEN_DATABASE_CONNECTION_STRING
+
 # OpenTelemetry used to live here, as global.observability.{otelEnabled,
 # otlpEndpoint,otelInsecure}. It is api.config.otel now, spelled the way the API's
 # own config file spells it, and the old keys are refused at render rather than
@@ -286,6 +416,11 @@ api:
   terminationGracePeriodSeconds: 30
 
   # Pod-level metadata and security context.
+  # Optional known Secret (key token) for sidecar-to-Core callback authentication.
+  daprCallbackSecret: ""
+  # Cloud Core only: opt in to callbacks on 127.0.0.1 (e.g. 3502), with no token.
+  # Zero keeps the shared Core listener; do not combine with daprCallbackSecret.
+  daprCallbackPort: 0
   podAnnotations: {}
   podLabels: {}
   podSecurityContext:
@@ -395,13 +530,16 @@ api:
   # ksm_ the bootstrap Job mints is the same story. Neither exists at install
   # time, so neither can be a value.
   #
-  # Mounted with envFrom + optional: true whichever way it arrives, so an absent
-  # Secret is a process that refuses to start naming the setting it is missing,
-  # rather than a container the kubelet will not create at all.
+  # In legacy mode the Secret is mounted by envFrom with optional: true.
+  # Providing an explicit key below uses a required, single-entry reference.
   secret:
     databaseConnectionString: ""
     otelAuthorization: ""
     existingSecret: ""
+    # Optional mapping of one external Secret key to the runtime DSN. With
+    # this set, the API mounts only that key, not the other Secret entries.
+    # Use api.extraEnv for non-DB credentials in this mode.
+    existingSecretKey: ""
 
   # Environment overrides, passed through to the container as-is. Empty by
   # default: with settings in api.config and credentials in api.secret, an

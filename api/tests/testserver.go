@@ -34,14 +34,12 @@ type TestServer struct {
 	server *server.Server
 }
 
-// Close stops the server the way the process does on shutdown: its listeners,
-// then its background workers. Those include one pgnotify listener per module
-// that listens, each on a Postgres connection of its own, and nothing else ever
-// stops them -- a server a test forgets lives until the test binary exits. A
-// suite that builds a server per subtest closes each one as the subtest ends, or
-// their listeners pile up on the test database until it refuses new clients.
+// Close stops the workers used by the in-process test server, which never
+// binds HTTP listeners. Close each test server before releasing its database;
+// otherwise its pgnotify workers can hold connections until the test exits.
 func (ts *TestServer) Close() error {
-	return ts.server.Stop(context.Background())
+	ts.server.Close()
+	return nil
 }
 
 // StubMiddleware is a no-op auth middleware for tests.

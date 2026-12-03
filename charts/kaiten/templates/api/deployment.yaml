@@ -1,4 +1,9 @@
 {{- if .Values.api.enabled }}
+{{- $saas := dict }}
+{{- $daprPort := int .Values.api.daprCallbackPort }}
+{{- if .Values.cloud.unifiedSaaS.enabled }}
+{{- $saas = include "kaiten.retainedSaaS.values" . | fromYaml }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -26,10 +31,24 @@ spec:
         # unrelated restarted it. The checksum makes the pod template differ, which
         # is what makes the rollout happen.
         checksum/config: {{ include "kaiten.apiConfig" . | sha256sum }}
+        {{- with $saas }}
+        checksum/saas-config: {{ include "saas-api.configFile" . | sha256sum }}
+        {{- end }}
         {{- if .Values.dapr.enabled }}
         dapr.io/enabled: "true"
         dapr.io/app-id: {{ include "kaiten.apiFullname" . | quote }}
+        {{- if $daprPort }}
+        dapr.io/app-port: {{ $daprPort | quote }}
+        dapr.io/app-channel-address: "127.0.0.1"
+        dapr.io/app-protocol: "http"
+        dapr.io/sidecar-listen-addresses: "127.0.0.1"
+        dapr.io/config: {{ include "kaiten.daprLoopbackConfig" . | quote }}
+        dapr.io/enable-app-health-check: "true"
+        dapr.io/app-health-check-path: "/dapr/healthz"
+        dapr.io/disable-init-endpoints: "config"
+        {{- else }}
         dapr.io/app-port: {{ .Values.api.service.port | quote }}
+        {{- end }}
         {{- end }}
         {{- with .Values.api.podAnnotations }}
         {{- toYaml . | nindent 8 }}
@@ -82,7 +101,7 @@ spec:
       {{- end }}
       containers:
         - name: api
-          image: "{{ .Values.api.image.repository }}:{{ .Values.api.image.tag }}"
+          image: {{ ternary .Values.cloud.images.api (printf "%v:%v" .Values.api.image.repository .Values.api.image.tag) .Values.cloud.enabled | quote }}
           imagePullPolicy: {{ .Values.api.image.pullPolicy }}
           resources:
             {{- toYaml .Values.api.resources | nindent 12 }}
@@ -93,6 +112,11 @@ spec:
             # sockets — see internal/infrastructure/http/server.
             - name: platform
               containerPort: {{ .Values.api.service.platformPort }}
+            {{- with $saas }}
+            - name: saas-http
+              containerPort: {{ .Values.service.port }}
+            {{- end }}
+          {{- if not .Values.api.secret.existingSecretKey }}
           envFrom:
             # The credentials, and only the credentials. optional: true because a
             # pod that cannot start is worse than a pod that says what is missing:
@@ -104,7 +128,83 @@ spec:
             - secretRef:
                 name: {{ include "kaiten.apiSecretName" . }}
                 optional: true
+          {{- end }}
           env:
+            {{- if $daprPort }}
+            - name: KAITEN_EE_DAPR_CALLBACK_PORT
+              value: {{ $daprPort | quote }}
+            # Match the Service even if the legacy envFrom contains port settings.
+            - name: KAITEN_API_PORT
+              value: {{ .Values.api.service.port | quote }}
+            - name: KAITEN_PLATFORM_API_PORT
+              value: {{ .Values.api.service.platformPort | quote }}
+            {{- end }}
+            {{- if .Values.cloud.retainCDCDeadLetters }}
+            - name: KAITEN_EE_RETAIN_CDC_DEAD_LETTERS
+              value: "true"
+            {{- end }}
+            {{- with $saas }}
+            - name: KAITEN_EE_UNIFIED_SAAS
+              value: "true"
+            {{- if .VendorSecrets }}
+            - name: KAITEN_EE_UNIFIED_SAAS_PROFILE
+              value: vendor
+            {{- end }}
+            - name: KAITEN_EE_PROVIDER_JWKS_URL
+              value: {{ required "unified SaaS requires the Core gateway JWKS URL" $.Values.api.middlewares.jwt.jwksUrl | quote }}
+            - name: SAAS_API_IDEMPOTENT_WEBHOOK_BILLING
+              value: "true"
+            - name: SAAS_API_CONFIG_FILE
+              value: {{ include "saas-api.configFilePath" . | quote }}
+            {{- if $.Values.cloud.managed.enabled }}
+            {{- $_m := $.Values.cloud.managed }}
+            - name: KAITEN_METERED_ENABLED
+              value: "true"
+            - name: KAITEN_METERED_API_URL
+              value: {{ trimSuffix "/api" (trimSuffix "/" .Values.dogfooding.apiUrl) | quote }}
+            - name: KAITEN_METERED_TOKEN_FILE
+              {{- if .VendorSecrets }}
+              value: /run/secrets/metered/service-token
+              {{- else }}
+              value: {{ printf "%s/service-token" .Values.dogfooding.mountPath | quote }}
+              {{- end }}
+            - name: KAITEN_METERED_CHECK_SELF_ENTITLEMENTS
+              value: {{ ternary "true" "false" (not (empty .VendorSecrets)) | quote }}
+            - name: KAITEN_METERED_ORGANIZATION_EXTERNAL_ID
+              {{- if .VendorSecrets }}
+              valueFrom:
+                configMapKeyRef: {name: {{ $.Release.Name }}-platform-identity, key: platformOrgExternalId}
+              {{- else }}
+              value: {{ $_m.fleet.organizationExternalId | quote }}
+              {{- end }}
+            {{- end }}
+            - name: SVIX_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.svixApiKey.existingSecret | quote }}
+                  key: {{ .Values.svixApiKey.key | quote }}
+            {{- end }}
+            {{- if and .Values.cloud.enabled .Values.cloud.runtimeDatabase.existingSecret }}
+            - name: SAAS_API_DATABASE_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.cloud.runtimeDatabase.existingSecret | quote }}
+                  key: {{ .Values.cloud.runtimeDatabase.existingSecretKey | quote }}
+            - name: KAITEN_EE_DEMO_STATUS_ENABLED
+              value: {{ .Values.cloud.demoStatusEnabled | quote }}
+            {{- end }}
+            {{- with .Values.api.daprCallbackSecret }}
+            - name: KAITEN_DAPR_CALLBACK_TOKEN
+              valueFrom:
+                secretKeyRef: {name: {{ . | quote }}, key: token}
+            {{- end }}
+            {{- with .Values.api.secret.existingSecretKey }}
+            - name: KAITEN_DATABASE_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "kaiten.apiSecretName" $ | quote }}
+                  key: {{ . | quote }}
+            {{- end }}
             # Named explicitly rather than discovered: a file KAITEN_CONFIG_FILE
             # names MUST exist, so a mount that silently did not happen is an error
             # at startup instead of a pod running on defaults and looking healthy.
@@ -127,6 +227,20 @@ spec:
             - name: config
               mountPath: {{ .Values.api.configMountPath | quote }}
               readOnly: true
+            {{- with $saas }}
+            - name: saas-config
+              mountPath: {{ include "saas-api.configDir" . | quote }}
+              readOnly: true
+            - name: saas-dogfooding
+              mountPath: {{ .Values.dogfooding.mountPath | quote }}
+              readOnly: true
+            {{- with .VendorSecrets }}
+            {{- if $.Values.cloud.managed.enabled }}
+            - {name: metered, mountPath: /run/secrets/metered, readOnly: true}
+            {{- end }}
+            {{- include "saas-api.vendorVolumeMounts" $saas | nindent 12 }}
+            {{- end }}
+            {{- end }}
             {{- with .Values.api.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -150,6 +264,28 @@ spec:
         - name: config
           configMap:
             name: {{ include "kaiten.apiFullname" . }}-config
+        {{- with $saas }}
+        - name: saas-config
+          configMap:
+            name: {{ include "saas-api.fullname" . }}-config
+        - name: saas-dogfooding
+          secret:
+            secretName: {{ .Values.dogfooding.tokenSecretName | quote }}
+            items:
+              - key: {{ .Values.dogfooding.tokenSecretKey | quote }}
+                path: service-token
+        {{- with .VendorSecrets }}
+        {{- if $.Values.cloud.managed.enabled }}
+        - name: metered
+          secret:
+            secretName: {{ $.Release.Name }}-issued-tokens
+            items:
+              - key: zone-kbk-self
+                path: service-token
+        {{- end }}
+        {{- include "saas-api.vendorVolumes" $saas | nindent 8 }}
+        {{- end }}
+        {{- end }}
         {{- with .Values.api.extraVolumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

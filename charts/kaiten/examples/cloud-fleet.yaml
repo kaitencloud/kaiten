@@ -1,0 +1,40 @@
+# Replace example.invalid URLs, image digests and store references with the
+# values for this installation. No Secret payload belongs in this file.
+api:
+  daprCallbackPort: 3999
+  secret:
+    existingSecret: kaiten-infra-core-runtime
+    existingSecretKey: KAITEN_DATABASE_CONNECTION_STRING
+  middlewares:
+    jwt:
+      enabled: true
+      issuer: https://id.example.invalid
+      jwksUrl: https://id.example.invalid/.well-known/jwks.json
+dapr: {enabled: true}
+cloud:
+  enabled: true
+  retainCDCDeadLetters: true
+  images:
+    api: example.invalid/cloud/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    console: example.invalid/cloud/console@sha256:2222222222222222222222222222222222222222222222222222222222222222
+    adminTools: example.invalid/cloud/admin-tools@sha256:3333333333333333333333333333333333333333333333333333333333333333
+  runtimeDatabase:
+    existingSecret: kaiten-infra-ee-runtime
+  managed:
+    enabled: true
+    storeRef: {kind: SecretStore, name: kaiten-app}
+    fleet:
+      organizationExternalId: org_example_fleet
+      svixKey: {key: cloud/fleets/example/svix, property: apiKey}
+      zoneToken: {key: cloud/vendor/zones/example, property: token}
+  unifiedSaaS:
+    enabled: true
+    profile: fleet
+    settings:
+      kaitenAPIURL: https://fleet.example.invalid/api
+      dogfooding: {apiUrl: https://vendor.example.invalid/api}
+ingress:
+  enabled: true
+  host: fleet.example.invalid
+  gatewayName: kaiten-gateway
+  gatewayNamespace: gateway-system

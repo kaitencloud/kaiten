@@ -19,6 +19,7 @@ cel-engine/target/
 
 # TanStack Router codegen scratch space
 .tanstack
+/.kaiten-cloud/
 
 # The CEL engine that wasm-pack writes here: cel-engine.js, cel-engine_bg.wasm,
 # their typings and a package.json (rebuild with: pnpm run build:wasm, from app/)

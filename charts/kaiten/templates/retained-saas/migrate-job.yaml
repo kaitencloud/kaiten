@@ -1,0 +1,95 @@
+{{- if and .Values.cloud.retainedSaaS.enabled .Values.cloud.retainedSaaS.runHooks }}
+{{- with (include "kaiten.retainedSaaS.values" . | fromYaml) }}
+{{- include "saas-api.validateRequired" . }}
+{{- if .Values.migrate.enabled }}
+{{- if .Values.externalSecrets.enabled }}
+# A normal (non-hook) resource only applies AFTER every pre-install/pre-upgrade
+# hook has succeeded, but the Job below is itself a hook and needs this Secret
+# to already exist. So this one is a hook too, ordered ahead of the Job by
+# hook-weight.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ include "saas-api.fullname" . }}-migrate-db
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation
+    "helm.sh/hook-weight": "-1"
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  refreshInterval: {{ .Values.externalSecrets.refreshInterval }}
+  secretStoreRef:
+    kind: {{ .Values.externalSecrets.secretStoreRef.kind }}
+    name: {{ .Values.externalSecrets.secretStoreRef.name | quote }}
+  target:
+    name: {{ include "saas-api.fullname" . }}-migrate-db
+    creationPolicy: Owner
+  data:
+    - secretKey: database_connection_string
+      remoteRef:
+        key: {{ .Values.externalSecrets.path | quote }}
+        property: {{ .Values.migrate.remoteKey | quote }}
+---
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "saas-api.fullname" . }}-migrate
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation
+    "helm.sh/hook-weight": "0"
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        {{- include "saas-api.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 30
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: {{ .Values.unifiedAdminImage | quote }}
+          imagePullPolicy: {{ .Values.migrate.image.pullPolicy }}
+          args: ["migrate", "saas", "up"]
+          resources:
+            {{- toYaml .Values.migrate.resources | nindent 12 }}
+          env:
+            - name: SAAS_API_DATABASE_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  {{- if .Values.externalSecrets.enabled }}
+                  name: {{ include "saas-api.fullname" . }}-migrate-db
+                  key: database_connection_string
+                  {{- else }}
+                  {{- /* The Secret the operator created and named, which is
+                  the only other way this key can exist -- validateRequired
+                  refuses a render with neither. Named, not derived from
+                  fullname: nothing in this chart creates a Secret on this
+                  branch, so a derived name would resolve to nothing. */}}
+                  name: {{ .Values.existingSecret | quote }}
+                  key: SAAS_API_DATABASE_CONNECTION_STRING
+                  {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+{{- end }}
+
+{{- end }}
+{{- end }}

@@ -1,0 +1,88 @@
+name: Release NPD infra RC.5
+
+on:
+  push:
+    # A separate, explicit release trigger on the reviewed workflow commit.
+    # Do not move the existing application RC tag.
+    tags: ['npd-infra-v26.12.0-rc.5']
+
+concurrency:
+  group: publish-kaiten-infra-26.12.0-rc.5
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'kaitencloud/kaiten' && github.ref == 'refs/tags/npd-infra-v26.12.0-rc.5'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      SOURCE_REVISION: d591704d1b0bc96825a010516e4c53ac5d70d0c2
+      # Community release tags cannot contain Helm build metadata or its
+      # underscore-encoded OCI tag, so no normal publisher shares this slot.
+      CHART_VERSION: 26.12.0-rc.5+npd
+      PACKAGE: kaitencloud/charts/kaiten-infra
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/tags/npd-ee-v26.12.0-rc.5
+          persist-credentials: false
+      - uses: azure/setup-helm@v5.0.1
+        with:
+          version: v4.2.4
+
+      - name: Package and check the exact RC.5 infra chart
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_REVISION"
+          out="$RUNNER_TEMP/rc5-infra"
+          mkdir -p "$out"
+          sh charts/kaiten-infra/packaging/assemble.sh "$out/kaiten-infra"
+          helm package "$out/kaiten-infra" --version "$CHART_VERSION" \
+            --app-version "$SOURCE_REVISION" --destination "$out"
+          sh scripts/tests/test-chart-reference.sh "$out/kaiten-infra-$CHART_VERSION.tgz"
+
+      - name: Publish only the infra chart and verify its OCI digest
+        shell: bash
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/rc5-infra"
+          # Helm replaces + with _ when mapping SemVer to an OCI tag.
+          oci_tag=${CHART_VERSION//+/_}
+          # This package is public. Fail closed on any response other than an
+          # explicit missing manifest; never infer absence from auth failures.
+          pull_token=$(curl --fail --silent --show-error --max-time 20 --get \
+            --data-urlencode "scope=repository:$PACKAGE:pull" https://ghcr.io/token | jq -er '.token | select(length > 0)')
+          echo "::add-mask::$pull_token"
+          fetch_manifest() {
+            curl --silent --show-error --max-time 25 \
+              --header "Authorization: Bearer $pull_token" \
+              --header 'Accept: application/vnd.oci.image.manifest.v1+json' \
+              --output "$out/manifest.json" --write-out '%{http_code}' \
+              "https://ghcr.io/v2/$PACKAGE/manifests/$oci_tag"
+          }
+          http=$(fetch_manifest)
+          if [[ $http != 404 ]] || ! jq -e '.errors | any(.code == "MANIFEST_UNKNOWN")' "$out/manifest.json" >/dev/null; then
+            echo 'Refusing publication: the chart version exists or GHCR did not confirm it is absent.' >&2
+            exit 1
+          fi
+
+          printf '%s\n' "$GHCR_TOKEN" | helm registry login ghcr.io -u "$GHCR_USER" --password-stdin
+          helm push "$out/kaiten-infra-$CHART_VERSION.tgz" "oci://ghcr.io/${PACKAGE%/*}" 2>&1 | tee "$out/push.log"
+          digest=$(awk '$1 == "Digest:" { print $2 }' "$out/push.log")
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+          http=$(fetch_manifest)
+          [[ $http == 200 ]]
+          actual="sha256:$(shasum -a 256 "$out/manifest.json" | awk '{print $1}')"
+          [[ $actual == "$digest" ]]
+          {
+            echo '### RC.5 infra chart'
+            printf -- '- Source: %s\n' "$SOURCE_REVISION"
+            printf -- '- Chart: oci://ghcr.io/%s@%s\n' "$PACKAGE" "$digest"
+          } >> "$GITHUB_STEP_SUMMARY"

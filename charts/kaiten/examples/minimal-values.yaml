@@ -8,9 +8,9 @@
 # because it is site data: your domain, your database, your identity provider.
 #
 # This assumes a Gateway already exists and Postgres is reachable. Neither is
-# this chart's to create. charts/kaiten-infra, next to this chart, installs the
-# RabbitMQ and Debezium half and runs the migrations; it expects the same
-# Postgres and does not create one either.
+# this chart's to create. Migrate the database separately first or enable the
+# platform migration Job with a distinct migration credential. See README.md
+# for the PostgreSQL-only profile, CDC staging and legacy chart ownership.
 
 ingress:
   enabled: true

@@ -297,9 +297,9 @@ func (i Instances) ExportOrganizationUsageReports(
 	return i.uc.ExportOrganizationUsageReports.Execute(bindOrganization(ctx, cl), q)
 }
 
-// EnsureUsageLedger creates the usage journal's missing monthly partitions and
-// fails if reports dated now would have none to land in. It is a readiness
-// check, not an operation: no caller, no scope. Nil-safe without a pool.
+// EnsureUsageLedger checks that usage reports have a partition to land in,
+// first filling gaps unless partitions are managed externally. It is a
+// readiness check, not an operation: no caller, no scope. Nil-safe without a pool.
 func (k *Kaiten) EnsureUsageLedger(ctx context.Context) error {
 	if k.modules.Instances.UsageLedger == nil {
 		return nil

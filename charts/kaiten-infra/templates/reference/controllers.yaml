@@ -1,0 +1,24 @@
+{{- if .Values.reference.enabled }}
+{{- $phase := .Values.reference.phase }}
+{{- $controllers := .Values.reference.controllers }}
+{{- if and $controllers.certManager (or $controllers.rabbitmqCluster $controllers.rabbitmqTopology) }}
+{{ include "kaiten-infra.referenceBundle" (dict "root" . "name" "cert-manager") }}
+{{- end }}
+{{- if $controllers.dapr }}
+{{ include "kaiten-infra.referenceBundle" (dict "root" . "name" "dapr-crds") }}
+{{- if ne $phase "control-planes" }}
+{{ include "kaiten-infra.referenceBundle" (dict "root" . "name" "dapr") }}
+{{- end }}
+{{- end }}
+{{- if $controllers.debezium }}
+{{ include "kaiten-infra.referenceBundle" (dict "root" . "name" "debezium") | replace "kaiten-reference-app-placeholder" .Release.Namespace }}
+{{- end }}
+{{- if ne $phase "control-planes" }}
+{{- if $controllers.rabbitmqCluster }}
+{{ include "kaiten-infra.referenceBundle" (dict "root" . "name" "cluster-operator") }}
+{{- end }}
+{{- if $controllers.rabbitmqTopology }}
+{{ include "kaiten-infra.referenceBundle" (dict "root" . "name" "messaging-topology-operator-with-certmanager") }}
+{{- end }}
+{{- end }}
+{{- end }}

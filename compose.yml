@@ -1,18 +1,27 @@
-# The complete local Kaiten stack. One file, one mode — start it with a task,
-# not with an overlay:
+# The local Kaiten stack. One file and shared infrastructure — start it
+# with a task, not with an overlay:
 #
 #   task quickstart   infra + accounts + fake product data
 #   task up           infra + accounts, no product data
 #   task up:bare      infra only: schema and the platform credential
 #
-# The difference between them is which compose profiles they enable, which is
-# why they are three lines in the Taskfile and no branching here. Raw
-# `docker compose up -d` is `up:bare`.
+# Account/fixture selection uses the same profiles in both editions. Raw
+# `docker compose up -d` with default settings is Community `up:bare`.
 #
 # Identity is a local HS256 dev JWT or a Kaiten PAT; there is no external
 # identity provider, webhook vendor, or hosted-only service anywhere in here.
 # A deployment that wants one layers it on top with its own compose file and
 # its own Envoy config -- nothing in this repo needs it.
+# Migration and bootstrap are different jobs over the same local admin image.
+x-admin-tools: &admin-tools
+  image: ${KAITEN_LOCAL_IMAGE_PREFIX:-kaiten-local}-admin-tools:${KAITEN_BUILD_EDITION:-community}
+  build:
+    context: .
+    dockerfile: api/Containerfile.admin-tools
+    target: shell
+    args:
+      KAITEN_BUILD_EDITION: ${KAITEN_BUILD_EDITION:-community}
+
 x-seeder: &seeder
   build:
     context: .
@@ -26,7 +35,7 @@ x-seeder: &seeder
   # other two on whatever binary they were last built with, so a stack could
   # run a fresh seeder and a stale token minter from the same commit. One name
   # means whichever service builds it, all three then run the same bits.
-  image: kaiten-local-seeder
+  image: ${KAITEN_LOCAL_IMAGE_PREFIX:-kaiten-local}-seeder
   environment:
     KAITEN_DATABASE_CONNECTION_STRING: "postgres://${KAITEN_DATABASE_USER}:${KAITEN_DATABASE_PASSWORD}@db:5432/${KAITEN_DATABASE}?sslmode=disable"
     KAITEN_API_PORT: ${KAITEN_PORT}
@@ -169,7 +178,8 @@ services:
       - "-c"
       - "max_connections=200"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${KAITEN_DATABASE_USER} -d ${KAITEN_DATABASE}"]
+      # Do not pass against the temporary Unix-socket server used by initdb.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${KAITEN_DATABASE_USER} -d ${KAITEN_DATABASE}"]
       interval: 10s
       retries: 5
       start_period: 30s
@@ -178,21 +188,40 @@ services:
   # ─── Application ─────────────────────────────────────────────────────────────
 
   # Runs database migrations and exits — a one-shot service, not a long-lived
-  # container. Mirrors the Helm pre-install/pre-upgrade hook Job in
-  # charts/kaiten-infra (see migrate-job.yaml): schema migrations run here,
-  # once, before anything else touches the database.
+  # container. Like the opt-in platform migration Job, schema migrations run
+  # before any application process or bootstrap work touches the database.
   migrate:
-    image: kaiten-local-admin-tools
-    build:
-      context: .
-      dockerfile: api/Containerfile.admin-tools
+    <<: *admin-tools
+    entrypoint: ["/usr/local/bin/kaiten-admin-tools"]
     container_name: ${KAITEN_CONTAINER_PREFIX:-kaiten}-migrate
     environment:
       KAITEN_DATABASE_CONNECTION_STRING: "postgres://${KAITEN_DATABASE_USER}:${KAITEN_DATABASE_PASSWORD}@db:5432/${KAITEN_DATABASE}?sslmode=disable"
-    command: ["migrate", "up"]
+    command: ["migrate", "core", "up"]
     depends_on:
       db:
         condition: service_healthy
+
+  # Cloud preparation is a required one-shot before the API. Do not make it
+  # an optional profile dependency: Compose can skip a failed optional Job.
+  # In Community the shell exits without opening a database or running admin.
+  migrate-saas:
+    <<: *admin-tools
+    container_name: ${KAITEN_CONTAINER_PREFIX:-kaiten}-migrate-saas
+    environment:
+      KAITEN_BUILD_EDITION: ${KAITEN_BUILD_EDITION:-community}
+      SAAS_API_DATABASE_CONNECTION_STRING: ${KAITEN_LOCAL_SAAS_MIGRATION_DSN:-}
+    command:
+      - -ec
+      - |
+        case "$$KAITEN_BUILD_EDITION" in
+          community) exit 0 ;;
+          cloud) exec kaiten-admin-tools migrate saas up ;;
+          *) echo 'expected KAITEN_BUILD_EDITION=community or cloud' >&2; exit 1 ;;
+        esac
+    depends_on:
+      # A mistakenly supplied Core DSN must not resemble a fresh SaaS DB.
+      migrate:
+        condition: service_completed_successfully
 
   # ─── Bootstrap ───────────────────────────────────────────────────────────────
   # Everything below is part of "a working stack", not optional test data:
@@ -221,11 +250,7 @@ services:
   # Repeated starts validate/preserve the existing credential. Stale files fail
   # closed; only explicit credentials:rotate revokes its descendants.
   bootstrap:
-    image: kaiten-local-admin-shell
-    build:
-      context: .
-      dockerfile: api/Containerfile.admin-tools
-      target: shell
+    <<: *admin-tools
     container_name: ${KAITEN_CONTAINER_PREFIX:-kaiten}-bootstrap
     # Same reason as the seeder anchor above: this is the service that WRITES
     # /credentials/platform-token, atomically, into a bind mount.
@@ -257,7 +282,7 @@ services:
   seed-accounts:
     <<: *seeder
     profiles: [accounts]
-    command: ["--profile", "dev"]
+    command: ["--profile", "${KAITEN_LOCAL_ACCOUNTS_PROFILE:-dev}"]
     depends_on:
       db:
         condition: service_healthy
@@ -272,7 +297,7 @@ services:
     # The same profile as the accounts: a switcher listing users who do not
     # exist is worse than no switcher.
     profiles: [accounts]
-    command: ["tokens", "--out", "/credentials/tokens.json"]
+    command: ["tokens", "--context", "${KAITEN_LOCAL_TOKEN_CONTEXT:-oss}", "--out", "/credentials/tokens.json"]
     depends_on:
       seed-accounts:
         condition: service_completed_successfully
@@ -294,7 +319,7 @@ services:
       - -ec
       - |
         i=0
-        until wget -T 1 -qO- http://envoy/api/healthz >/dev/null 2>&1; do
+        until wget -T 1 -qO- http://envoy/api/readyz >/dev/null 2>&1; do
           i=$$((i+1))
           [ "$$i" -ge 30 ] && echo "API did not become ready within 60s" >&2 && exit 1
           sleep 1
@@ -327,12 +352,13 @@ services:
         condition: service_completed_successfully
 
   api:
-    image: kaiten-local-api
+    image: ${KAITEN_LOCAL_IMAGE_PREFIX:-kaiten-local}-api:${KAITEN_BUILD_EDITION:-community}
     build:
       context: .
       dockerfile: api/Containerfile
       args:
         KAITEN_API_PORT: ${KAITEN_PORT}
+        KAITEN_BUILD_EDITION: ${KAITEN_BUILD_EDITION:-community}
     container_name: ${KAITEN_CONTAINER_PREFIX:-kaiten}-api
     # Same uid as every other service on this mount, and here for both reasons at
     # once: the credential files bootstrap wrote are mode 0600, so a reader on a
@@ -351,6 +377,15 @@ services:
     environment:
       KAITEN_API_PORT: ${KAITEN_PORT}
       KAITEN_PLATFORM_API_PORT: ${KAITEN_PLATFORM_PORT:-6001}
+      SAAS_API_DATABASE_CONNECTION_STRING: ${KAITEN_LOCAL_SAAS_RUNTIME_DSN:-}
+      KAITEN_EE_DEMO_STATUS_ENABLED: ${KAITEN_EE_DEMO_STATUS_ENABLED:-false}
+      # The Core Stripe connector also needs an explicitly provisioned tenant
+      # key. No key or provider endpoint is seeded by this stack.
+      KAITEN_BILLING_STRIPE_SEND_AFTER_FINALIZE: ${KAITEN_BILLING_STRIPE_SEND_AFTER_FINALIZE:-false}
+      # Reserved Cloud file paths for a future provider-enabled overlay. The
+      # preview does not read these files or mount an external webhook worker.
+      SAAS_API_SVIX_ENVIRONMENT_KEY_DIR: ${SAAS_API_SVIX_ENVIRONMENT_KEY_DIR:-}
+      SAAS_API_WEBHOOKS_SVIX_SIGNING_SECRET_PATH: ${SAAS_API_WEBHOOKS_SVIX_SIGNING_SECRET_PATH:-}
       KAITEN_DATABASE_CONNECTION_STRING: "postgres://${KAITEN_DATABASE_USER}:${KAITEN_DATABASE_PASSWORD}@db:5432/${KAITEN_DATABASE}?sslmode=disable"
       # GraphQL playground/introspection, OTEL enablement/endpoint/insecure --
       # every development affordance that is a static, non-secret setting --
@@ -402,6 +437,8 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+      migrate-saas:
+        condition: service_completed_successfully
       bootstrap:
         condition: service_completed_successfully
       tokens:
@@ -429,17 +466,9 @@ services:
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
       - ./docker/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
-      # rabbitmq-defs.json declares the user, the vhost and the kaiten.events
-      # exchange -- the things that must exist before Debezium's first publish,
-      # which does not go through Dapr and so cannot declare them itself.
-      #
-      # Its `queues` and `bindings` are deliberately empty, and JSON has nowhere to
-      # say so. Every queue here is Dapr's: it declares "<app-id>-<topic>" when the
-      # api subscribes, which is the only way the name stays in step with the
-      # subscription. A queue declared here instead is bound to the fanout and fed
-      # forever whether anything reads it or not -- `worker-kaiten.events` was one,
-      # left behind by a workload removed long ago, and it had quietly accumulated
-      # 1244 messages that nothing would ever consume.
+      # Declare only the two queues the existing kaiten-api sidecar consumes.
+      # Debezium can publish before subscription discovery has run; an exchange
+      # without a bound durable queue would silently discard those events.
       - ./docker/rabbitmq/rabbitmq-defs.json:/etc/rabbitmq/rabbitmq-defs.json:ro
     # `ping` answers as soon as the Erlang node is up, before the AMQP listener
     # accepts a connection. api-dapr-sidecar starts on this check, and released by
@@ -447,8 +476,10 @@ services:
     # and exited -- leaving kaiten.events with no queue bound, so the fanout dropped
     # every event published until someone restarted it. check_port_connectivity
     # answers only once every listener accepts connections.
+    # The CLI also tries to create the Erlang cookie if absent. Running it as
+    # root during initial boot races the broker and leaves an unreadable file.
     healthcheck:
-      test: rabbitmq-diagnostics -q check_port_connectivity
+      test: ["CMD-SHELL", "test -r /var/lib/rabbitmq/.erlang.cookie && exec su-exec rabbitmq rabbitmq-diagnostics -q check_port_connectivity"]
       interval: 5s
       timeout: 10s
       retries: 5
@@ -485,6 +516,10 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      bootstrap:
+        condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
       jaeger:

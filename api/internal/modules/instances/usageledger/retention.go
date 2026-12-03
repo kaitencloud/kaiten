@@ -36,8 +36,7 @@ type Settings struct {
 	// RetentionMonths is an organization's window when no licensing authority
 	// answers for it; 0 keeps its history forever.
 	RetentionMonths int
-	// MaxRetentionMonths is the ceiling past which whole partitions are dropped;
-	// 0 disables dropping.
+	// MaxRetentionMonths is the ceiling for whole-month retention; 0 disables it.
 	MaxRetentionMonths int
 	// IdempotencyWindow is the transactionId horizon. No row younger than it is
 	// ever purged, whatever the retention: a key's row must outlive the key.
@@ -45,9 +44,8 @@ type Settings struct {
 }
 
 // dropCeilingMonths is how old, in months, a partition must be to be dropped
-// whole, and false when dropping is disabled: 0 in either setting keeps the
-// rows, so that "keep forever" is honoured. Never below RetentionMonths, so a
-// self-hosted window longer than the ceiling is not cut short.
+// whole (or purged under external maintenance). Zero in either setting disables
+// the ceiling. A longer self-hosted window takes precedence over the ceiling.
 func (s Settings) dropCeilingMonths() (int, bool) {
 	if s.RetentionMonths == 0 || s.MaxRetentionMonths == 0 {
 		return 0, false

@@ -1,3 +1,7 @@
+{{- define "kaiten.migrationImage" -}}
+{{- ternary .Values.cloud.images.adminTools (printf "%v:%v" .Values.migrate.image.repository (.Values.migrate.image.tag | default .Values.api.image.tag)) .Values.cloud.enabled -}}
+{{- end -}}
+
 {{- define "kaiten.apiFullname" -}}
 {{- printf "%s-api" .Release.Name | trunc 63 | trimSuffix "-" }}
 {{- end }}
@@ -113,6 +117,9 @@ nobody looked at again.
 {{- if hasKey $s "name" -}}
 {{- fail "api.secret.name is gone: it is api.secret.existingSecret now. Same meaning -- the name of a Secret you created yourself -- but one spelling, because this chart can also render the Secret from api.secret.databaseConnectionString and two keys naming a Secret is how one of them ends up ignored." -}}
 {{- end -}}
+{{- if and $s.existingSecretKey (not $s.existingSecret) -}}
+{{- fail "api.secret.existingSecretKey requires api.secret.existingSecret" -}}
+{{- end -}}
 {{- if and $s.existingSecret (or $s.databaseConnectionString $s.otelAuthorization) -}}
 {{- fail "api.secret.existingSecret and api.secret.databaseConnectionString/otelAuthorization are mutually exclusive: either this chart renders the Secret from your values, or it mounts the one you named and renders nothing. Both set, one of them would have to be silently discarded." -}}
 {{- end -}}
@@ -180,6 +187,12 @@ plaintext exists. */}}
 {{- if not .Values.bootstrap.platformCredential.enabled -}}
 {{- else -}}
 {{- $b := .Values.bootstrap.platformCredential -}}
+{{- if and .Values.migrate.enabled (or (not $b.databaseSecret.name) (eq $b.databaseSecret.name (include "kaiten.apiSecretName" .)) (eq $b.databaseSecret.name .Values.migrate.database.existingSecret)) -}}
+{{- fail "bootstrap.platformCredential.databaseSecret.name must be explicit and distinct from API runtime and migration Secrets when migrate.enabled is true" -}}
+{{- end -}}
+{{- if and .Values.api.secret.existingSecretKey (or (not $b.databaseSecret.name) (eq $b.databaseSecret.name .Values.api.secret.existingSecret)) -}}
+{{- fail "bootstrap.platformCredential.databaseSecret.name must name a separate admin Secret when api.secret.existingSecretKey is set" -}}
+{{- end -}}
 {{- if not $b.name -}}
 {{- fail "bootstrap.platformCredential.name is required when bootstrap.platformCredential.enabled=true — it must be unique among ACTIVE platform credentials, and it is what you revoke and rotate by" -}}
 {{- end -}}

@@ -2,7 +2,7 @@
 # No direct Core/auth-bypass port: requests still use the same Envoy gateway.
 services:
   api:
-    image: kaiten-local-api-debug
+    image: kaiten-local-api-debug:${KAITEN_BUILD_EDITION:-community}
     build:
       target: debug
     ports:

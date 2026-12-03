@@ -16,6 +16,8 @@ on:
     branches: ['main', 'feat/**', 'fix/**', 'chore/**']
     paths:
       - 'charts/**'
+      - 'scripts/tests/test-chart*.sh'
+      - 'scripts/tests/chart-reference.rb'
       - '.github/workflows/charts-ci.yml'
 
 concurrency:
@@ -68,6 +70,18 @@ jobs:
           helm template kaiten-infra charts/kaiten-infra \
             --set migrate.database.existingSecret=example-db \
             --set debeziumServer.database.existingSecret=example-db >> render.yaml
+
+      - name: Portable, preparation and legacy profiles
+        run: sh scripts/tests/test-chart-install-profiles.sh
+
+      - name: Assemble and verify the pinned reference archive
+        run: |
+          set -eu
+          work=$(mktemp -d)
+          sh charts/kaiten-infra/packaging/assemble.sh "$work/kaiten-infra"
+          helm package "$work/kaiten-infra" --destination "$work"
+          helm package charts/kaiten --destination "$work/platform"
+          sh scripts/tests/test-chart-reference.sh "$work"/kaiten-infra-*.tgz "$work/platform/"kaiten-*.tgz
 
       # apiVersion first, because that catches a CRD group whatever its authors
       # called the kinds inside it. The kind list is the belt to that braces:

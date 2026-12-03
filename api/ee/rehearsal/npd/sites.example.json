@@ -1,0 +1,19 @@
+{
+  "flagSourceOrgId": "11111111-1111-4111-8111-111111111111",
+  "kbk": {
+    "host": "kbk.npd.example.invalid",
+    "gatewayName": "kbk-rehearsal",
+    "gatewayNamespace": "npd-test-gateways",
+    "listener": "https",
+    "jwksUrl": "https://kbk-auth.example.invalid/.well-known/jwks.json",
+    "clerkPublishableKey": "pk_test_aaaaaaaaaaaa"
+  },
+  "fleet": {
+    "host": "fleet.npd.example.invalid",
+    "gatewayName": "fleet-rehearsal",
+    "gatewayNamespace": "npd-test-gateways",
+    "listener": "https",
+    "jwksUrl": "https://fleet-auth.example.invalid/.well-known/jwks.json",
+    "clerkPublishableKey": "pk_test_bbbbbbbbbbbb"
+  }
+}

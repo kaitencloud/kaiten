@@ -1,0 +1,18 @@
+# Overlay on cloud-fleet.yaml. Preserve the vendor authority and provider keys.
+cloud:
+  managed: {enabled: false}
+  existingCredentials:
+    enabled: true
+    storeRef: {kind: SecretStore, name: kaiten-app}
+    secrets:
+      kaiten-fleet-runtime:
+        svix_api_key: {key: cloud/fleets/example/svix, property: apiKey}
+        zone-token: {key: cloud/vendor/zones/example, property: token}
+  unifiedSaaS:
+    settings:
+      bootstrap: {enabled: false}
+      externalSecrets: {enabled: false}
+      zoneTokenPush: {enabled: false}
+      dogfooding: {enabled: true, tokenSecretName: kaiten-fleet-runtime, tokenSecretKey: zone-token}
+      svixApiKey: {existingSecret: kaiten-fleet-runtime, key: svix_api_key}
+      onboarding: {enabled: false}

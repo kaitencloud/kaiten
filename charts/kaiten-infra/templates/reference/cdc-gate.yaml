@@ -1,0 +1,100 @@
+{{- if and .Values.reference.enabled .Values.debeziumServer.enabled }}
+{{- $pg := .Values.reference.postgres }}
+{{- $check := .Values.reference.schemaCheck }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-cdc-check
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": pre-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 120
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
+        runAsNonRoot: true
+        runAsUser: 999
+        fsGroup: 999
+      volumes:
+        - name: binding
+          emptyDir: {}
+      initContainers:
+        - name: core-schema
+          image: {{ $check.image | quote }}
+          args: [migrate, core, version]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          env:
+            - name: KAITEN_DATABASE_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef: {name: {{ $check.runtimeSecret | quote }}, key: {{ $check.runtimeSecretKey | quote }}}
+        - name: identify-core-primary
+          image: {{ include "kaiten-infra.referencePostgresImage" . | quote }}
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              export PGCONNECT_TIMEOUT=5
+              pg() { psql -X --set=ON_ERROR_STOP=1 --dbname="$DSN" "$@"; }
+              identity=$(pg -qAt -c "SELECT concat_ws(':', inet_server_addr(), inet_server_port(), oid)
+                                       FROM pg_database
+                                      WHERE datname = current_database() AND inet_server_addr() IS NOT NULL
+                                        AND NOT pg_is_in_recovery()")
+              [ -n "$identity" ] || { echo 'Core runtime DSN must connect to a PostgreSQL primary over TCP' >&2; exit 1; }
+              printf '%s\n' "$identity" > /binding/core
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          env:
+            - name: DSN
+              valueFrom:
+                secretKeyRef: {name: {{ $check.runtimeSecret | quote }}, key: {{ $check.runtimeSecretKey | quote }}}
+          volumeMounts:
+            - {name: binding, mountPath: /binding}
+        {{- if $pg.enabled }}
+        - name: prepare-core-publication
+          image: {{ include "kaiten-infra.referencePostgresImage" . | quote }}
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              export PGCONNECT_TIMEOUT=5
+              pg() { psql -X --set=ON_ERROR_STOP=1 --dbname="$DSN" "$@"; }
+              CORE_DB_IDENTITY=$(cat /binding/core)
+{{- .Files.Get "files/prepare-publication.sh" | nindent 14 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          env:
+            - {name: PUBLICATION, value: {{ .Values.debeziumServer.replication.publicationName | quote }}}
+            - name: DSN
+              valueFrom:
+                secretKeyRef: {name: {{ $pg.migrationSecret | quote }}, key: KAITEN_DATABASE_CONNECTION_STRING}
+          volumeMounts:
+            - {name: binding, mountPath: /binding, readOnly: true}
+        {{- end }}
+      containers:
+        - name: verify-core-publication
+          image: {{ include "kaiten-infra.referencePostgresImage" . | quote }}
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              pg() { psql -X --set=ON_ERROR_STOP=1 "$@"; }
+              CORE_DB_IDENTITY=$(cat /binding/core)
+{{- .Files.Get "files/check-publication.sh" | nindent 14 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: binding, mountPath: /binding, readOnly: true}
+          envFrom:
+            - secretRef: {name: {{ include "kaiten-infra.debeziumSecretName" . | quote }}}
+          env:
+            - {name: DB_PORT, value: {{ .Values.debeziumServer.database.port | quote }}}
+            - {name: PUBLICATION, value: {{ .Values.debeziumServer.replication.publicationName | quote }}}
+{{- end }}

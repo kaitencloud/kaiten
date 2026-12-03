@@ -52,12 +52,15 @@ spec:
       template:
         spec:
           restartPolicy: Never
+          {{- if .Values.reference.enabled }}
+          automountServiceAccountToken: false
+          {{- end }}
           securityContext:
             runAsNonRoot: true
-            runAsUser: {{ $monitor.runAsUser }}
+            runAsUser: {{ ternary 999 $monitor.runAsUser .Values.reference.enabled }}
           containers:
             - name: slot-monitor
-              image: "{{ $monitor.image.repository }}:{{ $monitor.image.tag }}"
+              image: {{ ternary (include "kaiten-infra.referencePostgresImage" .) (printf "%s:%s" $monitor.image.repository $monitor.image.tag) .Values.reference.enabled | quote }}
               imagePullPolicy: {{ $monitor.image.pullPolicy }}
               # The same credentials Debezium itself uses. Reading
               # pg_replication_slots needs no privilege the replication role
@@ -78,7 +81,7 @@ spec:
                 - |
                   set -eu
                   export PGHOST="$hostname" PGUSER="$username" PGPASSWORD="$password"
-                  export PGDATABASE="$dbname" PGSSLMODE="${sslmode:-require}"
+                  export PGDATABASE="$dbname" PGSSLMODE="${sslmode:-require}" PGPORT={{ .Values.debeziumServer.database.port | quote }}
 
                   # One row per slot in trouble, or no rows. Two conditions,
                   # because they fail at different times: retained WAL crosses

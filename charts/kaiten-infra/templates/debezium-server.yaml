@@ -11,6 +11,9 @@ metadata:
   name: {{ include "kaiten-infra.debeziumServerName" . }}
   namespace: {{ .Release.Namespace }}
 spec:
+  {{- if .Values.reference.enabled }}
+  image: quay.io/debezium/server:3.6.0.Final@sha256:0c5e1eeb2bcaf44facb386a7fdad53d4bb232b812979b4068e989b6ed1008b5c
+  {{- end }}
   source:
     class: io.debezium.connector.postgresql.PostgresConnector
     config:
@@ -120,8 +123,14 @@ spec:
             name: {{ include "kaiten-infra.debeziumSecretName" . | quote }}
         - prefix: RABBITMQ_
           secretRef:
-            name: {{ include "kaiten-infra.rabbitmqDefaultUserSecretName" . | quote }}
+            name: {{ ternary .Values.reference.rabbitmqPublisherSecret (include "kaiten-infra.rabbitmqDefaultUserSecretName" .) .Values.reference.enabled | quote }}
       vars:
+        {{- if .Values.reference.enabled }}
+        - name: RABBITMQ_host
+          value: {{ include "kaiten-infra.referenceBroker" . | quote }}
+        - name: RABBITMQ_port
+          value: "5672"
+        {{- end }}
         - name: DB_PORT
           value: {{ .Values.debeziumServer.database.port | quote }}
     storage:

@@ -1,0 +1,83 @@
+{{- if .Values.cloud.retainedSaaS.enabled }}
+{{- with (include "kaiten.retainedSaaS.values" . | fromYaml) }}
+{{- if .Values.bootstrap.enabled }}
+{{- $b := .Values.bootstrap }}
+# All hooks, at weight -2: the Job at weight 1 runs as this ServiceAccount and
+# writes through this Role, so both have to exist before it starts. Kept rather
+# than deleted after the hook, because `before-hook-creation` only removes the
+# previous release's copy — a Job that outlives its own RoleBinding cannot
+# report its failure.
+{{- if $b.serviceAccount.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "saas-api.bootstrapServiceAccountName" . }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation
+    "helm.sh/hook-weight": "-2"
+    {{- with $b.serviceAccount.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+---
+{{- end }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "saas-api.bootstrapFullname" . }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation
+    "helm.sh/hook-weight": "-2"
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+rules:
+  # `create` cannot be restricted by resourceNames — the name does not exist
+  # when the request is authorized — so it is granted namespace-wide and the
+  # name-scoped rule below covers everything the Job does to a Secret that
+  # already exists. Reading is name-scoped too: this Job has no business
+  # reading the namespace's other secrets, and it mounts the two it does need
+  # (the platform credential, the vendor's Clerk key) as volumes rather than
+  # through the API.
+  - apiGroups: [""]
+    resources: ["secrets", "configmaps"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames:
+      - {{ $b.issuedTokenSecretName | quote }}
+      - {{ $b.svix.secretName | quote }}
+    verbs: ["get", "update"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames:
+      - {{ $b.identityConfigMapName | quote }}
+    verbs: ["get", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "saas-api.bootstrapFullname" . }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation
+    "helm.sh/hook-weight": "-2"
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "saas-api.bootstrapFullname" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "saas-api.bootstrapServiceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+
+{{- end }}
+{{- end }}
