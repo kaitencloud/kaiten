@@ -138,6 +138,7 @@ func ToPrice(row db.ListAddonPricesRow) prices.Price {
 		price.Metered = &prices.PriceMeter{
 			EntitlementSlug: *row.EntitlementSlug, SaleUnitFactor: money.FormatDecimal(factor),
 			SaleUnitSingular: row.SaleUnitSingular, SaleUnitPlural: row.SaleUnitPlural,
+			UserFacing: row.EntitlementUserFacing,
 		}
 	}
 	if row.DeprecatedAt.Valid {

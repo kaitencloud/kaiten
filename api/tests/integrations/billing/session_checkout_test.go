@@ -281,32 +281,64 @@ func parseID(t *testing.T, raw any) uuid.UUID {
 // already exceeds (§14.4 rule 2), unless the add-ons it buys with it make room.
 func TestSessionCheckoutQuota(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
-	newEntitlement(t, "seats", 0)
+	newEntitlement(t, "seats", 0, userFacing)
+	newEntitlement(t, "internal-counter", 0)
 	starter := newDefaultVersion(t, "Starter", "FREE")
 	makePublic(t, starter.FamilySlug)
 	grant(t, starter.Slug, "seats", 10, 0)
+	grant(t, starter.Slug, "internal-counter", 10, 0)
 	free := createPrice(t, starter.Slug, defaultFlatFee("0", "MONTHLY"))
 	newPublishableKey(t, storefront)
 
 	private := newVersion(t, "Internal", "PUBLISHED")
 	grant(t, private.Slug, "seats", 100, 0)
-	customer := newCustomer(t, "acme")
-	instance := newInstance(t, "Acme prod", customer.ID, private.ID)
-	resp := call(t, "POST", "/api/instances/"+instance.Slug+"/entitlements/seats/usage",
-		map[string]any{"value": map[string]any{"type": "number", "value": 30}, "behavior": "append"})
-	require.Less(t, resp.StatusCode, 300)
-	session := mintSession(t, testServer, customer.Slug, instance.Slug)
+	grant(t, private.Slug, "internal-counter", 100, 0)
 	order := map[string]any{"licensePriceId": free.ID}
 
-	for _, dryRun := range []bool{true, false} {
+	// overQuota is an instance of the private version whose usage of the
+	// entitlements is 30 each, and its customer session.
+	overQuota := func(name string, over ...string) (instance instanceschema.Instance, token string) {
+		customer := newCustomer(t, name)
+		instance = newInstance(t, name+" prod", customer.ID, private.ID)
+		for _, slug := range over {
+			resp := call(t, "POST", "/api/instances/"+instance.Slug+"/entitlements/"+slug+"/usage",
+				map[string]any{"value": map[string]any{"type": "number", "value": 30}, "behavior": "append"})
+			require.Less(t, resp.StatusCode, 300)
+		}
+		return instance, mintSession(t, testServer, customer.Slug, instance.Slug).Token
+	}
+	refused := func(token string, dryRun bool) kaitenerrors.Problem {
 		problem := commonfixture.AssertJSONResponse[kaitenerrors.Problem](t,
-			sessionCall(t, testServer, "POST", checkoutPath, session.Token, storefront, with(order, "dryRun", dryRun)), fiber.StatusUnprocessableEntity)
+			sessionCall(t, testServer, "POST", checkoutPath, token, storefront, with(order, "dryRun", dryRun)), fiber.StatusUnprocessableEntity)
 		require.Equal(t, "CreateSessionCheckout.QuotaExceeded", problem.Code, "dry run %v", dryRun)
-		require.Equal(t, map[string]any{"entitlementSlugs": []any{"seats"}}, problem.Errors[0].Value)
 		require.Equal(t, "body.licensePriceId", problem.Errors[0].Location, "the checkout's own member, not the subscription's")
+		return problem
+	}
+
+	// Over its quota on a user-facing entitlement: it is named.
+	instance, token := overQuota("acme", "seats")
+	var message string
+	for _, dryRun := range []bool{true, false} {
+		problem := refused(token, dryRun)
+		require.Equal(t, map[string]any{"entitlementSlugs": []any{"seats"}}, problem.Errors[0].Value)
+		message = problem.Detail
 	}
 	moved := commonfixture.AssertJSONResponse[instanceschema.Instance](t, call(t, "GET", "/api/instances/"+instance.Slug, nil), fiber.StatusOK)
 	require.Equal(t, private.ID, moved.LicenseID, "nothing was changed")
+
+	// Over on a user-facing and on a hidden one: only the user-facing one is named.
+	_, both := overQuota("beta", "seats", "internal-counter")
+	for _, dryRun := range []bool{true, false} {
+		require.Equal(t, map[string]any{"entitlementSlugs": []any{"seats"}}, refused(both, dryRun).Errors[0].Value)
+	}
+
+	// Over on a hidden one only: the list is empty and the message is the same.
+	_, hidden := overQuota("gamma", "internal-counter")
+	for _, dryRun := range []bool{true, false} {
+		problem := refused(hidden, dryRun)
+		require.Equal(t, map[string]any{"entitlementSlugs": []any{}}, problem.Errors[0].Value)
+		require.Equal(t, message, problem.Detail)
+	}
 
 	// Seats bought with the plan make room for the usage.
 	seats := newAddon(t, map[string]any{"name": "Extra seats", "slug": "extra-seats", "isDefault": true, "pricingType": "FREE"})
@@ -315,6 +347,6 @@ func TestSessionCheckoutQuota(t *testing.T) {
 	commonfixture.AssertJSONResponse[map[string]any](t,
 		call(t, "PATCH", "/api/addon-families/extra-seats", map[string]any{"isPublic": true}), fiber.StatusOK)
 	done := commonfixture.AssertJSONResponse[createsessioncheckout.SessionCheckout](t, sessionCall(t, testServer, "POST", checkoutPath,
-		session.Token, storefront, with(order, "addOns", []map[string]any{{"addonSlug": seats.Slug, "quantity": 1}})), fiber.StatusCreated)
+		token, storefront, with(order, "addOns", []map[string]any{{"addonSlug": seats.Slug, "quantity": 1}})), fiber.StatusCreated)
 	require.Equal(t, createsessioncheckout.StatusSubscribed, done.Status)
 }

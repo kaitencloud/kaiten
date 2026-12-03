@@ -14,8 +14,10 @@ import (
 )
 
 // perResourcePrevious is the migration right before
-// 20261202110000_per_resource_entitlement.
-const perResourcePrevious = 20261201094500
+// 20261202110000_per_resource_entitlement: the one that gave the entitlement its
+// usage source (20261202100000_entitlement_usage_source_and_sources), which this
+// one is applied on top of.
+const perResourcePrevious = 20261202100000
 
 // TestPerResourceMigration_ExistingRowsReadInstance applies the migration over
 // rows that were there before it: every entitlement -- the NUMBER family and the
@@ -64,6 +66,10 @@ func TestPerResourceMigration_ExistingRowsReadInstance(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	require.Equal(t, map[string]string{"seats": "INSTANCE", "pool": "INSTANCE", "flag": "INSTANCE", "settings": "INSTANCE"}, scopes)
+
+	var calculated int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM entitlement WHERE usage_source = 'CALCULATED_USAGE'`).Scan(&calculated))
+	require.Equal(t, len(scopes), calculated, "and the usage source the migration under it gave them is still there")
 
 	var journalled, namedAResource int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*), count(resource_key) FROM usage_ledger`).Scan(&journalled, &namedAResource))

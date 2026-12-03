@@ -158,6 +158,7 @@ SELECT e.id              AS entitlement_id,
        coalesce(ib.status::text, '')::text AS billing_status,
        ib.anchor_at AS billing_anchor_at,
        ib.live_ended_at,
+       e.usage_source,
        e.limit_scope,
        CASE WHEN e.limit_scope = 'RESOURCE'
          THEN entitlement_resource_count(i.id, e.id) ELSE 0 END::bigint AS resource_count,
@@ -197,6 +198,7 @@ type GetEntitlementGroupUsageRow struct {
 	BillingStatus    string                  `json:"billing_status"`
 	BillingAnchorAt  pgtype.Timestamp        `json:"billing_anchor_at"`
 	LiveEndedAt      pgtype.Timestamp        `json:"live_ended_at"`
+	UsageSource      EntitlementUsageSource  `json:"usage_source"`
 	LimitScope       EntitlementLimitScope   `json:"limit_scope"`
 	ResourceCount    int64                   `json:"resource_count"`
 	ResourcesAtLimit int64                   `json:"resources_at_limit"`
@@ -240,6 +242,7 @@ func (q *Queries) GetEntitlementGroupUsage(ctx context.Context, arg GetEntitleme
 			&i.BillingStatus,
 			&i.BillingAnchorAt,
 			&i.LiveEndedAt,
+			&i.UsageSource,
 			&i.LimitScope,
 			&i.ResourceCount,
 			&i.ResourcesAtLimit,

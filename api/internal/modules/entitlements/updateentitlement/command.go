@@ -15,6 +15,11 @@ type Command struct {
 	Type *schema.Type `json:"type,omitempty" example:"subscription"`
 	// Immutable: included only to reject modification attempts.
 	AggregationMethod *schema.AggregationMethod `json:"aggregationMethod,omitempty" example:"sum"`
+	// Immutable: included only to reject modification attempts.
+	UsageSource *schema.UsageSource `json:"usageSource,omitempty" example:"COMBINED_USAGE"`
+	// A combined entitlement's sources, replaced as a whole: absent or empty is
+	// refused, so a client that does not know the field cannot drop them.
+	Sources []schema.EntitlementSource `json:"sources,omitempty"`
 	// Immutable, like Type: omitted or equal to the stored value, nothing
 	// changes; anything else is rejected.
 	LimitScope *schema.LimitScope `json:"limitScope,omitempty" example:"RESOURCE"`

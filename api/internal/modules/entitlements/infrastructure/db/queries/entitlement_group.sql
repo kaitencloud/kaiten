@@ -144,6 +144,7 @@ SELECT e.id              AS entitlement_id,
        coalesce(ib.status::text, '')::text AS billing_status,
        ib.anchor_at AS billing_anchor_at,
        ib.live_ended_at,
+       e.usage_source,
        e.limit_scope,
        CASE WHEN e.limit_scope = 'RESOURCE'
          THEN entitlement_resource_count(i.id, e.id) ELSE 0 END::bigint AS resource_count,

@@ -94,6 +94,7 @@ SELECT
   ib.anchor_at      AS billing_anchor_at,
   ib.live_ended_at,
  (SELECT COALESCE(SUM(a.credits_reserved),0)::numeric FROM ai_inference a WHERE a.organization_id=i.organization_id AND a.instance_id=i.id AND a.entitlement_id=e.id AND a.status='RESERVED' AND a.expires_at>date_trunc('milliseconds', clock_timestamp() AT TIME ZONE 'UTC')) AS reserved,
+  e.usage_source,
   e.limit_scope,
   CASE WHEN e.limit_scope = 'RESOURCE' AND sqlc.narg(resource_key)::text IS NULL AND sqlc.arg(with_resource_counts)::boolean
     THEN entitlement_resource_count(i.id, e.id) ELSE 0 END::bigint AS resource_count,
@@ -373,6 +374,7 @@ SELECT
   e.reset_period,
   e.reset_anchor,
   l.slug              AS license_slug,
+  e.usage_source,
   e.limit_scope
 FROM instance i
 JOIN entitlement e

@@ -14,13 +14,18 @@ import (
 )
 
 // newResourceEntitlement creates a SUM NUMBER entitlement that counts per
-// resource and resets monthly.
-func newResourceEntitlement(t *testing.T, slug string) {
+// resource and resets monthly. It is not user facing, the default, unless a
+// mutate says so.
+func newResourceEntitlement(t *testing.T, slug string, mutate ...func(map[string]any)) {
 	t.Helper()
-	commonfixture.AssertJSONResponse[map[string]any](t, call(t, "POST", "/api/entitlements", map[string]any{
+	payload := map[string]any{
 		"name": slug, "slug": slug, "description": slug, "type": "NUMBER", "aggregationMethod": "SUM",
 		"resetPeriod": "MONTH", "limitScope": "RESOURCE",
-	}), fiber.StatusCreated)
+	}
+	for _, m := range mutate {
+		m(payload)
+	}
+	commonfixture.AssertJSONResponse[map[string]any](t, call(t, "POST", "/api/entitlements", payload), fiber.StatusCreated)
 }
 
 // reportResourceUsage appends to one resource's counter and checks it took.
@@ -66,7 +71,7 @@ func TestPerResourceEntitlement_AnAddonRaisesTheLimitOfEveryResource(t *testing.
 // limit applies to each.
 func TestPerResourceEntitlement_CheckoutIsRefusedWhenAResourceExceedsThePlan(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
-	newResourceEntitlement(t, "sources")
+	newResourceEntitlement(t, "sources", userFacing) // the refusal names what is user facing
 	starter := newDefaultVersion(t, "Starter", "FREE")
 	makePublic(t, starter.FamilySlug)
 	grant(t, starter.Slug, "sources", 10, 0)
@@ -101,8 +106,8 @@ func TestPerResourceEntitlement_CheckoutIsRefusedWhenAResourceExceedsThePlan(t *
 // counter, with how many resources stand behind it.
 func TestPerResourceEntitlement_ThePortalShowsTheResourcesBlock(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
-	newEntitlement(t, "seats", 0)
-	newResourceEntitlement(t, "sources")
+	newEntitlement(t, "seats", 0, userFacing) // the portal lists what is user facing
+	newResourceEntitlement(t, "sources", userFacing)
 	pro := newDefaultVersion(t, "Pro", "PAID")
 	makePublic(t, pro.FamilySlug)
 	grant(t, pro.Slug, "seats", 10, 0)
@@ -132,6 +137,30 @@ func TestPerResourceEntitlement_ThePortalShowsTheResourcesBlock(t *testing.T) {
 	require.EqualValues(t, 3, sources.Resources.Count)
 	require.EqualValues(t, 1, sources.Resources.AtLimit)
 	require.Nil(t, seats.Resources, "an entitlement that counts per instance has no resources block")
+}
+
+// What the portal leaves out it leaves out whole: an entitlement that counts per
+// resource and is not user facing has no row, so no resources block either, while
+// the organization's credential still reads both.
+func TestPerResourceEntitlement_ThePortalLeavesOutOneThatIsNotUserFacing(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newResourceEntitlement(t, "sources") // not user facing: the default
+	pro := newDefaultVersion(t, "Pro", "PAID")
+	makePublic(t, pro.FamilySlug)
+	grant(t, pro.Slug, "sources", 4, 0)
+	customer := newCustomer(t, "acme")
+	instance := newInstance(t, "Acme prod", customer.ID, pro.ID)
+	reportResourceUsage(t, instance.Slug, "sources", "stigg", 4)
+	reportResourceUsage(t, instance.Slug, "sources", "paid", 2)
+	newPublishableKey(t, storefront)
+
+	portal := portalOf(t, mintSession(t, testServer, customer.Slug, instance.Slug).Token)
+
+	require.Empty(t, portal.Entitlements)
+	read := usageOf(t, instance.Slug)["sources"]
+	require.NotNil(t, read.Resources, "the organization's credential reads the resources")
+	require.EqualValues(t, 2, read.Resources.Count)
+	require.EqualValues(t, 1, read.Resources.AtLimit)
 }
 
 // A boost multiplies the one limit, so it multiplies it for each resource.

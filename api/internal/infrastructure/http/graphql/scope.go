@@ -92,12 +92,16 @@ var typeScopes = map[string]string{
 	"DeploymentZone":     getdeploymentzone.RequiredScope,
 	"DeploymentZonePage": getdeploymentzones.RequiredScope,
 	"Entitlement":        getentitlement.RequiredScope,
-	// REST returns an entitlement's groups inside the entitlement.
+	// REST returns an entitlement's groups, and a combined entitlement's
+	// sources, inside the entitlement.
 	"EntitlementGroupSummary": getentitlement.RequiredScope,
+	"EntitlementSource":       getentitlement.RequiredScope,
 	// Instance state, read under read:instances, never gated by billing.
 	"EntitlementException": listentitlementexceptions.RequiredScope,
 	"EntitlementPage":      getentitlements.RequiredScope,
 	"EntitlementUsage":     getentitlementsusagemetrics.RequiredScope,
+	// REST returns a combined entitlement's sources inside its usage.
+	"CombinedSourceUsage": getentitlementsusagemetrics.RequiredScope,
 	// The counters behind a RESOURCE entitlement's usage, read with it.
 	"EntitlementUsageResources": getentitlementsusagemetrics.RequiredScope,
 	"Instance":                  getinstance.RequiredScope,

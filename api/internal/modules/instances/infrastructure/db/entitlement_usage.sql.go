@@ -212,6 +212,7 @@ SELECT
   e.reset_period,
   e.reset_anchor,
   l.slug              AS license_slug,
+  e.usage_source,
   e.limit_scope
 FROM instance i
 JOIN entitlement e
@@ -241,6 +242,7 @@ type GetEntitlementContextBySlugRow struct {
 	ResetPeriod             *EntitlementResetPeriod `json:"reset_period"`
 	ResetAnchor             *EntitlementResetAnchor `json:"reset_anchor"`
 	LicenseSlug             *string                 `json:"license_slug"`
+	UsageSource             EntitlementUsageSource  `json:"usage_source"`
 	LimitScope              EntitlementLimitScope   `json:"limit_scope"`
 }
 
@@ -266,6 +268,7 @@ func (q *Queries) GetEntitlementContextBySlug(ctx context.Context, arg GetEntitl
 		&i.ResetPeriod,
 		&i.ResetAnchor,
 		&i.LicenseSlug,
+		&i.UsageSource,
 		&i.LimitScope,
 	)
 	return i, err
@@ -410,6 +413,7 @@ SELECT
   ib.anchor_at      AS billing_anchor_at,
   ib.live_ended_at,
  (SELECT COALESCE(SUM(a.credits_reserved),0)::numeric FROM ai_inference a WHERE a.organization_id=i.organization_id AND a.instance_id=i.id AND a.entitlement_id=e.id AND a.status='RESERVED' AND a.expires_at>date_trunc('milliseconds', clock_timestamp() AT TIME ZONE 'UTC')) AS reserved,
+  e.usage_source,
   e.limit_scope,
   CASE WHEN e.limit_scope = 'RESOURCE' AND $1::text IS NULL AND $2::boolean
     THEN entitlement_resource_count(i.id, e.id) ELSE 0 END::bigint AS resource_count,
@@ -472,6 +476,7 @@ type GetEntitlementUsageForInstanceOrDefaultRow struct {
 	BillingAnchorAt         pgtype.Timestamp        `json:"billing_anchor_at"`
 	LiveEndedAt             pgtype.Timestamp        `json:"live_ended_at"`
 	Reserved                pgtype.Numeric          `json:"reserved"`
+	UsageSource             *EntitlementUsageSource `json:"usage_source"`
 	LimitScope              *EntitlementLimitScope  `json:"limit_scope"`
 	ResourceCount           int64                   `json:"resource_count"`
 	ResourcesAtLimit        int64                   `json:"resources_at_limit"`
@@ -523,6 +528,7 @@ func (q *Queries) GetEntitlementUsageForInstanceOrDefault(ctx context.Context, a
 		&i.BillingAnchorAt,
 		&i.LiveEndedAt,
 		&i.Reserved,
+		&i.UsageSource,
 		&i.LimitScope,
 		&i.ResourceCount,
 		&i.ResourcesAtLimit,

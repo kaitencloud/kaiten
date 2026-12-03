@@ -72,7 +72,7 @@ func (PublicPrice) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema
 
 // Meter is what a metered price measures.
 type PublicMeter struct {
-	EntitlementSlug  string  `json:"entitlementSlug" example:"tokens"`
+	EntitlementSlug  *string `json:"entitlementSlug,omitempty" doc:"The metered entitlement. Absent when it is not user facing: the sale unit and the price's label still say what is sold" example:"tokens"`
 	SaleUnitFactor   string  `json:"saleUnitFactor" doc:"Measured units in one sale unit" example:"10000"`
 	SaleUnitSingular *string `json:"saleUnitSingular" doc:"The sale unit's singular label; null when the entitlement has none" example:"10k tokens"`
 	SaleUnitPlural   *string `json:"saleUnitPlural" doc:"The sale unit's plural label; null when the entitlement has none" example:"10k tokens"`

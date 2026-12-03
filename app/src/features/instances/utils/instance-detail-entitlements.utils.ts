@@ -2,7 +2,6 @@ import type {
   Entitlement,
   EntitlementUsage,
   LicenseEntitlement,
-  UsageResources,
 } from '@/api-client';
 import {
   getLicenseEntitlementOveragePercent,
@@ -11,54 +10,22 @@ import {
   isPeriodicEntitlement,
   isSoftLimit,
 } from '@/domains/entitlement-usage';
-import type { ServedProvenance } from './entitlement-provenance.utils';
-import { buildUsageOnlyRow } from './usage-only-entitlement-row';
+import { isCombinedRow, nameSources, readUsageSource } from './combined-usage';
+import type {
+  InstanceEntitlementGroup,
+  InstanceEntitlementGroupOption,
+  InstanceEntitlementRow,
+} from './instance-detail-entitlements.types';
+import {
+  buildCatalogueLookups,
+  buildUsageOnlyRow,
+} from './usage-only-entitlement-row';
 
-export type InstanceEntitlementGroup = {
-  id: string;
-  name: string;
-  slug: string;
-};
-
-export type InstanceEntitlementGroupOption = {
-  label: string;
-  value: string;
-};
-
-export type InstanceEntitlementRow = {
-  entitlementId: string;
-  entitlementGroups: InstanceEntitlementGroup[];
-  entitlementIcon?: string | null;
-  entitlementName: string;
-  entitlementSlug: string | null;
-  entitlementType: 'NUMBER' | 'BOOLEAN' | 'CONFIG';
-  // Keep the catalogue's original type for labels; numeric-family grants are
-  // normalized to NUMBER in entitlementType for usage, status and history.
-  catalogueEntitlementType?: NonNullable<Entitlement['type']> | null;
-  value: number;
-  // Bounds of the usage window this value belongs to; both absent for a
-  // lifetime counter. Start is inclusive, end exclusive.
-  currentPeriodStart?: string | null;
-  currentPeriodEnd?: string | null;
-  threshold: number | null;
-  // Enforcement for this grant, derived from its own numeric value: -1 when
-  // the value is unlimited, 0 for a hard limit, a positive percentage for a
-  // soft limit the API still accepts usage above `threshold` for. Null for
-  // the non-numeric grants that have no cap to exceed.
-  limitCapExceededOveragePercent: number | null;
-  enabled: boolean | null;
-  // Where the effective value comes from: the license grants it (the add-ons and
-  // the vouchers of the instance may change it), or only its add-ons do. Rows built
-  // without a usage behind them come from the license.
-  source?: EntitlementUsage['source'];
-  // What the license, the add-ons and the vouchers each contribute to the effective
-  // value, as the API sends it. Absent when the API sent none.
-  provenance?: ServedProvenance | null;
-  // Only on an entitlement that counts per resource (limitScope RESOURCE): its `value` is then
-  // its highest counter, and this says how many resources hold a counter and how many are at
-  // the limit. The API sends it for those alone, so that its presence tells them apart.
-  resources?: UsageResources | null;
-};
+export type {
+  InstanceEntitlementGroup,
+  InstanceEntitlementGroupOption,
+  InstanceEntitlementRow,
+} from './instance-detail-entitlements.types';
 
 export const isSoftLimitEntitlement = (entitlement: InstanceEntitlementRow) =>
   entitlement.entitlementType === 'NUMBER' &&
@@ -106,28 +73,13 @@ export const buildEntitlementsRows = (
   unknownEntitlementLabel: string,
   entitlements: Entitlement[] = [],
 ): InstanceEntitlementRow[] => {
-  const iconBySlug = new Map(
-    entitlements.flatMap((entitlement) =>
-      entitlement.slug ? [[entitlement.slug, entitlement.icon ?? null]] : [],
-    ),
-  );
-  const nameBySlug = new Map(
-    entitlements.flatMap((entitlement) =>
-      entitlement.slug ? [[entitlement.slug, entitlement.name]] : [],
-    ),
-  );
+  const { iconBySlug, nameBySlug, typeBySlug, usageSourceBySlug } =
+    buildCatalogueLookups(entitlements);
   const iconByName = new Map(
     entitlements.map((entitlement) => [
       entitlement.name,
       entitlement.icon ?? null,
     ]),
-  );
-  const catalogueTypeBySlug = new Map<string, NonNullable<Entitlement['type']>>(
-    entitlements.flatMap((entitlement) =>
-      entitlement.slug && entitlement.type
-        ? [[entitlement.slug, entitlement.type]]
-        : [],
-    ),
   );
   const catalogueTypeByName = new Map<string, NonNullable<Entitlement['type']>>(
     entitlements.flatMap((entitlement) =>
@@ -183,10 +135,12 @@ export const buildEntitlementsRows = (
           : 'BOOLEAN',
       catalogueEntitlementType:
         (entitlement.entitlementSlug
-          ? catalogueTypeBySlug.get(entitlement.entitlementSlug)
+          ? typeBySlug.get(entitlement.entitlementSlug)
           : undefined) ??
         catalogueTypeByName.get(entitlement.entitlementName) ??
-        (entitlement.entitlementType === 'NUMBER_AI_CREDIT' ? 'NUMBER_AI_CREDIT' : null),
+        (entitlement.entitlementType === 'NUMBER_AI_CREDIT'
+          ? 'NUMBER_AI_CREDIT'
+          : null),
       value:
         usage?.value?.type === 'number' ? (usage.value.value as number) : 0,
       currentPeriodStart: usage?.currentPeriodStart ?? null,
@@ -205,6 +159,12 @@ export const buildEntitlementsRows = (
             : null,
       source: usage?.source ?? 'license',
       provenance: usage?.provenance ?? null,
+      usageSource: readUsageSource(
+        usage,
+        entitlement.entitlementSlug,
+        usageSourceBySlug,
+      ),
+      sources: nameSources(usage, nameBySlug),
       resources: usage?.resources ?? null,
     } as const;
   });
@@ -215,7 +175,8 @@ export const buildEntitlementsRows = (
       buildUsageOnlyRow(usage, {
         iconBySlug,
         nameBySlug,
-        typeBySlug: catalogueTypeBySlug,
+        typeBySlug,
+        usageSourceBySlug,
       }),
     );
 
@@ -284,10 +245,17 @@ const getEntitlementCeiling = (entitlement: InstanceEntitlementRow) =>
       )
     : null;
 
+// A combined row is never on a wall: nothing is enforced on a sum, which reads above its
+// limit when the sources are soft, so it does not count as a limit that was reached. The
+// sources each have their own row, and their own wall.
 export const isEntitlementExhausted = (entitlement: InstanceEntitlementRow) => {
   const ceiling = getEntitlementCeiling(entitlement);
 
-  return ceiling !== null && entitlement.value >= ceiling;
+  return (
+    !isCombinedRow(entitlement) &&
+    ceiling !== null &&
+    entitlement.value >= ceiling
+  );
 };
 
 export const isEntitlementEnabled = (entitlement: InstanceEntitlementRow) =>
