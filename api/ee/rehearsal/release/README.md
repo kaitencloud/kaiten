@@ -68,6 +68,20 @@ Use the four digests in the workflow summary with [the retained NPD handoff](../
 Local archives and mutable tags are not GitOps pins. Load installation
 inventory and credentials separately. Publishing does not start the rollout.
 
+### Publish the matching RC.5 infra chart
+
+After the infra-only workflow is reviewed, an authorized maintainer can push
+the new `npd-infra-v26.12.0-rc.5` tag on the reviewed **workflow commit**. Do not
+move or recreate the application tag. The workflow checks out the already
+published application RC.5 tag, verifies its full source commit, and publishes
+only `kaiten-infra` with Helm version `26.12.0-rc.5+npd`. Helm maps it to
+`ghcr.io/kaitencloud/charts/kaiten-infra:26.12.0-rc.5_npd`. Neither version
+form is accepted by the numeric Community release workflow, so this OCI
+slot is reserved for NPD. Record its verified manifest digest from the run summary alongside the four application
+artifacts. If a chart version already exists or visibility cannot be confirmed,
+the job stops before pushing; inspect the existing artifact rather than
+overwriting it. No NPD credentials or cluster access are used.
+
 Run `python3 api/ee/rehearsal/release/test_package.py` for the offline fixture
 check. It uses real Helm and also checks Buildx `--print` when installed; it does
 not build or publish images.
