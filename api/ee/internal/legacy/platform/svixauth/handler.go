@@ -23,6 +23,22 @@ func NewHandler(verifier *Verifier) *Handler {
 // SecurityPolicy config forwards svix-id/svix-timestamp/svix-signature as
 // headersToBackend and the original request body.
 func (h *Handler) Check(c fiber.Ctx) error {
+	if !h.valid(c) {
+		return c.SendStatus(fiber.StatusUnauthorized)
+	}
+	return c.SendStatus(fiber.StatusOK)
+}
+
+// Require verifies the actual callback request before a privileged handler
+// runs, including when the in-cluster service is reached without the gateway.
+func (h *Handler) Require(c fiber.Ctx) error {
+	if !h.valid(c) {
+		return c.SendStatus(fiber.StatusUnauthorized)
+	}
+	return c.Next()
+}
+
+func (h *Handler) valid(c fiber.Ctx) bool {
 	headers := http.Header{}
 	headers.Set("svix-id", c.Get("svix-id"))
 	headers.Set("svix-timestamp", c.Get("svix-timestamp"))
@@ -30,9 +46,9 @@ func (h *Handler) Check(c fiber.Ctx) error {
 
 	if err := h.verifier.Verify(c.Body(), headers); err != nil {
 		slog.WarnContext(c.Context(), "ext_authz: svix signature verification failed", "error", err)
-		return c.SendStatus(fiber.StatusUnauthorized)
+		return false
 	}
-	return c.SendStatus(fiber.StatusOK)
+	return true
 }
 
 // RegisterAPI registers an Envoy ext_authz check route under

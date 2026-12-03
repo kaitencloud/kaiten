@@ -30,6 +30,14 @@ func TestUnifiedSaaSRequiresExistingDeadLetterRetention(t *testing.T) {
 	require.ErrorContains(t, err, "requires retention on an existing, bound CDC dead-letter queue")
 }
 
+func TestUnifiedVendorRequiresLoopbackCallback(t *testing.T) {
+	t.Setenv(unifiedSaaSEnv, "true")
+	t.Setenv(unifiedProfileEnv, "vendor")
+	t.Setenv(retainDeadLettersEnv, "true")
+	_, err := NewServer(t.Context(), server.Dependencies{DaprCallbackToken: "fixture-token"}, config.Config{})
+	require.ErrorContains(t, err, "unified vendor requires a pod-local Dapr callback port")
+}
+
 func TestDaprLoopbackInSplitAndUnifiedCloud(t *testing.T) {
 	t.Setenv(unifiedSaaSEnv, "false")
 	t.Setenv(retainDeadLettersEnv, "true")

@@ -17,9 +17,6 @@ import (
 	"github.com/gofiber/fiber/v3"
 	fiberrecover "github.com/gofiber/fiber/v3/middleware/recover"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/kaitencloud/kaiten/api/internal/infrastructure/cdc"
-	"github.com/kaitencloud/kaiten/api/pkg/fiberapi"
-	"github.com/kaitencloud/kaiten/api/pkg/subscribers"
 	sdk "github.com/kaitencloud/sdk-go"
 	svix "github.com/svix/svix-webhooks/go"
 
@@ -38,6 +35,9 @@ import (
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/plansession"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/platform/auth"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/platform/svixauth"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/cdc"
+	"github.com/kaitencloud/kaiten/api/pkg/fiberapi"
+	"github.com/kaitencloud/kaiten/api/pkg/subscribers"
 )
 
 type Dependencies struct {
@@ -310,8 +310,15 @@ func (s *Server) setupApp() error {
 			sdk.WithBearerToken(s.deps.ClerkDeleteToken),
 		)
 		if err != nil {
+			if s.deps.UnifiedCDC {
+				return fmt.Errorf("configure Clerk deletion Platform client: %w", err)
+			}
 			slog.Error("failed to build kaiten platform client for incomingwebhooks/clerk, module not registered", "error", err)
 		} else {
+			if s.deps.UnifiedCDC {
+				verify := svixauth.NewHandler(svixauth.NewVerifier(s.cfg.Svix.ClerkWebhookSigningSecretPath))
+				webhooksGroup.Use("/clerk", verify.Require)
+			}
 			clerkwebhooks.RegisterAPI(webhooksGroup, clerkKaitenClient)
 		}
 	}

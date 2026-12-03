@@ -8,11 +8,9 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/kaitencloud/kaiten/api/pkg/otelcommon"
-	"github.com/kaitencloud/kaiten/api/pkg/secretfile"
-
 	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/kaitencloud/kaiten/api/ee/internal/database/saasdb"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/config"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/entitlementcheck"
@@ -21,6 +19,8 @@ import (
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/infrastructure/kaitenclient"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/modules/demo/seed"
 	"github.com/kaitencloud/kaiten/api/ee/internal/legacy/platform/auth"
+	"github.com/kaitencloud/kaiten/api/pkg/otelcommon"
+	"github.com/kaitencloud/kaiten/api/pkg/secretfile"
 )
 
 // Run uses the existing SaaS settings and never opens the Core database or runs DDL.
@@ -91,7 +91,7 @@ type Role struct {
 
 // NewUnified builds the same SaaS application without a broker callback. Core
 // owns listener lifetime and receives the SaaS handler through its dispatcher.
-func NewUnified(ctx context.Context, authorization auth.Middleware, demoCore *seed.Core) (*Role, error) {
+func NewUnified(ctx context.Context, profile string, authorization auth.Middleware, demoCore *seed.Core) (*Role, error) {
 	if authorization == nil {
 		return nil, errors.New("unified SaaS requires an in-process Core authorization resolver")
 	}
@@ -99,17 +99,11 @@ func NewUnified(ctx context.Context, authorization auth.Middleware, demoCore *se
 	if err != nil {
 		return nil, fmt.Errorf("load retained SaaS config: %w", err)
 	}
-	if !cfg.Svix.IdempotentBilling {
-		return nil, fmt.Errorf("unified SaaS requires idempotent webhook usage reporting")
-	}
-	if cfg.Onboarding.Enabled || cfg.Kaiten.ClerkDeleteTokenFile != "" {
-		return nil, errors.New("unified SaaS only supports the fleet profile, not onboarding or Clerk deletion")
+	if err := validateUnifiedProfile(profile, *cfg); err != nil {
+		return nil, err
 	}
 	if cfg.Demo.Enabled && demoCore == nil {
 		return nil, errors.New("unified SaaS demo requires in-process Core operations")
-	}
-	if cfg.Kaiten.DogfoodingAPIURL == "" {
-		return nil, errors.New("unified SaaS requires an explicit control-plane API URL")
 	}
 	return newRole(ctx, ctx, *cfg, authorization, demoCore)
 }

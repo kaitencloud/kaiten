@@ -44,6 +44,17 @@ func TestCheck_AllowsValidSignature(t *testing.T) {
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 }
 
+func TestRequireGuardsTheCallback(t *testing.T) {
+	t.Parallel()
+	app := fiber.New()
+	path := "/webhooks/clerk/event"
+	payload := []byte(`{"type":"organization.deleted"}`)
+	verify := NewHandler(NewVerifier(writeSecretFile(t, testSecret)))
+	app.Post(path, verify.Require, func(c fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) })
+	require.Equal(t, http.StatusUnauthorized, postCheck(t, app, path, payload, http.Header{}).StatusCode)
+	require.Equal(t, http.StatusNoContent, postCheck(t, app, path, payload, signedRequest(t, testSecret, payload)).StatusCode)
+}
+
 func TestCheck_DeniesInvalidSignature(t *testing.T) {
 	t.Parallel()
 

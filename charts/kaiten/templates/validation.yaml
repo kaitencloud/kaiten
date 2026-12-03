@@ -121,8 +121,20 @@ code, and code nobody calls is exactly the failure this file fixes.
 {{- fail "unified SaaS requires an independently owned SaaS runtime Secret and key" }}
 {{- end }}
 {{- $settings := (include "kaiten.retainedSaaS.values" . | fromYaml).Values }}
-{{- if or $settings.onboarding.enabled $settings.bootstrap.enabled $settings.externalSecrets.enabled $settings.clerk.deleteToken.enabled $settings.clerk.applications $settings.svixEnvironments.environments $settings.svixSigning.webhooks.enabled $settings.svixSigning.clerkWebhook.enabled $settings.env }}
-{{- fail "unified SaaS supports the fleet profile with existing credentials and no provisioning or env overrides" }}
+{{- $profile := $cloud.unifiedSaaS.profile }}
+{{- if not (has $profile (list "fleet" "vendor")) }}
+{{- fail "cloud.unifiedSaaS.profile must be fleet or vendor" }}
+{{- end }}
+{{- if or $settings.bootstrap.enabled $settings.externalSecrets.enabled $settings.zoneTokenPush.enabled $settings.env }}
+{{- fail "unified SaaS uses existing credentials and must not provision, distribute credentials, or override SaaS env" }}
+{{- end }}
+{{- if eq $profile "vendor" }}
+{{- if not $loopback }}
+{{- fail "unified vendor requires a pod-local Dapr callback port" }}
+{{- end }}
+{{- include "saas-api.validateUnifiedVendor" (include "kaiten.retainedSaaS.values" . | fromYaml) }}
+{{- else if or $settings.onboarding.enabled $settings.clerk.deleteToken.enabled $settings.clerk.applications $settings.svixEnvironments.environments $settings.svixSigning.webhooks.enabled $settings.svixSigning.clerkWebhook.enabled }}
+{{- fail "unified fleet profile does not support vendor callbacks or credential maps" }}
 {{- end }}
 {{- if or (not $settings.kaitenAPIURL) (not $settings.svixApiKey.existingSecret) (not $settings.svixApiKey.key) (not $settings.dogfooding.enabled) (not $settings.dogfooding.apiUrl) (not $settings.dogfooding.tokenSecretName) (not $settings.dogfooding.tokenSecretKey) }}
 {{- fail "unified SaaS requires the retained Core URL, an explicit control-plane API URL and existing Svix and dogfooding key references" }}
@@ -170,9 +182,16 @@ code, and code nobody calls is exactly the failure this file fixes.
 {{- fail "cloud.svixCatalogue must use a dedicated key Secret" }}
 {{- end }}
 {{- end }}
-{{- $reserved := list "SAAS_API_DATABASE_CONNECTION_STRING" "KAITEN_EE_DEMO_STATUS_ENABLED" "KAITEN_EE_UNIFIED_SAAS" "KAITEN_EE_RETAIN_CDC_DEAD_LETTERS" "KAITEN_EE_DAPR_CALLBACK_PORT" "SAAS_API_IDEMPOTENT_WEBHOOK_BILLING" }}
+{{- $reserved := list "SAAS_API_DATABASE_CONNECTION_STRING" "KAITEN_EE_DEMO_STATUS_ENABLED" "KAITEN_EE_UNIFIED_SAAS" "KAITEN_EE_UNIFIED_SAAS_PROFILE" "KAITEN_EE_RETAIN_CDC_DEAD_LETTERS" "KAITEN_EE_DAPR_CALLBACK_PORT" "SAAS_API_IDEMPOTENT_WEBHOOK_BILLING" }}
 {{- if $cloud.unifiedSaaS.enabled }}
-{{- $reserved = concat $reserved (list "SAAS_API_CONFIG_FILE" "SAAS_API_LISTEN_PORT" "SAAS_API_DOGFOODING_TOKEN_FILE" "SVIX_API_KEY" "KAITEN_DAPR_CALLBACK_TOKEN" "KAITEN_EE_PROVIDER_JWKS_URL") }}
+{{- $reserved = concat $reserved (list
+  "SAAS_API_CONFIG_FILE" "SAAS_API_LISTEN_PORT" "SAAS_API_DOGFOODING_TOKEN_FILE"
+  "KAITEN_API_URL" "KAITEN_PLATFORM_API_URL" "KAITEN_DOGFOODING_API_URL"
+  "SAAS_API_ONBOARDING_ENABLED" "SAAS_API_ONBOARDING_KBK_TOKEN_FILE" "SAAS_API_CLERK_DELETE_TOKEN_FILE"
+  "SAAS_API_ONBOARDING_CHECKOUT_ZONE_SLUG" "SAAS_API_ONBOARDING_CHECKOUT_CLEANUP_AFTER" "SAAS_API_ONBOARDING_CHECKOUT_SWEEP_INTERVAL"
+  "SAAS_API_CLERK_APPLICATION_KEY_DIR" "SAAS_API_SVIX_ENVIRONMENT_KEY_DIR"
+  "SAAS_API_ONBOARDING_SVIX_SIGNING_SECRET_PATH" "SAAS_API_WEBHOOKS_SVIX_SIGNING_SECRET_PATH" "SAAS_API_CLERK_WEBHOOK_SVIX_SIGNING_SECRET_PATH"
+  "SVIX_API_KEY" "KAITEN_DAPR_CALLBACK_TOKEN" "KAITEN_EE_PROVIDER_JWKS_URL") }}
 {{- end }}
 {{- if $loopback }}
 {{- $reserved = concat $reserved (list "KAITEN_API_PORT" "KAITEN_PLATFORM_API_PORT" "KAITEN_CONFIG_FILE" "KAITEN_DAPR_CALLBACK_TOKEN") }}
