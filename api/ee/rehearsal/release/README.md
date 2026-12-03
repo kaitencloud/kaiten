@@ -58,8 +58,10 @@ and download dependencies; only packaging and plan inspection are offline.
 
 Pushing a new `npd-ee-vYY.M.P-rc.N` tag to `kaitencloud/kaiten` triggers the
 Cloud candidate workflow. Neither `main` pushes nor ordinary Community tags
-trigger it. For RC.7, tag only the approved commit on protected `main`. The
-Core tree must be exactly RC.6 plus
+trigger it. RC.7 is an explicit branch preview from `feat/unify-saas-api-ee`.
+The tag commit must be on that branch, based directly on the pinned source
+`c3cd3dc85886a509f7e04dd116bd9514c0b6ed88`, and change only the publisher
+and this runbook. The Core tree must be exactly RC.6 plus
 `20261202100000_entitlement_usage_source_and_sources.sql` from #131; the EE
 migration tree must be byte-for-byte identical to RC.6. This exception is
 specific to RC.7. Do not tag for a later delta without reviewing its guard.
@@ -73,9 +75,9 @@ before emitting the `cloud-npd-pins` artifact. Never overwrite a version or
 use a partial publication; a partial release needs a new reviewed candidate.
 
 Use those five digests for GitOps, not local archives or mutable tags. Publishing
-does not start the rollout. For KbK NPD, review and authorize exactly the Core
-migration above in the infra values, reconcile infra and verify its migration
-Job, topology and CDC on the new generation, then promote the application.
+does not start the rollout. For KbK and the NPD client fleet, authorize only
+the Core migration above in each target's infra values. Verify that target's
+migration Job, topology and CDC on the new generation before promoting its app.
 Do not roll the database back on application failure or enable this delta on
 another cluster as part of NPD promotion.
 
