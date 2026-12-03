@@ -1,10 +1,34 @@
-{{- if and .Values.cloud.enabled .Values.cloud.svixCatalogue.enabled }}
-{{- $catalogue := .Values.cloud.svixCatalogue }}
+{{- $managed := and .Values.cloud.managed.enabled (eq .Values.cloud.unifiedSaaS.profile "fleet") .Values.cloud.managed.fleet.catalogue.enabled }}
+{{- if or $managed (and .Values.cloud.enabled .Values.cloud.svixCatalogue.enabled) }}
+{{- $catalogue := deepCopy .Values.cloud.svixCatalogue }}
+{{- $keyName := "key" }}
+{{- $specName := "openapi.yaml.gz" }}
+{{- if $managed }}
+{{- $spec := required "fleet catalogue needs the packaged files/cloud-openapi.yaml.gz" (.Files.Get "files/cloud-openapi.yaml.gz") }}
+{{- $specSHA := required "fleet catalogue needs the packaged contract digest" (.Files.Get "files/cloud-openapi.sha256" | trim) }}
+{{- $f := .Values.cloud.managed.fleet.catalogue }}
+{{- $keyName = "svix_api_key" }}
+{{- $catalogue = dict "origin" $f.origin "keySHA256" $f.keySHA256 "specSHA256" $specSHA "keySecret" (printf "%s-fleet-runtime" .Release.Name) "specConfigMap" (printf "%s-fleet-catalogue" .Release.Name) "serviceAccountName" "default" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $catalogue.specConfigMap }}
+  namespace: {{ .Release.Namespace }}
+binaryData:
+  openapi.yaml.gz: {{ $spec | b64enc | quote }}
+---
+{{- end }}
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: {{ printf "%s-svix-catalogue" (include "kaiten.fullname" . | trunc 48 | trimSuffix "-") }}
   namespace: {{ .Release.Namespace }}
+  {{- if $managed }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+  {{- end }}
   labels:
     {{- include "kaiten.labels" . | nindent 4 }}
 spec:
@@ -33,7 +57,7 @@ spec:
             - --origin
             - {{ $catalogue.origin | quote }}
             - --spec
-            - /etc/kaiten/catalogue/openapi.yaml.gz
+            - {{ printf "/etc/kaiten/catalogue/%s" $specName | quote }}
             - --spec-sha256
             - {{ $catalogue.specSHA256 | quote }}
             - --key-file
@@ -59,12 +83,12 @@ spec:
           configMap:
             name: {{ $catalogue.specConfigMap | quote }}
             items:
-              - key: openapi.yaml.gz
-                path: openapi.yaml.gz
+              - key: {{ $specName }}
+                path: {{ $specName }}
         - name: credential
           secret:
             secretName: {{ $catalogue.keySecret | quote }}
             items:
-              - key: key
+              - key: {{ $keyName }}
                 path: key
 {{- end }}

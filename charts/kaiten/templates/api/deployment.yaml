@@ -156,6 +156,28 @@ spec:
               value: "true"
             - name: SAAS_API_CONFIG_FILE
               value: {{ include "saas-api.configFilePath" . | quote }}
+            {{- if $.Values.cloud.managed.enabled }}
+            {{- $_m := $.Values.cloud.managed }}
+            - name: KAITEN_METERED_ENABLED
+              value: "true"
+            - name: KAITEN_METERED_API_URL
+              value: {{ trimSuffix "/api" (trimSuffix "/" .Values.dogfooding.apiUrl) | quote }}
+            - name: KAITEN_METERED_TOKEN_FILE
+              {{- if .VendorSecrets }}
+              value: /run/secrets/metered/service-token
+              {{- else }}
+              value: {{ printf "%s/service-token" .Values.dogfooding.mountPath | quote }}
+              {{- end }}
+            - name: KAITEN_METERED_CHECK_SELF_ENTITLEMENTS
+              value: {{ ternary "true" "false" (not (empty .VendorSecrets)) | quote }}
+            - name: KAITEN_METERED_ORGANIZATION_EXTERNAL_ID
+              {{- if .VendorSecrets }}
+              valueFrom:
+                configMapKeyRef: {name: {{ $.Release.Name }}-platform-identity, key: platformOrgExternalId}
+              {{- else }}
+              value: {{ $_m.fleet.organizationExternalId | quote }}
+              {{- end }}
+            {{- end }}
             - name: SVIX_API_KEY
               valueFrom:
                 secretKeyRef:
@@ -213,6 +235,9 @@ spec:
               mountPath: {{ .Values.dogfooding.mountPath | quote }}
               readOnly: true
             {{- with .VendorSecrets }}
+            {{- if $.Values.cloud.managed.enabled }}
+            - {name: metered, mountPath: /run/secrets/metered, readOnly: true}
+            {{- end }}
             {{- include "saas-api.vendorVolumeMounts" $saas | nindent 12 }}
             {{- end }}
             {{- end }}
@@ -250,6 +275,14 @@ spec:
               - key: {{ .Values.dogfooding.tokenSecretKey | quote }}
                 path: service-token
         {{- with .VendorSecrets }}
+        {{- if $.Values.cloud.managed.enabled }}
+        - name: metered
+          secret:
+            secretName: {{ $.Release.Name }}-issued-tokens
+            items:
+              - key: zone-kbk-self
+                path: service-token
+        {{- end }}
         {{- include "saas-api.vendorVolumes" $saas | nindent 8 }}
         {{- end }}
         {{- end }}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"strings"
+
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -42,9 +44,38 @@ func ExistingTokenFromSecret(ctx context.Context, client kubernetes.Interface, n
 	return string(secret.Data[key]), nil
 }
 
+// ReadIssuedToken distinguishes an absent output from a corrupt empty key.
+func ReadIssuedToken(ctx context.Context, client kubernetes.Interface, namespace, secretName, key string) (string, error) {
+	secret, err := client.CoreV1().Secrets(namespace).Get(ctx, secretName, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("get secret %q: %w", secretName, err)
+	}
+	value, exists := secret.Data[key]
+	if exists && strings.TrimSpace(string(value)) == "" {
+		return "", fmt.Errorf("secret %q has empty credential key %q", secretName, key)
+	}
+	return string(value), nil
+}
+
+// PublishIssuedToken uses the existing product writer but never overwrites a
+// key, even if another writer published it after bootstrap's preflight.
+func PublishIssuedToken(ctx context.Context, client kubernetes.Interface, namespace, secretName, key, value string) error {
+	if strings.TrimSpace(value) == "" {
+		return fmt.Errorf("refusing to publish empty credential %q in secret %q", key, secretName)
+	}
+	return writeTokenSecret(ctx, client, namespace, secretName, key, value, true)
+}
+
 // UpsertTokenSecret creates or updates namespace/secretName with key=value,
 // preserving any other keys already present.
 func UpsertTokenSecret(ctx context.Context, client kubernetes.Interface, namespace, secretName, key, value string) error {
+	return writeTokenSecret(ctx, client, namespace, secretName, key, value, false)
+}
+
+func writeTokenSecret(ctx context.Context, client kubernetes.Interface, namespace, secretName, key, value string, firstOnly bool) error {
 	secretsClient := client.CoreV1().Secrets(namespace)
 
 	secret := &corev1.Secret{
@@ -69,6 +100,11 @@ func UpsertTokenSecret(ctx context.Context, client kubernetes.Interface, namespa
 		return fmt.Errorf("get existing secret %q: %w", secretName, err)
 	}
 
+	if firstOnly {
+		if _, exists := existing.Data[key]; exists {
+			return fmt.Errorf("refusing to overwrite installed secret %q key %q", secretName, key)
+		}
+	}
 	if existing.StringData == nil {
 		existing.StringData = map[string]string{}
 	}

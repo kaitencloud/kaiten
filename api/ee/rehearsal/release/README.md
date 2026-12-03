@@ -57,17 +57,27 @@ and download dependencies; only packaging and plan inspection are offline.
 ## Publish an NPD candidate
 
 Pushing a new `npd-ee-vYY.M.P-rc.N` tag to `kaitencloud/kaiten` triggers the
-Cloud candidate workflow. It requires the deployed Core migration files to
-match and publishes three images at `ghcr.io/kaitencloud/cloud/{api,console,admin-tools}`
-and one chart at `oci://ghcr.io/kaitencloud/cloud/charts/kaiten`. Neither
-`main` pushes nor ordinary Community release tags trigger it. An initial
-GHCR package is private by default; a maintainer must set the Cloud packages
-to public and verify anonymous pulls before wiring NPD. The RC.6 KbK startup
-hotfix requires both migration trees to match the published RC.5 source.
+Cloud candidate workflow. Neither `main` pushes nor ordinary Community tags
+trigger it. For RC.7, tag only the approved commit on protected `main`. The
+Core tree must be exactly RC.6 plus
+`20261202100000_entitlement_usage_source_and_sources.sql` from #131; the EE
+migration tree must be byte-for-byte identical to RC.6. This exception is
+specific to RC.7. Do not tag for a later delta without reviewing its guard.
 
-Use the four digests in the workflow summary with [the retained NPD handoff](../npd/retained.md).
-Local archives and mutable tags are not GitOps pins. Load installation
-inventory and credentials separately. Publishing does not start the rollout.
+The workflow publishes the three images under `ghcr.io/kaitencloud/cloud/`,
+`oci://ghcr.io/kaitencloud/cloud/charts/kaiten` and the matching
+`oci://ghcr.io/kaitencloud/charts/kaiten-infra` (version `26.12.0-rc.7+npd`).
+Both charts and all images identify the same source commit. It checks all
+five registry slots before any push and verifies all five digests anonymously
+before emitting the `cloud-npd-pins` artifact. Never overwrite a version or
+use a partial publication; a partial release needs a new reviewed candidate.
+
+Use those five digests for GitOps, not local archives or mutable tags. Publishing
+does not start the rollout. For KbK NPD, review and authorize exactly the Core
+migration above in the infra values, reconcile infra and verify its migration
+Job, topology and CDC on the new generation, then promote the application.
+Do not roll the database back on application failure or enable this delta on
+another cluster as part of NPD promotion.
 
 ### Publish the matching RC.5 infra chart
 

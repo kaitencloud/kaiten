@@ -104,6 +104,25 @@ func openApplication(ctx context.Context) (*kaiten.Kaiten, func(), error) {
 	}, nil
 }
 
+// OpenBootstrapApplication opens the same schema-gated database as admin commands,
+// with neither workers nor a remote reporter. Provisioning cannot depend on a
+// serving API or on credentials it is about to issue.
+func OpenBootstrapApplication(ctx context.Context) (*kaiten.Kaiten, func(), error) {
+	pool, err := openPool(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	app, err := kaiten.New(kaiten.Options{DB: pool})
+	if err != nil {
+		pool.Close()
+		return nil, nil, fmt.Errorf("error constructing the bootstrap application: %w", err)
+	}
+	return app, func() {
+		app.Close()
+		pool.Close()
+	}, nil
+}
+
 // usageReporterFromEnv builds the reporter the commands meter through, from the
 // same KAITEN_METERED_* variables the API server reads. These commands run the
 // use cases the Platform API runs -- deleting a user gives back that user's

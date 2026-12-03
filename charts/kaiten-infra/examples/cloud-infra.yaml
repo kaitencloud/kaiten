@@ -1,0 +1,28 @@
+# Example references only. Replace the store paths, reviewed migration set,
+# digest and independent database fingerprints before installation.
+cloud:
+  enabled: true
+  storeRef: {kind: SecretStore, name: kaiten-database}
+  coreBaseline: "20261201094500"
+  database:
+    coreMigration: {key: cloud/database/core, property: migrationDsn}
+    eeMigration: {key: cloud/database/ee, property: migrationDsn}
+    coreRuntime: {key: cloud/database/core, property: runtimeDsn}
+    eeRuntime: {key: cloud/database/ee, property: runtimeDsn}
+    cdcRole: kaiten_cdc
+    cdc:
+      hostname: {key: cloud/database/cdc, property: hostname}
+      dbname: {key: cloud/database/cdc, property: dbname}
+      password: {key: cloud/database/cdc, property: password}
+      sslmode: {key: cloud/database/cdc, property: sslmode}
+migrate:
+  image:
+    reference: example.invalid/cloud/admin-tools@sha256:3333333333333333333333333333333333333333333333333333333333333333
+  saas: {enabled: true}
+  coreTargetFingerprint: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  saasTargetFingerprint: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  # Review and explicitly allow each post-baseline migration before rollout.
+  allowCorePending: []
+debeziumServer:
+  replication:
+    publicationAutocreateMode: disabled

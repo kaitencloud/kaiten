@@ -44,6 +44,44 @@ func EnsureEnvironment(ctx context.Context, rootToken, name, envType string) (*m
 		return existing, nil
 	}
 
+	return createEnvironment(ctx, mgmt, name, envType)
+}
+
+// RequireAbsentEnvironment never equates an existing, unreadable token with
+// the absence of a token. Svix Management cannot list tokens in an environment.
+func RequireAbsentEnvironment(ctx context.Context, rootToken, name string) error {
+	mgmt, err := internalapi.New(rootToken, &url.URL{Scheme: "https", Host: managementServerHost}, false, &userAgentSuffix)
+	if err != nil {
+		return fmt.Errorf("create svix management client: %w", err)
+	}
+	return requireAbsentEnvironment(ctx, mgmt, name)
+}
+
+func requireAbsentEnvironment(ctx context.Context, mgmt *internalapi.InternalSvix, name string) error {
+	existing, err := findEnvironmentByName(ctx, mgmt, name)
+	if err != nil {
+		return err
+	}
+	if existing != nil {
+		return fmt.Errorf("Svix environment %q already exists without a durable runtime token; restore its original Secret", name)
+	}
+	return nil
+}
+
+// CreateFirstEnvironment refuses to adopt an existing environment. Legacy
+// EnsureEnvironment has different semantics and remains unchanged.
+func CreateFirstEnvironment(ctx context.Context, rootToken, name, envType string) (*models.EnvironmentModelOut, error) {
+	mgmt, err := internalapi.New(rootToken, &url.URL{Scheme: "https", Host: managementServerHost}, false, &userAgentSuffix)
+	if err != nil {
+		return nil, fmt.Errorf("create svix management client: %w", err)
+	}
+	if err := requireAbsentEnvironment(ctx, mgmt, name); err != nil {
+		return nil, err
+	}
+	return createEnvironment(ctx, mgmt, name, envType)
+}
+
+func createEnvironment(ctx context.Context, mgmt *internalapi.InternalSvix, name, envType string) (*models.EnvironmentModelOut, error) {
 	idempotencyKey := "svix-bootstrap-create-" + name
 	created, err := mgmt.Management.Environment.Create(ctx, models.EnvironmentModelIn{
 		Name: name,
@@ -254,6 +292,30 @@ func findEndpointByUID(ctx context.Context, client *svix.Svix, appID, uid string
 // management API token, this is freely re-readable at any time (not
 // write-once), so it's safe - and necessary for drift detection - to call
 // on every run of the legacy bootstrap.
+// VerifyOnboardingEndpoint proves the saved runtime token accesses the correct
+// app and endpoint without creating or changing anything in a wrong environment.
+func VerifyOnboardingEndpoint(ctx context.Context, envToken, appID, deliverURL string, eventTypes []string) (string, error) {
+	client, err := svix.New(envToken, nil)
+	if err != nil {
+		return "", fmt.Errorf("create svix client: %w", err)
+	}
+	app, err := client.Application.Get(ctx, appID)
+	if err != nil {
+		return "", fmt.Errorf("verify vendor Svix application: %w", err)
+	}
+	if app.Uid == nil || *app.Uid != appID || app.Id == "" {
+		return "", errors.New("vendor Svix application UID mismatch")
+	}
+	endpoint, err := findEndpointByUID(ctx, client, app.Id, onboardingEndpointUID)
+	if err != nil {
+		return "", err
+	}
+	if endpoint == nil || endpoint.Id == "" || endpoint.Url != deliverURL || !sameEventTypes(endpoint.FilterTypes, eventTypes) {
+		return "", errors.New("vendor Svix endpoint does not match the configured URL and event types")
+	}
+	return endpoint.Id, nil
+}
+
 func FetchEndpointSecret(ctx context.Context, envToken, appID, endpointID string) (string, error) {
 	client, err := svix.New(envToken, nil)
 	if err != nil {
@@ -301,9 +363,41 @@ func importEventTypes(ctx context.Context, client *svix.Svix, specURL string) (i
 		return 0, fmt.Errorf("read OpenAPI spec %q: %w", specURL, err)
 	}
 
+	declared, err := importCatalog(ctx, client, body)
+	if err != nil {
+		return 0, fmt.Errorf("import event types from %q: %w", specURL, err)
+	}
+	return declared, nil
+}
+
+// ValidateCatalogSpec checks the contract and the configured onboarding event
+// filters before any provisioning writes.
+func ValidateCatalogSpec(spec []byte, filters ...string) error {
+	events, err := webhookTypes(spec)
+	if err != nil {
+		return err
+	}
+	for _, filter := range filters {
+		if _, ok := events[filter]; !ok {
+			return fmt.Errorf("onboarding event type %q is not declared", filter)
+		}
+	}
+	return nil
+}
+
+// ImportCatalog imports a packaged OpenAPI contract into a newly created environment.
+func ImportCatalog(ctx context.Context, envToken string, spec []byte) (int, error) {
+	client, err := svix.New(envToken, nil)
+	if err != nil {
+		return 0, fmt.Errorf("create svix client: %w", err)
+	}
+	return importCatalog(ctx, client, spec)
+}
+
+func importCatalog(ctx context.Context, client *svix.Svix, body []byte) (int, error) {
 	declared, err := declaredEventTypes(body)
 	if err != nil {
-		return 0, fmt.Errorf("OpenAPI spec %q: %w", specURL, err)
+		return 0, err
 	}
 
 	specRaw := string(body)
@@ -313,7 +407,7 @@ func importEventTypes(ctx context.Context, client *svix.Svix, specURL string) (i
 		ReplaceAll: &replaceAll,
 	}, nil)
 	if err != nil {
-		return 0, fmt.Errorf("import event types from %q: %w", specURL, err)
+		return 0, err
 	}
 	return declared, nil
 }
@@ -326,14 +420,19 @@ func importEventTypes(ctx context.Context, client *svix.Svix, specURL string) (i
 // every event type in the environment, and every subscription create would
 // then answer 422 until the next good run. Better to fail the Job.
 func declaredEventTypes(spec []byte) (int, error) {
+	events, err := webhookTypes(spec)
+	return len(events), err
+}
+
+func webhookTypes(spec []byte) (map[string]json.RawMessage, error) {
 	var doc struct {
 		Webhooks map[string]json.RawMessage `json:"webhooks"`
 	}
 	if err := json.Unmarshal(spec, &doc); err != nil {
-		return 0, fmt.Errorf("not a JSON OpenAPI document: %w", err)
+		return nil, fmt.Errorf("not a JSON OpenAPI document: %w", err)
 	}
 	if len(doc.Webhooks) == 0 {
-		return 0, errors.New("declares no webhooks; refusing to import, which would archive every event type in the environment")
+		return nil, errors.New("declares no webhooks; refusing to import, which would archive every event type in the environment")
 	}
-	return len(doc.Webhooks), nil
+	return doc.Webhooks, nil
 }

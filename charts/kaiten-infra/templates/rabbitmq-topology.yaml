@@ -1,46 +1,52 @@
-{{- if and .Values.rabbitmq.topology.enabled (not .Values.reference.enabled) }}
-{{- $rmqRef := dict "name" (include "kaiten-infra.rabbitmqName" .) "namespace" .Release.Namespace }}
-# Pre-declare the exchange and Dapr subscriber queues so Debezium can publish
-# on first startup without racing Dapr sidecar initialization.
-# Queue names must match what Dapr's RabbitMQ pubsub actually creates:
-# "{consumerID}-{topic}" where consumerID defaults to the app-id.
-# Example: app-id=kaiten-api, topic=kaiten.events → "kaiten-api-kaiten.events"
-# Dapr reuses pre-declared queues rather than creating new ones.
+{{- if and (or .Values.rabbitmq.topology.enabled .Values.cloud.enabled) (not .Values.reference.enabled) }}
+{{- $broker := include "kaiten-infra.rabbitmqName" . }}
+{{- $ref := dict "name" $broker "namespace" .Release.Namespace }}
+{{- $topic := .Values.debeziumServer.sink.exchange }}
+{{- $topologies := list (dict "topic" $topic "id" "events" "queues" .Values.rabbitmq.topology.queues) }}
+{{- if .Values.cloud.enabled }}
+{{- $topologies = list
+      (dict "topic" $topic "id" "events" "queues" (list (dict "name" (printf "kaiten-api-%s" $topic))))
+      (dict "topic" (printf "%s.dlq" $topic) "id" "dlq" "queues" (list (dict "name" (printf "kaiten-api-%s.dlq" $topic)))) }}
+{{- end }}
+{{- range $topology := $topologies }}
+---
 apiVersion: rabbitmq.com/v1beta1
 kind: Exchange
 metadata:
-  name: {{ include "kaiten-infra.rabbitmqName" . }}-events
-  namespace: {{ .Release.Namespace }}
+  name: {{ $broker }}-{{ $topology.id }}
+  namespace: {{ $.Release.Namespace }}
 spec:
-  name: {{ .Values.debeziumServer.sink.exchange | quote }}
+  name: {{ $topology.topic | quote }}
   type: fanout
   durable: true
   rabbitmqClusterReference:
-    {{- toYaml $rmqRef | nindent 4 }}
-{{- range .Values.rabbitmq.topology.queues }}
+    {{- toYaml $ref | nindent 4 }}
+{{- range $topology.queues }}
+{{- $name := printf "%s-%s" $broker (.name | replace "." "-" | replace "_" "-") }}
 ---
 apiVersion: rabbitmq.com/v1beta1
 kind: Queue
 metadata:
-  name: {{ include "kaiten-infra.rabbitmqName" $ }}-{{ .name | replace "." "-" | replace "_" "-" }}
+  name: {{ $name }}
   namespace: {{ $.Release.Namespace }}
 spec:
   name: {{ .name | quote }}
   durable: true
   autoDelete: false
   rabbitmqClusterReference:
-    {{- toYaml $rmqRef | nindent 4 }}
+    {{- toYaml $ref | nindent 4 }}
 ---
 apiVersion: rabbitmq.com/v1beta1
 kind: Binding
 metadata:
-  name: {{ include "kaiten-infra.rabbitmqName" $ }}-{{ .name | replace "." "-" | replace "_" "-" }}
+  name: {{ $name }}
   namespace: {{ $.Release.Namespace }}
 spec:
-  source: {{ $.Values.debeziumServer.sink.exchange | quote }}
+  source: {{ $topology.topic | quote }}
   destination: {{ .name | quote }}
   destinationType: queue
   rabbitmqClusterReference:
-    {{- toYaml $rmqRef | nindent 4 }}
+    {{- toYaml $ref | nindent 4 }}
+{{- end }}
 {{- end }}
 {{- end }}

@@ -77,7 +77,8 @@ const (
 // tolerates a conflict, and a consumer whose stored credential still
 // authenticates is skipped rather than re-minted.
 func buildKbkBootstrapCmd() *cobra.Command {
-	return &cobra.Command{
+	var ensureLocal bool
+	cmd := &cobra.Command{
 		Use:   "kbk-bootstrap",
 		Short: "Bootstrap the Kaiten-by-Kaiten organization, configuration, credentials and Svix environment",
 		// The former name, from when this command only did the Svix half.
@@ -86,9 +87,14 @@ func buildKbkBootstrapCmd() *cobra.Command {
 		Aliases: []string{"svix-bootstrap"},
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if ensureLocal {
+				return runKbkEnsureLocal(cmd.Context())
+			}
 			return runKbkBootstrap(cmd.Context())
 		},
 	}
+	cmd.Flags().BoolVar(&ensureLocal, "ensure-local", false, "Provision from the local issuer database without a serving API; preserve initialized credentials")
+	return cmd
 }
 
 func runKbkBootstrap(ctx context.Context) error {

@@ -61,6 +61,9 @@ code, and code nobody calls is exactly the failure this file fixes.
 {{- end }}
 {{- end }}
 {{- $cloud := .Values.cloud }}
+{{- if $cloud.managed.enabled }}
+{{- include "kaiten.managed.validate" . }}
+{{- end }}
 {{- $loopback := .Values.api.daprCallbackPort }}
 {{- if and $loopback (ne (toString $loopback) "0") }}
 {{- if not (and $cloud.enabled .Values.api.enabled .Values.dapr.enabled (not $cloud.retainedSaaS.enabled)) }}
@@ -192,6 +195,9 @@ code, and code nobody calls is exactly the failure this file fixes.
   "SAAS_API_CLERK_APPLICATION_KEY_DIR" "SAAS_API_SVIX_ENVIRONMENT_KEY_DIR"
   "SAAS_API_ONBOARDING_SVIX_SIGNING_SECRET_PATH" "SAAS_API_WEBHOOKS_SVIX_SIGNING_SECRET_PATH" "SAAS_API_CLERK_WEBHOOK_SVIX_SIGNING_SECRET_PATH"
   "SVIX_API_KEY" "KAITEN_DAPR_CALLBACK_TOKEN" "KAITEN_EE_PROVIDER_JWKS_URL") }}
+{{- end }}
+{{- if $cloud.managed.enabled }}
+{{- $reserved = concat $reserved (list "KAITEN_DATABASE_CONNECTION_STRING" "KAITEN_METERED_ENABLED" "KAITEN_METERED_API_URL" "KAITEN_METERED_TOKEN_FILE" "KAITEN_METERED_CHECK_SELF_ENTITLEMENTS" "KAITEN_METERED_ORGANIZATION_EXTERNAL_ID" "KAITEN_METERED_ORGANIZATION_ID") }}
 {{- end }}
 {{- if $loopback }}
 {{- $reserved = concat $reserved (list "KAITEN_API_PORT" "KAITEN_PLATFORM_API_PORT" "KAITEN_CONFIG_FILE" "KAITEN_DAPR_CALLBACK_TOKEN") }}

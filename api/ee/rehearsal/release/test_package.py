@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Offline integration test; all Git writes go into a disposable fixture."""
 
+import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -39,6 +41,8 @@ class PackageTest(unittest.TestCase):
             put("charts/kaiten/values.yaml", "marker: tagged\n")
             put(".gitattributes", "app/revision.txt export-subst\n")
             put("app/revision.txt", "$Format:%H$\n")
+            contract = b"openapi: 3.1.0\n"
+            put("app/openapi.yaml", contract.decode())
             for path in (
                 "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "TRADEMARKS.md",
                 ".dockerignore", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
@@ -108,6 +112,9 @@ class PackageTest(unittest.TestCase):
                 for notice in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "TRADEMARKS.md"):
                     self.assertEqual(archive.extractfile(f"kaiten/{notice}").read(), b"fixture\n")
                 self.assertNotIn("kaiten/LICENSE-EE", archive.getnames())
+                self.assertEqual(gzip.decompress(archive.extractfile("kaiten/files/cloud-openapi.yaml.gz").read()), contract)
+                self.assertEqual(archive.extractfile("kaiten/files/cloud-openapi.sha256").read().strip(),
+                                 hashlib.sha256(contract).hexdigest().encode())
             release = json.loads((out / "release.json").read_text())
             self.assertEqual(release, {"tag": TAG, "revision": tagged_revision,
                                        "chart": chart.name, "chartVersion": "26.12.0-rc.1"})

@@ -23,6 +23,7 @@ cloud:
     settings: {}
     # Vendor only: reconcile existing credential producers without running bootstrap.
     credentialResources:
+      retain: true # disable in a normal upgrade before removing these older objects
       namePrefix: "" # set to the existing resource name prefix to enable
       settings: {}  # producer settings on top of the vendor runtime settings
     # Vendor-only runtime references to Secrets, not Secret values.
@@ -35,6 +36,39 @@ cloud:
       svixEnvironments: "" # Secret with one key per configured Svix environment
   # Switch the existing saas-api Helm release to the same image as Core while
   # retaining its independent Dapr app, Service, ingress and DB settings.
+  # Declarative bindings for the two-release Cloud layout. Retained/split
+  # values are not used to provision this profile.
+  managed:
+    enabled: false
+    storeRef: {kind: SecretStore, name: ""}
+    fleet:
+      svixKey: {}
+      zoneToken: {}
+      organizationExternalId: ""
+      catalogue: {enabled: false, origin: "https://api.svix.com", keySHA256: ""}
+    vendor:
+      issuerDatabase: {}
+      clerkBootstrapKey: {}
+      clerkApplicationKeys: {} # application name -> ESO {key, property}
+      svixEnvironmentKeys: {} # environment name -> ESO {key, property}
+      webhookSigning: {}
+      clerkSigning: {}
+      serviceAccountAnnotations: {} # scoped identity for Svix root access
+      platformScopes: []
+      fleets: [] # same shape as KAITEN_KBK_FLEETS
+      registrations: []
+      svix:
+        region: ""
+        readerRole: ""
+        rootSecretId: ""
+        environment: {name: "", type: ""}
+        tokenName: kaiten-managed
+        onboardingUrl: ""
+        onboardingEventTypes: [com.kaiten.instance.v1.deployed, com.kaiten.instance.v1.deleted]
+      exports:
+        storeRef: {kind: SecretStore, name: ""}
+        platform: {}
+        zones: {} # declared zone slug -> ESO {key, property}
   retainedSaaS:
     enabled: false
     # Keep the legacy migration, bootstrap and catalogue Jobs off during a

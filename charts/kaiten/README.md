@@ -20,7 +20,18 @@ CDC-dependent integrations are not available. Public ingress and browser/JWT
 authentication are separate site configuration, not defaults or a bypass of
 normal authorization.
 
-## Cloud preview with two database histories
+## Managed Cloud: vendor or fleet
+
+Use the same two releases for install and upgrade: [`kaiten-infra`](../kaiten-infra/README.md#managed-cloud-install-and-upgrade) and `kaiten`. Start from one prepared namespace per installation; the platform provides Gateway/DNS/TLS, ESO, Dapr, RabbitMQ and Debezium controllers and scoped stores. No Kaiten Secret or token is pre-created in Kubernetes, and neither a third release nor chart-staging scripts are needed. Use the matched Cloud images and edit the provider references and digests in [vendor values](examples/cloud-vendor.yaml) or [fleet values](examples/cloud-fleet.yaml).
+
+- **Vendor (authority):** use a bootstrap-only Core login with the DML access needed by the product admin use cases, not a schema owner; mount it only in the pre-hook. Supply the Clerk bootstrap key, the runtime Clerk and target Svix maps, external callback signing keys and the scoped Svix root reader identity. The product hook ensures stable `kaiten-platform-credential`, `kaiten-issued-tokens`, `kaiten-svix` and `kaiten-platform-identity`. It verifies the installed outputs on upgrade without unconditional rotation or catalogue reconvergence. Its Kubernetes permissions are temporary; its issued outputs are durable product state. The platform and zone PushSecrets export only to reserved provider keys, never overwrite an existing value and never delete the provider copy. A synced status alone does not prove a pre-existing destination belongs to this issuer; check the binding via an authenticated probe before cutover.
+- **Fleet (client):** use the vendor’s URL and the provider reference exported for the fleet’s zone. The vendor provisions the instance and grant in its declared registrations. The fleet mounts only the fleet Svix key and that zone’s reporting token, never vendor signing keys, issuer or bootstrap outputs. Clerk/JWKS authority is set via the site’s ingress/JWT settings. Optional `cloud.managed.fleet.catalogue` runs the existing importer after ESO inputs are available, using the matched Cloud package’s OpenAPI document and a reviewed fleet key fingerprint.
+
+Run `helm upgrade --install kaiten CHART -n NAMESPACE -f cloud-vendor.yaml --wait --wait-for-jobs --timeout 15m` (or use fleet values) only after infra has migrated and the connector and broker topology are Ready. Check ESO sync, Deployment and Dapr readiness; use a probe for signed callbacks/entitlements. For Flux see [the two HelmReleases](examples/cloud-flux.yaml). The examples are configuration templates, not current release pins.
+
+For legacy KbK NPD, review a maintenance window separately: apply the same managed vendor chart with the existing provider properties and persistent state. Drop legacy binding overrides and split consumers. First do a normal chart-only upgrade with `cloud.unifiedSaaS.credentialResources.retain=false` while the old credential producers are still rendered. Verify retention is absent in the live and stored manifests. Then allow Helm and Flux to remove the old producers and releases; let any older publisher using the same provider destination uninstall before its replacement publishes. No ownership patches or copied Secret values. Preserve product outputs, databases, broker state and provider mappings, and verify the retired split queue has no needed data before pruning. Never refresh an unrecognized binding by re-minting it. Use only a rehearsed compatible rollback; no blind rollback across a migration.
+
+## Cloud preview with externally owned bindings
 
 Cloud is opt-in and requires a matched, digest-pinned API, Console and
 admin-tools in `cloud.images.{api,console,adminTools}`. Core and SaaS admin
