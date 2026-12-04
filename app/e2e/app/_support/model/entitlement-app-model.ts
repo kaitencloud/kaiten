@@ -76,7 +76,7 @@ function warningThresholdOf(
 }
 
 /**
- * The refusal of a threshold on a type that has none, as the API words it: a 422 on
+ * The refusal of a threshold on a type that has none, as the API words it: a 400 on
  * a write that carries a threshold for a boolean or a config entitlement, 0 included.
  * `type` is the type the entitlement has (the stored one on an update).
  */
@@ -87,9 +87,87 @@ function refuseThresholdOnNonNumeric(
 ) {
   if (body.warningThresholdPercent != null && !isNumberFamily(type)) {
     throw new BillingProblem(
-      422,
+      400,
       `${operation}.InvalidEnforcementPolicyConfiguration`,
       'warningThresholdPercent is only allowed when type is NUMBER or NUMBER_AI_CREDIT',
+    );
+  }
+}
+
+/**
+ * What the limit applies to, as the API stores and returns it: the number family
+ * has one, INSTANCE unless the entitlement was made with RESOURCE; a Boolean or a
+ * Config entitlement counts nothing and says none.
+ */
+function limitScopeOf(
+  body: Pick<Partial<EntitlementRecord>, 'limitScope' | 'type'>,
+): EntitlementRecord['limitScope'] {
+  return isNumberFamily(body.type)
+    ? (body.limitScope ?? 'INSTANCE')
+    : undefined;
+}
+
+/**
+ * The refusals of a limit scope on a create, in the order the API makes them: a scope on
+ * a type that has none is a 400, and an AI credit pool is one balance per instance, which
+ * is a 422 apart (RESOURCE only: INSTANCE is what it is). A combined entitlement sums
+ * counters that apply to the whole instance, so it counts per instance too: RESOURCE on
+ * one is a 422 of its own, since the value is a valid one for a number and what it is
+ * combined with is what refuses it.
+ */
+function refuseLimitScope(
+  body: Pick<Partial<EntitlementRecord>, 'limitScope' | 'type' | 'usageSource'>,
+) {
+  if (body.limitScope === undefined) {
+    return;
+  }
+  if (body.type === 'NUMBER_AI_CREDIT' && body.limitScope === 'RESOURCE') {
+    throw new BillingProblem(
+      422,
+      'CreateEntitlement.AiCreditPoolRequiresInstanceScope',
+      'an AI credit pool is one balance per instance: limitScope must be INSTANCE',
+    );
+  }
+  if (!isNumberFamily(body.type)) {
+    throw new BillingProblem(
+      400,
+      'CreateEntitlement.InvalidLimitScope',
+      'limitScope is only allowed when type is NUMBER or NUMBER_AI_CREDIT',
+    );
+  }
+  if (body.limitScope === 'RESOURCE' && body.usageSource === 'COMBINED_USAGE') {
+    throw new BillingProblem(
+      422,
+      'CreateEntitlement.CombinedLimitScopeMustBeInstance',
+      'a combined entitlement sums counters that apply to the whole instance, so it counts per instance too: omit limitScope or send INSTANCE',
+    );
+  }
+}
+
+/**
+ * The refusals of a limit scope on an update: it is immutable like the type, so a PUT
+ * leaves it out or echoes the stored one, and a scope on an entitlement that has none is
+ * the same 400 as on a create.
+ */
+function refuseLimitScopeChange(
+  current: Pick<EntitlementRecord, 'limitScope'>,
+  body: Pick<Partial<EntitlementRecord>, 'limitScope'>,
+) {
+  if (body.limitScope === undefined) {
+    return;
+  }
+  if (current.limitScope === undefined) {
+    throw new BillingProblem(
+      400,
+      'UpdateEntitlement.InvalidLimitScope',
+      'limitScope is only allowed when type is NUMBER or NUMBER_AI_CREDIT',
+    );
+  }
+  if (body.limitScope !== current.limitScope) {
+    throw new BillingProblem(
+      400,
+      'UpdateEntitlement.ImmutableLimitScope',
+      'limitScope is immutable and cannot be changed after creation',
     );
   }
 }
@@ -151,8 +229,9 @@ export class EntitlementAppModel {
 
   constructor(seed: EntitlementAppModelSeed = {}) {
     this.references = clone(seed.references ?? {});
-    // The API always returns the threshold, 0 when none is set, for every type, and
-    // where the usage of a number comes from: calculated unless the seed says combined.
+    // The API always returns the threshold, 0 when none is set, for every type; for the
+    // number family, where the usage comes from (calculated unless the seed says combined)
+    // and what the limit applies to.
     this.entitlements = parseContract(
       z.array(zEntitlement),
       seed.entitlements ?? [],
@@ -162,6 +241,7 @@ export class EntitlementAppModel {
       usageSource:
         entitlement.usageSource ??
         (isNumberFamily(entitlement.type) ? 'CALCULATED_USAGE' : undefined),
+      limitScope: limitScopeOf(entitlement),
       warningThresholdPercent: entitlement.warningThresholdPercent ?? 0,
     }));
     this.sequence = this.entitlements.length + 1;
@@ -226,6 +306,7 @@ export class EntitlementAppModel {
       );
     }
 
+    refuseLimitScope({ ...body, type: body.type ?? 'NUMBER' });
     refuseBillingPeriodCadence('CreateEntitlement', body);
     refuseThresholdOnNonNumeric(
       'CreateEntitlement',
@@ -273,6 +354,7 @@ export class EntitlementAppModel {
       description: body.description ?? null,
       icon: body.icon ?? undefined,
       id: `entitlement-${this.sequence}`,
+      limitScope: limitScopeOf({ ...body, type: body.type ?? 'NUMBER' }),
       name: body.name ?? `Entitlement ${this.sequence}`,
       slug: body.slug || slugify(body.name ?? `entitlement-${this.sequence}`),
       type: body.type ?? 'NUMBER',
@@ -308,14 +390,13 @@ export class EntitlementAppModel {
   ): EntitlementRecord {
     this.errors.consume('update');
     this.consumeProblem('update');
-    const index = this.entitlements.findIndex((e) => e.slug === slug);
 
-    if (index < 0) {
-      throw new Error(`Entitlement "${slug}" not found`);
-    }
-
-    const current = this.entitlements[index];
-
+    // The refusals come in the order of the API's (`updateentitlement`), so that a PUT that
+    // breaks two rules is refused with the same one: the endpoint's own, then what is immutable
+    // (the usage source, the limit scope, a stored cadence), then what the fields say of
+    // themselves, and the sources last, the one check that reads other entitlements. A combined
+    // entitlement that names another scope is refused for the scope, whatever sources it names.
+    //
     // Like the API, an entitlement is never renamed: a PUT leaves the slug out
     // or echoes the current one. Modelled here so the e2e suite catches a form
     // that sends the slug of an edit.
@@ -327,6 +408,14 @@ export class EntitlementAppModel {
         { httpStatus: 422 },
       );
     }
+
+    const index = this.entitlements.findIndex((e) => e.slug === slug);
+
+    if (index < 0) {
+      throw new Error(`Entitlement "${slug}" not found`);
+    }
+
+    const current = this.entitlements[index];
 
     // Where the usage comes from is fixed when the entitlement is created: omitted is
     // accepted, and so is the stored value; any other, a flag's included, is refused.
@@ -340,7 +429,38 @@ export class EntitlementAppModel {
         'usageSource is immutable and cannot be changed after creation',
       );
     }
+    refuseLimitScopeChange(current, body);
     const combined = current.usageSource === 'COMBINED_USAGE';
+
+    // One-way door, like the API: once a cadence is stored, a full-replace PUT
+    // must echo the exact same pair back. Omitting it is an attempted removal,
+    // not a reset to null. Modelled here so the e2e suite actually catches a
+    // partial-edit path that forgets to carry the pair.
+    if (
+      !combined &&
+      current.resetPeriod &&
+      body.resetPeriod !== current.resetPeriod
+    ) {
+      throw new BillingProblem(
+        400,
+        'UpdateEntitlement.ImmutableResetPeriod',
+        'resetPeriod is immutable once configured and cannot be changed or removed',
+      );
+    }
+    if (
+      !combined &&
+      current.resetAnchor &&
+      body.resetAnchor !== current.resetAnchor
+    ) {
+      throw new BillingProblem(
+        400,
+        'UpdateEntitlement.ImmutableResetAnchor',
+        'resetAnchor is immutable once configured and cannot be changed or removed',
+      );
+    }
+    refuseThresholdOnNonNumeric('UpdateEntitlement', current.type, body);
+    refuseBillingPeriodCadence('UpdateEntitlement', body);
+
     // A combined entitlement takes the window its sources share, derived on every write
     // past the one-way door of the others: nothing is stored for it that a window could
     // orphan, so the sources can move to another one.
@@ -372,41 +492,14 @@ export class EntitlementAppModel {
       }
     }
 
-    // One-way door, like the API: once a cadence is stored, a full-replace PUT
-    // must echo the exact same pair back. Omitting it is an attempted removal,
-    // not a reset to null. Modelled here so the e2e suite actually catches a
-    // partial-edit path that forgets to carry the pair.
-    if (
-      !combined &&
-      current.resetPeriod &&
-      body.resetPeriod !== current.resetPeriod
-    ) {
-      throw new BillingProblem(
-        400,
-        'UpdateEntitlement.ImmutableResetPeriod',
-        'resetPeriod is immutable once configured and cannot be changed or removed',
-      );
-    }
-    if (
-      !combined &&
-      current.resetAnchor &&
-      body.resetAnchor !== current.resetAnchor
-    ) {
-      throw new BillingProblem(
-        400,
-        'UpdateEntitlement.ImmutableResetAnchor',
-        'resetAnchor is immutable once configured and cannot be changed or removed',
-      );
-    }
-    refuseBillingPeriodCadence('UpdateEntitlement', body);
-    refuseThresholdOnNonNumeric('UpdateEntitlement', current.type, body);
-
     const updated: EntitlementRecord = {
       ...current,
       ...body,
       createdAt: this.entitlements[index].createdAt,
       id: this.entitlements[index].id,
       slug: this.entitlements[index].slug ?? slug,
+      // Never changes: the PUT left it out or echoed it, and the stored one stands.
+      limitScope: current.limitScope,
       updatedAt: this.nextTimestamp(),
       // PUT replaces these fields wholesale; absent means cleared, like the API.
       description: body.description ?? null,

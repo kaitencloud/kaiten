@@ -260,6 +260,40 @@ func TestCombinedUsage_ReportsOnItAreRefused(t *testing.T) {
 	assert.Equal(t, 0.0, usagesOf(t, world.instance.Slug)["credits"].Value.Number.Value, "a refused report reports nothing")
 }
 
+// A combined entitlement always counts per instance, so it has no resources, and it has no
+// counter to report on: the four routes of the resources refuse it. The report says that it is
+// combined, as soon as the pair is resolved and before it asks what the route is for, which is
+// what sets it apart from the other entitlements that count per instance (their report answers
+// ResourceKeyNotAllowed); the read, the list and the delete say that it has no resources, as they
+// do for each of those.
+func TestCombinedUsage_ItsResourceRoutesAreRefused(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	world := newCreditsWorld(t)
+	instance := world.instance.Slug
+
+	for name, route := range map[string]struct {
+		method, path, code string
+		payload            any
+	}{
+		"the report": {http.MethodPost, resourcesPath(instance, "credits", "stigg") + "/usage", "ReportEntitlementUsageMetric.EntitlementIsCombined", numberReport(10, "append")},
+		"the read":   {http.MethodGet, resourcesPath(instance, "credits", "stigg") + "/usage", "GetEntitlementResourceUsage.NotPerResource", nil},
+		"the list":   {http.MethodGet, resourcesPath(instance, "credits", ""), "ListEntitlementResources.NotPerResource", nil},
+		"the delete": {http.MethodDelete, resourcesPath(instance, "credits", "stigg"), "DeleteEntitlementResource.NotPerResource", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			problem := sendResource(t, nil, route.method, route.path, route.payload, nil).
+				requireProblem(t, fiber.StatusUnprocessableEntity, route.code)
+
+			assert.Contains(t, problem.Detail, "credits")
+		})
+	}
+
+	t.Run("ASourceThatCountsPerInstanceAnswersResourceKeyNotAllowed", func(t *testing.T) {
+		reportResource(t, instance, "firecrawl-credits", "stigg", 10, "append").
+			requireProblem(t, fiber.StatusUnprocessableEntity, "ReportEntitlementUsageMetric.ResourceKeyNotAllowed")
+	})
+}
+
 func TestCombinedUsage_HasNoHistoryOfItsOwn(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
 	world := newCreditsWorld(t)

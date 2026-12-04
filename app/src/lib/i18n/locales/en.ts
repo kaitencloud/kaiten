@@ -2170,11 +2170,39 @@ export default {
                 description: 'No report was accepted during this period.',
               },
               loadMore: 'Load more reports',
+              resourceFilter: 'Resource: {{resource}}',
+              clearResource: 'Show the reports of every resource',
               OutsideRetention: {
                 title_one: 'Beyond your retention of {{count}} month',
                 title_other: 'Beyond your retention of {{count}} months',
                 titleUnknown: 'Beyond what your organization keeps',
                 showFrom: 'Show from {{date}}',
+              },
+            },
+            resources: {
+              summary_one: '{{count}} resource, {{atLimit}} at limit',
+              summary_other: '{{count}} resources, {{atLimit}} at limit',
+              none: 'No resource yet',
+              highest_one: 'The figure is the counter of the only resource',
+              highest_other:
+                'The figure is the highest counter among {{count}} resources',
+              title: 'Resources',
+              description:
+                '{{entitlement}} on {{instance}}: one counter for each resource, each measured against the same limit ({{limit}}).',
+              region: 'Resources of {{entitlement}}',
+              loading: 'Loading the resources',
+              loadMore: 'Load more resources',
+              historyLabel: 'Usage history of {{entitlement}} for {{resource}}',
+              columns: {
+                resource: 'Resource',
+                usage: 'Usage',
+                status: 'Status',
+                reports: 'Reports',
+              },
+              Empty: {
+                title: 'No resources',
+                description:
+                  'No resource holds a counter for this entitlement. The first accepted report for a resource creates it.',
               },
             },
           },
@@ -3404,6 +3432,7 @@ export default {
             groups: 'Groups',
             type: 'Type',
             aggregationMethod: 'Aggregation Method',
+            limitScope: 'Limit applies to',
             icon: 'Icon',
             userFacing: 'User facing',
             displayOrder: 'Display order',
@@ -3432,6 +3461,7 @@ export default {
             groupSearch: 'Search groups',
             type: 'Select a type',
             aggregationMethod: 'Select an aggregation method',
+            limitScope: 'Select what the limit applies to',
             displayOrder: '0',
             unitSingular: 'seat',
             unitPlural: 'seats',
@@ -3459,6 +3489,12 @@ export default {
               'Associate this entitlement with one or more groups for filtering and reporting.',
             type: 'The type of entitlement (Boolean, Number or Config)',
             aggregationMethod: 'How multiple usage events are combined',
+            limitScope:
+              "One counter per instance measures the whole instance against the limit. One counter per resource gives each resource of the instance (a competitor, a source, a project) its own counter against the same limit; no price can meter it, and a combined entitlement cannot sum it. It can't be changed afterwards.",
+            limitScopeLocked:
+              "Set when the entitlement was created. It can't be changed.",
+            limitScopeCombined:
+              'A combined entitlement sums counters that apply to the whole instance, so it counts per instance too.',
             icon: 'Pick an icon to represent this entitlement',
             userFacing:
               'Display this entitlement in customer-facing components such as plan and pricing pages, and in the customer portal',
@@ -3535,12 +3571,16 @@ export default {
               'A source must be aggregated by Sum or Count: a weighted sum of an average, a minimum, a maximum or a latest value means nothing.',
             sourceIsCombined:
               'A source cannot be a combined entitlement itself: a combined entitlement cannot sum another.',
+            sourceIsPerResource:
+              'A source cannot count per resource: a combined entitlement sums counters that apply to the whole instance.',
             sourceUnsupportedType:
               'A source must be a Number or a Credits entitlement.',
             sourceNotFound:
               'One of the sources does not exist any more. Choose another one.',
             sourceWindowLocked:
               'This entitlement is a source of a combined entitlement, whose sources share one usage window, so it cannot take a reset cadence. Remove it from the combined entitlement first, or keep it a lifetime counter.',
+            combinedLimitScope:
+              'A combined entitlement counts per instance: it sums counters that apply to the whole instance. An entitlement that counts per resource has its usage Calculated.',
           },
           Notices: {
             resetAnchorBackToCalendar:
@@ -3675,6 +3715,7 @@ export default {
               type: 'Type',
               aggregationMethod: 'Aggregation Method',
               usageSource: 'Usage source',
+              limitScope: 'Limit applies to',
               resetPeriod: 'Usage resets',
               resetPeriodDerived: 'Usage resets (from its sources)',
               resetAnchor: 'Window aligned on',
@@ -3760,6 +3801,11 @@ export default {
       UsageSources: {
         CALCULATED_USAGE: 'Calculated',
         COMBINED_USAGE: 'Combined',
+        combinedUnavailable: 'Combined (not with one counter per resource)',
+      },
+      LimitScopes: {
+        INSTANCE: 'One counter per instance',
+        RESOURCE: 'One counter per resource',
       },
       ResetPeriods: {
         NONE: 'Never (lifetime)',
@@ -7640,6 +7686,7 @@ export default {
         Columns: {
           report: 'Report',
           reportedAt: 'Reported at',
+          resource: 'Resource',
           behavior: 'Behavior',
           value: 'Value',
           counter: 'Counter',
@@ -7886,6 +7933,7 @@ export default {
         INSTANCE_ENTITLEMENT_EXCEPTION_CREATED: 'Entitlement exception created',
         INSTANCE_ENTITLEMENT_EXCEPTION_EXPIRED: 'Entitlement exception expired',
         INSTANCE_ENTITLEMENT_EXCEPTION_REVOKED: 'Entitlement exception revoked',
+        INSTANCE_ENTITLEMENT_RESOURCE_DELETED: 'Entitlement resource deleted',
         INSTANCE_ENTITLEMENT_USAGE_PERIOD_ROLLED_OVER:
           'Usage period rolled over',
         INSTANCE_ENTITLEMENT_USAGE_REACHED: 'Entitlement fully used',

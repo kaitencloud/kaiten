@@ -4,7 +4,7 @@ import {
   readUsageSource,
   type UsageSourceLookup,
 } from './combined-usage';
-import type { InstanceEntitlementRow } from './instance-detail-entitlements.utils';
+import type { InstanceEntitlementRow } from './instance-detail-entitlements.types';
 
 /** What the catalogue of entitlements says of each, by slug. */
 export type CatalogueLookups = {
@@ -86,5 +86,6 @@ export function buildUsageOnlyRow(
     provenance: usage.provenance ?? null,
     usageSource: readUsageSource(usage, slug, usageSourceBySlug),
     sources: nameSources(usage, nameBySlug),
+    resources: usage.resources ?? null,
   };
 }

@@ -102,8 +102,10 @@ var typeScopes = map[string]string{
 	"EntitlementUsage":     getentitlementsusagemetrics.RequiredScope,
 	// REST returns a combined entitlement's sources inside its usage.
 	"CombinedSourceUsage": getentitlementsusagemetrics.RequiredScope,
-	"Instance":            getinstance.RequiredScope,
-	"InstanceAddon":       listinstanceaddons.RequiredScope,
+	// The counters behind a RESOURCE entitlement's usage, read with it.
+	"EntitlementUsageResources": getentitlementsusagemetrics.RequiredScope,
+	"Instance":                  getinstance.RequiredScope,
+	"InstanceAddon":             listinstanceaddons.RequiredScope,
 	// Billing data: an instance list that selects it needs read:billing too,
 	// so the console fetches it in a document of its own (§13.14).
 	"InstanceBillingSummary": getinstancebilling.RequiredScope,

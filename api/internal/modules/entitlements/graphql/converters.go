@@ -41,6 +41,7 @@ func toEntitlementSchema(e db.Entitlement, groups []*schema.EntitlementGroupSumm
 		AggregationMethod:       (*schema.AggregationMethod)(e.AggregationMethod),
 		UsageSource:             dbmap.ToUsageSource(entitlementType, e.UsageSource),
 		Sources:                 sources,
+		LimitScope:              dbmap.ToLimitScope(&e),
 		Icon:                    e.Icon,
 		UnitSingular:            e.UnitSingular,
 		UnitPlural:              e.UnitPlural,

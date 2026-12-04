@@ -45,6 +45,12 @@ const catalogue = [
   definition({ name: 'Monthly Requests', slug: 'monthly-requests', ...monthly }),
   definition({ aggregationMethod: 'COUNT', name: 'Monthly Exports', slug: 'monthly-exports', ...monthly }),
   definition({ aggregationMethod: 'AVERAGE', name: 'Latency', slug: 'latency' }),
+  // One counter for each resource, summed as the others are: it is no counter of the instance.
+  definition({
+    limitScope: 'RESOURCE',
+    name: 'Sources per Competitor',
+    slug: 'sources-per-competitor',
+  }),
   definition({ name: 'SSO', slug: 'sso', type: 'BOOLEAN' }),
   definition({
     name: 'Total',
@@ -53,6 +59,7 @@ const catalogue = [
     usageSource: 'COMBINED_USAGE',
   }),
 ];
+const combinedDefinition = catalogue.find(({ slug }) => slug === 'total') as Entitlement;
 
 let current: { values: () => EntitlementFormValues } | undefined;
 
@@ -139,7 +146,7 @@ describe('the usage source of a number', () => {
   });
 
   it('is fixed once the entitlement exists', async () => {
-    render({ entitlement: catalogue[6], initial: { usageSource: 'COMBINED_USAGE' } });
+    render({ entitlement: combinedDefinition, initial: { usageSource: 'COMBINED_USAGE' } });
 
     const select = await screen.findByRole('combobox', { name: /^Usage source/ });
 
@@ -159,6 +166,18 @@ describe('the lines of the sources', () => {
       'Monthly Requests',
       'Monthly Exports',
     ]);
+  });
+
+  it('never offer an entitlement that counts per resource, whatever the window of the others', async () => {
+    render({ initial: { sources: [{ entitlementSlug: '', weight: '1' }, { entitlementSlug: '', weight: '1' }], usageSource: 'COMBINED_USAGE' } });
+    await screen.findByRole('group', { name: 'Source 1' });
+
+    // Summed like the others, on the lifetime window of the first two: it is not offered for being
+    // the counters of the resources of an instance, where a combined entitlement sums the instance's.
+    expect(await offered(1)).not.toContain('Sources per Competitor');
+    await choose(1, 'Firecrawl Credits');
+    expect(await offered(2)).toEqual(['AI Credits']);
+    expect(await offered(2)).not.toContain('Sources per Competitor');
   });
 
   it('keep to the window of the others, and name each entitlement once', async () => {
@@ -214,7 +233,7 @@ describe('the lines of the sources', () => {
 
 describe('the notice of what saving does to the present', () => {
   const stored = {
-    ...catalogue[6],
+    ...combinedDefinition,
     sources: [
       { entitlementSlug: 'ai-credits', weight: '0.6' },
       { entitlementSlug: 'firecrawl-credits', weight: '0.4' },

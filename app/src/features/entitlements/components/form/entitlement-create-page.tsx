@@ -30,6 +30,7 @@ import {
   getIdentityStepValues,
 } from './entitlement-form.shared';
 import { entitlementRecovery } from './entitlement-recovery';
+import { EntitlementRefusalAlert } from './entitlement-refusal-alert';
 import { useEntitlementMutationForm } from './use-entitlement-mutation-form';
 
 type EntitlementCreatePageProps = {
@@ -114,8 +115,9 @@ function EntitlementCreateWizard({
   // How many times the stepper took the person back to the identity because it was broken.
   const [refusals, setRefusals] = useState(0);
   // A slug another entitlement holds is refused on its field, on the first step: the
-  // wizard goes back to it and puts the focus there.
-  const { form } = useEntitlementMutationForm(
+  // wizard goes back to it and puts the focus there. A refusal that has no field to be
+  // shown on is the hook's `refusal`, which the footer says above the buttons.
+  const { form, refusal } = useEntitlementMutationForm(
     undefined,
     onSuccess,
     recovery,
@@ -234,6 +236,7 @@ function EntitlementCreateWizard({
                 onCancel={cancel}
                 onNext={goToTypeStep}
                 recovery={recovery}
+                refusal={refusal}
               />
             </div>
           </div>
@@ -265,6 +268,7 @@ function EntitlementCreateFooter({
   onCancel,
   onNext,
   recovery,
+  refusal,
 }: {
   form: any;
   isTypeStep: boolean;
@@ -272,11 +276,18 @@ function EntitlementCreateFooter({
   onCancel: () => void;
   onNext: () => void;
   recovery: FormRecovery<EntitlementFormValues>;
+  /** The translation key of what the API refused with no field to say it on, or none. */
+  refusal: string | null;
 }) {
   const { t } = useTranslation();
 
   return (
     <div className="sticky bottom-0 mt-6 border-t bg-app-background py-4">
+      {isTypeStep && refusal ? (
+        <div className="mb-4">
+          <EntitlementRefusalAlert messageKey={refusal} />
+        </div>
+      ) : null}
       <div className="flex items-center justify-between gap-3">
         {isTypeStep ? (
           <Button type="button" variant="outline" onClick={onBack}>

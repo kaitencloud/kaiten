@@ -13,6 +13,7 @@ import {
   handleListEntitlements,
 } from '@/api-client/msw.gen';
 import '@/lib/api/bootstrap';
+import { decodePayload, encodePayload } from '@/lib/form-recovery';
 import en from '@/lib/i18n/locales/en';
 import { EntitlementCreatePage } from '../entitlement-create-page';
 import { EntitlementForm } from '../entitlement-form';
@@ -111,6 +112,61 @@ const page = (onSuccess = vi.fn()) => (
 );
 
 const nameField = () => screen.getByLabelText(/^Name/);
+const scope = () => screen.getByRole('combobox', { name: /^Limit applies to/ });
+const usageSource = () => screen.getByRole('combobox', { name: /^Usage source/ });
+const createButton = () => screen.getByRole('button', { name: 'Create Entitlement' });
+
+const source = (slug: string, name: string, extra: Partial<Entitlement> = {}): Entitlement => ({
+  aggregationMethod: 'SUM',
+  createdAt: '2026-10-01T00:00:00Z',
+  description: null,
+  id: slug,
+  limitScope: 'INSTANCE',
+  name,
+  slug,
+  type: 'NUMBER',
+  updatedAt: '2026-10-01T00:00:00Z',
+  ...extra,
+});
+
+/** The catalogue the sources are picked from: two that can be summed, and one that counts per resource. */
+const serveSources = () =>
+  server.use(
+    handleListEntitlements(() =>
+      HttpResponse.json({
+        hasMore: false,
+        items: [
+          source('ai-credits', 'AI Credits'),
+          source('firecrawl-credits', 'Firecrawl Credits'),
+          source('sources-per-competitor', 'Sources per Competitor', { limitScope: 'RESOURCE' }),
+        ],
+      }),
+    ),
+  );
+
+/** Names the two lines of the sources of a combined usage, as a person does it. */
+async function pickTheSources(person: ReturnType<typeof user>) {
+  for (const [position, name] of [[1, 'AI Credits'], [2, 'Firecrawl Credits']] as const) {
+    await person.click(
+      within(await screen.findByRole('group', { name: `Source ${position}` })).getByRole('button', {
+        name: /^Entitlement/,
+      }),
+    );
+    const list = await screen.findByRole('listbox', { name: 'Search entitlements' });
+    // The counter that is kept for each resource is not offered to be summed.
+    expect(within(list).queryByRole('option', { name: 'Sources per Competitor' })).not.toBeInTheDocument();
+    await person.click(within(list).getByRole('option', { name }));
+  }
+}
+
+/** From the identity step to a combined usage with its two lines named. */
+async function combineTwoSources(person: ReturnType<typeof user>) {
+  await person.type(nameField(), 'Credits');
+  await person.click(screen.getByRole('button', { name: 'Next' }));
+  await person.click(usageSource());
+  await person.click(await screen.findByRole('option', { name: 'Combined' }));
+  await pickTheSources(person);
+}
 
 describe('the creation page of an entitlement, and what it keeps', () => {
   it('offers back a half-filled creation: the values, and the step it was left on', async () => {
@@ -248,6 +304,258 @@ describe('the creation page of an entitlement, and what it keeps', () => {
     const [entry] = stored();
     expect(entry).toMatchObject({ kind: 'entry', formId: 'entitlements.create' });
     expect(entry!.payload).toBe('[["name","Storage Reads"]]');
+  });
+});
+
+// One counter for each resource and a combined usage exclude each other: a combined entitlement
+// sums counters that apply to the whole instance, so it counts per instance too, and an entitlement
+// that counts per resource is none of those counters. The form keeps the two choices apart instead
+// of letting the API refuse the pair.
+describe('what the limit applies to, and where the usage comes from', () => {
+  const COMBINED_UNAVAILABLE = 'Combined (not with one counter per resource)';
+
+  async function openTheTypeStep() {
+    const person = user();
+    render(page());
+    await person.type(nameField(), 'Credits');
+    await person.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByRole('combobox', { name: /^Usage source/ });
+
+    return person;
+  }
+
+  const chooseScope = async (person: ReturnType<typeof user>, name: string) => {
+    await person.click(scope());
+    await person.click(await screen.findByRole('option', { name }));
+  };
+
+  it('lists Combined with the reason it cannot be chosen while the limit applies to each resource, and does not take it', async () => {
+    server.use(
+      handleListEntitlements(() => HttpResponse.json({ hasMore: false, items: [] })),
+    );
+    const person = await openTheTypeStep();
+    // Both choices are open to begin with: a calculated usage, and one counter for each instance.
+    await person.click(usageSource());
+    expect(await screen.findByRole('option', { name: 'Combined' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await person.keyboard('{Escape}');
+
+    await chooseScope(person, 'One counter per resource');
+    await person.click(usageSource());
+
+    const combined = await screen.findByRole('option', { name: COMBINED_UNAVAILABLE });
+    expect(combined).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('option', { name: 'Calculated' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await person.click(combined);
+    expect(usageSource()).toHaveTextContent('Calculated');
+    expect(screen.queryByRole('group', { name: /^Source \d+$/ })).not.toBeInTheDocument();
+  });
+
+  it('offers Combined again once the limit applies to the instance', async () => {
+    server.use(
+      handleListEntitlements(() => HttpResponse.json({ hasMore: false, items: [] })),
+    );
+    const person = await openTheTypeStep();
+    await chooseScope(person, 'One counter per resource');
+
+    await chooseScope(person, 'One counter per instance');
+    await person.click(usageSource());
+
+    expect(await screen.findByRole('option', { name: 'Combined' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(screen.queryByRole('option', { name: COMBINED_UNAVAILABLE })).not.toBeInTheDocument();
+  });
+
+  it('holds the limit at one counter for each instance, locked, once Combined is chosen, and says why', async () => {
+    server.use(
+      handleListEntitlements(() => HttpResponse.json({ hasMore: false, items: [] })),
+    );
+    const person = await openTheTypeStep();
+    expect(scope()).toBeEnabled();
+
+    await person.click(usageSource());
+    await person.click(await screen.findByRole('option', { name: 'Combined' }));
+
+    await waitFor(() => expect(scope()).toBeDisabled());
+    expect(scope()).toHaveTextContent('One counter per instance');
+    expect(
+      screen.getByText(/A combined entitlement sums counters that apply to the whole instance/),
+    ).toBeInTheDocument();
+    // It cannot be moved: the two choices are not both open.
+    await person.click(scope());
+    expect(screen.queryByRole('option', { name: 'One counter per resource' })).not.toBeInTheDocument();
+  });
+
+  it('unlocks the limit when the usage goes back to Calculated, and keeps the instance until another is chosen', async () => {
+    server.use(
+      handleListEntitlements(() => HttpResponse.json({ hasMore: false, items: [] })),
+    );
+    const person = await openTheTypeStep();
+    await person.click(usageSource());
+    await person.click(await screen.findByRole('option', { name: 'Combined' }));
+    await waitFor(() => expect(scope()).toBeDisabled());
+
+    await person.click(usageSource());
+    await person.click(await screen.findByRole('option', { name: 'Calculated' }));
+
+    await waitFor(() => expect(scope()).toBeEnabled());
+    expect(scope()).toHaveTextContent('One counter per instance');
+    await chooseScope(person, 'One counter per resource');
+    expect(scope()).toHaveTextContent('One counter per resource');
+  });
+
+  it('sends one counter for each instance with the creation of a combined entitlement', async () => {
+    serveSources();
+    const person = await openTheTypeStep();
+    await person.click(usageSource());
+    await person.click(await screen.findByRole('option', { name: 'Combined' }));
+    await pickTheSources(person);
+
+    await person.click(createButton());
+
+    await waitFor(() => expect(created).toHaveLength(1));
+    expect(created[0]).toMatchObject({ limitScope: 'INSTANCE', usageSource: 'COMBINED_USAGE' });
+  });
+});
+
+// An input stored before the two choices were made exclusive may hold a combined usage and a limit that
+// applies to each resource: the earlier build let a person choose both. Resuming sets the values with
+// `reset`, which the listeners of the form do not hear, so the page is put right by what the recovery
+// reconciles, and says that it did.
+describe('an input stored when a combined entitlement could count per resource', () => {
+  /** What the earlier build stored besides what the person typed: the scope the form now holds apart. */
+  const storeAsTheEarlierBuildDid = (entries: [string, unknown][]) => {
+    const blob = JSON.parse(window.localStorage.getItem(STORAGE_KEY)!) as Record<
+      string,
+      { data: { payload: string }; versionKey: string }
+    >;
+    const [key] = Object.keys(blob);
+    const patch = decodePayload(blob[key].data.payload) as [string, unknown][];
+    blob[key].data.payload = encodePayload([...patch, ...entries]);
+    blob[key].versionKey = 'stored-by-the-earlier-build';
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(blob));
+  };
+
+  async function resumeTheEarlierInput() {
+    serveSources();
+    const person = user();
+    const first = render(page());
+    await combineTwoSources(person);
+    await elapse();
+    first.unmount();
+    storeAsTheEarlierBuildDid([['limitScope', 'RESOURCE']]);
+
+    render(page());
+    await person.click(await screen.findByRole('button', { name: 'Resume' }));
+
+    return person;
+  }
+
+  it('shows one counter for each instance, locked, once resumed, and says that it was reset', async () => {
+    await resumeTheEarlierInput();
+
+    expect(await screen.findByRole('combobox', { name: /^Usage source/ })).toHaveTextContent('Combined');
+    await waitFor(() => expect(scope()).toHaveTextContent('One counter per instance'));
+    expect(scope()).toBeDisabled();
+    expect(screen.getByText('Limit applies to was reset: the form changed since.')).toBeInTheDocument();
+    // The lines of the sources came back as they were left.
+    expect(screen.getAllByRole('group', { name: /^Source \d+$/ })).toHaveLength(2);
+  });
+
+  it('sends one counter for each instance with the creation of what was resumed', async () => {
+    const person = await resumeTheEarlierInput();
+    await waitFor(() => expect(scope()).toHaveTextContent('One counter per instance'));
+
+    await person.click(createButton());
+
+    await waitFor(() => expect(created).toHaveLength(1));
+    expect(created[0]).toMatchObject({ limitScope: 'INSTANCE', usageSource: 'COMBINED_USAGE' });
+  });
+
+  it('keeps one counter for each resource on a calculated entitlement: it is not the pair', async () => {
+    serveSources();
+    const person = user();
+    const first = render(page());
+    await person.type(nameField(), 'Sources per competitor');
+    await person.click(screen.getByRole('button', { name: 'Next' }));
+    await person.click(scope());
+    await person.click(await screen.findByRole('option', { name: 'One counter per resource' }));
+    await elapse();
+    first.unmount();
+
+    render(page());
+    await person.click(await screen.findByRole('button', { name: 'Resume' }));
+
+    await waitFor(() => expect(scope()).toHaveTextContent('One counter per resource'));
+    expect(scope()).toBeEnabled();
+    expect(screen.queryByText(/was reset/)).not.toBeInTheDocument();
+  });
+});
+
+// The form locks the limit of a combined entitlement at one counter for each instance, so the refusal of
+// the API that says so has no field to be shown on, and no control for the person to change to mend it.
+describe('a refusal of the API that no field can say', () => {
+  it('says above the buttons that a combined entitlement counts per instance, and clears it on the next send', async () => {
+    serveSources();
+    const answers = [
+      () =>
+        HttpResponse.json(
+          {
+            code: 'CreateEntitlement.CombinedLimitScopeMustBeInstance',
+            detail: 'The API says it in English',
+            status: 422,
+            title: 'Unprocessable Entity',
+          },
+          { status: 422 },
+        ),
+      () => HttpResponse.json({ detail: 'It went wrong', status: 500, title: 'Error' }, { status: 500 }),
+    ];
+    server.use(handleCreateEntitlement(() => (answers.shift() ?? answers[0])!()));
+    const person = user();
+    render(page());
+    await combineTwoSources(person);
+
+    await person.click(createButton());
+
+    const alert = await screen.findByTestId('entitlement-refusal');
+    expect(alert).toHaveTextContent(en.Pages.Entitlements.Mutation.Form.Refusals.combinedLimitScope);
+    // Above the buttons, in words of the console and not in a toast with the English of the API.
+    expect(alert.compareDocumentPosition(createButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(toast.error).not.toHaveBeenCalled();
+
+    // The next send clears it, whatever it comes to.
+    await person.click(createButton());
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('entitlement-refusal')).not.toBeInTheDocument();
+  });
+
+  it('is said on the step that holds the choice and not on the one before', async () => {
+    serveSources();
+    server.use(
+      handleCreateEntitlement(() =>
+        HttpResponse.json(
+          { code: 'CreateEntitlement.CombinedLimitScopeMustBeInstance', status: 422, title: 'Unprocessable Entity' },
+          { status: 422 },
+        ),
+      ),
+    );
+    const person = user();
+    render(page());
+    await combineTwoSources(person);
+    await person.click(createButton());
+    expect(await screen.findByTestId('entitlement-refusal')).toBeInTheDocument();
+
+    await person.click(screen.getByRole('button', { name: 'Previous' }));
+
+    expect(screen.queryByTestId('entitlement-refusal')).not.toBeInTheDocument();
   });
 });
 

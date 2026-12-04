@@ -22,6 +22,12 @@ const getOptionValue = (option: unknown) =>
 type EntitlementUsageSourceFieldProps = {
   entitlement?: Entitlement;
   form: any;
+  /**
+   * Whether the limit is chosen to apply to each resource of the instance: such an entitlement
+   * keeps one counter for each resource, and a combined one sums counters that apply to the
+   * whole instance, so combined is listed and cannot be chosen.
+   */
+  perResource?: boolean;
 };
 
 /**
@@ -29,13 +35,19 @@ type EntitlementUsageSourceFieldProps = {
  * vendor (calculated), or the weighted sum of other entitlements (combined). It is
  * chosen once, like the type and the aggregation method, and read-only afterwards.
  * Choosing combined starts the list of sources with two blank lines, which is the
- * least a sum can have.
+ * least a sum can have. One counter for each resource and combined exclude each
+ * other: while the limit applies to each resource, combined is listed with the
+ * reason it cannot be chosen, and once it is chosen the limit is held on one
+ * counter for each instance, locked (`EntitlementLimitScopeField`).
  */
 export function EntitlementUsageSourceField({
   entitlement,
   form,
+  perResource = false,
 }: EntitlementUsageSourceFieldProps) {
   const { t } = useTranslation();
+  const isUnavailable = (option: unknown) =>
+    perResource && getOptionValue(option) === 'COMBINED_USAGE';
 
   return (
     <form.AppField
@@ -67,9 +79,15 @@ export function EntitlementUsageSourceField({
           )}
           options={usageSourceOptions}
           getOptionValue={getOptionValue}
+          // The label of an option that cannot be chosen says why.
           getOptionLabel={(option: unknown) =>
-            t((option as UsageSourceOption).label)
+            t(
+              isUnavailable(option)
+                ? 'Pages.Entitlements.UsageSources.combinedUnavailable'
+                : (option as UsageSourceOption).label,
+            )
           }
+          isOptionDisabled={isUnavailable}
           disabled={Boolean(entitlement)}
         />
       )}
