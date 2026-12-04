@@ -31,10 +31,10 @@ app/src/features/ai/
     ├── pricing-rate-card.tsx the toolbar, the tabs, the grid and the panel, around the URL
     ├── use-rate-card.ts      joins the reads (pools, models, rate card, add-on grants) and the browser settings into the view
     ├── rate-card-model.ts    pure: families, versions in view, vendor groups, the `cell` reference
-    ├── rate-card-*.tsx       the grid, its headers, a cell, the wildcard row, the empty states
+    ├── rate-card-*.tsx       the grid (on `functionals/matrix-grid`), its headers, a cell, the wildcard row, the empty states
     ├── reference-call-*.ts(x) the reference call of a request type and its dialog
     ├── use-dirty-guard.ts    keeps unsent changes: in-page clicks, the router's blocker, beforeunload
-    ├── reveal-cell.ts        brings the cell of the open panel into view inside the grid's scroller
+    ├── reveal-cell.ts        finds the cell of the open panel, which `functionals/matrix-grid` brings into view
     ├── engine.ts             what the feature takes from the domain's pricing engine
     └── panel/                the rule panel: ladder, states, rule form, preview, writes
 ```

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { revealOffset } from '../reveal-cell';
+import { revealOffset } from '../reveal';
 
 const scroller = { left: 100, right: 900, top: 50, bottom: 650 };
 const pinned = { left: 248, top: 120 };
