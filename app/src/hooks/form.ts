@@ -3,6 +3,7 @@ import type { FormEventHandler } from 'react';
 import { fieldContext, formContext } from '@/components/form/form-context';
 import CheckboxField from '@/components/form/fields/checkbox-field';
 import ComboboxField from '@/components/form/fields/combobox-field';
+import CountedTextAreaField from '@/components/form/fields/counted-textarea-field';
 import DatePickerField from '@/components/form/fields/date-picker-field';
 import DateRangePickerField from '@/components/form/fields/date-range-picker-field';
 import DateTimeField from '@/components/form/fields/date-time-field';
@@ -38,6 +39,7 @@ export const { useAppForm, withForm, withFieldGroup } = createFormHook({
     DatePickerField,
     DateTimeField,
     TextAreaField,
+    CountedTextAreaField,
     JsonField,
   },
   formComponents: {

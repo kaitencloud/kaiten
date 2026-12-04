@@ -10,7 +10,7 @@ import {
 import { LicenseMatrixChoiceField } from './license-matrix-choice-field';
 import type { LicenseMatrixEditorProps } from './license-matrix-editor-props';
 import { LicenseMatrixEditorFooter } from './license-matrix-editor-footer';
-import { LicenseMatrixNoteField } from './license-matrix-note-field';
+import { useMatrixNoteFieldProps } from './use-matrix-note-field-props';
 
 type Mode = ConfigEditorValues['mode'];
 
@@ -70,8 +70,14 @@ export function LicenseMatrixConfigEditor({
     );
   }
 
+  const noteField = useMatrixNoteFieldProps(name);
+
   function renderNote() {
-    return <LicenseMatrixNoteField name={name} />;
+    return (
+      <form.AppField name="note">
+        {(field) => <field.CountedTextAreaField {...noteField} />}
+      </form.AppField>
+    );
   }
 
   return (
@@ -93,7 +99,7 @@ export function LicenseMatrixConfigEditor({
           )}
         </form.Field>
         {renderText()}
-        <form.AppField name="note">{renderNote}</form.AppField>
+        {renderNote()}
         <LicenseMatrixEditorFooter onCancel={onCancel} onRevert={onRevert}>
           <form.SubmitButton label={t('Common.apply')} size="sm" />
         </LicenseMatrixEditorFooter>

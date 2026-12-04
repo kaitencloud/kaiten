@@ -3,7 +3,7 @@ import { createFormSubmitHandler, useAppForm } from '@/hooks/form';
 import { matrixNoteEditorSchema } from '../../schemas/license-matrix-editor.schema';
 import type { LicenseMatrixEditorProps } from './license-matrix-editor-props';
 import { LicenseMatrixEditorFooter } from './license-matrix-editor-footer';
-import { LicenseMatrixNoteField } from './license-matrix-note-field';
+import { useMatrixNoteFieldProps } from './use-matrix-note-field-props';
 
 /**
  * The editor of a cell whose value is not edited here, but whose note is: a
@@ -29,8 +29,14 @@ export function LicenseMatrixNoteEditor({
       onApply({ note: { note: values.note, toDecide: note.toDecide } }),
   });
 
+  const noteField = useMatrixNoteFieldProps(name);
+
   function renderNote() {
-    return <LicenseMatrixNoteField name={name} />;
+    return (
+      <form.AppField name="note">
+        {(field) => <field.CountedTextAreaField {...noteField} />}
+      </form.AppField>
+    );
   }
 
   return (
@@ -40,7 +46,7 @@ export function LicenseMatrixNoteEditor({
       onSubmit={createFormSubmitHandler(form.handleSubmit)}
     >
       <form.AppForm>
-        <form.AppField name="note">{renderNote}</form.AppField>
+        {renderNote()}
         <LicenseMatrixEditorFooter onCancel={onCancel} onRevert={onRevert}>
           <form.SubmitButton label={t('Common.apply')} size="sm" />
         </LicenseMatrixEditorFooter>

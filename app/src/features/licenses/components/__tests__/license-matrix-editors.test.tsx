@@ -162,6 +162,10 @@ describe('LicenseMatrixNumberEditor', () => {
     expect(
       await screen.findByText(new RegExp(`${ERRORS}.noteTooLong`)),
     ).toBeInTheDocument();
+    // The counter stays below the refusal: by how much the note is too long.
+    expect(
+      screen.getByText(/Editor.noteCounter \{"count":501,"max":500\}/),
+    ).toBeInTheDocument();
     await waitFor(() => expect(apply()).toBeDisabled());
     expect(onApply).not.toHaveBeenCalled();
   });

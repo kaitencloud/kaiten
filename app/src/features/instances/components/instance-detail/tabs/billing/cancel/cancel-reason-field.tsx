@@ -18,37 +18,24 @@ export const CancelReasonField = withForm({
 
     return (
       <form.AppField name="reason">
-        {(field) => {
-          const count = countReasonCharacters(field.state.value);
-          const counter = t(
-            'Pages.Customers.Instances.Detail.Billing.Cancel.Fields.reasonCounter',
-            { count, max: CANCEL_REASON_MAX_LENGTH },
-          );
-
-          return (
-            <div className="space-y-1.5">
-              <field.TextAreaField
-                description={counter}
-                label={t(
-                  'Pages.Customers.Instances.Detail.Billing.Cancel.Fields.reason',
-                )}
-                placeholder={t(
-                  'Pages.Customers.Instances.Detail.Billing.Cancel.Fields.reasonPlaceholder',
-                )}
-              />
-              {/* The refusal takes the place of the description, and the person still
-                  has to see by how much the reason is too long. */}
-              {count > CANCEL_REASON_MAX_LENGTH ? (
-                <p
-                  className="text-[0.8rem] font-medium text-destructive-subtle-foreground"
-                  data-testid="cancel-reason-counter"
-                >
-                  {counter}
-                </p>
-              ) : null}
-            </div>
-          );
-        }}
+        {(field) => (
+          <field.CountedTextAreaField
+            countCharacters={countReasonCharacters}
+            counterLabel={(count, max) =>
+              t(
+                'Pages.Customers.Instances.Detail.Billing.Cancel.Fields.reasonCounter',
+                { count, max },
+              )
+            }
+            label={t(
+              'Pages.Customers.Instances.Detail.Billing.Cancel.Fields.reason',
+            )}
+            maxLength={CANCEL_REASON_MAX_LENGTH}
+            placeholder={t(
+              'Pages.Customers.Instances.Detail.Billing.Cancel.Fields.reasonPlaceholder',
+            )}
+          />
+        )}
       </form.AppField>
     );
   },

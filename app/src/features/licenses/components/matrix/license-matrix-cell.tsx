@@ -1,5 +1,5 @@
 import { Check, MessageSquareText, Minus } from 'lucide-react';
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge, badgeVariants } from '@/components/ui/badge';
 import { formatNumber } from '@/lib/format-date';
@@ -123,18 +123,36 @@ function CellValue({ cell }: { cell: MatrixCellValue }) {
         </span>
       );
     case 'toDecide':
-      // A span drawn as a badge: the cell is often inside a button.
       return (
-        <span
-          className={cn(
-            badgeVariants({ variant: 'outline' }),
-            'border-transparent bg-warning-subtle text-warning-subtle-foreground',
-          )}
-        >
+        <ToDecideBadge>
           {t('Pages.Licenses.Matrix.Cell.toDecide')}
-        </span>
+        </ToDecideBadge>
       );
   }
+}
+
+/**
+ * "To decide", drawn as a badge: in a cell and in the head's count, one look.
+ * A span, since the cell is often inside a button.
+ */
+export function ToDecideBadge({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        badgeVariants({ variant: 'outline' }),
+        'border-transparent bg-warning-subtle text-warning-subtle-foreground',
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
 }
 
 /** What the cell says, as text: its value, what it was, its note. */

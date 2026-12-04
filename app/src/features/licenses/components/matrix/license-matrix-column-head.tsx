@@ -22,6 +22,7 @@ import { LIFECYCLE_LABEL_KEYS } from '../../utils/license-lifecycle-keys';
 import { getLicenseLifecycleState } from '../../utils/license-lifecycle.utils';
 import { LicenseLifecycleAction } from '../license-lifecycle-action';
 import { LicenseLifecycleBadge } from '../license-lifecycle-badge';
+import { ToDecideBadge } from './license-matrix-cell';
 import { useLicenseMatrixEditing } from './license-matrix-editing-context';
 
 type LicenseMatrixColumnHeadProps = {
@@ -122,9 +123,9 @@ function ToDecideCount({ count }: { count: number }) {
   if (count === 0) return null;
 
   return (
-    <span className="self-start rounded-md bg-warning-subtle px-1.5 py-0.5 text-xs font-medium text-warning-subtle-foreground">
+    <ToDecideBadge className="self-start">
       {t('Pages.Licenses.Matrix.Head.toDecide', { count })}
-    </span>
+    </ToDecideBadge>
   );
 }
 
