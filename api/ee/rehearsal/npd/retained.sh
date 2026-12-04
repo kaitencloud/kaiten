@@ -37,8 +37,8 @@ done
 # never embed them in the application source or packaged chart.
 yq -e '(.fleets | tag) == "!!seq"' "$legacy_defaults" >/dev/null
 
-# Refuse a different GitOps layout. Preserve release names, dependencies and
-# every existing value; wrap only the SaaS settings in the retained role.
+# Refuse a different GitOps layout. Keep identities and credentials; stage
+# the retained consumer at zero and configure the paired Core dead-letter path.
 for ns in kaiten noprod; do
     export ns
     for release in kaiten saas-api; do
@@ -50,6 +50,12 @@ for ns in kaiten noprod; do
              (.spec.valuesFrom | length) == 0, (.spec.postRenderers | length) == 0] | all
         ' >/dev/null
     done
+    git -C "$repo" show "$base:noprod/apps/$ns/kaiten.yaml" | yq -e '
+        .spec.values.dapr.enabled == true
+    ' >/dev/null || {
+        echo "$ns: the paired Core release must own the enabled Dapr Component" >&2
+        exit 2
+    }
     git -C "$repo" show "$base:noprod/apps/$ns/saas-api.yaml" | yq -e '
         [.spec.values.dapr.enabled == true,
          (.spec.values.dapr.appId // "saas-api") == "saas-api",
@@ -59,8 +65,8 @@ for ns in kaiten noprod; do
 done
 
 # Include only the five changed input files, prefixed like the GitOps tree.
-# Suspended releases are a safety fence: the current NPD controller otherwise
-# uninstalls on chart-name changes. Resume is an operator-owned, staged step.
+# Suspend both releases and stage the target receiver at zero replicas. An
+# early resume must not let a new consumer take unresolved work.
 mkdir "$out"
 apps=$out/noprod/apps
 mkdir -p "$apps/kaiten" "$apps/noprod"
@@ -104,8 +110,12 @@ for ns in kaiten noprod; do
                 .spec.values as $settings |
                 .spec.values = {"api":{"enabled":false},"app":{"enabled":false},
                   "cloud":{"retainedSaaS":{"enabled":true,"runHooks":false,"settings":$settings}}} |
+                .spec.values.cloud.retainedSaaS.settings.replicaCount = 0 |
                 .spec.upgrade.chartNameChangeStrategy = "InPlaceUpdate"
-            else . end |
+            else
+                .spec.values.cloud.retainCDCDeadLetters = true |
+                .spec.values.dapr.extraScopes |= ((. // []) + ["saas-api"] | unique)
+            end |
             .spec.values.cloud.enabled = true |
             .spec.values.cloud.images = {"api":strenv(api),"console":strenv(console),"adminTools":strenv(admin)}
         ' > "$apps/$ns/$release.yaml"

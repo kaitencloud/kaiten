@@ -122,47 +122,20 @@ func newChecker(apiURL, tokenFile string, local LocalUsage) (*Checker, error) {
 	}, nil
 }
 
-// Consume reports one more of entitlementSlug for the organization whose internal id
-// is organizationID, or the licence's refusal of it.
-func (c *Checker) Consume(ctx context.Context, organizationID, entitlementSlug string) error {
-	return c.report(ctx, organizationID, entitlementSlug, 1, "")
-}
-
-// Release reports one fewer of entitlementSlug: the undo of a Consume whose spend did
-// not happen.
-func (c *Checker) Release(ctx context.Context, organizationID, entitlementSlug string) error {
-	return c.report(ctx, organizationID, entitlementSlug, -1, "")
-}
-
-// ConsumeWebhookEvent debits one logical event, not one delivery attempt.
-// Enable it only with a usage authority verified to honor numeric idempotency keys.
-func (c *Checker) ConsumeWebhookEvent(ctx context.Context, organizationID, eventID string) error {
-	return c.reportWebhookEvent(ctx, organizationID, eventID, "debit", 1)
-}
-
-// RefundWebhookEvent credits a verified debit under a separate stable key. It
-// is for reconciliation of a definitively unsent event with delivery fenced,
-// not automatic compensation for a failed or ambiguous provider request. The
-// credit lands in the current usage period; reconcile older debits separately.
-func (c *Checker) RefundWebhookEvent(ctx context.Context, organizationID, eventID string) error {
-	return c.reportWebhookEvent(ctx, organizationID, eventID, "refund", -1)
-}
-
-func (c *Checker) reportWebhookEvent(ctx context.Context, organizationID, eventID, effect string, delta float64) error {
-	if strings.TrimSpace(eventID) == "" {
-		return errors.New("entitlementcheck: webhook event ID is required")
-	}
-	return c.report(ctx, organizationID, dogfooding.WebhookEntitlementSlug, delta, WebhookEventKey(effect, organizationID, eventID))
-}
-
 // WebhookEventKey names an effect identically in both delivery roles. The
-// effect prefix separates meter debits, refunds, and provider requests.
+// effect prefix separates meter debits from provider requests.
 func WebhookEventKey(effect, organizationID, eventID string) string {
 	identity := fmt.Appendf(nil, "%q:%q", strings.TrimSpace(organizationID), eventID)
 	return fmt.Sprintf("webhook-delivery:%s:%x", effect, sha256.Sum256(identity))
 }
 
-func (c *Checker) report(ctx context.Context, organizationID, entitlementSlug string, delta float64, key string) error {
+// ConsumeWebhookEvent debits one logical event, not one delivery attempt.
+// The local or remote usage authority must support keyed numeric usage reports.
+func (c *Checker) ConsumeWebhookEvent(ctx context.Context, organizationID, eventID string) error {
+	if strings.TrimSpace(eventID) == "" {
+		return errors.New("entitlementcheck: webhook event ID is required")
+	}
+	key := WebhookEventKey("debit", organizationID, eventID)
 	// Nothing acting for no organization has a licence to count against.
 	organizationID = strings.TrimSpace(organizationID)
 	if organizationID == "" {
@@ -176,8 +149,8 @@ func (c *Checker) report(ctx context.Context, organizationID, entitlementSlug st
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
 
-	confirmed, err := c.reportUsage(ctx, token, organizationID, entitlementSlug, delta, key)
-	if key != "" && err == nil && confirmed != key {
+	confirmed, err := c.reportWebhookUsage(ctx, token, organizationID, key)
+	if err == nil && confirmed != key {
 		return errors.New("entitlementcheck: usage authority did not confirm the webhook idempotency key")
 	}
 	if err == nil {
@@ -185,26 +158,23 @@ func (c *Checker) report(ctx context.Context, organizationID, entitlementSlug st
 	}
 
 	if status, code := refusal(err); status == http.StatusNotFound &&
-		(key == "" || code == "ReportEntitlementUsageMetric.ContextNotFound") {
-		return fmt.Errorf("report %+v of %q: %w: %w", delta, entitlementSlug, ErrNotLicensed, err)
+		code == "ReportEntitlementUsageMetric.ContextNotFound" {
+		return fmt.Errorf("report webhook usage: %w: %w", ErrNotLicensed, err)
 	}
 
-	return fmt.Errorf("report %+v of %q: %w", delta, entitlementSlug, err)
+	return fmt.Errorf("report webhook usage: %w", err)
 }
 
-func (c *Checker) reportUsage(ctx context.Context, token, organizationID, entitlementSlug string, delta float64, key string) (string, error) {
+func (c *Checker) reportWebhookUsage(ctx context.Context, token, organizationID, key string) (string, error) {
 	if c.local != nil {
-		return c.local.ReportUsage(ctx, token, organizationID, entitlementSlug, delta, key)
+		return c.local.ReportUsage(ctx, token, organizationID, dogfooding.WebhookEntitlementSlug, 1, key)
 	}
 	client, err := c.client(token)
 	if err != nil {
 		return "", err
 	}
-	if key == "" {
-		return "", client.Instances.ReportUsage(ctx, organizationID, entitlementSlug, delta)
-	}
-	result, err := client.Instances.ReportEntitlementUsage(ctx, organizationID, entitlementSlug, sdk.UsageReportInput{
-		Value: delta, TransactionID: key,
+	result, err := client.Instances.ReportEntitlementUsage(ctx, organizationID, dogfooding.WebhookEntitlementSlug, sdk.UsageReportInput{
+		Value: 1, TransactionID: key,
 	})
 	return result.TransactionID, err
 }

@@ -106,14 +106,16 @@ unified SaaS still requires the previous shared Core listener with a matching
 callback Secret reference and annotation. The retained SaaS process has its
 own callback configuration; this does not change it or CE.
 
-Keep the existing Core Dapr app ID and RabbitMQ Component; drop the old
-`saas-api` extra scope only when retiring the split consumer. To keep the
-existing durable DLQ in either topology, set `cloud.retainCDCDeadLetters: true`
-(required in unified mode) and verify the durable queue is bound to
-`kaiten.events.dlq` before switching. The chart does not create the queue or
-drain the old one. Check that the new pod has an injected and ready sidecar,
-that the existing Core queue has a consumer, and that service invocation to
-the new sidecar is denied before advancing the cutover.
+Keep the existing Core Dapr app ID and RabbitMQ Component. For the paired
+Cloud split release, include `saas-api` in the Core release’s `dapr.extraScopes`:
+the Component and bounded inbound retry policy then include that sidecar.
+Remove the scope when retiring the split consumer. Both unified and this
+split configuration require `cloud.retainCDCDeadLetters: true`, which stops
+Core from draining dead letters. The chart does not create the queue. Before
+switching, verify the durable binding to `kaiten.events.dlq`, effective retry
+policy, and absence of a draining consumer. Also check that the new sidecar
+is ready, the existing Core queue has a consumer, and service invocation to
+the local sidecar is denied.
 
 Loopback isolates the pod, not containers within it. Treat processes sharing
 the pod network namespace, Kubernetes access that can enter it, and publishers

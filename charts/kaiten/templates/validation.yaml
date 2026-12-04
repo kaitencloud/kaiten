@@ -108,6 +108,14 @@ code, and code nobody calls is exactly the failure this file fixes.
 {{- fail "retained SaaS must keep the existing saas-api Dapr app ID" }}
 {{- end }}
 {{- end }}
+{{- if and .Values.dapr.enabled (has "saas-api" .Values.dapr.extraScopes) }}
+{{- if not $cloud.retainCDCDeadLetters }}
+{{- fail "Cloud split SaaS requires dead-letter retention on Core" }}
+{{- end }}
+{{- if le (int .Values.dapr.cdc.retry.maxRetries) 0 }}
+{{- fail "Cloud split SaaS requires a positive, bounded CDC retry count" }}
+{{- end }}
+{{- end }}
 {{- if and $cloud.retainCDCDeadLetters (not (and .Values.api.enabled .Values.dapr.enabled (or $loopback .Values.api.daprCallbackSecret))) }}
 {{- fail "Cloud dead-letter retention requires Core API and protected Dapr callbacks" }}
 {{- end }}
@@ -186,7 +194,7 @@ code, and code nobody calls is exactly the failure this file fixes.
 {{- fail "cloud.svixCatalogue must use a dedicated key Secret" }}
 {{- end }}
 {{- end }}
-{{- $reserved := list "SAAS_API_DATABASE_CONNECTION_STRING" "KAITEN_EE_DEMO_STATUS_ENABLED" "KAITEN_EE_UNIFIED_SAAS" "KAITEN_EE_UNIFIED_SAAS_PROFILE" "KAITEN_EE_RETAIN_CDC_DEAD_LETTERS" "KAITEN_EE_DAPR_CALLBACK_PORT" "SAAS_API_IDEMPOTENT_WEBHOOK_BILLING" }}
+{{- $reserved := list "SAAS_API_DATABASE_CONNECTION_STRING" "KAITEN_EE_DEMO_STATUS_ENABLED" "KAITEN_EE_UNIFIED_SAAS" "KAITEN_EE_UNIFIED_SAAS_PROFILE" "KAITEN_EE_RETAIN_CDC_DEAD_LETTERS" "KAITEN_EE_DAPR_CALLBACK_PORT" }}
 {{- if $cloud.unifiedSaaS.enabled }}
 {{- $reserved = concat $reserved (list
   "SAAS_API_CONFIG_FILE" "SAAS_API_LISTEN_PORT" "SAAS_API_DOGFOODING_TOKEN_FILE"

@@ -2,8 +2,10 @@ package svixauth
 
 import (
 	"bytes"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
@@ -27,6 +29,7 @@ func postCheck(t *testing.T, app *fiber.App, path string, payload []byte, header
 
 	resp, err := app.Test(req)
 	require.NoError(t, err)
+	t.Cleanup(func() { _ = resp.Body.Close() })
 	return resp
 }
 
@@ -46,13 +49,47 @@ func TestCheck_AllowsValidSignature(t *testing.T) {
 
 func TestRequireGuardsTheCallback(t *testing.T) {
 	t.Parallel()
-	app := fiber.New()
-	path := "/webhooks/clerk/event"
+	const path = "/webhooks/clerk/event"
 	payload := []byte(`{"type":"organization.deleted"}`)
-	verify := NewHandler(NewVerifier(writeSecretFile(t, testSecret)))
-	app.Post(path, verify.Require, func(c fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) })
-	require.Equal(t, http.StatusUnauthorized, postCheck(t, app, path, payload, http.Header{}).StatusCode)
-	require.Equal(t, http.StatusNoContent, postCheck(t, app, path, payload, signedRequest(t, testSecret, payload)).StatusCode)
+	valid := signedRequest(t, testSecret, payload)
+	invalid := valid.Clone()
+	invalid.Set("svix-signature", "v1,invalidsignature==")
+	goodKey := writeSecretFile(t, testSecret)
+	for _, tc := range []struct {
+		name, keyFile string
+		headers       http.Header
+		want          int
+	}{
+		{"valid", goodKey, valid, http.StatusNoContent},
+		{"missing headers", goodKey, nil, http.StatusUnauthorized},
+		{"invalid signature", goodKey, invalid, http.StatusUnauthorized},
+		{"missing key", filepath.Join(t.TempDir(), "missing"), valid, http.StatusServiceUnavailable},
+		{"empty key", writeSecretFile(t, ""), valid, http.StatusServiceUnavailable},
+		{"prefix only", writeSecretFile(t, "whsec_"), valid, http.StatusServiceUnavailable},
+		{"malformed key", writeSecretFile(t, "whsec_not-base64!"), valid, http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := fiber.New()
+			called := make(chan struct{}, 1)
+			verify := NewHandler(NewVerifier(tc.keyFile))
+			app.Post(path, verify.Require, func(c fiber.Ctx) error {
+				called <- struct{}{}
+				return c.SendStatus(fiber.StatusNoContent)
+			})
+			resp := postCheck(t, app, path, payload, tc.headers)
+			require.Equal(t, tc.want, resp.StatusCode)
+			if tc.want == http.StatusNoContent {
+				require.Len(t, called, 1)
+			} else {
+				require.Empty(t, called)
+			}
+			if tc.want == http.StatusServiceUnavailable {
+				body, err := io.ReadAll(resp.Body)
+				require.NoError(t, err)
+				require.Equal(t, http.StatusText(tc.want), string(body))
+			}
+		})
+	}
 }
 
 func TestCheck_DeniesInvalidSignature(t *testing.T) {

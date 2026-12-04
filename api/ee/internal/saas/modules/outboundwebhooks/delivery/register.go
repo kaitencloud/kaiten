@@ -11,15 +11,11 @@ import (
 func RegisterSubscriber(daprGroup fiber.Router, h *Handler) subscribers.DaprHTTPSubscriber {
 	daprGroup.Post(Route, h.Handle)
 
-	subscription := subscribers.DaprHTTPSubscriber{
-		PubsubName: PubsubName,
-		Topic:      Topic,
-		Route:      "/dapr" + Route,
+	// Use the existing DLQ; this subscription does not declare a second one.
+	return subscribers.DaprHTTPSubscriber{
+		PubsubName:      PubsubName,
+		Topic:           Topic,
+		Route:           "/dapr" + Route,
+		DeadLetterTopic: cdc.DeadLetterTopic,
 	}
-	if h.eventQuota != nil {
-		// Split fallback uses the same existing DLQ while Core leaves it
-		// unconsumed. This does not declare a second DLQ.
-		subscription.DeadLetterTopic = cdc.DeadLetterTopic
-	}
-	return subscription
 }

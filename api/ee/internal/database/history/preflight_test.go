@@ -69,6 +69,7 @@ func TestPreflight(t *testing.T) {
 		{name: "current legacy 3", rels: version3, rows: rows(0, 1, 2, 3), want: 3, upOK: true},
 		{name: "Core timestamp history", rels: version0, rows: rows(0, 20260810000000), wantErr: "unexpected Goose history"},
 		{name: "Core tables outside search path", rels: []relation{{"core", "organization", true, nil}}, wantErr: `unexpected relation "core"."organization"`},
+		{name: "out-of-band journal", rels: append(slices.Clone(version3), relation{"kaiten_ee_delivery", "control", true, nil}), rows: rows(0, 1, 2, 3), wantErr: `unexpected relation "kaiten_ee_delivery"."control"`},
 		{name: "unrelated store", rels: []relation{{"public", "unrelated", true, nil}}, wantErr: "unexpected relation"},
 		{name: "SaaS objects in different schema", rels: []relation{{"other", ledger, true, ledgerColumns}}, wantErr: "unexpected relation"},
 		{name: "ledger view", rels: []relation{{"public", ledger, false, ledgerColumns}}, wantErr: "unexpected relation"},

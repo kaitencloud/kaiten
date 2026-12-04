@@ -256,7 +256,7 @@ grep -Fq '  - "kaiten-api"' "$render/unified"
 grep -Fq 'dapr.io/app-id: "kaiten-api"' "$render/unified"
 grep -Fq 'name: KAITEN_EE_UNIFIED_SAAS' "$render/unified"
 grep -Fq 'name: KAITEN_EE_RETAIN_CDC_DEAD_LETTERS' "$render/unified"
-grep -Fq 'name: SAAS_API_IDEMPOTENT_WEBHOOK_BILLING' "$render/unified"
+! grep -Fq 'name: SAAS_API_IDEMPOTENT_WEBHOOK_BILLING' "$render/unified" || exit 1
 grep -Fq 'name: kaiten-ee-http' "$render/unified"
 grep -Fq 'targetPort: saas-http' "$render/unified"
 grep -Fq 'secretName: "fixture-saas-dogfooding"' "$render/unified"
@@ -268,13 +268,26 @@ helm template kaiten charts/kaiten -f "$render/cloud-values.yaml" -f charts/kait
 grep -Fq 'dapr.io/app-port: "3502"' "$render/split-keyed"
 grep -Fq 'dapr.io/config: "kaiten-api-dapr-local"' "$render/split-keyed"
 grep -Fq 'name: KAITEN_EE_RETAIN_CDC_DEAD_LETTERS' "$render/split-keyed"
-grep -Fq '  - "saas-api"' "$render/split-keyed"
+for kind in Component Resiliency; do
+    # Merely finding the app ID in the Component does not prove it retries.
+    awk -v kind="$kind" '$0 == "---" { keep=0 } $0 == "kind: " kind { keep=1 } keep' "$render/split-keyed" > "$render/split-$kind"
+    grep -Fxq '  - "saas-api"' "$render/split-$kind"
+done
+grep -Fq 'retry: cdcRedelivery' "$render/split-Resiliency"
+awk '$0 == "---" { keep=0 } $0 == "kind: Resiliency" { keep=1 } keep' "$render/unified" > "$render/unified-Resiliency"
+! grep -Fxq '  - "saas-api"' "$render/unified-Resiliency" || exit 1
 grep -Fq 'name: "kaiten-runtime-db"' "$render/split-keyed"
 ! grep -Eq 'KAITEN_DAPR_CALLBACK_TOKEN|dapr.io/app-token-secret|name: KAITEN_EE_UNIFIED_SAAS' "$render/split-keyed" || exit 1
 # The console still uses envFrom; the keyed API must not.
 awk '$0 == "---" { api=0 } $0 == "# Source: kaiten/templates/api/deployment.yaml" { api=1 } api' "$render/split-keyed" > "$render/split-keyed-api"
 grep -Fq 'name: KAITEN_DATABASE_CONNECTION_STRING' "$render/split-keyed-api"
 ! grep -Eq '^ *envFrom:' "$render/split-keyed-api" || exit 1
+must_fail 'Cloud split SaaS requires dead-letter retention on Core' -f "$render/cloud-values.yaml" \
+    --set api.daprCallbackPort=3502,dapr.enabled=true,'dapr.extraScopes={saas-api}'
+for retries in 0 -1; do
+    must_fail 'Cloud split SaaS requires a positive, bounded CDC retry count' -f "$render/cloud-values.yaml" \
+        --set cloud.retainCDCDeadLetters=true,api.daprCallbackPort=3502,dapr.enabled=true,'dapr.extraScopes={saas-api}',dapr.cdc.retry.maxRetries="$retries"
+done
 must_fail 'Cloud owns KAITEN_DAPR_CALLBACK_TOKEN' -f "$render/cloud-values.yaml" \
     --set api.daprCallbackPort=3502,dapr.enabled=true --set-string api.env.KAITEN_DAPR_CALLBACK_TOKEN=fixture-override
 must_fail_unified 'mutually exclusive' -f "$render/shared-callback-values.yaml" --set api.daprCallbackPort=3502

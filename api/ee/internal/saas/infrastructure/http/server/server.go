@@ -82,9 +82,6 @@ func New(deps Dependencies, cfg config.Config) (*Server, error) {
 	if deps.UnifiedCDC && strings.TrimSpace(cfg.Svix.APIKey) == "" {
 		return nil, fmt.Errorf("unified SaaS requires SVIX_API_KEY for webhook delivery")
 	}
-	if cfg.Svix.IdempotentBilling && strings.TrimSpace(cfg.Svix.APIKey) == "" {
-		return nil, fmt.Errorf("idempotent webhook billing requires SVIX_API_KEY")
-	}
 
 	s := &Server{deps: deps, cfg: cfg}
 	if err := s.setupApp(); err != nil {
@@ -222,16 +219,7 @@ func (s *Server) setupApp() error {
 			slog.Error("failed to create Svix client, outboundwebhooks module not registered", "error", err)
 		} else {
 			subscriptions.NewUseCases(svixClient, s.deps.WebhookEntitlements).RegisterAPI(apiGroup)
-			var handler *delivery.Handler
-			if s.cfg.Svix.IdempotentBilling {
-				quota, ok := s.deps.WebhookQuota.(delivery.IdempotentQuota)
-				if !ok {
-					return fmt.Errorf("outboundwebhooks: idempotent billing requires a keyed usage reporter")
-				}
-				handler = delivery.NewIdempotentHandler(svixClient, inboxStore, quota)
-			} else {
-				handler = delivery.NewHandler(svixClient, inboxStore, s.deps.WebhookQuota)
-			}
+			handler := delivery.NewHandler(svixClient, inboxStore, s.deps.WebhookQuota)
 			if s.deps.UnifiedCDC {
 				s.consumer = handler
 			} else {

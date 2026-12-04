@@ -34,53 +34,6 @@ Choose the route advertised by the approved deployment. Success proves only
 that the route returned HTTP 2xx, not schema, worker, or provider readiness.
 Registering the legacy commands below does not install or replay any Job.
 
-`kaiten-admin-tools webhook-journal-status --store-id <uuid>` can inspect an
-already prepared candidate using only `KAITEN_EE_JOURNAL_INSPECTION_DSN`. The
-dedicated read-only login needs schema usage, SELECT on the pin/generation
-and reservation columns in `control` (`singleton`, `store_id`,
-`writer_generation`, `reserved_rows`, `max_rows`, `reserved_evidence_bytes`,
-`max_evidence_bytes`), and on `state` and `claimed_at` in `attempt`. Do not
-grant evidence, admission or DDL privileges. This is an operator-only
-aggregate snapshot: it emits counts, configured capacity, the oldest
-unresolved timestamp and whether a generation is set. It never prints
-individual attempts or bodies. An unprepared/misbound store does not yield
-a healthy empty result. One short read-only transaction is bounded to five
-seconds and is not a continuous probe or evidence of compatibility, writer
-drain, successful delivery, or readiness. There is no preparation/activation
-command. Do not run against a live store without separate approval.
-
-`kaiten-admin-tools webhook-journal-check --database <name> --store-id <uuid>`
-is a separate schema/catalog check for an already prepared PostgreSQL 17
-candidate. Take both pins from the approved installation record, not from
-the target being inspected. Provide `KAITEN_EE_JOURNAL_INSPECTION_DSN`
-explicitly with the same database name in the DSN. Use a dedicated check-scoped
-read-only login, not the runtime, Core, or migration role. This check needs
-schema usage in `public` and `kaiten_ee_delivery`, ordinary read access to the
-PostgreSQL catalogs, and SELECT only on `public.goose_db_version` columns
-`id`, `version_id` and `is_applied` and `kaiten_ee_delivery.control` columns
-`singleton` and `store_id`. It does not need access to attempt, hold, admission
-or evidence rows. This is a credential requirement, not a grant recipe.
-
-It runs in one repeatable-read, read-only transaction with a five-second
-deadline. Wrong or missing pins, catalog drift, or ledger histories other
-than applied 0–3 fail without printing SQL, connection details, pin values,
-or application data. Success reports only that the specified schema/catalog
-checks passed in that snapshot. See [scope and residuals](../../internal/database/history/README.md#prepared-candidate-check).
-Do not run against a live store without separate approval or overlap with DDL.
-
-`kaiten-admin-tools webhook-journal-unresolved --database <name> --store-id <uuid>`
-returns the oldest unresolved initial-send and resend attempts together from
-the same pinned, checked snapshot. Its separate read-only
-`KAITEN_EE_JOURNAL_RECONCILIATION_DSN` login needs the check’s access plus SELECT
-on `attempt` (`attempt_id`, `state`, `claimed_at`) and `resend_attempt`
-(`attempt_id`, `phase`, `outcome`, `claimed_at`). Do not extend either
-credential to evidence or application writes. `--limit` defaults to 20 and
-allows 1–100 records. Output contains only attempt IDs, kinds, phases and
-UTC claim times. Treat that output as operator-only. It cannot resolve,
-discard, refund or redrive anything. No rows does not mean every legacy
-effect was captured. The deadline bounds the read, not the number of rows
-the database has to examine.
-
 `kaiten-admin-tools svix-plan-event-types --spec app/openapi.yaml`
 reads a local OpenAPI 3.1 release contract and prints its SHA-256 and sorted
 webhook event names. It does not resolve references, use provider credentials,
@@ -113,5 +66,5 @@ Source: [split SaaS admin-tools at `4c3141d9fb43702b5a1afaaf91e0b640ec9305d5`](h
 The [relocated package](../../internal/commands/legacyadmin) carries the command
 files and provisioning helpers/tests from that tree; `bootstrap_svix.go` extracts
 only Svix bootstrap and its environment parsing from upstream `main.go`. Cloud
-migrations, the bounded readiness waiter, the scoped importer and journal
-inspectors remain their existing implementations.
+migrations, the bounded readiness waiter and the scoped importer keep their existing
+implementations.

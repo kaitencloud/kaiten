@@ -74,7 +74,7 @@ func TestUnifiedClerkCallbackAuthenticatesAndChecksScopes(t *testing.T) {
 				return &validateplatformtoken.Credential{TokenID: uuid.New(), Scopes: []string{"read:organizations"}}, nil
 			})
 			port := &clerkDeletionPort{bearer: tc.bearer, credentials: auth.NewPlatform(validateplatformtoken.NewHandler(repo, tokencache.New()))}
-			cfg := config.Config{Svix: config.Svix{APIKey: "fixture", ClerkWebhookSigningSecretPath: key, IdempotentBilling: true}}
+			cfg := config.Config{Svix: config.Svix{APIKey: "fixture", ClerkWebhookSigningSecretPath: key}}
 			app, err := saas.New(saas.Dependencies{Auth: authorization, UnifiedCDC: true, WebhookQuota: quota, WebhookEntitlements: quota, ClerkDeletes: port}, cfg)
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, app.Stop(context.Background())) })

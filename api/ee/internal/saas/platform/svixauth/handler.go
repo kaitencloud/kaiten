@@ -1,6 +1,7 @@
 package svixauth
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -23,7 +24,7 @@ func NewHandler(verifier *Verifier) *Handler {
 // SecurityPolicy config forwards svix-id/svix-timestamp/svix-signature as
 // headersToBackend and the original request body.
 func (h *Handler) Check(c fiber.Ctx) error {
-	if !h.valid(c) {
+	if h.verify(c) != nil {
 		return c.SendStatus(fiber.StatusUnauthorized)
 	}
 	return c.SendStatus(fiber.StatusOK)
@@ -32,23 +33,28 @@ func (h *Handler) Check(c fiber.Ctx) error {
 // Require verifies the actual callback request before a privileged handler
 // runs, including when the in-cluster service is reached without the gateway.
 func (h *Handler) Require(c fiber.Ctx) error {
-	if !h.valid(c) {
+	err := h.verify(c)
+	switch {
+	case errors.Is(err, errSigningKeyUnavailable):
+		return c.SendStatus(fiber.StatusServiceUnavailable)
+	case err != nil:
 		return c.SendStatus(fiber.StatusUnauthorized)
+	default:
+		return c.Next()
 	}
-	return c.Next()
 }
 
-func (h *Handler) valid(c fiber.Ctx) bool {
+func (h *Handler) verify(c fiber.Ctx) error {
 	headers := http.Header{}
 	headers.Set("svix-id", c.Get("svix-id"))
 	headers.Set("svix-timestamp", c.Get("svix-timestamp"))
 	headers.Set("svix-signature", c.Get("svix-signature"))
 
-	if err := h.verifier.Verify(c.Body(), headers); err != nil {
-		slog.WarnContext(c.Context(), "ext_authz: svix signature verification failed", "error", err)
-		return false
+	err := h.verifier.Verify(c.Body(), headers)
+	if err != nil {
+		slog.WarnContext(c.Context(), "Svix callback verification failed", "error", err)
 	}
-	return true
+	return err
 }
 
 // RegisterAPI registers an Envoy ext_authz check route under

@@ -17,6 +17,10 @@ import (
 
 const demoFlag = "demo-sandbox"
 
+type statusContext struct{ context.Context }
+
+func (statusContext) Value(any) any { return nil }
+
 type Status struct {
 	IsDemo  bool `json:"is_demo"`
 	Seeded  bool `json:"seeded"`
@@ -64,7 +68,7 @@ func statusForCaller(ctx context.Context, flags flagSource, runs runReader) (Sta
 	defer cancel()
 	// These ports resolve their own credentials and SaaS connection. Keep
 	// the deadline, not the request's principal or ambient Core context.
-	isolated := seedContext{readCtx}
+	isolated := statusContext{readCtx}
 	on, err := flags.BooleanValue(isolated, cl.OrganizationID(), demoFlag)
 	if readCtx.Err() != nil || ctx.Err() != nil {
 		return Status{}, kaitenerrors.Unavailable("Demo.StatusUnavailable", "demo status read did not complete")

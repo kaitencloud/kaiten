@@ -13,12 +13,15 @@
 package svixauth
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/kaitencloud/kaiten/api/pkg/secretfile"
 	svix "github.com/svix/svix-webhooks/go"
 )
+
+var errSigningKeyUnavailable = errors.New("Svix signing key unavailable")
 
 // Verifier checks a Svix-signed payload against the secret currently at
 // secretPath, read fresh on every call (not cached at construction) so a
@@ -36,21 +39,20 @@ func NewVerifier(secretPath string) *Verifier {
 // Verify checks payload against the svix-id/svix-timestamp/svix-signature
 // headers using the secret currently at secretPath. Any failure to obtain
 // or use that secret — missing file, transient read error, malformed
-// content — is a verification failure, never a pass-through: this is the
-// only signature check a Svix-verified route gets once Traefik's plugin
-// is gone, so it must fail closed exactly like onboarding's verifier does.
+// content — fails closed. Callers may distinguish a signing-key outage from
+// an invalid signature without exposing the underlying error to the sender.
 func (v *Verifier) Verify(payload []byte, headers http.Header) error {
 	secret, err := secretfile.Read(v.secretPath)
 	if err != nil {
-		return fmt.Errorf("read svix signing secret: %w", err)
+		return fmt.Errorf("%w: read signing key: %w", errSigningKeyUnavailable, err)
 	}
 	if secret == "" {
-		return fmt.Errorf("svix signing secret at %q is empty", v.secretPath)
+		return fmt.Errorf("%w: empty signing key", errSigningKeyUnavailable)
 	}
 
 	wh, err := svix.NewWebhook(secret)
 	if err != nil {
-		return fmt.Errorf("build svix webhook verifier: %w", err)
+		return fmt.Errorf("%w: build verifier: %w", errSigningKeyUnavailable, err)
 	}
 	return wh.Verify(payload, headers)
 }

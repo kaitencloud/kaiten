@@ -24,6 +24,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/seed"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/incomingwebhooks/clerk/platformhttp"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/platform/auth"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/cdc"
 	"github.com/kaitencloud/kaiten/api/pkg/externalid"
 )
 
@@ -143,7 +144,7 @@ func TestRetainedServingProfiles(t *testing.T) {
 			require.Equal(t, http.StatusOK, res.StatusCode)
 			var subs []map[string]string
 			require.NoError(t, json.NewDecoder(res.Body).Decode(&subs))
-			require.Equal(t, []map[string]string{{"pubsubname": "rabbitmq-pubsub", "topic": "kaiten.events", "route": "/dapr/webhook-delivery/events"}}, subs)
+			require.Equal(t, []map[string]string{{"pubsubname": "rabbitmq-pubsub", "topic": "kaiten.events", "route": "/dapr/webhook-delivery/events", "deadLetterTopic": cdc.DeadLetterTopic}}, subs)
 
 			routes := map[string]bool{}
 			for _, route := range app.router.GetRoutes(true) {

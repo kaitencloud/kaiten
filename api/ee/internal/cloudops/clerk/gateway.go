@@ -1,11 +1,15 @@
+// Package clerk serves the optional private Clerk gateway signature check.
 package clerk
 
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+
+	"github.com/kaitencloud/kaiten/api/ee/internal/cloudops/svixsig"
 )
 
 const (
@@ -32,8 +36,7 @@ func RegisterGatewayCheck(internal fiber.Router, verifier Verifier) {
 		}
 		ctx, cancel := context.WithTimeout(c.Context(), verificationBudget)
 		defer cancel()
-		status, _ := verifyRequest(ctx, c, verifier)
-		return c.Status(status).Send(nil)
+		return c.Status(verifyRequest(ctx, c, verifier)).Send(nil)
 	}
 	internal.Post(GatewayCheckPath, check)
 	internal.Post(GatewayCheckPath+EventPath, check)
@@ -41,12 +44,11 @@ func RegisterGatewayCheck(internal fiber.Router, verifier Verifier) {
 
 const verificationBudget = 5 * time.Second
 
-// Both gateway and receiver verify the same raw bytes and headers, with the
-// same size bound. A nonempty delivery ID is returned only on success.
-func verifyRequest(ctx context.Context, c fiber.Ctx, verifier Verifier) (status int, deliveryID string) {
+// Verify the raw body and the gateway-forwarded headers before allowing proxying.
+func verifyRequest(ctx context.Context, c fiber.Ctx, verifier Verifier) int {
 	body := c.BodyRaw()
 	if len(body) > maxBodyBytes {
-		return fiber.StatusRequestEntityTooLarge, ""
+		return fiber.StatusRequestEntityTooLarge
 	}
 	sig := Signature{
 		ID:        singleHeader(c, "svix-id"),
@@ -54,17 +56,55 @@ func verifyRequest(ctx context.Context, c fiber.Ctx, verifier Verifier) (status 
 		Value:     singleHeader(c, "svix-signature"),
 	}
 	if !providerID(sig.ID, "msg_") || sig.Timestamp == "" || sig.Value == "" {
-		return fiber.StatusUnauthorized, ""
+		return fiber.StatusUnauthorized
 	}
 	err := verifier.VerifyClerk(ctx, body, sig)
 	switch {
 	case ctx.Err() != nil:
-		return fiber.StatusServiceUnavailable, ""
+		return fiber.StatusServiceUnavailable
 	case errors.Is(err, ErrSignature):
-		return fiber.StatusUnauthorized, ""
+		return fiber.StatusUnauthorized
 	case err != nil:
-		return fiber.StatusServiceUnavailable, ""
+		return fiber.StatusServiceUnavailable
 	default:
-		return fiber.StatusOK, sig.ID
+		return fiber.StatusOK
 	}
+}
+
+const maxBodyBytes = svixsig.MaxBodyBytes
+
+var ErrSignature = errors.New("Clerk signature rejected")
+
+type Signature struct {
+	ID, Timestamp, Value string
+}
+
+// Verifier is configured with a key for only one Clerk instance and checks
+// the original body, delivery ID, timestamp window and signed digest. The
+// implementation must not select the key from request data or trust a gateway
+// header as proof. Only a signature failure returns ErrSignature; dependency
+// failures must be reported separately and remain retryable to the provider.
+type Verifier interface {
+	VerifyClerk(context.Context, []byte, Signature) error
+}
+
+func singleHeader(c fiber.Ctx, key string) string {
+	values := c.Request().Header.PeekAll(key)
+	if len(values) != 1 {
+		return ""
+	}
+	return string(values[0])
+}
+
+func providerID(id, prefix string) bool {
+	value, ok := strings.CutPrefix(id, prefix)
+	if !ok || value == "" || len(id) > 128 {
+		return false
+	}
+	for _, c := range value {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
 }
