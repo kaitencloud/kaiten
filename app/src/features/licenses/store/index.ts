@@ -19,3 +19,19 @@ export type {
   LicenseVersionFormStoreState,
 } from './license-version-form-store';
 export { createLicenseVersionFormStore } from './license-version-form-store';
+
+export type {
+  LicenseMatrixBufferStore,
+  LicenseMatrixBufferStoreActions,
+  LicenseMatrixBufferStoreState,
+  MatrixEdit,
+  MatrixEditIndex,
+  SetMatrixEditInput,
+} from './license-matrix-buffer-store';
+export {
+  createLicenseMatrixBufferStore,
+  selectMatrixEdit,
+  selectMatrixEditCount,
+  selectMatrixEditedVersionCount,
+  selectMatrixEdits,
+} from './license-matrix-buffer-store';

@@ -672,6 +672,37 @@ export function createFamilySettingsCatalogModel(
  * version grants, and a combined one that no version can grant.
  */
 export function createLicenseMatrixModel() {
+  return new LicenseAppModel(licenseMatrixCatalogue());
+}
+
+/**
+ * The matrix to edit: the same catalogue, with a configuration, Branding,
+ * which Pro sets and Starter does not.
+ */
+export function createLicenseMatrixEditModel() {
+  const catalogue = licenseMatrixCatalogue();
+  const branding = buildEntitlement({
+    name: 'Branding',
+    slug: 'branding',
+    type: 'CONFIG',
+  });
+  const pro = catalogue.licenses.find((license) => license.slug === 'pro')!;
+
+  return new LicenseAppModel({
+    entitlements: [...catalogue.entitlements, branding],
+    grants: [
+      ...catalogue.grants,
+      buildGrant({
+        entitlement: branding,
+        license: pro,
+        value: { theme: 'dark' },
+      }),
+    ],
+    licenses: catalogue.licenses,
+  });
+}
+
+function licenseMatrixCatalogue() {
   const version = (
     family: string,
     name: string,
@@ -705,7 +736,7 @@ export function createLicenseMatrixModel() {
     usageSource: 'COMBINED_USAGE',
   };
 
-  return new LicenseAppModel({
+  return {
     entitlements: [seats, sso, exportsCount, capacity],
     grants: [
       buildGrant({ entitlement: seats, license: starter, value: 10 }),
@@ -721,5 +752,5 @@ export function createLicenseMatrixModel() {
       buildGrant({ entitlement: seats, license: legacy, value: 3 }),
     ],
     licenses: [starter, starterDraft, pro, legacy],
-  });
+  };
 }

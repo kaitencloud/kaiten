@@ -10,7 +10,7 @@ import {
   type MatrixRow,
   type MatrixRowGroup,
 } from '../../utils/license-matrix-rows.utils';
-import { LicenseMatrixCell } from './license-matrix-cell';
+import { LicenseMatrixEditableCell } from './license-matrix-editable-cell';
 import { LicenseMatrixRowHead } from './license-matrix-row-head';
 
 type LicenseMatrixGroupProps = {
@@ -57,9 +57,13 @@ export function LicenseMatrixGroup({
   function renderCell(row: MatrixRow, column: MatrixColumn) {
     return (
       <MatrixGrid.Cell key={matrixColumnKey(column)}>
-        <LicenseMatrixCell
+        <LicenseMatrixEditableCell
           addons={addons?.get(column.family.key)?.get(row.slug)}
-          cell={cellOf(grants, row, matrixColumnKey(column))}
+          entitlement={row.entitlement}
+          familyKey={column.family.key}
+          lifecycleState={column.license.lifecycleState}
+          loaded={cellOf(grants, row, matrixColumnKey(column))}
+          versionSlug={matrixColumnKey(column)}
         />
       </MatrixGrid.Cell>
     );

@@ -1,0 +1,217 @@
+import type { Entitlement, License } from '@/api-client';
+import { isAiEntitlement } from '@/domains/ai-credits';
+import {
+  isCombinedEntitlement,
+  matrixCellKey,
+  type MatrixCellValue,
+} from './license-matrix-cells.utils';
+import {
+  parseOveragePercentInput,
+  parseThresholdInput,
+} from './license-entitlements.utils';
+
+/** What a cell can be set to: anything it can read, but the sum of a combined entitlement. */
+export type MatrixEditValue = Exclude<MatrixCellValue, { kind: 'combined' }>;
+
+/**
+ * Where an edit is written at the save. The matrix never writes on a published
+ * version: an edit made in a published column goes to a new draft of its
+ * family, one made in a draft column to that draft.
+ */
+export type MatrixEditDestination = 'newDraft' | 'version';
+
+/** Why a cell has no editor. */
+export type MatrixEditRefusal =
+  | 'aiUnavailable'
+  | 'archived'
+  | 'combined'
+  | 'noPermission';
+
+/** The editor a cell opens, from the type of its entitlement. */
+export type MatrixEditorKind = 'boolean' | 'config' | 'number';
+
+type EditableEntitlement = Pick<Entitlement, 'type' | 'usageSource'>;
+
+const stateOf = (state: License['lifecycleState'] | undefined) =>
+  state ?? 'PUBLISHED';
+
+/** Where an edit of a version goes, or nothing for an archived version. */
+export function matrixEditDestination(
+  lifecycleState: License['lifecycleState'] | undefined,
+): MatrixEditDestination | undefined {
+  switch (stateOf(lifecycleState)) {
+    case 'DRAFT':
+      return 'version';
+    case 'ARCHIVED':
+      return undefined;
+    default:
+      return 'newDraft';
+  }
+}
+
+type RefusalInput = {
+  /** Whether AI credits are offered: an AI grant cannot be written without them. */
+  aiAvailable: boolean;
+  entitlement: EditableEntitlement;
+  lifecycleState: License['lifecycleState'] | undefined;
+  /** `license.createVersion`: an edit of a published column makes a new draft. */
+  mayCreateVersion: boolean;
+  /** `license.update`. */
+  mayUpdate: boolean;
+};
+
+/** Why a cell cannot be edited, or nothing when it can. */
+export function matrixEditRefusal(
+  input: RefusalInput,
+): MatrixEditRefusal | undefined {
+  if (isCombinedEntitlement(input.entitlement)) return 'combined';
+  const destination = matrixEditDestination(input.lifecycleState);
+  if (!destination) return 'archived';
+  if (
+    !input.mayUpdate ||
+    (destination === 'newDraft' && !input.mayCreateVersion)
+  ) {
+    return 'noPermission';
+  }
+  // The same check as the copy of a version (`assertCopiableGrants`): an AI
+  // grant is not written while AI credits are off.
+  if (!input.aiAvailable && isAiEntitlement(input.entitlement.type)) {
+    return 'aiUnavailable';
+  }
+  return undefined;
+}
+
+export function matrixEditorKind(type: Entitlement['type']): MatrixEditorKind {
+  if (type === 'BOOLEAN') return 'boolean';
+  if (type === 'CONFIG') return 'config';
+  return 'number';
+}
+
+/** Whether two values read the same: an edit back to the loaded value is no edit. */
+export const sameMatrixValue = (a: MatrixEditValue, b: MatrixEditValue) =>
+  matrixCellKey(a) === matrixCellKey(b);
+
+/**
+ * A `BOOLEAN` cell, clicked: included becomes not included, which removes the
+ * grant ("not included" is one state), and the reverse.
+ */
+export const toggleBooleanValue = (value: MatrixEditValue): MatrixEditValue =>
+  value.kind === 'included' ? { kind: 'notIncluded' } : { kind: 'included' };
+
+/** What the editor of a number shows: every field as typed. */
+export type NumberEditorValues = {
+  enforcement: 'hard' | 'soft';
+  limit: string;
+  mode: 'limit' | 'notIncluded' | 'unlimited';
+  overagePercent: string;
+};
+
+/** The editor's fields for a value, a limit's included. */
+export function numberEditorValues(value: MatrixEditValue): NumberEditorValues {
+  const empty: NumberEditorValues = {
+    enforcement: 'hard',
+    limit: '',
+    mode: 'notIncluded',
+    overagePercent: '',
+  };
+  if (value.kind === 'unlimited') return { ...empty, mode: 'unlimited' };
+  if (value.kind !== 'limit') return empty;
+
+  return {
+    enforcement: value.overagePercent > 0 ? 'soft' : 'hard',
+    limit: String(value.limit),
+    mode: 'limit',
+    overagePercent:
+      value.overagePercent > 0 ? String(value.overagePercent) : '',
+  };
+}
+
+/** The key of the message that refuses a number field, by field. */
+export type NumberEditorErrors = Partial<
+  Record<'limit' | 'overagePercent', string>
+>;
+
+const ERRORS = 'Pages.Licenses.Matrix.Editor.Errors';
+
+/**
+ * What the editor of a number says is wrong, field by field: a limit is a
+ * whole number from 0, and a soft limit allows a whole percentage above 0.
+ * The parsers are those of the License page's inline editor.
+ */
+export function numberEditorErrors(
+  values: NumberEditorValues,
+): NumberEditorErrors {
+  if (values.mode !== 'limit') return {};
+  const errors: NumberEditorErrors = {};
+  const limit = parseThresholdInput(values.limit);
+  if (values.limit.trim() === '') errors.limit = `${ERRORS}.limitRequired`;
+  else if (limit === null || limit < 0) errors.limit = `${ERRORS}.limitInvalid`;
+  if (values.enforcement === 'soft') {
+    const percent = parseOveragePercentInput(values.overagePercent);
+    if (percent === null) errors.overagePercent = `${ERRORS}.overageInvalid`;
+    else if (percent === 0) errors.overagePercent = `${ERRORS}.overageRequired`;
+  }
+  return errors;
+}
+
+/** The value the editor of a number holds, or nothing while a field is wrong. */
+export function parseNumberEditor(
+  values: NumberEditorValues,
+  perResource: boolean,
+): MatrixEditValue | undefined {
+  if (values.mode === 'notIncluded') return { kind: 'notIncluded' };
+  if (values.mode === 'unlimited') return { kind: 'unlimited', perResource };
+  if (Object.keys(numberEditorErrors(values)).length > 0) return undefined;
+
+  return {
+    kind: 'limit',
+    limit: parseThresholdInput(values.limit) ?? 0,
+    overagePercent:
+      values.enforcement === 'soft'
+        ? (parseOveragePercentInput(values.overagePercent) ?? 0)
+        : 0,
+    perResource,
+  };
+}
+
+/** What the editor of a configuration shows. */
+export type ConfigEditorValues = {
+  mode: 'config' | 'notIncluded';
+  text: string;
+};
+
+export function configEditorValues(value: MatrixEditValue): ConfigEditorValues {
+  return value.kind === 'config'
+    ? { mode: 'config', text: JSON.stringify(value.value, null, 2) }
+    : { mode: 'notIncluded', text: '{}' };
+}
+
+/**
+ * The key of the message that refuses a configuration, or nothing: a grant's
+ * configuration is a JSON object, so an array, a number or broken JSON is
+ * refused in the editor, before the server would.
+ */
+export function configEditorError(values: ConfigEditorValues) {
+  if (values.mode === 'notIncluded') return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(values.text);
+  } catch {
+    return `${ERRORS}.configInvalidJson`;
+  }
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    ? undefined
+    : `${ERRORS}.configNotObject`;
+}
+
+/** The value the editor of a configuration holds, or nothing while it is wrong. */
+export function parseConfigEditor(
+  values: ConfigEditorValues,
+): MatrixEditValue | undefined {
+  if (values.mode === 'notIncluded') return { kind: 'notIncluded' };
+  if (configEditorError(values)) return undefined;
+  return {
+    kind: 'config',
+    value: JSON.parse(values.text) as Record<string, unknown>,
+  };
+}

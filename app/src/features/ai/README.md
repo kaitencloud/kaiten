@@ -33,7 +33,7 @@ app/src/features/ai/
     ├── rate-card-model.ts    pure: families, versions in view, vendor groups, the `cell` reference
     ├── rate-card-*.tsx       the grid (on `functionals/matrix-grid`), its headers, a cell, the wildcard row, the empty states
     ├── reference-call-*.ts(x) the reference call of a request type and its dialog
-    ├── use-dirty-guard.ts    keeps unsent changes: in-page clicks, the router's blocker, beforeunload
+    ├── drops-rule-form.ts    which navigations drop the open rule form, for the shared `useDirtyGuard` (`@/hooks/use-dirty-guard`)
     ├── reveal-cell.ts        finds the cell of the open panel, which `functionals/matrix-grid` brings into view
     ├── engine.ts             what the feature takes from the domain's pricing engine
     └── panel/                the rule panel: ladder, states, rule form, preview, writes

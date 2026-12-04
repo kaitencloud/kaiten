@@ -4,7 +4,8 @@ import { installLicenseAppMocks } from '../_support/mocks/install-license-app-mo
 import { createLicenseMatrixModel } from './licenses.scenarios';
 
 // The Matrix tab of the Licenses page: every licence side by side, entitlement
-// by entitlement, read-only. What it shows is in the URL.
+// by entitlement. What it shows is in the URL. Editing it is
+// licenses.matrix-edit.spec.ts.
 
 const matrix = (page: Page) =>
   page.getByRole('table', {

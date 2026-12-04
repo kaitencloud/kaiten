@@ -9,11 +9,18 @@ import {
 } from '@tanstack/react-router';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vite-plus/test';
-import { dropsRuleForm, useDirtyGuard } from '../use-dirty-guard';
+import {
+  type DropsGuardedState,
+  leavesPage,
+  useDirtyGuard,
+} from '../use-dirty-guard';
+
+/** Which navigations drop the probe's changes; `leavesPage` unless a test says otherwise. */
+let drops: DropsGuardedState = leavesPage;
 
 /** The guard on a page of a real router, with what it says and its three verbs. */
 function Probe() {
-  const guard = useDirtyGuard();
+  const guard = useDirtyGuard({ drops });
 
   return (
     <div>
@@ -71,30 +78,19 @@ function renderGuard(kind: 'browser' | 'memory' = 'memory') {
 const asking = () => screen.getByTestId('asking').textContent;
 const click = (name: string) => act(() => screen.getByRole('button', { name }).click());
 
-describe('dropsRuleForm', () => {
-  const at = (search: Record<string, unknown>, pathname = '/ai/pricing') => ({ pathname, search });
+describe('leavesPage', () => {
+  it('drops the changes on another page only', () => {
+    const here = { pathname: '/ai/pricing', search: { cell: 'a' } };
 
-  it('is true for another page, cell, pool, request type or family', () => {
-    const open = at({ cell: 'pro~gpt-5', pool: 'credits' });
-
-    expect(dropsRuleForm(open, at({}, '/ai/models'))).toBe(true);
-    expect(dropsRuleForm(open, at({ cell: 'pro~*', pool: 'credits' }))).toBe(true);
-    expect(dropsRuleForm(open, at({ pool: 'credits' }))).toBe(true);
-    expect(dropsRuleForm(open, at({ cell: 'pro~gpt-5', pool: 'other' }))).toBe(true);
-    expect(dropsRuleForm(open, at({ cell: 'pro~gpt-5', pool: 'credits', type: 'EMBEDDING' }))).toBe(true);
-    expect(dropsRuleForm(open, at({ cell: 'pro~gpt-5', pool: 'credits', family: 'pro' }))).toBe(true);
-  });
-
-  it('is false for what keeps the form: the search box and the status filter', () => {
-    const open = at({ cell: 'pro~gpt-5', pool: 'credits' });
-
-    expect(dropsRuleForm(open, at({ cell: 'pro~gpt-5', pool: 'credits', q: 'gpt', status: 'all' }))).toBe(false);
+    expect(leavesPage(here, { pathname: '/ai/models', search: {} })).toBe(true);
+    expect(leavesPage(here, { pathname: '/ai/pricing', search: { cell: 'b' } })).toBe(false);
   });
 });
 
 describe('useDirtyGuard on a router', () => {
   afterEach(() => {
     cleanup();
+    drops = leavesPage;
     window.history.replaceState(null, '', '/');
   });
 
@@ -149,6 +145,23 @@ describe('useDirtyGuard on a router', () => {
 
     expect(asking()).toBe('false');
     expect(router.state.location.search).toMatchObject({ q: 'gpt' });
+  });
+
+  it('stops a change of the search that its owner says drops the changes', async () => {
+    drops = (current, next) =>
+      current.pathname !== next.pathname ||
+      (current.search as { cell?: string }).cell !==
+        (next.search as { cell?: string }).cell;
+    const { router } = renderGuard();
+    await screen.findByTestId('asking');
+    await click('dirty');
+
+    void act(() => {
+      void router.navigate({ search: { cell: 'pro~*' }, to: '/ai/pricing' });
+    });
+
+    await waitFor(() => expect(asking()).toBe('true'));
+    expect(router.state.location.search).toMatchObject({ cell: 'pro~gpt-5' });
   });
 
   it('asks the browser’s own question on tab close only while changes are unsent', async () => {
