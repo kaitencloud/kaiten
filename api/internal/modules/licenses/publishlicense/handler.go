@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/entitlementnotes"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/events"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/lifecycletransition"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema"
@@ -22,6 +23,9 @@ var transition = lifecycletransition.Transition{
 		}
 		return fmt.Sprintf("License %q is already published", slug)
 	},
+	// A cell still to decide means what the version sells is not settled: it
+	// is not put on sale until every such cell is decided or unmarked.
+	Guard: entitlementnotes.RefuseCellsToDecide,
 }
 
 // Deps lists exactly what this handler needs, instead of the full

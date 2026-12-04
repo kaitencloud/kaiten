@@ -33,11 +33,11 @@ func RegisterEndpoint(api huma.API, app Publisher) {
 		Method:      http.MethodPost,
 		Path:        "/licenses/{licenseSlug}/publish",
 		Summary:     "Publish a license version",
-		Description: "Puts a DRAFT license version on sale: it becomes PUBLISHED, so it can be made its family's default, and its family resolves to it when the family has no default and this is its highest published version. Only a draft can be published (409 PublishLicense.NotADraft); an archived version goes back on sale with unarchive-license. Emits LICENSE_PUBLISHED.",
+		Description: "Puts a DRAFT license version on sale: it becomes PUBLISHED, so it can be made its family's default, and its family resolves to it when the family has no default and this is its highest published version. Only a draft can be published (409 PublishLicense.NotADraft); an archived version goes back on sale with unarchive-license. A draft with an entitlement still to decide is not published (409 PublishLicense.CellsToDecide, the entitlements listed in errors[] with their slug as value). Emits LICENSE_PUBLISHED.",
 		Tags:        []string{"licenses"},
 		// The errors are raised by lifecycletransition, which checkapierrors
 		// does not follow, so the list is kept complete by hand: 404 for a
-		// missing version, 409 for one in another state.
+		// missing version, 409 for one in another state or with cells to decide.
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusInternalServerError},
 	}, RequiredScope, func(ctx context.Context, request *Request) (*Response, error) {
 		cl, err := caller.Organization(ctx)

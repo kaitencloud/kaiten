@@ -1,0 +1,58 @@
+package updatelicenseentitlementnotes
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	kaitenhuma "github.com/kaitencloud/kaiten/api/internal/infrastructure/http/huma"
+	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema"
+	"github.com/kaitencloud/kaiten/api/internal/platform/caller"
+)
+
+// Writer is the one facade method this operation calls. Declared here rather than
+// imported: internal/kaiten holds this use case, so naming it would close a cycle.
+type Writer interface {
+	UpdateEntitlementNotes(
+		ctx context.Context, cl caller.OrganizationCaller, licenseSlug string, cmd *Command,
+	) ([]schema.LicenseEntitlementNote, error)
+}
+
+// LicenseEntitlementNoteChanges lists the cells whose note this write replaces.
+type LicenseEntitlementNoteChanges struct {
+	Entries []schema.LicenseEntitlementNoteEntry `json:"entries" maxItems:"1000" nullable:"false" doc:"The notes to replace, one entry per entitlement; an entitlement not listed keeps its note"`
+}
+
+type Request struct {
+	LicenseSlug string `path:"licenseSlug" doc:"License version slug" example:"enterprise-license-v2"`
+	Body        LicenseEntitlementNoteChanges
+}
+
+type Response struct {
+	Body []schema.LicenseEntitlementNote `nullable:"false"`
+}
+
+func RegisterEndpoint(api huma.API, app Writer) {
+	kaitenhuma.RegisterScoped(api, huma.Operation{
+		OperationID: "update-license-entitlement-notes",
+		Method:      http.MethodPut,
+		Path:        "/licenses/{licenseSlug}/entitlement-notes",
+		Summary:     "Replace entitlement notes of a license version",
+		Description: "Replaces, in one transaction, the note of each entitlement listed: its text and whether the cell is to decide. An entry with an empty note that is not to decide removes the cell's note; an entitlement not listed keeps its own. Answers with every note of the version afterwards. A note's text may be written on a version in any state. To decide is refused on a version that is not a DRAFT (422 UpdateLicenseEntitlementNotes.ToDecideOnDraftOnly), on a combined entitlement (422 UpdateLicenseEntitlementNotes.EntitlementIsCombined) and on a cell the version grants (409 UpdateLicenseEntitlementNotes.EntitlementGranted), the refused entitlements listed in errors[]. Granting an entitlement clears its mark, and a version with a cell to decide is not published (409 PublishLicense.CellsToDecide). Writes no event and calls no webhook.",
+		Tags:        []string{"licenses"},
+		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusInternalServerError},
+	}, RequiredScope, func(ctx context.Context, request *Request) (*Response, error) {
+		cl, err := caller.Organization(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		notes, err := app.UpdateEntitlementNotes(ctx, cl, request.LicenseSlug, &Command{Entries: request.Body.Entries})
+		if err != nil {
+			return nil, err
+		}
+
+		return &Response{Body: notes}, nil
+	})
+}

@@ -293,6 +293,13 @@ func TestRequiredScopesReadsTheWholeOperation(t *testing.T) {
 			want:     []string{readCustomers},
 		},
 		{
+			// A working note on a version's cells is the licence's, read under
+			// the licence's scope and nothing else.
+			name:     "the notes beside a version's grants",
+			document: `{ licenses { items { entitlementNotes { entitlementSlug note toDecide updatedBy { name } } } } }`,
+			want:     []string{readLicenses},
+		},
+		{
 			name:     "the organization-wide audit trail",
 			document: `{ organizationAuditTrails { items { eventName } } }`,
 			want:     []string{readOrganizations},
