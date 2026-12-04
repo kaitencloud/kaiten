@@ -11,6 +11,9 @@ import {
 
 const RECOVERY_KEY = 'kaiten:form-recovery';
 
+// How far the page's clock is moved to be sure the pause before a write is over.
+const PAST_THE_WRITE_PAUSE_MS = 5_000;
+
 // The unsent input of the creation page, as the console keeps it in the browser: what is
 // typed on both steps, written as the person types, and offered back on the next visit.
 async function fillBothSteps(form: EntitlementFormDriver) {
@@ -236,11 +239,14 @@ test('keeps nothing of an edit, and never offers one', async ({ page }) => {
   const form = new EntitlementFormDriver(page);
 
   await installEntitlementAppMocks(page, createEntitlementsListModel());
+  // The page's own clock, installed before the page loads: the test moves it far past
+  // the pause a creation waits before it writes (a second, at the time of writing)
+  // instead of waiting for it.
+  await page.clock.install();
   await page.goto('/catalog/entitlements/api-calls?mode=configure');
   await expect(form.descriptionField()).toBeVisible();
   await form.descriptionField().fill('An edit that is not sent');
-  // Past the second that a creation waits before it writes.
-  await page.waitForTimeout(1_500);
+  await page.clock.runFor(PAST_THE_WRITE_PAUSE_MS);
 
   expect(await readConsoleStorage(page)).not.toContain(RECOVERY_KEY);
 
