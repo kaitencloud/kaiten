@@ -97,9 +97,18 @@ func TestAnonymousCheckoutRefusedAtConfirm(t *testing.T) {
 		require.Equal(t, "ConfirmCheckoutSession.EntitlementLimitReached", confirmProblem(t, opened, fiber.StatusConflict))
 		require.Equal(t, 1, quotas.compensations("customers"), "the customer reported first is given back")
 		require.Zero(t, customersWithEmail(t, "quota@startup.test"))
+		// The card is saved and the session OPEN with no customer: the page
+		// must tell it from one where nothing was entered, and not start a
+		// second checkout (§12.9).
+		stuck := readAnonymous(t, opened)
+		require.Equal(t, tier2.StatusOpen, stuck.Status)
+		require.Nil(t, stuck.CustomerSlug)
+		require.True(t, stuck.PaymentMethodSaved, "the setup completed, the completion did not")
 
 		quotas.refused = nil // the vendor lifts its limit: the same session completes
-		require.Equal(t, tier2.ConfirmCompleted, confirmAnonymous(t, opened).Status)
+		done := confirmAnonymous(t, opened)
+		require.Equal(t, tier2.ConfirmCompleted, done.Status)
+		require.True(t, done.Session.PaymentMethodSaved)
 	})
 
 	t.Run("a trial consumed after the card was given", func(t *testing.T) {
