@@ -741,6 +741,34 @@ export function createLicenseMatrixSaveModel(
   });
 }
 
+/**
+ * The matrix with notes: the catalogue to edit, where Starter v1 (published)
+ * notes how Seats is billed, Pro v1 (published) notes SSO, and the Starter v2
+ * draft has Exports to decide, with a note, which holds its publication.
+ */
+export function createLicenseMatrixNotesModel() {
+  return new LicenseAppModel({
+    ...licenseMatrixEditSeed(),
+    notes: {
+      pro: [{ entitlementSlug: 'sso', note: 'SAML only', toDecide: false }],
+      starter: [
+        {
+          entitlementSlug: 'seats',
+          note: 'Per seat, billed yearly',
+          toDecide: false,
+        },
+      ],
+      'starter-v2': [
+        {
+          entitlementSlug: 'exports',
+          note: 'Ask sales whether exports stay in Starter',
+          toDecide: true,
+        },
+      ],
+    },
+  });
+}
+
 function licenseMatrixCatalogue() {
   const version = (
     family: string,

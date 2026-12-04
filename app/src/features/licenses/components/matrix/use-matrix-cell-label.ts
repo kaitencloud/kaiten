@@ -5,6 +5,7 @@ import {
   formatConfigValue,
   type MatrixCellValue,
 } from '../../utils/license-matrix-cells.utils';
+import type { MatrixNote } from '../../utils/license-matrix-notes.utils';
 
 /**
  * What a cell says, as text: what the cell shows to a screen reader and what
@@ -41,7 +42,29 @@ export function useMatrixCellLabel() {
           return formatConfigValue(cell.value);
         case 'combined':
           return t('Pages.Licenses.Matrix.Cell.combined');
+        case 'toDecide':
+          return t('Pages.Licenses.Matrix.Cell.toDecide');
       }
+    },
+    [t],
+  );
+}
+
+/** What a note says, as text: its text, and "to decide" when it is marked, or that there is none. */
+export function useMatrixNoteLabel() {
+  const { t } = useTranslation();
+
+  return useCallback(
+    (note: MatrixNote): string => {
+      const parts = [
+        ...(note.toDecide ? [t('Pages.Licenses.Matrix.Cell.toDecide')] : []),
+        ...(note.note
+          ? [t('Pages.Licenses.Matrix.Cell.quoted', { note: note.note })]
+          : []),
+      ];
+      return parts.length > 0
+        ? parts.join(' · ')
+        : t('Pages.Licenses.Matrix.Cell.noNote');
     },
     [t],
   );

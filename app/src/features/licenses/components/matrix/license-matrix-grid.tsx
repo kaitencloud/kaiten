@@ -13,6 +13,10 @@ import type {
   MatrixGrantIndex,
   MatrixRowGroup,
 } from '../../utils/license-matrix-rows.utils';
+import {
+  countToDecide,
+  type MatrixNoteIndex,
+} from '../../utils/license-matrix-notes.utils';
 import { LicenseMatrixColumnHead } from './license-matrix-column-head';
 import { LicenseMatrixGroup, matrixColumnKey } from './license-matrix-group';
 
@@ -23,6 +27,8 @@ type LicenseMatrixGridProps = {
   emptyMessage: string;
   grants: MatrixGrantIndex;
   groups: MatrixRowGroup[];
+  /** The notes of every version's cells, as loaded. */
+  notes: MatrixNoteIndex;
   /** Opens the dialog of a new licence; absent for a session that may not create one. */
   onNewLicense?: () => void;
   onPickVersion: (familyKey: string, versionSlug: string) => void;
@@ -58,7 +64,7 @@ function NewLicenseCell({ onNewLicense }: { onNewLicense: () => void }) {
  */
 export function LicenseMatrixGrid(props: LicenseMatrixGridProps) {
   const { t } = useTranslation();
-  const { addons, columns, grants } = props;
+  const { addons, columns, grants, notes } = props;
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const { data: priced } = useLicensesWithPrices();
 
@@ -77,6 +83,7 @@ export function LicenseMatrixGrid(props: LicenseMatrixGridProps) {
           column={column}
           onPickVersion={props.onPickVersion}
           onToggleAllVersions={props.onToggleAllVersions}
+          toDecide={countToDecide(notes.get(matrixColumnKey(column)))}
           priced={priced?.find(
             (item: LicenseWithPrices) => item.id === column.license.id,
           )}
@@ -93,6 +100,7 @@ export function LicenseMatrixGrid(props: LicenseMatrixGridProps) {
         grants={grants}
         group={group}
         key={group.key}
+        notes={notes}
         onToggle={toggle}
         open={!folded.has(group.key)}
         trailingCell={Boolean(props.onNewLicense)}

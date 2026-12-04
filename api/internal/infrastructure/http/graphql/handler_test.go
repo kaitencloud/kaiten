@@ -664,6 +664,7 @@ var legitimateQueries = map[string]string{
 			items {
 				slug
 				entitlements { entitlementSlug value unlimited limitCapExceededOveragePercent }
+				entitlementNotes { entitlementSlug note toDecide }
 			}
 		}
 	}`,

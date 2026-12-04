@@ -11,6 +11,7 @@ import type {
   MatrixPlannedChange,
   MatrixPlanSource,
 } from '../../utils/license-matrix-save.utils';
+import { LicenseMatrixReviewNotes } from './license-matrix-review-notes';
 import { useMatrixCellLabel } from './use-matrix-cell-label';
 
 type LicenseMatrixReviewColumnProps = {
@@ -38,6 +39,12 @@ function useRoute(
   const { t } = useTranslation();
   const from = source.license.version;
   const { blocked, draft } = plan;
+  if (plan.inPlace) {
+    return {
+      note: undefined,
+      route: t(`${REVIEW}.routeNotesInPlace`, { from }),
+    };
+  }
   if (blocked === 'archived' || blocked === 'gone') {
     const key = blocked === 'gone' ? 'routeGone' : 'routeArchived';
     return { note: undefined, route: t(`${REVIEW}.${key}`, { from }) };
@@ -186,6 +193,8 @@ export function LicenseMatrixReviewColumn(
     !plan.blocked &&
     plan.changes.length === 0 &&
     plan.ops.length === 0 &&
+    plan.notes.changes.length === 0 &&
+    plan.notes.entries.length === 0 &&
     !plan.copyFrom;
 
   function renderSource(source: MatrixPlanSource) {
@@ -229,6 +238,7 @@ export function LicenseMatrixReviewColumn(
           {plan.changes.map(renderChange)}
         </ul>
       ) : null}
+      <LicenseMatrixReviewNotes nameOf={nameOf} plan={plan} />
       {plan.copyFrom && !plan.create && !plan.blocked ? (
         <p className="text-sm text-muted-foreground">
           {t(`${REVIEW}.finishCopy`)}

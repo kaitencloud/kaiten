@@ -54,7 +54,16 @@ function planColumn(
   const fresh = new Map([[sourceSlug, source]]);
   if (draft) fresh.set(draft.license.slug ?? '', draft);
   const plans = planMatrixSave(
-    [{ copy, draftSlug: draft?.license.slug, edits, familyKey, sourceSlug }],
+    [
+      {
+        copy,
+        draftSlug: draft?.license.slug,
+        edits,
+        familyKey,
+        notes: [],
+        sourceSlug,
+      },
+    ],
     fresh,
     new Map(options.choice ? [[sourceSlug, options.choice]] : []),
     {

@@ -12,7 +12,8 @@ type LicenseMatrixChoiceFieldProps<T extends string> = {
 /**
  * One choice among a few, as the matrix's editors ask it: a row of toggles
  * that always keeps one pressed. A press on the one already chosen changes
- * nothing.
+ * nothing. The choices share the width, and their words wrap rather than
+ * push the editor past a phone's screen.
  */
 export function LicenseMatrixChoiceField<T extends string>({
   ariaLabel,
@@ -28,7 +29,11 @@ export function LicenseMatrixChoiceField<T extends string>({
 
   function renderItem(item: T) {
     return (
-      <ToggleGroupItem className="flex-1" key={item} value={item}>
+      <ToggleGroupItem
+        className="h-auto min-h-8 flex-1 py-1 whitespace-normal"
+        key={item}
+        value={item}
+      >
         {labels[item]}
       </ToggleGroupItem>
     );

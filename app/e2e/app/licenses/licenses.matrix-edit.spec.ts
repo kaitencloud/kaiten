@@ -69,12 +69,13 @@ test.describe('editing the licence matrix', () => {
 
     // A BOOLEAN: one click. Starter v1 is published, so the change is for a
     // new draft of Starter.
-    const sso = await cell(page, 'SSO', 'Starter');
-    await sso.getByRole('button').click();
+    const cellOfSso = await cell(page, 'SSO', 'Starter');
+    const sso = cellOfSso.getByRole('button').first();
+    await sso.click();
     await expect(sso).toHaveAccessibleName(
       `Included, changed from Not included, ${NEW_DRAFT}`,
     );
-    await expect(sso.locator('[data-slot="unsaved-mark"]')).toBeVisible();
+    await expect(cellOfSso.locator('[data-slot="unsaved-mark"]')).toBeVisible();
 
     // A NUMBER: a hard limit in place of a soft one.
     const seatsEditor = await openEditor(page, 'Seats', 'Pro');
@@ -140,9 +141,9 @@ test.describe('editing the licence matrix', () => {
       .getByRole('combobox', { name: 'Version of Starter shown' })
       .click();
     await page.getByRole('option', { name: /v1/ }).click();
-    await expect(await cell(page, 'SSO', 'Starter')).toHaveAccessibleName(
-      `Included, changed from Not included, ${NEW_DRAFT}`,
-    );
+    await expect(
+      (await cell(page, 'SSO', 'Starter')).getByRole('button').first(),
+    ).toHaveAccessibleName(`Included, changed from Not included, ${NEW_DRAFT}`);
 
     // Undo one cell from its editor.
     const undo = await openEditor(page, 'Seats', 'Pro');
@@ -165,9 +166,9 @@ test.describe('editing the licence matrix', () => {
     await changes(page).getByRole('button', { name: 'Discard' }).click();
     await discardDialog(page).getByRole('button', { name: 'Discard' }).click();
     await expect(changes(page)).toHaveCount(0);
-    await expect(await cell(page, 'SSO', 'Starter')).toHaveAccessibleName(
-      'Not included',
-    );
+    await expect(
+      (await cell(page, 'SSO', 'Starter')).getByRole('button').first(),
+    ).toHaveAccessibleName('Not included');
     await expect(await cell(page, 'Branding', 'Pro')).toHaveAccessibleName(
       '{"theme":"dark"}',
     );
@@ -179,7 +180,12 @@ test.describe('editing the licence matrix', () => {
     // In-app, so that Back is the router's and not a document load.
     await page.goto('/catalog/licenses');
     await page.getByRole('link', { name: 'Matrix' }).click();
-    await (await cell(page, 'SSO', 'Starter')).getByRole('button').click();
+    await (
+      await cell(page, 'SSO', 'Starter')
+    )
+      .getByRole('button')
+      .first()
+      .click();
     await expect(changes(page)).toContainText('1 unsaved change');
 
     // The List tab: kept.
@@ -210,24 +216,30 @@ test.describe('editing the licence matrix', () => {
     await expect(page).toHaveURL(/\/catalog\/licenses\/pro$/);
   });
 
-  test('offers no editor on a combined entitlement or an archived version', async ({
+  test('offers only the note on a combined entitlement or an archived version', async ({
     page,
   }) => {
     await openMatrix(page);
+    // No version grants a combined entitlement: its note alone is edited.
+    await (await cell(page, 'Capacity', 'Pro')).getByRole('button').click();
+    const capacity = page.getByRole('form', { name: 'Note on Capacity' });
+    await expect(capacity.getByRole('textbox')).toHaveAccessibleName(
+      'Note on Capacity',
+    );
     await expect(
-      (await cell(page, 'Capacity', 'Pro')).getByRole('button'),
+      capacity.getByRole('button', { name: 'To decide' }),
     ).toHaveCount(0);
-    await expect(
-      (await cell(page, 'Seats', 'Pro')).getByRole('button'),
-    ).toHaveCount(1);
+    await capacity.getByRole('button', { name: 'Cancel' }).click();
+    await expect(capacity).toBeHidden();
 
     await page.getByRole('button', { name: '2 licenses' }).click();
     await page.getByRole('menuitemcheckbox', { name: /Legacy/ }).click();
     await page.keyboard.press('Escape');
     await expect(await cell(page, 'Seats', 'Legacy')).toHaveAccessibleName('3');
-    await expect(
-      (await cell(page, 'Seats', 'Legacy')).getByRole('button'),
-    ).toHaveCount(0);
+    await (await cell(page, 'Seats', 'Legacy')).getByRole('button').click();
+    const legacy = page.getByRole('form', { name: 'Note on Seats' });
+    await expect(legacy).toBeVisible();
+    await expect(legacy.getByRole('textbox', { name: 'Limit' })).toHaveCount(0);
   });
 
   test('a session that may not update the licences reads the matrix and edits nothing', async ({

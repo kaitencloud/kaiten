@@ -11,11 +11,13 @@ import {
   buildMatrixColumns,
   buildMatrixFamilies,
   defaultMatrixVersion,
+  type MatrixColumn,
 } from '../license-matrix-columns.utils';
 import {
   isIncluded,
   matrixCellKey,
   matrixCellValue,
+  type MatrixCellValue,
 } from '../license-matrix-cells.utils';
 import { buildMatrixCsv } from '../license-matrix-csv.utils';
 import {
@@ -23,7 +25,9 @@ import {
   cellOf,
   indexMatrixGrants,
   keepDifferences,
+  shownCellOf,
 } from '../license-matrix-rows.utils';
+import { indexMatrixNotes } from '../license-matrix-notes.utils';
 
 const version = (
   family: string,
@@ -164,6 +168,31 @@ describe('the rows of the matrix', () => {
     ] as MatrixVersionGrants[]);
     expect(keepDifferences(groups, more, ['a', 'b']).map((g) => g.key)).toEqual(['quotas']);
   });
+
+  it('reads a cell to decide as a value of its own, and a note’s text as no difference', () => {
+    const versions = [
+      {
+        entitlementNotes: [
+          { entitlementSlug: 'sso', note: '', toDecide: true },
+          { entitlementSlug: 'seats', note: 'Ask sales', toDecide: false },
+        ],
+        entitlements: [grant('seats', { type: 'number', value: 5 })],
+        slug: 'a',
+      },
+      { entitlementNotes: [], entitlements: [grant('seats', { type: 'number', value: 5 })], slug: 'b' },
+    ] as MatrixVersionGrants[];
+    const grants = indexMatrixGrants(versions);
+    const notes = indexMatrixNotes(versions);
+    const groups = buildMatrixRowGroups(ENTITLEMENTS, '');
+
+    expect(shownCellOf(grants, notes, groups.at(-1)!.rows[0]!, 'a')).toEqual({ kind: 'toDecide' });
+    expect(keepDifferences(groups, grants, ['a', 'b'], notes).flatMap((g) => g.rows.map((r) => r.slug))).toEqual([
+      'sso',
+    ]);
+    // Without the notes, `sso` reads "not included" in both, and nothing differs.
+    expect(keepDifferences(groups, grants, ['a', 'b'])).toEqual([]);
+    expect(isIncluded({ kind: 'toDecide' })).toBe(false);
+  });
 });
 
 describe('a cell of the matrix', () => {
@@ -209,19 +238,57 @@ describe('the CSV export', () => {
       { entitlements: [grant('seats', { type: 'number', value: 5 })], slug: 'starter-v1' },
     ] as MatrixVersionGrants[]);
     const groups = buildMatrixRowGroups([entitlement('seats')], '');
-    const csv = buildMatrixCsv(columns, groups, grants, {
-      cell: (cell) => (cell.kind === 'limit' ? String(cell.limit) : cell.kind),
-      column: (column) => `${column.family.name} v${column.license.version}`,
+    const labels = {
+      cell: (cell: MatrixCellValue) => (cell.kind === 'limit' ? String(cell.limit) : cell.kind),
+      column: (column: MatrixColumn) => `${column.family.name} v${column.license.version}`,
       entitlement: 'Entitlement',
       group: 'Group',
       noGroup: 'None',
+      note: (column: MatrixColumn) => `${column.family.name} v${column.license.version} note`,
       slug: 'Slug',
-    });
+      toDecide: (column: MatrixColumn) => `${column.family.name} v${column.license.version} to decide`,
+      toDecideMark: 'yes',
+    };
+    const csv = buildMatrixCsv(columns, groups, grants, labels);
 
     expect(Papa.parse(csv).data).toEqual([
-      ['Group', 'Entitlement', 'Slug', 'Starter v1'],
-      ['None', 'Seats', 'seats', '5'],
+      ['Group', 'Entitlement', 'Slug', 'Starter v1', 'Starter v1 note', 'Starter v1 to decide'],
+      ['None', 'Seats', 'seats', '5', '', ''],
     ]);
     expect(cellOf(grants, groups[0]!.rows[0]!, 'starter-v2')).toEqual({ kind: 'notIncluded' });
+  });
+
+  it('writes the note of each cell, and says which cells are to decide', () => {
+    const columns = buildMatrixColumns(families, search({ families: 'starter' }));
+    const versions = [
+      {
+        entitlementNotes: [{ entitlementSlug: 'seats', note: 'Ask, sales', toDecide: true }],
+        entitlements: [],
+        slug: 'starter-v1',
+      },
+    ] as MatrixVersionGrants[];
+    const groups = buildMatrixRowGroups([entitlement('seats')], '');
+    const csv = buildMatrixCsv(
+      columns,
+      groups,
+      indexMatrixGrants(versions),
+      {
+        cell: (cell) => cell.kind,
+        column: () => 'Starter v1',
+        entitlement: 'Entitlement',
+        group: 'Group',
+        noGroup: 'None',
+        note: () => 'Note',
+        slug: 'Slug',
+        toDecide: () => 'To decide',
+        toDecideMark: 'yes',
+      },
+      indexMatrixNotes(versions),
+    );
+
+    expect(Papa.parse(csv).data).toEqual([
+      ['Group', 'Entitlement', 'Slug', 'Starter v1', 'Note', 'To decide'],
+      ['None', 'Seats', 'seats', 'toDecide', 'Ask, sales', 'yes'],
+    ]);
   });
 });

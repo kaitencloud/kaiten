@@ -23,6 +23,10 @@ import {
   type MatrixGrantIndex,
   type MatrixRowGroup,
 } from '../utils/license-matrix-rows.utils';
+import {
+  indexMatrixNotes,
+  type MatrixNoteIndex,
+} from '../utils/license-matrix-notes.utils';
 
 /** The published add-ons that grant an entitlement on a family, by family key then slug. */
 export type MatrixAddonIndex = ReadonlyMap<
@@ -37,6 +41,8 @@ export type LicenseMatrixView = {
   families: MatrixFamily[];
   grants: MatrixGrantIndex;
   groups: MatrixRowGroup[];
+  /** The notes of every version's cells, as loaded. */
+  notes: MatrixNoteIndex;
   /** Every row before "differences only", for the counts of the toolbar. */
   rowCount: number;
 };
@@ -92,6 +98,7 @@ export function useLicenseMatrix(search: MatrixSearch): LicenseMatrixView {
     () => indexMatrixGrants(versionGrants),
     [versionGrants],
   );
+  const notes = useMemo(() => indexMatrixNotes(versionGrants), [versionGrants]);
   const allGroups = useMemo(
     () => buildMatrixRowGroups(entitlementList?.items ?? [], search.q),
     [entitlementList, search.q],
@@ -103,9 +110,10 @@ export function useLicenseMatrix(search: MatrixSearch): LicenseMatrixView {
             allGroups,
             grants,
             columns.map((column) => column.license.slug ?? ''),
+            notes,
           )
         : allGroups,
-    [allGroups, columns, grants, search.diff],
+    [allGroups, columns, grants, notes, search.diff],
   );
 
   // One read per family shown, of the version its first column shows: an add-on
@@ -130,6 +138,7 @@ export function useLicenseMatrix(search: MatrixSearch): LicenseMatrixView {
     families,
     grants,
     groups,
+    notes,
     rowCount: new Set(allGroups.flatMap((g) => g.rows.map((r) => r.slug))).size,
   };
 }

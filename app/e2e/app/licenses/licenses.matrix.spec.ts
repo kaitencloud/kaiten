@@ -58,12 +58,14 @@ test.describe('the licence matrix', () => {
     await expect(await cell(page, 'Seats', 'Pro')).toHaveAccessibleName(
       '50, soft limit +20%',
     );
-    await expect(await cell(page, 'SSO', 'Starter')).toHaveAccessibleName(
-      'Not included',
-    );
-    await expect(await cell(page, 'SSO', 'Pro')).toHaveAccessibleName(
-      'Included',
-    );
+    // A BOOLEAN cell holds its one-click toggle, whose name is its value,
+    // and the button of its note.
+    await expect(
+      (await cell(page, 'SSO', 'Starter')).getByRole('button').first(),
+    ).toHaveAccessibleName('Not included');
+    await expect(
+      (await cell(page, 'SSO', 'Pro')).getByRole('button').first(),
+    ).toHaveAccessibleName('Included');
     // No version grants a combined entitlement: it sums its sources.
     await expect(await cell(page, 'Capacity', 'Pro')).toHaveAccessibleName(
       'Sum of its sources',

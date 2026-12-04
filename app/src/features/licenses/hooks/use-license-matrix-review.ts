@@ -8,7 +8,10 @@ import {
   selectMatrixEditCount,
   selectMatrixPendingCopyCount,
 } from '../store';
-import { matrixConflictKey } from '../utils/license-matrix-conflicts.utils';
+import {
+  matrixConflictKey,
+  matrixNoteConflictKey,
+} from '../utils/license-matrix-conflicts.utils';
 import type {
   MatrixColumnPlan,
   MatrixDraftChoice,
@@ -73,6 +76,9 @@ export function useLicenseMatrixReview(
     for (const { edit } of state.snapshot.conflicts) {
       buffer.actions.revert(edit.versionSlug, edit.entitlementSlug);
     }
+    buffer.actions.discardNotes(
+      state.snapshot.noteConflicts.map(({ edit }) => edit),
+    );
     await invalidateLicenseLists(queryClient);
     if (isEmpty()) close();
     else await load();
@@ -85,7 +91,10 @@ export function useLicenseMatrixReview(
     try {
       const result = await save.save(
         choices,
-        new Set(state.snapshot.conflicts.map(matrixConflictKey)),
+        new Set([
+          ...state.snapshot.conflicts.map(matrixConflictKey),
+          ...state.snapshot.noteConflicts.map(matrixNoteConflictKey),
+        ]),
       );
       if (result.kind === 'conflicts') {
         setState({ snapshot: result.snapshot, status: 'ready' });
@@ -105,6 +114,7 @@ export function useLicenseMatrixReview(
       buffer.actions.discardVersion(slug);
       buffer.actions.finishCopy(slug);
     }
+    buffer.actions.discardNotes(plan.notes.moved);
     if (isEmpty()) close();
     else await load();
   }

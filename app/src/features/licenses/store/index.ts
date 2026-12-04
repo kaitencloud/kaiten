@@ -24,10 +24,14 @@ export type {
   LicenseMatrixBufferStore,
   LicenseMatrixBufferStoreActions,
   LicenseMatrixBufferStoreState,
+  MatrixCellRef,
   MatrixDraftCopy,
   MatrixEdit,
   MatrixEditIndex,
+  MatrixNoteEdit,
+  MatrixNoteEditIndex,
   SetMatrixEditInput,
+  SetMatrixNoteInput,
 } from './license-matrix-buffer-store';
 export {
   createLicenseMatrixBufferStore,
@@ -35,6 +39,8 @@ export {
   selectMatrixEditCount,
   selectMatrixEditedVersionCount,
   selectMatrixEdits,
+  selectMatrixNoteEdit,
+  selectMatrixNoteEdits,
   selectMatrixPendingCopyCount,
   selectMatrixVersionUnsaved,
 } from './license-matrix-buffer-store';

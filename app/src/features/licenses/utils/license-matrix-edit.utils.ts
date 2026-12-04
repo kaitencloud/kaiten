@@ -9,9 +9,20 @@ import {
   parseOveragePercentInput,
   parseThresholdInput,
 } from './license-entitlements.utils';
+import {
+  countNoteCharacters,
+  MATRIX_NOTE_MAX_LENGTH,
+} from './license-matrix-notes.utils';
 
-/** What a cell can be set to: anything it can read, but the sum of a combined entitlement. */
-export type MatrixEditValue = Exclude<MatrixCellValue, { kind: 'combined' }>;
+/**
+ * What a cell's grant can be set to: anything a grant can read, but the sum of
+ * a combined entitlement. "To decide" is no grant: it is the note's mark, and
+ * the cell then has no grant.
+ */
+export type MatrixEditValue = Exclude<
+  MatrixCellValue,
+  { kind: 'combined' } | { kind: 'toDecide' }
+>;
 
 /**
  * Where an edit is written at the save. The matrix never writes on a published
@@ -29,6 +40,9 @@ export type MatrixEditRefusal =
 
 /** The editor a cell opens, from the type of its entitlement. */
 export type MatrixEditorKind = 'boolean' | 'config' | 'number';
+
+/** Why a cell's note cannot be edited. */
+export type MatrixNoteRefusal = 'aiUnavailable' | 'noPermission';
 
 type EditableEntitlement = Pick<Entitlement, 'type' | 'usageSource'>;
 
@@ -81,6 +95,22 @@ export function matrixEditRefusal(
   return undefined;
 }
 
+/**
+ * Why a cell's note cannot be edited, or nothing when it can. A note's text is
+ * written on a version in any state, in place, and on a combined entitlement
+ * too, with `license.update` alone. The API hides, and refuses, the notes of
+ * an AI credit entitlement while AI credits are off.
+ */
+export function matrixNoteRefusal(
+  input: Pick<RefusalInput, 'aiAvailable' | 'entitlement' | 'mayUpdate'>,
+): MatrixNoteRefusal | undefined {
+  if (!input.mayUpdate) return 'noPermission';
+  if (!input.aiAvailable && isAiEntitlement(input.entitlement.type)) {
+    return 'aiUnavailable';
+  }
+  return undefined;
+}
+
 export function matrixEditorKind(type: Entitlement['type']): MatrixEditorKind {
   if (type === 'BOOLEAN') return 'boolean';
   if (type === 'CONFIG') return 'config';
@@ -102,7 +132,8 @@ export const toggleBooleanValue = (value: MatrixEditValue): MatrixEditValue =>
 export type NumberEditorValues = {
   enforcement: 'hard' | 'soft';
   limit: string;
-  mode: 'limit' | 'notIncluded' | 'unlimited';
+  /** "To decide" is no grant: the cell's note carries the mark. */
+  mode: 'limit' | 'notIncluded' | 'toDecide' | 'unlimited';
   overagePercent: string;
 };
 
@@ -133,6 +164,12 @@ export type NumberEditorErrors = Partial<
 
 const ERRORS = 'Pages.Licenses.Matrix.Editor.Errors';
 
+/** The key of the message that refuses a note, or nothing: at most 500 characters. */
+export const noteEditorError = (text: string) =>
+  countNoteCharacters(text.trim()) > MATRIX_NOTE_MAX_LENGTH
+    ? `${ERRORS}.noteTooLong`
+    : undefined;
+
 /**
  * What the editor of a number says is wrong, field by field: a limit is a
  * whole number from 0, and a soft limit allows a whole percentage above 0.
@@ -159,7 +196,9 @@ export function parseNumberEditor(
   values: NumberEditorValues,
   perResource: boolean,
 ): MatrixEditValue | undefined {
-  if (values.mode === 'notIncluded') return { kind: 'notIncluded' };
+  if (values.mode === 'notIncluded' || values.mode === 'toDecide') {
+    return { kind: 'notIncluded' };
+  }
   if (values.mode === 'unlimited') return { kind: 'unlimited', perResource };
   if (Object.keys(numberEditorErrors(values)).length > 0) return undefined;
 
@@ -176,7 +215,7 @@ export function parseNumberEditor(
 
 /** What the editor of a configuration shows. */
 export type ConfigEditorValues = {
-  mode: 'config' | 'notIncluded';
+  mode: 'config' | 'notIncluded' | 'toDecide';
   text: string;
 };
 
@@ -192,7 +231,7 @@ export function configEditorValues(value: MatrixEditValue): ConfigEditorValues {
  * refused in the editor, before the server would.
  */
 export function configEditorError(values: ConfigEditorValues) {
-  if (values.mode === 'notIncluded') return undefined;
+  if (values.mode !== 'config') return undefined;
   let parsed: unknown;
   try {
     parsed = JSON.parse(values.text);
@@ -208,7 +247,7 @@ export function configEditorError(values: ConfigEditorValues) {
 export function parseConfigEditor(
   values: ConfigEditorValues,
 ): MatrixEditValue | undefined {
-  if (values.mode === 'notIncluded') return { kind: 'notIncluded' };
+  if (values.mode !== 'config') return { kind: 'notIncluded' };
   if (configEditorError(values)) return undefined;
   return {
     kind: 'config',

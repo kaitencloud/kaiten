@@ -1,6 +1,7 @@
 import type {
   MatrixDraftCopy,
   MatrixEdit,
+  MatrixNoteEdit,
 } from '../store/license-matrix-buffer-store';
 
 /** One column a save touches: a version with edits, or a draft a save left unfinished. */
@@ -11,12 +12,16 @@ export type MatrixSaveTouch = {
   draftSlug?: string;
   edits: MatrixEdit[];
   familyKey: string;
+  /** The cells of the column whose note is changed. */
+  notes: MatrixNoteEdit[];
   sourceSlug: string;
 };
 
 /** The edits of the buffer, version by version, in the order they were made. */
-export function groupEditsByVersion(edits: readonly MatrixEdit[]) {
-  const byVersion = new Map<string, MatrixEdit[]>();
+export function groupEditsByVersion<T extends { versionSlug: string }>(
+  edits: readonly T[],
+) {
+  const byVersion = new Map<string, T[]>();
   for (const edit of edits) {
     byVersion.set(edit.versionSlug, [
       ...(byVersion.get(edit.versionSlug) ?? []),
@@ -27,33 +32,39 @@ export function groupEditsByVersion(edits: readonly MatrixEdit[]) {
 }
 
 /**
- * The columns a save touches, from the buffer: each version with edits, and
- * each draft a save made and has not finished.
+ * The columns a save touches, from the buffer: each version with edits, of
+ * its grants or of its notes, and each draft a save made and has not finished.
  */
 export function touchedColumns(
   edits: readonly MatrixEdit[],
   copies: ReadonlyMap<string, MatrixDraftCopy>,
   draftOf: (familyKey: string) => string | undefined,
+  notes: readonly MatrixNoteEdit[] = [],
 ): MatrixSaveTouch[] {
-  const touches = [...groupEditsByVersion(edits)].map(
-    ([sourceSlug, cells]): MatrixSaveTouch => {
-      const familyKey = cells[0]?.familyKey ?? '';
-      const draftSlug = draftOf(familyKey);
-      return {
-        copy: copies.get(sourceSlug),
-        draftSlug: draftSlug === sourceSlug ? undefined : draftSlug,
-        edits: cells,
-        familyKey,
-        sourceSlug,
-      };
-    },
-  );
+  const grantsBy = groupEditsByVersion(edits);
+  const notesBy = groupEditsByVersion(notes);
+  const slugs = [...new Set([...grantsBy.keys(), ...notesBy.keys()])];
+  const touches = slugs.map((sourceSlug): MatrixSaveTouch => {
+    const cells = grantsBy.get(sourceSlug) ?? [];
+    const noteCells = notesBy.get(sourceSlug) ?? [];
+    const familyKey = cells[0]?.familyKey ?? noteCells[0]?.familyKey ?? '';
+    const draftSlug = draftOf(familyKey);
+    return {
+      copy: copies.get(sourceSlug),
+      draftSlug: draftSlug === sourceSlug ? undefined : draftSlug,
+      edits: cells,
+      familyKey,
+      notes: noteCells,
+      sourceSlug,
+    };
+  });
   for (const [draftSlug, copy] of copies) {
     if (touches.some((touch) => touch.sourceSlug === draftSlug)) continue;
     touches.push({
       copy,
       edits: [],
       familyKey: copy.familyKey,
+      notes: [],
       sourceSlug: draftSlug,
     });
   }

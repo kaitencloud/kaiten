@@ -10,6 +10,7 @@ import {
   handleDeprecateLicensePrice,
   handleGetInstances,
   handleGetLicense,
+  handleGetLicenseEntitlementNotes,
   handleGetLicenseEntitlements,
   handleGetLicensePrice,
   handleGetLicenses,
@@ -21,6 +22,7 @@ import {
   handleUnarchiveLicense,
   handleUpdateLicense,
   handleUpdateLicenseEntitlement,
+  handleUpdateLicenseEntitlementNotes,
   handleUpdateLicenseFamily,
   handleUpdateLicensePrice,
 } from '@/api-client/msw.gen';
@@ -109,6 +111,19 @@ const sellingHandlers = (model: LicenseAppModel, persist: PersistMswState) => [
       model.deleteGrant(params.licenseSlug, params.entitlementSlug);
       persist();
       return new HttpResponse(null, { status: 204 });
+    }),
+  ),
+  // The notes beside the grants, and their "to decide" mark.
+  handleGetLicenseEntitlementNotes(
+    withProblems(({ params }) =>
+      HttpResponse.json(model.listNotes(params.licenseSlug)),
+    ),
+  ),
+  handleUpdateLicenseEntitlementNotes(
+    withProblems(async ({ params, request }) => {
+      const notes = model.updateNotes(params.licenseSlug, await request.json());
+      persist();
+      return HttpResponse.json(notes);
     }),
   ),
   handleListLicensePrices(
@@ -238,7 +253,7 @@ export const licenseHandlers = (
       ),
     ),
     asFallback(handleGetInstances({ body: { hasMore: false, items: [] } })),
-    // The matrix's grants, read from the versions this model holds.
+    // The matrix's grants and notes, read from the versions this model holds.
     graphqlOperationHandler({
       LicenseMatrix: (variables) => licenseMatrixAnswer(model, variables),
     }),

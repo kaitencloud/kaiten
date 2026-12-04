@@ -124,7 +124,7 @@ test.describe('saving the licence matrix', () => {
     // The column now shows the draft, saved.
     await expect(page).toHaveURL(/versions=pro%3Apro-v2/);
     await expect(await matrix.cell('Seats', 'Pro')).toHaveAccessibleName('80');
-    await expect(await matrix.cell('SSO', 'Pro')).toHaveAccessibleName(
+    await expect(await matrix.value('SSO', 'Pro')).toHaveAccessibleName(
       'Not included',
     );
     await expect(matrix.changes()).toHaveCount(0);
@@ -191,7 +191,7 @@ test.describe('saving the licence matrix', () => {
     await expect(matrix.changes()).toContainText(
       '3 unsaved changes on 1 license version',
     );
-    await expect(await matrix.cell('SSO', 'Pro')).toHaveAccessibleName(
+    await expect(await matrix.value('SSO', 'Pro')).toHaveAccessibleName(
       'Included, changed from Not included, not saved',
     );
     await expect(await matrix.cell('Seats', 'Pro')).toHaveAccessibleName(

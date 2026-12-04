@@ -1,6 +1,7 @@
 import type {
   MatrixDraftCopy,
   MatrixEdit,
+  MatrixNoteEdit,
 } from '../store/license-matrix-buffer-store';
 import { matrixCellKey } from './license-matrix-cells.utils';
 import {
@@ -13,6 +14,12 @@ import {
   type MatrixEditValue,
   sameMatrixValue,
 } from './license-matrix-edit.utils';
+import {
+  EMPTY_NOTE,
+  type MatrixNote,
+  type MatrixNoteMap,
+  sameNote,
+} from './license-matrix-notes.utils';
 
 const editableCell = (
   cell: ReturnType<typeof cellOfGrants>,
@@ -81,3 +88,27 @@ export function findCopyConflicts(
 /** One key per conflict and per value found: a conflict seen once is not asked about again. */
 export const matrixConflictKey = ({ edit, now }: MatrixConflict) =>
   `${edit.versionSlug}:${edit.entitlementSlug}:${matrixCellKey(now)}`;
+
+/** A cell whose saved note is no longer the one the matrix had loaded. */
+export type MatrixNoteConflict = { edit: MatrixNoteEdit; now: MatrixNote };
+
+/**
+ * The notes changed on the server since the matrix read them, as the grants'
+ * are: an edit's note compared with what the version holds now. A version
+ * deleted since is the review's to say, not a conflict.
+ */
+export function findNoteConflicts(
+  notes: readonly MatrixNoteEdit[],
+  fresh: ReadonlyMap<string, MatrixNoteMap>,
+): MatrixNoteConflict[] {
+  return notes.flatMap((edit) => {
+    const held = fresh.get(edit.versionSlug);
+    if (!held) return [];
+    const now = held.get(edit.entitlementSlug) ?? EMPTY_NOTE;
+    return sameNote(now, edit.before) ? [] : [{ edit, now }];
+  });
+}
+
+/** One key per note conflict and per note found. */
+export const matrixNoteConflictKey = ({ edit, now }: MatrixNoteConflict) =>
+  `note:${edit.versionSlug}:${edit.entitlementSlug}:${now.toDecide}:${now.note}`;

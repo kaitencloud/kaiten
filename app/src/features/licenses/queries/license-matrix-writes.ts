@@ -3,10 +3,12 @@ import {
   createLicense,
   deleteLicenseEntitlement,
   getLicense,
+  getLicenseEntitlementNotes,
   getLicenseEntitlements,
   type License,
   type LicenseWritable,
   updateLicenseEntitlement,
+  updateLicenseEntitlementNotes,
 } from '@/api-client';
 import { FRESH_READ_OPTIONS } from '@/lib/api/fresh-write';
 import { fetchAllPages, MAX_PAGE_SIZE } from '@/lib/api/pagination';
@@ -16,19 +18,24 @@ import {
   type MatrixGrantOp,
   matrixGrantOf,
 } from '../utils/license-matrix-grants.utils';
+import {
+  type MatrixNoteEntry,
+  noteMapOf,
+} from '../utils/license-matrix-notes.utils';
 import type { MatrixVersionState } from '../utils/license-matrix-save.utils';
 
 /**
  * The calls of the matrix's save: a version read again just before it is
- * written (never from the cache), its new draft, and one grant write at a
- * time. None refreshes anything: the save refreshes once, at its end.
+ * written (never from the cache), its new draft, one grant write at a time,
+ * and one write of a version's notes. None refreshes anything: the save
+ * refreshes once, at its end.
  */
 
-/** A version and what it grants, as the server holds them now. */
+/** A version, what it grants and the notes of its cells, as the server holds them now. */
 export async function readMatrixVersion(
   licenseSlug: string,
 ): Promise<MatrixVersionState> {
-  const [{ data: license }, grants] = await Promise.all([
+  const [{ data: license }, grants, { data: notes }] = await Promise.all([
     getLicense({
       ...FRESH_READ_OPTIONS,
       path: { licenseSlug },
@@ -45,9 +52,33 @@ export async function readMatrixVersion(
           })
         ).data,
     ),
+    getLicenseEntitlementNotes({
+      ...FRESH_READ_OPTIONS,
+      path: { licenseSlug },
+      throwOnError: true,
+    }),
   ]);
 
-  return { grants: grantMapOf(grants.map(matrixGrantOf)), license };
+  return {
+    grants: grantMapOf(grants.map(matrixGrantOf)),
+    license,
+    notes: noteMapOf(notes),
+  };
+}
+
+/**
+ * Writes the notes of a version in one request: each entry replaces its
+ * cell's note, an empty one removes it, and a cell not listed keeps its own.
+ */
+export async function writeMatrixNotes(
+  licenseSlug: string,
+  entries: MatrixNoteEntry[],
+) {
+  await updateLicenseEntitlementNotes({
+    body: { entries },
+    path: { licenseSlug },
+    throwOnError: true,
+  });
 }
 
 /** Creates a version: the draft of a published one, or a new family. */

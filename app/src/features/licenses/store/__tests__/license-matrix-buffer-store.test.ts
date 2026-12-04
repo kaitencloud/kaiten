@@ -7,6 +7,8 @@ import {
   selectMatrixEditCount,
   selectMatrixEditedVersionCount,
   selectMatrixEdits,
+  selectMatrixNoteEdit,
+  selectMatrixNoteEdits,
   selectMatrixPendingCopyCount,
   selectMatrixVersionUnsaved,
 } from '../license-matrix-buffer-store';
@@ -225,5 +227,73 @@ describe('createLicenseMatrixBufferStore', () => {
     first.actions.setEdit(seatsOnPro(eighty));
 
     expect(selectMatrixEditCount(second.store.state)).toBe(0);
+  });
+});
+
+describe('the notes of the buffer', () => {
+  const noNote = { note: '', toDecide: false };
+  const seatsNote = (note: string, toDecide = false) => ({
+    entitlementSlug: 'seats',
+    familyKey: 'family-pro',
+    loaded: noNote,
+    value: { note, toDecide },
+    versionSlug: 'pro',
+  });
+
+  it('keeps a note beside the grant edit of its cell, counted once with it', () => {
+    const { actions, store } = createLicenseMatrixBufferStore();
+    actions.setNote(seatsNote('  Ask sales  '));
+
+    expect(selectMatrixNoteEdit(store.state, 'pro', 'seats')).toMatchObject({
+      after: { note: 'Ask sales', toDecide: false },
+      before: noNote,
+    });
+    expect(selectMatrixEditCount(store.state)).toBe(1);
+    expect(selectMatrixVersionUnsaved(store.state, 'pro')).toBe(true);
+
+    actions.setEdit(seatsOnPro(eighty));
+    actions.setNote({ ...seatsNote('Other'), versionSlug: 'starter-v2' });
+    expect(selectMatrixEditCount(store.state)).toBe(2);
+    expect(selectMatrixEditedVersionCount(store.state)).toBe(2);
+  });
+
+  it('drops a note set back to what was loaded, and undoes a cell as a whole', () => {
+    const { actions, store } = createLicenseMatrixBufferStore();
+    actions.setNote(seatsNote('Ask'));
+    actions.setNote(seatsNote(' '));
+    expect(selectMatrixNoteEdits(store.state)).toEqual([]);
+
+    actions.setNote(seatsNote('', true));
+    actions.setEdit(seatsOnPro(eighty));
+    // A grant written leaves the note to its own write.
+    actions.revert('pro', 'seats');
+    expect(selectMatrixNoteEdit(store.state, 'pro', 'seats')).toBeDefined();
+    actions.revertCell('pro', 'seats');
+    expect(selectMatrixEditCount(store.state)).toBe(0);
+  });
+
+  it('restates notes on the version a save writes, and drops them once written', () => {
+    const { actions, store } = createLicenseMatrixBufferStore();
+    actions.setNote(seatsNote('', true));
+    const restated = {
+      after: { note: '', toDecide: true },
+      before: noNote,
+      entitlementSlug: 'seats',
+      familyKey: 'family-pro',
+      versionSlug: 'pro-v2',
+    };
+
+    actions.restateNotes(
+      [{ entitlementSlug: 'seats', versionSlug: 'pro' }],
+      'pro-v2',
+      [restated],
+    );
+    expect(selectMatrixNoteEdits(store.state)).toEqual([restated]);
+
+    actions.discardNotes([{ entitlementSlug: 'seats', versionSlug: 'pro-v2' }]);
+    expect(selectMatrixEditCount(store.state)).toBe(0);
+    actions.setNote(seatsNote('Again'));
+    actions.discardAll();
+    expect(selectMatrixNoteEdits(store.state)).toEqual([]);
   });
 });

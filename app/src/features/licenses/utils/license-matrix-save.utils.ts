@@ -14,6 +14,7 @@ import {
   planGroup,
   stateOf,
 } from './license-matrix-save-plan.utils';
+import { marksOf, planInPlaceNotes } from './license-matrix-save-notes.utils';
 import type { MatrixSaveTouch } from './license-matrix-save-touches.utils';
 import type {
   MatrixColumnPlan,
@@ -26,11 +27,14 @@ export type {
   MatrixColumnBlock,
   MatrixColumnPlan,
   MatrixDraftChoice,
+  MatrixNotePlan,
   MatrixPlanContext,
   MatrixPlannedChange,
+  MatrixPlannedNoteChange,
   MatrixPlanSource,
   MatrixVersionState,
 } from './license-matrix-save.types';
+export { restatedNoteEdits } from './license-matrix-save-notes.utils';
 export {
   type MatrixSaveTouch,
   touchedColumns,
@@ -69,6 +73,10 @@ function resolveChoice(
  * family: once a column's plan creates one, a later published column that
  * asks for another waits for the next save. A column whose new draft is
  * blocked, or would change nothing, creates none and does not hold the next.
+ *
+ * The note texts of a published or archived column are a plan of their own,
+ * written on that version in place, after the others; its marks go with its
+ * values.
  */
 export function planMatrixSave(
   touches: readonly MatrixSaveTouch[],
@@ -88,28 +96,37 @@ export function planMatrixSave(
       members: [...(groups.get(key)?.members ?? []), member],
     });
 
+  const inPlace: MatrixColumnPlan[] = [];
   for (const touch of touches) {
     const source = fresh.get(touch.sourceSlug);
     if (!source) continue;
     const draft = touch.draftSlug ? fresh.get(touch.draftSlug) : undefined;
+    const state = stateOf(source.license);
+    const inDraft = !source.gone && state === 'DRAFT';
     const member: Member = {
       draft: isDraft(draft) ? draft : undefined,
+      notes: inDraft || source.gone ? touch.notes : marksOf(touch.notes),
       source,
       touch,
     };
+    if (!inDraft) {
+      const texts = planInPlaceNotes(source, touch.notes, touch.familyKey);
+      if (texts) inPlace.push(texts);
+    }
     const alone = `column:${touch.sourceSlug}`;
-    const edited = touch.edits.length > 0;
-    const state = stateOf(source.license);
+    const edited = touch.edits.length > 0 || member.notes.length > 0;
     if (source.gone || state === 'ARCHIVED') {
-      add(
-        alone,
-        member,
-        edited ? { block: source.gone ? 'gone' : 'archived' } : {},
-      );
+      if (edited || touch.copy) {
+        add(
+          alone,
+          member,
+          edited ? { block: source.gone ? 'gone' : 'archived' } : {},
+        );
+      }
     } else if (state === 'DRAFT') {
       add(`version:${touch.sourceSlug}`, member);
     } else if (!edited) {
-      add(alone, member);
+      if (touch.copy) add(alone, member);
     } else {
       member.choice = resolveChoice(touch.sourceSlug, member.draft, choices);
       // A new draft is one column's alone: whether it holds the family's one
@@ -125,7 +142,7 @@ export function planMatrixSave(
 
   // The base of the draft each family already starts in this save.
   const started = new Map<string, License>();
-  return [...groups].map(([key, group]) => {
+  const plans = [...groups].map(([key, group]) => {
     if (!key.startsWith('new:')) return planGroup(key, group, fresh, context);
     const { source, touch } = group.members[0]!;
     const startedFrom = started.get(touch.familyKey);
@@ -143,6 +160,7 @@ export function planMatrixSave(
     }
     return plan;
   });
+  return [...plans, ...inPlace];
 }
 
 /** What a plan writes on a cell of the version, as an edit of it; nothing when no cell marks it. */

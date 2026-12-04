@@ -2436,6 +2436,10 @@ export default {
           draftExists: 'Brouillon v{{number}} →',
           publishUnsaved:
             'Enregistrez ou abandonnez les modifications de cette version avant de la publier',
+          publishToDecide:
+            'Décidez les cellules de cette version marquées « À décider » avant de la publier',
+          toDecide_one: '{{count}} à décider',
+          toDecide_other: '{{count}} à décider',
           noInstance: 'Aucune instance',
           instances_one: '{{count}} instance',
           instances_other: '{{count}} instances',
@@ -2460,12 +2464,20 @@ export default {
           changed: '{{value}}, modifié (avant : {{before}}), non enregistré',
           changedNewDraft:
             '{{value}}, modifié (avant : {{before}}), non enregistré : ira dans un nouveau brouillon de cette licence',
+          toDecide: 'À décider',
+          note: 'Note : {{note}}',
+          noteChanged: 'Note modifiée, non enregistrée.',
+          quoted: '« {{note}} »',
+          noNote: 'Aucune note',
         },
         Csv: {
           group: 'Groupe',
           entitlement: 'Droit',
           slug: 'Slug',
           column: '{{name}} v{{number}}',
+          note: '{{column}} · note',
+          toDecide: '{{column}} · à décider',
+          toDecideMark: 'À décider',
         },
         Editor: {
           title: 'Modifier {{name}}',
@@ -2479,7 +2491,13 @@ export default {
           configMode: 'Configuration',
           config: 'Configuration de {{name}}',
           revert: 'Annuler la modification',
+          note: 'Note sur {{name}}',
+          notePlaceholder: 'Pourquoi, ce qui reste ouvert, qui consulter',
+          noteCounter: '{{count}}/{{max}} caractères',
+          noteTitle: 'Note sur {{name}}',
+          openNote: 'Note et « À décider » : {{name}}',
           Errors: {
+            noteTooLong: 'Une note compte 500 caractères au plus',
             limitRequired: 'Saisissez une limite',
             limitInvalid: 'Une limite est un nombre entier, 0 ou plus',
             overageInvalid: 'Le dépassement est un pourcentage entier',
@@ -2513,7 +2531,7 @@ export default {
         Review: {
           title: 'Revoir les modifications',
           description:
-            'Ce que l’enregistrement écrit, licence par licence. Une version publiée ne change jamais : ses modifications vont dans un brouillon. Rien n’est publié.',
+            'Ce que l’enregistrement écrit, licence par licence. Une version publiée garde ses valeurs : leurs modifications vont dans un brouillon, et seules ses notes sont écrites sur elle. Rien n’est publié.',
           reading: 'Nouvelle lecture des licences…',
           readFailed: 'Les licences n’ont pas pu être relues : {{reason}}',
           retry: 'Réessayer',
@@ -2526,6 +2544,11 @@ export default {
           routeArchived: 'v{{from}}, archivée',
           routeGone: 'v{{from}}, supprimée',
           routePublished: 'v{{from}}, publiée',
+          routeNotesInPlace:
+            'v{{from}} : ses notes, écrites sur elle. Ce que reçoivent ses instances ne change pas.',
+          noteOf: 'Note sur {{name}}',
+          notesCopied_one: 'Reprend la note de la v{{from}}.',
+          notesCopied_other: 'Reprend les {{count}} notes de la v{{from}}.',
           noteNew:
             'v{{from}} reste telle quelle, et ce que reçoivent ses instances aussi. Les modifications vont dans un nouveau brouillon.',
           noteContinue:
@@ -2558,6 +2581,8 @@ export default {
             description:
               'Ces cellules ont été enregistrées par quelqu’un d’autre après la lecture de la matrice. Enregistrer écrit vos valeurs à la place des leurs ; Recharger reprend les leurs.',
             item: '{{name}} dans {{license}} v{{number}} : maintenant {{now}}, votre valeur {{after}}',
+            noteItem:
+              'La note sur {{name}} dans {{license}} v{{number}} : maintenant {{now}}, la vôtre {{after}}',
             reload: 'Recharger',
           },
         },
@@ -2565,6 +2590,7 @@ export default {
           saved_one: 'Enregistré sur {{count}} brouillon. Rien n’a été publié.',
           saved_other:
             'Enregistré sur {{count}} brouillons. Rien n’a été publié.',
+          notesSaved: 'Notes enregistrées. Rien d’autre n’a changé.',
           failed:
             'L’enregistrement de {{name}} s’est arrêté : {{reason}}. Ce qui a été écrit reste ; le reste est toujours marqué dans la matrice, et enregistrer à nouveau le termine.',
         },

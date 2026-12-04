@@ -2394,6 +2394,10 @@ export default {
           draftExists: 'v{{number}} draft →',
           publishUnsaved:
             'Save or discard the changes of this version before you publish it',
+          publishToDecide:
+            'Decide the cells of this version marked to decide before you publish it',
+          toDecide_one: '{{count}} to decide',
+          toDecide_other: '{{count}} to decide',
           noInstance: 'No instance',
           instances_one: '{{count}} instance',
           instances_other: '{{count}} instances',
@@ -2418,12 +2422,20 @@ export default {
           changed: '{{value}}, changed from {{before}}, not saved',
           changedNewDraft:
             '{{value}}, changed from {{before}}, not saved: goes to a new draft of this license',
+          toDecide: 'To decide',
+          note: 'Note: {{note}}',
+          noteChanged: 'Note changed, not saved.',
+          quoted: '“{{note}}”',
+          noNote: 'No note',
         },
         Csv: {
           group: 'Group',
           entitlement: 'Entitlement',
           slug: 'Slug',
           column: '{{name}} v{{number}}',
+          note: '{{column}} · note',
+          toDecide: '{{column}} · to decide',
+          toDecideMark: 'To decide',
         },
         Editor: {
           title: 'Edit {{name}}',
@@ -2437,7 +2449,13 @@ export default {
           configMode: 'Configuration',
           config: 'Configuration of {{name}}',
           revert: 'Undo the change',
+          note: 'Note on {{name}}',
+          notePlaceholder: 'Why, what is open, whom to ask',
+          noteCounter: '{{count}}/{{max}} characters',
+          noteTitle: 'Note on {{name}}',
+          openNote: 'Note and to decide: {{name}}',
           Errors: {
+            noteTooLong: 'A note is 500 characters at most',
             limitRequired: 'Enter a limit',
             limitInvalid: 'A limit is a whole number, 0 or more',
             overageInvalid: 'The overage is a whole percentage',
@@ -2468,7 +2486,7 @@ export default {
         Review: {
           title: 'Review changes',
           description:
-            'What saving writes, license by license. A published version is never changed: its changes go to a draft. Nothing is published.',
+            'What saving writes, license by license. A published version keeps its values: their changes go to a draft, and only its notes are written on it. Nothing is published.',
           reading: 'Reading the licenses again…',
           readFailed: 'The licenses could not be read again: {{reason}}',
           retry: 'Try again',
@@ -2481,6 +2499,11 @@ export default {
           routeArchived: 'v{{from}}, archived',
           routeGone: 'v{{from}}, deleted',
           routePublished: 'v{{from}}, published',
+          routeNotesInPlace:
+            'v{{from}}: its notes, written on it. What its instances get does not change.',
+          noteOf: 'Note on {{name}}',
+          notesCopied_one: 'Takes the note of v{{from}}.',
+          notesCopied_other: 'Takes the {{count}} notes of v{{from}}.',
           noteNew:
             'v{{from}} stays as it is, and so does what its instances get. The changes go to a new draft.',
           noteContinue:
@@ -2513,12 +2536,15 @@ export default {
             description:
               'These cells were saved by someone else after the matrix read them. Saving writes your values over theirs; Reload takes theirs.',
             item: '{{name}} in {{license}} v{{number}}: now {{now}}, yours {{after}}',
+            noteItem:
+              'The note on {{name}} in {{license}} v{{number}}: now {{now}}, yours {{after}}',
             reload: 'Reload',
           },
         },
         Save: {
           saved_one: 'Saved on {{count}} draft. Nothing was published.',
           saved_other: 'Saved on {{count}} drafts. Nothing was published.',
+          notesSaved: 'Notes saved. Nothing else changed.',
           failed:
             'The save of {{name}} stopped: {{reason}}. What was written stays; what is left is still marked in the matrix, and saving again completes it.',
         },

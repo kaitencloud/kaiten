@@ -38,6 +38,7 @@ function snapshotOf(
 ): MatrixSaveSnapshot {
   return {
     conflicts,
+    noteConflicts: [],
     fresh,
     meteredBy: undefined,
     touches: touchedColumns(edits, new Map(), () => draftSlug),

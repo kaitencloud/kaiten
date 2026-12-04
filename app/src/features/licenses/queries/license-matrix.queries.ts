@@ -1,8 +1,8 @@
 import { graphql } from '@/api-client/graphql';
 
 /**
- * What every licence version grants, a page of versions per request: the
- * matrix's cells. The versions themselves, their families and their instances,
+ * What every licence version grants, and the note and "to decide" mark of each
+ * of its cells, a page of versions per request: the matrix's cells. The versions themselves, their families and their instances,
  * and the entitlements its rows are, come from the reads the list already has.
  */
 export const LICENSE_MATRIX = graphql(`
@@ -13,6 +13,7 @@ export const LICENSE_MATRIX = graphql(`
       items {
         slug
         entitlements { entitlementSlug value unlimited limitCapExceededOveragePercent }
+        entitlementNotes { entitlementSlug note toDecide }
       }
     }
   }

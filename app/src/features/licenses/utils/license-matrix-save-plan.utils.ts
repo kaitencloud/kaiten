@@ -1,6 +1,9 @@
 import type { License } from '@/api-client';
 import { isAiEntitlement } from '@/domains/ai-credits';
-import type { MatrixEdit } from '../store/license-matrix-buffer-store';
+import type {
+  MatrixEdit,
+  MatrixNoteEdit,
+} from '../store/license-matrix-buffer-store';
 import {
   applyMatrixEdits,
   cellOfGrants,
@@ -9,7 +12,16 @@ import {
   type MatrixCatalogue,
   type MatrixGrantMap,
 } from './license-matrix-grants.utils';
+import type { MatrixNoteMap } from './license-matrix-notes.utils';
 import { sameMatrixValue } from './license-matrix-edit.utils';
+import {
+  copiedOnly,
+  draftStartNotes,
+  EMPTY_NOTE_PLAN,
+  marksOf,
+  planNotes,
+  settleMarks,
+} from './license-matrix-save-notes.utils';
 import type { MatrixSaveTouch } from './license-matrix-save-touches.utils';
 import type {
   MatrixColumnBlock,
@@ -26,6 +38,7 @@ import type {
  */
 
 const EMPTY: MatrixGrantMap = new Map();
+const EMPTY_NOTES: MatrixNoteMap = new Map();
 
 export const stateOf = (license: License) =>
   license.lifecycleState ?? 'PUBLISHED';
@@ -93,6 +106,12 @@ export type Member = {
   choice?: MatrixDraftChoice;
   /** The family's draft, while it is one. */
   draft?: MatrixVersionState;
+  /**
+   * The note edits of the column that go where its values go: all of them in
+   * a draft column, the marks in a published one (its texts are written in
+   * place, `planInPlaceNotes`).
+   */
+  notes: MatrixNoteEdit[];
   source: MatrixVersionState;
   touch: MatrixSaveTouch;
 };
@@ -110,6 +129,7 @@ type Common = Omit<
   | 'copyFrom'
   | 'create'
   | 'current'
+  | 'notes'
   | 'ops'
   | 'target'
   | 'targetSlug'
@@ -134,11 +154,23 @@ function planOnVersion(
   const { left } = copy
     ? copiedLeft(copy.unmarked, on.grants, context.catalogue)
     : { left: EMPTY };
-  const target = applyInOrder(
-    new Map([...on.grants, ...left]),
-    edits,
-    context.catalogue,
+  const layers = members.map((member) => ({
+    edits: member.touch.edits,
+    notes: member.notes,
+  }));
+  const settled = settleMarks(
+    applyInOrder(new Map([...on.grants, ...left]), edits, context.catalogue),
+    planNotes({
+      current: on.notes,
+      layers: layers.map((layer) => layer.notes),
+      moved: layers.flatMap((layer) => layer.notes),
+      reviewed: on.notes,
+      start: on.notes,
+    }),
+    layers,
+    on.notes,
   );
+  const target = settled.grants;
   return withCopyChecks(
     {
       ...common,
@@ -155,6 +187,7 @@ function planOnVersion(
       copyFrom: copy?.baseSlug,
       create: false,
       current: on.grants,
+      notes: settled.notes,
       ops: diffMatrixGrants(on.grants, target),
       target,
       targetSlug: slug,
@@ -170,18 +203,34 @@ function planOnVersion(
  */
 function planNewDraft(
   common: Common,
-  source: MatrixVersionState,
-  edits: readonly MatrixEdit[],
+  member: Member,
   context: MatrixPlanContext,
 ): MatrixColumnPlan {
-  const target = applyInOrder(source.grants, [edits], context.catalogue);
+  const { source } = member;
+  const { edits, notes } = member.touch;
+  const settled = settleMarks(
+    applyInOrder(source.grants, [edits], context.catalogue),
+    // It takes its base's notes, with the column's own on top: their texts
+    // are written in place on the base too.
+    planNotes({
+      current: EMPTY_NOTES,
+      layers: [notes],
+      moved: member.notes,
+      reviewed: source.notes,
+      start: draftStartNotes(source),
+    }),
+    [{ edits, notes }],
+    source.notes,
+  );
+  const target = settled.grants;
   const changes = plannedChanges(
     edits,
     source.grants,
     target,
     context.catalogue,
   );
-  if (changes.length === 0) {
+  // A mark alone makes the draft too: only a draft has cells to decide.
+  if (changes.length === 0 && marksOf(notes).length === 0) {
     return {
       ...common,
       changes,
@@ -189,6 +238,7 @@ function planNewDraft(
       copyFrom: undefined,
       create: false,
       current: source.grants,
+      notes: EMPTY_NOTE_PLAN,
       ops: [],
       target,
       targetSlug: undefined,
@@ -202,6 +252,10 @@ function planNewDraft(
       copyFrom: common.sourceSlug,
       create: true,
       current: EMPTY,
+      notes: {
+        ...settled.notes,
+        copied: copiedOnly(settled.notes, source.notes),
+      },
       ops: diffMatrixGrants(EMPTY, target),
       target,
       targetSlug: undefined,
@@ -243,7 +297,7 @@ export function planGroup(
     return planOnVersion(common, members, on, context);
   }
   if (key.startsWith('new:')) {
-    return planNewDraft(common, first.source, first.touch.edits, context);
+    return planNewDraft(common, first, context);
   }
   // A column alone: blocked, or a draft left unfinished that is no longer one.
   const target = applyInOrder(
@@ -263,6 +317,14 @@ export function planGroup(
     copyFrom: undefined,
     create: false,
     current: first.source.grants,
+    // Listed, not written: the column is blocked, or has nothing to write.
+    notes: planNotes({
+      current: first.source.notes,
+      layers: [first.notes],
+      moved: first.notes,
+      reviewed: first.source.notes,
+      start: first.source.notes,
+    }),
     ops: [],
     target: first.source.grants,
     targetSlug: undefined,

@@ -4,7 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import type { Entitlement } from '@/api-client';
 import { ThemeProvider } from '@/components/theme-provider';
-import { createLicenseMatrixBufferStore, selectMatrixEdit } from '../../store';
+import {
+  createLicenseMatrixBufferStore,
+  selectMatrixEdit,
+  selectMatrixNoteEdit,
+} from '../../store';
 import type { MatrixEditValue } from '../../utils/license-matrix-edit.utils';
 import { LicenseMatrixConfigEditor } from '../matrix/license-matrix-config-editor';
 import { LicenseMatrixEditableCell } from '../matrix/license-matrix-editable-cell';
@@ -30,11 +34,18 @@ const softFifty: MatrixEditValue = {
   perResource: false,
 };
 
-function renderNumberEditor(value: MatrixEditValue = softFifty) {
+const NO_NOTE = { note: '', toDecide: false };
+
+function renderNumberEditor(
+  value: MatrixEditValue = softFifty,
+  note = NO_NOTE,
+) {
   const onApply = vi.fn();
   render(
     <LicenseMatrixNumberEditor
+      canDecide
       name="Seats"
+      note={note}
       onApply={onApply}
       onCancel={vi.fn()}
       perResource={false}
@@ -70,10 +81,8 @@ describe('LicenseMatrixNumberEditor', () => {
     await user.click(apply());
 
     expect(onApply).toHaveBeenCalledWith({
-      kind: 'limit',
-      limit: 80,
-      overagePercent: 0,
-      perResource: false,
+      note: NO_NOTE,
+      value: { kind: 'limit', limit: 80, overagePercent: 0, perResource: false },
     });
   });
 
@@ -108,9 +117,70 @@ describe('LicenseMatrixNumberEditor', () => {
     await user.click(apply());
 
     expect(onApply).toHaveBeenCalledWith({
-      kind: 'unlimited',
-      perResource: false,
+      note: NO_NOTE,
+      value: { kind: 'unlimited', perResource: false },
     });
+  });
+
+  it('marks a cell to decide, which is no grant, with its note', async () => {
+    const user = userEvent.setup();
+    const onApply = renderNumberEditor();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Pages.Licenses.Matrix.Cell.toDecide' }),
+    );
+    await user.type(
+      screen.getByRole('textbox', { name: /Editor.note/ }),
+      '  Ask sales  ',
+    );
+    expect(
+      screen.getByText(/Editor.noteCounter \{"count":9,"max":500\}/),
+    ).toBeInTheDocument();
+    await user.click(apply());
+
+    expect(onApply).toHaveBeenCalledWith({
+      note: { note: '  Ask sales  ', toDecide: true },
+      value: { kind: 'notIncluded' },
+    });
+  });
+
+  it('opens a cell to decide on that choice, and refuses a note over 500 characters', async () => {
+    const user = userEvent.setup();
+    const onApply = renderNumberEditor(
+      { kind: 'notIncluded' },
+      { note: '', toDecide: true },
+    );
+    expect(
+      screen.getByRole('button', { name: 'Pages.Licenses.Matrix.Cell.toDecide' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    const note = screen.getByRole('textbox', { name: /Editor.note/ });
+    await user.click(note);
+    await user.paste('é'.repeat(501));
+    await user.tab();
+
+    expect(
+      await screen.findByText(new RegExp(`${ERRORS}.noteTooLong`)),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(apply()).toBeDisabled());
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('offers no "to decide" where the cell may not be marked', () => {
+    render(
+      <LicenseMatrixNumberEditor
+        canDecide={false}
+        name="Seats"
+        note={NO_NOTE}
+        onApply={vi.fn()}
+        onCancel={vi.fn()}
+        perResource={false}
+        value={softFifty}
+      />,
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Pages.Licenses.Matrix.Cell.toDecide' }),
+    ).toBeNull();
   });
 });
 
@@ -132,7 +202,9 @@ describe('LicenseMatrixConfigEditor', () => {
     render(
       <ThemeProvider>
         <LicenseMatrixConfigEditor
+          canDecide
           name="Branding"
+          note={NO_NOTE}
           onApply={onApply}
           onCancel={vi.fn()}
           value={{ kind: 'config', value: { theme: 'dark' } }}
@@ -157,8 +229,8 @@ describe('LicenseMatrixConfigEditor', () => {
     await user.click(apply());
 
     expect(onApply).toHaveBeenCalledWith({
-      kind: 'config',
-      value: { theme: 'light' },
+      note: NO_NOTE,
+      value: { kind: 'config', value: { theme: 'light' } },
     });
   });
 
@@ -192,6 +264,7 @@ describe('LicenseMatrixEditableCell', () => {
   function renderCell(
     rights: Partial<LicenseMatrixEditing> = {},
     lifecycleState: 'ARCHIVED' | 'DRAFT' | 'PUBLISHED' = 'PUBLISHED',
+    loadedNote = NO_NOTE,
   ) {
     const buffer = createLicenseMatrixBufferStore();
     const editing: LicenseMatrixEditing = {
@@ -209,6 +282,7 @@ describe('LicenseMatrixEditableCell', () => {
           familyKey="family-starter"
           lifecycleState={lifecycleState}
           loaded={{ kind: 'notIncluded' }}
+          loadedNote={loadedNote}
           versionSlug="starter"
         />
       </LicenseMatrixEditingProvider>,
@@ -219,21 +293,56 @@ describe('LicenseMatrixEditableCell', () => {
   it('includes a BOOLEAN in one click, for a new draft of a published version, and marks it', async () => {
     const user = userEvent.setup();
     const { store } = renderCell();
+    const toggle = () =>
+      screen.getByRole('button', { name: /Pages.Licenses.Matrix.Cell/ });
 
-    await user.click(screen.getByRole('button'));
+    await user.click(toggle());
 
     expect(selectMatrixEdit(store.state, 'starter', 'sso')).toMatchObject({
       after: { kind: 'included' },
       before: { kind: 'notIncluded' },
       destination: 'newDraft',
     });
-    expect(screen.getByRole('button')).toHaveAccessibleName(
+    expect(toggle()).toHaveAccessibleName(
       /Pages.Licenses.Matrix.Cell.changedNewDraft/,
     );
 
     // A second click puts it back: nothing is left to save.
-    await user.click(screen.getByRole('button'));
+    await user.click(toggle());
     expect(selectMatrixEdit(store.state, 'starter', 'sso')).toBeUndefined();
+  });
+
+  it('marks a BOOLEAN to decide from the button beside it, and reads it so', async () => {
+    const user = userEvent.setup();
+    const { store } = renderCell({}, 'DRAFT', {
+      note: 'Ask sales',
+      toDecide: false,
+    });
+    const toggle = () =>
+      screen.getByRole('button', { name: /Pages.Licenses.Matrix.Cell/ });
+    // The note is in the cell's name, and its tooltip.
+    expect(toggle()).toHaveAccessibleName(/Cell.note \{"note":"Ask sales"\}/);
+
+    await user.click(
+      screen.getByRole('button', { name: /Pages.Licenses.Matrix.Editor.openNote/ }),
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Pages.Licenses.Matrix.Cell.toDecide' }),
+    );
+    await user.click(apply());
+
+    expect(selectMatrixNoteEdit(store.state, 'starter', 'sso')).toMatchObject({
+      after: { note: 'Ask sales', toDecide: true },
+      before: { note: 'Ask sales', toDecide: false },
+    });
+    expect(toggle()).toHaveAccessibleName(/Cell.changed .*Cell.toDecide/);
+
+    // One click includes it, which clears the mark: a grant decides the cell.
+    await user.click(toggle());
+    expect(selectMatrixNoteEdit(store.state, 'starter', 'sso')).toBeUndefined();
+    expect(selectMatrixEdit(store.state, 'starter', 'sso')?.after).toEqual({
+      kind: 'included',
+    });
   });
 
   it('offers no editor to a session that may not update', () => {
@@ -241,8 +350,24 @@ describe('LicenseMatrixEditableCell', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('offers no editor on an archived version', () => {
-    renderCell({}, 'ARCHIVED');
-    expect(screen.queryByRole('button')).toBeNull();
+  it('offers the note alone on an archived version', async () => {
+    const user = userEvent.setup();
+    const { store } = renderCell({}, 'ARCHIVED');
+
+    await user.click(screen.getByRole('button'));
+    expect(
+      screen.queryByRole('button', { name: 'Pages.Licenses.Matrix.Cell.toDecide' }),
+    ).toBeNull();
+    await user.type(
+      screen.getByRole('textbox', { name: /Editor.note/ }),
+      'Kept for the record',
+    );
+    await user.click(apply());
+
+    expect(selectMatrixEdit(store.state, 'starter', 'sso')).toBeUndefined();
+    expect(selectMatrixNoteEdit(store.state, 'starter', 'sso')?.after).toEqual({
+      note: 'Kept for the record',
+      toDecide: false,
+    });
   });
 });

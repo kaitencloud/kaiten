@@ -30,6 +30,8 @@ type LicenseMatrixColumnHeadProps = {
   onToggleAllVersions: (familyKey: string) => void;
   /** The version with its prices, where billing is on. */
   priced: LicenseWithPrices | undefined;
+  /** How many of the version's cells are to decide, as saved. */
+  toDecide: number;
 };
 
 function VersionPicker({
@@ -77,13 +79,27 @@ function renderVersion(item: { label: string; value: string }) {
   );
 }
 
+/** Why a draft cannot be published from its head, as the key that says it. */
+function publishHeldKey(unsaved: boolean, toDecide: number) {
+  if (unsaved) return 'Pages.Licenses.Matrix.Head.publishUnsaved';
+  if (toDecide > 0) return 'Pages.Licenses.Matrix.Head.publishToDecide';
+  return undefined;
+}
+
 /**
  * Publishes a draft from its head, with the confirmation and the
  * `license.publish` permission of the License page. Not while the matrix
  * holds changes of the version not saved: it would be published without
- * them, and they would then go to a new draft.
+ * them, and they would then go to a new draft. Not while cells are to
+ * decide either: the server refuses it (`PublishLicense.CellsToDecide`).
  */
-function PublishDraft({ license }: { license: LicenseWithInstances }) {
+function PublishDraft({
+  license,
+  toDecide,
+}: {
+  license: LicenseWithInstances;
+  toDecide: number;
+}) {
   const { store } = useLicenseMatrixEditing();
   const unsaved = useStore(store, (state) =>
     selectMatrixVersionUnsaved(state, license.slug ?? ''),
@@ -94,11 +110,21 @@ function PublishDraft({ license }: { license: LicenseWithInstances }) {
       <LicenseLifecycleAction
         appearance="row"
         license={license}
-        unavailableKey={
-          unsaved ? 'Pages.Licenses.Matrix.Head.publishUnsaved' : undefined
-        }
+        unavailableKey={publishHeldKey(unsaved, toDecide)}
       />
     </div>
+  );
+}
+
+/** How many cells of the version are to decide, drawn as a cell reads it. */
+function ToDecideCount({ count }: { count: number }) {
+  const { t } = useTranslation();
+  if (count === 0) return null;
+
+  return (
+    <span className="self-start rounded-md bg-warning-subtle px-1.5 py-0.5 text-xs font-medium text-warning-subtle-foreground">
+      {t('Pages.Licenses.Matrix.Head.toDecide', { count })}
+    </span>
   );
 }
 
@@ -118,15 +144,17 @@ function InstanceCount({ license }: { license: LicenseWithInstances }) {
 
 /**
  * The head of a column: the licence and how it is sold, the version shown and
- * how many instances are on it. A family shown in one version can be shown
- * with every version, and the other way round; one with a newer draft says so
- * and switches to it. A draft is published from here.
+ * how many instances are on it, and how many of its cells are to decide. A
+ * family shown in one version can be shown with every version, and the other
+ * way round; one with a newer draft says so and switches to it. A draft is
+ * published from here, once none of its cells is to decide.
  */
 export function LicenseMatrixColumnHead({
   column,
   onPickVersion,
   onToggleAllVersions,
   priced,
+  toDecide,
 }: LicenseMatrixColumnHeadProps) {
   const { t } = useTranslation();
   const { draft, expanded, family, license } = column;
@@ -183,8 +211,9 @@ export function LicenseMatrixColumnHead({
         <VersionPicker column={column} onPickVersion={onPickVersion} />
       )}
       <InstanceCount license={license} />
+      <ToDecideCount count={toDecide} />
       {getLicenseLifecycleState(license) === 'DRAFT' ? (
-        <PublishDraft license={license} />
+        <PublishDraft license={license} toDecide={toDecide} />
       ) : null}
       {draft ? (
         <Button

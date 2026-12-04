@@ -86,6 +86,7 @@ export const version = (
 ): MatrixVersionState => ({
   grants: grantMapOf(grants),
   license: license(slug, number, lifecycleState),
+  notes: new Map(),
 });
 
 export const edit = (

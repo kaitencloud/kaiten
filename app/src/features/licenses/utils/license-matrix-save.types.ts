@@ -4,7 +4,13 @@ import type {
   MatrixGrantMap,
   MatrixGrantOp,
 } from './license-matrix-grants.utils';
+import type { MatrixCellRef } from '../store/license-matrix-buffer-notes';
 import type { MatrixEditValue } from './license-matrix-edit.utils';
+import type {
+  MatrixNote,
+  MatrixNoteEntry,
+  MatrixNoteMap,
+} from './license-matrix-notes.utils';
 
 /** The shapes of the matrix's save: what it reads, what it is asked, and what it plans. */
 
@@ -13,6 +19,8 @@ export type MatrixVersionState = {
   gone?: boolean;
   grants: MatrixGrantMap;
   license: License;
+  /** The notes of its cells: their text and their "to decide" mark. */
+  notes: MatrixNoteMap;
 };
 
 /** Where the edits of a published column go when its family has a draft. */
@@ -51,6 +59,30 @@ export type MatrixPlannedChange = {
   entitlementSlug: string;
 };
 
+/** One cell's note as the review lists it: what the version written holds, and what it gets. */
+export type MatrixPlannedNoteChange = {
+  after: MatrixNote;
+  before: MatrixNote;
+  entitlementSlug: string;
+};
+
+/**
+ * What saving writes of the notes of one version: one request, after the
+ * grants, listing only the cells whose note changes.
+ */
+export type MatrixNotePlan = {
+  /** The cells edited whose note changes, from what the version (or a new draft's base) holds. */
+  changes: MatrixPlannedNoteChange[];
+  /** For a new draft: the notes it takes from its base that no cell changed, by entitlement slug. */
+  copied: string[];
+  /** What the version written holds now: nothing for a new draft. */
+  current: MatrixNoteMap;
+  entries: MatrixNoteEntry[];
+  /** The note edits of the buffer the plan writes, which go once it is known where. */
+  moved: MatrixCellRef[];
+  target: MatrixNoteMap;
+};
+
 /**
  * What saving writes on one version. Every column whose edits go to the same
  * version is in one plan, so two plans never write on the same version: a
@@ -76,8 +108,14 @@ export type MatrixColumnPlan = {
   familyKey: string;
   /** Drafts the buffer keeps as unfinished that are no longer drafts: forgotten. */
   forget: string[];
+  /**
+   * Only the text of notes, written in place on a published or archived
+   * version: it changes nothing an instance sees. No grant is written.
+   */
+  inPlace?: boolean;
   /** For `meteredByPrice`: the entitlements the base's prices meter that the draft drops. */
   metered: string[];
+  notes: MatrixNotePlan;
   ops: MatrixGrantOp[];
   /** The first of `sources`: for a new draft, its base. */
   source: License;

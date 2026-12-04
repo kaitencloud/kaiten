@@ -1,11 +1,13 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { License } from '@/api-client';
 import { isNotFoundError } from '@/lib/errors';
-import type { MatrixDraftCopy, MatrixEdit } from '../store';
+import type { MatrixDraftCopy, MatrixEdit, MatrixNoteEdit } from '../store';
 import {
   findCopyConflicts,
   findMatrixConflicts,
+  findNoteConflicts,
   type MatrixConflict,
+  type MatrixNoteConflict,
 } from '../utils/license-matrix-conflicts.utils';
 import type { MatrixCatalogue } from '../utils/license-matrix-grants.utils';
 import {
@@ -22,6 +24,8 @@ import { licensePricesQueryOptions } from './license-query-options';
 /** The versions a save touches, as they were just read, and what changed in them since. */
 export type MatrixSaveSnapshot = {
   conflicts: MatrixConflict[];
+  /** The notes someone saved otherwise since the matrix read them. */
+  noteConflicts: MatrixNoteConflict[];
   fresh: ReadonlyMap<string, MatrixVersionState>;
   /** The entitlements the copiable prices of each base meter, where billing is on. */
   meteredBy: ReadonlyMap<string, readonly string[]> | undefined;
@@ -36,6 +40,7 @@ type ReadMatrixSnapshotInput = {
   edits: readonly MatrixEdit[];
   /** A version as the matrix loaded it: what the review names one deleted since. */
   loaded: (licenseSlug: string) => License | undefined;
+  notes: readonly MatrixNoteEdit[];
   /** Reads what the copiable prices of a base meter; absent where billing is off. */
   readMetered?: (licenseSlug: string) => Promise<string[]>;
 };
@@ -52,6 +57,7 @@ async function readOrGone(
     return {
       gone: true,
       grants: new Map(),
+      notes: new Map(),
       // A version the matrix never loaded (a draft a save made) is named by its slug.
       license:
         loaded(licenseSlug) ??
@@ -82,8 +88,8 @@ export async function readMeteredEntitlements(
 
 /**
  * Reads again, fresh from the server, every version a save touches, and
- * lists the cells whose saved value is no longer the one the matrix had
- * loaded, and the grants a draft a save left unfinished was still to copy
+ * lists the cells whose saved value, or note, is no longer the one the matrix
+ * had loaded, and the grants a draft a save left unfinished was still to copy
  * that someone saved otherwise since. A version deleted since is not an error: the review says so, and
  * its edits can be dropped. No write has a precondition, so this narrows the
  * race with another tab and does not close it.
@@ -94,9 +100,10 @@ export async function readMatrixSnapshot({
   draftOf,
   edits,
   loaded,
+  notes,
   readMetered,
 }: ReadMatrixSnapshotInput): Promise<MatrixSaveSnapshot> {
-  const touches = touchedColumns(edits, copies, draftOf);
+  const touches = touchedColumns(edits, copies, draftOf, notes);
   const slugs = versionsToRead(touches);
   const read = await Promise.all(
     slugs.map(async (slug) => [slug, await readOrGone(slug, loaded)] as const),
@@ -133,6 +140,14 @@ export async function readMatrixSnapshot({
     ],
     fresh,
     meteredBy,
+    noteConflicts: findNoteConflicts(
+      notes,
+      new Map(
+        read.flatMap(([slug, version]) =>
+          version.gone ? [] : [[slug, version.notes] as const],
+        ),
+      ),
+    ),
     touches,
   };
 }

@@ -24,9 +24,18 @@ import {
 import {
   createMatrixLicense,
   writeMatrixGrant,
+  writeMatrixNotes,
 } from '../queries/license-matrix-writes';
-import { type LicenseMatrixBufferStore, selectMatrixEdits } from '../store';
-import { matrixConflictKey } from '../utils/license-matrix-conflicts.utils';
+import {
+  type LicenseMatrixBufferStore,
+  selectMatrixEdits,
+  selectMatrixNoteEdits,
+} from '../store';
+import {
+  matrixConflictKey,
+  matrixNoteConflictKey,
+} from '../utils/license-matrix-conflicts.utils';
+import { describeNoteRefusal } from '../utils/license-note-refusals.utils';
 import {
   type MatrixDraftChoice,
   planMatrixSave,
@@ -138,20 +147,24 @@ function useMatrixSaveRefresh() {
 }
 
 /**
- * Says how a save ended: where it stopped, or on how many drafts it wrote. A
- * save that wrote nothing says nothing, as the runner drops the edits that
- * change nothing without a word: the review already said, column by column,
- * that nothing was left to write.
+ * Says how a save ended: where it stopped, or on how many drafts it wrote, or
+ * that it wrote notes only. A save that wrote nothing says nothing, as the
+ * runner drops the edits that change nothing without a word: the review
+ * already said, column by column, that nothing was left to write. A refusal of
+ * the notes is said in its own words, with the entitlements it names.
  */
 export function announceMatrixSave(
   outcome: MatrixSaveOutcome,
   t: TFunction,
+  nameOf: (entitlementSlug: string) => string = (slug) => slug,
 ): Exclude<MatrixSaveResult, { kind: 'conflicts' }> {
   if (outcome.failure) {
+    const error = getCopyFailure(outcome.failure.error);
     toast.error(
       t('Pages.Licenses.Matrix.Save.failed', {
         name: outcome.failure.plan.source.name,
-        reason: getApiErrorMessage(getCopyFailure(outcome.failure.error)),
+        reason:
+          describeNoteRefusal(error, t, nameOf) ?? getApiErrorMessage(error),
       }),
     );
     return { kind: 'failed' };
@@ -162,6 +175,8 @@ export function announceMatrixSave(
         count: outcome.written.length,
       }),
     );
+  } else if ((outcome.notesWritten ?? []).length > 0) {
+    toast.success(t('Pages.Licenses.Matrix.Save.notesSaved'));
   }
   return { kind: 'saved' };
 }
@@ -204,6 +219,7 @@ export function useLicenseMatrixSave({
         draftOf,
         edits: selectMatrixEdits(buffer.store.state),
         loaded,
+        notes: selectMatrixNoteEdits(buffer.store.state),
         readMetered: hasBilling
           ? (slug) => readMeteredEntitlements(queryClient, slug)
           : undefined,
@@ -230,6 +246,9 @@ export function useLicenseMatrixSave({
       if (
         snapshot.conflicts.some(
           (conflict) => !acknowledged.has(matrixConflictKey(conflict)),
+        ) ||
+        snapshot.noteConflicts.some(
+          (conflict) => !acknowledged.has(matrixNoteConflictKey(conflict)),
         )
       ) {
         return { kind: 'conflicts', snapshot };
@@ -240,11 +259,16 @@ export function useLicenseMatrixSave({
         copy: await baseCopy(),
         createLicense: createMatrixLicense,
         writeGrant: writeMatrixGrant,
+        writeNotes: writeMatrixNotes,
       });
       onWritten(outcome.written);
       await refresh(outcome.written);
 
-      return announceMatrixSave(outcome, t);
+      return announceMatrixSave(
+        outcome,
+        t,
+        (slug) => catalogue.get(slug)?.name ?? slug,
+      );
     },
     [baseCopy, buffer, catalogue, onWritten, plan, read, refresh, t],
   );

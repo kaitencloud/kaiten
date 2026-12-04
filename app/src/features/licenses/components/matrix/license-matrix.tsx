@@ -25,6 +25,7 @@ import {
 import {
   buildMatrixFamilies,
   isFamilyShown,
+  type MatrixColumn,
   type MatrixFamily,
   newestDraftSlug,
   nextVersionNumber,
@@ -60,18 +61,30 @@ function exportCsv(
   view: LicenseMatrixView,
   cellLabel: (cell: MatrixCellValue) => string,
 ) {
-  const csv = buildMatrixCsv(view.columns, view.groups, view.grants, {
-    cell: cellLabel,
-    column: (column) =>
-      t('Pages.Licenses.Matrix.Csv.column', {
-        name: column.family.name,
-        number: column.license.version,
-      }),
-    entitlement: t('Pages.Licenses.Matrix.Csv.entitlement'),
-    group: t('Pages.Licenses.Matrix.Csv.group'),
-    noGroup: t('Pages.Licenses.Matrix.noGroup'),
-    slug: t('Pages.Licenses.Matrix.Csv.slug'),
-  });
+  const columnName = (column: MatrixColumn) =>
+    t('Pages.Licenses.Matrix.Csv.column', {
+      name: column.family.name,
+      number: column.license.version,
+    });
+  const csv = buildMatrixCsv(
+    view.columns,
+    view.groups,
+    view.grants,
+    {
+      cell: cellLabel,
+      column: columnName,
+      entitlement: t('Pages.Licenses.Matrix.Csv.entitlement'),
+      group: t('Pages.Licenses.Matrix.Csv.group'),
+      noGroup: t('Pages.Licenses.Matrix.noGroup'),
+      note: (column) =>
+        t('Pages.Licenses.Matrix.Csv.note', { column: columnName(column) }),
+      slug: t('Pages.Licenses.Matrix.Csv.slug'),
+      toDecide: (column) =>
+        t('Pages.Licenses.Matrix.Csv.toDecide', { column: columnName(column) }),
+      toDecideMark: t('Pages.Licenses.Matrix.Csv.toDecideMark'),
+    },
+    view.notes,
+  );
   const stamp = new Date().toISOString().slice(0, 10);
   saveBlob(
     new Blob([csv], { type: 'text/csv;charset=utf-8;' }),
@@ -198,6 +211,7 @@ export function LicenseMatrix({ search }: { search: LicensesPageSearch }) {
             emptyMessage={emptyMessage(t, view, matrix)}
             grants={view.grants}
             groups={view.groups}
+            notes={view.notes}
             onNewLicense={
               mayCreate ? () => write.setNewLicense(true) : undefined
             }

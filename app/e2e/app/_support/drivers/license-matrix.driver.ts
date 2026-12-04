@@ -45,9 +45,64 @@ export class LicenseMatrixDriver {
       .nth(index);
   }
 
+  /**
+   * What a cell says: its value button when the session edits it (a `BOOLEAN`
+   * has a second one, its note's), else the cell itself.
+   */
+  async value(entitlement: string, license: string): Promise<Locator> {
+    const cell = await this.cell(entitlement, license);
+    const button = cell.getByRole('button').first();
+    return (await button.count()) > 0 ? button : cell;
+  }
+
   /** Includes or excludes a `BOOLEAN` in one click. */
   async toggle(entitlement: string, license: string) {
-    await (await this.cell(entitlement, license)).getByRole('button').click();
+    await (
+      await this.cell(entitlement, license)
+    )
+      .getByRole('button')
+      .first()
+      .click();
+  }
+
+  /** The editor a cell opened. */
+  editor(entitlement: string): Locator {
+    return this.page.getByRole('form', {
+      name: new RegExp(`^(Edit|Note on) ${entitlement}$`),
+    });
+  }
+
+  /**
+   * Opens a cell's editor: the cell itself, or, on a `BOOLEAN` whose click
+   * toggles it, the button beside it.
+   */
+  async openEditor(entitlement: string, license: string): Promise<Locator> {
+    const cell = await this.cell(entitlement, license);
+    const note = cell.getByRole('button', {
+      name: `Note and to decide: ${entitlement}`,
+    });
+    await ((await note.count()) > 0 ? note : cell.getByRole('button')).click();
+    const editor = this.editor(entitlement);
+    await expect(editor).toBeVisible();
+    return editor;
+  }
+
+  /** Writes a cell's note, and to decide or not when given, then applies. */
+  async writeNote(
+    entitlement: string,
+    license: string,
+    note: string,
+    toDecide?: boolean,
+  ) {
+    const editor = await this.openEditor(entitlement, license);
+    if (toDecide) {
+      await editor.getByRole('button', { name: 'To decide' }).click();
+    }
+    await editor
+      .getByRole('textbox', { name: `Note on ${entitlement}` })
+      .fill(note);
+    await editor.getByRole('button', { name: 'Apply' }).click();
+    await expect(editor).toBeHidden();
   }
 
   /** Sets a number cell to a hard limit. */

@@ -1,3 +1,5 @@
+import { isApiError, isProblem } from '@/lib/errors';
+
 /**
  * The refusals of the notes beside a version's grants, and of a publication
  * they hold. Each answers with its own code, and the three that are about
@@ -49,3 +51,20 @@ export const getRefusedEntitlementSlugs = (
   (errors ?? []).flatMap((entry) =>
     typeof entry.value === 'string' ? [entry.value] : [],
   );
+
+/**
+ * What a refusal of the notes says, in the person's words, with the names of
+ * the entitlements it lists; nothing when the error is not one of them.
+ */
+export function describeNoteRefusal(
+  error: unknown,
+  t: (key: string, values?: Record<string, unknown>) => string,
+  nameOf: (entitlementSlug: string) => string,
+): string | undefined {
+  if (!isApiError(error) || !isProblem(error.data)) return undefined;
+  const refusal = getNoteRefusal(error.data.code);
+  if (!refusal) return undefined;
+  return t(NOTE_REFUSAL_KEYS[refusal], {
+    names: getRefusedEntitlementSlugs(error.data.errors).map(nameOf).join(', '),
+  });
+}

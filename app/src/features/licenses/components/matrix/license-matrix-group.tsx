@@ -10,6 +10,10 @@ import {
   type MatrixRow,
   type MatrixRowGroup,
 } from '../../utils/license-matrix-rows.utils';
+import {
+  type MatrixNoteIndex,
+  noteOf,
+} from '../../utils/license-matrix-notes.utils';
 import { LicenseMatrixEditableCell } from './license-matrix-editable-cell';
 import { LicenseMatrixRowHead } from './license-matrix-row-head';
 
@@ -18,6 +22,7 @@ type LicenseMatrixGroupProps = {
   columns: MatrixColumn[];
   grants: MatrixGrantIndex;
   group: MatrixRowGroup;
+  notes: MatrixNoteIndex;
   onToggle: (groupKey: string) => void;
   open: boolean;
   /** Each row ends with an empty cell, under the "+" of the head. */
@@ -36,6 +41,7 @@ export function LicenseMatrixGroup({
   columns,
   grants,
   group,
+  notes,
   onToggle,
   open,
   trailingCell,
@@ -66,6 +72,7 @@ export function LicenseMatrixGroup({
           familyKey={column.family.key}
           lifecycleState={column.license.lifecycleState}
           loaded={cellOf(grants, row, matrixColumnKey(column))}
+          loadedNote={noteOf(notes, matrixColumnKey(column), row.slug)}
           versionSlug={matrixColumnKey(column)}
         />
       </MatrixGrid.Cell>

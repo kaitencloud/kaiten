@@ -55,7 +55,7 @@ function ReviewColumns({
   function renderPlan(plan: MatrixColumnPlan) {
     return (
       <LicenseMatrixReviewColumn
-        key={plan.sourceSlug}
+        key={`${plan.sourceSlug}:${plan.inPlace ? 'notes' : 'values'}`}
         nameOf={nameOf}
         nextVersion={nextVersion(plan.familyKey)}
         onChoose={review.choose}

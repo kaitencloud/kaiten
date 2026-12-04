@@ -1,24 +1,37 @@
-import { Check, Minus } from 'lucide-react';
+import { Check, MessageSquareText, Minus } from 'lucide-react';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Badge } from '@/components/ui/badge';
+import { Badge, badgeVariants } from '@/components/ui/badge';
 import { formatNumber } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
 import type { MatrixAddonGrant } from '../../queries';
-import type { MatrixEdit } from '../../store';
 import {
   formatConfigValue,
+  matrixCellKey,
   type MatrixCellValue,
 } from '../../utils/license-matrix-cells.utils';
+import type { MatrixNote } from '../../utils/license-matrix-notes.utils';
 import { useMatrixCellLabel } from './use-matrix-cell-label';
+
+/** What a cell changed and not saved was, which it says. */
+export type MatrixCellChange = {
+  /** What the cell read as loaded, its mark included. */
+  before: MatrixCellValue;
+  /** In a published column: the value goes to a new draft. */
+  newDraft: boolean;
+  /** Its note's text changed. */
+  noteChanged: boolean;
+};
 
 type LicenseMatrixCellProps = {
   /** Published add-ons of the column's family that grant the row; absent where unreadable. */
   addons: MatrixAddonGrant[] | undefined;
-  /** The value shown: the unsaved one when the cell is edited. */
+  /** The value shown, "to decide" included: the unsaved one when the cell is edited. */
   cell: MatrixCellValue;
   /** The cell's unsaved change, which marks it and says what it was. */
-  edit?: MatrixEdit;
+  change?: MatrixCellChange;
+  /** The note shown: the unsaved one when it is changed. */
+  note?: MatrixNote;
 };
 
 /** The mark of a cell changed and not saved. */
@@ -40,6 +53,17 @@ function PerResource({ cell }: { cell: MatrixCellValue }) {
     <span className="text-xs text-muted-foreground">
       {t('Pages.Licenses.Matrix.Cell.perResourceShort')}
     </span>
+  );
+}
+
+/** The mark of a cell that has a note: its text is in the cell's name and tooltip. */
+function NoteMark() {
+  return (
+    <MessageSquareText
+      aria-hidden="true"
+      className="absolute right-1.5 bottom-1.5 size-3 text-muted-foreground"
+      data-slot="note-mark"
+    />
   );
 }
 
@@ -98,38 +122,73 @@ function CellValue({ cell }: { cell: MatrixCellValue }) {
           {t('Pages.Licenses.Matrix.Cell.combined')}
         </span>
       );
+    case 'toDecide':
+      // A span drawn as a badge: the cell is often inside a button.
+      return (
+        <span
+          className={cn(
+            badgeVariants({ variant: 'outline' }),
+            'border-transparent bg-warning-subtle text-warning-subtle-foreground',
+          )}
+        >
+          {t('Pages.Licenses.Matrix.Cell.toDecide')}
+        </span>
+      );
   }
+}
+
+/** What the cell says, as text: its value, what it was, its note. */
+function useCellText(
+  cell: MatrixCellValue,
+  note: MatrixNote | undefined,
+  change: MatrixCellChange | undefined,
+) {
+  const { t } = useTranslation();
+  const label = useMatrixCellLabel();
+  const before =
+    change && matrixCellKey(change.before) !== matrixCellKey(cell)
+      ? change.before
+      : undefined;
+  const changedKey = change?.newDraft
+    ? 'Pages.Licenses.Matrix.Cell.changedNewDraft'
+    : 'Pages.Licenses.Matrix.Cell.changed';
+  const parts = [
+    before
+      ? t(changedKey, { before: label(before), value: label(cell) })
+      : label(cell),
+  ];
+  if (note?.note) {
+    parts.push(t('Pages.Licenses.Matrix.Cell.note', { note: note.note }));
+  }
+  if (change?.noteChanged) {
+    parts.push(t('Pages.Licenses.Matrix.Cell.noteChanged'));
+  }
+  return parts.join(' ');
 }
 
 /**
  * What one version includes of one entitlement. The value is drawn, and said
  * in words to a screen reader; a cell the version does not grant says when an
- * add-on of its family does. A cell changed and not saved is marked, and says
- * what it was and, in a published column, that the change goes to a new
- * draft. Spans only, so that an editor's button can hold it.
+ * add-on of its family does, and a cell to decide reads so. A cell with a
+ * note has a discreet mark, and says the note in its name and its tooltip. A
+ * cell changed and not saved is marked, and says what it was and, in a
+ * published column, that the change goes to a new draft. Spans only, so that
+ * an editor's button can hold it.
  */
 export const LicenseMatrixCell = memo(function LicenseMatrixCell({
   addons,
   cell,
-  edit,
+  change,
+  note,
 }: LicenseMatrixCellProps) {
-  const { t } = useTranslation();
-  const label = useMatrixCellLabel();
   const sold = cell.kind === 'notIncluded' && addons && addons.length > 0;
-  const text = edit
-    ? t(
-        edit.destination === 'newDraft'
-          ? 'Pages.Licenses.Matrix.Cell.changedNewDraft'
-          : 'Pages.Licenses.Matrix.Cell.changed',
-        { before: label(edit.before), value: label(cell) },
-      )
-    : label(cell);
+  const text = useCellText(cell, note, change);
 
   return (
     <span
       className={cn(
         'relative flex min-h-11 flex-col justify-center gap-1 px-3 py-2',
-        edit && 'bg-primary/5',
+        change && 'bg-primary/5',
       )}
       title={text}
     >
@@ -139,7 +198,8 @@ export const LicenseMatrixCell = memo(function LicenseMatrixCell({
         <PerResource cell={cell} />
       </span>
       {sold ? <AddonBadge addons={addons} /> : null}
-      {edit ? <UnsavedMark /> : null}
+      {change ? <UnsavedMark /> : null}
+      {note?.note ? <NoteMark /> : null}
     </span>
   );
 });

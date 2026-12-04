@@ -16,6 +16,7 @@ import { installPreviewWorld } from '../licenses/licenses.preview-world';
 import {
   createDraftPricesModel,
   createLicenseMatrixModel,
+  createLicenseMatrixNotesModel,
   createLicenseMatrixSaveModel,
   createPricedCatalogModel,
 } from '../licenses/licenses.scenarios';
@@ -323,5 +324,56 @@ test.describe('accessibility of editing and saving the licence matrix', () => {
     await expect(matrix.newLicenseDialog()).toBeVisible();
 
     await expectDialogAccessible(page, matrix.newLicenseDialog());
+  });
+});
+
+// The notes of the matrix: a cell with a note, a cell to decide and the head
+// that counts them, in both themes; the editor of a BOOLEAN, opened from the
+// button beside its toggle, with "to decide" and the note; and the editor of
+// a cell whose note alone is edited.
+test.describe('accessibility of the notes of the licence matrix', () => {
+  let matrix: LicenseMatrixDriver;
+
+  test.beforeEach(async ({ page }) => {
+    await installLicenseAppMocks(page, createLicenseMatrixNotesModel());
+    matrix = new LicenseMatrixDriver(page);
+    await matrix.goto(2);
+    await page.getByRole('button', { name: 'v2 draft →' }).click();
+    await expect(matrix.columnHead('Starter')).toContainText('1 to decide');
+  });
+
+  /** The popover a cell opens, around its form. */
+  const cellEditor = (page: Page, entitlement: string) =>
+    page.getByRole('dialog').filter({ has: matrix.editor(entitlement) });
+
+  test('has no WCAG A/AA violations, with notes and a cell to decide', async ({
+    page,
+  }) => {
+    await expectNoAccessibilityViolations(page);
+  });
+
+  test('has none in the light theme either', async ({ page }) => {
+    await useLightTheme(page);
+    await expectNoAccessibilityViolations(page);
+  });
+
+  test('the editor of a BOOLEAN, to decide and with a note', async ({
+    page,
+  }) => {
+    const editor = await matrix.openEditor('SSO', 'Starter');
+    await editor.getByRole('button', { name: 'To decide' }).click();
+    await editor
+      .getByRole('textbox', { name: 'Note on SSO' })
+      .fill('Which tier keeps it?');
+
+    await expectDialogAccessible(page, cellEditor(page, 'SSO'));
+  });
+
+  test('the editor of a note alone, on a combined entitlement', async ({
+    page,
+  }) => {
+    await matrix.openEditor('Capacity', 'Starter');
+
+    await expectDialogAccessible(page, cellEditor(page, 'Capacity'));
   });
 });

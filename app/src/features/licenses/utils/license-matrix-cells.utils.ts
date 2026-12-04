@@ -23,7 +23,15 @@ export type MatrixCellValue =
     }
   | { kind: 'config'; value: Record<string, unknown> }
   /** A combined entitlement: no version grants it, it sums its sources. */
-  | { kind: 'combined' };
+  | { kind: 'combined' }
+  /**
+   * Not granted, and marked to decide in the cell's note: never read from a
+   * grant, only shown (`shownCell`), and never written as one.
+   */
+  | { kind: 'toDecide' };
+
+/** What a grant (or its absence) reads: every value but "to decide", which a note says. */
+export type MatrixGrantCell = Exclude<MatrixCellValue, { kind: 'toDecide' }>;
 
 type MatrixEntitlement = Pick<
   Entitlement,
@@ -33,13 +41,13 @@ type MatrixEntitlement = Pick<
 export const isCombinedEntitlement = (entitlement: MatrixEntitlement) =>
   entitlement.usageSource === 'COMBINED_USAGE';
 
-const NOT_INCLUDED: MatrixCellValue = { kind: 'notIncluded' };
+const NOT_INCLUDED: MatrixGrantCell = { kind: 'notIncluded' };
 
 function numberCell(
   entitlement: MatrixEntitlement,
   grant: MatrixGrant,
   limit: unknown,
-): MatrixCellValue {
+): MatrixGrantCell {
   const perResource = entitlement.limitScope === 'RESOURCE';
   if (
     grant.unlimited ||
@@ -64,7 +72,7 @@ function numberCell(
 export function matrixCellValue(
   entitlement: MatrixEntitlement,
   grant: MatrixGrant | undefined,
-): MatrixCellValue {
+): MatrixGrantCell {
   if (isCombinedEntitlement(entitlement)) return { kind: 'combined' };
   if (!grant) return NOT_INCLUDED;
 
@@ -86,7 +94,9 @@ export function matrixCellValue(
 
 /** Whether a cell includes anything: what a group's heading counts. */
 export const isIncluded = (cell: MatrixCellValue) =>
-  cell.kind !== 'notIncluded' && cell.kind !== 'combined';
+  cell.kind !== 'notIncluded' &&
+  cell.kind !== 'combined' &&
+  cell.kind !== 'toDecide';
 
 /** One string per distinct value: two cells that read the same compare equal. */
 export function matrixCellKey(cell: MatrixCellValue): string {

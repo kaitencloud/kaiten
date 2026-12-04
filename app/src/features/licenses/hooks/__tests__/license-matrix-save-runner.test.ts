@@ -5,7 +5,12 @@ import {
   createLicenseMatrixBufferStore,
   selectMatrixEditCount,
   selectMatrixEdits,
+  selectMatrixNoteEdits,
 } from '../../store';
+import type {
+  MatrixNote,
+  MatrixNoteEntry,
+} from '../../utils/license-matrix-notes.utils';
 import {
   grantMapOf,
   type MatrixGrantOp,
@@ -47,7 +52,14 @@ function createServer() {
   ]);
   const created: LicenseWritable[] = [];
   const written: string[] = [];
+  const notes = new Map<string, Map<string, MatrixNote>>();
   let failOnWrite: number | undefined;
+  let failNotes = false;
+  const notesOf = (slug: string) => {
+    const held = notes.get(slug) ?? new Map<string, MatrixNote>();
+    notes.set(slug, held);
+    return held;
+  };
 
   return {
     created,
@@ -59,10 +71,42 @@ function createServer() {
     failNext: (count: number) => {
       failOnWrite = written.length + count;
     },
+    /** The next write of notes is refused. */
+    failNotes: () => {
+      failNotes = true;
+    },
+    seedNotes: (slug: string, cells: Record<string, MatrixNote>) => {
+      notes.set(slug, new Map(Object.entries(cells)));
+    },
     read: (slug: string): MatrixVersionState => ({
       grants: grantMapOf([...(grants.get(slug)?.values() ?? [])]),
       license: licenses.get(slug)!,
+      notes: new Map(notesOf(slug)),
     }),
+    /** As the API: a mark on a draft only, never on a granted cell. */
+    writeNotes: async (slug: string, entries: MatrixNoteEntry[]) => {
+      if (failNotes) {
+        failNotes = false;
+        throw new Error('notes refused');
+      }
+      for (const entry of entries) {
+        if (!entry.toDecide) continue;
+        if (licenses.get(slug)?.lifecycleState !== 'DRAFT') {
+          throw new Error('ToDecideOnDraftOnly');
+        }
+        if (grants.get(slug)?.has(entry.entitlementSlug)) {
+          throw new Error('EntitlementGranted');
+        }
+      }
+      written.push(
+        `notes ${slug} ${entries.map((entry) => entry.entitlementSlug).join(',')}`,
+      );
+      const held = notesOf(slug);
+      for (const { entitlementSlug, ...note } of entries) {
+        if (note.note === '' && !note.toDecide) held.delete(entitlementSlug);
+        else held.set(entitlementSlug, note);
+      }
+    },
     createLicense: async (body: LicenseWritable) => {
       created.push(body);
       const slug = `pro-v${licenses.size + 1}`;
@@ -80,6 +124,12 @@ function createServer() {
       const cells = grants.get(slug)!;
       if (op.kind === 'remove') cells.delete(op.entitlementSlug);
       else cells.set(op.entitlementSlug, op.grant);
+      // A grant made clears its cell's mark, as the API does.
+      const note = notesOf(slug).get(op.entitlementSlug);
+      if (op.kind === 'add' && note?.toDecide) {
+        if (note.note === '') notesOf(slug).delete(op.entitlementSlug);
+        else notesOf(slug).set(op.entitlementSlug, { ...note, toDecide: false });
+      }
     },
     written,
   };
@@ -97,6 +147,7 @@ async function save(
     selectMatrixEdits(buffer.store.state),
     buffer.store.state.copies,
     draftOf,
+    selectMatrixNoteEdits(buffer.store.state),
   );
   const fresh = new Map(
     versionsToRead(touches).map((slug) => [slug, server.read(slug)]),
@@ -110,6 +161,7 @@ async function save(
     catalogue,
     createLicense: server.createLicense,
     writeGrant: server.writeGrant,
+    writeNotes: server.writeNotes,
   });
 }
 
@@ -211,6 +263,7 @@ describe('runMatrixSave', () => {
         copy,
         createLicense: server.createLicense,
         writeGrant: server.writeGrant,
+        writeNotes: server.writeNotes,
       });
     const plansOf = () => {
       const touches = touchedColumns(
@@ -396,5 +449,148 @@ describe('runMatrixSave', () => {
     expect(server.created).toHaveLength(0);
     expect(server.written).toEqual([]);
     expect(buffer.store.state.copies.size).toBe(0);
+  });
+});
+
+describe('runMatrixSave, with notes', () => {
+  const note = (text: string, toDecide = false): MatrixNote => ({
+    note: text,
+    toDecide,
+  });
+  const setNote = (
+    buffer: ReturnType<typeof createLicenseMatrixBufferStore>,
+    versionSlug: string,
+    entitlementSlug: string,
+    loaded: MatrixNote,
+    value: MatrixNote,
+  ) =>
+    buffer.actions.setNote({
+      entitlementSlug,
+      familyKey: 'pro',
+      loaded,
+      value,
+      versionSlug,
+    });
+
+  it('writes a note’s text alone on the published version, in place, and makes no draft', async () => {
+    const server = createServer();
+    const buffer = createLicenseMatrixBufferStore();
+    setNote(buffer, 'pro', 'seats', note(''), note('Ask sales'));
+
+    const outcome = await save(server, buffer);
+
+    expect(outcome.failure).toBeUndefined();
+    expect(outcome.notesWritten).toEqual(['pro']);
+    expect(server.created).toHaveLength(0);
+    expect(server.written).toEqual(['notes pro seats']);
+    expect(server.read('pro').notes.get('seats')).toEqual(note('Ask sales'));
+    expect(selectMatrixEditCount(buffer.store.state)).toBe(0);
+  });
+
+  it('takes a mark on a published column to a new draft, with its base’s notes, grants first, then one write of the notes', async () => {
+    const server = createServer();
+    server.seedNotes('pro', { seats: note('Per seat, yearly') });
+    const buffer = createLicenseMatrixBufferStore();
+    // "To decide" on a granted cell: no grant on the draft, and the mark.
+    buffer.actions.setEdit({
+      destination: 'newDraft',
+      entitlementSlug: 'sso',
+      familyKey: 'pro',
+      loaded: included,
+      value: notIncluded,
+      versionSlug: 'pro',
+    });
+    setNote(buffer, 'pro', 'sso', note(''), note('Which tier?', true));
+
+    const outcome = await save(server, buffer);
+
+    expect(outcome.failure).toBeUndefined();
+    expect(server.created).toHaveLength(1);
+    expect(server.written).toEqual(['add pro-v2 seats', 'notes pro-v2 seats,sso']);
+    expect(server.read('pro-v2').notes).toEqual(
+      new Map([
+        ['seats', note('Per seat, yearly')],
+        ['sso', note('Which tier?', true)],
+      ]),
+    );
+    // The published version keeps its notes as they were: a mark is a draft's.
+    expect(server.read('pro').notes).toEqual(
+      new Map([['seats', note('Per seat, yearly')]]),
+    );
+    expect(selectMatrixEditCount(buffer.store.state)).toBe(0);
+  });
+
+  it('after a refused write of the notes, keeps them on the new draft, and the next save writes them there, once', async () => {
+    const server = createServer();
+    server.seedNotes('pro', { seats: note('Per seat, yearly') });
+    const buffer = createLicenseMatrixBufferStore();
+    setNote(buffer, 'pro', 'exports', note(''), note('', true));
+    server.failNotes();
+
+    const first = await save(server, buffer);
+
+    expect(first.failure?.error).toEqual(new Error('notes refused'));
+    expect(server.created).toHaveLength(1);
+    // The draft has its grants; its notes, its base's included, are its edits now.
+    const left = selectMatrixNoteEdits(buffer.store.state);
+    expect(left.map((edit) => [edit.versionSlug, edit.entitlementSlug])).toEqual([
+      ['pro-v2', 'exports'],
+      ['pro-v2', 'seats'],
+    ]);
+
+    const second = await save(server, buffer, () => 'pro-v2');
+
+    expect(second.failure).toBeUndefined();
+    expect(server.created).toHaveLength(1);
+    expect(server.written.filter((write) => write.startsWith('notes'))).toEqual([
+      'notes pro-v2 exports,seats',
+    ]);
+    expect(server.read('pro-v2').notes).toEqual(
+      new Map([
+        ['exports', note('', true)],
+        ['seats', note('Per seat, yearly')],
+      ]),
+    );
+    expect(selectMatrixEditCount(buffer.store.state)).toBe(0);
+
+    // Saving again finds nothing to write.
+    const third = await save(server, buffer, () => 'pro-v2');
+    expect(third.written).toEqual([]);
+    expect(server.written.filter((write) => write.startsWith('notes'))).toHaveLength(1);
+  });
+
+  it('removes a BOOLEAN at false before marking its cell on a draft, which the server would refuse otherwise', async () => {
+    const server = createServer();
+    server.seed('pro-v2', license('pro-v2', '2', 'DRAFT'), [falseGrant('sso')]);
+    const buffer = createLicenseMatrixBufferStore();
+    setNote(buffer, 'pro-v2', 'sso', note(''), note('', true));
+
+    const outcome = await save(server, buffer, () => 'pro-v2');
+
+    expect(outcome.failure).toBeUndefined();
+    expect(server.written).toEqual(['remove pro-v2 sso', 'notes pro-v2 sso']);
+    expect(server.read('pro-v2').notes.get('sso')).toEqual(note('', true));
+  });
+
+  it('clears a draft’s mark when a value is set on its cell: the grant first, then the note', async () => {
+    const server = createServer();
+    server.seed('pro-v2', license('pro-v2', '2', 'DRAFT'), []);
+    server.seedNotes('pro-v2', { sso: note('Which tier?', true) });
+    const buffer = createLicenseMatrixBufferStore();
+    buffer.actions.setEdit({
+      destination: 'version',
+      entitlementSlug: 'sso',
+      familyKey: 'pro',
+      loaded: notIncluded,
+      value: included,
+      versionSlug: 'pro-v2',
+    });
+    setNote(buffer, 'pro-v2', 'sso', note('Which tier?', true), note('Which tier?'));
+
+    const outcome = await save(server, buffer, () => 'pro-v2');
+
+    expect(outcome.failure).toBeUndefined();
+    expect(server.written).toEqual(['add pro-v2 sso', 'notes pro-v2 sso']);
+    expect(server.read('pro-v2').notes.get('sso')).toEqual(note('Which tier?'));
   });
 });
