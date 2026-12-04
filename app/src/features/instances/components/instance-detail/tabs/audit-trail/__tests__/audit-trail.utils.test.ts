@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { AuditTrail } from '@/api-client/types.gen';
 import type { InstanceEntitlementRow } from '../../../../../utils/instance-detail-entitlements.utils';
 import {
@@ -14,6 +14,7 @@ import {
   filterAuditTrailEntries,
   getEntitlementLabelForAuditSlug,
 } from '../audit-trail.utils';
+import { TEST_ZONES, useTimeZone } from '@/test-fixtures/time-zone';
 
 const entitlementsRows: InstanceEntitlementRow[] = [
   {
@@ -202,17 +203,44 @@ describe('audit-trail utils', () => {
     });
   });
 
-  it('builds value-over-time with one point per day and day labels like activity timeline', () => {
-    const chartData = buildValueOverTimeData({
-      entries,
-      entitlementSlug: 'api-calls',
-      locale: 'en-US',
-      numberEntitlementSlugs: new Set(['api-calls']),
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
+    // The day labels come from a formatter kept per locale for the life of the
+    // module, which fixes the zone it was made in: a module of its own for each
+    // test is one that makes it in the zone of the test.
+    beforeEach(() => vi.resetModules());
+
+    it('builds value-over-time with one point per day and day labels like activity timeline', async () => {
+      const { buildValueOverTimeData } = await import('../audit-trail.utils');
+      const chartData = buildValueOverTimeData({
+        entries,
+        entitlementSlug: 'api-calls',
+        locale: 'en-US',
+        numberEntitlementSlugs: new Set(['api-calls']),
+      });
+
+      expect(chartData).toHaveLength(1);
+      expect(chartData.map((point) => point.value)).toEqual([12]);
+      expect(chartData[0].time).toContain('Mar 24');
     });
 
-    expect(chartData).toHaveLength(1);
-    expect(chartData.map((point) => point.value)).toEqual([12]);
-    expect(chartData[0].time).toContain('Mar 24');
+    it('labels each day of the activity timeline by its UTC day, as the events are counted', async () => {
+      const { buildActivityTimelineGroupData } = await import(
+        '../audit-trail.utils'
+      );
+      const timelineData = buildActivityTimelineGroupData({
+        entries,
+        entitlementsRows,
+        includedGroupSlugs: ['billing', 'usage', 'security'],
+        includedStatuses: ['read', 'accepted', 'rejected'],
+        locale: 'en-US',
+      });
+
+      expect(timelineData.map((point) => point.day)).toEqual([
+        'Mar 24',
+        'Mar 25',
+      ]);
+    });
   });
 
   it('builds numeric group options only from groups that contain numeric entitlements', () => {

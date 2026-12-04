@@ -46,9 +46,12 @@ const dayLabelFormatters = new Map<string, Intl.DateTimeFormat>();
 const getDayLabelFormatter = (locale: string) => {
   let formatter = dayLabelFormatters.get(locale);
   if (!formatter) {
+    // The days are the UTC days the events are counted in: the label of one is
+    // read in UTC too, or east of UTC+12 it names the next day.
     formatter = new Intl.DateTimeFormat(locale, {
       day: 'numeric',
       month: 'short',
+      timeZone: 'UTC',
     });
     dayLabelFormatters.set(locale, formatter);
   }
