@@ -81,6 +81,17 @@ jobs:
               migration_baseline=af0a070a2cc8e898e4e7a50292736685cdacf6d9
               migration_paths+=(api/ee/internal/database/history/migrations)
               ;;
+            npd-ee-v26.12.0-rc.9)
+              # SaaS consolidation cleanup on the same NPD feature branch.
+              source=c9bacf8720af830168b5c88d97c4cc326cc0068e
+              git merge-base --is-ancestor HEAD refs/remotes/origin/feat/unify-saas-api-ee
+              test "$(git rev-parse HEAD^)" = "$source"
+              git diff --exit-code "$source" HEAD -- . \
+                ':(exclude).github/workflows/release-cloud-candidate.yml' \
+                ':(exclude)api/ee/rehearsal/release/README.md'
+              migration_baseline=2da820608681def593f26289510730c05ae614e7
+              migration_paths+=(api/ee/internal/database/history/migrations)
+              ;;
           esac
           git diff --exit-code "$migration_baseline" HEAD -- "${migration_paths[@]}"
           test "$(git rev-parse "refs/tags/$CANDIDATE_TAG^{commit}")" = "$(git rev-parse HEAD)"
@@ -93,8 +104,12 @@ jobs:
             --app-version "$revision" --destination "$out"
           sh scripts/tests/test-chart-reference.sh "$out/kaiten-infra-$version+npd.tgz" \
             "$out/$(jq -er '.chart' "$out/release.json")"
-          if [[ "$CANDIDATE_TAG" == npd-ee-v26.12.0-rc.8 ]]; then
+          if [[ "$CANDIDATE_TAG" == npd-ee-v26.12.0-rc.8 || "$CANDIDATE_TAG" == npd-ee-v26.12.0-rc.9 ]]; then
             (cd api && go test ./config/cloud_chart_test.go -count=1)
+          fi
+          if [[ "$CANDIDATE_TAG" == npd-ee-v26.12.0-rc.9 ]]; then
+            sh scripts/tests/test-chart-install-profiles.sh
+            (cd api/ee && go test ./cmd/admin-tools ./internal/commands/saasadmin/...)
           fi
 
       - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
