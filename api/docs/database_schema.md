@@ -23,6 +23,28 @@ Enum "aggregation_method" {
   "LATEST"
 }
 
+Enum "ai_inference_status" {
+  "RESERVED"
+  "COMMITTED"
+  "RELEASED"
+  "EXPIRED"
+}
+
+Enum "ai_request_status" {
+  "SUCCESS"
+  "PROVIDER_ERROR"
+  "CUSTOMER_ERROR"
+  "NOT_SENT"
+}
+
+Enum "ai_request_type" {
+  "COMPLETION"
+  "EMBEDDING"
+  "IMAGE_GENERATION"
+  "AUDIO"
+  "VIDEO"
+}
+
 Enum "billing_model" {
   "FLAT_FEE"
   "USAGE_BASED"
@@ -59,6 +81,12 @@ Enum "boost_modifier_type" {
   "UNLIMITED"
 }
 
+Enum "charge_on_error_policy" {
+  "NEVER"
+  "ALWAYS"
+  "PROVIDER_ERROR_ONLY"
+}
+
 Enum "checkout_session_status" {
   "OPEN"
   "AWAITING_PAYMENT"
@@ -72,10 +100,20 @@ Enum "collection_method" {
   "CHARGE_AUTOMATICALLY"
 }
 
+Enum "credit_conversion_rule_status" {
+  "ACTIVE"
+  "ARCHIVED"
+}
+
 Enum "entitlement_exception_kind" {
   "SET"
   "ADD"
   "UNLIMITED"
+}
+
+Enum "entitlement_limit_scope" {
+  "INSTANCE"
+  "RESOURCE"
 }
 
 Enum "entitlement_reset_anchor" {
@@ -97,6 +135,11 @@ Enum "entitlement_type" {
   "NUMBER"
   "CONFIG"
   "NUMBER_AI_CREDIT"
+}
+
+Enum "entitlement_usage_source" {
+  "CALCULATED_USAGE"
+  "COMBINED_USAGE"
 }
 
 Enum "handoff_status" {
@@ -166,6 +209,21 @@ Enum "license_type" {
 Enum "metadata_field_resource_type" {
   "DEPLOYMENT_ZONE"
   "INSTANCE"
+}
+
+Enum "model_modality" {
+  "TEXT"
+  "IMAGE"
+  "AUDIO"
+  "VIDEO"
+  "EMBEDDING"
+  "MULTIMODAL"
+}
+
+Enum "model_status" {
+  "ACTIVE"
+  "DEPRECATED"
+  "ARCHIVED"
 }
 
 Enum "payment_method_status" {
@@ -364,6 +422,8 @@ Table "entitlement" {
   "reset_anchor" entitlement_reset_anchor
   "created_at" timestamp [not null, default: `CURRENT_TIMESTAMP`]
   "updated_at" timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  "usage_source" entitlement_usage_source [not null, default: 'CALCULATED_USAGE']
+  "limit_scope" entitlement_limit_scope [not null, default: 'INSTANCE']
 
   Checks {
     `(type = ANY (ARRAY['NUMBER'::entitlement_type, 'NUMBER_AI_CREDIT'::entitlement_type])) OR ((unit_singular IS NULL) AND (unit_plural IS NULL) AND (sale_unit_singular IS NULL) AND (sale_unit_plural IS NULL) AND (sale_unit_factor IS NULL))` [name: 'entitlement_units_number_type_check']
@@ -374,6 +434,10 @@ Table "entitlement" {
     `(reset_period IS NULL) OR (type = ANY (ARRAY['NUMBER'::entitlement_type, 'NUMBER_AI_CREDIT'::entitlement_type]))` [name: 'entitlement_reset_period_number_family_check']
     `(reset_period IS NULL) OR (aggregation_method IS DISTINCT FROM 'LATEST'::aggregation_method)` [name: 'entitlement_reset_period_latest_check']
     `(reset_anchor IS DISTINCT FROM 'BILLING_PERIOD'::entitlement_reset_anchor) OR (reset_period = ANY (ARRAY['MONTH'::entitlement_reset_period, 'YEAR'::entitlement_reset_period]))` [name: 'entitlement_reset_anchor_billing_period_check']
+    `(type <> 'NUMBER_AI_CREDIT'::entitlement_type) OR (NOT (aggregation_method IS DISTINCT FROM 'SUM'::aggregation_method))` [name: 'entitlement_ai_credit_sum_check']
+    `(usage_source <> 'COMBINED_USAGE'::entitlement_usage_source) OR ((type = 'NUMBER'::entitlement_type) AND (NOT (aggregation_method IS DISTINCT FROM 'SUM'::aggregation_method)))` [name: 'entitlement_combined_usage_check']
+    `(limit_scope = 'INSTANCE'::entitlement_limit_scope) OR (type = 'NUMBER'::entitlement_type)` [name: 'entitlement_limit_scope_resource_check']
+    `(limit_scope = 'INSTANCE'::entitlement_limit_scope) OR (usage_source <> 'COMBINED_USAGE'::entitlement_usage_source)` [name: 'entitlement_limit_scope_combined_check']
   }
 
   Indexes {
@@ -557,6 +621,7 @@ Table "release" {
   "created_at" timestamp [not null, default: `CURRENT_TIMESTAMP`]
   "created_by_id" uuid [not null]
   "organization_id" uuid [not null]
+  "release_note" text [check: `(release_note IS NULL) OR (length(release_note) <= 62000)`]
 
   Indexes {
     (organization_id, slug) [type: btree, unique, name: "release_organization_id_slug_key"]
@@ -1523,6 +1588,224 @@ Table "organization_administrator_bootstrap_alias" {
   "organization_id" uuid [not null]
 }
 
+Table "model" {
+  "id" uuid [pk, not null, default: `gen_random_uuid()`]
+  "organization_id" uuid [not null]
+  "name" text [not null]
+  "slug" text [not null]
+  "description" text
+  "vendor" text [not null]
+  "modality" model_modality [not null]
+  "status" model_status [not null, default: 'ACTIVE']
+  "vendor_cost_per_input_token" numeric(18,12)
+  "vendor_cost_per_cached_input_token" numeric(18,12)
+  "vendor_cost_per_cache_write_token" numeric(18,12)
+  "vendor_cost_per_output_token" numeric(18,12)
+  "vendor_cost_per_request" numeric(18,12)
+  "vendor_cost_per_unit" numeric(18,12)
+  "vendor_cost_currency" bpchar(3) [not null, check: `vendor_cost_currency = 'USD'::bpchar`, default: 'USD']
+  "metadata" jsonb [not null, default: `{}`]
+  "created_at" timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  "created_by_id" uuid [not null]
+  "updated_at" timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  "updated_by_id" uuid [not null]
+
+  Checks {
+    `(COALESCE(vendor_cost_per_input_token, (0)::numeric) >= (0)::numeric) AND (COALESCE(vendor_cost_per_cached_input_token, (0)::numeric) >= (0)::numeric) AND (COALESCE(vendor_cost_per_cache_write_token, (0)::numeric) >= (0)::numeric) AND (COALESCE(vendor_cost_per_output_token, (0)::numeric) >= (0)::numeric) AND (COALESCE(vendor_cost_per_request, (0)::numeric) >= (0)::numeric) AND (COALESCE(vendor_cost_per_unit, (0)::numeric) >= (0)::numeric)` [name: 'model_vendor_costs_check']
+  }
+
+  Indexes {
+    (id, organization_id) [type: btree, unique, name: "model_id_organization_id_key"]
+    (organization_id, slug) [type: btree, unique, name: "model_organization_id_slug_key"]
+    (organization_id, created_at, id) [type: btree, name: "idx_model_org_created_at"]
+  }
+}
+
+Table "model_external_id" {
+  "organization_id" uuid [not null]
+  "external_id" text [not null, check: `(char_length(external_id) >= 1) AND (char_length(external_id) <= 255)`]
+  "model_id" uuid [not null]
+  "created_at" timestamp [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (organization_id, external_id) [pk, type: btree, name: "model_external_id_pkey"]
+    model_id [type: btree, name: "idx_model_external_id_model"]
+  }
+}
+
+Table "credit_conversion_rule" {
+  "id" uuid [pk, not null, default: `gen_random_uuid()`]
+  "organization_id" uuid [not null]
+  "license_id" uuid [not null]
+  "entitlement_id" uuid [not null]
+  "model_id" uuid
+  "request_type" ai_request_type
+  "rate_per_request" numeric(18,10)
+  "rate_per_input_token" numeric(18,10)
+  "rate_per_cached_input_token" numeric(18,10)
+  "rate_per_cache_write_token" numeric(18,10)
+  "rate_per_output_token" numeric(18,10)
+  "rate_per_unit" numeric(18,10)
+  "rate_per_second" numeric(18,10)
+  "minimum_credits_per_request" numeric(18,6) [not null, default: 0]
+  "maximum_credits_per_request" numeric(18,6)
+  "charge_on_error" charge_on_error_policy [not null, default: 'NEVER']
+  "status" credit_conversion_rule_status [not null, default: 'ACTIVE']
+  "created_at" timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  "created_by_id" uuid [not null]
+  "updated_at" timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  "updated_by_id" uuid [not null]
+
+  Checks {
+    `(rate_per_request IS NOT NULL) OR (rate_per_input_token IS NOT NULL) OR (rate_per_cached_input_token IS NOT NULL) OR (rate_per_cache_write_token IS NOT NULL) OR (rate_per_output_token IS NOT NULL) OR (rate_per_unit IS NOT NULL) OR (rate_per_second IS NOT NULL)` [name: 'ccr_rate_present_check']
+    `(COALESCE(rate_per_request, (0)::numeric) >= (0)::numeric) AND (COALESCE(rate_per_input_token, (0)::numeric) >= (0)::numeric) AND (COALESCE(rate_per_cached_input_token, (0)::numeric) >= (0)::numeric) AND (COALESCE(rate_per_cache_write_token, (0)::numeric) >= (0)::numeric) AND (COALESCE(rate_per_output_token, (0)::numeric) >= (0)::numeric) AND (COALESCE(rate_per_unit, (0)::numeric) >= (0)::numeric) AND (COALESCE(rate_per_second, (0)::numeric) >= (0)::numeric) AND (minimum_credits_per_request >= (0)::numeric)` [name: 'ccr_nonnegative_check']
+    `(maximum_credits_per_request IS NULL) OR (maximum_credits_per_request >= minimum_credits_per_request)` [name: 'ccr_min_max_check']
+  }
+
+  Indexes {
+    (license_id, entitlement_id) [type: btree, unique, name: "ccr_active_any_key"]
+    (license_id, entitlement_id, model_id) [type: btree, unique, name: "ccr_active_model_key"]
+    (license_id, entitlement_id, model_id, request_type) [type: btree, unique, name: "ccr_active_model_type_key"]
+    (license_id, entitlement_id, request_type) [type: btree, unique, name: "ccr_active_type_key"]
+    model_id [type: btree, name: "idx_ccr_model"]
+  }
+}
+
+Table "ai_inference" {
+  "id" uuid [pk, not null, default: `gen_random_uuid()`]
+  "organization_id" uuid [not null]
+  "instance_id" uuid [not null]
+  "entitlement_id" uuid [not null]
+  "transaction_id" text [not null]
+  "status" ai_inference_status [not null]
+  "reported_at" timestamp [not null]
+  "committed_at" timestamp
+  "expires_at" timestamp
+  "model_ref" text [not null]
+  "model_id" uuid
+  "request_type" ai_request_type [not null]
+  "request_status" ai_request_status
+  "input_tokens" int8
+  "cache_read_input_tokens" int8
+  "cache_write_input_tokens" int8
+  "output_tokens" int8
+  "units" numeric(18,6)
+  "unit_type" text
+  "duration_ms" int8
+  "credit_conversion_rule_id" uuid
+  "authorized" bool
+  "denial_reason" text
+  "credits_reserved" numeric(38,6)
+  "credits_computed" numeric(38,6)
+  "credits_charged" numeric(38,6)
+  "value_before" float8
+  "value_after" float8
+  "window_start" timestamp
+  "request_hash" bytea [not null]
+  "commit_hash" bytea
+  "reserve_response" jsonb
+  "commit_response" jsonb
+  "pricing" jsonb [check: `(pricing IS NULL) OR (jsonb_typeof(pricing) = 'object'::text)`]
+  "license_id" uuid
+  "warnings" "text[]" [not null, default: '{}']
+  "report_seq" int8
+  "vendor_cost_reported" numeric(24,12)
+  "vendor_cost_computed" numeric(24,12)
+
+  Checks {
+    `(octet_length(request_hash) = 32) AND ((commit_hash IS NULL) OR (octet_length(commit_hash) = 32)) AND ((status <> ALL (ARRAY['COMMITTED'::ai_inference_status, 'RELEASED'::ai_inference_status])) OR (commit_hash IS NOT NULL))` [name: 'ai_inference_hash_check']
+    `(status <> 'RESERVED'::ai_inference_status) OR ((credits_reserved IS NOT NULL) AND (expires_at IS NOT NULL) AND (committed_at IS NULL))` [name: 'ai_inference_reserved_check']
+    `(status <> ALL (ARRAY['COMMITTED'::ai_inference_status, 'RELEASED'::ai_inference_status])) OR ((committed_at IS NOT NULL) AND (request_status IS NOT NULL) AND (authorized IS NOT NULL) AND (credits_charged IS NOT NULL))` [name: 'ai_inference_committed_check']
+    `(((credits_charged IS NULL) OR (credits_charged = (0)::numeric)) AND (value_before IS NULL) AND (value_after IS NULL)) OR ((COALESCE(credits_charged, (0)::numeric) > (0)::numeric) AND (value_before IS NOT NULL) AND (value_after IS NOT NULL))` [name: 'ai_inference_charge_check']
+    `(authorized IS NULL) OR (authorized = (denial_reason IS NULL))` [name: 'ai_inference_authorized_check']
+    `(COALESCE(input_tokens, (0)::bigint) >= 0) AND (COALESCE(cache_read_input_tokens, (0)::bigint) >= 0) AND (COALESCE(cache_write_input_tokens, (0)::bigint) >= 0) AND (COALESCE(output_tokens, (0)::bigint) >= 0) AND (COALESCE(units, (0)::numeric) >= (0)::numeric) AND (COALESCE(duration_ms, (0)::bigint) >= 0) AND (COALESCE(credits_reserved, (0)::numeric) >= (0)::numeric) AND (COALESCE(credits_computed, (0)::numeric) >= (0)::numeric) AND (COALESCE(credits_charged, (0)::numeric) >= (0)::numeric)` [name: 'ai_inference_nonnegative_check']
+    `(COALESCE(report_seq, (0)::bigint) >= 0) AND (COALESCE(vendor_cost_reported, (0)::numeric) >= (0)::numeric) AND (COALESCE(vendor_cost_computed, (0)::numeric) >= (0)::numeric)` [name: 'ai_inference_explain_nonnegative_check']
+  }
+
+  Indexes {
+    expires_at [type: btree, name: "idx_ai_inference_expires_at"]
+    (organization_id, reported_at, id) [type: btree, name: "idx_ai_inference_org_reported_at"]
+    (instance_id, entitlement_id, reported_at) [type: btree, name: "idx_ai_inference_pair_reported_at"]
+    (instance_id, entitlement_id) [type: btree, name: "idx_ai_inference_reserved"]
+    (instance_id, entitlement_id, transaction_id, reported_at) [type: btree, name: "idx_ai_inference_transaction"]
+    (instance_id, entitlement_id, model_ref, request_type, committed_at) [type: btree, name: "idx_ai_inference_unauthorized"]
+  }
+}
+
+Table "ai_inference_refund" {
+  "id" uuid [pk, not null, default: `gen_random_uuid()`]
+  "organization_id" uuid [not null]
+  "instance_id" uuid [not null]
+  "entitlement_id" uuid [not null]
+  "inference_id" uuid [not null]
+  "transaction_id" text [not null]
+  "refund_key" text [not null]
+  "request_hash" bytea [not null, check: `octet_length(request_hash) = 32`]
+  "credits" numeric(38,6) [not null, check: `credits > (0)::numeric`]
+  "reason" text [check: `(reason IS NULL) OR ((char_length(reason) >= 1) AND (char_length(reason) <= 500))`]
+  "report_seq" int8 [not null, check: `report_seq >= 0`]
+  "created_at" timestamp [not null]
+  "created_by_id" uuid [not null]
+
+  Indexes {
+    (instance_id, entitlement_id, refund_key) [type: btree, unique, name: "ai_inference_refund_pair_key_key"]
+    (inference_id, created_at, id) [type: btree, name: "idx_ai_inference_refund_inference"]
+  }
+}
+
+Table "entitlement_source" {
+  "organization_id" uuid [not null]
+  "combined_entitlement_id" uuid [not null]
+  "source_entitlement_id" uuid [not null]
+  "weight" numeric(18,10) [not null, check: `weight > (0)::numeric`, default: 1]
+
+  Checks {
+    `combined_entitlement_id <> source_entitlement_id` [name: 'entitlement_source_distinct_check']
+  }
+
+  Indexes {
+    (combined_entitlement_id, source_entitlement_id) [pk, type: btree, name: "entitlement_source_pkey"]
+    (organization_id, combined_entitlement_id) [type: btree, name: "idx_entitlement_source_org"]
+    source_entitlement_id [type: btree, name: "idx_entitlement_source_source"]
+  }
+}
+
+Table "entitlement_resource_usage" {
+  "entitlement_id" uuid [not null]
+  "instance_id" uuid [not null]
+  "resource_key" text [not null, check: `(resource_key ~ '^[A-Za-z0-9._:-]{1,128}$'::text) AND (resource_key <> ALL (ARRAY['.'::text, '..'::text]))`]
+  "organization_id" uuid [not null]
+  "value" jsonb [not null, check: `(jsonb_typeof(value) = 'object'::text) AND (value ? 'type'::text) AND (value ? 'value'::text) AND (value ? 'event_count'::text) AND ((value ->> 'type'::text) = 'number'::text) AND (jsonb_typeof((value -> 'value'::text)) = 'number'::text) AND (jsonb_typeof((value -> 'event_count'::text)) = 'number'::text) AND (((value ->> 'event_count'::text))::numeric >= (0)::numeric) AND (floor(((value ->> 'event_count'::text))::numeric) = ((value ->> 'event_count'::text))::numeric)`]
+  "period_start" timestamp
+
+  Indexes {
+    (entitlement_id, instance_id, resource_key) [pk, type: btree, name: "entitlement_resource_usage_pkey"]
+    instance_id [type: btree, name: "idx_entitlement_resource_usage_instance"]
+  }
+}
+
+Table "license_entitlement_note" {
+  "id" uuid [pk, not null, default: `gen_random_uuid()`]
+  "organization_id" uuid [not null]
+  "license_id" uuid [not null]
+  "entitlement_id" uuid [not null]
+  "note" text [not null, check: `length(note) <= 500`, default: '']
+  "to_decide" bool [not null, default: false]
+  "created_at" timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  "created_by_id" uuid [not null]
+  "updated_at" timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  "updated_by_id" uuid [not null]
+
+  Checks {
+    `(note <> ''::text) OR to_decide` [name: 'license_entitlement_note_not_empty_check']
+  }
+
+  Indexes {
+    (license_id, entitlement_id) [type: btree, unique, name: "license_entitlement_note_license_id_entitlement_id_key"]
+    entitlement_id [type: btree, name: "idx_license_entitlement_note_entitlement"]
+  }
+}
+
 Table "usage_ledger" {
   "organization_id" uuid [not null]
   "instance_id" uuid [not null]
@@ -1542,6 +1825,7 @@ Table "usage_ledger" {
   "overage_percent" int2 [not null]
   "transaction_id" text [check: `(transaction_id IS NULL) OR (transaction_id ~ '^[A-Za-z0-9._:-]{1,128}$'::text)`]
   "properties" jsonb [check: `(properties IS NULL) OR ((jsonb_typeof(properties) = 'object'::text) AND (octet_length((properties)::text) <= 8192))`]
+  "resource_key" text [check: `(resource_key IS NULL) OR ((resource_key ~ '^[A-Za-z0-9._:-]{1,128}$'::text) AND (resource_key <> ALL (ARRAY['.'::text, '..'::text])))`]
 
   Checks {
     `((limit_value IS NULL) AND (overage_percent = '-1'::integer)) OR ((limit_value IS NOT NULL) AND (limit_value >= (0)::numeric) AND (overage_percent >= 0))` [name: 'usage_ledger_limit_check']
@@ -1592,6 +1876,10 @@ Ref "addon_price_organization_id_fkey":"organization"."id" <? "addon_price"."org
 
 Ref "addon_price_updated_by_id_fkey":"user"."id" <? "addon_price"."updated_by_id" [update: cascade, delete: restrict]
 
+Ref "ai_inference_organization_id_fkey":"organization"."id" <? "ai_inference"."organization_id" [update: cascade, delete: cascade]
+
+Ref "ai_inference_refund_organization_id_fkey":"organization"."id" <? "ai_inference_refund"."organization_id" [update: cascade, delete: cascade]
+
 Ref "audit_trail_actor_id_fkey":"user"."id" ?<? "audit_trail"."actor_id" [update: cascade, delete: set null]
 
 Ref "audit_trail_instance_id_fkey":"instance"."id" ?<? "audit_trail"."instance_id" [update: cascade, delete: set null]
@@ -1619,6 +1907,18 @@ Ref "component_release_component_fkey":"component"."id" <? "component_release"."
 Ref "component_release_organization_fkey":"organization"."id" <? "component_release"."organization_id" [update: cascade, delete: cascade]
 
 Ref "component_release_release_fkey":"release"."id" <? "component_release"."release_id" [update: cascade, delete: restrict]
+
+Ref "ccr_created_by_id_fkey":"user"."id" <? "credit_conversion_rule"."created_by_id" [update: cascade, delete: restrict]
+
+Ref "ccr_entitlement_id_fkey":"entitlement".("id", "organization_id") <? "credit_conversion_rule".("entitlement_id", "organization_id") [update: cascade, delete: cascade]
+
+Ref "ccr_license_id_fkey":"license".("id", "organization_id") <? "credit_conversion_rule".("license_id", "organization_id") [update: cascade, delete: cascade]
+
+Ref "ccr_model_id_fkey":"model".("id", "organization_id") ?<? "credit_conversion_rule".("model_id", "organization_id") [update: cascade, delete: restrict]
+
+Ref "ccr_organization_id_fkey":"organization"."id" <? "credit_conversion_rule"."organization_id" [update: cascade, delete: cascade]
+
+Ref "ccr_updated_by_id_fkey":"user"."id" <? "credit_conversion_rule"."updated_by_id" [update: cascade, delete: restrict]
 
 Ref "customer_created_by_id_fkey":"user"."id" <? "customer"."created_by_id" [update: cascade, delete: restrict]
 
@@ -1675,6 +1975,18 @@ Ref "entitlement_group_membership_entitlement_fkey":"entitlement"."id" <? "entit
 Ref "entitlement_group_membership_group_fkey":"entitlement_group"."id" <? "entitlement_group_membership"."entitlement_group_id" [update: cascade, delete: cascade]
 
 Ref "entitlement_group_membership_organization_id_fkey":"organization"."id" <? "entitlement_group_membership"."organization_id" [update: cascade, delete: cascade]
+
+Ref "entitlement_resource_usage_entitlement_id_fkey":"entitlement"."id" <? "entitlement_resource_usage"."entitlement_id" [update: cascade, delete: cascade]
+
+Ref "entitlement_resource_usage_instance_id_fkey":"instance"."id" <? "entitlement_resource_usage"."instance_id" [update: cascade, delete: cascade]
+
+Ref "entitlement_resource_usage_organization_id_fkey":"organization"."id" <? "entitlement_resource_usage"."organization_id" [update: cascade, delete: cascade]
+
+Ref "entitlement_source_combined_fkey":"entitlement".("id", "organization_id") <? "entitlement_source".("combined_entitlement_id", "organization_id") [update: cascade, delete: cascade]
+
+Ref "entitlement_source_organization_id_fkey":"organization"."id" <? "entitlement_source"."organization_id" [update: cascade, delete: cascade]
+
+Ref "entitlement_source_source_fkey":"entitlement".("id", "organization_id") <? "entitlement_source".("source_entitlement_id", "organization_id") [update: cascade, delete: cascade]
 
 Ref "entitlement_usage_entitlement_id_fkey":"entitlement"."id" <? "entitlement_usage"."entitlement_id" [update: cascade, delete: cascade]
 
@@ -1780,6 +2092,16 @@ Ref "license_entitlement_organization_id_fkey":"organization"."id" <? "license_e
 
 Ref "license_entitlement_updated_by_id_fkey":"user"."id" <? "license_entitlement"."updated_by_id" [update: cascade, delete: restrict]
 
+Ref "license_entitlement_note_created_by_id_fkey":"user"."id" <? "license_entitlement_note"."created_by_id" [update: cascade, delete: restrict]
+
+Ref "license_entitlement_note_entitlement_id_fkey":"entitlement".("id", "organization_id") <? "license_entitlement_note".("entitlement_id", "organization_id") [update: cascade, delete: cascade]
+
+Ref "license_entitlement_note_license_id_fkey":"license".("id", "organization_id") <? "license_entitlement_note".("license_id", "organization_id") [update: cascade, delete: cascade]
+
+Ref "license_entitlement_note_organization_id_fkey":"organization"."id" <? "license_entitlement_note"."organization_id" [update: cascade, delete: cascade]
+
+Ref "license_entitlement_note_updated_by_id_fkey":"user"."id" <? "license_entitlement_note"."updated_by_id" [update: cascade, delete: restrict]
+
 Ref "license_family_fallback_license_family_id_fkey":"license_family".("id", "organization_id") ?<? "license_family".("fallback_license_family_id", "organization_id") [update: cascade, delete: restrict]
 
 Ref "license_family_organization_id_fkey":"organization"."id" <? "license_family"."organization_id" [update: cascade, delete: cascade]
@@ -1799,6 +2121,14 @@ Ref "metadata_field_created_by_id_fkey":"user"."id" <? "metadata_field"."created
 Ref "metadata_field_organization_id_fkey":"organization"."id" <? "metadata_field"."organization_id" [update: cascade, delete: cascade]
 
 Ref "metadata_field_updated_by_id_fkey":"user"."id" <? "metadata_field"."updated_by_id" [update: cascade, delete: restrict]
+
+Ref "model_created_by_id_fkey":"user"."id" <? "model"."created_by_id" [update: cascade, delete: restrict]
+
+Ref "model_organization_id_fkey":"organization"."id" <? "model"."organization_id" [update: cascade, delete: cascade]
+
+Ref "model_updated_by_id_fkey":"user"."id" <? "model"."updated_by_id" [update: cascade, delete: restrict]
+
+Ref "model_external_id_model_id_fkey":"model".("id", "organization_id") <? "model_external_id".("model_id", "organization_id") [update: cascade, delete: cascade]
 
 Ref "notification_preference_user_id_fkey":"user"."id" <? "notification_preference"."user_id" [update: cascade, delete: cascade]
 
@@ -1893,10 +2223,18 @@ The DBML above renders these without their `WHERE` clause, as plain indexes -- a
 
 - `addon_family_id_is_default_key`: `CREATE UNIQUE INDEX addon_family_id_is_default_key ON public.addon USING btree (family_id) WHERE is_default`
 - `addon_price_addon_id_billing_period_default_key`: `CREATE UNIQUE INDEX addon_price_addon_id_billing_period_default_key ON public.addon_price USING btree (addon_id, billing_period) WHERE is_default`
+- `ccr_active_any_key`: `CREATE UNIQUE INDEX ccr_active_any_key ON public.credit_conversion_rule USING btree (license_id, entitlement_id) WHERE ((status = 'ACTIVE'::credit_conversion_rule_status) AND (model_id IS NULL) AND (request_type IS NULL))`
+- `ccr_active_model_key`: `CREATE UNIQUE INDEX ccr_active_model_key ON public.credit_conversion_rule USING btree (license_id, entitlement_id, model_id) WHERE ((status = 'ACTIVE'::credit_conversion_rule_status) AND (model_id IS NOT NULL) AND (request_type IS NULL))`
+- `ccr_active_model_type_key`: `CREATE UNIQUE INDEX ccr_active_model_type_key ON public.credit_conversion_rule USING btree (license_id, entitlement_id, model_id, request_type) WHERE ((status = 'ACTIVE'::credit_conversion_rule_status) AND (model_id IS NOT NULL) AND (request_type IS NOT NULL))`
+- `ccr_active_type_key`: `CREATE UNIQUE INDEX ccr_active_type_key ON public.credit_conversion_rule USING btree (license_id, entitlement_id, request_type) WHERE ((status = 'ACTIVE'::credit_conversion_rule_status) AND (model_id IS NULL) AND (request_type IS NOT NULL))`
 - `customer_org_external_id_idx`: `CREATE INDEX customer_org_external_id_idx ON public.customer USING btree (organization_id, external_customer_id) WHERE (external_customer_id IS NOT NULL)`
 - `idx_addon_family_public`: `CREATE INDEX idx_addon_family_public ON public.addon_family USING btree (organization_id) WHERE is_public`
 - `idx_addon_price_meters_entitlement`: `CREATE INDEX idx_addon_price_meters_entitlement ON public.addon_price USING btree (meters_entitlement_id) WHERE (meters_entitlement_id IS NOT NULL)`
+- `idx_ai_inference_expires_at`: `CREATE INDEX idx_ai_inference_expires_at ON public.ai_inference USING btree (expires_at) WHERE (status = 'RESERVED'::ai_inference_status)`
+- `idx_ai_inference_reserved`: `CREATE INDEX idx_ai_inference_reserved ON public.ai_inference USING btree (instance_id, entitlement_id) INCLUDE (credits_reserved, expires_at) WHERE (status = 'RESERVED'::ai_inference_status)`
+- `idx_ai_inference_unauthorized`: `CREATE INDEX idx_ai_inference_unauthorized ON public.ai_inference USING btree (instance_id, entitlement_id, model_ref, request_type, committed_at) WHERE (authorized = false)`
 - `idx_audit_trail_changes`: `CREATE INDEX idx_audit_trail_changes ON public.audit_trail USING btree (organization_id, occurred_at DESC, id DESC) WHERE (event_name <> ALL ('{ENTITLEMENT_VALUE_GET,ENTITLEMENT_USAGE_REPORT_ACCEPTED,ENTITLEMENT_USAGE_REPORT_REJECTED,FEATURE_FLAG_EVALUATED,INSTANCE_ENTITLEMENT_USAGE_PERIOD_ROLLED_OVER,INSTANCE_ENTITLEMENT_USAGE_WARNING_THRESHOLD_REACHED,INSTANCE_ENTITLEMENT_USAGE_REACHED,INSTANCE_ENTITLEMENT_CAP_EXCEEDED}'::text[]))`
+- `idx_ccr_model`: `CREATE INDEX idx_ccr_model ON public.credit_conversion_rule USING btree (model_id) WHERE (model_id IS NOT NULL)`
 - `idx_checkout_session_closed_at`: `CREATE INDEX idx_checkout_session_closed_at ON public.checkout_session USING btree (closed_at) WHERE (closed_at IS NOT NULL)`
 - `idx_checkout_session_customer`: `CREATE INDEX idx_checkout_session_customer ON public.checkout_session USING btree (customer_id) WHERE (customer_id IS NOT NULL)`
 - `idx_checkout_session_instance`: `CREATE INDEX idx_checkout_session_instance ON public.checkout_session USING btree (instance_id) WHERE (instance_id IS NOT NULL)`
@@ -1932,7 +2270,7 @@ The DBML above renders these without their `WHERE` clause, as plain indexes -- a
 - `idx_token_issued_by_platform_active`: `CREATE INDEX idx_token_issued_by_platform_active ON public.token USING btree (issued_by_platform_token_id) WHERE (revoked_date IS NULL)`
 - `idx_token_lookup_hash_active`: `CREATE UNIQUE INDEX idx_token_lookup_hash_active ON public.token USING btree (lookup_hash) INCLUDE (hash, service_account_id, organization_id, scopes, expires_at) WHERE (revoked_date IS NULL)`
 - `idx_token_platform_lookup_hash_active`: `CREATE UNIQUE INDEX idx_token_platform_lookup_hash_active ON public.token USING btree (lookup_hash) INCLUDE (hash, service_account_id, scopes, expires_at) WHERE ((kind = 'platform'::token_kind) AND (revoked_date IS NULL))`
-- `idx_unique_machine_slug_per_org`: `CREATE UNIQUE INDEX idx_unique_machine_slug_per_org ON public."user" USING btree (slug, organization_id) WHERE (type = 'machine'::user_type)`
+- `idx_unique_machine_slug_per_org`: `CREATE UNIQUE INDEX idx_unique_machine_slug_per_org ON public."user" USING btree (slug, organization_id) WHERE ((type = 'machine'::user_type) AND (deleted_at IS NULL))`
 - `idx_unique_orgless_machine_slug`: `CREATE UNIQUE INDEX idx_unique_orgless_machine_slug ON public."user" USING btree (slug) WHERE ((type = 'machine'::user_type) AND (organization_id IS NULL))`
 - `idx_usage_ledger_transaction_id`: `CREATE INDEX idx_usage_ledger_transaction_id ON public.usage_ledger USING btree (instance_id, entitlement_id, transaction_id, reported_at) WHERE (transaction_id IS NOT NULL)`
 - `idx_voucher_active_expires_at`: `CREATE INDEX idx_voucher_active_expires_at ON public.voucher USING btree (expires_at) WHERE ((status = 'ACTIVE'::voucher_status) AND (expires_at IS NOT NULL))`
@@ -1952,6 +2290,7 @@ The DBML above renders these without their `WHERE` clause, as plain indexes -- a
 
 The DBML above lists each of these with its key columns only. The `INCLUDE` columns are stored in the index, to answer a query without reading the table; they are not part of its key, and take no part in its uniqueness.
 
+- `idx_ai_inference_reserved`: `CREATE INDEX idx_ai_inference_reserved ON public.ai_inference USING btree (instance_id, entitlement_id) INCLUDE (credits_reserved, expires_at) WHERE (status = 'RESERVED'::ai_inference_status)`
 - `idx_checkout_session_lookup_hash`: `CREATE UNIQUE INDEX idx_checkout_session_lookup_hash ON public.checkout_session USING btree (lookup_hash) INCLUDE (organization_id, status)`
 - `idx_customer_session_lookup_hash_active`: `CREATE UNIQUE INDEX idx_customer_session_lookup_hash_active ON public.customer_session USING btree (lookup_hash) INCLUDE (organization_id, customer_id, instance_id, expires_at) WHERE (revoked_at IS NULL)`
 - `idx_publishable_key_lookup_hash_active`: `CREATE UNIQUE INDEX idx_publishable_key_lookup_hash_active ON public.publishable_key USING btree (lookup_hash) INCLUDE (organization_id, allowed_origins) WHERE (revoked_at IS NULL)`
