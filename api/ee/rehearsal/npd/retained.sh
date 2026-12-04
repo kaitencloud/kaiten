@@ -4,7 +4,7 @@
 set -eu
 
 if [ "$#" -ne 8 ]; then
-    echo "usage: $0 <gitops-root> <base-revision> <chart-repository@digest> <api@digest> <console@digest> <admin@digest> <legacy-chart-defaults.yaml> <new-output-dir>" >&2
+    echo "usage: $0 <gitops-root> <base-revision> <chart-repository@digest> <api@digest> <console@digest> <admin@digest> <split-chart-defaults.yaml> <new-output-dir>" >&2
     exit 2
 fi
 repo=$1
@@ -13,9 +13,9 @@ chart=$3
 api=$4
 console=$5
 admin=$6
-legacy_defaults=$7
+split_chart_defaults=$7
 out=$8
-export api console admin legacy_defaults
+export api console admin split_chart_defaults
 for ref in "$chart" "$api" "$console" "$admin"; do
     printf '%s\n' "$ref" | grep -Eq '^[[:alnum:]][[:alnum:].:/_-]+@sha256:[0-9a-f]{64}$' || {
         echo 'all four inputs must be immutable repository@sha256 references' >&2
@@ -35,7 +35,7 @@ done
 }
 # Old chart defaults can contain installation inventory. Read them locally,
 # never embed them in the application source or packaged chart.
-yq -e '(.fleets | tag) == "!!seq"' "$legacy_defaults" >/dev/null
+yq -e '(.fleets | tag) == "!!seq"' "$split_chart_defaults" >/dev/null
 
 # Refuse a different GitOps layout. Keep identities and credentials; stage
 # the retained consumer at zero and configure the paired Core dead-letter path.
@@ -104,7 +104,7 @@ for ns in kaiten noprod; do
             if strenv(release) == "saas-api" then
                 .spec.values |= (
                     if ((. | has("fleets")) == false and .bootstrap.enabled == true) then
-                        .fleets = load(strenv(legacy_defaults)).fleets
+                        .fleets = load(strenv(split_chart_defaults)).fleets
                     else . end
                 ) |
                 .spec.values as $settings |

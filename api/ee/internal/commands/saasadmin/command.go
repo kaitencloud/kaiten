@@ -1,9 +1,9 @@
-// Package legacyadmin exposes the split SaaS operator commands in the Cloud CLI.
-package legacyadmin
+// Package saasadmin exposes SaaS operator commands in the Cloud CLI.
+package saasadmin
 
 import "github.com/spf13/cobra"
 
-// Commands builds the legacy command tree without opening any clients or reading secrets.
+// Commands builds the SaaS operator command tree without opening any clients or reading secrets.
 func Commands() []*cobra.Command {
 	return []*cobra.Command{
 		buildKbkBootstrapCmd(),
@@ -11,6 +11,6 @@ func Commands() []*cobra.Command {
 		buildRegisterFleetCmd(),
 		buildRotateTokenCmd(),
 		buildRevokeTokenCmd(),
-		buildLegacySvixImportEventTypesCmd(),
+		buildSvixReconcileEventTypesCmd(),
 	}
 }

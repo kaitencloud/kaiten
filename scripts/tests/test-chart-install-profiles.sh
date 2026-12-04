@@ -363,6 +363,26 @@ render_unified --set api.daprCallbackPort=8891 --set-string 'api.podAnnotations.
 grep -Fq 'dapr.io/app-port: "8891"' "$render/unified-custom"
 grep -Fq 'dapr.io/internal-grpc-port: "50003"' "$render/unified-custom"
 
+# Split fleet handoff keeps operator hooks off. An intentional operator run
+# uses the archiving reconciler, not the scoped upsert-only command below.
+render_split_fleet() {
+    helm template saas-api charts/kaiten --set api.enabled=false,app.enabled=false,ingress.enabled=false,dapr.enabled=false \
+        --set cloud.enabled=true,cloud.retainedSaaS.enabled=true \
+        --set-string "cloud.images.api=$api_image,cloud.images.console=$app_image,cloud.images.adminTools=$admin_image" \
+        --set cloud.retainedSaaS.settings.bootstrap.enabled=false,cloud.retainedSaaS.settings.onboarding.enabled=false \
+        --set-string cloud.retainedSaaS.settings.kaitenAPIURL=https://api.example.invalid/api \
+        --set-string cloud.retainedSaaS.settings.externalSecrets.secretStoreRef.name=fixture,cloud.retainedSaaS.settings.externalSecrets.path=fixture \
+        --set-string cloud.retainedSaaS.settings.svixApiKey.existingSecret=fixture-svix,cloud.retainedSaaS.settings.dogfooding.tokenSecretName=fixture-dogfooding \
+        "$@"
+}
+render_split_fleet > "$render/split-serving"
+! grep -q '^kind: Job$' "$render/split-serving" || exit 1
+render_split_fleet --set cloud.retainedSaaS.runHooks=true > "$render/split-hooks"
+[ "$(grep -c '^kind: Job$' "$render/split-hooks")" -eq 2 ]
+grep -Fq 'args: ["migrate", "saas", "up"]' "$render/split-hooks"
+grep -Fq 'args: ["svix-reconcile-event-types"]' "$render/split-hooks"
+grep -Fq '"helm.sh/hook": post-install,post-upgrade' "$render/split-hooks"
+
 cat > "$render/catalogue-values.yaml" <<EOF
 api:
   enabled: false
@@ -401,4 +421,4 @@ must_fail 'requires an allowed Svix HTTPS origin' -f "$render/cloud-values.yaml"
 must_fail 'requires local spec and key references and both SHA-256 pins' -f "$render/cloud-values.yaml" -f "$render/catalogue-values.yaml" --set-string cloud.svixCatalogue.specSHA256=
 must_fail 'requires a separate existing ServiceAccount' -f "$render/cloud-values.yaml" -f "$render/catalogue-values.yaml" --set-string cloud.svixCatalogue.serviceAccountName=default
 must_fail 'must use a dedicated key Secret' -f "$render/cloud-values.yaml" -f "$render/catalogue-values.yaml" --set-string cloud.svixCatalogue.keySecret=fixture-saas-runtime
-printf '%s\n' 'PASS: portable, foundation, preparation, legacy, Cloud and refusal chart profiles'
+printf '%s\n' 'PASS: portable, foundation, preparation, legacy, Cloud, split SaaS and refusal chart profiles'

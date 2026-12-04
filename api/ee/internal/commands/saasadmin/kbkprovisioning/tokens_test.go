@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kaitencloud/kaiten/api/ee/internal/commands/legacyadmin/kbkprovisioning"
+	"github.com/kaitencloud/kaiten/api/ee/internal/commands/saasadmin/kbkprovisioning"
 )
 
 const testOrganizationID = "6f1a1a3e-0e7f-4a2f-9f4a-2a1b3c4d5e6f"

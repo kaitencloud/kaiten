@@ -86,7 +86,7 @@ spec:
         - name: import
           image: {{ .Values.unifiedAdminImage | quote }}
           imagePullPolicy: {{ .Values.migrate.image.pullPolicy }}
-          args: ["svix-import-event-types-legacy"]
+          args: ["svix-reconcile-event-types"]
           resources:
             {{- toYaml .Values.migrate.resources | nindent 12 }}
           env:

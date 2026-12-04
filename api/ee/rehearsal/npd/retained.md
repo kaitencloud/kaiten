@@ -38,10 +38,10 @@ proof that RC.8's infra prerequisite is satisfied. Do not use tar hashes or
 local image IDs or overwrite shared tags.
 
 Run `sh retained.sh <gitops-root> <base-commit> <chart@digest> <api@digest>
-<console@digest> <admin@digest> <legacy-chart-defaults.yaml> <new-output-dir>`
+<console@digest> <admin@digest> <split-chart-defaults.yaml> <new-output-dir>`
 with Mike Farah yq v4 available. Obtain the defaults with `helm show values`
-from the exact installed legacy chart package; keep that file in the private
-GitOps workspace. The script carries any inherited fleet inventory into
+from the exact installed standalone SaaS chart package. Keep that file in the
+private GitOps workspace. The script carries inherited fleet inventory into
 private values instead of relying on baked-in fleet defaults. It reads Git
 objects, makes no cluster calls, and writes only the NPD source and four
 HelmRelease files under `noprod/apps`. Copy those
@@ -97,7 +97,8 @@ passed the gate above. Review the
 [unresolved delivery procedure](../../internal/saas/README.md#webhook-idempotency-and-unresolved-delivery)
 before handing pending work to any split receiver.
 For subsequent intentional operator runs, `cloud.retainedSaaS.runHooks`
-restores the split chart's ownership model using the new admin-tools image:
-KbK bootstrap and both profiles' separate SaaS migration Job; fleet-only
-post-upgrade catalogue import when bootstrap is off and a key is present.
+enables the split SaaS operator hooks with the matched admin-tools image:
+KbK vendor bootstrap, the separate SaaS migration Job for either profile, and
+the fleet's post-install/upgrade Svix catalogue reconciliation when bootstrap
+is off and a key is present.
 Do not enable these Jobs for the rehearsal or rerun them to fix a rollout.

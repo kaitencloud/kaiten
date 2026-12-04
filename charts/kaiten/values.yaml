@@ -81,7 +81,7 @@ cloud:
         zones: {} # declared zone slug -> ESO {key, property}
   retainedSaaS:
     enabled: false
-    # Keep the legacy migration, bootstrap and catalogue Jobs off during a
+    # Keep the split SaaS migration, bootstrap and catalogue hooks off during a
     # serving-only handoff. Opt in separately when intentionally operating them.
     runHooks: false
     settings: {}

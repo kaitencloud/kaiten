@@ -1,4 +1,4 @@
-package legacyadmin
+package saasadmin
 
 import (
 	"errors"
@@ -8,10 +8,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/kaitencloud/kaiten/api/ee/internal/commands/legacyadmin/svixprovisioning"
+	"github.com/kaitencloud/kaiten/api/ee/internal/commands/saasadmin/svixprovisioning"
 )
 
-// buildLegacySvixImportEventTypesCmd imports kaiten's event types into this
+// buildSvixReconcileEventTypesCmd imports kaiten's event types into this
 // deployment's own Svix environment, and does nothing else.
 //
 // The vendor deployment does this inside kbk-bootstrap, which also creates the
@@ -20,17 +20,17 @@ import (
 // imported a fleet's catalogue, and Svix refused every webhook a fleet's
 // customer tried to create with a 422: a subscription may only name event types
 // its environment knows. This is that one step, for the deployments that have
-// a key and no bootstrap (charts/saas-api, templates/svix-event-types-job.yaml).
-func buildLegacySvixImportEventTypesCmd() *cobra.Command {
+// a key and no bootstrap (the retained SaaS chart's catalogue hook).
+func buildSvixReconcileEventTypesCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "svix-import-event-types-legacy",
-		Short: "Reconcile the legacy Svix catalogue, archiving undeclared event types",
+		Use:   "svix-reconcile-event-types",
+		Short: "Reconcile the split SaaS Svix catalogue, archiving undeclared event types",
 		Long: strings.TrimSpace(`
 Reads SVIX_API_KEY (this deployment's own Svix environment key) and
 SVIX_OPENAPI_SPEC_URL (the spec of the kaiten this deployment delivers events
 for), and imports the spec's webhooks as the environment's event types, archiving
 any the spec no longer declares. Run only as the approved catalogue owner for
-that environment, not alongside svix-import-event-types or the split job.`),
+that environment. Do not run it alongside another catalogue writer.`),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			key := os.Getenv("SVIX_API_KEY")

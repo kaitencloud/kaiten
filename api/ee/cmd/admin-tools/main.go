@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/kaitencloud/kaiten/api/ee/internal/commands/legacyadmin"
 	"github.com/kaitencloud/kaiten/api/ee/internal/commands/migrations"
+	"github.com/kaitencloud/kaiten/api/ee/internal/commands/saasadmin"
 	"github.com/kaitencloud/kaiten/api/ee/internal/commands/svixcatalog"
 	"github.com/kaitencloud/kaiten/api/ee/internal/commands/waitforapi"
 	"github.com/kaitencloud/kaiten/api/internal/admin"
@@ -19,7 +19,7 @@ func main() {
 		os.Exit(1)
 	}
 	root.AddCommand(svixcatalog.NewCommand(), svixcatalog.NewImportCommand(), waitforapi.NewCommand())
-	root.AddCommand(legacyadmin.Commands()...)
+	root.AddCommand(saasadmin.Commands()...)
 	if err := admin.Execute(root); err != nil {
 		slog.Error("kaiten-admin-tools command failed", "error", err)
 		os.Exit(1)

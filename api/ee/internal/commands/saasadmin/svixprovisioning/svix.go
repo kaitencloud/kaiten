@@ -68,8 +68,8 @@ func requireAbsentEnvironment(ctx context.Context, mgmt *internalapi.InternalSvi
 	return nil
 }
 
-// CreateFirstEnvironment refuses to adopt an existing environment. Legacy
-// EnsureEnvironment has different semantics and remains unchanged.
+// CreateFirstEnvironment refuses to adopt an existing environment.
+// The split bootstrap uses EnsureEnvironment, which can reuse one.
 func CreateFirstEnvironment(ctx context.Context, rootToken, name, envType string) (*models.EnvironmentModelOut, error) {
 	mgmt, err := internalapi.New(rootToken, &url.URL{Scheme: "https", Host: managementServerHost}, false, &userAgentSuffix)
 	if err != nil {
@@ -291,7 +291,7 @@ func findEndpointByUID(ctx context.Context, client *svix.Svix, appID, uid string
 // FetchEndpointSecret returns the endpoint's signing secret. Unlike a
 // management API token, this is freely re-readable at any time (not
 // write-once), so it's safe - and necessary for drift detection - to call
-// on every run of the legacy bootstrap.
+// on every run of the split bootstrap.
 // VerifyOnboardingEndpoint proves the saved runtime token accesses the correct
 // app and endpoint without creating or changing anything in a wrong environment.
 func VerifyOnboardingEndpoint(ctx context.Context, envToken, appID, deliverURL string, eventTypes []string) (string, error) {
@@ -334,7 +334,7 @@ func FetchEndpointSecret(ctx context.Context, envToken, appID, endpointID string
 // many event types the spec declares.
 //
 // This is the split SaaS catalogue policy: the vendor bootstrap and the
-// legacy import command both reconcile against the spec the service serves.
+// split catalogue command both reconcile against the spec the service serves.
 // It is distinct from the Cloud tool's scoped upsert-only import.
 func ImportEventTypes(ctx context.Context, envToken, specURL string) (int, error) {
 	client, err := svix.New(envToken, nil)
