@@ -192,6 +192,6 @@ A form schema starts from the generated one in `api-client/zod.gen.ts` when the 
 | Unit | Vitest, in jsdom | `pnpm run test` | `src/**/*.test.ts(x)` and `scripts/**/*.test.ts` |
 | Component | Storybook stories, run as tests by the Vitest addon in Chromium | `pnpm run test:stories` | `*.stories.tsx` next to the code, usually in a `stories/` folder |
 | E2E, Storybook | Playwright against Storybook, with visual regression. Skipped locally unless `VISUAL_TESTS=true` | `VISUAL_TESTS=true pnpm run test:e2e` | `e2e/tests/` |
-| E2E, application | Playwright against the dev server, with auth bypassed and the API mocked by Mock Service Worker | `pnpm run test:e2e:app` | `e2e/app/` |
+| E2E, application | Playwright against a production build served by `vp preview` (the dev server only for coverage), with auth bypassed and the API mocked by Mock Service Worker | `pnpm run test:e2e:app` | `e2e/app/` |
 
 Unit tests cover stores, schemas, domain logic and utilities. Stories are visual documentation and render smoke tests; the ones coupled to the router, query client, forms or API stay out of the Storybook test run (`storybookTestExclude` in `app/vite.config.ts`) and the application E2E suite covers them. `pnpm run test:coverage` reports coverage without a global threshold, and leaves out `components/ui/`, `routes/`, generated code and stories (see `app/vite.config.ts`). The scripts are listed in [scripts.md](../00-getting-started/scripts.md).

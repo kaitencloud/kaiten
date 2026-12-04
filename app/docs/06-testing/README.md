@@ -36,7 +36,7 @@ pnpm exec playwright install chromium     # Storybook tests and both Playwright 
 ```
 
 - Much of the code under test imports the generated client, so `pnpm run generate` comes before `test`. CI does the same before every test job.
-- `test:e2e:app` starts its own dev server on port 3100 and fails if something already listens there. `test:e2e` uses port 6006 for Storybook, and reuses a Storybook that is already running when it does not build a static one.
+- `test:e2e:app` builds the app and serves that production build on port 3100 (`E2E_APP_PORT` moves it), and fails if something already listens there. `test:e2e` uses port 6006 for Storybook, and reuses a Storybook that is already running when it does not build a static one.
 - Docker is needed by the authenticated stack smoke and the Linux visual-baseline
   update script, which rewrites snapshots. The unit and dev bootstrap suites need
   no running backend.

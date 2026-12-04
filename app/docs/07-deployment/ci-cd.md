@@ -68,7 +68,7 @@ so the bundle builds without it.
 | Job | What it runs |
 | --- | --- |
 | `e2e_storybook` | One Linux Playwright Docker job: install/generate once, build static Storybook once, then run all visual tests in Chromium |
-| `e2e_app` | Full Chromium application suite with MSW in 7 shards, including notifications |
+| `e2e_app` | Full Chromium application suite with MSW in 6 shards, including notifications. Each shard builds the app with the E2E switches (`dist-e2e/`, or `dist-e2e-<port>/` when `E2E_APP_PORT` moves the server) and serves that production build with `vp preview`: the suite no longer runs against the dev server |
 | `browser_smoke` | Focused Firefox/WebKit read, keyboard, navigation and dialog smoke |
 | `dev_mock_smoke` | Starts the actual `dev:mock` command and reads/reloads its seeded world, without a stack |
 | `publish_trace_preview` | When a pull request from this repository fails: builds a preview site from the failed shards' Playwright reports, publishes it to GitHub Pages when Pages is configured (otherwise it stays a run artifact), and comments on the pull request |
@@ -81,6 +81,15 @@ manual dispatch, and every night at 03:00 UTC. Locally, from `app/`:
 VISUAL_TESTS=true pnpm run test:e2e   # Storybook suite (skipped locally without the variable)
 pnpm run test:e2e:app                 # application suite
 ```
+
+Each `e2e_app` shard builds the app itself, as `playwright.app.config.ts` does for a
+local run (a build takes a few seconds locally, longer on a runner). A separate build job would need its own
+toolchain setup and an artifact to upload and download for every shard, which costs more
+than it saves. Playwright splits the suite by test count, in file order, and has no split
+by duration, so the shards are not equal: the accessibility specs, which scan each page
+twice, are the slowest per test and sit in the first shard. The matrix is sized from the
+test count and the measured time of a test (see the comment in the workflow); resize it
+from the run times the Actions tab shows.
 
 See [testing](../06-testing/README.md) for how the suites work.
 Playwright JSON artifacts retain first attempts and retries. Bootstrap suites

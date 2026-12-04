@@ -16,25 +16,40 @@ Every command on this page runs from `app/`. Install Chromium once with `pnpm ex
 
 | Command | What it does |
 | --- | --- |
-| `pnpm run test:e2e:app` | Runs the application suite. Playwright starts the dev server itself on port 3100, which must be free. |
+| `pnpm run test:e2e:app` | Runs the application suite. Playwright builds the app with the E2E switches into `dist-e2e/` (`dist-e2e-<port>/` on another port) and serves it with `vp preview` on port 3100, which must be free (`E2E_APP_PORT` moves it). |
 | `pnpm run test:e2e:stack` | Builds an isolated Compose stack, runs the five authenticated smokes and the four about billing, and removes its data. Needs Docker. |
 | `pnpm run test:e2e:dev-mock` | Runs the real dev mock command and verifies its seeded world after reload. No stack. |
 | `pnpm run test:cel-engine:browser` | After `build:wasm`, tests the app's loader and half-typed CEL rules in Chromium. |
 | `pnpm run test:e2e` | Runs the Storybook suite. Every test is skipped unless `CI` or `VISUAL_TESTS=true` is set. |
 | `VISUAL_TESTS=true pnpm run test:e2e` | Builds a static Storybook, serves it on port 6006 with `python3` and runs the visual tests. |
 | `pnpm run test:e2e:visual:update:linux` | Rewrites the visual baselines in the Linux Playwright Docker image. Needs a running Docker daemon, and also runs from the repository root. |
-| `pnpm run test:e2e:coverage:app` | Runs the application suite with V8 coverage. See [coverage](../docs/06-testing/coverage.md). |
+| `pnpm run test:e2e:coverage:app` | Runs the application suite with V8 coverage, against the dev server rather than a build. See [coverage](../docs/06-testing/coverage.md). |
 | `pnpm run test:e2e:report` | Opens the last HTML report. |
 | `pnpm run test:e2e:codegen:app`, `pnpm run test:e2e:codegen:storybook` | Open Playwright's code generator on `http://127.0.0.1:3100` or `http://127.0.0.1:6006`. See [Codegen](#codegen). |
 
 [Scripts](../docs/00-getting-started/scripts.md) lists the rest.
 
-The application web server explicitly disables local auth and the dev mock
+The application suite runs against a **production build**, not the dev server.
+`webServer` in `playwright.app.config.ts` builds the app into a folder of its own,
+`dist-e2e` (`dist-e2e-<port>` on another port), so that a build you made yourself in
+`dist/` is left alone, and serves it with `vp preview` on `127.0.0.1:3100`. A page then
+loads a handful of bundled chunks instead of the source modules the dev server
+transforms and serves one request at a time, which is
+what made a navigation cost seconds. The build explicitly disables local auth and the dev mock
 switches, enables E2E bypass/MSW, clears the token of the platform flag service,
 and names the Kaiten Cloud the mocks stand for (`https://kaiten-cloud.test/api`, with
-a publishable key) for the Plan & usage page.
-The standard command works even when the shell or `.env.local` enables local
-auth. It starts a fresh server every time.
+a publishable key) for the Plan & usage page: those switches are folded into the bundle
+at build time, so the standard command works even when the shell or `.env.local` enables local
+auth. It builds and starts a fresh server every time, and takes a few seconds to build locally (longer on a runner) before it is ready.
+Only `E2E_COVERAGE=true` keeps the dev server: V8 coverage maps back to the sources
+through the source maps the dev server serves.
+
+What a production build changes for a spec:
+
+- **Pages are fast.** A spec that read a result without waiting for it (`writes[1]` straight after a click, a `waitFor*` armed after `goto` that the page already answered) passed on the slow dev server and fails here. Poll with `expect.poll` or `expect(...).toPass`, and arm a wait before the action that triggers it.
+- **The logger.** `logger.warn`, `logger.track` and the `window.__KAITEN_E2E_TRACK__` hook only act in development and in a build made with `VITE_E2E_MSW=true`, which is this suite's (`src/lib/logger.ts`). A real production build contains none of that code. `assertions/tracking.ts` and the specs that read console warnings rely on it.
+- **No React StrictMode double effects.** StrictMode doubles effects and renders in development only, so this suite no longer exercises that. The dev mock bootstrap smoke (`pnpm run test:e2e:dev-mock`), which serves the app in development, still does, and so do the unit tests that render under `StrictMode`.
+- **The address of the app is the configured one.** Use the `baseURL` fixture, never `http://127.0.0.1:3100`: `E2E_APP_PORT=3120 pnpm run test:e2e:app` runs the suite on another port.
 
 The default app project is Chromium. `ALL_BROWSERS=true pnpm run test:e2e:app
 --project=firefox --project=webkit` runs the focused browser smoke (read,
@@ -155,7 +170,7 @@ The mechanism is in [network mocks](../docs/06-testing/integration-tests.md#netw
 
 MSW is the only mock implementation. `contracts/mock-transport.spec.ts` checks
 wire statuses, bodies, one-shot failures and reload state. CI runs the full
-Chromium suite, including notifications, in three shards. Firefox/WebKit use
+Chromium suite, including notifications, in several shards (the matrix of `app-e2e.yml`). Firefox/WebKit use
 the same handlers through MSW's in-page fallback when service workers are blocked.
 Bootstrap results use separate output folders so concurrent local runs cannot
 delete each other's trace artifacts.
@@ -278,7 +293,7 @@ pnpm run storybook
 pnpm run test:e2e:codegen:storybook    # in a second terminal
 ```
 
-For the application, `test:e2e:codegen:app` opens `http://127.0.0.1:3100` and starts no server. The dev server of the application suite has the sign-in bypass but no mocks, because a spec installs them from the test: the page shows no data.
+For the application, `test:e2e:codegen:app` opens `http://127.0.0.1:3100` and starts no server. Run it against a dev server, since the suite's own server (a build) only exists while a run lasts. The server has the sign-in bypass but no mocks, because a spec installs them from the test: the page shows no data.
 
 ```bash
 VITE_API_URL=/api VITE_LOCAL_AUTH=false VITE_E2E_BYPASS_AUTH=true VITE_E2E_MSW=true VITE_KAITEN_WEBHOOKS=true \

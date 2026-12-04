@@ -50,7 +50,7 @@ pnpm run test:e2e:coverage:app
 The script:
 
 1. deletes the previous E2E and combined output (`coverage:e2e:clean`);
-2. runs the application suite with `E2E_COVERAGE=true`, on Chromium only (the browser coverage API is Chromium-only) and with one worker;
+2. runs the application suite with `E2E_COVERAGE=true`, on Chromium only (the browser coverage API is Chromium-only) and with one worker. This is the one run that uses the dev server instead of a production build: V8 coverage reports positions in the files the browser loaded, and only the dev server serves them as the sources (a production bundle would give positions in minified chunks). It keeps the 60-second test timeout for that reason;
 3. merges the result with the unit report (`coverage:merge`).
 
 With `E2E_COVERAGE=true`, the `test` that specs import from `e2e/app/_support/app-test.ts` starts V8 JavaScript and CSS coverage on the page before each test. It writes one JSON file per test to `app/.coverage/e2e/raw/`, keeping only the files under `src/` and dropping `src/api-client/`, `src/components/ui/` and `routeTree.gen.ts`.
