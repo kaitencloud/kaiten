@@ -1,6 +1,5 @@
 import { useStore } from '@tanstack/react-form';
 import { useTranslation } from 'react-i18next';
-import { CodeEditor } from '@/functionals/code-editor';
 import { createFormSubmitHandler, useAppForm } from '@/hooks/form';
 import { matrixConfigEditorSchema } from '../../schemas/license-matrix-editor.schema';
 import {
@@ -18,7 +17,7 @@ const MODES: Mode[] = ['notIncluded', 'config'];
 
 /**
  * The editor of a `CONFIG` cell: not included, or a JSON object, written in
- * the console's code editor. Text that is not a JSON object is refused here.
+ * the form's JSON field. Text that is not a JSON object is refused here.
  */
 export function LicenseMatrixConfigEditor({
   name,
@@ -46,33 +45,14 @@ export function LicenseMatrixConfigEditor({
     if (mode !== 'config') return null;
 
     return (
-      <form.Field name="text">
+      <form.AppField name="text">
         {(field) => (
-          <div className="flex flex-col gap-1.5">
-            <CodeEditor
-              className="text-xs"
-              height="12rem"
-              language="json"
-              onChange={(next) => field.handleChange(next ?? '')}
-              options={{
-                ariaLabel: t('Pages.Licenses.Matrix.Editor.config', { name }),
-                lineNumbers: 'off',
-                tabSize: 2,
-                wordWrap: 'on',
-              }}
-              value={field.state.value}
-            />
-            {field.state.meta.errors.length > 0 ? (
-              <p
-                className="text-[0.8rem] font-medium text-destructive-subtle-foreground"
-                role="alert"
-              >
-                {t(String(field.state.meta.errors[0]?.message ?? ''))}
-              </p>
-            ) : null}
-          </div>
+          <field.JsonField
+            height="12rem"
+            label={t('Pages.Licenses.Matrix.Editor.config', { name })}
+          />
         )}
-      </form.Field>
+      </form.AppField>
     );
   }
 

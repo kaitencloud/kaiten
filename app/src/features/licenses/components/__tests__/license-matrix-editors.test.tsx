@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { EditorView } from '@uiw/react-codemirror';
 import userEvent from '@testing-library/user-event';
-import type { ChangeEvent } from 'react';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import type { Entitlement } from '@/api-client';
+import { ThemeProvider } from '@/components/theme-provider';
 import { createLicenseMatrixBufferStore, selectMatrixEdit } from '../../store';
 import type { MatrixEditValue } from '../../utils/license-matrix-edit.utils';
 import { LicenseMatrixConfigEditor } from '../matrix/license-matrix-config-editor';
@@ -19,28 +20,6 @@ vi.mock('react-i18next', () => ({
     t: (key: string, values?: Record<string, unknown>) =>
       values ? `${key} ${JSON.stringify(values)}` : key,
   }),
-}));
-
-// Monaco does not run in jsdom: a text area stands for it, named as the
-// editor names it.
-vi.mock('@/functionals/code-editor', () => ({
-  CodeEditor: ({
-    onChange,
-    options,
-    value,
-  }: {
-    onChange: (value: string) => void;
-    options: { ariaLabel: string };
-    value: string;
-  }) => (
-    <textarea
-      aria-label={options.ariaLabel}
-      onChange={(event: ChangeEvent<HTMLTextAreaElement>) =>
-        onChange(event.target.value)
-      }
-      value={value}
-    />
-  ),
 }));
 
 const ERRORS = 'Pages.Licenses.Matrix.Editor.Errors';
@@ -136,17 +115,32 @@ describe('LicenseMatrixNumberEditor', () => {
 });
 
 describe('LicenseMatrixConfigEditor', () => {
-  function renderConfigEditor() {
+  // The JSON field is CodeMirror, whose editable area jsdom cannot type into:
+  // its text is replaced through the editor itself, as typing would.
+  function write(text: HTMLElement, next: string) {
+    const view = EditorView.findFromDOM(text);
+    if (!view) throw new Error('No editor around the textbox');
+    act(() => {
+      view.dispatch({
+        changes: { from: 0, insert: next, to: view.state.doc.length },
+      });
+    });
+  }
+
+  async function renderConfigEditor() {
     const onApply = vi.fn();
     render(
-      <LicenseMatrixConfigEditor
-        name="Branding"
-        onApply={onApply}
-        onCancel={vi.fn()}
-        value={{ kind: 'config', value: { theme: 'dark' } }}
-      />,
+      <ThemeProvider>
+        <LicenseMatrixConfigEditor
+          name="Branding"
+          onApply={onApply}
+          onCancel={vi.fn()}
+          value={{ kind: 'config', value: { theme: 'dark' } }}
+        />
+      </ThemeProvider>,
     );
-    const text = screen.getByRole('textbox', {
+    // The JSON field is fetched when it is first drawn.
+    const text = await screen.findByRole('textbox', {
       name: /Pages.Licenses.Matrix.Editor.config/,
     });
     return { onApply, text };
@@ -154,12 +148,12 @@ describe('LicenseMatrixConfigEditor', () => {
 
   it('applies the JSON object typed in it', async () => {
     const user = userEvent.setup();
-    const { onApply, text } = renderConfigEditor();
-    expect(text).toHaveValue('{\n  "theme": "dark"\n}');
+    const { onApply, text } = await renderConfigEditor();
+    expect(EditorView.findFromDOM(text)?.state.doc.toString()).toBe(
+      '{\n  "theme": "dark"\n}',
+    );
 
-    await user.clear(text);
-    await user.click(text);
-    await user.paste('{"theme": "light"}');
+    write(text, '{"theme": "light"}');
     await user.click(apply());
 
     expect(onApply).toHaveBeenCalledWith({
@@ -168,25 +162,21 @@ describe('LicenseMatrixConfigEditor', () => {
     });
   });
 
-  it('refuses text that is not a JSON object', async () => {
+  it('refuses text that is not a JSON object, under the field', async () => {
     const user = userEvent.setup();
-    const { onApply, text } = renderConfigEditor();
+    const { onApply, text } = await renderConfigEditor();
 
-    await user.clear(text);
-    await user.click(text);
-    await user.paste('{"theme": ');
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      `${ERRORS}.configInvalidJson`,
-    );
+    write(text, '{"theme": ');
+    expect(
+      await screen.findByText(new RegExp(`${ERRORS}.configInvalidJson`)),
+    ).toHaveAttribute('data-slot', 'form-message');
 
-    await user.clear(text);
-    await user.paste('[1]');
-    await waitFor(() =>
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        `${ERRORS}.configNotObject`,
-      ),
-    );
-    expect(apply()).toBeDisabled();
+    write(text, '[1]');
+    expect(
+      await screen.findByText(new RegExp(`${ERRORS}.configNotObject`)),
+    ).toHaveAttribute('data-slot', 'form-message');
+    await waitFor(() => expect(apply()).toBeDisabled());
+    await user.click(apply());
     expect(onApply).not.toHaveBeenCalled();
   });
 });

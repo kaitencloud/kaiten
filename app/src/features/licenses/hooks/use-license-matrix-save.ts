@@ -1,4 +1,5 @@
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Entitlement, License } from '@/api-client';
@@ -136,6 +137,35 @@ function useMatrixSaveRefresh() {
   );
 }
 
+/**
+ * Says how a save ended: where it stopped, or on how many drafts it wrote. A
+ * save that wrote nothing says nothing, as the runner drops the edits that
+ * change nothing without a word: the review already said, column by column,
+ * that nothing was left to write.
+ */
+export function announceMatrixSave(
+  outcome: MatrixSaveOutcome,
+  t: TFunction,
+): Exclude<MatrixSaveResult, { kind: 'conflicts' }> {
+  if (outcome.failure) {
+    toast.error(
+      t('Pages.Licenses.Matrix.Save.failed', {
+        name: outcome.failure.plan.source.name,
+        reason: getApiErrorMessage(getCopyFailure(outcome.failure.error)),
+      }),
+    );
+    return { kind: 'failed' };
+  }
+  if (outcome.written.length > 0) {
+    toast.success(
+      t('Pages.Licenses.Matrix.Save.saved', {
+        count: outcome.written.length,
+      }),
+    );
+  }
+  return { kind: 'saved' };
+}
+
 /** The catalogue the save reads grants against, by slug. */
 function useMatrixCatalogue(): ReadonlyMap<string, Entitlement> {
   const { data } = useSuspenseQuery(entitlementsQueryOptions);
@@ -214,21 +244,7 @@ export function useLicenseMatrixSave({
       onWritten(outcome.written);
       await refresh(outcome.written);
 
-      if (outcome.failure) {
-        toast.error(
-          t('Pages.Licenses.Matrix.Save.failed', {
-            name: outcome.failure.plan.source.name,
-            reason: getApiErrorMessage(getCopyFailure(outcome.failure.error)),
-          }),
-        );
-        return { kind: 'failed' };
-      }
-      toast.success(
-        t('Pages.Licenses.Matrix.Save.saved', {
-          count: outcome.written.length,
-        }),
-      );
-      return { kind: 'saved' };
+      return announceMatrixSave(outcome, t);
     },
     [baseCopy, buffer, catalogue, onWritten, plan, read, refresh, t],
   );

@@ -272,9 +272,7 @@ test.describe('accessibility of editing and saving the licence matrix', () => {
     await expectDialogAccessible(page, cellEditor(page, 'Exports'));
   });
 
-  test('the editor of a configuration, in the code editor', async ({
-    page,
-  }) => {
+  test('the editor of a configuration, in its JSON field', async ({ page }) => {
     await (await matrix.cell('Branding', 'Pro')).getByRole('button').click();
     const editor = cellEditor(page, 'Branding');
     await page

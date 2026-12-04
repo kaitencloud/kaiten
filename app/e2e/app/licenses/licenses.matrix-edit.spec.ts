@@ -56,21 +56,6 @@ async function openEditor(page: Page, entitlement: string, license: string) {
   return editor;
 }
 
-/**
- * Empties the focused code editor. Its select-all is Cmd+A on a Mac and
- * Ctrl+A elsewhere, which a headless browser does not always honour: the
- * cursor goes to the end, and the text is erased from there.
- */
-async function clearCode(page: Page) {
-  for (let line = 0; line < 10; line += 1) {
-    await page.keyboard.press('ArrowDown');
-  }
-  await page.keyboard.press('End');
-  for (let char = 0; char < 40; char += 1) {
-    await page.keyboard.press('Backspace');
-  }
-}
-
 test.describe('editing the licence matrix', () => {
   test.beforeEach(async ({ page }) => {
     await installLicenseAppMocks(page, createLicenseMatrixEditModel());
@@ -104,21 +89,23 @@ test.describe('editing the licence matrix', () => {
       `80, changed from 50, soft limit +20%, ${NEW_DRAFT}`,
     );
 
-    // A CONFIG: JSON in the code editor, which refuses what is not an object.
+    // A CONFIG: JSON in the form's JSON field, which refuses what is not an
+    // object, under the field.
     const brandingEditor = await openEditor(page, 'Branding', 'Pro');
-    const code = brandingEditor.locator('.monaco-editor').last();
+    const code = brandingEditor.getByRole('textbox', {
+      name: 'Configuration of Branding',
+    });
     await expect(code).toBeVisible({ timeout: 30_000 });
-    await code.click();
-    await clearCode(page);
-    await page.keyboard.insertText('[1]');
-    await expect(brandingEditor.getByRole('alert')).toHaveText(
-      'A configuration is a JSON object',
-    );
+    await code.fill('[1]');
+    await expect(
+      brandingEditor.getByText('A configuration is a JSON object', {
+        exact: true,
+      }),
+    ).toBeVisible();
     await expect(
       brandingEditor.getByRole('button', { name: 'Apply' }),
     ).toBeDisabled();
-    await clearCode(page);
-    await page.keyboard.insertText('{"theme": "light"}');
+    await code.fill('{"theme": "light"}');
     await brandingEditor.getByRole('button', { name: 'Apply' }).click();
     await expect(brandingEditor).toBeHidden();
     await expect(await cell(page, 'Branding', 'Pro')).toHaveAccessibleName(
