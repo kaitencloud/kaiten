@@ -74,6 +74,14 @@ to match chart CI and runs the packaged reference checks plus existing-binding
 render/refusal tests before publication. Do not tag for a later delta without
 reviewing its guard.
 
+RC.9 contains the SaaS cleanup and operator naming changes. Its tag must be
+directly above source `c9bacf8720af830168b5c88d97c4cc326cc0068e` on the same
+feature branch, with only publisher and runbook changes on top. Both shipped
+migration trees must match RC.8. Promote by changing app and infra pins only,
+after confirming each RC.8 deployment already uses keyed webhook billing.
+Keep the existing database identities, credentials, two-release dependency,
+and broker topology. A serving upgrade does not run split SaaS operator hooks.
+
 The workflow publishes the three images under `ghcr.io/kaitencloud/cloud/`,
 `oci://ghcr.io/kaitencloud/cloud/charts/kaiten` and the matching
 `oci://ghcr.io/kaitencloud/charts/kaiten-infra`. Use the infra chart digest
