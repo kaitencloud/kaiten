@@ -214,76 +214,25 @@ describe('subscribing an instance, as the mocks serve it', () => {
     expect(started.canceledAt).toBeNull();
   });
 
+  // The scenario of the API's tests anchors both refusals with dates far on
+  // either side; these are the dates next to the limits.
   it.each([
     [
-      'an instance that is already subscribed',
-      '/instances/acme-production/billing',
-      { basePriceId: 'price-enterprise-monthly' },
-      409,
-      'SubscribeInstance.AlreadySubscribed',
-    ],
-    [
-      'a version that is not on sale',
-      '/instances/beta-lab/billing',
-      { basePriceId: 'price-starter-monthly' },
-      422,
-      'SubscribeInstance.LicenseNotPublished',
-    ],
-    [
-      'a price of another version',
-      '/instances/beta-staging/billing',
-      { basePriceId: 'price-enterprise-monthly' },
-      422,
-      'SubscribeInstance.PriceNotOnInstanceLicense',
-    ],
-    [
-      'a price that does not exist',
-      '/instances/beta-staging/billing',
-      { basePriceId: 'price-nowhere' },
-      404,
-      'SubscribeInstance.PriceNotFound',
-    ],
-    [
-      'a metered price',
-      '/instances/acme-legacy/billing',
-      { basePriceId: 'price-enterprise-calls' },
-      422,
-      'SubscribeInstance.PriceNotFlatFee',
-    ],
-    [
-      'terms beyond a year',
-      '/instances/beta-staging/billing',
-      { basePriceId: 'price-starter-monthly', daysUntilDue: 400 },
-      422,
-      'SubscribeInstance.InvalidDaysUntilDue',
-    ],
-    [
-      'a start in the future',
-      '/instances/beta-staging/billing',
+      'a start in the near future',
       { basePriceId: 'price-starter-monthly', startAt: daysFromNow(2) },
-      422,
       'SubscribeInstance.StartAtInFuture',
     ],
     [
-      'a start further back than a billing period',
-      '/instances/beta-staging/billing',
+      'a start just further back than a billing period',
       { basePriceId: 'price-starter-monthly', startAt: daysFromNow(-45) },
-      422,
       'SubscribeInstance.StartAtTooEarly',
     ],
-    [
-      'an instance that does not exist',
-      '/instances/nowhere/billing',
-      { basePriceId: 'price-starter-monthly' },
-      404,
-      'SubscribeInstance.InstanceNotFound',
-    ],
-  ])('refuses %s', async (_name, path, body, status, code) => {
+  ])('refuses %s', async (_name, body, code) => {
     install(createSubscriptionsModel());
 
-    const response = await send('POST', path, body);
+    const response = await send('POST', '/instances/beta-staging/billing', body);
 
-    expect(response.status).toBe(status);
+    expect(response.status).toBe(422);
     expect((await refusal(response)).code).toBe(code);
   });
 

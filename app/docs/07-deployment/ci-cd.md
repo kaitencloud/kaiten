@@ -19,7 +19,9 @@ changes.
 `app-ci.yml` and `app-e2e.yml` run on a pull request whose base branch is
 `main`, `feat/**`, `fix/**` or `chore/**`, and only when it touches `app/**`,
 `packages/theme/**`, `packages/api-codegen/**`, the root `package.json`, `pnpm-lock.yaml`,
-`pnpm-workspace.yaml`, `.npmrc` or the workflow itself. `app-e2e.yml` also
+`pnpm-workspace.yaml`, `.npmrc` or the workflow itself. `app-ci.yml` also runs when
+`api/tests/scenarios/**` changes: the [shared scenarios](../06-testing/README.md#shared-scenarios)
+there are played by the unit tests. `app-e2e.yml` also
 watches `.github/actions/setup-app-e2e/**`. A new push cancels the previous run
 of the same workflow on the same ref.
 Both workflows watch the root `vite.config.ts` and the GraphQL schema inputs

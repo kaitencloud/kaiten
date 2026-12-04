@@ -9,6 +9,7 @@ on:
       - 'packages/api-codegen/**'
       - 'api/internal/infrastructure/http/graphql/schema.graphqls'
       - 'api/internal/modules/**/schema/*.graphqls'
+      - 'api/tests/scenarios/**'
       - 'vite.config.ts'
       - 'scripts/check-token-contrast.mjs'
       - '.oxlintrc.json'
