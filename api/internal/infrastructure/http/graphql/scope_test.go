@@ -364,6 +364,8 @@ func TestClientDocumentsRequireTheseScopes(t *testing.T) {
 	want := map[string][]string{
 		"console/AiRateCard":                {readLicenses},
 		"console/AiAddonGrants":             {readLicenses, readAddons},
+		"console/LicenseMatrix":             {readLicenses},
+		"console/LicenseMatrixAddonGrants":  {readLicenses, readAddons},
 		"console/GetInstancesWithRelations": {readInstances, readCustomers, readLicenses},
 		"console/GetCustomersWithInstances": {readCustomers, readInstances, readLicenses},
 		"console/GetInstancesBilling":       {readInstances, readBilling},

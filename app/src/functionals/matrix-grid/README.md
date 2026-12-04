@@ -6,7 +6,8 @@ own frame, so the page never scrolls sideways for it. It is a plain table, so a
 screen reader announces the row and the column of a cell.
 
 Consumers: the AI rate card (`features/ai/pricing`, models against licence
-versions).
+versions) and the licence matrix (`features/licenses`, entitlements against
+licence versions).
 
 ## API
 

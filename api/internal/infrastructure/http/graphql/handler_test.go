@@ -613,6 +613,7 @@ var legitimateVariables = map[string]map[string]any{
 	// would cost more than the heaviest document.
 	"console/AiRateCard":                {"limit": 150},
 	"console/GetInstancesWithRelations": {"limit": consolePage},
+	"console/LicenseMatrix":             {"limit": consolePage},
 	"console/GetCustomersWithInstances": {"limit": consolePage},
 	"console/GetInstancesBilling":       {"limit": consolePage},
 	"console/GetLicensesWithPrices":     {"limit": consolePage},
@@ -654,6 +655,22 @@ var legitimateQueries = map[string]string{
 				entitlementSlug addonId addonSlug addonFamilySlug addonName addonVersion
 				lifecycleState isDefault maxQuantity value unlimited overrideBehavior
 			}
+		}
+	}`,
+	"console/LicenseMatrix": `query LicenseMatrix($limit: Int, $cursor: String) {
+		licenses(limit: $limit, cursor: $cursor) {
+			nextCursor
+			hasMore
+			items {
+				slug
+				entitlements { entitlementSlug value unlimited limitCapExceededOveragePercent }
+			}
+		}
+	}`,
+	"console/LicenseMatrixAddonGrants": `query LicenseMatrixAddonGrants($licenseSlug: String!) {
+		license(slug: $licenseSlug) {
+			slug
+			addonGrants { entitlementSlug addonSlug addonFamilySlug addonName lifecycleState }
 		}
 	}`,
 	"console/GetInstancesWithRelations": `query GetInstancesWithRelations($limit: Int, $cursor: String) {

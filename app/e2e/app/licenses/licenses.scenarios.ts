@@ -663,3 +663,63 @@ export function createFamilySettingsCatalogModel(
     ],
   });
 }
+
+/**
+ * The matrix of the catalogue: Starter published (v1, served) with a draft
+ * (v2) that changes what it grants, Pro published, Legacy wholly archived. The
+ * entitlements cover each kind of cell: a number grouped under Quotas (hard on
+ * Starter, soft on Pro), a feature included by Pro alone, an entitlement no
+ * version grants, and a combined one that no version can grant.
+ */
+export function createLicenseMatrixModel() {
+  const version = (
+    family: string,
+    name: string,
+    number: number,
+    lifecycleState: License['lifecycleState'],
+  ) =>
+    buildLicense({
+      description: `${name}, version ${number}`,
+      familyId: `family-${family}`,
+      id: `license-${family}-v${number}`,
+      lifecycleState,
+      name,
+      slug: number === 1 ? family : `${family}-v${number}`,
+      type: 'PAID',
+      version: String(number),
+    });
+  const starter = version('starter', 'Starter', 1, 'PUBLISHED');
+  const starterDraft = version('starter', 'Starter', 2, 'DRAFT');
+  const pro = version('pro', 'Pro', 1, 'PUBLISHED');
+  const legacy = version('legacy', 'Legacy', 1, 'ARCHIVED');
+  const quotas = [{ id: 'group-quotas', name: 'Quotas', slug: 'quotas' }];
+  const seats: Entitlement = {
+    ...buildEntitlement({ name: 'Seats', slug: 'seats' }),
+    entitlementGroups: quotas,
+  };
+  const sso = buildEntitlement({ name: 'SSO', slug: 'sso', type: 'BOOLEAN' });
+  const exportsCount = buildEntitlement({ name: 'Exports', slug: 'exports' });
+  const capacity: Entitlement = {
+    ...buildEntitlement({ name: 'Capacity', slug: 'capacity' }),
+    sources: [{ entitlementSlug: 'seats', weight: '1' }],
+    usageSource: 'COMBINED_USAGE',
+  };
+
+  return new LicenseAppModel({
+    entitlements: [seats, sso, exportsCount, capacity],
+    grants: [
+      buildGrant({ entitlement: seats, license: starter, value: 10 }),
+      buildGrant({ entitlement: seats, license: starterDraft, value: 20 }),
+      buildGrant({ entitlement: sso, license: starterDraft, value: true }),
+      buildGrant({
+        entitlement: seats,
+        license: pro,
+        overagePercent: 20,
+        value: 50,
+      }),
+      buildGrant({ entitlement: sso, license: pro, value: true }),
+      buildGrant({ entitlement: seats, license: legacy, value: 3 }),
+    ],
+    licenses: [starter, starterDraft, pro, legacy],
+  });
+}

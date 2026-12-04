@@ -14,6 +14,7 @@ import { createBillingStackModel } from '../billing/billing.scenarios';
 import { installPreviewWorld } from '../licenses/licenses.preview-world';
 import {
   createDraftPricesModel,
+  createLicenseMatrixModel,
   createPricedCatalogModel,
 } from '../licenses/licenses.scenarios';
 
@@ -211,5 +212,28 @@ test.describe('accessibility of the preview of an invoice with an instance, add-
     await expect(preview.result()).toBeVisible();
 
     await expectDialogAccessible(page, preview.dialog());
+  });
+});
+
+// The matrix of the licences: a table read by row and column, its heads and
+// its first column pinned, in both themes.
+test.describe('accessibility of the licence matrix', () => {
+  test.beforeEach(async ({ page }) => {
+    await installLicenseAppMocks(page, createLicenseMatrixModel());
+    await page.goto('/catalog/licenses?view=matrix');
+    await expect(
+      page.getByRole('table', {
+        name: 'Licenses compared, entitlement by entitlement',
+      }),
+    ).toBeVisible();
+  });
+
+  test('has no WCAG A/AA violations', async ({ page }) => {
+    await expectNoAccessibilityViolations(page);
+  });
+
+  test('has none in the light theme either', async ({ page }) => {
+    await useLightTheme(page);
+    await expectNoAccessibilityViolations(page);
   });
 });

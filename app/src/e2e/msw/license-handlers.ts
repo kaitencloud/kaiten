@@ -30,8 +30,10 @@ import {
   LicenseProblem,
   type LicenseTransition,
 } from '../../../e2e/app/_support/model/license-app-model';
+import { licenseMatrixAnswer } from '../../../e2e/app/_support/model/license-matrix-graphql';
 import {
   asFallback,
+  graphqlOperationHandler,
   messageForError,
   problemJson,
   statusForError,
@@ -236,5 +238,9 @@ export const licenseHandlers = (
       ),
     ),
     asFallback(handleGetInstances({ body: { hasMore: false, items: [] } })),
+    // The matrix's grants, read from the versions this model holds.
+    graphqlOperationHandler({
+      LicenseMatrix: (variables) => licenseMatrixAnswer(model, variables),
+    }),
   ];
 };

@@ -1,2 +1,2 @@
 export { MatrixGrid } from './matrix-grid';
-export { revealMatrixCell, revealOffset } from './reveal';
+export { revealMatrixCell } from './reveal';

@@ -15,7 +15,10 @@ import { installBillingAppMocks } from '../_support/mocks/install-billing-app-mo
 import { installLicenseAppMocks } from '../_support/mocks/install-license-app-mocks';
 import { createBillingStackModel } from '../billing/billing.scenarios';
 import { installPreviewWorld } from '../licenses/licenses.preview-world';
-import { createPricedCatalogModel } from '../licenses/licenses.scenarios';
+import {
+  createLicenseMatrixModel,
+  createPricedCatalogModel,
+} from '../licenses/licenses.scenarios';
 
 // The narrowest phone billing is checked at: narrower than the Pixel 5, which
 // the rest of the mobile suite uses.
@@ -140,5 +143,21 @@ test.describe('the preview of an invoice with an instance, add-ons and a code, o
     await expectNoHorizontalScroll(page, WIDTH);
     // The row of an add-on keeps its parts inside the dialog.
     await expectInside(preview.dialog(), preview.addOnRows().first());
+  });
+});
+
+test.describe('the licence matrix, on the narrowest phone', () => {
+  test('keeps the width of the screen, its grid scrolling inside its frame', async ({
+    page,
+  }) => {
+    await installLicenseAppMocks(page, createLicenseMatrixModel());
+    await page.goto('/catalog/licenses?view=matrix&all=starter');
+    const grid = page.getByRole('table', {
+      name: 'Licenses compared, entitlement by entitlement',
+    });
+    await expect(grid).toBeVisible();
+
+    await expectNoHorizontalScroll(page, WIDTH);
+    await expectScrollsInside(grid);
   });
 });
