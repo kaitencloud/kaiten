@@ -17,15 +17,25 @@ second delivery owner; do not install one.
 ## Prepare the GitOps PR
 
 Publish one Cloud candidate to the [separate GHCR paths](../release/README.md) first.
-For a no-migration switch, build against the deployed Core baseline. The
-current development base includes `20261201094500_backfill_unassigned_member_viewers.sql`
-after the NPD Core 26.11.4 release. The newer Core readiness gate requires
-that version; do not run the Viewer backfill or bypass readiness for this test.
-Use a compatible release revision before switching Core.
 
-Use the chart OCI **manifest** digest and the three image manifest/index
-digests, not tar hashes or local image IDs. Verify that NPD can pull those four
-objects and their revision matches the source PR. Never overwrite shared tags.
+- **RC.8 existing-bindings upgrade:** Verify all five matching references from
+  `cloud-npd-pins` (two chart OCI manifests and three image manifests or
+  indexes). For each namespace, gate the app handoff on the matching
+  `kaiten-infra` release, the approved Core migration, the unchanged SaaS v3
+  history, Ready broker topology, and Ready CDC with advancing offsets. Follow
+  the [release runbook](../release/README.md#publish-an-npd-candidate) for this
+  infra gate. Keep SaaS serving hooks disabled. RC.8 normally runs unified;
+  use the retained procedure below only for a separately reviewed split
+  handoff or rollback, not to add a second serving workload.
+- **Older no-migration split rehearsal only:** Use a Core revision compatible
+  with the already-applied history. Core 26.11.4 predates
+  `20261201094500_backfill_unassigned_member_viewers.sql`; do not apply that
+  backfill or bypass readiness to run that rehearsal. Verify the app chart and
+  three image digests against the compatible source revision.
+
+The four app refs below are inputs to the retained handoff generator, not
+proof that RC.8's infra prerequisite is satisfied. Do not use tar hashes or
+local image IDs or overwrite shared tags.
 
 Run `sh retained.sh <gitops-root> <base-commit> <chart@digest> <api@digest>
 <console@digest> <admin@digest> <legacy-chart-defaults.yaml> <new-output-dir>`
@@ -36,39 +46,56 @@ private values instead of relying on baked-in fleet defaults. It reads Git
 objects, makes no cluster calls, and writes only the NPD source and four
 HelmRelease files under `noprod/apps`. Copy those
 files to a fresh branch at the recorded base, compare Kustomize output and
-render all four releases from the candidate chart. Review the old/current
-releases before any change; abort on unexpected immutable fields, resource
-deletions or transport/security policy differences. Keep the old chart/image
-refs resolvable. The generated releases are **suspended**; merging settings
-alone does not start the rehearsal.
+render all four releases from the candidate chart. The generated Core values
+keep the `saas-api` broker scope and enable dead-letter retention. Use a
+protected Core Dapr callback (loopback or the existing matching token) and
+keep the existing broker and CDC identities. Abort on unexpected immutable
+fields, resource deletions, or transport/security changes. The generated
+releases are **suspended**, and the target SaaS Deployment stages at **zero
+replicas**. Read the intended replica count from the reviewed source values;
+resume at zero and scale separately after the checks below.
 
 ## Handoff and reverse handoff
 
-1. Schedule a window. First update the Core and Console roles one namespace
-   at a time, using the same `kaiten` release and leaving SaaS suspended.
-   Verify health, route acceptance and the unchanged Core/Dapr/CDC settings.
-2. Fence the old SaaS execution role before starting the new one. On the
-   original split chart, disable upgrade and rollback hooks and set
-   `replicaCount: 0` in a staged GitOps revision (or have an operator scale
-   the deployment while Flux is suspended). Wait for every old Pod including
-   each Dapr sidecar to exit, the RabbitMQ consumers to detach and unacked
-   deliveries to return to the existing queue. Stop if old Jobs are active
-   or an autoscaler or another release can recreate the workload. Expect SaaS
-   routes to be briefly unavailable. Do not purge or redeclare anything.
-3. With the chart-name capability confirmed, activate the retained settings
-   for that namespace. Keep hooks disabled. Do not use Helm uninstall, force,
-   replacement releases or uninstall remediation. The existing Service and
-   routes must continue to point to the retained app-port 8080. Verify
-   health, Dapr discovery and expected consumer count. Use a scoped existing
-   NPD tenant to verify the routes, then one controlled test webhook; do not
-   replay a batch or run payment/bootstrap operations for a smoke check.
-4. Repeat for the other namespace only after the first passes. Roll back by
-   fencing and draining the candidate first, restoring the original SaaS
-   chart and values **with InPlaceUpdate and hooks disabled** for the reverse
-   switch, then restoring the original Core/Console references if needed.
-   Confirm the original consumer resumes using the same inbox and queues.
+1. Schedule a window. One namespace at a time, apply the reviewed Core and
+   Console settings to the existing `kaiten` release. Verify Core no longer
+   subscribes to the dead-letter topic, the `saas-api` sidecar will load the
+   broker Component and one bounded inbound retry policy, and the existing
+   durable queue is bound to `kaiten.events.dlq` with no draining consumer.
+   Check actual bindings and the effective policy, not only the Helm render.
+   Stop if any check cannot be proved.
+2. **Stop at the billing-mode boundary.** A legacy unkeyed debit cannot be
+   matched to a new keyed debit. Before a handoff in either direction that
+   crosses this boundary, stop new source events and replays, record the final
+   outbox position, and let the original consumer finish while CDC catches up
+   through that position (including events generated by the drain). Then fence
+   publication and verify no old SaaS work is ready, unacknowledged, scheduled
+   for retry, or unresolved in the dead-letter queue. If any old work is
+   unresolved, or its absence cannot be proved, **do not start the destination**.
+   Leave it at zero. Do not purge, republish, or refund to make the check pass.
+3. Scale the source to zero with hooks disabled. Wait for all its Pods and
+   Dapr sidecars to exit and the old broker consumers to detach. Stop if an
+   autoscaler, Job, or another release can recreate the workload. Recheck the
+   queue and retry state after exit; if work returned at a billing-mode
+   boundary, keep the destination at zero.
+4. Resume the retained release with `InPlaceUpdate` and hooks disabled, still
+   at zero. Do not uninstall, force, or replace the release. Preserve the
+   existing Service and app-port 8080. Only after the checks pass, restore the
+   reviewed replica count separately. Verify health, Dapr discovery, and the
+   expected consumer count before resuming publication. Verify the routes and
+   one controlled NPD test webhook; no batch replay or payment/bootstrap.
+5. Repeat for the other namespace only after the first passes. For rollback,
+   prefer a rehearsed, key-aware split image with the same inbox, queues, and
+   KbK usage authority. For an unkeyed destination, repeat the billing-mode
+   gate and stage that destination at zero before switching. Keep `InPlaceUpdate`
+   and hooks disabled; do not restore Core values that start draining the
+   dead-letter queue while the retained keyed path still depends on it.
 
-The serving handoff runs no migration, KbK bootstrap, or Svix catalogue Job.
+The serving handoff itself runs no migration, KbK bootstrap, or Svix catalogue
+Job. For RC.8 the separately approved Core infra migration must already have
+passed the gate above. Review the
+[unresolved delivery procedure](../../internal/saas/README.md#webhook-idempotency-and-unresolved-delivery)
+before handing pending work to any split receiver.
 For subsequent intentional operator runs, `cloud.retainedSaaS.runHooks`
 restores the split chart's ownership model using the new admin-tools image:
 KbK bootstrap and both profiles' separate SaaS migration Job; fleet-only

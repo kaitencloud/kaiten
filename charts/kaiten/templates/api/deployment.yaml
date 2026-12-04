@@ -152,8 +152,6 @@ spec:
             {{- end }}
             - name: KAITEN_EE_PROVIDER_JWKS_URL
               value: {{ required "unified SaaS requires the Core gateway JWKS URL" $.Values.api.middlewares.jwt.jwksUrl | quote }}
-            - name: SAAS_API_IDEMPOTENT_WEBHOOK_BILLING
-              value: "true"
             - name: SAAS_API_CONFIG_FILE
               value: {{ include "saas-api.configFilePath" . | quote }}
             {{- if $.Values.cloud.managed.enabled }}

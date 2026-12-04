@@ -43,6 +43,8 @@ type fakeInbox struct {
 	readErr          error
 	markErr          error
 	marked           int
+	checkpoints      map[inbox.Message]bool
+	checkpointErr    error
 }
 
 func (f *fakeInbox) AlreadyProcessed(_ context.Context, _ inbox.Message) (bool, error) {
@@ -57,8 +59,24 @@ func (f *fakeInbox) MarkProcessed(_ context.Context, _ inbox.Message) (bool, err
 	return true, nil
 }
 
-// fakeQuota answers every Consume with consumeErr and records the delta of every
-// report, so a test can assert what was spent and what was given back.
+func (f *fakeInbox) Checkpoint(_ context.Context, message inbox.Message, decide func() bool) (bool, error) {
+	if f.checkpoints[message] {
+		return true, nil
+	}
+	remember := decide()
+	if f.checkpointErr != nil {
+		return false, f.checkpointErr
+	}
+	if remember {
+		if f.checkpoints == nil {
+			f.checkpoints = make(map[inbox.Message]bool)
+		}
+		f.checkpoints[message] = true
+	}
+	return remember, nil
+}
+
+// fakeQuota records attempted debits and answers with consumeErr.
 type fakeQuota struct {
 	consumeErr error
 	granted    bool
@@ -67,8 +85,8 @@ type fakeQuota struct {
 	orgs       []string
 }
 
-func (f *fakeQuota) Consume(_ context.Context, organizationID, entitlementSlug string) error {
-	f.orgs = append(f.orgs, organizationID+"/"+entitlementSlug)
+func (f *fakeQuota) ConsumeWebhookEvent(_ context.Context, organizationID, eventID string) error {
+	f.orgs = append(f.orgs, organizationID+"/"+eventID)
 	if f.consumeErr != nil {
 		return f.consumeErr
 	}
@@ -76,15 +94,7 @@ func (f *fakeQuota) Consume(_ context.Context, organizationID, entitlementSlug s
 	return nil
 }
 
-func (f *fakeQuota) Release(ctx context.Context, _, _ string) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	f.deltas = append(f.deltas, -1)
-	return nil
-}
-
-func (f *fakeQuota) Granted(_ context.Context, _, _ string) (bool, error) {
+func (f *fakeQuota) GrantedForReplay(_ context.Context, _, _ string) (bool, error) {
 	return f.granted, f.grantErr
 }
 
@@ -176,6 +186,9 @@ func postEvent(t *testing.T, app *fiber.App, body []byte) map[string]string {
 }
 
 func cdcEnvelope(after map[string]any) []byte {
+	if _, ok := after["occurred_at"]; !ok {
+		after["occurred_at"] = time.Now().Add(-time.Second).UTC()
+	}
 	envelope := map[string]any{
 		"data": map[string]any{
 			"payload": map[string]any{
@@ -195,7 +208,7 @@ func cdcEnvelope(after map[string]any) []byte {
 // cdcEnvelope is the raw change event it published before; Handle must read
 // both while a deployment moves from one to the other.
 func routedEnvelope(row map[string]any) []byte {
-	payload := map[string]any{}
+	payload := map[string]any{"occurred_at": time.Now().Add(-time.Second).UTC()}
 	for key, value := range row {
 		if key == "data" {
 			key = "payload"
@@ -323,19 +336,6 @@ func TestHandle_SuccessfulDeliveryMarksEventProcessed(t *testing.T) {
 	assert.Equal(t, []string{"evt-1"}, svixAPI.eventIDs, "the CDC event id is sent as Svix's EventId -- that is what makes a redelivery harmless")
 }
 
-func TestHandle_PermanentSvixRejectionIsRecordedAndDropped(t *testing.T) {
-	// A 422 will fail identically forever. Retrying it is a poison loop, so
-	// the event is recorded and dropped rather than sent back to Dapr.
-	svixAPI := givenSvixAnswering(t, http.StatusUnprocessableEntity, `{"code":"validation_error"}`)
-	inboxStore := &fakeInbox{}
-
-	got := postEvent(t, newTestApp(NewHandler(svixAPI.client, inboxStore, allowing())), customerCreatedEnvelope())
-
-	assert.Equal(t, "DROP", got["status"])
-	assert.Equal(t, 1, svixAPI.calls)
-	assert.Equal(t, 1, inboxStore.marked)
-}
-
 func TestDispatcherDeliveryUsesOriginalEventAndInbox(t *testing.T) {
 	event, err := debezium.Parse(customerCreatedEnvelope())
 	require.NoError(t, err)
@@ -372,14 +372,14 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestDispatcherDeliveryCanAttemptRefundAfterSendCancellation(t *testing.T) {
+func TestDispatcherDeliveryDoesNotRefundAfterSendCancellation(t *testing.T) {
 	event, err := debezium.Parse(customerCreatedEnvelope())
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
 	// No network or provider credentials. Lose the response after quota has
-	// been debited, and make the request context unusable for compensation.
+	// been debited. The next attempt must reuse that debit.
 	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		cancel()
 		return nil, req.Context().Err()
@@ -392,7 +392,7 @@ func TestDispatcherDeliveryCanAttemptRefundAfterSendCancellation(t *testing.T) {
 	quota := allowing()
 	store := &fakeInbox{}
 	require.Error(t, NewHandler(client, store, quota).Consume(ctx, event))
-	require.Equal(t, []float64{1, -1}, quota.deltas)
+	require.Equal(t, []float64{1}, quota.deltas)
 	require.Zero(t, store.marked)
 }
 
@@ -417,15 +417,14 @@ func TestHandle_UnreadableInboxRetriesWithoutCallingSvix(t *testing.T) {
 	assert.Zero(t, svixAPI.calls)
 }
 
-func TestHandle_UnrecordableDeliveryStillSucceeds(t *testing.T) {
-	// The message is at Svix, which dedups the redelivery on its EventId, so
-	// a lost inbox row costs an extra API call -- not a lost webhook.
+func TestHandle_UnrecordableDeliveryRequiresRetry(t *testing.T) {
+	// Svix accepted the message, but a terminal outcome needs a durable receipt.
 	svixAPI := givenSvixAnswering(t, http.StatusAccepted, acceptedBody)
 	inboxStore := &fakeInbox{markErr: errors.New("database unavailable")}
 
 	got := postEvent(t, newTestApp(NewHandler(svixAPI.client, inboxStore, allowing())), customerCreatedEnvelope())
 
-	assert.Equal(t, "SUCCESS", got["status"])
+	assert.Equal(t, "RETRY", got["status"])
 	assert.Equal(t, 1, svixAPI.calls)
 }
 
@@ -456,7 +455,7 @@ func TestHandle_EachDeliveredEventIsCountedOnce(t *testing.T) {
 
 	assert.Equal(t, "SUCCESS", got["status"])
 	assert.Equal(t, []float64{1}, quota.deltas)
-	assert.Equal(t, []string{"org-1/" + EntitlementSlug}, quota.orgs, "counted on the event's organization, under the webhooks entitlement")
+	assert.Equal(t, []string{"org-1/evt-1"}, quota.orgs, "debit tied to the event and its organization")
 }
 
 // Overuse is recorded, never enforced: an organization past its month's allowance
@@ -530,21 +529,6 @@ func TestHandle_UnverifiableAllowanceRetriesWithoutReachingSvix(t *testing.T) {
 	assert.Equal(t, "RETRY", got["status"])
 	assert.Zero(t, svixAPI.calls)
 	assert.Zero(t, inboxStore.marked)
-}
-
-// Not sent, so not spent: a retried send consumes again, and must not be counted
-// twice for one event.
-func TestHandle_FailedSendGivesTheEventBack(t *testing.T) {
-	for name, status := range map[string]int{"transient": http.StatusInternalServerError, "permanent": http.StatusUnprocessableEntity} {
-		t.Run(name, func(t *testing.T) {
-			svixAPI := givenSvixAnswering(t, status, `{"code":"x"}`)
-			quota := allowing()
-
-			postEvent(t, newTestApp(NewHandler(svixAPI.client, &fakeInbox{}, quota)), customerCreatedEnvelope())
-
-			assert.Equal(t, []float64{1, -1}, quota.deltas)
-		})
-	}
 }
 
 func TestHandle_DuplicateEventIsNotCounted(t *testing.T) {

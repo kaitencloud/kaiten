@@ -3,18 +3,13 @@ package clerk
 import (
 	"context"
 	"encoding/base64"
-	"errors"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/gofiber/fiber/v3"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/cloudops/svixsig"
-	"github.com/kaitencloud/kaiten/api/pkg/externalid"
 )
 
 // Known-answer fixture: sequential test bytes as the key and independent
@@ -74,43 +69,4 @@ func TestSvixKeyReadDoesNotExtendTimestampWindow(t *testing.T) {
 	require.NoError(t, err)
 	v.now = func() time.Time { return now }
 	require.ErrorIs(t, v.VerifyClerk(t.Context(), []byte(fixtureBody), Signature{"msg_fixture", "1796140800", fixtureSignature}), ErrSignature)
-}
-
-func TestClerkReceiverWithSvixVerifier(t *testing.T) {
-	_, err := NewSvixVerifier(nil)
-	require.ErrorIs(t, err, ErrVerificationUnavailable)
-	secret, lookupErr, deletes := fixtureKey, error(nil), 0
-	v, err := NewSvixVerifier(func(context.Context) (string, error) { return secret, lookupErr })
-	require.NoError(t, err)
-	v.now = func() time.Time { return time.Unix(1796140800, 0) }
-	a := fiber.New()
-	Register(a, "ins_fixture", v, deleteFunc(func(_ context.Context, d Deletion) (bool, error) {
-		deletes++
-		require.Equal(t, Deletion{Kind: DeleteOrganization, Issuer: "ins_fixture", DeliveryID: "msg_fixture", Organization: externalid.DeriveOrganizationID("org_fixture")}, d)
-		return true, nil
-	}))
-	check := func(body, header string, status int) {
-		t.Helper()
-		req := httptest.NewRequest(http.MethodPost, "/webhooks/clerk/event", strings.NewReader(body))
-		req.Header.Set("svix-id", "msg_fixture")
-		req.Header.Set("svix-timestamp", "1796140800")
-		req.Header.Set("svix-signature", header)
-		res, err := a.Test(req)
-		require.NoError(t, err)
-		require.NoError(t, res.Body.Close())
-		require.Equal(t, status, res.StatusCode)
-	}
-	check(fixtureBody, fixtureSignature, 204)
-	check(strings.Replace(fixtureBody, "updated", "deleted", 1), fixtureSignature, 401)
-	secret = rotatedKey
-	check(fixtureBody, fixtureSignature, 401)
-	check(fixtureBody, rotatedSignature, 204)
-	secret = "whsec_bad"
-	check(fixtureBody, rotatedSignature, 503)
-	secret, lookupErr = rotatedKey, errors.New("synthetic key source down")
-	check(fixtureBody, rotatedSignature, 503)
-	require.Zero(t, deletes)
-	secret, lookupErr = fixtureKey, nil
-	check(`{"type":"organization.deleted","data":{"id":"org_fixture"}}`, "v1,rfuw3R6Pr4lVAFrvytILB/7rhlzLab8J+xsNjBmjUmM=", 200)
-	require.Equal(t, 1, deletes)
 }

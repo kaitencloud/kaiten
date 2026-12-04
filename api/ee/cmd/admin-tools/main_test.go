@@ -15,13 +15,10 @@ func TestCloudAdminMain(t *testing.T) {
 	const invalidDSN = "postgres://%zz/synthetic-not-a-dsn"
 	const coreEnv = "KAITEN_DATABASE_CONNECTION_STRING"
 	const saasEnv = "SAAS_API_DATABASE_CONNECTION_STRING"
-	const journalEnv = "KAITEN_EE_JOURNAL_INSPECTION_DSN"
-	const reconcileEnv = "KAITEN_EE_JOURNAL_RECONCILIATION_DSN"
 	for _, tt := range []struct {
 		args      string
 		core      string
 		saas      string
-		journal   string
 		want      string
 		wantError bool
 	}{
@@ -60,23 +57,11 @@ func TestCloudAdminMain(t *testing.T) {
 		{args: "wait-for-api --help", want: "--interval"},
 		{args: "wait-for-api", want: "--url is required", wantError: true},
 		{args: "wait-for-api --url http://fixture.invalid/api --timeout 0s", want: "--timeout must be in", wantError: true},
-		{args: "webhook-journal-unresolved --help", journal: invalidDSN, want: reconcileEnv},
-		{args: "webhook-journal-unresolved --limit 101", want: "--limit must be between 1 and 100", wantError: true},
-		{args: "webhook-journal-unresolved --database fixture_saas --store-id 0ca85e3e-d834-42ca-9793-97e55a7f67bc", core: invalidDSN, saas: invalidDSN, journal: invalidDSN, want: reconcileEnv + " is required", wantError: true},
-		{args: "webhook-journal-check --help", journal: invalidDSN, want: journalEnv},
-		{args: "webhook-journal-check", want: "--database", wantError: true},
-		{args: "webhook-journal-check --database fixture_saas", want: "--store-id", wantError: true},
-		{args: "webhook-journal-check --database fixture_saas --store-id 0ca85e3e-d834-42ca-9793-97e55a7f67bc", core: invalidDSN, saas: invalidDSN, want: journalEnv + " is required", wantError: true},
-		{args: "webhook-journal-check --database fixture_saas --store-id 0ca85e3e-d834-42ca-9793-97e55a7f67bc", journal: invalidDSN, want: "invalid SaaS PostgreSQL connection string", wantError: true},
-		{args: "webhook-journal-status --help", want: journalEnv},
-		{args: "webhook-journal-status", want: "--store-id", wantError: true},
-		{args: "webhook-journal-status --store-id 0ca85e3e-d834-42ca-9793-97e55a7f67bc", core: invalidDSN, saas: invalidDSN, want: journalEnv + " is required", wantError: true},
-		{args: "webhook-journal-status --store-id 0ca85e3e-d834-42ca-9793-97e55a7f67bc", journal: invalidDSN, want: "invalid SaaS PostgreSQL connection string", wantError: true},
 	} {
 		t.Run(tt.args, func(t *testing.T) {
 			args := append([]string{"-test.run=^TestCloudAdminProcess$", "--"}, strings.Fields(tt.args)...)
 			cmd := exec.CommandContext(t.Context(), os.Args[0], args...)
-			cmd.Env = []string{"CLOUD_ADMIN_TEST_HELPER=1", coreEnv + "=" + tt.core, saasEnv + "=" + tt.saas, journalEnv + "=" + tt.journal, reconcileEnv + "="}
+			cmd.Env = []string{"CLOUD_ADMIN_TEST_HELPER=1", coreEnv + "=" + tt.core, saasEnv + "=" + tt.saas}
 			var stderr bytes.Buffer
 			cmd.Stderr = &stderr
 			stdout, err := cmd.Output()

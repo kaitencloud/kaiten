@@ -90,7 +90,7 @@ func TestVendorReadinessAndCheckoutShutdown(t *testing.T) {
 		"SAAS_API_ONBOARDING_ENABLED":                     "true",
 		"SAAS_API_ONBOARDING_CHECKOUT_ZONE_SLUG":          "synthetic-zone",
 		"SAAS_API_ONBOARDING_CHECKOUT_SWEEP_INTERVAL":     "1h",
-		"SAAS_API_IDEMPOTENT_WEBHOOK_BILLING":             "true",
+		"SAAS_API_IDEMPOTENT_WEBHOOK_BILLING":             "false", // Legacy env cannot disable keyed delivery.
 		"SAAS_API_DEMO_ENABLED":                           "false",
 		"SVIX_API_KEY":                                    "fixture-only",
 		"OTEL_ENABLED":                                    "false",

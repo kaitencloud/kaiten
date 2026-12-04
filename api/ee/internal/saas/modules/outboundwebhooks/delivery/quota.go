@@ -22,15 +22,10 @@ import (
 // billed, not enforced: see consume.
 const EntitlementSlug = dogfooding.WebhookEntitlementSlug
 
-// Quota spends, returns and reads one organization's monthly allowance of events --
-// internal/infrastructure/entitlementcheck, against the KbK. organizationID is the
-// organization's internal id, which a CDC event carries.
+// Quota counts one logical outbox event, not one delivery attempt.
 type Quota interface {
-	Consume(ctx context.Context, organizationID, entitlementSlug string) error
-	Release(ctx context.Context, organizationID, entitlementSlug string) error
-	// Granted reports whether the licence grants any of entitlementSlug at all: a
-	// grant other than 0.
-	Granted(ctx context.Context, organizationID, entitlementSlug string) (bool, error)
+	ConsumeWebhookEvent(ctx context.Context, organizationID, eventID string) error
+	GrantedForReplay(ctx context.Context, organizationID, entitlementSlug string) (bool, error)
 }
 
 // spend is the outcome of asking the licence for one more event.
@@ -130,15 +125,5 @@ func overLimit(ctx context.Context, checkGrant func(context.Context, string, str
 		slog.WarnContext(ctx, "webhook event over the organization's monthly allowance, eligible to send: Core recorded the overuse",
 			"organization_id", organizationID, "entitlement_slug", EntitlementSlug)
 		return overused
-	}
-}
-
-// release gives back an event consumed for a send that did not happen. Best effort:
-// failing the delivery now changes nothing about the send, and a failed release is
-// logged and leaves the month's count one high.
-func release(ctx context.Context, quota Quota, organizationID string) {
-	if err := quota.Release(ctx, organizationID, EntitlementSlug); err != nil {
-		slog.ErrorContext(ctx, "failed to give back a webhook event the organization did not send",
-			"organization_id", organizationID, "entitlement_slug", EntitlementSlug, "error", err)
 	}
 }

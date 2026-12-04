@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -66,66 +65,6 @@ func credential(t *testing.T) string {
 
 const usage = `{"entitlementId":"e1","entitlementSlug":"webhooks","licenseId":"l1","licenseSlug":"beta-tester","value":{"type":"number","value":1}}`
 
-func TestConsumeAndReleaseReportOneUnitEachWay(t *testing.T) {
-	t.Parallel()
-
-	url, deltas := kbk(t, http.StatusOK, usage)
-	checker, err := New(url, credential(t))
-	require.NoError(t, err)
-
-	require.NoError(t, checker.Consume(context.Background(), organization, slug))
-	require.NoError(t, checker.Release(context.Background(), organization, slug))
-
-	assert.Equal(t, []float64{1, -1}, *deltas)
-}
-
-func TestVerifiedWebhookRefundIsIdempotentAfterLostReply(t *testing.T) {
-	var mu sync.Mutex
-	ledger := map[string]float64{}
-	refundLost := false
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
-		assert.Equal(t, "/instances/"+organization+"/entitlements/"+slug+"/usage", r.URL.Path)
-		var report struct {
-			Value struct{ Value float64 } `json:"value"`
-		}
-		assert.NoError(t, json.NewDecoder(r.Body).Decode(&report))
-		key := r.Header.Get("Idempotency-Key")
-		if old, found := ledger[key]; found {
-			assert.Equal(t, old, report.Value.Value)
-		} else {
-			ledger[key] = report.Value.Value
-			if report.Value.Value < 0 {
-				refundLost = true
-				// Commit the credit but lose the answer. A fresh checker
-				// must retry the SAME negative report, not invent a key.
-				http.Error(w, "lost refund reply", http.StatusGatewayTimeout)
-				return
-			}
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{"transactionId": key})
-	}))
-	t.Cleanup(server.Close)
-	file := credential(t)
-	checker, err := New(server.URL, file)
-	require.NoError(t, err)
-	const eventID = "evt-1"
-	require.NoError(t, checker.ConsumeWebhookEvent(t.Context(), organization, eventID))
-	require.Error(t, checker.RefundWebhookEvent(t.Context(), organization, eventID))
-	checker, err = New(server.URL, file)
-	require.NoError(t, err)
-	require.NoError(t, checker.RefundWebhookEvent(t.Context(), organization, eventID))
-	mu.Lock()
-	defer mu.Unlock()
-	require.True(t, refundLost)
-	require.Equal(t, map[string]float64{
-		WebhookEventKey("debit", organization, eventID):  1,
-		WebhookEventKey("refund", organization, eventID): -1,
-	}, ledger)
-}
-
 func TestWebhookUsageAndGrantDoNotTreatARouteMissAsNoLicence(t *testing.T) {
 	for _, tc := range []struct {
 		name, reportCode, grantCode string
@@ -175,11 +114,11 @@ func TestWebhookDebitRequiresAnEchoedTransactionID(t *testing.T) {
 func TestConsumeRefusedByTheLicenceIsAThresholdExceeded(t *testing.T) {
 	t.Parallel()
 
-	url, _ := kbk(t, http.StatusConflict, `{"status":409,"title":"Conflict","code":"ReportEntitlementUsage.ThresholdExceeded"}`)
+	url, _ := kbk(t, http.StatusConflict, `{"status":409,"title":"Conflict","code":"ReportEntitlementUsageMetric.ThresholdExceeded"}`)
 	checker, err := New(url, credential(t))
 	require.NoError(t, err)
 
-	err = checker.Consume(context.Background(), organization, slug)
+	err = checker.ConsumeWebhookEvent(t.Context(), organization, "evt-1")
 
 	require.ErrorIs(t, err, sdk.ErrThresholdExceeded)
 }
@@ -194,7 +133,7 @@ func TestConsumeOnAnOrganizationWithNoAllowanceIsNotLicensed(t *testing.T) {
 	checker, err := New(url, credential(t))
 	require.NoError(t, err)
 
-	err = checker.Consume(context.Background(), organization, slug)
+	err = checker.ConsumeWebhookEvent(t.Context(), organization, "evt-1")
 
 	require.ErrorIs(t, err, ErrNotLicensed)
 	assert.NotErrorIs(t, err, sdk.ErrThresholdExceeded)
@@ -219,7 +158,7 @@ func TestConsumeReportsWhatItCouldNotCount(t *testing.T) {
 			checker, err := New(url, credential(t))
 			require.NoError(t, err)
 
-			err = checker.Consume(context.Background(), organization, slug)
+			err = checker.ConsumeWebhookEvent(t.Context(), organization, "evt-1")
 
 			require.Error(t, err)
 			assert.False(t, errors.Is(err, sdk.ErrThresholdExceeded), "a failure to count must not read as the limit")
@@ -234,7 +173,7 @@ func TestConsumeReportsWhatItCouldNotCount(t *testing.T) {
 		checker, err := New(url, filepath.Join(t.TempDir(), "absent"))
 		require.NoError(t, err)
 
-		require.Error(t, checker.Consume(context.Background(), organization, slug))
+		require.Error(t, checker.ConsumeWebhookEvent(t.Context(), organization, "evt-1"))
 		assert.Empty(t, *deltas, "a report went out with no credential")
 	})
 }
@@ -247,7 +186,7 @@ func TestConsumePresentsTheCredentialOnDiskNow(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		presented.Store(r.Header.Get("Authorization"))
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(usage))
+		_ = json.NewEncoder(w).Encode(map[string]string{"transactionId": r.Header.Get("Idempotency-Key")})
 	}))
 	t.Cleanup(server.Close)
 
@@ -255,12 +194,12 @@ func TestConsumePresentsTheCredentialOnDiskNow(t *testing.T) {
 	checker, err := New(server.URL, path)
 	require.NoError(t, err)
 
-	require.NoError(t, checker.Consume(context.Background(), organization, slug))
+	require.NoError(t, checker.ConsumeWebhookEvent(t.Context(), organization, "evt-1"))
 	assert.Equal(t, "Bearer kbk-credential", presented.Load())
 
 	require.NoError(t, os.WriteFile(path, []byte("rotated-credential"), 0o600))
 
-	require.NoError(t, checker.Consume(context.Background(), organization, slug))
+	require.NoError(t, checker.ConsumeWebhookEvent(t.Context(), organization, "evt-1"))
 	assert.Equal(t, "Bearer rotated-credential", presented.Load())
 }
 
@@ -273,7 +212,7 @@ func TestACallerWithNoOrganizationIsNotCounted(t *testing.T) {
 	checker, err := New(url, credential(t))
 	require.NoError(t, err)
 
-	require.Error(t, checker.Consume(context.Background(), "", slug))
+	require.Error(t, checker.ConsumeWebhookEvent(t.Context(), "", "evt-1"))
 	assert.Empty(t, *deltas)
 }
 

@@ -15,9 +15,6 @@ import (
 )
 
 func validateUnifiedProfile(profile string, cfg config.Config) error {
-	if !cfg.Svix.IdempotentBilling {
-		return errors.New("unified SaaS requires idempotent webhook usage reporting")
-	}
 	if cfg.Kaiten.DogfoodingAPIURL == "" {
 		return errors.New("unified SaaS requires an explicit control-plane API URL")
 	}

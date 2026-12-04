@@ -2,8 +2,8 @@ package cloud
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"net/http"
 
 	sdk "github.com/kaitencloud/sdk-go"
 
@@ -53,6 +53,9 @@ func (p controlPlanePort) UsageLimit(ctx context.Context, bearer, instance, enti
 }
 
 func (p controlPlanePort) ReportUsage(ctx context.Context, bearer, instance, entitlement string, delta float64, key string) (string, error) {
+	if key == "" {
+		return "", errors.New("webhook usage requires an idempotency key")
+	}
 	// The CDC dispatcher holds its receipt transaction across delivery. Like
 	// HTTP before the move, the keyed usage report must commit independently:
 	// a later provider refusal must not undo the debit and its replay key.
@@ -61,12 +64,8 @@ func (p controlPlanePort) ReportUsage(ctx context.Context, bearer, instance, ent
 	if err != nil {
 		return "", err
 	}
-	var transactionID *string
-	if key != "" {
-		transactionID = &key
-	}
 	_, err = p.core().Instances().ReportEntitlementUsage(ctx, cl, instance, entitlement, &reportentitlementusagemetric.Command{
-		Value: delta, Behavior: reportentitlementusagemetric.BehaviorAppend, TransactionID: transactionID,
+		Value: delta, Behavior: reportentitlementusagemetric.BehaviorAppend, TransactionID: &key,
 	})
 	if err != nil {
 		// Preserve the SDK classifications consumed by EE delivery. A generic
@@ -76,9 +75,6 @@ func (p controlPlanePort) ReportUsage(ctx context.Context, bearer, instance, ent
 			return "", fmt.Errorf("%w: %w", sdk.ErrThresholdExceeded, err)
 		case "ReportEntitlementUsageMetric.TransactionIdReused":
 			return "", fmt.Errorf("%w: %w", sdk.ErrTransactionIDReused, err)
-		}
-		if key == "" && apierrors.GetHTTPStatus(err) == http.StatusConflict {
-			return "", fmt.Errorf("%w: %w", sdk.ErrThresholdExceeded, err)
 		}
 		return "", err
 	}

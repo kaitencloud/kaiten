@@ -312,10 +312,6 @@ type Svix struct {
 	// module does not register (see internal/infrastructure/http/server).
 	APIKey string `mapstructure:"api_key"`
 
-	// IdempotentBilling requires a verified key-aware authority and a
-	// recoverable delivery transport in both cutover directions.
-	IdempotentBilling bool `mapstructure:"idempotent_billing"`
-
 	// OnboardingSigningSecretPath is a volume-mounted K8s Secret file containing
 	// the signing secret for the inbound INSTANCE_CREATED webhook the onboarding
 	// module receives. Read fresh on every request (see
@@ -385,7 +381,6 @@ var settings = []struct {
 	{"kaiten.clerk_delete_token_file", "SAAS_API_CLERK_DELETE_TOKEN_FILE", nil},
 	{"clerk.application_key_dir", "SAAS_API_CLERK_APPLICATION_KEY_DIR", "/var/run/secrets/kaiten/clerk-application-keys"},
 	{"svix.api_key", "SVIX_API_KEY", nil},
-	{"svix.idempotent_billing", "SAAS_API_IDEMPOTENT_WEBHOOK_BILLING", false},
 	{"svix.environment_key_dir", "SAAS_API_SVIX_ENVIRONMENT_KEY_DIR", "/var/run/secrets/kaiten/svix-environments"},
 	{"svix.onboarding_signing_secret_path", "SAAS_API_ONBOARDING_SVIX_SIGNING_SECRET_PATH", "/var/run/secrets/kaiten/svix-signing/signingSecret"},
 	{"svix.webhooks_signing_secret_path", "SAAS_API_WEBHOOKS_SVIX_SIGNING_SECRET_PATH", nil},

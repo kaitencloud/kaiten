@@ -14,7 +14,7 @@ import (
 
 func TestUnifiedProfile(t *testing.T) {
 	t.Parallel()
-	cfg := config.Config{Kaiten: config.Kaiten{DogfoodingAPIURL: "https://kbk.example.invalid/api"}, Svix: config.Svix{IdempotentBilling: true}}
+	cfg := config.Config{Kaiten: config.Kaiten{DogfoodingAPIURL: "https://kbk.example.invalid/api"}}
 	require.NoError(t, validateUnifiedProfile("", cfg))
 	require.NoError(t, validateUnifiedProfile("fleet", cfg))
 	require.ErrorContains(t, validateUnifiedProfile("other", cfg), "must be fleet or vendor")
@@ -52,7 +52,6 @@ func TestVendorProfileUsesExistingInputs(t *testing.T) {
 		Clerk:      config.Clerk{ApplicationKeyDir: providerDir("clerk")},
 		Svix: config.Svix{
 			APIKey:                        "stub",
-			IdempotentBilling:             true,
 			OnboardingSigningSecretPath:   signing("onboarding-signing"),
 			WebhooksSigningSecretPath:     signing("svix-signing"),
 			ClerkWebhookSigningSecretPath: signing("clerk-signing"),

@@ -76,8 +76,10 @@ reviewing its guard.
 
 The workflow publishes the three images under `ghcr.io/kaitencloud/cloud/`,
 `oci://ghcr.io/kaitencloud/cloud/charts/kaiten` and the matching
-`oci://ghcr.io/kaitencloud/charts/kaiten-infra` (version `26.12.0-rc.7+npd`).
-Both charts and all images identify the same source commit. It checks all
+`oci://ghcr.io/kaitencloud/charts/kaiten-infra`. Use the infra chart digest
+from that candidate’s `cloud-npd-pins`. If you need the version, read it from
+the digest-pinned chart’s `Chart.yaml`, not the pins file or an earlier run.
+Both charts and all images identify the same source commit. The workflow checks all
 five registry slots before any push and verifies all five digests anonymously
 before emitting the `cloud-npd-pins` artifact. Never overwrite a version or
 use a partial publication; a partial release needs a new reviewed candidate.

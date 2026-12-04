@@ -1,7 +1,6 @@
 package delivery
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -31,6 +30,7 @@ func TestIdempotentBillingSurvivesRetryAndSplitFallback(t *testing.T) {
 	}{
 		{"lost debit response", "debit"},
 		{"lost provider response", "send"},
+		{"event ID conflict after provider acceptance", "conflict"},
 		{"failed post-send inbox write", "receipt"},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
@@ -69,6 +69,7 @@ func TestIdempotentBillingSurvivesRetryAndSplitFallback(t *testing.T) {
 			require.NoError(t, os.WriteFile(tokenFile, []byte("fixture-meter"), 0o600))
 
 			var sendKeys []string
+			created := map[string]bool{}
 			var lookups int
 			provider := stubIdempotentProvider(t, func(w http.ResponseWriter, r *http.Request) {
 				mu.Lock()
@@ -85,12 +86,15 @@ func TestIdempotentBillingSurvivesRetryAndSplitFallback(t *testing.T) {
 				}
 				assert.NoError(t, json.NewDecoder(r.Body).Decode(&message))
 				assert.Equal(t, event.ID, message.EventID)
-				sendKeys = append(sendKeys, r.Header.Get("Idempotency-Key"))
-				if len(sendKeys) == 1 && scenario.failAt == "send" {
+				key := r.Header.Get("Idempotency-Key")
+				sendKeys = append(sendKeys, key)
+				alreadyCreated := created[key]
+				created[key] = true
+				if !alreadyCreated && (scenario.failAt == "send" || scenario.failAt == "conflict") {
 					http.Error(w, "lost send response", http.StatusGatewayTimeout)
 					return
 				}
-				if len(sendKeys) > 1 {
+				if alreadyCreated && scenario.failAt == "conflict" {
 					// A message with this EventId already exists. Confirm it
 					// rather than refunding as if this were a failed send.
 					w.WriteHeader(http.StatusConflict)
@@ -101,13 +105,13 @@ func TestIdempotentBillingSurvivesRetryAndSplitFallback(t *testing.T) {
 				_, _ = w.Write([]byte(acceptedBody))
 			})
 
-			store := &fakeCheckpointInbox{}
+			store := &fakeInbox{}
 			if scenario.failAt == "receipt" {
 				store.markErr = errors.New("receipt database down")
 			}
 			checker, err := entitlementcheck.New(meter.URL, tokenFile)
 			require.NoError(t, err)
-			unified := NewIdempotentHandler(provider, store, checker)
+			unified := NewHandler(provider, store, checker)
 			require.Error(t, unified.Consume(t.Context(), event))
 			require.Zero(t, store.marked)
 
@@ -116,7 +120,7 @@ func TestIdempotentBillingSurvivesRetryAndSplitFallback(t *testing.T) {
 			store.markErr = nil
 			checker, err = entitlementcheck.New(meter.URL, tokenFile)
 			require.NoError(t, err)
-			fallback := NewIdempotentHandler(provider, store, checker)
+			fallback := NewHandler(provider, store, checker)
 			app := fiber.New()
 			subscription := RegisterSubscriber(app.Group("/dapr"), fallback)
 			require.Equal(t, cdc.DeadLetterTopic, subscription.DeadLetterTopic)
@@ -126,6 +130,7 @@ func TestIdempotentBillingSurvivesRetryAndSplitFallback(t *testing.T) {
 			mu.Lock()
 			defer mu.Unlock()
 			require.Equal(t, 1, charged)
+			require.Len(t, created, 1, "Svix sees a single logical POST")
 			debit := entitlementcheck.WebhookEventKey("debit", event.OrganizationID, event.ID)
 			require.Equal(t, []string{debit, debit}, debitKeys)
 			send := entitlementcheck.WebhookEventKey("send", event.OrganizationID, event.ID)
@@ -134,7 +139,11 @@ func TestIdempotentBillingSurvivesRetryAndSplitFallback(t *testing.T) {
 				require.Zero(t, lookups)
 			} else {
 				require.Equal(t, []string{send, send}, sendKeys)
-				require.Equal(t, 1, lookups)
+				if scenario.failAt == "conflict" {
+					require.Equal(t, 1, lookups)
+				} else {
+					require.Zero(t, lookups, "Svix reuses the successful response for the same key")
+				}
 			}
 		})
 	}
@@ -155,9 +164,9 @@ func TestIdempotentBillingLeavesUnconfirmedProviderOutcomesForReconciliation(t *
 				w.WriteHeader(status)
 				_, _ = w.Write([]byte(`{"detail":"synthetic rejection"}`))
 			})
-			quota := keyedQuotaStub{allowing()}
-			store := &fakeCheckpointInbox{}
-			h := NewIdempotentHandler(provider, store, quota)
+			quota := allowing()
+			store := &fakeInbox{}
+			h := NewHandler(provider, store, quota)
 			require.Error(t, h.Consume(t.Context(), event))
 			require.Zero(t, store.marked)
 			require.Equal(t, []float64{1}, quota.deltas, "do not refund or acknowledge without a verified outcome")
@@ -175,9 +184,9 @@ func TestAllowedOverLimitDecisionSurvivesSplitFallback(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 		_, _ = w.Write([]byte(acceptedBody))
 	})
-	store := &fakeCheckpointInbox{fakeInbox: fakeInbox{markErr: errors.New("receipt connection lost")}}
-	first := keyedQuotaStub{&fakeQuota{consumeErr: sdk.ErrThresholdExceeded, granted: true}}
-	unified := NewIdempotentHandler(provider, store, first)
+	store := &fakeInbox{markErr: errors.New("receipt connection lost")}
+	first := &fakeQuota{consumeErr: sdk.ErrThresholdExceeded, granted: true}
+	unified := NewHandler(provider, store, first)
 	require.Error(t, unified.Consume(t.Context(), event), "no delivery receipt yet")
 	require.EqualValues(t, 1, calls.Load())
 	require.Len(t, first.orgs, 1)
@@ -190,8 +199,8 @@ func TestAllowedOverLimitDecisionSurvivesSplitFallback(t *testing.T) {
 	// A fresh handler sees the same SaaS inbox after rollback. Even though
 	// the allowance now has room, it must not spend it for this event again.
 	store.markErr = nil
-	second := keyedQuotaStub{&fakeQuota{granted: false}}
-	split := NewIdempotentHandler(provider, store, second)
+	second := &fakeQuota{granted: false}
+	split := NewHandler(provider, store, second)
 	app := fiber.New()
 	RegisterSubscriber(app.Group("/dapr"), split)
 	require.Equal(t, "RETRY", postEvent(t, app, envelope)["status"], "the usage decision cannot authorize a revoked grant")
@@ -208,53 +217,20 @@ func TestAllowedOverLimitDecisionSurvivesSplitFallback(t *testing.T) {
 func TestAllowedOverLimitSendRequiresSavedUsageDecision(t *testing.T) {
 	event, err := debezium.Parse(keyedEnvelope(time.Now().Add(-time.Minute)))
 	require.NoError(t, err)
-	store := &fakeCheckpointInbox{checkpointErr: errors.New("usage marker could not commit")}
-	quota := keyedQuotaStub{&fakeQuota{consumeErr: sdk.ErrThresholdExceeded, granted: true}}
-	h := NewIdempotentHandler(nil, store, quota) // a provider call fails this test
+	store := &fakeInbox{checkpointErr: errors.New("usage marker could not commit")}
+	quota := &fakeQuota{consumeErr: sdk.ErrThresholdExceeded, granted: true}
+	h := NewHandler(nil, store, quota) // a provider call fails this test
 	require.Error(t, h.Consume(t.Context(), event))
 	require.Len(t, quota.orgs, 1)
 	require.Empty(t, store.checkpoints)
 	require.Zero(t, store.marked)
 }
 
-type fakeCheckpointInbox struct {
-	fakeInbox
-	checkpoints   map[inbox.Message]bool
-	checkpointErr error
-}
-
-func (f *fakeCheckpointInbox) Checkpoint(_ context.Context, message inbox.Message, decide func() bool) (bool, error) {
-	if f.checkpoints[message] {
-		return true, nil
-	}
-	remember := decide()
-	if f.checkpointErr != nil {
-		return false, f.checkpointErr
-	}
-	if remember {
-		if f.checkpoints == nil {
-			f.checkpoints = make(map[inbox.Message]bool)
-		}
-		f.checkpoints[message] = true
-	}
-	return remember, nil
-}
-
-type keyedQuotaStub struct{ *fakeQuota }
-
-func (q keyedQuotaStub) ConsumeWebhookEvent(ctx context.Context, org, _ string) error {
-	return q.Consume(ctx, org, EntitlementSlug)
-}
-
-func (q keyedQuotaStub) GrantedForReplay(ctx context.Context, org, slug string) (bool, error) {
-	return q.Granted(ctx, org, slug)
-}
-
 func TestIdempotentBillingDoesNotReplayExpiredEvents(t *testing.T) {
 	event, err := debezium.Parse(keyedEnvelope(time.Now().Add(-13 * time.Hour)))
 	require.NoError(t, err)
-	quota := keyedQuotaStub{allowing()}
-	h := NewIdempotentHandler(nil, &fakeCheckpointInbox{}, quota)
+	quota := allowing()
+	h := NewHandler(nil, &fakeInbox{}, quota)
 	require.Error(t, h.Consume(t.Context(), event))
 	require.Empty(t, quota.deltas, "an expired event must not reach the meter")
 }

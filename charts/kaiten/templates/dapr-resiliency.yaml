@@ -26,10 +26,12 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "kaiten.labels" . | nindent 4 }}
-# Scoped to the api, not left to apply to everything in the namespace. Same app id
-# the Component is scoped to, and for the same reason.
+# Core and, for the explicitly paired Cloud split release, its webhook subscriber.
 scopes:
   - {{ printf "%s-api" .Release.Name | quote }}
+  {{- if and .Values.cloud.enabled (has "saas-api" .Values.dapr.extraScopes) }}
+  - "saas-api"
+  {{- end }}
 spec:
   policies:
     retries:

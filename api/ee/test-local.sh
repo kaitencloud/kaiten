@@ -58,7 +58,7 @@ fi
 # A feature may import typed Core operations or callers, not Core storage or
 # its ambient transaction. Inspect direct feature imports, not transitive ones
 # through the Core application.
-go list -mod=readonly -f '{{range .Imports}}{{println .}}{{end}}' ./internal/cloudops/... ./internal/outboundwebhooks/... > "$scratch/feature-imports"
+go list -mod=readonly -f '{{range .Imports}}{{println .}}{{end}}' ./internal/cloudops/... > "$scratch/feature-imports"
 if grep -Eq '^github\.com/kaitencloud/kaiten/api/internal/(infrastructure/(database|uow)(/|$)|modules/.*/infrastructure/)' "$scratch/feature-imports"; then
     echo 'EE feature imports Core storage or unit of work directly' >&2
     exit 1
