@@ -3,7 +3,10 @@ import { useRouteContext } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { getApiErrorMessage } from '@/lib/errors';
-import { listDeploymentZonesQueryKey } from '@/api-client/@tanstack/react-query.gen';
+import {
+  getDeploymentZoneBySlugQueryKey,
+  listDeploymentZonesQueryKey,
+} from '@/api-client/@tanstack/react-query.gen';
 import { releaseManagementOverviewBaseQueryKey } from '@/domains/release-management';
 import { logger } from '@/lib/logger';
 import { saveDeploymentZoneOnFresh } from '../queries/deployment-zone-save';
@@ -24,6 +27,12 @@ export function useDeployReleaseMutation({
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: listDeploymentZonesQueryKey(),
+        }),
+        // The page of the zone reads the zone by its slug, apart from the list.
+        queryClient.invalidateQueries({
+          queryKey: getDeploymentZoneBySlugQueryKey({
+            path: { deploymentZoneSlug: variables.deploymentZoneSlug },
+          }),
         }),
         queryClient.invalidateQueries({
           queryKey: releaseManagementOverviewBaseQueryKey,

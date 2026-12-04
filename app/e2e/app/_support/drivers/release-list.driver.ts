@@ -31,6 +31,11 @@ export class ReleaseListDriver {
     await expect(this.page.locator('tbody tr').first()).toBeVisible();
   }
 
+  /** The first cell of the row of a release, which opens its page: the row centre can be another control. */
+  async openRelease(version: string) {
+    await this.releaseRow(version).getByRole('cell').first().click();
+  }
+
   releaseRow(version: string): Locator {
     return this.page
       .locator('tbody tr')

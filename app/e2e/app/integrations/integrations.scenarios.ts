@@ -3,6 +3,7 @@ import { zServiceAccount } from '@/api-client/zod.gen';
 import { parseContract } from '../_support/contracts/openapi-contract';
 import { buildPublishableKey } from '../_support/fixtures';
 import { BillingAppModel } from '../_support/model/billing-app-model';
+import { ServiceAccountAppModel } from '../_support/model/service-account-app-model';
 import {
   billingCapabilitiesProfiles,
   type StripeStanding,
@@ -106,4 +107,44 @@ export function createAnonymousCheckoutBillingModel(
     capabilities: billingCapabilitiesProfiles.stackWithStripe(stripe),
     publishableKeys: { keys: [...PUBLISHABLE_KEYS, CHECKOUT_KEY] },
   });
+}
+
+/**
+ * Billing on and a key whose id reads as a number, which the router reads back as a number when
+ * it stands in a search parameter: the address of the dialog that changes it holds it as a path
+ * segment, which stays text.
+ */
+export function createNumericIdPublishableKeyModel() {
+  return new BillingAppModel({
+    capabilities: billingCapabilitiesProfiles.stack(),
+    publishableKeys: {
+      keys: [
+        ...PUBLISHABLE_KEYS,
+        buildPublishableKey({
+          allowedOrigins: ['https://year.acme.test'],
+          id: '2024',
+          keyHint: 'y2024',
+          label: 'Year key',
+        }),
+      ],
+    },
+  });
+}
+
+/** The service accounts of an organization that has two, with no token on the first. */
+export function createServiceAccountsModel() {
+  return new ServiceAccountAppModel([
+    createSdkServiceAccount(),
+    parseContract(
+      zServiceAccount,
+      {
+        id: 'service-account-2',
+        name: 'Nightly export',
+        slug: 'nightly-export',
+        createdAt: '2026-09-12T09:00:00Z',
+        tokens: [],
+      },
+      'createServiceAccountsModel',
+    ),
+  ]);
 }
