@@ -174,11 +174,10 @@ export function createLicenseMatrixBufferStore() {
 
     restate: (fromVersionSlugs, toVersionSlug, restated) =>
       update((edits) => {
-        const cleared = fromVersionSlugs.reduce(
-          (current, slug) =>
-            withVersion(current, slug, (cells) => cells.clear()),
-          edits,
-        );
+        let cleared = edits;
+        for (const slug of fromVersionSlugs) {
+          cleared = withVersion(cleared, slug, (cells) => cells.clear());
+        }
         return withVersion(cleared, toVersionSlug, (cells) => {
           for (const edit of restated) cells.set(edit.entitlementSlug, edit);
         });
