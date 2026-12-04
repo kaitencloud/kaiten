@@ -16,7 +16,7 @@ import (
 
 // Both endpoints are local fixtures: exercise the pinned Svix client's request
 // without sending a catalogue write or a credential to a provider.
-func TestLegacyImportReplacesOnlyWithNonemptySpec(t *testing.T) {
+func TestReconcileReplacesOnlyWithNonemptySpec(t *testing.T) {
 	const spec = `{"openapi":"3.1.0","webhooks":{"fixture.v1.created":{}}}`
 	var imports atomic.Int32
 	mux := http.NewServeMux()
@@ -38,10 +38,10 @@ func TestLegacyImportReplacesOnlyWithNonemptySpec(t *testing.T) {
 			return
 		}
 		if body.ReplaceAll == nil || !*body.ReplaceAll {
-			t.Error("legacy import must set replaceAll=true")
+			t.Error("catalogue reconciliation must set replaceAll=true")
 		}
 		if body.SpecRaw == nil || *body.SpecRaw != spec {
-			t.Error("legacy import must send the fetched spec unchanged")
+			t.Error("catalogue reconciliation must send the fetched spec unchanged")
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = fmt.Fprint(w, `{}`)

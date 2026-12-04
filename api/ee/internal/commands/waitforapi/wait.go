@@ -18,7 +18,7 @@ var (
 	errWaiting  = errors.New("API did not return a successful response before the wait ended")
 )
 
-// NewCommand retains the probe shape used by the legacy operator Jobs. It
+// NewCommand provides the readiness probe used by the split SaaS hooks. It
 // does not start a server, consult a database, or attest to any EE capability.
 func NewCommand() *cobra.Command {
 	var base, path string

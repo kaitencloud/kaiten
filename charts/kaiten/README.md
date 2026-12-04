@@ -51,9 +51,9 @@ stage: `cloud.enabled=true`, `cloud.migrate.enabled=true`, `api.enabled=false`,
 and `app.enabled=false`. Name the separate existing Job ServiceAccount and
 migration Secret/key in `cloud.migrate`. The ordinary Job runs only
 `migrate saas up`. Wait for it to complete before opening either workload;
-it has no automatic upgrade hook and does not convert legacy v1/v2 data.
-Use the pre-existing owner workflow instead if another release owns schema
-preparation. Do not run the legacy and new Jobs concurrently on the same store.
+it has no automatic upgrade hook and does not upgrade existing SaaS v1/v2
+databases. Use the existing owner workflow if another release owns schema
+preparation. Run only one migration Job against a given SaaS store.
 
 For serving, disable the preparation Job and set the scoped
 `cloud.runtimeDatabase.existingSecret` and `existingSecretKey`, separate

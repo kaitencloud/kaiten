@@ -1,4 +1,4 @@
-package legacyadmin
+package saasadmin
 
 import (
 	"testing"

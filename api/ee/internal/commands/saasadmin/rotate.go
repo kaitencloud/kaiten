@@ -1,4 +1,4 @@
-package legacyadmin
+package saasadmin
 
 import (
 	"context"
@@ -13,8 +13,8 @@ import (
 	"github.com/spf13/cobra"
 	"k8s.io/client-go/kubernetes"
 
-	"github.com/kaitencloud/kaiten/api/ee/internal/commands/legacyadmin/kbkprovisioning"
-	"github.com/kaitencloud/kaiten/api/ee/internal/commands/legacyadmin/svixprovisioning"
+	"github.com/kaitencloud/kaiten/api/ee/internal/commands/saasadmin/kbkprovisioning"
+	"github.com/kaitencloud/kaiten/api/ee/internal/commands/saasadmin/svixprovisioning"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/kbkbootstrap"
 )
 

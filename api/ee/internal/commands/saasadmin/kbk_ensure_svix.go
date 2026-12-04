@@ -1,4 +1,4 @@
-package legacyadmin
+package saasadmin
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 	"k8s.io/client-go/kubernetes"
 
-	"github.com/kaitencloud/kaiten/api/ee/internal/commands/legacyadmin/svixprovisioning"
+	"github.com/kaitencloud/kaiten/api/ee/internal/commands/saasadmin/svixprovisioning"
 )
 
 // An empty plan means the saved binding was verified and must not be rewritten.

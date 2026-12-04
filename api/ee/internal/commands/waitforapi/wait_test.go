@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestProbeURLPreservesLegacyConfiguredBaseAndPath(t *testing.T) {
+func TestProbeURLPreservesConfiguredBaseAndPath(t *testing.T) {
 	for _, tc := range []struct{ base, path, want string }{
 		{"http://envoy/api/", "/healthz", "http://envoy/api/healthz"},
 		{"https://api.example.invalid/api", "/openapi.json", "https://api.example.invalid/api/openapi.json"},

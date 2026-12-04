@@ -1,4 +1,4 @@
-package legacyadmin
+package saasadmin
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 	sdk "github.com/kaitencloud/sdk-go"
 	"github.com/spf13/cobra"
 
-	"github.com/kaitencloud/kaiten/api/ee/internal/commands/legacyadmin/kbkprovisioning"
+	"github.com/kaitencloud/kaiten/api/ee/internal/commands/saasadmin/kbkprovisioning"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/kbkbootstrap"
 )
 

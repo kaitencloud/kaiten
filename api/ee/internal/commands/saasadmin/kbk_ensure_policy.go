@@ -1,4 +1,4 @@
-package legacyadmin
+package saasadmin
 
 import (
 	"context"
@@ -15,8 +15,8 @@ import (
 	sdk "github.com/kaitencloud/sdk-go"
 	"k8s.io/client-go/kubernetes"
 
-	"github.com/kaitencloud/kaiten/api/ee/internal/commands/legacyadmin/kbkprovisioning"
-	"github.com/kaitencloud/kaiten/api/ee/internal/commands/legacyadmin/svixprovisioning"
+	"github.com/kaitencloud/kaiten/api/ee/internal/commands/saasadmin/kbkprovisioning"
+	"github.com/kaitencloud/kaiten/api/ee/internal/commands/saasadmin/svixprovisioning"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/kbkbootstrap"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/onboarding"
 	"github.com/kaitencloud/kaiten/api/internal/platform/principal"

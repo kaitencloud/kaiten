@@ -1,7 +1,7 @@
 // Package svixprovisioning provisions a per-instance Svix environment:
 // ensures it exists, mints (or reuses) its API token, imports event types
 // from the API's OpenAPI spec, and writes the minted token to a Kubernetes
-// Secret. These operations belong to the explicit legacy admin commands,
+// Secret. These operations belong to the explicit SaaS operator commands,
 // not to startup or migration.
 //
 // The org-wide Svix "root" token is the crown jewel here - it can rewrite

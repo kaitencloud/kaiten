@@ -1,4 +1,4 @@
-package legacyadmin
+package saasadmin
 
 import (
 	"context"
@@ -18,8 +18,8 @@ import (
 	"github.com/spf13/cobra"
 	"k8s.io/client-go/kubernetes"
 
-	"github.com/kaitencloud/kaiten/api/ee/internal/commands/legacyadmin/kbkprovisioning"
-	"github.com/kaitencloud/kaiten/api/ee/internal/commands/legacyadmin/svixprovisioning"
+	"github.com/kaitencloud/kaiten/api/ee/internal/commands/saasadmin/kbkprovisioning"
+	"github.com/kaitencloud/kaiten/api/ee/internal/commands/saasadmin/svixprovisioning"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/kbkbootstrap"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/onboarding"
 )
@@ -81,11 +81,7 @@ func buildKbkBootstrapCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "kbk-bootstrap",
 		Short: "Bootstrap the Kaiten-by-Kaiten organization, configuration, credentials and Svix environment",
-		// The former name, from when this command only did the Svix half.
-		// Deprecated, kept for one release so a chart that has not been
-		// re-rendered yet still resolves; it runs the full sequence.
-		Aliases: []string{"svix-bootstrap"},
-		Args:    cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if ensureLocal {
 				return runKbkEnsureLocal(cmd.Context())
