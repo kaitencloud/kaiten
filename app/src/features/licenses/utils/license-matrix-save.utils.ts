@@ -14,7 +14,11 @@ import {
   planGroup,
   stateOf,
 } from './license-matrix-save-plan.utils';
-import { marksOf, planInPlaceNotes } from './license-matrix-save-notes.utils';
+import {
+  marksOf,
+  marksOnDraft,
+  planInPlaceNotes,
+} from './license-matrix-save-notes.utils';
 import type { MatrixSaveTouch } from './license-matrix-save-touches.utils';
 import type {
   MatrixColumnPlan,
@@ -129,6 +133,9 @@ export function planMatrixSave(
       if (touch.copy) add(alone, member);
     } else {
       member.choice = resolveChoice(touch.sourceSlug, member.draft, choices);
+      if (member.choice.kind === 'continue' && member.draft) {
+        member.notes = marksOnDraft(member.notes, member.draft.notes);
+      }
       // A new draft is one column's alone: whether it holds the family's one
       // new draft of this save is known once it is planned.
       add(

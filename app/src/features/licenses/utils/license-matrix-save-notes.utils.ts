@@ -29,7 +29,9 @@ import type {
  * A note edit made in a draft column is written on that draft. In a published
  * or archived column, its text is written in place, on that version, since it
  * changes nothing an instance sees; a mark ("to decide"), which only a draft
- * has, goes with the column's values to its draft, the cell's text with it.
+ * has, goes with the column's values to its draft. On a new draft it lands on
+ * the text copied from the base; on the family's draft, on that draft's own
+ * text, unless the person changed the text with the mark (`marksOnDraft`).
  */
 
 const EMPTY: MatrixNoteMap = new Map();
@@ -51,6 +53,28 @@ const refOf = (edit: MatrixNoteEdit): MatrixCellRef => ({
 /** The note edits of a non-draft column that go to its draft: the marks. */
 export const marksOf = (notes: readonly MatrixNoteEdit[]) =>
   notes.filter((edit) => edit.after.toDecide);
+
+/**
+ * The marks of a published column as they go to the family's draft it
+ * continues: the mark is carried onto the draft's own text, which the column
+ * never showed. The column's text goes with it only when the person changed
+ * it, so a mark alone never erases what the draft says.
+ */
+export const marksOnDraft = (
+  marks: readonly MatrixNoteEdit[],
+  draft: MatrixNoteMap,
+): MatrixNoteEdit[] =>
+  marks.map((edit) =>
+    edit.after.note !== edit.before.note
+      ? edit
+      : {
+          ...edit,
+          after: {
+            note: draft.get(edit.entitlementSlug)?.note ?? '',
+            toDecide: true,
+          },
+        },
+  );
 
 /** The note edits of a non-draft column written on that version, in place: the rest. */
 export const textsOf = (notes: readonly MatrixNoteEdit[]) =>

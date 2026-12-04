@@ -30,7 +30,10 @@ import {
   limit,
   notIncluded,
 } from '../../utils/__tests__/license-matrix-save.fixtures';
-import { findCopyConflicts } from '../../utils/license-matrix-conflicts.utils';
+import {
+  findCopyConflicts,
+  findNoteConflicts,
+} from '../../utils/license-matrix-conflicts.utils';
 import { runMatrixSave } from '../license-matrix-save-runner';
 
 /**
@@ -592,5 +595,54 @@ describe('runMatrixSave, with notes', () => {
     expect(outcome.failure).toBeUndefined();
     expect(server.written).toEqual(['add pro-v2 sso', 'notes pro-v2 sso']);
     expect(server.read('pro-v2').notes.get('sso')).toEqual(note('Which tier?'));
+  });
+
+  it('raises no conflict on the next save when the notes’ write failed after the grant that cleared the mark', async () => {
+    const server = createServer();
+    server.seed('pro-v2', license('pro-v2', '2', 'DRAFT'), []);
+    server.seedNotes('pro-v2', {
+      seats: note('', true),
+      sso: note('Which tier?', true),
+    });
+    const buffer = createLicenseMatrixBufferStore();
+    const values = [
+      ['seats', limit(10)],
+      ['sso', included],
+    ] as const;
+    for (const [entitlementSlug, value] of values) {
+      buffer.actions.setEdit({
+        destination: 'version',
+        entitlementSlug,
+        familyKey: 'pro',
+        loaded: notIncluded,
+        value,
+        versionSlug: 'pro-v2',
+      });
+    }
+    setNote(buffer, 'pro-v2', 'seats', note('', true), note(''));
+    setNote(buffer, 'pro-v2', 'sso', note('Which tier?', true), note('Which tier?'));
+    server.failNotes();
+
+    const first = await save(server, buffer, () => 'pro-v2');
+
+    expect(first.failure?.error).toEqual(new Error('notes refused'));
+    // The grants went through, and cleared the marks on the server.
+    expect(server.read('pro-v2').notes).toEqual(
+      new Map([['sso', note('Which tier?')]]),
+    );
+    const left = selectMatrixNoteEdits(buffer.store.state);
+    expect(left).toHaveLength(2);
+    // What the review reads before the next save: nothing saved otherwise.
+    expect(
+      findNoteConflicts(left, new Map([['pro-v2', server.read('pro-v2').notes]])),
+    ).toEqual([]);
+
+    const second = await save(server, buffer, () => 'pro-v2');
+
+    expect(second.failure).toBeUndefined();
+    expect(server.read('pro-v2').notes).toEqual(
+      new Map([['sso', note('Which tier?')]]),
+    );
+    expect(selectMatrixEditCount(buffer.store.state)).toBe(0);
   });
 });

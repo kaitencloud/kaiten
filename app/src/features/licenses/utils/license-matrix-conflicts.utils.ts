@@ -95,7 +95,10 @@ export type MatrixNoteConflict = { edit: MatrixNoteEdit; now: MatrixNote };
 /**
  * The notes changed on the server since the matrix read them, as the grants'
  * are: an edit's note compared with what the version holds now. A version
- * deleted since is the review's to say, not a conflict.
+ * deleted since is the review's to say, not a conflict. Nor is a note that
+ * already reads what the edit writes: a grant a failed save wrote cleared its
+ * cell's mark on the server, as the notes' write was to, and the next save has
+ * nothing of anyone's to overwrite there.
  */
 export function findNoteConflicts(
   notes: readonly MatrixNoteEdit[],
@@ -105,7 +108,9 @@ export function findNoteConflicts(
     const held = fresh.get(edit.versionSlug);
     if (!held) return [];
     const now = held.get(edit.entitlementSlug) ?? EMPTY_NOTE;
-    return sameNote(now, edit.before) ? [] : [{ edit, now }];
+    return sameNote(now, edit.before) || sameNote(now, edit.after)
+      ? []
+      : [{ edit, now }];
   });
 }
 

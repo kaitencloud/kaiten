@@ -148,6 +148,43 @@ describe('the notes of a save', () => {
     ]);
   });
 
+  it('carries a mark of a published column onto the text of the draft it continues, and the column’s text only when it changed', () => {
+    const draft = withNotes(proDraft, {
+      exports: note('Ask sales'),
+      sso: note('Draft wording'),
+    });
+    const plans = plan(
+      [],
+      [
+        // A mark alone: the draft's text stays.
+        noteEdit('pro', 'exports', note(''), note('', true)),
+        // A mark with a text the person changed: that text goes with it.
+        noteEdit('pro', 'sso', note(''), note('Which tier?', true)),
+      ],
+      [pro, draft],
+      'pro-v2',
+    );
+
+    const continued = plans.find((item) => item.targetSlug === 'pro-v2');
+    expect(continued?.notes.entries).toEqual([
+      { entitlementSlug: 'exports', note: 'Ask sales', toDecide: true },
+      { entitlementSlug: 'sso', note: 'Which tier?', toDecide: true },
+    ]);
+    expect(continued?.notes.changes).toEqual([
+      {
+        after: note('Ask sales', true),
+        before: note('Ask sales'),
+        entitlementSlug: 'exports',
+      },
+      {
+        after: note('Which tier?', true),
+        before: note('Draft wording'),
+        entitlementSlug: 'sso',
+      },
+    ]);
+    expect(plans.some((item) => item.inPlace)).toBe(false);
+  });
+
   it('removes a grant a mark keeps, even a BOOLEAN at false, and clears a mark a value keeps', () => {
     const draft = withNotes(
       version('pro-v2', '2', 'DRAFT', [falseGrant('sso')]),
@@ -225,5 +262,14 @@ describe('notes', () => {
     expect(
       findNoteConflicts(edits, new Map([['pro', new Map([['sso', note('Theirs')]])]])),
     ).toEqual([{ edit: edits[0], now: note('Theirs') }]);
+  });
+
+  it('finds no conflict in a note the server already holds as the edit writes it', () => {
+    // A grant a failed save wrote cleared the cell's mark, as the notes' write was to.
+    const edits = [noteEdit('pro-v2', 'sso', note('Which tier?', true), note('Which tier?'))];
+
+    expect(
+      findNoteConflicts(edits, new Map([['pro-v2', new Map([['sso', note('Which tier?')]])]])),
+    ).toEqual([]);
   });
 });
