@@ -23,9 +23,7 @@ var transition = lifecycletransition.Transition{
 		}
 		return fmt.Sprintf("License %q is already published", slug)
 	},
-	// A cell still to decide means what the version sells is not settled: it
-	// is not put on sale until every such cell is decided or unmarked.
-	Guard: entitlementnotes.RefuseCellsToDecide,
+	// Guard is set by NewUseCase, which holds the AI policy it needs.
 }
 
 // Deps lists exactly what this handler needs, instead of the full
@@ -37,7 +35,11 @@ type UseCase struct {
 }
 
 func NewUseCase(deps Deps) *UseCase {
-	return &UseCase{transition: lifecycletransition.NewUseCase(deps, transition)}
+	publish := transition
+	// A cell still to decide means what the version sells is not settled: it
+	// is not put on sale until every such cell is decided or unmarked.
+	publish.Guard = entitlementnotes.GuardPublication(deps.AIPolicy)
+	return &UseCase{transition: lifecycletransition.NewUseCase(deps, publish)}
 }
 
 func (h *UseCase) Execute(ctx context.Context, slug string) (*schema.License, error) {

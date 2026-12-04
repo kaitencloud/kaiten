@@ -46,7 +46,33 @@ func Read(ctx context.Context, queries *db.Queries, policy aiusage.Policy, organ
 	return notes, nil
 }
 
-// RefuseCellsToDecide is the publication's guard: a version that still has a
+// GuardPublication is the publication's guard. While AI is off for the
+// organization, a mark on an AI credit entitlement is hidden from every read
+// and cannot be written, so a version holding one is refused as AI (403
+// AIUsage.Disabled, naming nothing hidden) rather than held by a mark nobody
+// can see or clear. Then RefuseCellsToDecide holds a version with a cell still
+// to decide. Only the publication counts the AI mark: what an instance may do
+// with the version, and deleting it, never depend on a mark.
+func GuardPublication(policy aiusage.Policy) func(ctx context.Context, queries *db.Queries, organizationID uuid.UUID, slug string) error {
+	return func(ctx context.Context, queries *db.Queries, organizationID uuid.UUID, slug string) error {
+		ctx = policy.ForOrganization(ctx, organizationID)
+		if !policy.Enabled(ctx) {
+			marked, err := queries.LicenseHasAIMarkToDecide(ctx, db.LicenseHasAIMarkToDecideParams{
+				OrganizationID: organizationID,
+				LicenseSlug:    slug,
+			})
+			if err != nil {
+				return err
+			}
+			if marked {
+				return policy.RequireEnabled(ctx)
+			}
+		}
+		return RefuseCellsToDecide(ctx, queries, organizationID, slug)
+	}
+}
+
+// RefuseCellsToDecide holds a publication: a version that still has a
 // cell to decide is not put on sale, since what it sells is not settled. It
 // runs under the version's lock, which a write of notes takes too, so the marks
 // it reads are the ones the publication would publish. The refusal lists the

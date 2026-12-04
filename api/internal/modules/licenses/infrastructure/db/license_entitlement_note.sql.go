@@ -104,7 +104,8 @@ type GetEntitlementsToDecideForLicenseParams struct {
 // The entitlements still to decide on a version, which hold its publication.
 // Every one of them, whatever the AI policy hides: the guard is the server's.
 // While AI is off, a version with a mark on an AI credit entitlement never gets
-// here: LicenseHasAI counts that mark, and the transition refuses it as AI.
+// here: LicenseHasAIMarkToDecide finds that mark first, and the publication is
+// refused as AI.
 func (q *Queries) GetEntitlementsToDecideForLicense(ctx context.Context, arg GetEntitlementsToDecideForLicenseParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, getEntitlementsToDecideForLicense, arg.OrganizationID, arg.LicenseSlug)
 	if err != nil {
@@ -238,6 +239,37 @@ func (q *Queries) GetLicenseEntitlementNotesByLicenseIDs(ctx context.Context, ar
 		return nil, err
 	}
 	return items, nil
+}
+
+const licenseHasAIMarkToDecide = `-- name: LicenseHasAIMarkToDecide :one
+SELECT EXISTS (
+  SELECT 1
+  FROM license_entitlement_note n
+         JOIN license l ON l.id = n.license_id AND l.organization_id = n.organization_id
+         JOIN entitlement e ON e.id = n.entitlement_id AND e.organization_id = n.organization_id
+  WHERE n.organization_id = $1
+    AND l.slug = $2
+    AND n.to_decide
+    AND e.type = 'NUMBER_AI_CREDIT'
+)::boolean
+`
+
+type LicenseHasAIMarkToDecideParams struct {
+	OrganizationID uuid.UUID `json:"organization_id"`
+	LicenseSlug    string    `json:"license_slug"`
+}
+
+// Whether a version has a cell of an AI credit entitlement marked to decide.
+// Only the publication asks it: while AI is off such a mark is hidden and
+// cannot be written, so the publication is refused as AI rather than held by a
+// mark nobody can see. A mark is authoring metadata, not AI involvement of the
+// version: LicenseHasAI, which admits what an instance may do with the
+// version, and deleting it, never counts it.
+func (q *Queries) LicenseHasAIMarkToDecide(ctx context.Context, arg LicenseHasAIMarkToDecideParams) (bool, error) {
+	row := q.db.QueryRow(ctx, licenseHasAIMarkToDecide, arg.OrganizationID, arg.LicenseSlug)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const lockLicenseForGrantBySlug = `-- name: LockLicenseForGrantBySlug :many
