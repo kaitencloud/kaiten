@@ -103,6 +103,8 @@ type GetEntitlementsToDecideForLicenseParams struct {
 
 // The entitlements still to decide on a version, which hold its publication.
 // Every one of them, whatever the AI policy hides: the guard is the server's.
+// While AI is off, a version with a mark on an AI credit entitlement never gets
+// here: LicenseHasAI counts that mark, and the transition refuses it as AI.
 func (q *Queries) GetEntitlementsToDecideForLicense(ctx context.Context, arg GetEntitlementsToDecideForLicenseParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, getEntitlementsToDecideForLicense, arg.OrganizationID, arg.LicenseSlug)
 	if err != nil {

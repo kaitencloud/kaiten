@@ -16,8 +16,10 @@ import (
 	entitlementsschema "github.com/kaitencloud/kaiten/api/internal/modules/entitlements/schema"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/createlicense"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema"
+	"github.com/kaitencloud/kaiten/api/internal/shared/aiusage/aitest"
 	"github.com/kaitencloud/kaiten/api/internal/shared/ptr"
 	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
+	"github.com/kaitencloud/kaiten/api/tests"
 	commonfixture "github.com/kaitencloud/kaiten/api/tests/integrations"
 )
 
@@ -221,6 +223,36 @@ func TestLicenseEntitlementNotes(t *testing.T) {
 		published := transition[schema.License](t, draft.Slug, "publish", fiber.StatusOK)
 		require.Equal(t, schema.Published, published.LifecycleState)
 		require.Len(t, getNotes[[]schema.LicenseEntitlementNote](t, draft.Slug, fiber.StatusOK), 2)
+	})
+
+	t.Run("AMarkOnAnAICreditCellHoldsThePublicationAsAIWhileAIIsOff", func(t *testing.T) {
+		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+		off := testServer
+		on := tests.NewTestServer(testDb, tests.TestServerOptions{PlatformFlags: aitest.Flags(true)})
+		t.Cleanup(func() { testServer = off; require.NoError(t, on.Close()) })
+		draft := newLicenseInState(t, "undecided", schema.Draft)
+		_, err := testServer.Dependencies.DB.Exec(t.Context(),
+			`INSERT INTO entitlement (organization_id, name, slug, type, aggregation_method) VALUES ($1, 'AI credits', 'ai-credits', 'NUMBER_AI_CREDIT', 'SUM')`,
+			testDb.DefaultData.OrganizationID)
+		require.NoError(t, err)
+		testServer = on
+		putNotes[[]schema.LicenseEntitlementNote](t, draft.Slug, []noteEntry{{EntitlementSlug: "ai-credits", ToDecide: true}}, fiber.StatusOK)
+		testServer = off
+
+		// AI off: the mark is hidden from every read, so the publication is
+		// refused as AI, the way an AI credit grant refuses it, and names no slug.
+		require.Empty(t, getNotes[[]schema.LicenseEntitlementNote](t, draft.Slug, fiber.StatusOK))
+		problem := transition[kaitenerrors.Problem](t, draft.Slug, "publish", fiber.StatusForbidden)
+		require.Equal(t, "AIUsage.Disabled", problem.Code)
+		require.Empty(t, problem.Errors)
+		require.Equal(t, schema.Draft, lifecycleStateOfLicense(t, draft.Slug))
+
+		// AI on: the mark is seen, and holds the publication as any other.
+		testServer = on
+		held := transition[kaitenerrors.Problem](t, draft.Slug, "publish", fiber.StatusConflict)
+		require.Equal(t, "PublishLicense.CellsToDecide", held.Code)
+		require.Len(t, held.Errors, 1)
+		require.Equal(t, "ai-credits", held.Errors[0].Value)
 	})
 
 	t.Run("DeletingTheVersionDeletesItsNotes", func(t *testing.T) {

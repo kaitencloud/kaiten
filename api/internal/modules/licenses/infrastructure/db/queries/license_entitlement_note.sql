@@ -115,6 +115,8 @@ WHERE n.organization_id = sqlc.arg(organization_id)
 -- name: GetEntitlementsToDecideForLicense :many
 -- The entitlements still to decide on a version, which hold its publication.
 -- Every one of them, whatever the AI policy hides: the guard is the server's.
+-- While AI is off, a version with a mark on an AI credit entitlement never gets
+-- here: LicenseHasAI counts that mark, and the transition refuses it as AI.
 SELECT e.slug
 FROM license_entitlement_note n
        JOIN license l ON l.id = n.license_id AND l.organization_id = n.organization_id
