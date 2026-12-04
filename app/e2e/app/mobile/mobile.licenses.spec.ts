@@ -7,6 +7,7 @@ import {
 } from '../_support/assertions/layout';
 import { LicenseCommercialDriver } from '../_support/drivers/license-commercial.driver';
 import { LicenseDetailDriver } from '../_support/drivers/license-detail.driver';
+import { LicenseMatrixDriver } from '../_support/drivers/license-matrix.driver';
 import { InstanceBillingDriver } from '../_support/drivers/instance-billing.driver';
 import { LicensePreviewDriver } from '../_support/drivers/license-preview.driver';
 import { LicensePriceDrawerDriver } from '../_support/drivers/license-price-drawer.driver';
@@ -17,6 +18,7 @@ import { createBillingStackModel } from '../billing/billing.scenarios';
 import { installPreviewWorld } from '../licenses/licenses.preview-world';
 import {
   createLicenseMatrixModel,
+  createLicenseMatrixSaveModel,
   createPricedCatalogModel,
 } from '../licenses/licenses.scenarios';
 
@@ -159,5 +161,32 @@ test.describe('the licence matrix, on the narrowest phone', () => {
 
     await expectNoHorizontalScroll(page, WIDTH);
     await expectScrollsInside(grid);
+  });
+
+  test('fits the review of the changes and the dialog of a new licence on the screen', async ({
+    page,
+  }) => {
+    await installLicenseAppMocks(page, createLicenseMatrixSaveModel());
+    const matrix = new LicenseMatrixDriver(page);
+    await matrix.goto(2);
+
+    await matrix.setLimit('Seats', 'Starter', '15');
+    await matrix.openReview();
+    // The sheet slides in from the side: its place is read once it is there.
+    await expect
+      .poll(async () => {
+        const box = await matrix.review().boundingBox();
+        return (box?.x ?? 0) + (box?.width ?? 0);
+      })
+      .toBeLessThanOrEqual(WIDTH);
+    await expectWithinScreen(matrix.review());
+    await expectNoHorizontalScroll(page, WIDTH);
+    await matrix.review().getByRole('button', { name: 'Keep editing' }).click();
+    await expect(matrix.review()).toBeHidden();
+
+    await matrix.matrix().getByRole('button', { name: 'New license' }).click();
+    await expect(matrix.newLicenseDialog()).toBeVisible();
+    await expectWithinScreen(matrix.newLicenseDialog());
+    await expectNoHorizontalScroll(page, WIDTH);
   });
 });

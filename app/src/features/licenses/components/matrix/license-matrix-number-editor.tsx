@@ -1,6 +1,5 @@
 import { useStore } from '@tanstack/react-form';
 import { useTranslation } from 'react-i18next';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { createFormSubmitHandler, useAppForm } from '@/hooks/form';
 import { matrixNumberEditorSchema } from '../../schemas/license-matrix-editor.schema';
 import {
@@ -9,6 +8,7 @@ import {
   numberEditorValues,
   parseNumberEditor,
 } from '../../utils/license-matrix-edit.utils';
+import { LicenseMatrixChoiceField } from './license-matrix-choice-field';
 import { LicenseMatrixEditorFooter } from './license-matrix-editor-footer';
 
 export type LicenseMatrixEditorProps = {
@@ -60,22 +60,6 @@ export function LicenseMatrixNumberEditor({
     soft: t('Pages.Licenses.Matrix.Editor.soft'),
   } satisfies Record<Enforcement, string>;
 
-  function renderMode(item: Mode) {
-    return (
-      <ToggleGroupItem className="flex-1" key={item} value={item}>
-        {modeLabel[item]}
-      </ToggleGroupItem>
-    );
-  }
-
-  function renderEnforcement(item: Enforcement) {
-    return (
-      <ToggleGroupItem className="flex-1" key={item} value={item}>
-        {enforcementLabel[item]}
-      </ToggleGroupItem>
-    );
-  }
-
   function renderLimitFields() {
     if (mode !== 'limit') return null;
 
@@ -92,19 +76,13 @@ export function LicenseMatrixNumberEditor({
         </form.AppField>
         <form.Field name="enforcement">
           {(field) => (
-            <ToggleGroup
-              aria-label={t('Pages.Licenses.Matrix.Editor.atLimit')}
-              className="w-full"
-              onValueChange={(next) => {
-                const picked = ENFORCEMENTS.find((item) => item === next[0]);
-                if (picked) field.handleChange(picked);
-              }}
-              size="sm"
-              value={[field.state.value]}
-              variant="outline"
-            >
-              {ENFORCEMENTS.map(renderEnforcement)}
-            </ToggleGroup>
+            <LicenseMatrixChoiceField
+              ariaLabel={t('Pages.Licenses.Matrix.Editor.atLimit')}
+              items={ENFORCEMENTS}
+              labels={enforcementLabel}
+              onChange={field.handleChange}
+              value={field.state.value}
+            />
           )}
         </form.Field>
         {enforcement === 'soft' ? (
@@ -131,19 +109,13 @@ export function LicenseMatrixNumberEditor({
       <form.AppForm>
         <form.Field name="mode">
           {(field) => (
-            <ToggleGroup
-              aria-label={t('Pages.Licenses.Matrix.Editor.mode', { name })}
-              className="w-full"
-              onValueChange={(next) => {
-                const picked = MODES.find((item) => item === next[0]);
-                if (picked) field.handleChange(picked);
-              }}
-              size="sm"
-              value={[field.state.value]}
-              variant="outline"
-            >
-              {MODES.map(renderMode)}
-            </ToggleGroup>
+            <LicenseMatrixChoiceField
+              ariaLabel={t('Pages.Licenses.Matrix.Editor.mode', { name })}
+              items={MODES}
+              labels={modeLabel}
+              onChange={field.handleChange}
+              value={field.state.value}
+            />
           )}
         </form.Field>
         {renderLimitFields()}

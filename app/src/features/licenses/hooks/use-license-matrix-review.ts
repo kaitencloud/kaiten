@@ -9,7 +9,10 @@ import {
   selectMatrixPendingCopyCount,
 } from '../store';
 import { matrixConflictKey } from '../utils/license-matrix-conflicts.utils';
-import type { MatrixDraftChoice } from '../utils/license-matrix-save.utils';
+import type {
+  MatrixColumnPlan,
+  MatrixDraftChoice,
+} from '../utils/license-matrix-save.utils';
 import type {
   LicenseMatrixSave,
   MatrixSaveSnapshot,
@@ -96,6 +99,16 @@ export function useLicenseMatrixReview(
     }
   }
 
+  /** Drops the edits of a column that cannot be saved, such as a version deleted since. */
+  async function drop(plan: MatrixColumnPlan) {
+    for (const { slug } of plan.sources) {
+      buffer.actions.discardVersion(slug);
+      buffer.actions.finishCopy(slug);
+    }
+    if (isEmpty()) close();
+    else await load();
+  }
+
   function choose(sourceSlug: string, choice: MatrixDraftChoice) {
     setChoices((current) => new Map(current).set(sourceSlug, choice));
   }
@@ -105,6 +118,7 @@ export function useLicenseMatrixReview(
     choose,
     close,
     confirm,
+    drop,
     load,
     open,
     plans: state.status === 'ready' ? save.plan(state.snapshot, choices) : [],

@@ -2392,6 +2392,8 @@ export default {
           allVersions: 'Show every version of {{name}}',
           oneVersion: 'Show one version of {{name}}',
           draftExists: 'v{{number}} draft →',
+          publishUnsaved:
+            'Save or discard the changes of this version before you publish it',
           noInstance: 'No instance',
           instances_one: '{{count}} instance',
           instances_other: '{{count}} instances',
@@ -2431,7 +2433,7 @@ export default {
           atLimit: 'At the limit',
           hard: 'Hard',
           soft: 'Soft',
-          overage: 'Overage allowed (%)',
+          overage: 'Overage allowance (%)',
           configMode: 'Configuration',
           config: 'Configuration of {{name}}',
           revert: 'Undo the change',
@@ -2439,7 +2441,7 @@ export default {
             limitRequired: 'Enter a limit',
             limitInvalid: 'A limit is a whole number, 0 or more',
             overageInvalid: 'The overage is a whole percentage',
-            overageRequired: 'A soft limit allows an overage above 0 %',
+            overageRequired: 'A soft limit allows an overage above 0%',
             configInvalidJson: 'This is not valid JSON',
             configNotObject: 'A configuration is a JSON object',
           },
@@ -2452,9 +2454,8 @@ export default {
           versions_other: 'on {{count}} license versions',
           discard: 'Discard',
           review: 'Review changes',
-          copies_one: 'the copy of prices to {{count}} draft is not finished',
-          copies_other:
-            'the copy of prices to {{count}} drafts is not finished',
+          copies_one: '{{count}} draft made by a save is not finished',
+          copies_other: '{{count}} drafts made by a save are not finished',
         },
         Discard: {
           title_one: 'Discard {{count}} unsaved change?',
@@ -2478,6 +2479,8 @@ export default {
           routeNewUnknown: 'v{{from}}, published → new draft',
           routeDraft: 'v{{from}}, draft',
           routeArchived: 'v{{from}}, archived',
+          routeGone: 'v{{from}}, deleted',
+          routePublished: 'v{{from}}, published',
           noteNew:
             'v{{from}} stays as it is, and so does what its instances get. The changes go to a new draft.',
           noteContinue:
@@ -2486,7 +2489,10 @@ export default {
           choiceContinue: 'Continue v{{number}}, draft',
           choiceNew: 'Start another draft from v{{number}}',
           finishCopy:
-            'Finishes copying the prices of the version this draft was made from.',
+            'Finishes this draft: what it still lacks of the version it was made from, and its prices.',
+          forgotten:
+            'This version is no longer a draft: the matrix no longer finishes it.',
+          drop: 'Drop these changes',
           upToDate: 'Nothing is left to write.',
           change: 'from {{before}} to {{after}}',
           Blocked: {
@@ -2494,8 +2500,11 @@ export default {
               'This version is archived: its changes cannot be saved. Discard them.',
             aiUnavailable:
               'AI credits are off: no draft can be made of a version that grants AI credits.',
-            notADraft:
-              'v{{number}} is no longer a draft: start another draft instead.',
+            gone: 'This version was deleted since the matrix read it: its changes cannot be saved.',
+            meteredByPrice:
+              'A price this draft copies meters {{names}}, which the draft would not grant. Include it again, or deprecate the price on the License page first.',
+            secondNewDraft:
+              'This save already starts a draft of this license from v{{number}}. Save first: these changes can then go to that draft.',
           },
           Conflicts: {
             title: 'Changed since the matrix was read',

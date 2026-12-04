@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from '../_support/app-test';
 import { recordWrites } from '../_support/assertions/requests';
 import { expectToast } from '../_support/assertions/toast';
@@ -29,6 +30,29 @@ const grantSlugs = (writes: Write[], licenseSlug: string) =>
     .map(
       (write) => (write.body as { entitlementSlug: string }).entitlementSlug,
     );
+
+/** Someone else, in another tab, sets Seats on Pro v1. */
+async function seatsSavedElsewhere(page: Page, value: number) {
+  await page.evaluate(
+    (limit) =>
+      fetch('/api/licenses/pro/entitlements/seats', {
+        body: JSON.stringify({
+          limitCapExceededOveragePercent: 0,
+          value: { type: 'number', value: limit },
+        }),
+        headers: { 'Content-Type': 'application/json' },
+        method: 'PUT',
+      }),
+    value,
+  );
+}
+
+const seatsSent = (writes: Write[]) =>
+  writes.find(
+    (write) =>
+      (write.body as { entitlementSlug?: string } | null)?.entitlementSlug ===
+      'seats',
+  )?.body;
 
 test.describe('saving the licence matrix', () => {
   test('saves a published column as a new draft with its grants, and copies its active prices', async ({
@@ -206,16 +230,7 @@ test.describe('saving the licence matrix', () => {
     await matrix.setLimit('Seats', 'Pro', '80');
     await matrix.toggle('SSO', 'Pro');
     // Someone else changes Seats on Pro v1 meanwhile.
-    await page.evaluate(() =>
-      fetch('/api/licenses/pro/entitlements/seats', {
-        body: JSON.stringify({
-          limitCapExceededOveragePercent: 0,
-          value: { type: 'number', value: 70 },
-        }),
-        headers: { 'Content-Type': 'application/json' },
-        method: 'PUT',
-      }),
-    );
+    await seatsSavedElsewhere(page, 70);
 
     await matrix.openReview();
     const conflicts = matrix.review().getByRole('alert');
@@ -233,13 +248,55 @@ test.describe('saving the licence matrix', () => {
     await matrix.saveButton().click();
     await expectToast(page, 'Saved on 1 draft. Nothing was published.');
 
-    expect(
-      writes.find(
-        (write) =>
-          (write.body as { entitlementSlug?: string } | null)
-            ?.entitlementSlug === 'seats',
-      )?.body,
-    ).toMatchObject({ value: { type: 'number', value: 70 } });
+    expect(seatsSent(writes)).toMatchObject({
+      value: { type: 'number', value: 70 },
+    });
+  });
+
+  test('overwrites a cell saved by someone else when asked', async ({
+    page,
+  }) => {
+    await installLicenseAppMocks(page, createLicenseMatrixSaveModel());
+    const matrix = new LicenseMatrixDriver(page);
+    const writes = recordWrites(page, /^\/api\/licenses\/pro-v2/);
+
+    await matrix.goto(2);
+    await matrix.setLimit('Seats', 'Pro', '80');
+    await seatsSavedElsewhere(page, 70);
+    await matrix.openReview();
+    await expect(matrix.review().getByRole('alert')).toContainText(
+      'Seats in Pro v1: now 70, yours 80',
+    );
+
+    await matrix.saveButton().click();
+    await expectToast(page, 'Saved on 1 draft. Nothing was published.');
+    expect(seatsSent(writes)).toMatchObject({
+      value: { type: 'number', value: 80 },
+    });
+  });
+
+  test('stops the save on a cell saved again after the review showed it, and shows it', async ({
+    page,
+  }) => {
+    await installLicenseAppMocks(page, createLicenseMatrixSaveModel());
+    const matrix = new LicenseMatrixDriver(page);
+    const writes = recordWrites(page, LICENSE_WRITES);
+
+    await matrix.goto(2);
+    await matrix.setLimit('Seats', 'Pro', '80');
+    await seatsSavedElsewhere(page, 70);
+    await matrix.openReview();
+    const conflicts = matrix.review().getByRole('alert');
+    await expect(conflicts).toContainText('now 70, yours 80');
+    // Saved once more, between the review and the click.
+    await seatsSavedElsewhere(page, 75);
+    writes.length = 0;
+
+    await matrix.saveButton().click();
+
+    await expect(conflicts).toContainText('Seats in Pro v1: now 75, yours 80');
+    await expect(matrix.review()).toBeVisible();
+    expect(writes).toEqual([]);
   });
 
   test('publishes a draft from its head, after its confirmation', async ({
@@ -255,10 +312,19 @@ test.describe('saving the licence matrix', () => {
       matrix.columnHead('Pro').getByRole('button', { name: 'Publish' }),
     ).toHaveCount(0);
     await page.getByRole('button', { name: 'v2 draft →' }).click();
-    await matrix
+    const publish = matrix
       .columnHead('Starter')
-      .getByRole('button', { name: 'Publish' })
+      .getByRole('button', { name: 'Publish' });
+    // Not while the draft has a change not saved: it would go without it.
+    await matrix.setLimit('Seats', 'Starter', '25');
+    await expect(publish).toBeDisabled();
+    await matrix.changes().getByRole('button', { name: 'Discard' }).click();
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Discard' })
       .click();
+    await expect(publish).toBeEnabled();
+    await publish.click();
     const confirm = page.getByRole('alertdialog');
     await expect(confirm).toContainText('Publish Starter v2?');
     await confirm.getByRole('button', { name: 'Publish' }).click();
@@ -316,5 +382,31 @@ test.describe('saving the licence matrix', () => {
       .getByRole('button', { name: 'Cancel' })
       .click();
     await expect(matrix.columnHeads()).toHaveCount(3);
+  });
+
+  test('adds the new licence to the licences the link lists', async ({
+    page,
+  }) => {
+    await installLicenseAppMocks(page, createLicenseMatrixSaveModel());
+    const matrix = new LicenseMatrixDriver(page);
+    const shown = () =>
+      new URL(page.url()).searchParams.get('families')?.split(',') ?? [];
+
+    await matrix.goto(2);
+    // Legacy shown as well: the link now lists the licences it shows.
+    await page.getByRole('button', { name: '2 licenses' }).click();
+    await page.getByRole('menuitemcheckbox', { name: /Legacy/ }).click();
+    await page.keyboard.press('Escape');
+    await expect(matrix.columnHeads()).toHaveCount(3);
+    await expect.poll(shown).toHaveLength(3);
+    const listed = shown();
+
+    await matrix.fillNewLicense('Team', 'No entitlement');
+
+    await expectToast(page, 'Team was created as a draft.');
+    await expect(matrix.columnHeads()).toHaveCount(4);
+    await expect.poll(shown).toHaveLength(4);
+    expect(shown().slice(0, 3)).toEqual(listed);
+    await expect(matrix.columnHead('Team')).toBeVisible();
   });
 });

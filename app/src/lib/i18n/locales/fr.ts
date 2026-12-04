@@ -2434,6 +2434,8 @@ export default {
           allVersions: 'Afficher toutes les versions de {{name}}',
           oneVersion: 'Afficher une version de {{name}}',
           draftExists: 'Brouillon v{{number}} →',
+          publishUnsaved:
+            'Enregistrez ou abandonnez les modifications de cette version avant de la publier',
           noInstance: 'Aucune instance',
           instances_one: '{{count}} instance',
           instances_other: '{{count}} instances',
@@ -2473,7 +2475,7 @@ export default {
           atLimit: 'À la limite',
           hard: 'Stricte',
           soft: 'Souple',
-          overage: 'Dépassement permis (%)',
+          overage: 'Tolérance de dépassement (%)',
           configMode: 'Configuration',
           config: 'Configuration de {{name}}',
           revert: 'Annuler la modification',
@@ -2496,9 +2498,9 @@ export default {
           discard: 'Abandonner',
           review: 'Revoir les modifications',
           copies_one:
-            'la copie des prix vers {{count}} brouillon n’est pas terminée',
+            '{{count}} brouillon créé par un enregistrement n’est pas terminé',
           copies_other:
-            'la copie des prix vers {{count}} brouillons n’est pas terminée',
+            '{{count}} brouillons créés par un enregistrement ne sont pas terminés',
         },
         Discard: {
           title_one: 'Abandonner {{count}} modification non enregistrée ?',
@@ -2522,6 +2524,8 @@ export default {
           routeNewUnknown: 'v{{from}}, publiée → nouveau brouillon',
           routeDraft: 'v{{from}}, brouillon',
           routeArchived: 'v{{from}}, archivée',
+          routeGone: 'v{{from}}, supprimée',
+          routePublished: 'v{{from}}, publiée',
           noteNew:
             'v{{from}} reste telle quelle, et ce que reçoivent ses instances aussi. Les modifications vont dans un nouveau brouillon.',
           noteContinue:
@@ -2530,7 +2534,10 @@ export default {
           choiceContinue: 'Continuer le brouillon v{{number}}',
           choiceNew: 'Nouveau brouillon depuis v{{number}}',
           finishCopy:
-            'Termine la copie des prix de la version dont ce brouillon est issu.',
+            'Termine ce brouillon : ce qui lui manque encore de la version dont il est issu, et ses prix.',
+          forgotten:
+            'Cette version n’est plus un brouillon : la matrice ne la termine plus.',
+          drop: 'Abandonner ces modifications',
           upToDate: 'Il ne reste rien à écrire.',
           change: 'de {{before}} à {{after}}',
           Blocked: {
@@ -2538,8 +2545,11 @@ export default {
               'Cette version est archivée : ses modifications ne peuvent pas être enregistrées. Abandonnez-les.',
             aiUnavailable:
               'Les crédits IA sont désactivés : aucun brouillon ne peut être créé d’une version qui accorde des crédits IA.',
-            notADraft:
-              'v{{number}} n’est plus un brouillon : créez plutôt un nouveau brouillon.',
+            gone: 'Cette version a été supprimée depuis la lecture de la matrice : ses modifications ne peuvent pas être enregistrées.',
+            meteredByPrice:
+              'Un prix que ce brouillon copie mesure {{names}}, que le brouillon n’accorderait pas. Incluez-le à nouveau, ou dépréciez d’abord le prix sur la page de la licence.',
+            secondNewDraft:
+              'Cet enregistrement crée déjà un brouillon de cette licence à partir de la v{{number}}. Enregistrez d’abord : ces modifications pourront ensuite aller dans ce brouillon.',
           },
           Conflicts: {
             title: 'Modifié depuis la lecture de la matrice',

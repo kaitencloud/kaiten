@@ -1,4 +1,5 @@
 import { Store } from '@tanstack/react-store';
+import type { MatrixGrantMap } from '../utils/license-matrix-grants.utils';
 import {
   type MatrixEditDestination,
   type MatrixEditValue,
@@ -31,13 +32,25 @@ export type MatrixEditIndex = ReadonlyMap<
   ReadonlyMap<string, MatrixEdit>
 >;
 
+/**
+ * A draft a save made from a published version and has not finished: the
+ * grants it is to have (its base's, with the edits applied, copied as they
+ * are), and the base whose prices (and conversion rules) it takes.
+ */
+export type MatrixDraftCopy = {
+  baseSlug: string;
+  familyKey: string;
+  target: MatrixGrantMap;
+};
+
 export type LicenseMatrixBufferStoreState = {
   /**
-   * The drafts a save made that still wait for the prices (and conversion
-   * rules) of their base: draft slug to base slug. The next save finishes the
-   * copy from where it stopped.
+   * The drafts a save made and has not finished, by draft slug. The next save
+   * brings each to its `target` and finishes the copy of the prices from
+   * where it stopped, so a grant the buffer cannot mark (a `BOOLEAN` at
+   * `false` copied as it is) is not lost.
    */
-  copies: ReadonlyMap<string, string>;
+  copies: ReadonlyMap<string, MatrixDraftCopy>;
   edits: MatrixEditIndex;
 };
 
@@ -53,24 +66,25 @@ export type LicenseMatrixBufferStoreActions = {
   discardAll: () => void;
   /** Drops the edits of one version: what a save does once the version reached its target. */
   discardVersion: (versionSlug: string) => void;
-  /** The copy of prices to a draft is finished: forget it. */
+  /** The draft is finished, or no longer one: forget it. */
   finishCopy: (draftSlug: string) => void;
   /**
-   * Replaces the edits of a version with those of the version a save writes
-   * on (a new draft, the family's draft, or the same version): one per write
-   * still to send. Each write that goes through then reverts its own, so a
-   * save that failed half-way leaves what is left on that version, and saving
-   * again completes it instead of opening a second draft.
+   * Moves the edits a save writes on a version there: the edits of every
+   * version in `fromVersionSlugs` go, and `edits`, one per write still to
+   * send, are set on `toVersionSlug` over what it holds. The other edits of
+   * that version stay. Each write that goes through then reverts its own, so
+   * a save that failed half-way leaves what is left on that version, and
+   * saving again completes it instead of opening a second draft.
    */
   restate: (
-    fromVersionSlug: string,
+    fromVersionSlugs: readonly string[],
     toVersionSlug: string,
     edits: readonly MatrixEdit[],
   ) => void;
   /** Puts one cell back to what the matrix had loaded. */
   revert: (versionSlug: string, entitlementSlug: string) => void;
-  /** A save made `draftSlug` from `baseSlug`, and copies the base's prices to it next. */
-  startCopy: (draftSlug: string, baseSlug: string) => void;
+  /** A save made `draftSlug`: remembered until it reaches its target and has its prices. */
+  startCopy: (draftSlug: string, copy: MatrixDraftCopy) => void;
   /** Sets a cell. A value equal to what was loaded removes the edit. */
   setEdit: (input: SetMatrixEditInput) => void;
 };
@@ -121,13 +135,14 @@ export function createLicenseMatrixBufferStore() {
         return { ...state, copies };
       }),
 
-    restate: (fromVersionSlug, toVersionSlug, restated) =>
+    restate: (fromVersionSlugs, toVersionSlug, restated) =>
       update((edits) => {
-        const cleared = withVersion(edits, fromVersionSlug, (cells) =>
-          cells.clear(),
+        const cleared = fromVersionSlugs.reduce(
+          (current, slug) =>
+            withVersion(current, slug, (cells) => cells.clear()),
+          edits,
         );
         return withVersion(cleared, toVersionSlug, (cells) => {
-          cells.clear();
           for (const edit of restated) cells.set(edit.entitlementSlug, edit);
         });
       }),
@@ -139,10 +154,10 @@ export function createLicenseMatrixBufferStore() {
         ),
       ),
 
-    startCopy: (draftSlug, baseSlug) =>
+    startCopy: (draftSlug, copy) =>
       store.setState((state) => ({
         ...state,
-        copies: new Map(state.copies).set(draftSlug, baseSlug),
+        copies: new Map(state.copies).set(draftSlug, copy),
       })),
 
     setEdit: ({ loaded, value, ...cell }) =>
@@ -181,10 +196,16 @@ export const selectMatrixEditCount = (state: LicenseMatrixBufferStoreState) => {
   return count;
 };
 
-/** How many drafts a save made still wait for the prices of their base. */
+/** How many drafts a save made are not finished. */
 export const selectMatrixPendingCopyCount = (
   state: LicenseMatrixBufferStoreState,
 ) => state.copies.size;
+
+/** Whether a version has a change not saved, or is a draft a save left unfinished. */
+export const selectMatrixVersionUnsaved = (
+  state: LicenseMatrixBufferStoreState,
+  versionSlug: string,
+) => state.edits.has(versionSlug) || state.copies.has(versionSlug);
 
 /** How many versions have a cell changed. */
 export const selectMatrixEditedVersionCount = (

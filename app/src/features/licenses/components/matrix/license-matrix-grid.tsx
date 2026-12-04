@@ -95,15 +95,18 @@ export function LicenseMatrixGrid(props: LicenseMatrixGridProps) {
         key={group.key}
         onToggle={toggle}
         open={!folded.has(group.key)}
+        trailingCell={Boolean(props.onNewLicense)}
       />
     );
   }
 
+  // The "+" is a column of its own: every row has a cell under it, so the
+  // table stays regular for a screen reader and the rows reach the edge.
   return (
     <MatrixGrid
       aria-label={t('Pages.Licenses.Matrix.region')}
       className="max-h-full"
-      columns={columns.length + 1}
+      columns={columns.length + (props.onNewLicense ? 2 : 1)}
     >
       <MatrixGrid.Head>
         <MatrixGrid.Row>

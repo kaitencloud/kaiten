@@ -14,6 +14,11 @@ import {
   START_EMPTY,
 } from '../../schemas/license-matrix-new-license.schema';
 import type { MatrixColumn } from '../../utils/license-matrix-columns.utils';
+import {
+  LICENSE_TYPES,
+  type LicenseType,
+  licenseTypeLabelKey,
+} from '../../utils/license-type.utils';
 
 type LicenseMatrixNewLicenseDialogProps = {
   /** The columns shown: a new licence may start with the grants of one of them. */
@@ -25,13 +30,6 @@ type LicenseMatrixNewLicenseDialogProps = {
 };
 
 const NEW = 'Pages.Licenses.Matrix.NewLicense';
-const TYPES = ['DEVELOPMENT', 'TRIAL', 'PAID', 'COMMUNITY'] as const;
-const TYPE_KEYS: Record<(typeof TYPES)[number], string> = {
-  COMMUNITY: 'Pages.Licenses.Mutation.Form.Types.Community',
-  DEVELOPMENT: 'Pages.Licenses.Mutation.Form.Types.Development',
-  PAID: 'Pages.Licenses.Mutation.Form.Types.Paid',
-  TRIAL: 'Pages.Licenses.Mutation.Form.Types.Trial',
-};
 
 /**
  * The dialog a new licence is added in, as a column of the matrix, which the
@@ -67,7 +65,7 @@ export function LicenseMatrixNewLicenseDialog({
   }
 
   function typeLabel(option: unknown) {
-    return t(TYPE_KEYS[option as (typeof TYPES)[number]]);
+    return t(licenseTypeLabelKey(option as LicenseType));
   }
 
   return (
@@ -98,7 +96,7 @@ export function LicenseMatrixNewLicenseDialog({
                   <field.SelectField
                     getOptionLabel={typeLabel}
                     label={t('Pages.Licenses.Mutation.Form.Labels.type')}
-                    options={[...TYPES]}
+                    options={[...LICENSE_TYPES]}
                   />
                 )}
               </form.AppField>

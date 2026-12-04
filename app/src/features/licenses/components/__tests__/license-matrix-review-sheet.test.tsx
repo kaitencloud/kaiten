@@ -39,6 +39,7 @@ function snapshotOf(
   return {
     conflicts,
     fresh,
+    meteredBy: undefined,
     touches: touchedColumns(edits, new Map(), () => draftSlug),
   };
 }
@@ -49,6 +50,7 @@ function renderSheet(snapshot: MatrixSaveSnapshot | 'reading') {
     choose: vi.fn(),
     close: vi.fn(),
     confirm: vi.fn(async () => undefined),
+    drop: vi.fn(async () => undefined),
     load: vi.fn(async () => undefined),
     open: vi.fn(),
     plans:
@@ -128,12 +130,58 @@ describe('LicenseMatrixReviewSheet', () => {
       `${REVIEW}.change {"after":"80","before":"60"}`,
     );
 
+    expect(within(section).getByRole('group')).toBeInTheDocument();
     await userEvent.click(
       within(section).getByRole('button', {
         name: `${REVIEW}.choiceNew {"number":"1"}`,
       }),
     );
     expect(review.choose).toHaveBeenCalledWith('pro', { kind: 'new' });
+  });
+
+  it('sends the changes to a new draft when the family draft was published meanwhile, and saves them', async () => {
+    const review = renderSheet(
+      snapshotOf(
+        [edit('pro', 'seats', limit(50), limit(80))],
+        'pro-v2',
+        new Map([
+          ['pro', pro],
+          ['pro-v2', version('pro-v2', '2', 'PUBLISHED', [])],
+        ]),
+      ),
+    );
+
+    const section = screen.getByRole('region', { name: 'Pro' });
+    expect(section).toHaveTextContent(
+      `${REVIEW}.routeNew {"from":"1","to":"3"}`,
+    );
+    // v2 is no longer a draft: it is not offered, and nothing blocks the save.
+    expect(within(section).queryByRole('group')).not.toBeInTheDocument();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    expect(within(section).getByRole('listitem')).toHaveTextContent(
+      `${REVIEW}.change {"after":"80","before":"50"}`,
+    );
+
+    await userEvent.click(saveButton());
+    expect(review.confirm).toHaveBeenCalled();
+  });
+
+  it('says a version was deleted since, and offers to drop its changes', async () => {
+    const review = renderSheet(
+      snapshotOf(
+        [edit('pro-v2', 'seats', limit(60), limit(80))],
+        undefined,
+        new Map([['pro-v2', { ...proDraft, gone: true }]]),
+      ),
+    );
+
+    expect(screen.getByRole('note')).toHaveTextContent(`${REVIEW}.Blocked.gone`);
+    expect(saveButton()).toBeDisabled();
+
+    await userEvent.click(screen.getByRole('button', { name: `${REVIEW}.drop` }));
+    expect(review.drop).toHaveBeenCalledWith(
+      expect.objectContaining({ blocked: 'gone', sourceSlug: 'pro-v2' }),
+    );
   });
 
   it('lists the cells saved since the matrix read them, and offers to overwrite or reload', async () => {

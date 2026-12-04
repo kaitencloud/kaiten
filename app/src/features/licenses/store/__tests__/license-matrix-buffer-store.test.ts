@@ -8,6 +8,7 @@ import {
   selectMatrixEditedVersionCount,
   selectMatrixEdits,
   selectMatrixPendingCopyCount,
+  selectMatrixVersionUnsaved,
 } from '../license-matrix-buffer-store';
 
 const fifty: MatrixEditValue = {
@@ -137,7 +138,7 @@ describe('createLicenseMatrixBufferStore', () => {
       versionSlug: 'pro-v2',
     };
 
-    actions.restate('pro', 'pro-v2', [restated]);
+    actions.restate(['pro'], 'pro-v2', [restated]);
 
     expect(selectMatrixEdit(store.state, 'pro', 'seats')).toBeUndefined();
     expect(selectMatrixEdit(store.state, 'pro-v2', 'seats')).toEqual(restated);
@@ -151,21 +152,45 @@ describe('createLicenseMatrixBufferStore', () => {
     const { actions, store } = createLicenseMatrixBufferStore();
     actions.setEdit(seatsOnPro(eighty));
 
-    actions.restate('pro', 'pro', []);
+    actions.restate(['pro'], 'pro', []);
 
     expect(selectMatrixEditCount(store.state)).toBe(0);
   });
 
-  it('remembers a copy of prices until it is finished, and forgets it on Discard', () => {
+  it('restates edits on a version that has its own, and keeps the others', () => {
     const { actions, store } = createLicenseMatrixBufferStore();
+    actions.setEdit(seatsOnPro(eighty));
+    // The draft has edits of its own, which the save does not write here.
+    actions.setEdit({ ...ssoOnStarterDraft, versionSlug: 'pro-v2' });
+    const restated = {
+      after: eighty,
+      before: fifty,
+      destination: 'version' as const,
+      entitlementSlug: 'seats',
+      familyKey: 'family-pro',
+      versionSlug: 'pro-v2',
+    };
 
-    actions.startCopy('pro-v2', 'pro');
+    actions.restate(['pro'], 'pro-v2', [restated]);
+
+    expect(selectMatrixEdit(store.state, 'pro', 'seats')).toBeUndefined();
+    expect(selectMatrixEdit(store.state, 'pro-v2', 'seats')).toEqual(restated);
+    expect(selectMatrixEdit(store.state, 'pro-v2', 'sso')).toBeDefined();
+  });
+
+  it('remembers an unfinished draft until it is finished, and forgets it on Discard', () => {
+    const { actions, store } = createLicenseMatrixBufferStore();
+    const copy = { baseSlug: 'pro', familyKey: 'family-pro', target: new Map() };
+
+    actions.startCopy('pro-v2', copy);
     expect(selectMatrixPendingCopyCount(store.state)).toBe(1);
-    expect(store.state.copies.get('pro-v2')).toBe('pro');
+    expect(store.state.copies.get('pro-v2')).toBe(copy);
+    expect(selectMatrixVersionUnsaved(store.state, 'pro-v2')).toBe(true);
     actions.finishCopy('pro-v2');
     expect(selectMatrixPendingCopyCount(store.state)).toBe(0);
+    expect(selectMatrixVersionUnsaved(store.state, 'pro-v2')).toBe(false);
 
-    actions.startCopy('pro-v2', 'pro');
+    actions.startCopy('pro-v2', copy);
     actions.discardAll();
     expect(selectMatrixPendingCopyCount(store.state)).toBe(0);
   });

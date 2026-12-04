@@ -1,6 +1,5 @@
 import { useStore } from '@tanstack/react-form';
 import { useTranslation } from 'react-i18next';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { CodeEditor } from '@/functionals/code-editor';
 import { createFormSubmitHandler, useAppForm } from '@/hooks/form';
 import { matrixConfigEditorSchema } from '../../schemas/license-matrix-editor.schema';
@@ -9,6 +8,7 @@ import {
   configEditorValues,
   parseConfigEditor,
 } from '../../utils/license-matrix-edit.utils';
+import { LicenseMatrixChoiceField } from './license-matrix-choice-field';
 import { LicenseMatrixEditorFooter } from './license-matrix-editor-footer';
 import type { LicenseMatrixEditorProps } from './license-matrix-number-editor';
 
@@ -41,14 +41,6 @@ export function LicenseMatrixConfigEditor({
     config: t('Pages.Licenses.Matrix.Editor.configMode'),
     notIncluded: t('Pages.Licenses.Matrix.Cell.notIncluded'),
   } satisfies Record<Mode, string>;
-
-  function renderMode(item: Mode) {
-    return (
-      <ToggleGroupItem className="flex-1" key={item} value={item}>
-        {modeLabel[item]}
-      </ToggleGroupItem>
-    );
-  }
 
   function renderText() {
     if (mode !== 'config') return null;
@@ -93,19 +85,13 @@ export function LicenseMatrixConfigEditor({
       <form.AppForm>
         <form.Field name="mode">
           {(field) => (
-            <ToggleGroup
-              aria-label={t('Pages.Licenses.Matrix.Editor.mode', { name })}
-              className="w-full"
-              onValueChange={(next) => {
-                const picked = MODES.find((item) => item === next[0]);
-                if (picked) field.handleChange(picked);
-              }}
-              size="sm"
-              value={[field.state.value]}
-              variant="outline"
-            >
-              {MODES.map(renderMode)}
-            </ToggleGroup>
+            <LicenseMatrixChoiceField
+              ariaLabel={t('Pages.Licenses.Matrix.Editor.mode', { name })}
+              items={MODES}
+              labels={modeLabel}
+              onChange={field.handleChange}
+              value={field.state.value}
+            />
           )}
         </form.Field>
         {renderText()}

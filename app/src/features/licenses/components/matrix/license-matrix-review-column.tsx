@@ -2,44 +2,54 @@ import { ArrowRight } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { License } from '@/api-client';
+import { Button } from '@/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import type {
   MatrixColumnPlan,
   MatrixDraftChoice,
   MatrixPlannedChange,
+  MatrixPlanSource,
 } from '../../utils/license-matrix-save.utils';
 import { useMatrixCellLabel } from './use-matrix-cell-label';
 
 type LicenseMatrixReviewColumnProps = {
-  choice: MatrixDraftChoice;
-  /** The family's draft, which a published column may continue. */
-  draft: License | undefined;
   nameOf: (entitlementSlug: string) => string;
   /** The number a new draft of the family gets, when it is known. */
   nextVersion: string | undefined;
-  onChoose: (choice: MatrixDraftChoice) => void;
+  onChoose: (sourceSlug: string, choice: MatrixDraftChoice) => void;
+  /** Drops the edits of a column that cannot be saved. */
+  onDrop: (plan: MatrixColumnPlan) => void;
   plan: MatrixColumnPlan;
 };
 
 const REVIEW = 'Pages.Licenses.Matrix.Review';
 
-/** Where a column's changes go: the version they leave, and the one they are written on. */
+// The two choices share the width, and their words wrap rather than push the
+// sheet past a phone's screen.
+const CHOICE = 'h-auto min-h-8 flex-1 py-1 whitespace-normal';
+
+/** Where the changes made in one column go: the version they leave, and the one they are written on. */
 function useRoute(
   plan: MatrixColumnPlan,
-  choice: MatrixDraftChoice,
-  draft: License | undefined,
+  source: MatrixPlanSource,
   nextVersion: string | undefined,
 ) {
   const { t } = useTranslation();
-  const from = plan.source.version;
-  if (plan.blocked === 'archived') {
-    return { note: undefined, route: t(`${REVIEW}.routeArchived`, { from }) };
+  const from = source.license.version;
+  const { blocked, draft } = plan;
+  if (blocked === 'archived' || blocked === 'gone') {
+    const key = blocked === 'gone' ? 'routeGone' : 'routeArchived';
+    return { note: undefined, route: t(`${REVIEW}.${key}`, { from }) };
   }
-  if (plan.source.lifecycleState === 'DRAFT') {
-    return { note: undefined, route: t(`${REVIEW}.routeDraft`, { from }) };
+  if (!source.choice) {
+    const key =
+      source.license.lifecycleState === 'DRAFT'
+        ? 'routeDraft'
+        : 'routePublished';
+    return { note: undefined, route: t(`${REVIEW}.${key}`, { from }) };
   }
-  if (choice.kind === 'continue' && draft) {
+  if (source.choice.kind === 'continue' && draft) {
     return {
       note: t(`${REVIEW}.noteContinue`, { from, to: draft.version }),
       route: t(`${REVIEW}.routeNew`, { from, to: draft.version }),
@@ -47,9 +57,10 @@ function useRoute(
   }
   return {
     note: t(`${REVIEW}.noteNew`, { from }),
-    route: nextVersion
-      ? t(`${REVIEW}.routeNew`, { from, to: nextVersion })
-      : t(`${REVIEW}.routeNewUnknown`, { from }),
+    route:
+      nextVersion && blocked !== 'secondNewDraft'
+        ? t(`${REVIEW}.routeNew`, { from, to: nextVersion })
+        : t(`${REVIEW}.routeNewUnknown`, { from }),
   };
 }
 
@@ -85,31 +96,101 @@ function DraftChoice({
       value={[choice.kind]}
       variant="outline"
     >
-      <ToggleGroupItem className="flex-1" value="continue">
+      <ToggleGroupItem className={CHOICE} value="continue">
         {t(`${REVIEW}.choiceContinue`, { number: draft.version })}
       </ToggleGroupItem>
-      <ToggleGroupItem className="flex-1" value="new">
+      <ToggleGroupItem className={CHOICE} value="new">
         {t(`${REVIEW}.choiceNew`, { number: from })}
       </ToggleGroupItem>
     </ToggleGroup>
   );
 }
 
-/** One section of the review: a licence, where its changes go, and each value before and after. */
-export function LicenseMatrixReviewColumn({
-  choice,
-  draft,
-  nameOf,
+/** One column whose changes the section writes: where they go, and the choice of a published one. */
+function SourceRoute({
   nextVersion,
   onChoose,
   plan,
-}: LicenseMatrixReviewColumnProps) {
+  source,
+}: Omit<LicenseMatrixReviewColumnProps, 'nameOf' | 'onDrop'> & {
+  source: MatrixPlanSource;
+}) {
+  const { note, route } = useRoute(plan, source, nextVersion);
+  const canChoose =
+    source.choice &&
+    plan.draft &&
+    plan.blocked !== 'archived' &&
+    plan.blocked !== 'gone';
+
+  function choose(choice: MatrixDraftChoice) {
+    onChoose(source.slug, choice);
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-xs text-muted-foreground">{route}</span>
+      {canChoose && source.choice && plan.draft ? (
+        <DraftChoice
+          choice={source.choice}
+          draft={plan.draft}
+          from={source.license.version}
+          name={source.license.name}
+          onChoose={choose}
+        />
+      ) : null}
+      {note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
+    </div>
+  );
+}
+
+/** Why the section is not saved, and, for a version deleted since, a way to drop its changes. */
+function Blocked({
+  nameOf,
+  onDrop,
+  plan,
+}: Pick<LicenseMatrixReviewColumnProps, 'nameOf' | 'onDrop' | 'plan'>) {
+  const { t } = useTranslation();
+  if (!plan.blocked) return null;
+
+  function drop() {
+    onDrop(plan);
+  }
+
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <p className="text-sm text-destructive-subtle-foreground" role="note">
+        {t(`${REVIEW}.Blocked.${plan.blocked}`, {
+          names: plan.metered.map(nameOf).join(', '),
+          number: plan.startedFrom?.version,
+        })}
+      </p>
+      {plan.blocked === 'gone' ? (
+        <Button onClick={drop} size="sm" type="button" variant="outline">
+          {t(`${REVIEW}.drop`)}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** One section of the review: a licence, where its changes go, and each value before and after. */
+export function LicenseMatrixReviewColumn(
+  props: LicenseMatrixReviewColumnProps,
+) {
+  const { nameOf, plan } = props;
   const { t } = useTranslation();
   const headingId = useId();
   const cellLabel = useMatrixCellLabel();
-  const { note, route } = useRoute(plan, choice, draft, nextVersion);
   const LicenseIcon = dataModelIcons.license;
-  const published = (plan.source.lifecycleState ?? 'PUBLISHED') === 'PUBLISHED';
+  const idle =
+    !plan.blocked &&
+    plan.changes.length === 0 &&
+    plan.ops.length === 0 &&
+    !plan.copyFrom;
+
+  function renderSource(source: MatrixPlanSource) {
+    return <SourceRoute {...props} key={source.slug} source={source} />;
+  }
 
   function renderChange(change: MatrixPlannedChange) {
     const before = cellLabel(change.before);
@@ -137,30 +218,12 @@ export function LicenseMatrixReviewColumn({
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h3 className="flex items-center gap-2 font-semibold" id={headingId}>
-          <LicenseIcon aria-hidden="true" className="size-4" />
-          {plan.source.name}
-        </h3>
-        <span className="text-xs text-muted-foreground">{route}</span>
-      </div>
-      {published && draft && !plan.blocked ? (
-        <DraftChoice
-          choice={choice}
-          draft={draft}
-          from={plan.source.version}
-          name={plan.source.name}
-          onChoose={onChoose}
-        />
-      ) : null}
-      {note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
-      {plan.blocked ? (
-        <p className="text-sm text-destructive-subtle-foreground" role="note">
-          {t(`${REVIEW}.Blocked.${plan.blocked}`, {
-            number: draft?.version,
-          })}
-        </p>
-      ) : null}
+      <h3 className="flex items-center gap-2 font-semibold" id={headingId}>
+        <LicenseIcon aria-hidden="true" className="size-4" />
+        {plan.source.name}
+      </h3>
+      {plan.sources.map(renderSource)}
+      <Blocked {...props} />
       {plan.changes.length > 0 ? (
         <ul className="divide-y rounded-lg border text-sm">
           {plan.changes.map(renderChange)}
@@ -171,7 +234,12 @@ export function LicenseMatrixReviewColumn({
           {t(`${REVIEW}.finishCopy`)}
         </p>
       ) : null}
-      {plan.changes.length === 0 && plan.ops.length === 0 && !plan.copyFrom ? (
+      {idle && plan.forget.length > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {t(`${REVIEW}.forgotten`)}
+        </p>
+      ) : null}
+      {idle && plan.forget.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {t(`${REVIEW}.upToDate`)}
         </p>

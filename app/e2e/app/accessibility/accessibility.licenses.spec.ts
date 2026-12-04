@@ -4,6 +4,7 @@ import { expectNoAccessibilityViolations } from '../_support/assertions/accessib
 import { expectFocusTrapped } from '../_support/assertions/focus';
 import { LicenseCommercialDriver } from '../_support/drivers/license-commercial.driver';
 import { LicenseDetailDriver } from '../_support/drivers/license-detail.driver';
+import { LicenseMatrixDriver } from '../_support/drivers/license-matrix.driver';
 import { InstanceBillingDriver } from '../_support/drivers/instance-billing.driver';
 import { LicensePreviewDriver } from '../_support/drivers/license-preview.driver';
 import { LicensePriceDrawerDriver } from '../_support/drivers/license-price-drawer.driver';
@@ -15,6 +16,7 @@ import { installPreviewWorld } from '../licenses/licenses.preview-world';
 import {
   createDraftPricesModel,
   createLicenseMatrixModel,
+  createLicenseMatrixSaveModel,
   createPricedCatalogModel,
 } from '../licenses/licenses.scenarios';
 
@@ -235,5 +237,93 @@ test.describe('accessibility of the licence matrix', () => {
   test('has none in the light theme either', async ({ page }) => {
     await useLightTheme(page);
     await expectNoAccessibilityViolations(page);
+  });
+});
+
+// Editing and saving the matrix: the editor a cell opens, a cell marked as
+// changed and the line that counts the changes, the review with a conflict
+// and a draft choice, the question before a discard, and the dialog of a new
+// licence. Each dialog is free of violations, holds the focus and closes on
+// Escape.
+test.describe('accessibility of editing and saving the licence matrix', () => {
+  let matrix: LicenseMatrixDriver;
+
+  test.beforeEach(async ({ page }) => {
+    await installLicenseAppMocks(page, createLicenseMatrixSaveModel());
+    matrix = new LicenseMatrixDriver(page);
+    await matrix.goto(2);
+  });
+
+  /** The popover a cell opens, around its form. */
+  const cellEditor = (page: Page, entitlement: string) =>
+    page
+      .getByRole('dialog')
+      .filter({ has: page.getByRole('form', { name: `Edit ${entitlement}` }) });
+
+  test('the editor of a number, beside a marked cell and the line of changes', async ({
+    page,
+  }) => {
+    await matrix.setLimit('Seats', 'Pro', '80');
+    await expect(matrix.changes()).toBeVisible();
+    await (await matrix.cell('Exports', 'Pro')).getByRole('button').click();
+    await page.getByRole('button', { name: 'Limit', exact: true }).click();
+    await page.getByRole('button', { name: 'Soft', exact: true }).click();
+
+    await expectDialogAccessible(page, cellEditor(page, 'Exports'));
+  });
+
+  test('the editor of a configuration, in the code editor', async ({
+    page,
+  }) => {
+    await (await matrix.cell('Branding', 'Pro')).getByRole('button').click();
+    const editor = cellEditor(page, 'Branding');
+    await page
+      .getByRole('button', { name: 'Configuration', exact: true })
+      .click();
+    await expect(
+      editor.getByRole('textbox', { name: 'Configuration of Branding' }),
+    ).toBeVisible();
+
+    await expectDialogAccessible(page, editor);
+  });
+
+  test('the review, with a cell saved meanwhile and a draft to continue', async ({
+    page,
+  }) => {
+    await matrix.setLimit('Seats', 'Pro', '80');
+    await matrix.setLimit('Seats', 'Starter', '15');
+    await page.evaluate(() =>
+      fetch('/api/licenses/pro/entitlements/seats', {
+        body: JSON.stringify({
+          limitCapExceededOveragePercent: 0,
+          value: { type: 'number', value: 70 },
+        }),
+        headers: { 'Content-Type': 'application/json' },
+        method: 'PUT',
+      }),
+    );
+    await matrix.openReview();
+    await expect(matrix.review().getByRole('alert')).toBeVisible();
+    await expect(
+      matrix.reviewed('Starter').getByRole('group', {
+        name: 'Where the changes to Starter go',
+      }),
+    ).toBeVisible();
+
+    await expectDialogAccessible(page, matrix.review());
+  });
+
+  test('the question before the changes are discarded', async ({ page }) => {
+    await matrix.setLimit('Seats', 'Pro', '80');
+    await matrix.changes().getByRole('button', { name: 'Discard' }).click();
+
+    await expectDialogAccessible(page, page.getByRole('alertdialog'));
+  });
+
+  test('the dialog of a new licence', async ({ page }) => {
+    await matrix.matrix().getByRole('button', { name: 'New license' }).click();
+    await expect(matrix.newLicenseDialog()).toBeVisible();
+
+    await expectDialogAccessible(page, matrix.newLicenseDialog());
   });
 });

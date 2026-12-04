@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,6 +19,11 @@ import {
   readMatrixSearch,
 } from '../../schemas/license-matrix-search.schema';
 import {
+  licenseFamiliesQueryOptions,
+  licensesWithInstancesQueryOptions,
+} from '../../queries';
+import {
+  buildMatrixFamilies,
   isFamilyShown,
   type MatrixFamily,
   newestDraftSlug,
@@ -84,8 +90,26 @@ function useMatrixSaving(
   showVersions: ReturnType<typeof useLicenseMatrixSearch>['showVersions'],
 ) {
   const { families } = view;
+  const queryClient = useQueryClient();
+  // Read from the cache when asked, not from this render: a review read again
+  // after Reload sees a draft made meanwhile.
   const draftOf = useCallback(
-    (key: string) => newestDraftSlug(familyOf(families, key)),
+    (key: string) => {
+      const current = buildMatrixFamilies(
+        queryClient.getQueryData(licensesWithInstancesQueryOptions.queryKey) ??
+          [],
+        queryClient.getQueryData(licenseFamiliesQueryOptions.queryKey)?.items ??
+          [],
+      );
+      return newestDraftSlug(familyOf(current, key));
+    },
+    [queryClient],
+  );
+  const loaded = useCallback(
+    (slug: string) =>
+      families
+        .flatMap((family) => family.versions)
+        .find((version) => version.slug === slug),
     [families],
   );
   // The columns now show the versions written: a new draft, or the draft
@@ -98,6 +122,7 @@ function useMatrixSaving(
   const save = useLicenseMatrixSave({
     buffer: buffer.buffer,
     draftOf,
+    loaded,
     onWritten,
   });
   const review = useLicenseMatrixReview(save, buffer.buffer);

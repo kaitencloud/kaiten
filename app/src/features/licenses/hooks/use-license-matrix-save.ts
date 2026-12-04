@@ -1,7 +1,7 @@
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Entitlement } from '@/api-client';
+import type { Entitlement, License } from '@/api-client';
 import { toast } from 'sonner';
 import {
   getLicenseEntitlementsQueryKey,
@@ -16,23 +16,19 @@ import {
   licensePricesQueryOptions,
 } from '../queries';
 import {
+  type MatrixSaveSnapshot,
+  readMatrixSnapshot,
+  readMeteredEntitlements,
+} from '../queries/license-matrix-snapshot';
+import {
   createMatrixLicense,
-  readMatrixVersion,
   writeMatrixGrant,
 } from '../queries/license-matrix-writes';
 import { type LicenseMatrixBufferStore, selectMatrixEdits } from '../store';
-import {
-  findMatrixConflicts,
-  type MatrixConflict,
-  matrixConflictKey,
-} from '../utils/license-matrix-conflicts.utils';
+import { matrixConflictKey } from '../utils/license-matrix-conflicts.utils';
 import {
   type MatrixDraftChoice,
-  type MatrixSaveTouch,
-  type MatrixVersionState,
   planMatrixSave,
-  touchedColumns,
-  versionsToRead,
 } from '../utils/license-matrix-save.utils';
 import {
   getCopyFailure,
@@ -46,12 +42,7 @@ import {
 } from './license-matrix-save-runner';
 import { useLicensePriceCopy } from './use-license-price-copy';
 
-/** The versions a save touches, as they were just read, and what changed in them since. */
-export type MatrixSaveSnapshot = {
-  conflicts: MatrixConflict[];
-  fresh: ReadonlyMap<string, MatrixVersionState>;
-  touches: MatrixSaveTouch[];
-};
+export type { MatrixSaveSnapshot } from '../queries/license-matrix-snapshot';
 
 export type MatrixDraftChoices = ReadonlyMap<string, MatrixDraftChoice>;
 
@@ -64,6 +55,8 @@ type UseLicenseMatrixSaveOptions = {
   buffer: LicenseMatrixBufferStore;
   /** The newest draft of a family, which a published column may continue. */
   draftOf: (familyKey: string) => string | undefined;
+  /** A version as the matrix loaded it. */
+  loaded: (licenseSlug: string) => License | undefined;
   /** Shows each version written in its family's column. */
   onWritten: (written: MatrixSaveOutcome['written']) => void;
 };
@@ -118,62 +111,13 @@ function useBaseCopy() {
 }
 
 /**
- * The review and the save of the matrix's buffer. `read` reads again every
- * version the save touches and lists what changed on the server since the
- * matrix loaded it; `plan` says what saving writes; `save` reads again, stops
- * on a change the person has not seen, and otherwise writes each column to
- * its target, then refreshes once.
+ * One refresh, at the end of a save: the lists and the matrix's document, and
+ * the detail of each version written for whoever opens it next.
  */
-export function useLicenseMatrixSave({
-  buffer,
-  draftOf,
-  onWritten,
-}: UseLicenseMatrixSaveOptions) {
-  const { t } = useTranslation();
+function useMatrixSaveRefresh() {
   const queryClient = useQueryClient();
-  const access = useAiAccess();
-  const { data: entitlementList } = useSuspenseQuery(entitlementsQueryOptions);
-  const catalogue: ReadonlyMap<string, Entitlement> = useMemo(
-    () =>
-      new Map(
-        (entitlementList?.items ?? []).map((item) => [item.slug ?? '', item]),
-      ),
-    [entitlementList],
-  );
-  const baseCopy = useBaseCopy();
 
-  const read = useCallback(async (): Promise<MatrixSaveSnapshot> => {
-    const state = buffer.store.state;
-    const edits = selectMatrixEdits(state);
-    const touches = touchedColumns(edits, state.copies, draftOf);
-    const slugs = versionsToRead(touches);
-    const versions = await Promise.all(slugs.map(readMatrixVersion));
-    const fresh = new Map(
-      versions.map((version, index) => [slugs[index] ?? '', version]),
-    );
-    const grants = new Map(
-      [...fresh].map(([slug, version]) => [slug, version.grants]),
-    );
-
-    return {
-      conflicts: findMatrixConflicts(edits, grants, catalogue),
-      fresh,
-      touches,
-    };
-  }, [buffer, catalogue, draftOf]);
-
-  const plan = useCallback(
-    (snapshot: MatrixSaveSnapshot, choices: MatrixDraftChoices) =>
-      planMatrixSave(snapshot.touches, snapshot.fresh, choices, {
-        aiAvailable: access.available,
-        catalogue,
-      }),
-    [access.available, catalogue],
-  );
-
-  // One refresh, at the end: the lists and the matrix's document, and the
-  // detail of each version written for whoever opens it next.
-  const refresh = useCallback(
+  return useCallback(
     async (written: MatrixSaveOutcome['written']) => {
       for (const { slug } of written) {
         const path = { licenseSlug: slug };
@@ -189,6 +133,62 @@ export function useLicenseMatrixSave({
       await invalidateLicenseLists(queryClient);
     },
     [queryClient],
+  );
+}
+
+/** The catalogue the save reads grants against, by slug. */
+function useMatrixCatalogue(): ReadonlyMap<string, Entitlement> {
+  const { data } = useSuspenseQuery(entitlementsQueryOptions);
+  return useMemo(
+    () => new Map((data?.items ?? []).map((item) => [item.slug ?? '', item])),
+    [data],
+  );
+}
+
+/**
+ * The review and the save of the matrix's buffer. `read` reads again every
+ * version the save touches and lists what changed on the server since the
+ * matrix loaded it; `plan` says what saving writes; `save` reads again, stops
+ * on a change the person has not seen, and otherwise writes each version to
+ * its target, then refreshes once.
+ */
+export function useLicenseMatrixSave({
+  buffer,
+  draftOf,
+  loaded,
+  onWritten,
+}: UseLicenseMatrixSaveOptions) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const access = useAiAccess();
+  const { isEnabled: hasBilling } = useBillingCapabilities();
+  const catalogue = useMatrixCatalogue();
+  const baseCopy = useBaseCopy();
+  const refresh = useMatrixSaveRefresh();
+
+  const read = useCallback(
+    (): Promise<MatrixSaveSnapshot> =>
+      readMatrixSnapshot({
+        catalogue,
+        copies: buffer.store.state.copies,
+        draftOf,
+        edits: selectMatrixEdits(buffer.store.state),
+        loaded,
+        readMetered: hasBilling
+          ? (slug) => readMeteredEntitlements(queryClient, slug)
+          : undefined,
+      }),
+    [buffer, catalogue, draftOf, hasBilling, loaded, queryClient],
+  );
+
+  const plan = useCallback(
+    (snapshot: MatrixSaveSnapshot, choices: MatrixDraftChoices) =>
+      planMatrixSave(snapshot.touches, snapshot.fresh, choices, {
+        aiAvailable: access.available,
+        catalogue,
+        meteredBy: snapshot.meteredBy,
+      }),
+    [access.available, catalogue],
   );
 
   const save = useCallback(

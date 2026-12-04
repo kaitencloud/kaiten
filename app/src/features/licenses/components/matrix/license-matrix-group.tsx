@@ -20,6 +20,8 @@ type LicenseMatrixGroupProps = {
   group: MatrixRowGroup;
   onToggle: (groupKey: string) => void;
   open: boolean;
+  /** Each row ends with an empty cell, under the "+" of the head. */
+  trailingCell: boolean;
 };
 
 export const matrixColumnKey = (column: MatrixColumn) =>
@@ -36,6 +38,7 @@ export function LicenseMatrixGroup({
   group,
   onToggle,
   open,
+  trailingCell,
 }: LicenseMatrixGroupProps) {
   const { t } = useTranslation();
 
@@ -76,6 +79,7 @@ export function LicenseMatrixGroup({
           <LicenseMatrixRowHead row={row} />
         </MatrixGrid.RowHead>
         {columns.map((column) => renderCell(row, column))}
+        {trailingCell ? <MatrixGrid.Cell>{null}</MatrixGrid.Cell> : null}
       </MatrixGrid.Row>
     );
   }
@@ -94,6 +98,7 @@ export function LicenseMatrixGroup({
           })}
         </MatrixGrid.GroupToggle>
         {columns.map(renderCount)}
+        {trailingCell ? <MatrixGrid.GroupCell /> : null}
       </MatrixGrid.Row>
       {open ? group.rows.map(renderRow) : null}
     </Fragment>

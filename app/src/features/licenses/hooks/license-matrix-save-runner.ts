@@ -19,7 +19,9 @@ export type MatrixSaveDeps = {
   catalogue: MatrixCatalogue;
   /**
    * Gives a draft what its base sells, from where a copy stopped: absent
-   * where there is nothing to copy (billing off and no conversion rule).
+   * where there is nothing to copy (billing off and no conversion rule). The
+   * grants a draft is to hold are not this: the buffer keeps them
+   * (`startCopy`) until the draft has them all.
    */
   copy?: {
     /** Checks, before the draft exists, that the base's prices can be copied. */
@@ -38,16 +40,20 @@ export type MatrixSaveOutcome = {
 };
 
 /**
- * Brings one column to its target: the new draft first when there is one, its
- * edits restated on the version written, then each write, which drops its own
- * edit once it went through, then the copy of the base's prices and rules.
- * Nothing is published.
+ * Brings one version to its target: the new draft first when there is one,
+ * remembered as unfinished with what it is to hold, the edits of the plan's
+ * columns restated on the version written, then each write, which drops its
+ * own edit once it went through, then the copy of the base's prices and
+ * rules. Nothing is published.
  */
 async function runColumn(
   plan: MatrixColumnPlan,
   deps: MatrixSaveDeps,
   onWritten: (slug: string) => void,
 ) {
+  // A draft the buffer kept as unfinished, and that is no longer one, is not
+  // finished by the matrix.
+  for (const slug of plan.forget) deps.actions.finishCopy(slug);
   let targetSlug = plan.targetSlug;
   if (plan.create) {
     // What there is to copy is checked before anything is created, so that a
@@ -55,13 +61,22 @@ async function runColumn(
     await deps.copy?.check(plan.sourceSlug);
     const draft = await deps.createLicense(matrixDraftBody(plan.source));
     targetSlug = draft.slug;
-    if (deps.copy) deps.actions.startCopy(targetSlug, plan.sourceSlug);
+    deps.actions.startCopy(targetSlug, {
+      baseSlug: plan.sourceSlug,
+      familyKey: plan.familyKey,
+      target: plan.target,
+    });
   }
-  if (!targetSlug) return;
+  const sources = plan.sources.map((source) => source.slug);
+  if (!targetSlug) {
+    // Nothing to write: the edits read what the version already holds.
+    for (const slug of sources) deps.actions.discardVersion(slug);
+    return;
+  }
   onWritten(targetSlug);
 
   deps.actions.restate(
-    plan.sourceSlug,
+    sources,
     targetSlug,
     restatedEdits(plan, targetSlug, deps.catalogue),
   );
@@ -73,15 +88,16 @@ async function runColumn(
     // The prices come after the grants: a price meters an entitlement the
     // version must grant.
     await deps.copy?.run(plan.copyFrom, targetSlug);
-    deps.actions.finishCopy(targetSlug);
   }
+  deps.actions.finishCopy(targetSlug);
   deps.actions.discardVersion(targetSlug);
 }
 
 /**
- * Runs a save, column after column, and stops at the first failure: what was
- * written stays, and what is left stays in the buffer, on the version it is
- * to be written on. A blocked column is left as it is.
+ * Runs a save, version after version, and stops at the first failure: what
+ * was written stays, and what is left stays in the buffer, on the version it
+ * is to be written on, with the other edits of that version. A blocked
+ * column is left as it is.
  */
 export async function runMatrixSave(
   plans: readonly MatrixColumnPlan[],

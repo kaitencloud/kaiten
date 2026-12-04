@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router';
+import { useStore } from '@tanstack/react-store';
 import { Columns3, PanelLeftClose } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,12 +15,14 @@ import {
   LicensePriceSummaryText,
   type LicenseWithPrices,
 } from '@/domains/billing';
+import { selectMatrixVersionUnsaved } from '../../store';
 import type { LicenseWithInstances } from '../../types';
 import type { MatrixColumn } from '../../utils/license-matrix-columns.utils';
 import { LIFECYCLE_LABEL_KEYS } from '../../utils/license-lifecycle-keys';
 import { getLicenseLifecycleState } from '../../utils/license-lifecycle.utils';
 import { LicenseLifecycleAction } from '../license-lifecycle-action';
 import { LicenseLifecycleBadge } from '../license-lifecycle-badge';
+import { useLicenseMatrixEditing } from './license-matrix-editing-context';
 
 type LicenseMatrixColumnHeadProps = {
   column: MatrixColumn;
@@ -71,6 +74,31 @@ function renderVersion(item: { label: string; value: string }) {
     <SelectItem key={item.value} value={item.value}>
       {item.label}
     </SelectItem>
+  );
+}
+
+/**
+ * Publishes a draft from its head, with the confirmation and the
+ * `license.publish` permission of the License page. Not while the matrix
+ * holds changes of the version not saved: it would be published without
+ * them, and they would then go to a new draft.
+ */
+function PublishDraft({ license }: { license: LicenseWithInstances }) {
+  const { store } = useLicenseMatrixEditing();
+  const unsaved = useStore(store, (state) =>
+    selectMatrixVersionUnsaved(state, license.slug ?? ''),
+  );
+
+  return (
+    <div className="flex">
+      <LicenseLifecycleAction
+        appearance="row"
+        license={license}
+        unavailableKey={
+          unsaved ? 'Pages.Licenses.Matrix.Head.publishUnsaved' : undefined
+        }
+      />
+    </div>
   );
 }
 
@@ -155,12 +183,8 @@ export function LicenseMatrixColumnHead({
         <VersionPicker column={column} onPickVersion={onPickVersion} />
       )}
       <InstanceCount license={license} />
-      {/* A draft is published from its head, with the confirmation and the
-          `license.publish` permission of the License page. */}
       {getLicenseLifecycleState(license) === 'DRAFT' ? (
-        <div className="flex">
-          <LicenseLifecycleAction appearance="row" license={license} />
-        </div>
+        <PublishDraft license={license} />
       ) : null}
       {draft ? (
         <Button

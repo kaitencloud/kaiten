@@ -13,11 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { getApiErrorMessage } from '@/lib/errors';
 import type { LicenseMatrixReview } from '../../hooks/use-license-matrix-review';
 import type { MatrixSaveSnapshot } from '../../hooks/use-license-matrix-save';
-import {
-  defaultDraftChoice,
-  type MatrixColumnPlan,
-  type MatrixDraftChoice,
-} from '../../utils/license-matrix-save.utils';
+import type { MatrixColumnPlan } from '../../utils/license-matrix-save.utils';
 import { LicenseMatrixReviewColumn } from './license-matrix-review-column';
 import { LicenseMatrixReviewConflicts } from './license-matrix-review-conflicts';
 
@@ -50,32 +46,20 @@ function ReviewColumns({
   review,
   snapshot,
 }: LicenseMatrixReviewSheetProps & { snapshot: MatrixSaveSnapshot }) {
-  function choiceOf(plan: MatrixColumnPlan): MatrixDraftChoice {
-    const touch = snapshot.touches.find(
-      (item) => item.sourceSlug === plan.sourceSlug,
-    );
-    return (
-      review.choices.get(plan.sourceSlug) ??
-      (touch ? defaultDraftChoice(touch) : { kind: 'new' })
-    );
+  function drop(plan: MatrixColumnPlan) {
+    void review.drop(plan);
   }
 
+  // Each plan says where its columns' changes go: the person's choice, or,
+  // when the family's draft is gone or published since, a new draft.
   function renderPlan(plan: MatrixColumnPlan) {
-    const touch = snapshot.touches.find(
-      (item) => item.sourceSlug === plan.sourceSlug,
-    );
-    const draft = touch?.draftSlug
-      ? snapshot.fresh.get(touch.draftSlug)?.license
-      : undefined;
-
     return (
       <LicenseMatrixReviewColumn
-        choice={choiceOf(plan)}
-        draft={draft}
         key={plan.sourceSlug}
         nameOf={nameOf}
         nextVersion={nextVersion(plan.familyKey)}
-        onChoose={(choice) => review.choose(plan.sourceSlug, choice)}
+        onChoose={review.choose}
+        onDrop={drop}
         plan={plan}
       />
     );

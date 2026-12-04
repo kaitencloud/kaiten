@@ -14,9 +14,11 @@ import {
   planMatrixSave,
   touchedColumns,
   type MatrixVersionState,
+  versionsToRead,
 } from '../../utils/license-matrix-save.utils';
 import {
   catalogue,
+  falseGrant,
   grant,
   included,
   license,
@@ -48,6 +50,11 @@ function createServer() {
 
   return {
     created,
+    /** Puts a version on the server, as another tab would have. */
+    seed: (slug: string, state: License, cells: MatrixGrant[]) => {
+      licenses.set(slug, state);
+      grants.set(slug, new Map(cells.map((cell) => [cell.entitlementSlug, cell])));
+    },
     failNext: (count: number) => {
       failOnWrite = written.length + count;
     },
@@ -83,14 +90,15 @@ type Server = ReturnType<typeof createServer>;
 async function save(
   server: Server,
   buffer: ReturnType<typeof createLicenseMatrixBufferStore>,
+  draftOf: (familyKey: string) => string | undefined = () => undefined,
 ) {
   const touches = touchedColumns(
     selectMatrixEdits(buffer.store.state),
     buffer.store.state.copies,
-    () => undefined,
+    draftOf,
   );
   const fresh = new Map(
-    touches.map((touch) => [touch.sourceSlug, server.read(touch.sourceSlug)]),
+    versionsToRead(touches).map((slug) => [slug, server.read(slug)]),
   );
   const plans = planMatrixSave(touches, fresh, new Map(), {
     aiAvailable: true,
@@ -219,12 +227,93 @@ describe('runMatrixSave', () => {
 
     const first = await deps(plansOf());
     expect(first.failure?.error).toEqual(new Error('price refused'));
-    expect(buffer.store.state.copies.get('pro-v2')).toBe('pro');
+    expect(buffer.store.state.copies.get('pro-v2')?.baseSlug).toBe('pro');
     expect(selectMatrixEditCount(buffer.store.state)).toBe(0);
 
     await deps(plansOf());
     expect(copies).toEqual(['pro -> pro-v2 after 2']);
     expect(server.created).toHaveLength(1);
+    expect(buffer.store.state.copies.size).toBe(0);
+  });
+  it('keeps the draft’s own edits when a published column continuing it fails half-way, and completes both', async () => {
+    const server = createServer();
+    server.seed('pro-v2', license('pro-v2', '2', 'DRAFT'), [
+      grant('seats', limit(50)),
+      grant('sso', included),
+    ]);
+    const buffer = createLicenseMatrixBufferStore();
+    editPro(buffer);
+    buffer.actions.setEdit({
+      destination: 'version',
+      entitlementSlug: 'sso',
+      familyKey: 'pro',
+      loaded: included,
+      value: notIncluded,
+      versionSlug: 'pro-v2',
+    });
+    server.failNext(2);
+
+    const first = await save(server, buffer, () => 'pro-v2');
+
+    expect(first.failure).toBeDefined();
+    expect(server.created).toHaveLength(0);
+    // Seats went through; the draft's own edit, not yet written, is kept.
+    expect(server.written).toEqual(['update pro-v2 seats']);
+    const left = selectMatrixEdits(buffer.store.state);
+    expect(left.map((item) => [item.versionSlug, item.entitlementSlug])).toEqual(
+      [['pro-v2', 'sso']],
+    );
+
+    const second = await save(server, buffer, () => 'pro-v2');
+
+    expect(second.failure).toBeUndefined();
+    expect(server.read('pro-v2').grants.get('seats')?.value).toEqual({
+      type: 'number',
+      value: 80,
+    });
+    expect(server.read('pro-v2').grants.has('sso')).toBe(false);
+    expect(selectMatrixEditCount(buffer.store.state)).toBe(0);
+  });
+
+  it('writes on the next save what a failure left of a new draft, a BOOLEAN at false included', async () => {
+    const server = createServer();
+    server.seed('pro', license('pro', '1', 'PUBLISHED'), [
+      grant('seats', limit(50)),
+      falseGrant('sso'),
+    ]);
+    const buffer = createLicenseMatrixBufferStore();
+    editPro(buffer);
+    server.failNext(2);
+
+    await save(server, buffer);
+    expect(server.written).toEqual(['add pro-v2 seats']);
+    // The false grant reads like no grant: it is not marked, and is still written.
+    expect(selectMatrixEditCount(buffer.store.state)).toBe(0);
+    expect(buffer.store.state.copies.has('pro-v2')).toBe(true);
+
+    const second = await save(server, buffer);
+
+    expect(second.failure).toBeUndefined();
+    expect(server.created).toHaveLength(1);
+    expect(server.read('pro-v2').grants.get('sso')).toEqual(falseGrant('sso'));
+    expect(buffer.store.state.copies.size).toBe(0);
+  });
+
+  it('forgets an unfinished draft published since, and makes no draft of it', async () => {
+    const server = createServer();
+    server.seed('pro-v2', license('pro-v2', '2', 'PUBLISHED'), []);
+    const buffer = createLicenseMatrixBufferStore();
+    buffer.actions.startCopy('pro-v2', {
+      baseSlug: 'pro',
+      familyKey: 'pro',
+      target: new Map([['seats', grant('seats', limit(80))]]),
+    });
+
+    const outcome = await save(server, buffer);
+
+    expect(outcome.failure).toBeUndefined();
+    expect(server.created).toHaveLength(0);
+    expect(server.written).toEqual([]);
     expect(buffer.store.state.copies.size).toBe(0);
   });
 });

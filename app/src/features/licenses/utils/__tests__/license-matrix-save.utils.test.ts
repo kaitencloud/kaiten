@@ -9,9 +9,11 @@ import {
   grantBody,
   grantMapOf,
 } from '../license-matrix-grants.utils';
+import type { MatrixDraftCopy, MatrixEdit } from '../../store';
 import {
+  type MatrixDraftChoice,
+  type MatrixVersionState,
   matrixDraftBody,
-  planMatrixColumn,
   planMatrixSave,
   restatedEdits,
   touchedColumns,
@@ -29,11 +31,40 @@ import {
   version,
 } from './license-matrix-save.fixtures';
 
-const context = {
-  aiAvailable: true,
-  catalogue,
-  choice: { kind: 'new' } as const,
+type Column = {
+  copy?: MatrixDraftCopy;
+  /** The family's draft, as just read. */
+  draft?: MatrixVersionState;
+  edits: MatrixEdit[];
+  familyKey: string;
+  source: MatrixVersionState;
 };
+
+/** The plan of one column, as the save makes it from the versions just read. */
+function planColumn(
+  { copy, draft, edits, familyKey, source }: Column,
+  options: {
+    aiAvailable?: boolean;
+    choice?: MatrixDraftChoice;
+    meteredBy?: Map<string, string[]>;
+  } = {},
+) {
+  const sourceSlug = source.license.slug ?? '';
+  const fresh = new Map([[sourceSlug, source]]);
+  if (draft) fresh.set(draft.license.slug ?? '', draft);
+  const plans = planMatrixSave(
+    [{ copy, draftSlug: draft?.license.slug, edits, familyKey, sourceSlug }],
+    fresh,
+    new Map(options.choice ? [[sourceSlug, options.choice]] : []),
+    {
+      aiAvailable: options.aiAvailable ?? true,
+      catalogue,
+      meteredBy: options.meteredBy,
+    },
+  );
+  expect(plans).toHaveLength(1);
+  return plans[0]!;
+}
 
 const pro = version('pro', '1', 'PUBLISHED', [
   grant('seats', limit(50, 20)),
@@ -43,7 +74,7 @@ const pro = version('pro', '1', 'PUBLISHED', [
 
 describe('planMatrixColumn: a published column', () => {
   it('makes a new draft with the grants of its base and the edits applied, and copies its prices', () => {
-    const plan = planMatrixColumn(
+    const plan = planColumn(
       {
         edits: [
           edit('pro', 'seats', limit(50, 20), limit(80)),
@@ -52,7 +83,6 @@ describe('planMatrixColumn: a published column', () => {
         familyKey: 'pro',
         source: pro,
       },
-      context,
     );
 
     expect(plan.create).toBe(true);
@@ -93,12 +123,12 @@ describe('planMatrixColumn: a published column', () => {
     );
   });
 
-  it('continues the family draft when asked, sending only the differences', () => {
+  it('continues the family draft by default, sending only the differences', () => {
     const draft = version('pro-v2', '2', 'DRAFT', [
       grant('seats', limit(60)),
       grant('sso', included),
     ]);
-    const plan = planMatrixColumn(
+    const plan = planColumn(
       {
         draft,
         edits: [
@@ -112,11 +142,14 @@ describe('planMatrixColumn: a published column', () => {
         familyKey: 'pro',
         source: pro,
       },
-      { ...context, choice: { draftSlug: 'pro-v2', kind: 'continue' } },
     );
 
     expect(plan.create).toBe(false);
     expect(plan.targetSlug).toBe('pro-v2');
+    expect(plan.sources[0]?.choice).toEqual({
+      draftSlug: 'pro-v2',
+      kind: 'continue',
+    });
     expect(plan.copyFrom).toBeUndefined();
     expect(plan.ops.map((op) => [op.kind, op.entitlementSlug])).toEqual([
       ['update', 'seats'],
@@ -133,45 +166,81 @@ describe('planMatrixColumn: a published column', () => {
 
   it('starts another draft when asked, even where the family has one', () => {
     const draft = version('pro-v2', '2', 'DRAFT', []);
-    const plan = planMatrixColumn(
+    const plan = planColumn(
       {
         draft,
         edits: [edit('pro', 'seats', limit(50, 20), limit(80))],
         familyKey: 'pro',
         source: pro,
       },
-      context,
+      { choice: { kind: 'new' } },
     );
 
     expect(plan.create).toBe(true);
+    // The draft is still offered, to switch back.
+    expect(plan.draft?.slug).toBe('pro-v2');
   });
 
-  it('refuses to continue a draft that was published meanwhile', () => {
-    const plan = planMatrixColumn(
+  it('starts another draft when the draft was published or deleted meanwhile, and no longer offers it', () => {
+    for (const draft of [
+      version('pro-v2', '2', 'PUBLISHED', []),
+      { ...version('pro-v2', '2', 'DRAFT', []), gone: true },
+    ]) {
+      const plan = planColumn(
+        {
+          draft,
+          edits: [edit('pro', 'seats', limit(50, 20), limit(80))],
+          familyKey: 'pro',
+          source: pro,
+        },
+        { choice: { draftSlug: 'pro-v2', kind: 'continue' } },
+      );
+
+      expect(plan.blocked).toBeUndefined();
+      expect(plan.create).toBe(true);
+      expect(plan.draft).toBeUndefined();
+      expect(plan.sources[0]?.choice).toEqual({ kind: 'new' });
+    }
+  });
+
+  it('makes no draft for edits that change nothing', () => {
+    const plan = planColumn({
+      edits: [edit('pro', 'seats', limit(40), limit(50, 20))],
+      familyKey: 'pro',
+      source: pro,
+    });
+
+    expect(plan.create).toBe(false);
+    expect(plan.ops).toEqual([]);
+    expect(plan.changes).toEqual([]);
+    expect(plan.targetSlug).toBeUndefined();
+  });
+
+  it('makes no draft whose copied prices would meter an entitlement it drops', () => {
+    const plan = planColumn(
       {
-        draft: version('pro-v2', '2', 'PUBLISHED', []),
-        edits: [edit('pro', 'seats', limit(50, 20), limit(80))],
+        edits: [edit('pro', 'seats', limit(50, 20), notIncluded)],
         familyKey: 'pro',
         source: pro,
       },
-      { ...context, choice: { draftSlug: 'pro-v2', kind: 'continue' } },
+      { meteredBy: new Map([['pro', ['seats', 'sso']]]) },
     );
 
-    expect(plan.blocked).toBe('notADraft');
-    expect(plan.ops).toEqual([]);
+    expect(plan.blocked).toBe('meteredByPrice');
+    expect(plan.metered).toEqual(['seats']);
   });
 
   it('makes no draft of a version that grants AI credits while they are off', () => {
     const withCredits = version('pro', '1', 'PUBLISHED', [
       grant('credits', limit(1000)),
     ]);
-    const plan = planMatrixColumn(
+    const plan = planColumn(
       {
         edits: [edit('pro', 'sso', notIncluded, included)],
         familyKey: 'pro',
         source: withCredits,
       },
-      { ...context, aiAvailable: false },
+      { aiAvailable: false },
     );
 
     expect(plan.blocked).toBe('aiUnavailable');
@@ -184,9 +253,9 @@ describe('planMatrixColumn: a draft or an archived column', () => {
       grant('seats', limit(60)),
       grant('sso', included),
     ]);
-    const plan = planMatrixColumn(
+    const plan = planColumn(
       {
-        copyFrom: 'pro',
+        copy: { baseSlug: 'pro', familyKey: 'pro', target: draft.grants },
         edits: [
           edit('pro-v2', 'seats', limit(60), { kind: 'unlimited', perResource: false }),
           edit('pro-v2', 'sso', included, notIncluded),
@@ -195,7 +264,6 @@ describe('planMatrixColumn: a draft or an archived column', () => {
         familyKey: 'pro',
         source: draft,
       },
-      context,
     );
 
     expect(plan.create).toBe(false);
@@ -211,13 +279,12 @@ describe('planMatrixColumn: a draft or an archived column', () => {
 
   it('sends nothing for an edit the version already reads', () => {
     const draft = version('pro-v2', '2', 'DRAFT', [grant('seats', limit(80))]);
-    const plan = planMatrixColumn(
+    const plan = planColumn(
       {
         edits: [edit('pro-v2', 'seats', limit(60), limit(80))],
         familyKey: 'pro',
         source: draft,
       },
-      context,
     );
 
     expect(plan.ops).toEqual([]);
@@ -225,13 +292,12 @@ describe('planMatrixColumn: a draft or an archived column', () => {
   });
 
   it('writes nothing on an archived version', () => {
-    const plan = planMatrixColumn(
+    const plan = planColumn(
       {
         edits: [edit('legacy', 'seats', limit(3), limit(5))],
         familyKey: 'legacy',
         source: version('legacy', '1', 'ARCHIVED', [grant('seats', limit(3))]),
       },
-      context,
     );
 
     expect(plan.blocked).toBe('archived');
@@ -265,13 +331,12 @@ describe('applyMatrixEdits and diffMatrixGrants', () => {
   });
 
   it('copies a BOOLEAN at false to a new draft as it is', () => {
-    const plan = planMatrixColumn(
+    const plan = planColumn(
       {
         edits: [edit('pro', 'seats', notIncluded, limit(5))],
         familyKey: 'pro',
         source: version('pro', '1', 'PUBLISHED', [falseGrant('sso')]),
       },
-      context,
     );
 
     expect(plan.ops.map((op) => op.entitlementSlug)).toEqual(['sso', 'seats']);
@@ -280,13 +345,12 @@ describe('applyMatrixEdits and diffMatrixGrants', () => {
 
 describe('restatedEdits', () => {
   it('turns what is left to write on the new draft into edits of it', () => {
-    const plan = planMatrixColumn(
+    const plan = planColumn(
       {
         edits: [edit('pro', 'seats', limit(50, 20), limit(80))],
         familyKey: 'pro',
         source: pro,
       },
-      context,
     );
 
     const restated = restatedEdits(plan, 'pro-v2', catalogue);
@@ -311,13 +375,21 @@ describe('touchedColumns and planMatrixSave', () => {
   it('reads every version touched, the family draft and a draft waiting for its prices', () => {
     const touches = touchedColumns(
       [edit('pro', 'seats', limit(50, 20), limit(80))],
-      new Map([['starter-v3', 'starter']]),
+      new Map([
+        [
+          'starter-v3',
+          { baseSlug: 'starter', familyKey: 'starter', target: new Map() },
+        ],
+      ]),
       () => 'pro-v2',
     );
 
     expect(touches).toEqual([
       expect.objectContaining({ draftSlug: 'pro-v2', sourceSlug: 'pro' }),
-      expect.objectContaining({ copyFrom: 'starter', sourceSlug: 'starter-v3' }),
+      expect.objectContaining({
+        familyKey: 'starter',
+        sourceSlug: 'starter-v3',
+      }),
     ]);
     expect(versionsToRead(touches)).toEqual(['pro', 'pro-v2', 'starter-v3']);
   });
@@ -340,6 +412,147 @@ describe('touchedColumns and planMatrixSave', () => {
 
     expect(plan(new Map())?.targetSlug).toBe('pro-v2');
     expect(plan(new Map([['pro', { kind: 'new' }]]))?.create).toBe(true);
+  });
+});
+
+describe('planMatrixSave: several columns', () => {
+  const draft = version('pro-v2', '2', 'DRAFT', [
+    grant('seats', limit(60)),
+    grant('sso', included),
+  ]);
+  const fresh = new Map([
+    ['pro', pro],
+    ['pro-v2', draft],
+  ]);
+
+  it('writes a published column that continues the draft and the draft column in one plan, the draft’s own edits last', () => {
+    const touches = touchedColumns(
+      [
+        edit('pro', 'seats', limit(50, 20), limit(80)),
+        edit('pro', 'branding', notIncluded, { kind: 'config', value: {} }),
+        edit('pro-v2', 'seats', limit(60), limit(90)),
+        edit('pro-v2', 'sso', included, notIncluded),
+      ],
+      new Map(),
+      () => 'pro-v2',
+    );
+
+    const plans = planMatrixSave(touches, fresh, new Map(), {
+      aiAvailable: true,
+      catalogue,
+    });
+
+    expect(plans).toHaveLength(1);
+    const [plan] = plans;
+    expect(plan?.targetSlug).toBe('pro-v2');
+    expect(plan?.sources.map((source) => source.slug)).toEqual([
+      'pro',
+      'pro-v2',
+    ]);
+    expect(plan?.ops.map((op) => [op.kind, op.entitlementSlug])).toEqual([
+      ['update', 'seats'],
+      ['add', 'branding'],
+      ['remove', 'sso'],
+    ]);
+    // One line per cell, with the value the draft column wins.
+    expect(plan?.changes.find((c) => c.entitlementSlug === 'seats')).toEqual({
+      after: limit(90),
+      before: limit(60),
+      entitlementSlug: 'seats',
+    });
+  });
+
+  it('starts one draft of a family per save: a second published column asking for one waits', () => {
+    const v3 = version('pro-v3', '3', 'PUBLISHED', [grant('seats', limit(70))]);
+    const touches = touchedColumns(
+      [
+        edit('pro', 'seats', limit(50, 20), limit(80)),
+        edit('pro-v3', 'seats', limit(70), limit(90)),
+      ],
+      new Map(),
+      () => undefined,
+    );
+
+    const plans = planMatrixSave(
+      touches,
+      new Map([
+        ['pro', pro],
+        ['pro-v3', v3],
+      ]),
+      new Map(),
+      { aiAvailable: true, catalogue },
+    );
+
+    expect(plans.map((plan) => [plan.sourceSlug, plan.create, plan.blocked])).toEqual([
+      ['pro', true, undefined],
+      ['pro-v3', false, 'secondNewDraft'],
+    ]);
+    expect(plans[1]?.startedFrom?.version).toBe('1');
+  });
+
+  it('blocks a column whose version was deleted since', () => {
+    const touches = touchedColumns(
+      [edit('pro-v2', 'seats', limit(60), limit(90))],
+      new Map(),
+      () => undefined,
+    );
+
+    const [plan] = planMatrixSave(
+      touches,
+      new Map([['pro-v2', { ...draft, gone: true }]]),
+      new Map(),
+      { aiAvailable: true, catalogue },
+    );
+
+    expect(plan?.blocked).toBe('gone');
+    expect(plan?.ops).toEqual([]);
+  });
+
+  it('forgets an unfinished draft published since, and makes no draft of it', () => {
+    const touches = touchedColumns(
+      [],
+      new Map([
+        ['pro-v2', { baseSlug: 'pro', familyKey: 'pro', target: draft.grants }],
+      ]),
+      () => undefined,
+    );
+
+    const [plan] = planMatrixSave(
+      touches,
+      new Map([['pro-v2', version('pro-v2', '2', 'PUBLISHED', [])]]),
+      new Map(),
+      { aiAvailable: true, catalogue },
+    );
+
+    expect(plan?.blocked).toBeUndefined();
+    expect(plan?.create).toBe(false);
+    expect(plan?.ops).toEqual([]);
+    expect(plan?.forget).toEqual(['pro-v2']);
+  });
+
+  it('completes an unfinished draft from what it is to hold, a BOOLEAN at false and a grant the catalogue lost included', () => {
+    const lost = { ...grant('seats', limit(5)), entitlementSlug: 'exports' };
+    const target = grantMapOf([falseGrant('sso'), lost, grant('seats', limit(80))]);
+    const touches = touchedColumns(
+      [],
+      new Map([['pro-v2', { baseSlug: 'pro', familyKey: 'pro', target }]]),
+      () => undefined,
+    );
+
+    const [plan] = planMatrixSave(
+      touches,
+      new Map([
+        ['pro-v2', version('pro-v2', '2', 'DRAFT', [grant('seats', limit(80))])],
+      ]),
+      new Map(),
+      { aiAvailable: true, catalogue },
+    );
+
+    expect(plan?.ops.map((op) => [op.kind, op.entitlementSlug])).toEqual([
+      ['add', 'sso'],
+      ['add', 'exports'],
+    ]);
+    expect(plan?.copyFrom).toBe('pro');
   });
 });
 

@@ -7,7 +7,11 @@ import {
 } from '@/components/ui/card';
 import type { TFunction } from 'i18next';
 import { generateSlug } from '@/functionals/slug';
-import { capitalizeFromUpperCase } from '@/lib/utils';
+import {
+  LICENSE_TYPES,
+  type LicenseType,
+  licenseTypeLabelKey,
+} from '../../utils/license-type.utils';
 import { LicenseEntitlementsCard } from '../entitlements/license-entitlements-card';
 import type {
   AddEntitlementPayload,
@@ -32,11 +36,7 @@ type DraftEntitlementsSectionProps = {
 };
 
 function getLicenseTypeLabel(option: unknown, t: TFunction) {
-  const type = option as 'COMMUNITY' | 'DEVELOPMENT' | 'PAID' | 'TRIAL';
-
-  return t(
-    `Pages.Licenses.Mutation.Form.Types.${capitalizeFromUpperCase(type)}`,
-  );
+  return t(licenseTypeLabelKey(option as LicenseType));
 }
 
 function handleGetOptionLabel(option: unknown, t: TFunction) {
@@ -91,7 +91,7 @@ export function LicenseMainSection({
               label={t('Pages.Licenses.Mutation.Form.Labels.type')}
               placeholder={t('Pages.Licenses.Mutation.Form.Placeholders.type')}
               getOptionLabel={getOptionLabel}
-              options={['DEVELOPMENT', 'TRIAL', 'PAID', 'COMMUNITY']}
+              options={[...LICENSE_TYPES]}
               disabled={disabled}
             />
           )}

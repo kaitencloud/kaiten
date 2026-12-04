@@ -1,0 +1,253 @@
+import type { License } from '@/api-client';
+import { isAiEntitlement } from '@/domains/ai-credits';
+import type { MatrixEdit } from '../store/license-matrix-buffer-store';
+import {
+  applyMatrixEdits,
+  cellOfGrants,
+  diffMatrixGrants,
+  type MatrixCatalogue,
+  type MatrixGrantMap,
+} from './license-matrix-grants.utils';
+import { sameMatrixValue } from './license-matrix-edit.utils';
+import type { MatrixSaveTouch } from './license-matrix-save-touches.utils';
+import type {
+  MatrixColumnBlock,
+  MatrixColumnPlan,
+  MatrixDraftChoice,
+  MatrixPlanContext,
+  MatrixPlannedChange,
+  MatrixVersionState,
+} from './license-matrix-save.types';
+
+/**
+ * The plan of one version a save writes on, from the columns whose edits go
+ * there: `planMatrixSave` (`license-matrix-save.utils.ts`) groups them.
+ */
+
+const EMPTY: MatrixGrantMap = new Map();
+
+export const stateOf = (license: License) =>
+  license.lifecycleState ?? 'PUBLISHED';
+
+export const isDraft = (
+  version: MatrixVersionState | undefined,
+): version is MatrixVersionState =>
+  !!version && !version.gone && stateOf(version.license) === 'DRAFT';
+
+/** Each cell edited, from what the version written holds to what it gets. */
+function plannedChanges(
+  edits: readonly MatrixEdit[],
+  current: MatrixGrantMap,
+  target: MatrixGrantMap,
+  catalogue: MatrixCatalogue,
+): MatrixPlannedChange[] {
+  const slugs = [...new Set(edits.map((edit) => edit.entitlementSlug))];
+  return slugs.flatMap((entitlementSlug) => {
+    const before = cellOfGrants(catalogue, current, entitlementSlug);
+    const after = cellOfGrants(catalogue, target, entitlementSlug);
+    if (!before || !after) return [];
+    if (before.kind === 'combined' || after.kind === 'combined') return [];
+    return sameMatrixValue(before, after)
+      ? []
+      : [{ after, before, entitlementSlug }];
+  });
+}
+
+/** The edits of several columns, one after the other: the last one wins a cell. */
+const applyInOrder = (
+  start: MatrixGrantMap,
+  layers: readonly (readonly MatrixEdit[])[],
+  catalogue: MatrixCatalogue,
+): MatrixGrantMap =>
+  layers.reduce<MatrixGrantMap>(
+    (grants, edits) => applyMatrixEdits(grants, edits, catalogue),
+    start,
+  );
+
+/**
+ * The checks of a copy of a version, for a draft made from a base: an AI
+ * grant is not written while AI credits are off (`assertCopiableGrants`), and
+ * a price copied must meter an entitlement the draft grants. They hold the
+ * plan before anything is created, so a refusal leaves nothing behind.
+ */
+function withCopyChecks(
+  plan: MatrixColumnPlan,
+  { aiAvailable, catalogue, meteredBy }: MatrixPlanContext,
+): MatrixColumnPlan {
+  if (!plan.copyFrom || plan.blocked) return plan;
+  const writesAi = plan.ops.some((op) => {
+    const type = catalogue.get(op.entitlementSlug)?.type;
+    return op.kind !== 'remove' && type !== undefined && isAiEntitlement(type);
+  });
+  if (!aiAvailable && writesAi) return { ...plan, blocked: 'aiUnavailable' };
+  const metered = (meteredBy?.get(plan.copyFrom) ?? []).filter(
+    (slug) => !plan.target.has(slug),
+  );
+  return metered.length > 0
+    ? { ...plan, blocked: 'meteredByPrice', metered }
+    : plan;
+}
+
+export type Member = {
+  choice?: MatrixDraftChoice;
+  /** The family's draft, while it is one. */
+  draft?: MatrixVersionState;
+  source: MatrixVersionState;
+  touch: MatrixSaveTouch;
+};
+
+export type Group = {
+  block?: MatrixColumnBlock;
+  members: Member[];
+  startedFrom?: License;
+};
+
+type Common = Omit<
+  MatrixColumnPlan,
+  | 'changes'
+  | 'copyFrom'
+  | 'create'
+  | 'current'
+  | 'ops'
+  | 'target'
+  | 'targetSlug'
+>;
+
+/** The draft a group writes on: its columns' edits applied in order, on what it holds, or on what it is to hold while unfinished. */
+function planOnVersion(
+  common: Common,
+  members: readonly Member[],
+  on: MatrixVersionState,
+  context: MatrixPlanContext,
+): MatrixColumnPlan {
+  const slug = on.license.slug ?? '';
+  const edits = members.map((member) => member.touch.edits);
+  const copy = members.find((member) => member.touch.sourceSlug === slug)?.touch
+    .copy;
+  const target = applyInOrder(
+    copy?.target ?? on.grants,
+    edits,
+    context.catalogue,
+  );
+  return withCopyChecks(
+    {
+      ...common,
+      changes: plannedChanges(
+        edits.flat(),
+        on.grants,
+        target,
+        context.catalogue,
+      ),
+      copyFrom: copy?.baseSlug,
+      create: false,
+      current: on.grants,
+      ops: diffMatrixGrants(on.grants, target),
+      target,
+      targetSlug: slug,
+    },
+    context,
+  );
+}
+
+/**
+ * A new draft of a published column: it starts with nothing and is given
+ * every grant of the target, the ones copied from its base included. A column
+ * whose edits change nothing makes no draft.
+ */
+function planNewDraft(
+  common: Common,
+  source: MatrixVersionState,
+  edits: readonly MatrixEdit[],
+  context: MatrixPlanContext,
+): MatrixColumnPlan {
+  const target = applyInOrder(source.grants, [edits], context.catalogue);
+  const changes = plannedChanges(
+    edits,
+    source.grants,
+    target,
+    context.catalogue,
+  );
+  if (changes.length === 0) {
+    return {
+      ...common,
+      changes,
+      copyFrom: undefined,
+      create: false,
+      current: source.grants,
+      ops: [],
+      target,
+      targetSlug: undefined,
+    };
+  }
+  return withCopyChecks(
+    {
+      ...common,
+      changes,
+      copyFrom: common.sourceSlug,
+      create: true,
+      current: EMPTY,
+      ops: diffMatrixGrants(EMPTY, target),
+      target,
+      targetSlug: undefined,
+    },
+    context,
+  );
+}
+
+export function planGroup(
+  key: string,
+  group: Group,
+  fresh: ReadonlyMap<string, MatrixVersionState>,
+  context: MatrixPlanContext,
+): MatrixColumnPlan {
+  // The published columns first, the draft's own edits last: they win a cell.
+  const members = [...group.members].sort(
+    (a, b) => Number(isDraft(a.source)) - Number(isDraft(b.source)),
+  );
+  const first = members[0]!;
+  const common: Common = {
+    blocked: group.block,
+    draft: first.draft?.license,
+    familyKey: first.touch.familyKey,
+    forget: members
+      .filter((member) => member.touch.copy && !isDraft(member.source))
+      .map((member) => member.touch.sourceSlug),
+    metered: [],
+    source: first.source.license,
+    sourceSlug: first.touch.sourceSlug,
+    sources: members.map((member) => ({
+      choice: member.choice,
+      license: member.source.license,
+      slug: member.touch.sourceSlug,
+    })),
+    startedFrom: group.startedFrom,
+  };
+  const on = fresh.get(key.slice('version:'.length));
+  if (key.startsWith('version:') && isDraft(on)) {
+    return planOnVersion(common, members, on, context);
+  }
+  if (key.startsWith('new:')) {
+    return planNewDraft(common, first.source, first.touch.edits, context);
+  }
+  // A column alone: blocked, or a draft left unfinished that is no longer one.
+  const target = applyInOrder(
+    first.source.grants,
+    [first.touch.edits],
+    context.catalogue,
+  );
+  return {
+    ...common,
+    changes: plannedChanges(
+      first.touch.edits,
+      first.source.grants,
+      target,
+      context.catalogue,
+    ),
+    copyFrom: undefined,
+    create: false,
+    current: first.source.grants,
+    ops: [],
+    target: first.source.grants,
+    targetSlug: undefined,
+  };
+}

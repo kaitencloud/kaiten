@@ -1,8 +1,10 @@
 import { useStore } from '@tanstack/react-store';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { Entitlement, License } from '@/api-client';
 import {
   Popover,
+  PopoverClose,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
@@ -46,6 +48,7 @@ type EditorCellProps = LicenseMatrixEditableCellProps & {
 
 /** A `NUMBER` or `CONFIG` cell: a button that opens its editor beside it. */
 function PopoverCell(props: EditorCellProps) {
+  const { t } = useTranslation();
   const { edit, editing, entitlement, loaded } = props;
   const [open, setOpen] = useState(false);
   const shown = edit?.after ?? loaded;
@@ -77,7 +80,9 @@ function PopoverCell(props: EditorCellProps) {
   const kind = matrixEditorKind(entitlement.type);
 
   return (
-    <Popover onOpenChange={setOpen} open={open}>
+    // The focus stays in the editor until it is applied, cancelled or closed
+    // with Escape, as in a dialog; the page around it is not locked.
+    <Popover modal="trap-focus" onOpenChange={setOpen} open={open}>
       <PopoverTrigger className={TRIGGER} type="button">
         <LicenseMatrixCell addons={props.addons} cell={shown} edit={edit} />
       </PopoverTrigger>
@@ -93,6 +98,9 @@ function PopoverCell(props: EditorCellProps) {
             perResource={entitlement.limitScope === 'RESOURCE'}
           />
         )}
+        {/* What lets a touch screen reader leave the editor, whose focus it
+            holds: Base UI traps the focus only with a close part inside. */}
+        <PopoverClose className="sr-only">{t('Common.close')}</PopoverClose>
       </PopoverContent>
     </Popover>
   );
