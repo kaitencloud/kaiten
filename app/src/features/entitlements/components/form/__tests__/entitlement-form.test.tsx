@@ -296,14 +296,13 @@ describe('EntitlementForm', () => {
   });
 
   describe('Create mode', () => {
-    it('renders the form with create button when no entitlement is provided', () => {
+    it('offers to create, not to update, when no entitlement is provided', () => {
       render(<EntitlementForm />, { wrapper: createWrapper() });
 
-      expect(screen.getByTestId('app-form')).toBeInTheDocument();
-      expect(screen.getByTestId('field-name')).toBeInTheDocument();
-      expect(screen.getByTestId('field-description')).toBeInTheDocument();
-      expect(screen.getByTestId('field-groupSlugs')).toBeInTheDocument();
-      expect(screen.getByText('Créer')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Créer' })).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Mettre à jour' }),
+      ).not.toBeInTheDocument();
     });
 
     it('keeps ordinary identity and unit fields visible without AI disclosures', () => {
@@ -315,20 +314,6 @@ describe('EntitlementForm', () => {
       expect(screen.queryByTestId('field-warningThresholdPercent')).not.toBeInTheDocument();
     });
 
-    it('renders all form fields', () => {
-      render(<EntitlementForm />, { wrapper: createWrapper() });
-
-      expect(screen.getByTestId('field-name')).toBeInTheDocument();
-      expect(screen.getByTestId('field-description')).toBeInTheDocument();
-      expect(
-        screen.getByTestId('entitlement-group-selector'),
-      ).toBeInTheDocument();
-      expect(screen.getByTestId('field-type')).toBeInTheDocument();
-      expect(
-        screen.getByRole('option', { name: 'Config' }),
-      ).toBeInTheDocument();
-    });
-
     it('names the Type and Aggregation options in the language of the console', () => {
       render(<EntitlementForm />, { wrapper: createWrapper() });
 
@@ -336,6 +321,7 @@ describe('EntitlementForm', () => {
         screen.getByRole('option', { name: 'Booléen' }),
       ).toBeInTheDocument();
       expect(screen.getByRole('option', { name: 'Nombre' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Config' })).toBeInTheDocument();
       expect(screen.getByRole('option', { name: 'Somme' })).toBeInTheDocument();
       expect(
         screen.getByRole('option', { name: 'Comptage' }),
@@ -347,7 +333,7 @@ describe('EntitlementForm', () => {
   });
 
   describe('Edit mode', () => {
-    it('renders the form with update button when entitlement is provided', () => {
+    it('offers to update, not to create, when an entitlement is provided', () => {
       const mockEntitlement: Entitlement = {
         id: '1',
         name: 'Test Entitlement',
@@ -362,8 +348,12 @@ describe('EntitlementForm', () => {
         wrapper: createWrapper(),
       });
 
-      expect(screen.getByTestId('app-form')).toBeInTheDocument();
-      expect(screen.getByText('Mettre à jour')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Mettre à jour' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Créer' }),
+      ).not.toBeInTheDocument();
     });
 
     it('collapses the dialog to a single step when editing a non-NUMBER entitlement', () => {
@@ -870,18 +860,9 @@ describe('EntitlementForm', () => {
   });
 
   describe('Form structure', () => {
-    it('renders submit button', () => {
-      render(<EntitlementForm />, { wrapper: createWrapper() });
-
-      const buttons = screen.getAllByRole('button');
-      expect(buttons.length).toBeGreaterThan(0);
-    });
-
     it('has proper form element', () => {
       render(<EntitlementForm layout="dialog" />, { wrapper: createWrapper() });
 
-      // The real form is wrapped by the component, app-form is from our mock
-      expect(screen.getByTestId('app-form')).toBeInTheDocument();
       const form = document.querySelector('form');
       const submitButton = screen.getByRole('button', { name: 'Créer' });
 

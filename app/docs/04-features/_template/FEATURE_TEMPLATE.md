@@ -233,7 +233,7 @@ The file names are kebab-case, and lint enforces it. The rest of the names follo
 | Hook over a store | `hooks/use-<name>-store.ts` | `hooks/use-license-version-form-store.ts` |
 | Hand-written client calls | `<name>.api.ts` | `webhooks.api.ts` |
 | Story | `components/stories/<component>.stories.tsx` | `components/stories/customer-table.stories.tsx` |
-| Unit test | `__tests__/<file>.test.ts(x)` | `components/__tests__/customer-form.test.tsx` |
+| Unit test | `__tests__/<file>.test.ts(x)` | `components/__tests__/customer-form-dialog.test.tsx` |
 
 ## Common mistakes
 
