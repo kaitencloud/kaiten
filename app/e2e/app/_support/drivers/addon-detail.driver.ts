@@ -16,6 +16,21 @@ export class AddonDetailDriver {
     ).toBeVisible();
   }
 
+  /** Back to the catalogue through the breadcrumb: a client-side navigation. */
+  async backToList() {
+    await this.page
+      .getByRole('navigation', { name: 'breadcrumb' })
+      .getByRole('link', { name: 'Add-ons', exact: true })
+      .click();
+  }
+
+  /** The page shows the version under its title, whichever tab is open. */
+  async expectLoaded(title: string) {
+    await expect(
+      this.page.getByRole('heading', { name: title, level: 1 }),
+    ).toBeVisible();
+  }
+
   tab(name: string): Locator {
     return this.page.getByRole('tab', { exact: true, name });
   }

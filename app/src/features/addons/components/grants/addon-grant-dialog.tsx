@@ -23,7 +23,10 @@ type AddonGrantDialogProps = {
   grant?: AddonEntitlement;
   /** The entitlements the version does not grant yet: what a new grant can be for. */
   options: readonly Entitlement[];
-  /** Closes the dialog: the tab drops the grant the URL opened it on. */
+  /**
+   * Leaves the dialog: the route goes back to where it was opened from, or takes the place of its
+   * entry with the page beneath.
+   */
   onClose: () => void;
   /** The API refused because the version cannot be changed where it is. */
   onFrozen: (error: unknown) => void;

@@ -57,6 +57,11 @@ export class AddonPricesDriver {
     });
   }
 
+  /** The Cancel of the drawer: the way out that is not a write. */
+  cancelButton(): Locator {
+    return this.drawer().getByRole('button', { name: 'Cancel', exact: true });
+  }
+
   /** The amount: per unit for a flat fee, per sale unit of the entitlement once a metered price names one. */
   amountField(): Locator {
     return this.drawer().getByLabel(/^Amount per /);

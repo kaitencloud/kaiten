@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, useRouterState } from '@tanstack/react-router';
 import { z } from 'zod';
 import { BillingNotFound, requireBillingCapability } from '@/domains/billing';
 import {
@@ -7,6 +7,7 @@ import {
   VoucherEditDialog,
   voucherQueryOptions,
 } from '@/features/vouchers';
+import { useRouteDialog } from '@/hooks/use-route-dialog';
 
 // `?mode=configure` opens the dialog a published voucher is changed in, as it opens the
 // edit dialog of the other detail pages.
@@ -26,13 +27,18 @@ export const Route = createFileRoute('/catalog/vouchers/$voucherId/')({
 });
 
 function VoucherDetailRoute() {
-  const navigate = useNavigate();
   const { voucherId } = Route.useParams();
   const { mode } = Route.useSearch();
   const { data: voucher } = useSuspenseQuery(voucherQueryOptions(voucherId));
 
+  // The path the dialog stands over is the one the person is on, and the page beneath it is that
+  // path without `mode`.
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const dialog = useRouteDialog({ pathname, search: { mode: 'configure' } });
   const closeConfigure = () => {
-    void navigate({
+    dialog.leave({
       search: (previous) => ({ ...previous, mode: undefined }),
       to: '.',
     });
