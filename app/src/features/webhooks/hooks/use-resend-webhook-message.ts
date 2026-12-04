@@ -2,7 +2,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { getApiErrorMessage, isNotFoundError } from '@/lib/errors';
+import {
+  getApiErrorMessage,
+  isNotFoundError,
+  type ProblemCode,
+} from '@/lib/errors';
 import {
   getProblemCode,
   invalidateWebhookDeliveryQueries,
@@ -20,9 +24,10 @@ interface ResendVariables {
 // The 409s and the 503 of a resend, told apart by their code: a 409 is either a
 // payload that is gone or a resend the delivery provider refused, which says
 // nothing of the payload.
-const PAYLOAD_UNAVAILABLE = 'ResendWebhookMessage.PayloadUnavailable';
-const REFUSED = 'ResendWebhookMessage.Refused';
-const UNAVAILABLE = 'ResendWebhookMessage.Unavailable';
+const PAYLOAD_UNAVAILABLE =
+  'ResendWebhookMessage.PayloadUnavailable' satisfies ProblemCode;
+const REFUSED = 'ResendWebhookMessage.Refused' satisfies ProblemCode;
+const UNAVAILABLE = 'ResendWebhookMessage.Unavailable' satisfies ProblemCode;
 
 const RESEND_REFUSAL_KEYS = new Map<string | undefined, string>([
   [PAYLOAD_UNAVAILABLE, 'resendPayloadUnavailable'],

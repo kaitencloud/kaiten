@@ -64,7 +64,7 @@ Before you push a change to `e2e/`, run `pnpm run lint`, `pnpm run typecheck:e2e
 e2e/
 ├── app/
 │   ├── _support/             # what the specs of every pack build on, one file per area
-│   │   ├── app-test.ts       # `test` and `expect` for specs, with optional V8 coverage
+│   │   ├── app-test.ts       # `test` and `expect` for specs, with optional V8 coverage; fails a test on an undeclared API request or a refusal the API does not answer
 │   │   ├── coverage.ts
 │   │   ├── language.ts       # `startInLanguage`: makes every page the test loads start in a language, for a spec that goes on to navigate; `persistLanguage`: stores it for a page already loaded, to reload and assert
 │   │   ├── assertions/       # shared expectations: toasts, accessibility, a dialog's focus trap, a page with no sideways scroll, a table that fits its container, a control that stays inside its card, tracked events, `recordWrites`, the writes a page sent (given `['GET']`, the reads, with their query), and `delayRequests`, which holds the requests that match back for a while so that a spec can look at the screen before the API has answered, and `readConsoleStorage`, which reads what the console keeps in the storage of the browser without the state of the mocked API that the suite keeps there
@@ -175,6 +175,17 @@ structural split. See [browser mock adapter](../src/e2e/msw/README.md).
   `billing` slot (`installBillingAppMocks`, with a scenario of
   `billing/billing.scenarios.ts`). An undeclared `/api` call ends in a network error naming
   its method, URL and GraphQL operation; `app-test.ts` fails the test on it.
+- **Problem codes:** a refusal a mock answers (status 400 or more, a JSON body with
+  a `code`) must carry a code and a status that the API answers, from
+  `app/error-codes.json` and the two files beside it. `app-test.ts` reads the
+  responses the page receives and fails the test with the code, the status it got
+  and the status the API answers. When a spec arms a refusal (`armProblem`,
+  `setNextProblem`, `refuseNext`), give it the code of the situation as the Go
+  answers it; a code made up on purpose takes the `Test.` prefix
+  (`Test.BoundaryPending`). `Retry-After` is not checked. The check needs the
+  service worker, so the in-page fallback of Firefox and WebKit is not judged. See
+  [problem codes](../docs/06-testing/problem-codes.md), which also says how to add
+  a code the console makes up to `app/error-codes.exceptions.json`.
 - **Dev world:** `dev:mock` installs its shared model seeds, warns on an
   undeclared API call, and passes it through. Its inventory and cross-record
   consistency run under Vitest because its domain imports need Vite's env.

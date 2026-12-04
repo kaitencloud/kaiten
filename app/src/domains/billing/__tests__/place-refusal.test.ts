@@ -1,7 +1,10 @@
 import type { AnyFormApi } from '@tanstack/react-form';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { ApiError } from '@/lib/errors';
-import { placeRefusalOnFields } from '../logic/place-refusal';
+import {
+  placeRefusalOnFields,
+  type RefusalFields,
+} from '../logic/place-refusal';
 
 /** A form with the fields it is given, which keeps the meta it is handed. */
 function fakeForm(fields: string[]) {
@@ -36,7 +39,9 @@ const failure = (
 ) => new ApiError({ data: { ...body, status }, status });
 
 const FIELDS = {
-  byCode: { 'Op.ReferenceTooLong': 'reference' },
+  // A code the API does not answer, on purpose: the table is keyed by the codes
+  // the API answers, which the cast sets aside.
+  byCode: { 'Test.ReferenceTooLong': 'reference' } as RefusalFields['byCode'],
   byLocation: { reference: 'reference', note: 'note' },
 };
 
@@ -46,7 +51,7 @@ describe('showing a refusal on the field it is about', () => {
 
     const placed = placeRefusalOnFields(
       form,
-      failure({ code: 'Op.ReferenceTooLong', detail: 'reference is too long' }),
+      failure({ code: 'Test.ReferenceTooLong', detail: 'reference is too long' }),
       FIELDS,
     );
 
@@ -61,7 +66,7 @@ describe('showing a refusal on the field it is about', () => {
     const placed = placeRefusalOnFields(
       form,
       failure({
-        code: 'Op.Invalid',
+        code: 'Test.Invalid',
         detail: 'invalid',
         errors: [{ location: 'body.note', message: 'note is too long' }],
       }),
@@ -77,7 +82,7 @@ describe('showing a refusal on the field it is about', () => {
 
     const placed = placeRefusalOnFields(
       form,
-      failure({ code: 'Op.InvalidStatus', detail: 'not payable' }, 409),
+      failure({ code: 'Test.InvalidStatus', detail: 'not payable' }, 409),
       FIELDS,
     );
 
@@ -93,7 +98,7 @@ describe('showing a refusal on the field it is about', () => {
       placeRefusalOnFields(
         form,
         failure({
-          code: 'Op.Invalid',
+          code: 'Test.Invalid',
           detail: 'invalid',
           errors: [{ location: 'body.note', message: 'note is too long' }],
         }),
@@ -116,7 +121,7 @@ describe('showing a refusal on the field it is about', () => {
     expect(
       placeRefusalOnFields(
         form,
-        failure({ code: 'Op.ReferenceTooLong', detail: 'too long' }),
+        failure({ code: 'Test.ReferenceTooLong', detail: 'too long' }),
       ),
     ).toBe(false);
   });

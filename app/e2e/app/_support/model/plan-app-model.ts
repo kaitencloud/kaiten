@@ -52,7 +52,7 @@ export const PLAN_SESSION_REFUSALS: Record<
   ArmedBillingProblem
 > = {
   forbidden: {
-    code: 'Auth.InsufficientScope',
+    code: 'RequireScope.MissingScope',
     detail: 'only an administrator of the organization may read its plan',
     status: 403,
   },

@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { getProblemCode, ProblemAlert } from '@/domains/billing';
+import { isProblemCode } from '@/lib/errors';
 
 type RemoveDialogProps = {
   onClose: () => void;
@@ -69,8 +70,10 @@ export function RemoveDialog({ onClose, onConfirm }: RemoveDialogProps) {
               error={failure}
               onRetry={() => void remove()}
             />
-            {getProblemCode(failure) ===
-            'DetachPaymentMethod.InUseByAutomaticCollection' ? (
+            {isProblemCode(
+              getProblemCode(failure),
+              'DetachPaymentMethod.InUseByAutomaticCollection',
+            ) ? (
               <p className="text-sm">{t(`${base}.inUse`)}</p>
             ) : null}
           </div>

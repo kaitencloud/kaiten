@@ -167,7 +167,7 @@ export class ConnectorAppModel {
    */
   private failStripeSettings(pointer: string, message: string): never {
     throw new BillingProblem(
-      422,
+      400,
       'UpdateConnectorSettings.InvalidPayloadSchema',
       `Connector settings payload does not match schema for connector "${STRIPE_CONNECTOR_NAME}": at '${pointer}': ${message}`,
     );
@@ -345,16 +345,13 @@ export class ConnectorAppModel {
     }
   }
 
-  /** `DELETE /connectors/kaiten.integration.billing.stripe/settings`: forgets the key and turns the connector off. */
+  /**
+   * `DELETE /connectors/kaiten.integration.billing.stripe/settings`: forgets the key
+   * and turns the connector off. The API tolerates settings that are not there, so
+   * deleting twice answers the same.
+   */
   deleteStripeSettings() {
     this.refuseWhileRouting('DeleteConnectorSettings');
-    if (!this.stripe.settings) {
-      throw new BillingProblem(
-        404,
-        'DeleteConnectorSettings.NotFound',
-        'no settings are stored for this connector',
-      );
-    }
     const wasActive = this.stripe.activated;
     this.stripe = { activated: false, livemode: false, settings: null };
     if (wasActive) {

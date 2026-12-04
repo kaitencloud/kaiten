@@ -266,7 +266,7 @@ describe('connecting Stripe', () => {
   it('shows a settings schema failure, which locates nothing, above the button in the API\'s words', async () => {
     standing('available');
     serveSaves(() =>
-      refusal(422, {
+      refusal(400, {
         code: 'UpdateConnectorSettings.InvalidPayloadSchema',
         detail: 'Connector settings payload does not match schema',
       }),

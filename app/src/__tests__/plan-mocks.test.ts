@@ -103,7 +103,7 @@ describe('the session saas-api mints for the page', () => {
   it.each<[PlanSessionRefusal, number, string]>([
     ['notEnabled', 403, 'CreatePlanSession.NotEnabled'],
     ['notProvisioned', 404, 'CreatePlanSession.NotProvisioned'],
-    ['forbidden', 403, 'Auth.InsufficientScope'],
+    ['forbidden', 403, 'RequireScope.MissingScope'],
     ['unavailable', 503, 'CreatePlanSession.Unavailable'],
   ])('is refused for %s with saas-api’s status and code', async (refusal, status, code) => {
     install(new PlanAppModel({ sessionRefusal: refusal }));

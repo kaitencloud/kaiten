@@ -260,7 +260,7 @@ test.describe('the usage history of an entitlement', () => {
     const history = new UsageHistoryDriver(page);
     const model = createBilledInstancesModel();
     model.usageHistory.armProblem('listUsageReports', {
-      code: 'ListUsageReports.Unavailable',
+      code: 'UNAVAILABLE',
       detail: 'the usage journal is not available right now',
       status: 503,
     });

@@ -1,4 +1,5 @@
 import type { AnyFormApi } from '@tanstack/react-form';
+import { lookupProblemCode, type ProblemCodeTable } from '@/lib/errors';
 import { handleBillingProblem } from './billing-problem';
 import {
   applyProblemFieldErrors,
@@ -11,7 +12,7 @@ export type RefusalFields = {
    * By the code of the refusal: for the ones that say the field in prose and do
    * not locate it, such as a reference that is too long.
    */
-  byCode?: Readonly<Record<string, string>>;
+  byCode?: ProblemCodeTable<string>;
   /** By the location the problem gives its errors (`body.externalReference`). */
   byLocation?: Readonly<Record<string, string>>;
 };
@@ -27,7 +28,7 @@ export function placeRefusalOnFields(
   { byCode = {}, byLocation = {} }: RefusalFields = {},
 ): boolean {
   const problem = handleBillingProblem(error);
-  const field = problem.code ? byCode[problem.code] : undefined;
+  const field = lookupProblemCode(byCode, problem.code);
 
   if (field && problem.detail) {
     setProblemFieldError(form, field, problem.detail);

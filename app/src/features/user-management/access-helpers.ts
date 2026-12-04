@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { zCreateRole, zUpdateUserBody } from '@/api-client/zod.gen';
-import { isApiError, getApiErrorMessage } from '@/lib/errors';
+import { isApiError, getApiErrorMessage, type ProblemCode } from '@/lib/errors';
 import type { ManagedUser } from '@/api-client';
 import type { Role } from './user-management.api';
 
@@ -120,7 +120,7 @@ export function accessErrorMessage(error: unknown, t: (key: string) => string) {
       'Users.RoleInUse',
       'Users.BuiltInRole',
       'Users.InvalidAuthorization',
-    ];
+    ] as const satisfies readonly ProblemCode[];
     const code = codes.find((candidate) =>
       [
         data.code,

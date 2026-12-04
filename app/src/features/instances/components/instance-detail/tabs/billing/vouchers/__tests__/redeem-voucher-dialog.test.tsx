@@ -171,7 +171,7 @@ describe('applying a code to an instance', () => {
   });
 
   it('says why the check was refused, in the API words, with a way to ask again', async () => {
-    server.use(handleValidateVoucher(() => refusal(503, { code: 'Billing.Down', detail: 'Billing is being moved.' })));
+    server.use(handleValidateVoucher(() => refusal(503, { code: 'Billing.EntitlementCheckUnavailable', detail: 'Billing is being moved.' })));
     renderDialog();
 
     await typeAndCheck();

@@ -1,8 +1,10 @@
 import type { ErrorDetail, Problem } from '@/api-client';
 import {
   getErrorMessage,
+  hasProblemReason,
   isApiError,
   isProblem,
+  isProblemCode,
   mapApiError,
 } from '@/lib/errors';
 
@@ -218,25 +220,31 @@ function classify(
   code: string | undefined,
   status: number | undefined,
 ): BillingProblemKind {
-  if (code === 'Auth.MissingScope') {
+  if (isProblemCode(code, 'Auth.MissingScope')) {
     return 'missing-scope';
   }
-  if (code === 'Billing.Disabled' || code === 'Billing.NotEntitled') {
+  if (
+    isProblemCode(code, 'Billing.Disabled') ||
+    isProblemCode(code, 'Billing.NotEntitled')
+  ) {
     return 'unavailable';
   }
-  if (code === 'Billing.EntitlementCheckUnavailable' || status === 503) {
+  if (
+    isProblemCode(code, 'Billing.EntitlementCheckUnavailable') ||
+    status === 503
+  ) {
     return 'transient';
   }
-  if (code?.endsWith('.ProviderUnavailable')) {
+  if (hasProblemReason(code, 'ProviderUnavailable')) {
     return 'transient';
   }
-  if (code?.endsWith('.BoundaryPending')) {
+  if (hasProblemReason(code, 'BoundaryPending')) {
     return 'boundary-pending';
   }
-  if (status === 429 || code?.endsWith('.RateLimited')) {
+  if (status === 429 || hasProblemReason(code, 'RateLimited')) {
     return 'rate-limited';
   }
-  if (code?.endsWith('.OutsideRetention')) {
+  if (hasProblemReason(code, 'OutsideRetention')) {
     return 'outside-retention';
   }
 
@@ -246,11 +254,11 @@ function classify(
 function getProviderIssue(
   code: string | undefined,
 ): BillingProblem['providerIssue'] {
-  if (code?.endsWith('.ProviderNotConnected')) {
+  if (hasProblemReason(code, 'ProviderNotConnected')) {
     return 'not-connected';
   }
 
-  return code?.endsWith('.ProviderRejected') ? 'rejected' : undefined;
+  return hasProblemReason(code, 'ProviderRejected') ? 'rejected' : undefined;
 }
 
 /** What the payment provider answered to a request it refused, from the value of the first error. */
@@ -304,15 +312,14 @@ export function handleBillingProblem(error: unknown): BillingProblem {
     case 'unavailable':
       return {
         ...read,
-        unavailableReason:
-          code === 'Billing.NotEntitled'
-            ? 'NOT_ENTITLED'
-            : 'DEPLOYMENT_DISABLED',
+        unavailableReason: isProblemCode(code, 'Billing.NotEntitled')
+          ? 'NOT_ENTITLED'
+          : 'DEPLOYMENT_DISABLED',
       };
     case 'transient':
       return {
         ...read,
-        providerUnavailable: code?.endsWith('.ProviderUnavailable') ?? false,
+        providerUnavailable: hasProblemReason(code, 'ProviderUnavailable'),
         retryAfterMs: readRetryAfterMs(error, Date.now()),
       };
     case 'boundary-pending':

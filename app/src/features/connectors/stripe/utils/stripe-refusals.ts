@@ -1,4 +1,5 @@
 import { getProblem } from '@/domains/billing';
+import { hasProblemReason } from '@/lib/errors';
 
 /** What still routes to Stripe, as a refused disconnect counts it. */
 export type StripeRouting = {
@@ -17,7 +18,7 @@ const isCount = (value: unknown): value is number =>
  */
 export function readStripeRouting(error: unknown): StripeRouting | undefined {
   const problem = getProblem(error);
-  if (!problem?.code?.endsWith('.BillingActive')) {
+  if (!problem || !hasProblemReason(problem.code, 'BillingActive')) {
     return undefined;
   }
   const value = problem.errors?.[0]?.value;

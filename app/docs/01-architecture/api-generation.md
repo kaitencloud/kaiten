@@ -18,6 +18,7 @@ The contract files themselves, and where each one comes from, are listed in
 | REST (Core API) | `app/openapi.yaml` | `@hey-api/openapi-ts` | `src/api-client/` (`types.gen.ts`, `zod.gen.ts`, `sdk.gen.ts`, `@tanstack/react-query.gen.ts`, `msw.gen.ts`, the fetch client in `client/` and `core/`) |
 | REST scopes | `app/openapi.yaml` (`x-kaiten-scopes`) | `packages/api-codegen/generate-scopes.js` | `src/lib/api/scopes.gen.ts` (tracked) |
 | Scope of each operation | `app/openapi.yaml` (the `security` of each operation) | `packages/api-codegen/generate-scopes.js` | `src/lib/api/operation-scopes.gen.ts` (tracked): `OPERATION_SCOPES`, keyed by the SDK name of the operation (`getBillingCapabilities`) |
+| Problem codes | `app/error-codes.json` (the Go API, from `task generate:oas`), `app/error-codes.saas-api.json` and `app/error-codes.exceptions.json` (kept by hand) | `packages/api-codegen/generate-error-codes.js` | `src/api-client/error-codes.gen.ts`: the codes as types, and the table the tests check mocked refusals against. See [the problem codes](../06-testing/problem-codes.md) |
 | GraphQL | the `.graphqls` files in `api/` | GraphQL Code Generator | `src/api-client/graphql/` |
 
 ```
@@ -29,7 +30,8 @@ api/**/*.graphqls (written by hand) ──generate-graphql──▶ src/api-clie
 ```
 
 `task generate:oas` also writes `app/platform-openapi.yaml`, the Platform API
-document. The console builds no client from it.
+document, which the console builds no client from, and `app/error-codes.json`,
+the problem codes the Go source can answer, from `api/cmd/errorcodes`.
 
 The `.graphqls` files are sources, not outputs. Editing one and running
 `task generate:gqlgen` regenerates the Go resolvers; `codegen.ts` reads the same
@@ -49,7 +51,7 @@ From `app/`:
 
 ```bash
 pnpm run generate          # generate-api-sdk, then generate-graphql
-pnpm run generate-api-sdk  # REST only: openapi-ts, scopes.gen.ts and operation-scopes.gen.ts
+pnpm run generate-api-sdk  # REST only: openapi-ts, scopes.gen.ts, operation-scopes.gen.ts and error-codes.gen.ts
 pnpm run generate-graphql  # GraphQL only: graphql-codegen --config codegen.ts
 ```
 
@@ -63,9 +65,10 @@ it before it lints, type-checks, tests or builds.
 
 After a change to the API contract, run `task generate:oas`, then
 `pnpm run generate` in `app/`, and commit the regenerated `app/openapi.yaml`,
-`app/platform-openapi.yaml`, `app/src/lib/api/scopes.gen.ts` and
-`app/src/lib/api/operation-scopes.gen.ts`. TypeScript then flags every call site
-the change breaks.
+`app/platform-openapi.yaml`, `app/error-codes.json`,
+`app/src/lib/api/scopes.gen.ts` and `app/src/lib/api/operation-scopes.gen.ts`.
+TypeScript then flags every call site the change breaks, a problem code the API
+stopped answering included.
 
 Configuration:
 

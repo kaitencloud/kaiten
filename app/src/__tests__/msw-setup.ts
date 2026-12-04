@@ -1,6 +1,10 @@
 import { afterAll, afterEach, beforeAll } from 'vite-plus/test';
 import { client } from '@/api-client/client.gen';
 import env from '@/env';
+import {
+  createProblemCodeRecorder,
+  describeProblemCodeViolations,
+} from '../e2e/msw/problem-code-check';
 import { server } from './msw-server';
 
 // Setup of the `unit` project only (app/vite.config.ts): the `storybook` one
@@ -18,4 +22,20 @@ client.setConfig({ baseUrl: env.API_URL });
 // instead of reaching the network: see msw-server.ts.
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => server.resetHandlers());
+
+// Every refusal a test mocks must carry a problem code, and the status, that the
+// API answers: see ../e2e/msw/problem-code-check.ts. The test that sent a wrong
+// one fails.
+const problemCodes = createProblemCodeRecorder();
+beforeAll(() => {
+  server.events.on('response:mocked', ({ request, response }) =>
+    problemCodes.record(request, response),
+  );
+});
+afterEach(async () => {
+  const violations = await problemCodes.take();
+  if (violations.length > 0) {
+    throw new Error(describeProblemCodeViolations(violations));
+  }
+});
 afterAll(() => server.close());

@@ -165,13 +165,13 @@ test.describe('a voucher the API refuses to give', () => {
     await page.clock.setFixedTime(new Date(BILLED_NOW));
   });
 
-  test('is explained in the API words on a deep link, around the console, and read again on retry', async ({
+  test('is explained as a missing scope, naming the one the API names, on a deep link, around the console, with nothing to retry', async ({
     page,
   }) => {
     const model = createVouchersBillingModel();
     model.vouchers.armProblem('getVoucher', {
-      code: 'GetVoucher.MissingScope',
-      detail: 'The scope read:vouchers is needed to read a voucher',
+      code: 'Auth.MissingScope',
+      detail: 'missing required scope: read:vouchers',
       status: 403,
     });
     await installVouchersWorld(page, model);
@@ -179,11 +179,10 @@ test.describe('a voucher the API refuses to give', () => {
     await page.goto('/catalog/vouchers/voucher-welcome');
 
     const error = page.getByTestId('billing-route-error');
-    await expect(error).toContainText(
-      'The scope read:vouchers is needed to read a voucher',
-    );
-    await error.getByRole('button', { name: 'Retry' }).click();
-    await new VoucherDetailDriver(page).expectLoaded('Welcome spring');
+    await expect(error).toContainText('Missing access');
+    await expect(error).toContainText('read:vouchers');
+    // Asking again cannot give a token the scope.
+    await expect(error.getByRole('button', { name: 'Retry' })).toHaveCount(0);
   });
 
   test('is explained the same way where it is the discount a boost is made for', async ({
@@ -191,17 +190,35 @@ test.describe('a voucher the API refuses to give', () => {
   }) => {
     const model = createVouchersBillingModel();
     model.vouchers.armProblem('getVoucher', {
-      code: 'GetVoucher.MissingScope',
-      detail: 'The scope read:vouchers is needed to read a voucher',
+      code: 'Auth.MissingScope',
+      detail: 'missing required scope: read:vouchers',
       status: 403,
     });
     await installVouchersWorld(page, model);
 
     await page.goto('/catalog/vouchers/new?boostFor=voucher-welcome');
 
-    await expect(page.getByTestId('billing-route-error')).toContainText(
-      'The scope read:vouchers is needed to read a voucher',
-    );
+    const error = page.getByTestId('billing-route-error');
+    await expect(error).toContainText('Missing access');
+    await expect(error).toContainText('read:vouchers');
+  });
+
+  test('is read again on Retry when the API could not answer for a moment', async ({
+    page,
+  }) => {
+    const model = createVouchersBillingModel();
+    model.vouchers.armProblem('getVoucher', {
+      code: 'UNAVAILABLE',
+      detail: 'the service is not available',
+      status: 503,
+    });
+    await installVouchersWorld(page, model);
+
+    await page.goto('/catalog/vouchers/voucher-welcome');
+
+    const error = page.getByTestId('billing-route-error');
+    await error.getByRole('button', { name: 'Retry' }).click();
+    await new VoucherDetailDriver(page).expectLoaded('Welcome spring');
   });
 });
 

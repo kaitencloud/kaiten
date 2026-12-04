@@ -1,6 +1,11 @@
 import { queryOptions } from '@tanstack/react-query';
 import type { AiAddonGrantsQuery } from '@/api-client/graphql/graphql';
-import { isApiError, isProblem } from '@/lib/errors';
+import {
+  hasProblemOperation,
+  isApiError,
+  isProblem,
+  isProblemCode,
+} from '@/lib/errors';
 import { graphqlClient, GraphQLRequestError } from '@/lib/graphql-client';
 import { assertAiRequestAllowed, revokeAiAccess } from '../ai-request-guard';
 import { aiRateCardQueryKey } from './rate-card-query';
@@ -67,13 +72,13 @@ export const aiAddonGrantsQueryOptions = (
         return { readable: true, grants: data.license?.addonGrants ?? [] };
       } catch (error) {
         const codes = codesOf(error);
-        if (codes.includes('AIUsage.Disabled')) {
+        if (codes.some((code) => isProblemCode(code, 'AIUsage.Disabled'))) {
           revokeAiAccess(client);
         }
-        if (codes.some((code) => code.startsWith('Billing.'))) {
+        if (codes.some((code) => hasProblemOperation(code, 'Billing'))) {
           return { readable: false, reason: 'BILLING_OFF' };
         }
-        if (codes.includes('Auth.MissingScope')) {
+        if (codes.some((code) => isProblemCode(code, 'Auth.MissingScope'))) {
           return { readable: false, reason: 'NO_SCOPE' };
         }
         throw error;

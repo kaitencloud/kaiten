@@ -65,6 +65,7 @@ tests and the four theme checks. Run those from their owners when relevant;
 
 - [Unit tests](./unit-tests.md): where they live, how to write and run one.
 - [Integration tests](./integration-tests.md): the Storybook tests, the visual regression suite, the application suite and the mocked API behind it.
+- [Problem codes](./problem-codes.md): the codes and statuses the API answers, and the check every mocked refusal of the unit, Storybook and application suites goes through.
 - [Coverage](./coverage.md): what is collected, how the unit and E2E figures are combined, and what is not enforced.
 - [`app/e2e/README.md`](../../e2e/README.md): the layout of `e2e/` and the rules for writing an E2E spec.
 - [`app/e2e/AI_E2E_GUIDE.md`](../../e2e/AI_E2E_GUIDE.md): prompts and templates for writing E2E specs with an AI assistant.

@@ -211,3 +211,10 @@ fails undeclared API requests with a network error; the shared Playwright fixtur
 named console error. Explicit shell fallbacks run after model owners.
 Dev-world mocks warn and pass through, and partial notification mocks pass
 through the business API, flags and webhooks. See the [mock policy](../../../e2e/README.md#mock-policy).
+
+`problem-code-check.ts` is the check every mocked refusal goes through (the unit
+tests, the Storybook tests and the application suite): a status of 400 or more
+with a JSON body that has a `code` must carry a code, and a status, that the API
+answers. A refusal built by `billing-problems.ts` or `mock-http.ts` takes the
+code of the situation as the Go source answers it, from `app/error-codes.json`.
+See [problem codes](../../../docs/06-testing/problem-codes.md).

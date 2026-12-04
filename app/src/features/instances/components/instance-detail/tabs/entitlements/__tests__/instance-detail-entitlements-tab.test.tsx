@@ -674,7 +674,7 @@ it('keeps the ordinary page and its URL while an unknown journal is being checke
 
 it('does not open an unknown journal after a failed financial read', async () => {
   missingTarget();
-  const read = vi.fn(() => HttpResponse.json({ code: 'Unauthorized' }, { status: 403 }));
+  const read = vi.fn(() => HttpResponse.json({ code: 'FORBIDDEN' }, { status: 403 }));
   server.use(handleListUsageReports(read));
   render(<InstanceDetailEntitlementsTab historyParam="deleted-ai-pool" />);
   await waitFor(() => expect(navigateTo).toHaveBeenCalled());

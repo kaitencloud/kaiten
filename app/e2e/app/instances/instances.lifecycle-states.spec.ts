@@ -333,8 +333,11 @@ test.describe('the Billing tab of a subscription going through something', () =>
       const lifecycle = new InstanceLifecycleDriver(page);
       const model = createLifecycleBillingModel();
       model.subscriptions.armProblem('reactivateSubscription', {
-        code: 'ReactivateSubscription.ProviderUnavailable',
-        detail: 'the billing provider is unavailable',
+        // A refusal that is not a 409 is the one shown in the notice, and a 503 with
+        // a way to press the button again. Every billing route answers one when the
+        // check of the organization's entitlement cannot be made.
+        code: 'Billing.EntitlementCheckUnavailable',
+        detail: 'the billing entitlement could not be checked',
         status: 503,
       });
       await installBillingAppMocks(page, model);
@@ -343,7 +346,9 @@ test.describe('the Billing tab of a subscription going through something', () =>
       await lifecycle.reactivateButton().click();
 
       const alert = lifecycle.cancellationNotice().getByRole('alert');
-      await expect(alert).toContainText('the billing provider is unavailable');
+      await expect(alert).toContainText(
+        'the billing entitlement could not be checked',
+      );
       await alert.getByRole('button', { name: 'Retry' }).click();
 
       await expectToast(page, 'The cancellation was taken back');

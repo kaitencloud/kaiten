@@ -372,8 +372,11 @@ test.describe('applying a code', () => {
       /\/api\/instances\/[^/]+\/vouchers\/redeem$/,
     );
     const model = createVouchersBillingModel();
+    // The API never refuses a redemption for a period being closed. The console
+    // reads the reason `BoundaryPending` of any operation, as the other lifecycle
+    // writes need, which the test prefix states.
     model.vouchers.armProblem('redeemVoucher', {
-      code: 'RedeemVoucher.BoundaryPending',
+      code: 'Test.BoundaryPending',
       detail: 'the period has ended and is being closed; retry in a minute',
       retryAfterSeconds: 60,
       status: 409,

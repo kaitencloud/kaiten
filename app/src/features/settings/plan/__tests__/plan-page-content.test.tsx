@@ -28,7 +28,7 @@ describe('PlanPageContent', () => {
   it('tells an editor that only administrators see the plan', async () => {
     server.use(
       http.post('*/plan/session', () =>
-        refusal(403, { code: 'Auth.InsufficientScope', detail: 'write:*' }),
+        refusal(403, { code: 'RequireScope.MissingScope', detail: 'write:*' }),
       ),
     );
     page();

@@ -168,7 +168,7 @@ describe('an invoice, as the mocks serve it', () => {
   it('answers the problem it is armed with, once, with its trace id', async () => {
     const model = createInvoicesModel();
     model.invoices.armProblem('getInvoice', {
-      code: 'GetInvoice.Internal',
+      code: 'INTERNAL',
       detail: 'the database could not be read',
       errorId: 'trace-123',
       status: 500,
@@ -178,7 +178,7 @@ describe('an invoice, as the mocks serve it', () => {
     const failed = await send('GET', '/invoices/inv-m1');
     expect(failed.status).toBe(500);
     expect(await problem(failed)).toMatchObject({
-      code: 'GetInvoice.Internal',
+      code: 'INTERNAL',
       errorId: 'trace-123',
     });
     expect((await send('GET', '/invoices/inv-m1')).status).toBe(200);

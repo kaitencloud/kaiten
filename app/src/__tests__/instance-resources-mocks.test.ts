@@ -992,7 +992,7 @@ describe('the state of a model that survives a reload', () => {
     const model = createResourcesInstancesModel({ competitors: 3 });
     model.resources.setMaxResources(4);
     model.resources.armProblem('listEntitlementResources', {
-      code: 'ListEntitlementResources.Broken',
+      code: 'INTERNAL',
       detail: 'the list is broken',
       status: 500,
     });

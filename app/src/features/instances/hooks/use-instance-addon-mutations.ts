@@ -8,15 +8,16 @@ import {
   getProblemCode,
   invalidateInstanceAddonQueries,
 } from '@/domains/billing';
+import type { ProblemCode } from '@/lib/errors';
 
 // The refusals that say the screen is out of date: someone attached the family, or
 // took the add-on off, after the list was read. Nothing was changed, and the list
 // is read again so that it says what the instance holds now.
-const OUT_OF_DATE_CODES = new Set([
+const OUT_OF_DATE_CODES: ReadonlySet<string> = new Set([
   'AttachInstanceAddon.FamilyAlreadyAttached',
   'DetachInstanceAddon.NotAttached',
   'SetInstanceAddonQuantity.NotAttached',
-]);
+] as const satisfies readonly ProblemCode[]);
 
 /**
  * Attaching an add-on to an instance, changing the quantity it holds and taking it

@@ -1,12 +1,14 @@
 import type { Instance } from '@/api-client';
 import { getProblem } from '@/domains/billing';
+import type { ProblemCode } from '@/lib/errors';
 
 /**
  * The refusal of the update of an instance that bills (409): while its
  * subscription lives, its customer and its license cannot change, since an
  * invoice is for one customer and one license version.
  */
-export const INSTANCE_FROZEN_CODE = 'UpdateInstance.BillingActive';
+export const INSTANCE_FROZEN_CODE =
+  'UpdateInstance.BillingActive' satisfies ProblemCode;
 
 /** The fields of the form the API freezes. */
 export type FrozenField = 'customerId' | 'licenseSlug';

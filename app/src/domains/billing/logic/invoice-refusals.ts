@@ -1,3 +1,4 @@
+import { isProblemCode, type ProblemCode } from '@/lib/errors';
 import { getProblem, getProblemValueMember } from './billing-problem';
 
 /**
@@ -22,8 +23,12 @@ export function readRecomposeRefusal(
   error: unknown,
 ): RecomposeRefusal | undefined {
   const problem = getProblem(error);
+  if (!problem) {
+    return undefined;
+  }
 
-  switch (problem?.code) {
+  // The API sends the code as text; the cases are checked against its codes.
+  switch (problem.code as ProblemCode | undefined) {
     case 'RecomposeInvoice.InvalidStatus':
       return { kind: 'needs-void' };
     case 'RecomposeInvoice.InstanceDeleted':
@@ -54,7 +59,8 @@ export function isPaidAtProviderRefusal(error: unknown): boolean {
   const problem = getProblem(error);
 
   return (
-    problem?.code === 'VoidInvoice.InvalidStatus' &&
+    problem !== undefined &&
+    isProblemCode(problem.code, 'VoidInvoice.InvalidStatus') &&
     problem.errors?.[0]?.value === 'paid_at_provider'
   );
 }

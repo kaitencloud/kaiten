@@ -17,8 +17,10 @@ import { PreviewFields } from './preview-fields';
 import { useLicensePreviewForm } from './use-license-preview-form';
 import { usePreviewFieldOptions } from './use-preview-field-options';
 import { usePreviewReferences } from './use-preview-references';
+import { type ProblemCode } from '@/lib/errors';
 
-const INVALID_SAMPLE_USAGE = 'PreviewLicenseInvoice.InvalidSampleUsage';
+const INVALID_SAMPLE_USAGE =
+  'PreviewLicenseInvoice.InvalidSampleUsage' satisfies ProblemCode;
 
 type LicenseInvoicePreviewDialogProps = {
   licenseSlug: string;

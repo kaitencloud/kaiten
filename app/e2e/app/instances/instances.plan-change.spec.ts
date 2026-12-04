@@ -229,7 +229,7 @@ test.describe('changing the plan of a subscription', () => {
     model.subscriptions.armProblem('schedulePlanChange', {
       code: 'SchedulePlanChange.PriceDeprecated',
       detail: 'the price was taken off sale since it was listed',
-      status: 409,
+      status: 422,
     });
     await installBillingAppMocks(page, model);
     await billing.goto('initech-prod');

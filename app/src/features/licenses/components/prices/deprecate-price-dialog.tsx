@@ -14,9 +14,11 @@ import { Button } from '@/components/ui/button';
 import { ProblemAlert, getPriceLabel, getProblemCode } from '@/domains/billing';
 import { useLicensePriceMutations } from '../../hooks/use-license-price-mutations';
 import { PlanChangeTargetInstances } from './plan-change-target-instances';
+import { type ProblemCode } from '@/lib/errors';
 
 /** The refusal that says a subscription is scheduled to move to the price. */
-const PLAN_CHANGE_TARGET = 'DeprecateLicensePrice.PlanChangeTarget';
+const PLAN_CHANGE_TARGET =
+  'DeprecateLicensePrice.PlanChangeTarget' satisfies ProblemCode;
 
 type DeprecatePriceDialogProps = {
   /** The entitlement a metered price measures is what it is called after, with no label. */

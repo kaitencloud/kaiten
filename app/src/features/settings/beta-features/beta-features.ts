@@ -1,5 +1,9 @@
 import type { ApiScope, ApiScopeResource } from '@/lib/api/scopes.gen';
-import { isApiError } from '@/lib/errors';
+import {
+  isApiError,
+  lookupProblemCode,
+  type ProblemCodeTable,
+} from '@/lib/errors';
 import type { PlatformFlagEvaluation } from '@/lib/platform-flag-evaluations';
 import type { BetaFeature, BetaFeatureProblem, BetaStage } from './types';
 
@@ -89,7 +93,7 @@ export function betaFeaturesOf(
     .sort(bySlug);
 }
 
-const PROBLEM_BY_CODE: Readonly<Record<string, BetaFeatureProblem>> = {
+const PROBLEM_BY_CODE: ProblemCodeTable<BetaFeatureProblem> = {
   'SetBetaFeature.InvalidBody': 'invalid-body',
   'RequireScope.MissingScope': 'missing-scope',
   'SetBetaFeature.NotToggleable': 'not-toggleable',
@@ -105,7 +109,10 @@ export function betaFeatureProblem(error: unknown): BetaFeatureProblem {
   }
 
   const code = (error.data as { code?: unknown } | null | undefined)?.code;
-  const known = typeof code === 'string' ? PROBLEM_BY_CODE[code] : undefined;
+  const known =
+    typeof code === 'string'
+      ? lookupProblemCode(PROBLEM_BY_CODE, code)
+      : undefined;
   if (known) {
     return known;
   }

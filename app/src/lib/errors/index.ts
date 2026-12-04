@@ -18,3 +18,18 @@ export type {
   GraphQLErrorResponse,
 } from './types';
 export { isProblem, isGraphQLErrorResponse } from './types';
+export {
+  hasProblemOperation,
+  hasProblemReason,
+  isProblemCode,
+  lookupProblemCode,
+  problemReasonOf,
+} from './problem-code';
+export type {
+  ApiProblemCode,
+  ProblemCode,
+  ProblemCodeTable,
+  ProblemOperation,
+  ProblemReason,
+  ProblemReasonOf,
+} from './problem-code';
