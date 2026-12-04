@@ -25,8 +25,20 @@ Enablement and assignment edits each use atomic PATCH. Status changes preserve r
 Local development shows a current Core-verified Administrator/Member header badge,
 not a role label inferred from the development token file.
 
+The editors (a user's sheet, a role's dialog and the creation of a role) are left by
+going back to where they were opened from, or, when the address was opened directly, by
+the same tab and filters without the editor's parameters taking its place
+([dialog via route](../../../docs/03-patterns/dialog-via-route.md#leaving-the-dialog)).
+`routes/settings/access.tsx` gives `useRouteDialog` the path the person is on and the
+parameters of the open editor, and hands `AccessPage` the `onCloseEditor` that leaves;
+a change of tab, which also drops the editor, is a navigation of its own
+(`onSearchChange`) and not a close.
+
 Tests cover route normalization, permission inheritance/matrix transformations,
 contract validation, filtering, conflict explanations and query invalidation.
+`app/src/routes/settings/-access.test.tsx` and `access-policy.test.tsx` prove how the
+editors are left, and `app/e2e/app/access/access.editors.dialog-leaving.spec.ts` does it
+end to end.
 
 ## Form refinements
 
