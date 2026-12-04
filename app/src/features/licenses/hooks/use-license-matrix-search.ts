@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import {
   type LicensesPageSearch,
   type MatrixSearch,
+  readMatrixSearch,
   writeSlugList,
   writeVersionPicks,
 } from '../schemas/license-matrix-search.schema';
@@ -59,6 +60,45 @@ export function useLicenseMatrixSearch(
     [matrix.all, setSearch],
   );
 
+  // Written from the search as it stands when they run: a save or a creation
+  // ends after the render that started it.
+  const showVersions = useCallback(
+    (picks: ReadonlyArray<{ familyKey: string; slug: string }>) =>
+      void navigate({
+        search: (previous: LicensesPageSearch) => {
+          const versions = new Map(readMatrixSearch(previous).versions);
+          for (const { familyKey, slug } of picks) {
+            if (familyKey) versions.set(familyKey, slug);
+          }
+          return { ...previous, versions: writeVersionPicks(versions) };
+        },
+        to: '/catalog/licenses',
+      }),
+    [navigate],
+  );
+
+  /**
+   * Closes the dialog of a new licence and shows the family it made: added
+   * to the list of the URL when it holds one.
+   */
+  const showNewFamily = useCallback(
+    (familyKey: string) =>
+      void navigate({
+        search: (previous: LicensesPageSearch) => {
+          const shown = readMatrixSearch(previous).families;
+          return {
+            ...previous,
+            families: shown
+              ? writeSlugList([...shown, familyKey])
+              : previous.families,
+            newLicense: undefined,
+          };
+        },
+        to: '/catalog/licenses',
+      }),
+    [navigate],
+  );
+
   function toggleFamily(familyKey: string) {
     const next = toggled(shownFamilies, familyKey);
     // The last licence shown stays: a matrix of no column compares nothing.
@@ -75,6 +115,10 @@ export function useLicenseMatrixSearch(
     setDiff: (diff: boolean) => setSearch({ diff: diff || undefined }),
     // Typing replaces the entry: the back button leaves the search, not each letter.
     setQuery: (q: string) => setSearch({ q: q || undefined }, true),
+    setNewLicense: (open: boolean) =>
+      setSearch({ newLicense: open || undefined }),
+    showNewFamily,
+    showVersions,
     toggleAllVersions,
     toggleFamily,
   };

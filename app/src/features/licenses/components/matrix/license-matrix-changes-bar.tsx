@@ -2,6 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 
 type LicenseMatrixChangesBarProps = {
+  /** Drafts a save made whose copy of prices is not finished. */
+  copyCount?: number;
   /** Cells changed and not saved. */
   count: number;
   onDiscard: () => void;
@@ -16,13 +18,14 @@ type LicenseMatrixChangesBarProps = {
  * on how many licences, and what to do with them.
  */
 export function LicenseMatrixChangesBar({
+  copyCount = 0,
   count,
   onDiscard,
   onReview,
   versionCount,
 }: LicenseMatrixChangesBarProps) {
   const { t } = useTranslation();
-  if (count === 0) return null;
+  if (count === 0 && copyCount === 0) return null;
 
   return (
     <div
@@ -35,10 +38,20 @@ export function LicenseMatrixChangesBar({
         className="size-1.5 shrink-0 rounded-full bg-primary"
       />
       <p className="text-sm" role="status">
-        <span className="font-medium">
-          {t('Pages.Licenses.Matrix.Changes.count', { count })}
-        </span>{' '}
-        {t('Pages.Licenses.Matrix.Changes.versions', { count: versionCount })}
+        {count > 0 ? (
+          <>
+            <span className="font-medium">
+              {t('Pages.Licenses.Matrix.Changes.count', { count })}
+            </span>{' '}
+            {t('Pages.Licenses.Matrix.Changes.versions', {
+              count: versionCount,
+            })}
+          </>
+        ) : null}
+        {count > 0 && copyCount > 0 ? ' · ' : null}
+        {copyCount > 0
+          ? t('Pages.Licenses.Matrix.Changes.copies', { count: copyCount })
+          : null}
       </p>
       <div className="flex items-center gap-2 sm:ml-auto">
         <Button onClick={onDiscard} size="sm" type="button" variant="ghost">

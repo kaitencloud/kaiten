@@ -1,5 +1,7 @@
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/button';
 import {
   type LicenseWithPrices,
   useLicensesWithPrices,
@@ -21,9 +23,33 @@ type LicenseMatrixGridProps = {
   emptyMessage: string;
   grants: MatrixGrantIndex;
   groups: MatrixRowGroup[];
+  /** Opens the dialog of a new licence; absent for a session that may not create one. */
+  onNewLicense?: () => void;
   onPickVersion: (familyKey: string, versionSlug: string) => void;
   onToggleAllVersions: (familyKey: string) => void;
 };
+
+/** "+" at the right of the head: a new licence, as a new column. */
+function NewLicenseCell({ onNewLicense }: { onNewLicense: () => void }) {
+  const { t } = useTranslation();
+  const label = t('Pages.Licenses.Matrix.NewLicense.open');
+
+  return (
+    <MatrixGrid.Cell className="w-12 px-2 py-2.5 align-top">
+      <Button
+        aria-label={label}
+        className="size-7"
+        onClick={onNewLicense}
+        size="icon"
+        title={label}
+        type="button"
+        variant="outline"
+      >
+        <Plus aria-hidden="true" className="size-4" />
+      </Button>
+    </MatrixGrid.Cell>
+  );
+}
 
 /**
  * The matrix: one column per licence version shown, one row per entitlement,
@@ -87,6 +113,9 @@ export function LicenseMatrixGrid(props: LicenseMatrixGridProps) {
             </span>
           </MatrixGrid.Corner>
           {columns.map(renderHead)}
+          {props.onNewLicense ? (
+            <NewLicenseCell onNewLicense={props.onNewLicense} />
+          ) : null}
         </MatrixGrid.Row>
       </MatrixGrid.Head>
       <MatrixGrid.Body>

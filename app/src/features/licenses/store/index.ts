@@ -34,4 +34,5 @@ export {
   selectMatrixEditCount,
   selectMatrixEditedVersionCount,
   selectMatrixEdits,
+  selectMatrixPendingCopyCount,
 } from './license-matrix-buffer-store';

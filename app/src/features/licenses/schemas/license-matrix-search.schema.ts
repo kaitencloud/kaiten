@@ -15,7 +15,8 @@ const PICK_LIST = /^[^,:\s]+:[^,:\s]+(,[^,:\s]+:[^,:\s]+)*$/;
  *   absent for a family, the version it serves;
  * - `all`: the families shown with every version side by side;
  * - `diff`: only the rows whose value differs between the columns shown;
- * - `q`: a search on the name and the slug of the rows.
+ * - `q`: a search on the name and the slug of the rows;
+ * - `newLicense`: the dialog a new licence is added in, as a column.
  *
  * A link is not an API call: what does not read is dropped, field by field, and
  * the page opens with the rest.
@@ -24,6 +25,7 @@ export const licensesPageSearchSchema = z.object({
   all: z.string().regex(SLUG_LIST).optional().catch(undefined),
   diff: z.boolean().optional().catch(undefined),
   families: z.string().regex(SLUG_LIST).optional().catch(undefined),
+  newLicense: z.boolean().optional().catch(undefined),
   q: z.string().optional().catch(undefined),
   versions: z.string().regex(PICK_LIST).optional().catch(undefined),
   view: z.enum(['matrix']).optional().catch(undefined),

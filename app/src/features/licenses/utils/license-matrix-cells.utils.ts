@@ -100,7 +100,8 @@ export function matrixCellKey(cell: MatrixCellValue): string {
   }
 }
 
-function stableJson(value: unknown): string {
+/** JSON with the keys of every object sorted: two equal values write the same text. */
+export function stableJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
   if (value && typeof value === 'object') {
     return `{${Object.keys(value)

@@ -2452,6 +2452,9 @@ export default {
           versions_other: 'on {{count}} license versions',
           discard: 'Discard',
           review: 'Review changes',
+          copies_one: 'the copy of prices to {{count}} draft is not finished',
+          copies_other:
+            'the copy of prices to {{count}} drafts is not finished',
         },
         Discard: {
           title_one: 'Discard {{count}} unsaved change?',
@@ -2460,6 +2463,68 @@ export default {
             'The cells you changed in the matrix go back to their saved values. Nothing was sent.',
           keep: 'Keep editing',
           confirm: 'Discard',
+        },
+        Review: {
+          title: 'Review changes',
+          description:
+            'What saving writes, license by license. A published version is never changed: its changes go to a draft. Nothing is published.',
+          reading: 'Reading the licenses again…',
+          readFailed: 'The licenses could not be read again: {{reason}}',
+          retry: 'Try again',
+          keepEditing: 'Keep editing',
+          save: 'Save as drafts',
+          overwrite: 'Overwrite and save',
+          routeNew: 'v{{from}}, published → v{{to}}, draft',
+          routeNewUnknown: 'v{{from}}, published → new draft',
+          routeDraft: 'v{{from}}, draft',
+          routeArchived: 'v{{from}}, archived',
+          noteNew:
+            'v{{from}} stays as it is, and so does what its instances get. The changes go to a new draft.',
+          noteContinue:
+            'v{{from}} stays as it is, and so does what its instances get. The changes go to its draft, v{{to}}.',
+          choice: 'Where the changes to {{name}} go',
+          choiceContinue: 'Continue v{{number}}, draft',
+          choiceNew: 'Start another draft from v{{number}}',
+          finishCopy:
+            'Finishes copying the prices of the version this draft was made from.',
+          upToDate: 'Nothing is left to write.',
+          change: 'from {{before}} to {{after}}',
+          Blocked: {
+            archived:
+              'This version is archived: its changes cannot be saved. Discard them.',
+            aiUnavailable:
+              'AI credits are off: no draft can be made of a version that grants AI credits.',
+            notADraft:
+              'v{{number}} is no longer a draft: start another draft instead.',
+          },
+          Conflicts: {
+            title: 'Changed since the matrix was read',
+            description:
+              'These cells were saved by someone else after the matrix read them. Saving writes your values over theirs; Reload takes theirs.',
+            item: '{{name}} in {{license}} v{{number}}: now {{now}}, yours {{after}}',
+            reload: 'Reload',
+          },
+        },
+        Save: {
+          saved_one: 'Saved on {{count}} draft. Nothing was published.',
+          saved_other: 'Saved on {{count}} drafts. Nothing was published.',
+          failed:
+            'The save of {{name}} stopped: {{reason}}. What was written stays; what is left is still marked in the matrix, and saving again completes it.',
+        },
+        NewLicense: {
+          open: 'New license',
+          title: 'New license',
+          description:
+            'A new license, created as a draft and shown as a column. Nothing is published.',
+          name: 'Name',
+          start: 'Starts with',
+          startEmpty: 'No entitlement',
+          startFrom: 'The entitlements of {{name}} v{{number}}',
+          create: 'Create the draft',
+          created: '{{name}} was created as a draft.',
+          Errors: {
+            name: 'Enter a name',
+          },
         },
       },
       Public: {

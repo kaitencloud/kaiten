@@ -92,6 +92,12 @@ const TRANSITIONS: Record<
 export type LicenseAppModelSeed = PricingSeed & {
   /** The entitlement catalogue the detail page and the version form read. */
   entitlements?: Entitlement[];
+  /**
+   * How many license families the organisation may have, where its plan
+   * limits them: a create that opens one more is refused. A new version of a
+   * family never counts.
+   */
+  familyLimit?: number;
   licenses?: License[];
   /** The families listed in the public catalog, by id; the others are private. */
   publicFamilyIds?: string[];
@@ -103,6 +109,8 @@ export type SerializedLicenseAppModel = {
   armedProblems?: Array<[LicenseProblemOperation, ArmedProblem]>;
   clock: number;
   entitlements: Entitlement[];
+  /** The organisation's allowance of families; a state stored before it existed has none. */
+  familyLimit?: number;
   licenses: License[];
   pendingErrors: Array<[LicenseErrorOp, number]>;
   pricing: SerializedPricing;
@@ -199,6 +207,7 @@ function checkCommercialFields(
 export class LicenseAppModel {
   private clock = Date.parse('2026-03-01T08:00:00.000Z');
   private entitlements: Entitlement[];
+  private familyLimit: number | undefined;
   private licenses: LicenseRecord[];
   private pricing: LicensePricing;
   private familySettings: Map<string, FamilySettings>;
@@ -210,6 +219,7 @@ export class LicenseAppModel {
   static fromSerialized(state: SerializedLicenseAppModel) {
     const model = new LicenseAppModel({
       entitlements: state.entitlements,
+      familyLimit: state.familyLimit,
       licenses: state.licenses,
       familySettings: state.familySettings,
       publicFamilyIds: state.publicFamilyIds,
@@ -232,6 +242,7 @@ export class LicenseAppModel {
       armedProblems: [...this.armed.entries()],
       clock: this.clock,
       entitlements: clone(this.entitlements),
+      familyLimit: this.familyLimit,
       licenses: clone(this.licenses),
       pendingErrors: this.errors.snapshot(),
       familySettings: Object.fromEntries(this.familySettings),
@@ -253,6 +264,7 @@ export class LicenseAppModel {
       'LicenseAppModel seed.licenses',
     );
     this.sequence = this.licenses.length + 1;
+    this.familyLimit = seed.familyLimit;
     this.publicFamilyIds = new Set(seed.publicFamilyIds ?? []);
     this.familySettings = new Map(
       Object.entries(seed.familySettings ?? {}).map(([familyId, settings]) => [
@@ -512,6 +524,20 @@ export class LicenseAppModel {
         404,
         'CreateLicense.FamilyNotFound',
         `License family with id ${body.familyId} not found`,
+      );
+    }
+    // Only a new family counts against the organisation's allowance, as in
+    // the API's use case.
+    const families = new Set(this.licenses.map((license) => license.familyId));
+    if (
+      !body.familyId &&
+      this.familyLimit !== undefined &&
+      families.size >= this.familyLimit
+    ) {
+      throw new LicenseProblem(
+        409,
+        'CreateLicense.EntitlementLimitReached',
+        'License creation limit reached for this organization: the limit counts license families, not their versions',
       );
     }
 

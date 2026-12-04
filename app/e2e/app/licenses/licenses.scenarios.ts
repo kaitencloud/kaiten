@@ -679,7 +679,7 @@ export function createLicenseMatrixModel() {
  * The matrix to edit: the same catalogue, with a configuration, Branding,
  * which Pro sets and Starter does not.
  */
-export function createLicenseMatrixEditModel() {
+function licenseMatrixEditSeed() {
   const catalogue = licenseMatrixCatalogue();
   const branding = buildEntitlement({
     name: 'Branding',
@@ -688,7 +688,7 @@ export function createLicenseMatrixEditModel() {
   });
   const pro = catalogue.licenses.find((license) => license.slug === 'pro')!;
 
-  return new LicenseAppModel({
+  return {
     entitlements: [...catalogue.entitlements, branding],
     grants: [
       ...catalogue.grants,
@@ -699,6 +699,45 @@ export function createLicenseMatrixEditModel() {
       }),
     ],
     licenses: catalogue.licenses,
+  };
+}
+
+export function createLicenseMatrixEditModel() {
+  return new LicenseAppModel(licenseMatrixEditSeed());
+}
+
+/**
+ * The matrix to save: the catalogue to edit, where Pro v1 is sold at a
+ * monthly fee (and a retired annual one, which a new version does not take),
+ * and the organisation may hold `familyLimit` licence families.
+ */
+export function createLicenseMatrixSaveModel(
+  options: { familyLimit?: number } = {},
+) {
+  return new LicenseAppModel({
+    ...licenseMatrixEditSeed(),
+    familyLimit: options.familyLimit,
+    prices: {
+      pro: [
+        buildPrice({
+          billingPeriod: 'MONTHLY',
+          displayLabel: 'Pro, monthly',
+          displayOrder: 1,
+          id: 'price-pro-monthly',
+          isDefault: true,
+          unitAmountDecimal: '4900',
+        }),
+        buildPrice({
+          billingPeriod: 'ANNUAL',
+          deprecatedAt: '2026-02-20T09:00:00.000Z',
+          displayLabel: 'Pro, annual',
+          displayOrder: 2,
+          id: 'price-pro-annual',
+          status: 'DEPRECATED',
+          unitAmountDecimal: '49000',
+        }),
+      ],
+    },
   });
 }
 

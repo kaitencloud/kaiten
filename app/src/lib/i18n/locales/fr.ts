@@ -2495,6 +2495,10 @@ export default {
           versions_other: 'sur {{count}} versions de licence',
           discard: 'Abandonner',
           review: 'Revoir les modifications',
+          copies_one:
+            'la copie des prix vers {{count}} brouillon n’est pas terminée',
+          copies_other:
+            'la copie des prix vers {{count}} brouillons n’est pas terminée',
         },
         Discard: {
           title_one: 'Abandonner {{count}} modification non enregistrée ?',
@@ -2503,6 +2507,69 @@ export default {
             'Les cellules modifiées dans la matrice reprennent leur valeur enregistrée. Rien n’a été envoyé.',
           keep: 'Continuer à modifier',
           confirm: 'Abandonner',
+        },
+        Review: {
+          title: 'Revoir les modifications',
+          description:
+            'Ce que l’enregistrement écrit, licence par licence. Une version publiée ne change jamais : ses modifications vont dans un brouillon. Rien n’est publié.',
+          reading: 'Nouvelle lecture des licences…',
+          readFailed: 'Les licences n’ont pas pu être relues : {{reason}}',
+          retry: 'Réessayer',
+          keepEditing: 'Continuer à modifier',
+          save: 'Enregistrer en brouillons',
+          overwrite: 'Écraser et enregistrer',
+          routeNew: 'v{{from}}, publiée → v{{to}}, brouillon',
+          routeNewUnknown: 'v{{from}}, publiée → nouveau brouillon',
+          routeDraft: 'v{{from}}, brouillon',
+          routeArchived: 'v{{from}}, archivée',
+          noteNew:
+            'v{{from}} reste telle quelle, et ce que reçoivent ses instances aussi. Les modifications vont dans un nouveau brouillon.',
+          noteContinue:
+            'v{{from}} reste telle quelle, et ce que reçoivent ses instances aussi. Les modifications vont dans son brouillon, v{{to}}.',
+          choice: 'Où vont les modifications de {{name}}',
+          choiceContinue: 'Continuer le brouillon v{{number}}',
+          choiceNew: 'Nouveau brouillon depuis v{{number}}',
+          finishCopy:
+            'Termine la copie des prix de la version dont ce brouillon est issu.',
+          upToDate: 'Il ne reste rien à écrire.',
+          change: 'de {{before}} à {{after}}',
+          Blocked: {
+            archived:
+              'Cette version est archivée : ses modifications ne peuvent pas être enregistrées. Abandonnez-les.',
+            aiUnavailable:
+              'Les crédits IA sont désactivés : aucun brouillon ne peut être créé d’une version qui accorde des crédits IA.',
+            notADraft:
+              'v{{number}} n’est plus un brouillon : créez plutôt un nouveau brouillon.',
+          },
+          Conflicts: {
+            title: 'Modifié depuis la lecture de la matrice',
+            description:
+              'Ces cellules ont été enregistrées par quelqu’un d’autre après la lecture de la matrice. Enregistrer écrit vos valeurs à la place des leurs ; Recharger reprend les leurs.',
+            item: '{{name}} dans {{license}} v{{number}} : maintenant {{now}}, votre valeur {{after}}',
+            reload: 'Recharger',
+          },
+        },
+        Save: {
+          saved_one: 'Enregistré sur {{count}} brouillon. Rien n’a été publié.',
+          saved_other:
+            'Enregistré sur {{count}} brouillons. Rien n’a été publié.',
+          failed:
+            'L’enregistrement de {{name}} s’est arrêté : {{reason}}. Ce qui a été écrit reste ; le reste est toujours marqué dans la matrice, et enregistrer à nouveau le termine.',
+        },
+        NewLicense: {
+          open: 'Nouvelle licence',
+          title: 'Nouvelle licence',
+          description:
+            'Une nouvelle licence, créée en brouillon et affichée en colonne. Rien n’est publié.',
+          name: 'Nom',
+          start: 'Commence avec',
+          startEmpty: 'Aucun droit',
+          startFrom: 'Les droits de {{name}} v{{number}}',
+          create: 'Créer le brouillon',
+          created: '{{name}} a été créée en brouillon.',
+          Errors: {
+            name: 'Saisissez un nom',
+          },
         },
       },
       Public: {

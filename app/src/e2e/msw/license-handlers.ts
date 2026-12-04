@@ -242,5 +242,15 @@ export const licenseHandlers = (
     graphqlOperationHandler({
       LicenseMatrix: (variables) => licenseMatrixAnswer(model, variables),
     }),
+    // What add-ons grant on a family, read by the matrix where billing is on:
+    // the AI slot answers it from its add-ons when it is installed; this
+    // catalogue alone holds none.
+    asFallback(
+      graphqlOperationHandler({
+        LicenseMatrixAddonGrants: (variables) => ({
+          license: { addonGrants: [], slug: variables?.licenseSlug },
+        }),
+      }),
+    ),
   ];
 };

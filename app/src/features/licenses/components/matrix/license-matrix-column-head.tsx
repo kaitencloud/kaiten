@@ -18,6 +18,7 @@ import type { LicenseWithInstances } from '../../types';
 import type { MatrixColumn } from '../../utils/license-matrix-columns.utils';
 import { LIFECYCLE_LABEL_KEYS } from '../../utils/license-lifecycle-keys';
 import { getLicenseLifecycleState } from '../../utils/license-lifecycle.utils';
+import { LicenseLifecycleAction } from '../license-lifecycle-action';
 import { LicenseLifecycleBadge } from '../license-lifecycle-badge';
 
 type LicenseMatrixColumnHeadProps = {
@@ -91,7 +92,7 @@ function InstanceCount({ license }: { license: LicenseWithInstances }) {
  * The head of a column: the licence and how it is sold, the version shown and
  * how many instances are on it. A family shown in one version can be shown
  * with every version, and the other way round; one with a newer draft says so
- * and switches to it.
+ * and switches to it. A draft is published from here.
  */
 export function LicenseMatrixColumnHead({
   column,
@@ -154,6 +155,13 @@ export function LicenseMatrixColumnHead({
         <VersionPicker column={column} onPickVersion={onPickVersion} />
       )}
       <InstanceCount license={license} />
+      {/* A draft is published from its head, with the confirmation and the
+          `license.publish` permission of the License page. */}
+      {getLicenseLifecycleState(license) === 'DRAFT' ? (
+        <div className="flex">
+          <LicenseLifecycleAction appearance="row" license={license} />
+        </div>
+      ) : null}
       {draft ? (
         <Button
           className="h-auto justify-start px-0 text-xs"

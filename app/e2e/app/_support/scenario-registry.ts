@@ -131,6 +131,7 @@ import {
   createCombinedGrantsModel,
   createLicenseMatrixEditModel,
   createLicenseMatrixModel,
+  createLicenseMatrixSaveModel,
   createDraftPricesModel,
   createFamilySettingsCatalogModel,
   createFreeDraftModel,
@@ -270,6 +271,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   ['licenses/createCombinedGrantsModel', createCombinedGrantsModel],
   ['licenses/createLicenseMatrixModel', createLicenseMatrixModel],
   ['licenses/createLicenseMatrixEditModel', createLicenseMatrixEditModel],
+  [
+    'licenses/createLicenseMatrixSaveModel',
+    () => createLicenseMatrixSaveModel(),
+  ],
   ['licenses/createDraftPricesModel', createDraftPricesModel],
   ['licenses/createFreeDraftModel', createFreeDraftModel],
   ['licenses/createPricedFamiliesModel', createPricedFamiliesModel],

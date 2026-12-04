@@ -7,6 +7,7 @@ import {
   selectMatrixEditCount,
   selectMatrixEditedVersionCount,
   selectMatrixEdits,
+  selectMatrixPendingCopyCount,
 } from '../license-matrix-buffer-store';
 
 const fifty: MatrixEditValue = {
@@ -124,32 +125,49 @@ describe('createLicenseMatrixBufferStore', () => {
     expect(selectMatrixEditCount(store.state)).toBe(0);
   });
 
-  it('moves the edits of a published version onto the draft a save made from it', () => {
+  it('restates the edits of a version on the version a save writes on', () => {
     const { actions, store } = createLicenseMatrixBufferStore();
     actions.setEdit(seatsOnPro(eighty));
-
-    actions.moveToDraft('pro', 'pro-v2');
-
-    expect(selectMatrixEdit(store.state, 'pro', 'seats')).toBeUndefined();
-    expect(selectMatrixEdit(store.state, 'pro-v2', 'seats')).toEqual({
+    const restated = {
       after: eighty,
-      before: fifty,
-      destination: 'version',
+      before: { kind: 'notIncluded' } as const,
+      destination: 'version' as const,
       entitlementSlug: 'seats',
       familyKey: 'family-pro',
       versionSlug: 'pro-v2',
-    });
+    };
+
+    actions.restate('pro', 'pro-v2', [restated]);
+
+    expect(selectMatrixEdit(store.state, 'pro', 'seats')).toBeUndefined();
+    expect(selectMatrixEdit(store.state, 'pro-v2', 'seats')).toEqual(restated);
+
+    // Written: its edit goes.
+    actions.revert('pro-v2', 'seats');
+    expect(selectMatrixEditCount(store.state)).toBe(0);
   });
 
-  it('moves nothing from a version without edits, or onto itself', () => {
+  it('restates a version on itself, keeping only what is left to write', () => {
     const { actions, store } = createLicenseMatrixBufferStore();
     actions.setEdit(seatsOnPro(eighty));
-    const before = store.state.edits;
 
-    actions.moveToDraft('starter', 'starter-v2');
-    actions.moveToDraft('pro', 'pro');
+    actions.restate('pro', 'pro', []);
 
-    expect(store.state.edits).toBe(before);
+    expect(selectMatrixEditCount(store.state)).toBe(0);
+  });
+
+  it('remembers a copy of prices until it is finished, and forgets it on Discard', () => {
+    const { actions, store } = createLicenseMatrixBufferStore();
+
+    actions.startCopy('pro-v2', 'pro');
+    expect(selectMatrixPendingCopyCount(store.state)).toBe(1);
+    expect(store.state.copies.get('pro-v2')).toBe('pro');
+    actions.finishCopy('pro-v2');
+    expect(selectMatrixPendingCopyCount(store.state)).toBe(0);
+
+    actions.startCopy('pro-v2', 'pro');
+    actions.discardAll();
+    expect(selectMatrixPendingCopyCount(store.state)).toBe(0);
   });
 
   it('gives each mounted matrix its own buffer', () => {

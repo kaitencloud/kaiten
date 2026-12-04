@@ -61,6 +61,16 @@ export function buildMatrixFamilies(
 const newestDraft = (family: MatrixFamily) =>
   family.versions.filter((version) => stateOf(version) === 'DRAFT').at(-1);
 
+/** The slug of a family's newest draft, which a published column may continue. */
+export const newestDraftSlug = (family: MatrixFamily | undefined) =>
+  family ? newestDraft(family)?.slug : undefined;
+
+/** The number the next version of a family gets: the server numbers it after the highest. */
+export const nextVersionNumber = (family: MatrixFamily | undefined) =>
+  family && family.versions.length > 0
+    ? String(Math.max(...family.versions.map(versionNumber)) + 1)
+    : undefined;
+
 /**
  * The version a family's column opens on: the one the family serves (its
  * default, else its highest published version), else its newest draft, else
