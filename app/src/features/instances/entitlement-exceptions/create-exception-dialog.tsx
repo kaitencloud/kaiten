@@ -71,7 +71,9 @@ export function CreateExceptionDialog({ onClose }: { onClose: () => void }) {
               {conflictId && (
                 <div role="alert">
                   <p>{t(`${KEY}.overlap`)}</p>
+                  {/* The revoke dialog takes the place of this one, so that it is left for the tab. */}
                   <Link
+                    replace
                     to="/customers/instances/$instanceSlug/entitlements/exceptions/$exceptionId/revoke"
                     params={{ instanceSlug, exceptionId: conflictId }}
                   >

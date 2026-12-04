@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page, type Route } from '@playwright/test';
 import { expectDialogClosed } from './toast';
 
 // What a spec says about the browser's history when it checks how a dialog that has its own
@@ -26,6 +26,12 @@ import { expectDialogClosed } from './toast';
 //   open, is an only entry too.
 // - `expectEntryBelow` is what `arriveFromAnotherPage` proves, for a spec that reaches the page
 //   another way, by the tabs of a page for instance.
+// - `followInAnotherTab` follows a link with ctrl (cmd on a Mac) held, which a browser answers with
+//   a tab of its own; it proves that the tab opens the address of the link, and closes the tab. A
+//   spec uses it on a link of a dialog that takes the place of the dialog's entry when it is
+//   followed plainly, and then proves that this tab kept the dialog and its entry: the browser's
+//   back button, pressed as many times as the spec expects entries, leads to the pages it was
+//   opened from.
 
 /** The index of the current entry among the ones the console wrote: 0 for the first of them. */
 const consoleIndex = (page: Page) =>
@@ -70,6 +76,37 @@ export async function expectBackLeavesFor(page: Page, address: string) {
   await page.goBack();
   await expect(page).toHaveURL(address);
   await expectDialogClosed(page);
+}
+
+/**
+ * Follows `link` with ctrl (cmd on a Mac) held, which a browser answers with a tab of its own,
+ * proves that the tab opens the address of the link, and closes it. The tab shows a blank document
+ * where the console would boot: a console that boots in a second tab sends requests that the mocks
+ * of `page` do not declare, which the fixture of the spec reports. The router's own link leaves
+ * such a click to the browser, so `page` stays where it is: a spec asserts that the dialog and its
+ * entry are still there.
+ */
+export async function followInAnotherTab(page: Page, link: Locator) {
+  const href = await link.getAttribute('href');
+  if (href === null) {
+    throw new Error('the link has no address for a tab to open');
+  }
+  const address = new URL(href, page.url()).href;
+  const isLink = (url: URL) => url.href === address;
+  const blank = (route: Route) =>
+    route.fulfill({
+      body: '<!doctype html><title>Another tab</title>',
+      contentType: 'text/html',
+    });
+  await page.context().route(isLink, blank);
+
+  const [opened] = await Promise.all([
+    page.context().waitForEvent('page'),
+    link.click({ modifiers: ['ControlOrMeta'] }),
+  ]);
+  await expect(opened).toHaveURL(address);
+  await opened.close();
+  await page.context().unroute(isLink, blank);
 }
 
 /**

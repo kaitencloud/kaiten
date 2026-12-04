@@ -8,7 +8,7 @@ import { DialogLoading, DialogNotice, DialogProblem } from '../dialog-states';
 import { PaymentTermsForm } from './payment-terms-form';
 
 type PaymentTermsDialogProps = {
-  /** Called when the dialog is closed: the route leads back to the tab. */
+  /** Called when the dialog is closed: the route goes back to where it was opened from. */
   onClose: () => void;
 };
 
@@ -63,10 +63,11 @@ function PaymentTermsContent({ onClose }: PaymentTermsDialogProps) {
 
 /**
  * The dialog that changes the payment terms of a contract, a route of its own over
- * the Billing tab (`/billing/terms`): closing it leads back to the tab, and a link
- * to it opens it. A contract that ended has no terms to change, and says so. Where a
- * payment provider is offered it is also where the contract changes provider and
- * collection method, and is named for both.
+ * the Billing tab (`/billing/terms`): closing it goes back to where it was opened
+ * from (the tab, when its address was opened directly), and a link to it opens it. A
+ * contract that ended has no terms to change, and says so. Where a payment provider
+ * is offered it is also where the contract changes provider and collection method,
+ * and is named for both.
  */
 export function PaymentTermsDialog({ onClose }: PaymentTermsDialogProps) {
   const { t } = useTranslation();
