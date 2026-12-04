@@ -3,6 +3,7 @@ import type { License } from '@/api-client';
 import { isNotFoundError } from '@/lib/errors';
 import type { MatrixDraftCopy, MatrixEdit } from '../store';
 import {
+  findCopyConflicts,
   findMatrixConflicts,
   type MatrixConflict,
 } from '../utils/license-matrix-conflicts.utils';
@@ -82,7 +83,8 @@ export async function readMeteredEntitlements(
 /**
  * Reads again, fresh from the server, every version a save touches, and
  * lists the cells whose saved value is no longer the one the matrix had
- * loaded. A version deleted since is not an error: the review says so, and
+ * loaded, and the grants a draft a save left unfinished was still to copy
+ * that someone saved otherwise since. A version deleted since is not an error: the review says so, and
  * its edits can be dropped. No write has a precondition, so this narrows the
  * race with another tab and does not close it.
  */
@@ -105,6 +107,14 @@ export async function readMatrixSnapshot({
       version.gone ? [] : [[slug, version.grants] as const],
     ),
   );
+  // An unfinished draft published since is forgotten, not completed.
+  const drafts = new Map(
+    read.flatMap(([slug, version]) =>
+      !version.gone && version.license.lifecycleState === 'DRAFT'
+        ? [[slug, version.grants] as const]
+        : [],
+    ),
+  );
   const bases = basesToCheck(touches).filter(
     (slug) => fresh.get(slug)?.gone !== true,
   );
@@ -117,7 +127,10 @@ export async function readMatrixSnapshot({
     : undefined;
 
   return {
-    conflicts: findMatrixConflicts(edits, grants, catalogue),
+    conflicts: [
+      ...findMatrixConflicts(edits, grants, catalogue),
+      ...findCopyConflicts(copies, drafts, catalogue),
+    ],
     fresh,
     meteredBy,
     touches,

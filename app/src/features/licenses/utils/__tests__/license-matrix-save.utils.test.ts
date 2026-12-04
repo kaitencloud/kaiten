@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
+  findCopyConflicts,
   findMatrixConflicts,
   matrixConflictKey,
 } from '../license-matrix-conflicts.utils';
@@ -255,7 +256,7 @@ describe('planMatrixColumn: a draft or an archived column', () => {
     ]);
     const plan = planColumn(
       {
-        copy: { baseSlug: 'pro', familyKey: 'pro', target: draft.grants },
+        copy: { baseSlug: 'pro', familyKey: 'pro', unmarked: draft.grants },
         edits: [
           edit('pro-v2', 'seats', limit(60), { kind: 'unlimited', perResource: false }),
           edit('pro-v2', 'sso', included, notIncluded),
@@ -378,7 +379,7 @@ describe('touchedColumns and planMatrixSave', () => {
       new Map([
         [
           'starter-v3',
-          { baseSlug: 'starter', familyKey: 'starter', target: new Map() },
+          { baseSlug: 'starter', familyKey: 'starter', unmarked: new Map() },
         ],
       ]),
       () => 'pro-v2',
@@ -490,6 +491,39 @@ describe('planMatrixSave: several columns', () => {
     expect(plans[1]?.startedFrom?.version).toBe('1');
   });
 
+  it('gives the family’s new draft to a later column when the first one’s is blocked or changes nothing', () => {
+    const v3 = version('pro-v3', '3', 'PUBLISHED', [grant('seats', limit(70))]);
+    const withCredits = version('pro', '1', 'PUBLISHED', [
+      ...pro.grants.values(),
+      grant('credits', limit(1000)),
+    ]);
+    const planFirst = (first: MatrixEdit) =>
+      planMatrixSave(
+        touchedColumns(
+          [first, edit('pro-v3', 'seats', limit(70), limit(90))],
+          new Map(),
+          () => undefined,
+        ),
+        new Map([
+          ['pro', withCredits],
+          ['pro-v3', v3],
+        ]),
+        new Map(),
+        { aiAvailable: false, catalogue },
+      ).map((plan) => [plan.sourceSlug, plan.create, plan.blocked]);
+
+    // A new draft of v1 would grant AI credits while they are off.
+    expect(planFirst(edit('pro', 'sso', included, notIncluded))).toEqual([
+      ['pro', true, 'aiUnavailable'],
+      ['pro-v3', true, undefined],
+    ]);
+    // v1's edit reads what it already holds.
+    expect(planFirst(edit('pro', 'seats', limit(40), limit(50, 20)))).toEqual([
+      ['pro', false, undefined],
+      ['pro-v3', true, undefined],
+    ]);
+  });
+
   it('blocks a column whose version was deleted since', () => {
     const touches = touchedColumns(
       [edit('pro-v2', 'seats', limit(60), limit(90))],
@@ -512,7 +546,7 @@ describe('planMatrixSave: several columns', () => {
     const touches = touchedColumns(
       [],
       new Map([
-        ['pro-v2', { baseSlug: 'pro', familyKey: 'pro', target: draft.grants }],
+        ['pro-v2', { baseSlug: 'pro', familyKey: 'pro', unmarked: draft.grants }],
       ]),
       () => undefined,
     );
@@ -530,12 +564,12 @@ describe('planMatrixSave: several columns', () => {
     expect(plan?.forget).toEqual(['pro-v2']);
   });
 
-  it('completes an unfinished draft from what it is to hold, a BOOLEAN at false and a grant the catalogue lost included', () => {
+  it('completes an unfinished draft with the grants no cell marks, a BOOLEAN at false and a grant the catalogue lost, and lists them', () => {
     const lost = { ...grant('seats', limit(5)), entitlementSlug: 'exports' };
-    const target = grantMapOf([falseGrant('sso'), lost, grant('seats', limit(80))]);
+    const unmarked = grantMapOf([falseGrant('sso'), lost]);
     const touches = touchedColumns(
       [],
-      new Map([['pro-v2', { baseSlug: 'pro', familyKey: 'pro', target }]]),
+      new Map([['pro-v2', { baseSlug: 'pro', familyKey: 'pro', unmarked }]]),
       () => undefined,
     );
 
@@ -552,7 +586,76 @@ describe('planMatrixSave: several columns', () => {
       ['add', 'sso'],
       ['add', 'exports'],
     ]);
+    expect(plan?.copied).toEqual(['sso', 'exports']);
     expect(plan?.copyFrom).toBe('pro');
+  });
+
+  it('writes on an unfinished draft only what the buffer still holds: a cell put back is not written', () => {
+    // The first save wrote nothing but meant seats at 80: that edit was
+    // restated on the draft, then put back by the person.
+    const touches = touchedColumns(
+      [],
+      new Map([
+        ['pro-v2', { baseSlug: 'pro', familyKey: 'pro', unmarked: new Map() }],
+      ]),
+      () => undefined,
+    );
+
+    const [plan] = planMatrixSave(
+      touches,
+      new Map([['pro-v2', version('pro-v2', '2', 'DRAFT', [])]]),
+      new Map(),
+      { aiAvailable: true, catalogue },
+    );
+
+    expect(plan?.ops).toEqual([]);
+    expect(plan?.changes).toEqual([]);
+    expect(plan?.copied).toEqual([]);
+    expect(plan?.copyFrom).toBe('pro');
+  });
+
+  it('lists a grant an unfinished draft was still to copy and someone saved otherwise since, and leaves one no cell shows', () => {
+    const lost = { ...grant('seats', limit(5)), entitlementSlug: 'exports' };
+    const copy = {
+      baseSlug: 'pro',
+      familyKey: 'pro',
+      unmarked: grantMapOf([falseGrant('sso'), lost]),
+    };
+    const now = version('pro-v2', '2', 'DRAFT', [
+      grant('sso', included),
+      { ...lost, value: { type: 'number', value: 9 } },
+    ]);
+
+    const conflicts = findCopyConflicts(
+      new Map([['pro-v2', copy]]),
+      new Map([['pro-v2', now.grants]]),
+      catalogue,
+    );
+    const [plan] = planMatrixSave(
+      touchedColumns([], new Map([['pro-v2', copy]]), () => undefined),
+      new Map([['pro-v2', now]]),
+      new Map(),
+      { aiAvailable: true, catalogue },
+    );
+
+    expect(conflicts).toEqual([
+      {
+        edit: {
+          after: notIncluded,
+          before: notIncluded,
+          destination: 'version',
+          entitlementSlug: 'sso',
+          familyKey: 'pro',
+          versionSlug: 'pro-v2',
+        },
+        now: included,
+      },
+    ]);
+    // Overwritten once the person saw it; the grant no cell shows stays.
+    expect(plan?.ops).toEqual([
+      { entitlementSlug: 'sso', grant: falseGrant('sso'), kind: 'update' },
+    ]);
+    expect(plan?.copied).toEqual(['sso']);
   });
 });
 

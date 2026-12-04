@@ -177,3 +177,45 @@ export function diffMatrixGrants(
   }
   return ops;
 }
+
+/** Whether a cell shows the grant of an entitlement, so that the review can list it. */
+const shownByCell = (
+  catalogue: MatrixCatalogue,
+  grants: MatrixGrantMap,
+  entitlementSlug: string,
+) => {
+  const cell = cellOfGrants(catalogue, grants, entitlementSlug);
+  return cell !== undefined && cell.kind !== 'combined';
+};
+
+/**
+ * What is left to write of the grants a draft is to hold as they were copied
+ * from its base, against what it holds now. A grant it does not hold is
+ * `left` to add. One it holds otherwise was saved by someone else since the
+ * save that made the draft (a write that went through is no longer to copy):
+ * when a cell shows it, it is `changed`, which the review lists and the
+ * person overwrites or reloads, and `left`; when no cell shows it, it is left
+ * as it is, since nothing could be shown before writing over it.
+ */
+export function copiedLeft(
+  copied: MatrixGrantMap,
+  held: MatrixGrantMap,
+  catalogue: MatrixCatalogue,
+): { changed: string[]; left: Map<string, MatrixGrant> } {
+  const changed: string[] = [];
+  const left = new Map<string, MatrixGrant>();
+  for (const [entitlementSlug, grant] of copied) {
+    const now = held.get(entitlementSlug);
+    if (!now) {
+      left.set(entitlementSlug, grant);
+    } else if (
+      !sameGrant(now, grant) &&
+      shownByCell(catalogue, copied, entitlementSlug) &&
+      shownByCell(catalogue, held, entitlementSlug)
+    ) {
+      changed.push(entitlementSlug);
+      left.set(entitlementSlug, grant);
+    }
+  }
+  return { changed, left };
+}

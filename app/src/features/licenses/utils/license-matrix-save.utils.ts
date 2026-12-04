@@ -4,6 +4,7 @@ import { getCommercialFieldsToCopy } from './license-commercial.utils';
 import {
   cellOfGrants,
   type MatrixCatalogue,
+  type MatrixGrantMap,
 } from './license-matrix-grants.utils';
 import { sameMatrixValue } from './license-matrix-edit.utils';
 import {
@@ -65,7 +66,9 @@ function resolveChoice(
  * go to a new draft made from it, or to the family's draft. A draft column is
  * written in place, with the published columns that continue it; an archived
  * or deleted one is not written. One save starts at most one draft of a
- * family: the second published column that asks for one waits for the next.
+ * family: once a column's plan creates one, a later published column that
+ * asks for another waits for the next save. A column whose new draft is
+ * blocked, or would change nothing, creates none and does not hold the next.
  */
 export function planMatrixSave(
   touches: readonly MatrixSaveTouch[],
@@ -109,24 +112,60 @@ export function planMatrixSave(
       add(alone, member);
     } else {
       member.choice = resolveChoice(touch.sourceSlug, member.draft, choices);
-      const key =
+      // A new draft is one column's alone: whether it holds the family's one
+      // new draft of this save is known once it is planned.
+      add(
         member.choice.kind === 'continue'
           ? `version:${member.choice.draftSlug}`
-          : `new:${touch.familyKey}`;
-      const started = key.startsWith('new:') ? groups.get(key) : undefined;
-      if (started) {
-        add(alone, member, {
-          block: 'secondNewDraft',
-          startedFrom: started.members[0]?.source.license,
-        });
-      } else {
-        add(key, member);
-      }
+          : `new:${touch.sourceSlug}`,
+        member,
+      );
     }
   }
-  return [...groups].map(([key, group]) =>
-    planGroup(key, group, fresh, context),
-  );
+
+  // The base of the draft each family already starts in this save.
+  const started = new Map<string, License>();
+  return [...groups].map(([key, group]) => {
+    if (!key.startsWith('new:')) return planGroup(key, group, fresh, context);
+    const { source, touch } = group.members[0]!;
+    const startedFrom = started.get(touch.familyKey);
+    if (startedFrom) {
+      return planGroup(
+        `column:${touch.sourceSlug}`,
+        { ...group, block: 'secondNewDraft', startedFrom },
+        fresh,
+        context,
+      );
+    }
+    const plan = planGroup(key, group, fresh, context);
+    if (plan.create && !plan.blocked) {
+      started.set(touch.familyKey, source.license);
+    }
+    return plan;
+  });
+}
+
+/** What a plan writes on a cell of the version, as an edit of it; nothing when no cell marks it. */
+function restatedEdit(
+  plan: MatrixColumnPlan,
+  op: MatrixColumnPlan['ops'][number],
+  targetSlug: string,
+  catalogue: MatrixCatalogue,
+): MatrixEdit | undefined {
+  const before = cellOfGrants(catalogue, plan.current, op.entitlementSlug);
+  const after = cellOfGrants(catalogue, plan.target, op.entitlementSlug);
+  if (!before || !after || before.kind === 'combined') return undefined;
+  if (after.kind === 'combined' || sameMatrixValue(before, after)) {
+    return undefined;
+  }
+  return {
+    after,
+    before,
+    destination: 'version',
+    entitlementSlug: op.entitlementSlug,
+    familyKey: plan.familyKey,
+    versionSlug: targetSlug,
+  };
 }
 
 /**
@@ -134,9 +173,9 @@ export function planMatrixSave(
  * is known: one per write still to send, from what the version holds now to
  * what it gets. Each write that goes through takes its own away, so after a
  * failure the buffer holds what is left, on the draft that was made, and the
- * next save completes that draft instead of making another. A grant that
- * reads like no grant (a `BOOLEAN` at `false` copied from the base) cannot be
- * told apart from its absence there, and is not kept.
+ * next save completes that draft instead of making another. A grant no cell
+ * marks (a `BOOLEAN` at `false` copied from the base reads like no grant) is
+ * not an edit: `unmarkedGrants` keeps it.
  */
 export function restatedEdits(
   plan: MatrixColumnPlan,
@@ -144,21 +183,27 @@ export function restatedEdits(
   catalogue: MatrixCatalogue,
 ): MatrixEdit[] {
   return plan.ops.flatMap((op) => {
-    const before = cellOfGrants(catalogue, plan.current, op.entitlementSlug);
-    const after = cellOfGrants(catalogue, plan.target, op.entitlementSlug);
-    if (!before || !after || before.kind === 'combined') return [];
-    if (after.kind === 'combined' || sameMatrixValue(before, after)) return [];
-    return [
-      {
-        after,
-        before,
-        destination: 'version' as const,
-        entitlementSlug: op.entitlementSlug,
-        familyKey: plan.familyKey,
-        versionSlug: targetSlug,
-      },
-    ];
+    const edit = restatedEdit(plan, op, targetSlug, catalogue);
+    return edit ? [edit] : [];
   });
+}
+
+/**
+ * The grants a new draft is to get that no edit can stand for, which the
+ * buffer keeps with the unfinished draft (`MatrixDraftCopy.unmarked`): every
+ * other grant it is to get is restated as an edit of it.
+ */
+export function unmarkedGrants(
+  plan: MatrixColumnPlan,
+  catalogue: MatrixCatalogue,
+): MatrixGrantMap {
+  return new Map(
+    plan.ops.flatMap((op) =>
+      op.kind !== 'remove' && !restatedEdit(plan, op, '', catalogue)
+        ? [[op.entitlementSlug, op.grant] as const]
+        : [],
+    ),
+  );
 }
 
 /** What creates the new draft of a published version: its family, name, type and terms. */

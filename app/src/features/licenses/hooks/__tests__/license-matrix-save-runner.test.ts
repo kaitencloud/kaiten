@@ -25,6 +25,7 @@ import {
   limit,
   notIncluded,
 } from '../../utils/__tests__/license-matrix-save.fixtures';
+import { findCopyConflicts } from '../../utils/license-matrix-conflicts.utils';
 import { runMatrixSave } from '../license-matrix-save-runner';
 
 /**
@@ -299,6 +300,86 @@ describe('runMatrixSave', () => {
     expect(buffer.store.state.copies.size).toBe(0);
   });
 
+  it('does not write a cell of an unfinished draft the person put back after a failure', async () => {
+    const server = createServer();
+    const buffer = createLicenseMatrixBufferStore();
+    editPro(buffer);
+    server.failNext(2);
+
+    await save(server, buffer);
+    expect(server.written).toEqual(['add pro-v2 seats']);
+    // SSO, copied from v1, is marked on the draft; the person undoes it.
+    buffer.actions.revert('pro-v2', 'sso');
+
+    const second = await save(server, buffer);
+
+    expect(second.failure).toBeUndefined();
+    expect(server.written).toEqual(['add pro-v2 seats']);
+    expect(server.read('pro-v2').grants.has('sso')).toBe(false);
+    expect(buffer.store.state.copies.size).toBe(0);
+  });
+
+  it('does not write again over a grant of an unfinished draft saved by someone else since', async () => {
+    const server = createServer();
+    const buffer = createLicenseMatrixBufferStore();
+    editPro(buffer);
+    server.failNext(2);
+
+    await save(server, buffer);
+    // Seats went through; someone sets it to 60 on the License page.
+    server.seed('pro-v2', server.read('pro-v2').license, [
+      grant('seats', limit(60)),
+    ]);
+
+    const second = await save(server, buffer);
+
+    expect(second.failure).toBeUndefined();
+    expect(server.written).toEqual(['add pro-v2 seats', 'add pro-v2 sso']);
+    expect(server.read('pro-v2').grants.get('seats')).toEqual(
+      grant('seats', limit(60)),
+    );
+  });
+
+  it('lists a grant no cell marks that someone saved otherwise since, and writes it only once the person overwrites', async () => {
+    const server = createServer();
+    server.seed('pro', license('pro', '1', 'PUBLISHED'), [
+      grant('seats', limit(50)),
+      falseGrant('sso'),
+    ]);
+    const buffer = createLicenseMatrixBufferStore();
+    editPro(buffer);
+    server.failNext(2);
+
+    await save(server, buffer);
+    server.seed('pro-v2', server.read('pro-v2').license, [
+      grant('seats', limit(80)),
+      grant('sso', included),
+    ]);
+    const conflicts = () =>
+      findCopyConflicts(
+        buffer.store.state.copies,
+        new Map([['pro-v2', server.read('pro-v2').grants]]),
+        catalogue,
+      );
+
+    expect(conflicts().map(({ edit, now }) => [edit.entitlementSlug, now])).toEqual(
+      [['sso', included]],
+    );
+    // "Reload" takes theirs: the copy no longer writes it.
+    for (const { edit } of conflicts()) {
+      buffer.actions.revert(edit.versionSlug, edit.entitlementSlug);
+    }
+    expect(conflicts()).toEqual([]);
+
+    await save(server, buffer);
+
+    expect(server.written).toEqual(['add pro-v2 seats']);
+    expect(server.read('pro-v2').grants.get('sso')).toEqual(
+      grant('sso', included),
+    );
+    expect(buffer.store.state.copies.size).toBe(0);
+  });
+
   it('forgets an unfinished draft published since, and makes no draft of it', async () => {
     const server = createServer();
     server.seed('pro-v2', license('pro-v2', '2', 'PUBLISHED'), []);
@@ -306,7 +387,7 @@ describe('runMatrixSave', () => {
     buffer.actions.startCopy('pro-v2', {
       baseSlug: 'pro',
       familyKey: 'pro',
-      target: new Map([['seats', grant('seats', limit(80))]]),
+      unmarked: new Map([['seats', grant('seats', limit(80))]]),
     });
 
     const outcome = await save(server, buffer);

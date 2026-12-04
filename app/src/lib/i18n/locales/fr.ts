@@ -2534,7 +2534,9 @@ export default {
           choiceContinue: 'Continuer le brouillon v{{number}}',
           choiceNew: 'Nouveau brouillon depuis v{{number}}',
           finishCopy:
-            'Termine ce brouillon : ce qui lui manque encore de la version dont il est issu, et ses prix.',
+            'Termine ce brouillon : les modifications listées, et les prix de la version dont il est issu.',
+          copied:
+            'Copie aussi, tels qu’ils sont dans la version dont il est issu : {{names}}.',
           forgotten:
             'Cette version n’est plus un brouillon : la matrice ne la termine plus.',
           drop: 'Abandonner ces modifications',

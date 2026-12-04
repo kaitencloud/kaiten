@@ -34,21 +34,26 @@ export type MatrixEditIndex = ReadonlyMap<
 
 /**
  * A draft a save made from a published version and has not finished: the
- * grants it is to have (its base's, with the edits applied, copied as they
- * are), and the base whose prices (and conversion rules) it takes.
+ * base whose prices (and conversion rules) it takes, and the grants copied
+ * from that base that no cell can mark and that are not written yet (a
+ * `BOOLEAN` at `false`, which reads "not included", a grant of an entitlement
+ * the catalogue lost or a combined one). Everything else the draft is to hold
+ * is an edit of the buffer, so that undoing it is not written behind the
+ * person's back.
  */
 export type MatrixDraftCopy = {
   baseSlug: string;
   familyKey: string;
-  target: MatrixGrantMap;
+  unmarked: MatrixGrantMap;
 };
 
 export type LicenseMatrixBufferStoreState = {
   /**
    * The drafts a save made and has not finished, by draft slug. The next save
-   * brings each to its `target` and finishes the copy of the prices from
-   * where it stopped, so a grant the buffer cannot mark (a `BOOLEAN` at
-   * `false` copied as it is) is not lost.
+   * writes what is left of each one's `unmarked` grants, with the edits of
+   * the draft, and finishes the copy of the prices from where it stopped, so
+   * a grant the buffer cannot mark (a `BOOLEAN` at `false` copied as it is)
+   * is not lost.
    */
   copies: ReadonlyMap<string, MatrixDraftCopy>;
   edits: MatrixEditIndex;
@@ -81,13 +86,34 @@ export type LicenseMatrixBufferStoreActions = {
     toVersionSlug: string,
     edits: readonly MatrixEdit[],
   ) => void;
-  /** Puts one cell back to what the matrix had loaded. */
+  /**
+   * Puts one cell back to what the matrix had loaded: its edit goes, and so
+   * does its grant still to copy on a draft a save left unfinished. A save
+   * calls it for each write that went through.
+   */
   revert: (versionSlug: string, entitlementSlug: string) => void;
   /** A save made `draftSlug`: remembered until it reaches its target and has its prices. */
   startCopy: (draftSlug: string, copy: MatrixDraftCopy) => void;
-  /** Sets a cell. A value equal to what was loaded removes the edit. */
+  /**
+   * Sets a cell. A value equal to what was loaded removes the edit. On a draft
+   * a save left unfinished, the cell is the person's from then on: its grant
+   * still to copy is dropped.
+   */
   setEdit: (input: SetMatrixEditInput) => void;
 };
+
+/** The unfinished copies, without the grant of one cell of one draft. */
+function withoutUnmarked(
+  copies: ReadonlyMap<string, MatrixDraftCopy>,
+  draftSlug: string,
+  entitlementSlug: string,
+): ReadonlyMap<string, MatrixDraftCopy> {
+  const copy = copies.get(draftSlug);
+  if (!copy?.unmarked.has(entitlementSlug)) return copies;
+  const unmarked = new Map(copy.unmarked);
+  unmarked.delete(entitlementSlug);
+  return new Map(copies).set(draftSlug, { ...copy, unmarked });
+}
 
 function withVersion(
   edits: MatrixEditIndex,
@@ -116,6 +142,17 @@ export function createLicenseMatrixBufferStore() {
   });
   const update = (change: (edits: MatrixEditIndex) => MatrixEditIndex) =>
     store.setState((state) => ({ ...state, edits: change(state.edits) }));
+  // One cell changes: its edit, and, on a draft a save left unfinished, what
+  // it was still to copy there, which goes.
+  const updateCell = (
+    versionSlug: string,
+    entitlementSlug: string,
+    change: (cells: Map<string, MatrixEdit>) => void,
+  ) =>
+    store.setState((state) => ({
+      copies: withoutUnmarked(state.copies, versionSlug, entitlementSlug),
+      edits: withVersion(state.edits, versionSlug, change),
+    }));
 
   const actions: LicenseMatrixBufferStoreActions = {
     // A copy of prices left unfinished is forgotten too: the License page's
@@ -148,10 +185,8 @@ export function createLicenseMatrixBufferStore() {
       }),
 
     revert: (versionSlug, entitlementSlug) =>
-      update((edits) =>
-        withVersion(edits, versionSlug, (cells) =>
-          cells.delete(entitlementSlug),
-        ),
+      updateCell(versionSlug, entitlementSlug, (cells) =>
+        cells.delete(entitlementSlug),
       ),
 
     startCopy: (draftSlug, copy) =>
@@ -161,16 +196,14 @@ export function createLicenseMatrixBufferStore() {
       })),
 
     setEdit: ({ loaded, value, ...cell }) =>
-      update((edits) =>
-        withVersion(edits, cell.versionSlug, (cells) => {
-          const before = cells.get(cell.entitlementSlug)?.before ?? loaded;
-          if (sameMatrixValue(before, value)) {
-            cells.delete(cell.entitlementSlug);
-          } else {
-            cells.set(cell.entitlementSlug, { ...cell, after: value, before });
-          }
-        }),
-      ),
+      updateCell(cell.versionSlug, cell.entitlementSlug, (cells) => {
+        const before = cells.get(cell.entitlementSlug)?.before ?? loaded;
+        if (sameMatrixValue(before, value)) {
+          cells.delete(cell.entitlementSlug);
+        } else {
+          cells.set(cell.entitlementSlug, { ...cell, after: value, before });
+        }
+      }),
   };
 
   return { actions, store };

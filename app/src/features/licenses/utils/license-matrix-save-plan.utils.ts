@@ -4,6 +4,7 @@ import type { MatrixEdit } from '../store/license-matrix-buffer-store';
 import {
   applyMatrixEdits,
   cellOfGrants,
+  copiedLeft,
   diffMatrixGrants,
   type MatrixCatalogue,
   type MatrixGrantMap,
@@ -105,6 +106,7 @@ export type Group = {
 type Common = Omit<
   MatrixColumnPlan,
   | 'changes'
+  | 'copied'
   | 'copyFrom'
   | 'create'
   | 'current'
@@ -113,7 +115,12 @@ type Common = Omit<
   | 'targetSlug'
 >;
 
-/** The draft a group writes on: its columns' edits applied in order, on what it holds, or on what it is to hold while unfinished. */
+/**
+ * The draft a group writes on: its columns' edits applied in order, on what
+ * it holds. On a draft a save left unfinished, what is left of the grants it
+ * copied and no cell marks comes first (`copiedLeft`); everything else it
+ * still lacks is an edit of the buffer, so a cell put back is not written.
+ */
 function planOnVersion(
   common: Common,
   members: readonly Member[],
@@ -124,8 +131,11 @@ function planOnVersion(
   const edits = members.map((member) => member.touch.edits);
   const copy = members.find((member) => member.touch.sourceSlug === slug)?.touch
     .copy;
+  const { left } = copy
+    ? copiedLeft(copy.unmarked, on.grants, context.catalogue)
+    : { left: EMPTY };
   const target = applyInOrder(
-    copy?.target ?? on.grants,
+    new Map([...on.grants, ...left]),
     edits,
     context.catalogue,
   );
@@ -137,6 +147,10 @@ function planOnVersion(
         on.grants,
         target,
         context.catalogue,
+      ),
+      // What it writes as copied: listed, since no edit stands for it.
+      copied: [...left].flatMap(([entitlementSlug, grant]) =>
+        target.get(entitlementSlug) === grant ? [entitlementSlug] : [],
       ),
       copyFrom: copy?.baseSlug,
       create: false,
@@ -171,6 +185,7 @@ function planNewDraft(
     return {
       ...common,
       changes,
+      copied: [],
       copyFrom: undefined,
       create: false,
       current: source.grants,
@@ -183,6 +198,7 @@ function planNewDraft(
     {
       ...common,
       changes,
+      copied: [],
       copyFrom: common.sourceSlug,
       create: true,
       current: EMPTY,
@@ -243,6 +259,7 @@ export function planGroup(
       target,
       context.catalogue,
     ),
+    copied: [],
     copyFrom: undefined,
     create: false,
     current: first.source.grants,

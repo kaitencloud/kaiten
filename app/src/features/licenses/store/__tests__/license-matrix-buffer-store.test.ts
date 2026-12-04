@@ -180,7 +180,7 @@ describe('createLicenseMatrixBufferStore', () => {
 
   it('remembers an unfinished draft until it is finished, and forgets it on Discard', () => {
     const { actions, store } = createLicenseMatrixBufferStore();
-    const copy = { baseSlug: 'pro', familyKey: 'family-pro', target: new Map() };
+    const copy = { baseSlug: 'pro', familyKey: 'family-pro', unmarked: new Map() };
 
     actions.startCopy('pro-v2', copy);
     expect(selectMatrixPendingCopyCount(store.state)).toBe(1);
@@ -193,6 +193,29 @@ describe('createLicenseMatrixBufferStore', () => {
     actions.startCopy('pro-v2', copy);
     actions.discardAll();
     expect(selectMatrixPendingCopyCount(store.state)).toBe(0);
+  });
+
+  it('drops a grant an unfinished draft was still to copy once its cell is set, put back or written', () => {
+    const { actions, store } = createLicenseMatrixBufferStore();
+    const grantOf = (entitlementSlug: string) => ({
+      entitlementSlug,
+      limitCapExceededOveragePercent: null,
+      unlimited: false,
+      value: { type: 'boolean', value: false },
+    });
+    actions.startCopy('pro-v2', {
+      baseSlug: 'pro',
+      familyKey: 'family-pro',
+      unmarked: new Map(['sso', 'audit', 'export'].map((slug) => [slug, grantOf(slug)])),
+    });
+
+    actions.setEdit({ ...ssoOnStarterDraft, familyKey: 'family-pro', versionSlug: 'pro-v2' });
+    actions.revert('pro-v2', 'audit');
+
+    expect([...(store.state.copies.get('pro-v2')?.unmarked.keys() ?? [])]).toEqual([
+      'export',
+    ]);
+    expect(selectMatrixEdit(store.state, 'pro-v2', 'sso')).toBeDefined();
   });
 
   it('gives each mounted matrix its own buffer', () => {

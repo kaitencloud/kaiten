@@ -8,6 +8,7 @@ import {
   type MatrixColumnPlan,
   matrixDraftBody,
   restatedEdits,
+  unmarkedGrants,
 } from '../utils/license-matrix-save.utils';
 
 /** What the runner calls: the API, the copy of prices and rules, the buffer. */
@@ -20,8 +21,9 @@ export type MatrixSaveDeps = {
   /**
    * Gives a draft what its base sells, from where a copy stopped: absent
    * where there is nothing to copy (billing off and no conversion rule). The
-   * grants a draft is to hold are not this: the buffer keeps them
-   * (`startCopy`) until the draft has them all.
+   * grants a draft is to hold are not this: the buffer keeps them, as edits
+   * of the draft and, for those no cell marks, with the unfinished draft
+   * (`startCopy`), until each is written.
    */
   copy?: {
     /** Checks, before the draft exists, that the base's prices can be copied. */
@@ -41,10 +43,10 @@ export type MatrixSaveOutcome = {
 
 /**
  * Brings one version to its target: the new draft first when there is one,
- * remembered as unfinished with what it is to hold, the edits of the plan's
- * columns restated on the version written, then each write, which drops its
- * own edit once it went through, then the copy of the base's prices and
- * rules. Nothing is published.
+ * remembered as unfinished with the grants it is to get that no cell marks,
+ * the edits of the plan's columns restated on the version written, then each
+ * write, which drops its own edit (or unmarked grant) once it went through,
+ * then the copy of the base's prices and rules. Nothing is published.
  */
 async function runColumn(
   plan: MatrixColumnPlan,
@@ -64,7 +66,7 @@ async function runColumn(
     deps.actions.startCopy(targetSlug, {
       baseSlug: plan.sourceSlug,
       familyKey: plan.familyKey,
-      target: plan.target,
+      unmarked: unmarkedGrants(plan, deps.catalogue),
     });
   }
   const sources = plan.sources.map((source) => source.slug);

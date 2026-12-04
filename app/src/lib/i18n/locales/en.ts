@@ -2489,7 +2489,9 @@ export default {
           choiceContinue: 'Continue v{{number}}, draft',
           choiceNew: 'Start another draft from v{{number}}',
           finishCopy:
-            'Finishes this draft: what it still lacks of the version it was made from, and its prices.',
+            'Finishes this draft: the changes listed, and the prices of the version it was made from.',
+          copied:
+            'Also copies, as they are in the version it was made from: {{names}}.',
           forgotten:
             'This version is no longer a draft: the matrix no longer finishes it.',
           drop: 'Drop these changes',

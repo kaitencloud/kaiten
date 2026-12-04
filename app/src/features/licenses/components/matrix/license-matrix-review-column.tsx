@@ -234,6 +234,11 @@ export function LicenseMatrixReviewColumn(
           {t(`${REVIEW}.finishCopy`)}
         </p>
       ) : null}
+      {plan.copied.length > 0 && !plan.blocked ? (
+        <p className="text-sm text-muted-foreground">
+          {t(`${REVIEW}.copied`, { names: plan.copied.map(nameOf).join(', ') })}
+        </p>
+      ) : null}
       {idle && plan.forget.length > 0 ? (
         <p className="text-sm text-muted-foreground">
           {t(`${REVIEW}.forgotten`)}

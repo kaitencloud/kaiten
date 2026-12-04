@@ -59,6 +59,12 @@ export type MatrixPlannedChange = {
 export type MatrixColumnPlan = {
   blocked?: MatrixColumnBlock;
   changes: MatrixPlannedChange[];
+  /**
+   * On a draft a save left unfinished: the grants it writes as they were
+   * copied from its base, which no cell marks (a `BOOLEAN` at `false`, an
+   * entitlement the catalogue lost or a combined one), by entitlement slug.
+   */
+  copied: string[];
   /** The base whose active prices (and conversion rules) the draft takes. */
   copyFrom: string | undefined;
   /** A new draft is made from `source` before anything is written. */
