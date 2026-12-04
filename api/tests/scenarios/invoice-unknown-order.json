@@ -1,0 +1,15 @@
+{
+  "name": "invoice-unknown-order",
+  "doc": "The order in which an invoice action is refused when the invoice does not exist: the shape of the request is read before the invoice is looked up, and the invoice before its status or the date. No setup: the same refusals on a real invoice are in invoice-actions.",
+  "setup": [],
+  "steps": [
+    {"call":"POST /invoices/00000000-0000-4000-8000-000000000000/mark-paid","note":"a malformed reference is refused before the invoice is looked up","body":{"externalReference":""},"expect":{"status":422,"code":"MarkInvoicePaid.InvalidExternalReference"}},
+    {"call":"POST /invoices/00000000-0000-4000-8000-000000000000/mark-paid","body":{"externalReference":"INV-1"},"expect":{"status":404,"code":"MarkInvoicePaid.NotFound"}},
+    {"call":"POST /invoices/00000000-0000-4000-8000-000000000000/mark-paid","note":"the invoice is looked up before the date is read","body":{"paidAt":"2999-01-01T00:00:00Z"},"expect":{"status":404,"code":"MarkInvoicePaid.NotFound"}},
+    {"call":"POST /invoices/00000000-0000-4000-8000-000000000000/write-off","body":{"reason":""},"expect":{"status":422,"code":"WriteOffInvoice.ReasonRequired"}},
+    {"call":"POST /invoices/00000000-0000-4000-8000-000000000000/write-off","body":{"reason":"customer gone"},"expect":{"status":404,"code":"WriteOffInvoice.NotFound"}},
+    {"call":"POST /invoices/00000000-0000-4000-8000-000000000000/void","body":{"reason":""},"expect":{"status":422,"code":"VoidInvoice.ReasonRequired"}},
+    {"call":"POST /invoices/00000000-0000-4000-8000-000000000000/void","body":{"reason":"x"},"expect":{"status":404,"code":"VoidInvoice.NotFound"}},
+    {"call":"POST /invoices/00000000-0000-4000-8000-000000000000/recompose","expect":{"status":404,"code":"RecomposeInvoice.NotFound"}}
+  ]
+}
