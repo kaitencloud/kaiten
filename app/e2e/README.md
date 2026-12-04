@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | `e2e/app/` | Application | `playwright.app.config.ts` | Drives the real console in Chromium, signed in by bypass, with the API served by Mock Service Worker (MSW). |
 | `e2e/tests/` | Storybook | `playwright.config.ts` | Visual regression: compares screenshots of stable stories with committed baselines. |
-| `e2e/stack/` | Authenticated stack | `playwright.stack.config.ts` | Real API, PostgreSQL, gateway, signed local identity and SSE; and the billing screens against what the API composes and decides itself. |
+| `e2e/stack/` | Authenticated stack | `playwright.stack.config.ts` | Real API, PostgreSQL, gateway, signed local identity and SSE; the billing screens against what the API composes and decides itself; and the shared scenarios of `api/tests/scenarios` through the gateway, with no browser. Runs on pull requests that touch the stack, and every night on `main`. |
 
 Interactions of an isolated component do not belong in Playwright. Write them as a story with a `play` function, run by `pnpm run test:stories`. The [testing documentation](../docs/06-testing/README.md) says how to choose between the kinds of test, and [integration tests](../docs/06-testing/integration-tests.md) explains how each suite runs.
 
@@ -17,7 +17,7 @@ Every command on this page runs from `app/`. Install Chromium once with `pnpm ex
 | Command | What it does |
 | --- | --- |
 | `pnpm run test:e2e:app` | Runs the application suite. Playwright starts the dev server itself on port 3100, which must be free. |
-| `pnpm run test:e2e:stack` | Builds an isolated Compose stack, runs the five authenticated smokes and the four about billing, and removes its data. Needs Docker. |
+| `pnpm run test:e2e:stack` | Builds an isolated Compose stack, runs the five authenticated smokes, the four about billing and the shared scenarios, and removes its data. Needs Docker. Arguments after the script name go to Playwright: `pnpm run test:e2e:stack shared-scenarios`. |
 | `pnpm run test:e2e:dev-mock` | Runs the real dev mock command and verifies its seeded world after reload. No stack. |
 | `pnpm run test:cel-engine:browser` | After `build:wasm`, tests the app's loader and half-typed CEL rules in Chromium. |
 | `pnpm run test:e2e` | Runs the Storybook suite. Every test is skipped unless `CI` or `VISUAL_TESTS=true` is set. |
@@ -73,6 +73,7 @@ e2e/
 │   │   ├── drivers/          # page objects for screens, dialogs and forms
 │   │   ├── fixtures/         # builders for reusable entities
 │   │   ├── mocks/            # install-*-app-mocks.ts: put a model's state into the page
+│   │   ├── shared-scenarios/ # the reading and the comparison of `api/tests/scenarios`, shared by the console's unit runner and the stack's
 │   │   └── model/            # in-memory state behind the mocks
 │   └── <pack>/               # one folder per object, workspace or cross-cutting concern
 │       ├── <pack>.scenarios.ts   # test data, where the pack owns some
@@ -263,6 +264,26 @@ immediate mode, with a reason), the spec reads the cancellation back from the AP
 and follows the dialog to the final invoice: it is billed to the new name, while
 the activation invoice, issued before the rename, keeps the old one. The tab
 then reads as an ended subscription, with the two invoices.
+`shared-scenarios.stack.spec.ts` plays the shared scenarios of
+[`api/tests/scenarios`](../../api/tests/scenarios/README.md) a third time, after
+the Go test (the handlers and a database it resets) and the console's unit suite
+(the mock): against the real API behind Envoy, with the configuration of the
+stack and a real token. It has no page: it uses Playwright's `request`, builds
+the world of each scenario over REST, as the Go side does, and compares every
+step with what the API is expected to answer (a deviation belongs to the mock
+and is ignored). The reading of the files and the comparison are the unit
+runner's, shared from `e2e/app/_support/shared-scenarios`. Nothing resets the
+database between two scenarios, so `scenario-isolation.ts` renames what each
+creates for the run (the README of the scenarios says how); `{startAtSoon}`
+reads the clock of the host, and a scenario that needs it is skipped on the
+29th to the 31st, as the Go test skips it. To make the API answer as it does in
+the Go test, the runner turns the period-close and invoice-push jobs off through
+a Compose override it writes in its temporary directory: a period then ends and
+stays open until a spec calls `POST /billing/close-periods`. A scenario that
+fails here and passes in Go is a finding about the gateway or the stack's
+configuration, to report and not to hide. `SCENARIOS_DIR` points the spec at a
+folder of drafts.
+
 `stack-api.ts` holds what the specs of billing share: the address of the API, the
 credentials of the first dev user, the sign-in of the console and the write of a
 setup that has to be accepted, and `stack-billable.ts` the setup of a customer
@@ -272,7 +293,10 @@ The runner removes its containers, volumes, network and temporary credentials
 in `finally`; existing local stacks are independent. Failed traces/screenshots
 are in `stack-test-results/`, the report in `stack-playwright-report/`.
 `.github/workflows/app-stack.yml` runs a dedicated job on PRs touching these
-boundaries. `check:ci` does not run this Docker/browser suite.
+boundaries, and every night at 03:30 UTC on `main`, half an hour after the
+application suite's own nightly run; a red night files a `Nightly authenticated
+stack run failed` issue, as that run does. `check:ci` does not run this
+Docker/browser suite.
 
 ## Visual regression
 

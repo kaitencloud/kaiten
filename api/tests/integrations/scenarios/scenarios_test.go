@@ -16,8 +16,10 @@ const scenariosDir = "../../scenarios"
 
 // TestScenarios plays each scenario file against the real handlers and
 // Postgres. The same files are played against the console's mock by
-// app/src/__tests__/shared-scenarios.test.ts: this side is the reference, and
-// when the API's behaviour changes it is the scenario that changes first.
+// app/src/__tests__/shared-scenarios.test.ts, and against the real API behind
+// the gateway by app/e2e/stack/shared-scenarios.stack.spec.ts: this side is the
+// reference, and when the API's behaviour changes it is the scenario that
+// changes first.
 //
 // The scenarios run one after the other, never in parallel: they share the
 // server, the database is reset between them, and the time they wait for is

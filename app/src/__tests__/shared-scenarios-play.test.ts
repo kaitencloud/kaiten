@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw/http';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { server } from './msw-server';
-import type { Step } from './shared-scenarios/format';
+import type { Step } from '../../e2e/app/_support/shared-scenarios/format';
 import { playStep } from './shared-scenarios/play';
 import { compileWorld } from './shared-scenarios/world';
 

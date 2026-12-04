@@ -4,8 +4,8 @@ import {
   fill,
   startAtSoon,
   subsetDiff,
-} from './shared-scenarios/compare';
-import { parseScenario } from './shared-scenarios/format';
+} from '../../e2e/app/_support/shared-scenarios/compare';
+import { parseScenario } from '../../e2e/app/_support/shared-scenarios/format';
 
 // The reading and the comparison of the shared scenarios (api/tests/scenarios),
 // which the Go test does the same way: what a file may say, and how an answer is

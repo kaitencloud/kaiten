@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createMockHandlers, undeclaredApiRequest } from '@/e2e/msw/handlers';
 import { server } from './msw-server';
-import { loadScenarios } from './shared-scenarios/format';
+import { loadScenarios } from '../../e2e/app/_support/shared-scenarios/format';
 import { playStep } from './shared-scenarios/play';
 import { compileWorld } from './shared-scenarios/world';
 

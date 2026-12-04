@@ -85,6 +85,22 @@ export function placeholders(value: unknown, into: string[] = []): string[] {
   return into;
 }
 
+/** Whether the step reads {startAtSoon}, in its call, body or what it expects. */
+export function stepUsesStartAtSoon(step: SetupStep | Step): boolean {
+  const used = placeholders(step.call);
+  placeholders(step.body, used);
+  if ('expect' in step) {
+    for (const e of step.expect.errors ?? []) placeholders(e, used);
+    placeholders(step.expect.body, used);
+  }
+  return used.includes(START_AT_SOON);
+}
+
+/** Whether any step of the scenario, its setup included, reads {startAtSoon}. */
+export function scenarioUsesStartAtSoon(scenario: Scenario): boolean {
+  return [...scenario.setup, ...scenario.steps].some(stepUsesStartAtSoon);
+}
+
 function expectFaults(want: Expect): string[] {
   const faults: string[] = [];
   if (want.status < 100 || want.status > 599) {

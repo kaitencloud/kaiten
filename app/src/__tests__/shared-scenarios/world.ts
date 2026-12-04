@@ -4,8 +4,12 @@ import { CustomerAppModel } from '../../../e2e/app/_support/model/customer-app-m
 import { EntitlementAppModel } from '../../../e2e/app/_support/model/entitlement-app-model';
 import { InstanceAppModel } from '../../../e2e/app/_support/model/instance-app-model';
 import { LicenseAppModel } from '../../../e2e/app/_support/model/license-app-model';
-import { dig, fill, type Variables } from './compare';
-import type { SetupStep } from './format';
+import {
+  dig,
+  fill,
+  type Variables,
+} from '../../../e2e/app/_support/shared-scenarios/compare';
+import type { SetupStep } from '../../../e2e/app/_support/shared-scenarios/format';
 
 // The mock cannot build its world over REST: each slot of createMockHandlers is
 // an island, with its own copy of the facts of the others (the billing slot
