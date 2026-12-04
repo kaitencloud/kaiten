@@ -2583,6 +2583,16 @@ export default {
             name: 'Saisissez un nom',
           },
         },
+        Refusals: {
+          cellsToDecide:
+            'Cette version a encore des droits à décider : {{names}}. Décidez-les, ou retirez leur marque, avant de la publier.',
+          toDecideOnDraftOnly:
+            'Seul un brouillon a des cellules à décider. La note peut être enregistrée sans la marque.',
+          entitlementGranted:
+            'Cette version accorde {{names}} : une cellule accordée est décidée, et ne peut pas être marquée à décider.',
+          entitlementIsCombined:
+            'Un droit combiné n’est jamais accordé : il n’a rien à décider.',
+        },
       },
       Public: {
         label: 'Catalogue public',

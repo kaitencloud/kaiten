@@ -2537,6 +2537,16 @@ export default {
             name: 'Enter a name',
           },
         },
+        Refusals: {
+          cellsToDecide:
+            'This version still has entitlements to decide: {{names}}. Decide them, or clear their mark, before publishing it.',
+          toDecideOnDraftOnly:
+            'Only a draft has cells to decide. The note can still be saved without the mark.',
+          entitlementGranted:
+            'This version grants {{names}}: a granted cell is decided, and cannot be marked to decide.',
+          entitlementIsCombined:
+            'A combined entitlement is never granted, so it has nothing to decide.',
+        },
       },
       Public: {
         label: 'Public catalog',
