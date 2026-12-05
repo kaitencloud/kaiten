@@ -230,6 +230,39 @@ describe('creating an instance', () => {
     ]);
   });
 
+  it('does not create the instance a second time when the form is sent again after a failed PATCH', async () => {
+    let patches = 0;
+    server.use(
+      handlePatchInstance(async ({ params, request }) => {
+        patches += 1;
+        api.writes.push({
+          op: 'patch',
+          instanceSlug: params.instanceSlug,
+          body: await request.json(),
+        });
+        return patches === 1
+          ? HttpResponse.json(
+              { detail: 'The stage could not be saved', status: 500 },
+              { status: 500 },
+            )
+          : new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    await fillSteps(user, 'Trial');
+    await create(user);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+
+    await create(user);
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+
+    expect(api.writes.map(({ op }) => op)).toEqual(['create', 'patch', 'patch']);
+    expect(onSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ slug: 'acme-europe' }),
+    );
+  });
+
   it.each([
     [409, 'Instance "acme-europe" already exists'],
     [422, 'The license "growth" is archived'],
