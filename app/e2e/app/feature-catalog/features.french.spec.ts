@@ -124,6 +124,12 @@ test.describe('the Features, read in French', () => {
     await expect(features.field(details, 'Mise à jour le')).toContainText(
       '9 mars 2026, 13:00',
     );
+    await expect(features.field(details, 'Créée par')).toContainText(
+      'Ada Lovelace',
+    );
+    await expect(features.field(details, 'Mise à jour par')).toContainText(
+      'Ada Lovelace',
+    );
     const lifecycle = features.lifecycleCard('Cycle de vie');
     await expect(lifecycle).toContainText('Cycle de vie');
     await expect(features.field(lifecycle, 'Étape')).toContainText(
