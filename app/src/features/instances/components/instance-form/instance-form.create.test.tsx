@@ -379,6 +379,43 @@ describe('creating an instance', () => {
     expect(api.writes.map(({ op }) => op)).toEqual(['create', 'patch']);
   });
 
+  it('offers the list as a link, not a button, to a visit that finds a send with no answer', async () => {
+    let answer: () => void = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      handleCreateInstance(async () => {
+        await answered;
+
+        return HttpResponse.json({ integrations: {}, slug: 'acme-europe' }, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    await fillSteps(user);
+    await create(user);
+    await waitFor(() =>
+      expect(storedRecords()).toEqual([
+        expect.objectContaining({ kind: 'entry', status: 'submitting' }),
+      ]),
+    );
+
+    // The page is lost while the request is out: the next visit cannot tell whether it went through.
+    cleanup();
+    mount();
+
+    expect(
+      await screen.findByText('Your last submission may have gone through'),
+    ).toBeInTheDocument();
+    // It leads to the list, where the instance would show: a link for a screen reader, as it is in the page.
+    expect(
+      screen.getByRole('link', { name: 'View the list' }),
+    ).toHaveAttribute('href', '/customers/instances');
+    expect(screen.queryByRole('button', { name: 'View the list' })).not.toBeInTheDocument();
+    answer();
+  });
+
   it.each([
     [409, 'Instance "acme-europe" already exists'],
     [422, 'The license "growth" is archived'],

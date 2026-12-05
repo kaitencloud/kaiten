@@ -69,6 +69,7 @@ function InstanceListLink() {
     <Button
       nativeButton={false}
       render={<Link to="/customers/instances" />}
+      role="link"
       size="sm"
       variant="outline"
     >
