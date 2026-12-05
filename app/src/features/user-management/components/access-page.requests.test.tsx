@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw/http';
 import { useState } from 'react';
@@ -18,6 +18,7 @@ import {
 import '@/lib/api/bootstrap';
 import '@/lib/i18n/config';
 import { type AccessSearch } from '../access-helpers';
+import { refreshAccessQueries } from '../user-management.queries';
 import { AccessPage } from './access-page';
 
 const { toastError, toastSuccess } = vi.hoisted(() => ({
@@ -109,11 +110,18 @@ function serve(world: World) {
 
 /**
  * The page as the route holds it: the search lives in the page that renders it, and leaving an
- * editor drops the parameter that opened it.
+ * editor drops the parameter that opened it. `onClose` sees each time the page asks to leave.
  */
-function Route({ initial }: { initial: AccessSearch }) {
+function Route({
+  initial,
+  onClose,
+}: {
+  initial: AccessSearch;
+  onClose?: () => void;
+}) {
   const [search, setSearch] = useState(initial);
   function closeEditor() {
+    onClose?.();
     setSearch((current) => ({
       ...current,
       createRole: undefined,
@@ -130,15 +138,21 @@ function Route({ initial }: { initial: AccessSearch }) {
   );
 }
 
-function renderPage(initial: AccessSearch = { tab: 'users' }) {
+function renderPage(
+  initial: AccessSearch = { tab: 'users' },
+  onClose?: () => void,
+) {
   const queryClient = new QueryClient({
     defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
   });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <Route initial={initial} />
-    </QueryClientProvider>,
-  );
+  return {
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <Route initial={initial} onClose={onClose} />
+      </QueryClientProvider>,
+    ),
+    queryClient,
+  };
 }
 
 const rowOf = (name: string) =>
@@ -458,6 +472,37 @@ describe('access page requests', () => {
       expect(within(editor).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
     });
 
+    it('takes the write controls away when the grants of the session shrink while the page is open', async () => {
+      const world: World = {
+        roles: [administrator, support],
+        scopes: ['write:users', 'read:customers'],
+        users: [manager, taylor],
+      };
+      serve(world);
+      const user = userEvent.setup();
+      const { queryClient } = renderPage();
+
+      await user.click(await screen.findByRole('button', { name: 'Manage Taylor Target' }));
+      const writeControls = ['Save profile', 'Save access', 'Disable user'];
+      for (const name of writeControls) {
+        expect(await screen.findByRole('button', { name })).toBeVisible();
+      }
+
+      // The write grant is revoked behind the page; it reads the session's access again the way
+      // it does after any change to access.
+      world.scopes = ['read:users'];
+      await act(() => refreshAccessQueries(queryClient));
+
+      await waitFor(() => {
+        for (const name of writeControls) {
+          expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+        }
+      });
+      // The editor itself stays open, on the same user, to read.
+      const editor = screen.getByRole('dialog');
+      expect(within(editor).getByText('taylor@example.com')).toBeVisible();
+    });
+
     it('lets a manager create a role', async () => {
       serve({
         roles: [administrator],
@@ -467,6 +512,69 @@ describe('access page requests', () => {
       renderPage({ tab: 'roles' });
 
       expect(await screen.findByRole('button', { name: 'Create role' })).toBeEnabled();
+    });
+  });
+
+  describe('leaving an editor', () => {
+    const onClose = vi.fn();
+
+    beforeEach(() => {
+      onClose.mockReset();
+      serve({
+        roles: [administrator, support],
+        scopes: ['write:users', 'read:customers'],
+        users: [actor, taylor],
+      });
+    });
+
+    it('asks the route to leave once when the editor of a user is closed', async () => {
+      const user = userEvent.setup();
+      renderPage({ manageUser: 'taylor', tab: 'users' }, onClose);
+
+      expect(
+        await screen.findByText('Taylor Target', {
+          selector: '[data-slot="sheet-title"]',
+        }),
+      ).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Close' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks the route to leave once when the editor of a role is closed', async () => {
+      const user = userEvent.setup();
+      renderPage({ manageRole: 'support', tab: 'roles' }, onClose);
+
+      const editor = await screen.findByRole('dialog');
+      expect(within(editor).getByDisplayValue('Support')).toBeVisible();
+      await user.click(within(editor).getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks the route to leave once when the editor that creates a role is closed', async () => {
+      const user = userEvent.setup();
+      renderPage({ createRole: true, tab: 'roles' }, onClose);
+
+      const editor = await screen.findByRole('dialog', { name: 'Create role' });
+      await user.click(within(editor).getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks the route to leave once when the notice of a user that does not exist is closed', async () => {
+      const user = userEvent.setup();
+      renderPage({ manageUser: 'nobody', tab: 'users' }, onClose);
+
+      const notice = await screen.findByRole('alert');
+      expect(notice).toHaveTextContent('This user or role no longer exists');
+      await user.click(within(notice).getByRole('button', { name: 'Close' }));
+
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      expect(onClose).toHaveBeenCalledTimes(1);
     });
   });
 });
