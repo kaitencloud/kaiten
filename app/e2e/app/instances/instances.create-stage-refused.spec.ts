@@ -84,3 +84,57 @@ test('sends the stage again, and creates the instance once, when its lifecycle s
   await expect(form.nameField()).toBeVisible();
   await expect(recovery.followUpLater('acme-europe')).toHaveCount(0);
 });
+
+test('tells the next visit that the instance exists without its stage, and leads to it, after a reload', async ({
+  page,
+}) => {
+  const model = createEmptyInstancesModel();
+  const form = new InstanceFormDriver(page);
+  const list = new InstancesListDriver(page);
+  const detail = new InstanceDetailDriver(page);
+  const recovery = new FormRecoveryDriver(page);
+  const writes = recordWrites(page, /^\/api\/instances/);
+
+  model.setNextError('update', 500);
+  await installInstanceAppMocks(page, model);
+  await page.goto('/customers/instances/new');
+  await fillCreationWithStage(form);
+  await form.clickCreate();
+  await expectErrorToast(page);
+  await expect(recovery.followUpPending()).toBeVisible();
+
+  // The page is lost before the person sends again: what the form kept in memory goes
+  // with it. The form opens blank, and what it says is what the device remembers.
+  await page.reload();
+  await expect(form.nameField()).toBeVisible();
+  await expect(form.nameField()).toHaveValue('');
+  await expect(recovery.offer()).toHaveCount(0);
+  await expect(recovery.followUpLater('acme-europe')).toBeVisible();
+
+  // The only way on that the console offers is the instance it created, which exists
+  // without its stage. Setting the stage there is what finishes the creation.
+  await recovery.openCreatedLink().click();
+  await expect(page).toHaveURL('/customers/instances/acme-europe');
+  await detail.expectLoaded('Acme Europe');
+  await detail.startEdit();
+  await form.chooseLifecycleStage('Trial');
+  await form.clickNext();
+  await form.clickNext();
+  await form.updateButton().click();
+  await expect(page).toHaveURL('/customers/instances/acme-europe');
+
+  await list.goto();
+  await expect(list.rows()).toHaveCount(1);
+  await expect(list.instanceRow('Acme Europe')).toContainText('Trial');
+
+  // Nothing created the instance a second time: one POST, the refused PATCH, and the
+  // PUT then the PATCH of the edit that sets the stage.
+  expect(writes.map(({ method, pathname }) => `${method} ${pathname}`)).toEqual(
+    [
+      'POST /api/instances',
+      'PATCH /api/instances/acme-europe',
+      'PUT /api/instances/acme-europe',
+      'PATCH /api/instances/acme-europe',
+    ],
+  );
+});

@@ -41,4 +41,9 @@ export class FormRecoveryDriver {
       .getByRole('status')
       .filter({ hasText: `Sending “${name}” did not finish.` });
   }
+
+  /** The way from that notice to the object that was created, to finish what was not. */
+  openCreatedLink(): Locator {
+    return this.page.getByRole('link', { name: 'Open the instance' });
+  }
 }
