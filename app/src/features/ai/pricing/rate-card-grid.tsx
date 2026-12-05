@@ -1,17 +1,8 @@
-import { ChevronDown, Pin } from 'lucide-react';
+import { Pin } from 'lucide-react';
 import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AiUsage, Model } from '@/api-client';
-import { Button } from '@/components/ui/button';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { cn } from '@/lib/utils';
+import { MatrixGrid } from '@/functionals/matrix-grid';
 import type { AiRequestType } from './engine';
 import { ModelCell } from './rate-card-cell';
 import { ModelHeader, VersionHeader } from './rate-card-headers';
@@ -44,51 +35,29 @@ export type RateCardGridProps = {
   versions: readonly RateCardVersion[];
 };
 
-// Borders are drawn by the cells: a collapsed border does not travel with a
-// sticky cell. The first column and the head stay put while the grid scrolls.
-const CELL =
-  'border-r border-b border-border bg-card p-0 align-top last:border-r-0';
-const FIRST_COLUMN = 'sticky left-0 w-62 min-w-62 max-w-62 whitespace-normal';
-const ROW = 'border-0 hover:bg-transparent';
-
 /**
  * The rate card: one row per model, grouped by vendor, one column per licence
- * version, with the wildcards of each version pinned under the head. A plain
- * table, so that a screen reader announces the model and the version of a cell.
+ * version, with the wildcards of each version pinned under the head.
  */
 export function RateCardGrid(props: RateCardGridProps) {
   const { t } = useTranslation();
   const { groups, versions } = props;
-  const columns = versions.length + 1;
 
   function renderVersionHead(version: RateCardVersion) {
     return (
-      <TableHead
-        aria-description={
-          props.focusVersion === version.slug
-            ? t('AI.Pricing.grid.opened')
-            : undefined
-        }
-        className={cn(
-          CELL,
-          'h-auto min-w-44 px-3 py-2.5 whitespace-normal',
-          props.focusVersion === version.slug &&
-            'shadow-[inset_0_3px_0_var(--primary)]',
-        )}
+      <MatrixGrid.ColumnHead
+        description={t('AI.Pricing.grid.opened')}
         key={version.slug}
-        scope="col"
+        marked={props.focusVersion === version.slug}
       >
         <VersionHeader poolName={props.poolName} version={version} />
-      </TableHead>
+      </MatrixGrid.ColumnHead>
     );
   }
 
   function renderWildcard(version: RateCardVersion) {
     return (
-      <TableCell
-        className={cn(CELL, 'bg-secondary whitespace-normal')}
-        key={version.slug}
-      >
+      <MatrixGrid.Cell className="bg-secondary" key={version.slug}>
         <WildcardCell
           models={props.models}
           onSelect={props.onSelect}
@@ -100,39 +69,37 @@ export function RateCardGrid(props: RateCardGridProps) {
           type={props.type}
           version={version}
         />
-      </TableCell>
+      </MatrixGrid.Cell>
+    );
+  }
+
+  function renderModelCell(model: Model, version: RateCardVersion) {
+    return (
+      <MatrixGrid.Cell key={version.slug}>
+        <ModelCell
+          creditValue={props.creditValue}
+          model={model}
+          onSelect={props.onSelect}
+          reference={props.reference}
+          selected={isSameCell(props.selected, {
+            licenseSlug: version.slug,
+            modelSlug: model.slug,
+          })}
+          type={props.type}
+          version={version}
+        />
+      </MatrixGrid.Cell>
     );
   }
 
   function renderModel(model: Model) {
     return (
-      <TableRow className={ROW} key={model.slug}>
-        <TableHead
-          className={cn(CELL, FIRST_COLUMN, 'z-10 h-auto px-3 py-2')}
-          scope="row"
-        >
+      <MatrixGrid.Row key={model.slug}>
+        <MatrixGrid.RowHead>
           <ModelHeader model={model} reference={props.reference} />
-        </TableHead>
-        {versions.map((version) => (
-          <TableCell
-            className={cn(CELL, 'whitespace-normal')}
-            key={version.slug}
-          >
-            <ModelCell
-              creditValue={props.creditValue}
-              model={model}
-              onSelect={props.onSelect}
-              reference={props.reference}
-              selected={isSameCell(props.selected, {
-                licenseSlug: version.slug,
-                modelSlug: model.slug,
-              })}
-              type={props.type}
-              version={version}
-            />
-          </TableCell>
-        ))}
-      </TableRow>
+        </MatrixGrid.RowHead>
+        {versions.map((version) => renderModelCell(model, version))}
+      </MatrixGrid.Row>
     );
   }
 
@@ -141,70 +108,39 @@ export function RateCardGrid(props: RateCardGridProps) {
 
     return (
       <Fragment key={group.vendor}>
-        <TableRow className={ROW}>
-          <TableHead
-            className="h-auto border-b border-border bg-app-background p-0"
-            colSpan={columns}
-            scope="rowgroup"
+        <MatrixGrid.Row>
+          <MatrixGrid.GroupToggle
+            onToggle={() => props.onToggleVendor(group.vendor)}
+            open={open}
           >
-            <Button
-              aria-expanded={open}
-              className="sticky left-0 h-8 justify-start gap-2 rounded-none px-3 text-xs font-semibold text-muted-foreground focus-visible:ring-inset"
-              onClick={() => props.onToggleVendor(group.vendor)}
-              type="button"
-              variant="ghost"
-            >
-              <ChevronDown
-                aria-hidden="true"
-                className={cn(
-                  'size-3.5 transition-transform motion-reduce:transition-none',
-                  !open && '-rotate-90',
-                )}
-              />
-              {t('AI.Pricing.grid.vendorGroup', {
-                count: group.models.length,
-                vendor: group.vendor,
-              })}
-            </Button>
-          </TableHead>
-        </TableRow>
+            {t('AI.Pricing.grid.vendorGroup', {
+              count: group.models.length,
+              vendor: group.vendor,
+            })}
+          </MatrixGrid.GroupToggle>
+        </MatrixGrid.Row>
         {open ? group.models.map(renderModel) : null}
       </Fragment>
     );
   }
 
   return (
-    <Table
+    <MatrixGrid
       aria-label={t('AI.Pricing.grid.region')}
-      className="w-full border-separate border-spacing-0 text-[0.8125rem]"
-      containerClassName="max-h-[calc(100dvh-9rem)] min-h-64 overflow-auto rounded-xl border bg-card"
+      columns={versions.length + 1}
     >
-      <TableHeader className="sticky top-0 z-30 [&_tr]:border-0">
-        <TableRow className={ROW}>
-          <TableHead
-            className={cn(
-              CELL,
-              FIRST_COLUMN,
-              'z-40 h-auto px-3 py-2.5 align-bottom font-normal text-muted-foreground',
-            )}
-            scope="col"
-          >
+      <MatrixGrid.Head>
+        <MatrixGrid.Row>
+          <MatrixGrid.Corner>
             <span className="font-medium text-foreground">
               {t('AI.Pricing.grid.corner')}
             </span>{' '}
             <span className="text-xs">· {t('AI.Pricing.grid.cornerHint')}</span>
-          </TableHead>
+          </MatrixGrid.Corner>
           {versions.map(renderVersionHead)}
-        </TableRow>
-        <TableRow className={cn(ROW, 'shadow-[0_3px_6px_-4px_rgb(0_0_0/0.2)]')}>
-          <TableHead
-            className={cn(
-              CELL,
-              FIRST_COLUMN,
-              'z-40 h-auto bg-secondary px-3 py-2',
-            )}
-            scope="row"
-          >
+        </MatrixGrid.Row>
+        <MatrixGrid.Row className="shadow-[0_3px_6px_-4px_rgb(0_0_0/0.2)]">
+          <MatrixGrid.RowHead className="bg-secondary">
             <span className="flex items-center gap-1.5 text-sm font-semibold">
               <Pin aria-hidden="true" className="size-3.5" />
               {t('AI.Pricing.grid.anyModel')}
@@ -212,24 +148,17 @@ export function RateCardGrid(props: RateCardGridProps) {
             <span className="text-xs font-normal text-muted-foreground">
               {t('AI.Pricing.grid.anyModelHint')}
             </span>
-          </TableHead>
+          </MatrixGrid.RowHead>
           {versions.map(renderWildcard)}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
+        </MatrixGrid.Row>
+      </MatrixGrid.Head>
+      <MatrixGrid.Body>
         {groups.length === 0 ? (
-          <TableRow className={ROW}>
-            <TableCell
-              className="p-6 text-center whitespace-normal text-muted-foreground"
-              colSpan={columns}
-            >
-              {props.emptyMessage}
-            </TableCell>
-          </TableRow>
+          <MatrixGrid.Empty>{props.emptyMessage}</MatrixGrid.Empty>
         ) : (
           groups.map(renderGroup)
         )}
-      </TableBody>
-    </Table>
+      </MatrixGrid.Body>
+    </MatrixGrid>
   );
 }

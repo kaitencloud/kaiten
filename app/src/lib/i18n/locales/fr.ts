@@ -2399,6 +2399,227 @@ export default {
     Licenses: {
       title: 'Licences',
       subtitle: 'Gérez les licences et les limites de droits',
+      Matrix: {
+        Tabs: {
+          list: 'Liste',
+          matrix: 'Matrice',
+        },
+        region: 'Licences comparées, droit par droit',
+        corner: 'Droit',
+        group: '{{name}} · {{count}}',
+        groupIncluded: '{{included}} sur {{total}}',
+        noGroup: 'Dans aucun groupe',
+        noColumn:
+          'Aucune licence n’est affichée. Choisissez-en sous « Licences ».',
+        noMatch: 'Aucun droit ne correspond à « {{q}} ».',
+        noDifference: 'Chaque droit est identique dans les licences affichées.',
+        noEntitlement: 'Le catalogue n’a encore aucun droit.',
+        Toolbar: {
+          search: 'Rechercher un droit',
+          differencesOnly: 'Différences seulement',
+          rowCount_one: '{{count}} droit',
+          rowCount_other: '{{count}} droits',
+          columnCount_one: '{{count}} version',
+          columnCount_other: '{{count}} versions',
+          columns_one: '{{count}} licence',
+          columns_other: '{{count}} licences',
+          columnsLabel: 'Licences affichées',
+          archived: 'Archivée',
+          export: 'Exporter en CSV',
+        },
+        Head: {
+          chooseVersion: 'Version de {{name}} affichée',
+          versionOption: 'v{{number}} · {{state}}',
+          versionNumber: 'v{{number}}',
+          allVersions: 'Afficher toutes les versions de {{name}}',
+          oneVersion: 'Afficher une version de {{name}}',
+          draftExists: 'Brouillon v{{number}} →',
+          publishUnsaved:
+            'Enregistrez ou abandonnez les modifications de cette version avant de la publier',
+          publishToDecide:
+            'Décidez les cellules de cette version marquées « À décider » avant de la publier',
+          toDecide_one: '{{count}} à décider',
+          toDecide_other: '{{count}} à décider',
+          noInstance: 'Aucune instance',
+          instances_one: '{{count}} instance',
+          instances_other: '{{count}} instances',
+        },
+        Row: {
+          combined: 'Combiné',
+          perResource: 'Par ressource',
+          otherGroups_one: 'Aussi dans {{count}} autre groupe',
+          otherGroups_other: 'Aussi dans {{count}} autres groupes',
+        },
+        Cell: {
+          notIncluded: 'Non inclus',
+          included: 'Inclus',
+          unlimited: 'Illimité',
+          softLimit: '{{limit}}, limite souple +{{percent}} %',
+          softShort: 'souple +{{percent}} %',
+          perResource: '{{value}} par ressource',
+          perResourceShort: 'par ressource',
+          combined: 'Somme de ses sources',
+          addon: 'Add-on',
+          addonNamed: 'Add-on · {{name}}',
+          changed: '{{value}}, modifié (avant : {{before}}), non enregistré',
+          changedNewDraft:
+            '{{value}}, modifié (avant : {{before}}), non enregistré : ira dans un nouveau brouillon de cette licence',
+          toDecide: 'À décider',
+          note: 'Note : {{note}}',
+          noteChanged: 'Note modifiée, non enregistrée.',
+          quoted: '« {{note}} »',
+          noNote: 'Aucune note',
+        },
+        Csv: {
+          group: 'Groupe',
+          entitlement: 'Droit',
+          slug: 'Slug',
+          column: '{{name}} v{{number}}',
+          note: '{{column}} · note',
+          toDecide: '{{column}} · à décider',
+          toDecideMark: 'À décider',
+        },
+        Editor: {
+          title: 'Modifier {{name}}',
+          mode: 'Ce que cette version inclut de {{name}}',
+          limitMode: 'Limite',
+          limit: 'Limite',
+          atLimit: 'À la limite',
+          hard: 'Stricte',
+          soft: 'Souple',
+          overage: 'Tolérance de dépassement (%)',
+          configMode: 'Configuration',
+          config: 'Configuration de {{name}}',
+          revert: 'Annuler la modification',
+          note: 'Note sur {{name}}',
+          notePlaceholder: 'Pourquoi, ce qui reste ouvert, qui consulter',
+          noteCounter: '{{count}}/{{max}} caractères',
+          noteTitle: 'Note sur {{name}}',
+          openNote: 'Note et « À décider » : {{name}}',
+          Errors: {
+            noteTooLong: 'Une note compte 500 caractères au plus',
+            limitRequired: 'Saisissez une limite',
+            limitInvalid: 'Une limite est un nombre entier, 0 ou plus',
+            overageInvalid: 'Le dépassement est un pourcentage entier',
+            overageRequired:
+              'Une limite souple permet un dépassement supérieur à 0 %',
+            configInvalidJson: 'Ce n’est pas du JSON valide',
+            configNotObject: 'Une configuration est un objet JSON',
+          },
+        },
+        Changes: {
+          region: 'Modifications non enregistrées',
+          count_one: '{{count}} modification non enregistrée',
+          count_other: '{{count}} modifications non enregistrées',
+          versions_one: 'sur {{count}} version de licence',
+          versions_other: 'sur {{count}} versions de licence',
+          discard: 'Abandonner',
+          review: 'Revoir les modifications',
+          copies_one:
+            '{{count}} brouillon créé par un enregistrement n’est pas terminé',
+          copies_other:
+            '{{count}} brouillons créés par un enregistrement ne sont pas terminés',
+        },
+        Discard: {
+          title_one: 'Abandonner {{count}} modification non enregistrée ?',
+          title_other: 'Abandonner {{count}} modifications non enregistrées ?',
+          description:
+            'Les cellules modifiées dans la matrice reprennent leur valeur enregistrée. Rien n’a été envoyé.',
+          keep: 'Continuer à modifier',
+          confirm: 'Abandonner',
+        },
+        Review: {
+          title: 'Revoir les modifications',
+          description:
+            'Ce que l’enregistrement écrit, licence par licence. Une version publiée garde ses valeurs : leurs modifications vont dans un brouillon, et seules ses notes sont écrites sur elle. Rien n’est publié.',
+          reading: 'Nouvelle lecture des licences…',
+          readFailed: 'Les licences n’ont pas pu être relues : {{reason}}',
+          retry: 'Réessayer',
+          keepEditing: 'Continuer à modifier',
+          save: 'Enregistrer en brouillons',
+          overwrite: 'Écraser et enregistrer',
+          routeNew: 'v{{from}}, publiée → v{{to}}, brouillon',
+          routeNewUnknown: 'v{{from}}, publiée → nouveau brouillon',
+          routeDraft: 'v{{from}}, brouillon',
+          routeArchived: 'v{{from}}, archivée',
+          routeGone: 'v{{from}}, supprimée',
+          routePublished: 'v{{from}}, publiée',
+          routeNotesInPlace:
+            'v{{from}} : ses notes, écrites sur elle. Ce que reçoivent ses instances ne change pas.',
+          noteOf: 'Note sur {{name}}',
+          notesCopied_one: 'Reprend la note de la v{{from}}.',
+          notesCopied_other: 'Reprend les {{count}} notes de la v{{from}}.',
+          noteNew:
+            'v{{from}} reste telle quelle, et ce que reçoivent ses instances aussi. Les modifications vont dans un nouveau brouillon.',
+          noteContinue:
+            'v{{from}} reste telle quelle, et ce que reçoivent ses instances aussi. Les modifications vont dans son brouillon, v{{to}}.',
+          choice: 'Où vont les modifications de {{name}}',
+          choiceContinue: 'Continuer le brouillon v{{number}}',
+          choiceNew: 'Nouveau brouillon depuis v{{number}}',
+          finishCopy:
+            'Termine ce brouillon : les modifications listées, et les prix de la version dont il est issu.',
+          copied:
+            'Copie aussi, tels qu’ils sont dans la version dont il est issu : {{names}}.',
+          forgotten:
+            'Cette version n’est plus un brouillon : la matrice ne la termine plus.',
+          drop: 'Abandonner ces modifications',
+          upToDate: 'Il ne reste rien à écrire.',
+          change: 'de {{before}} à {{after}}',
+          Blocked: {
+            archived:
+              'Cette version est archivée : ses modifications ne peuvent pas être enregistrées. Abandonnez-les.',
+            aiUnavailable:
+              'Les crédits IA sont désactivés : aucun brouillon ne peut être créé d’une version qui accorde des crédits IA.',
+            gone: 'Cette version a été supprimée depuis la lecture de la matrice : ses modifications ne peuvent pas être enregistrées.',
+            meteredByPrice:
+              'Un prix que ce brouillon copie mesure {{names}}, que le brouillon n’accorderait pas. Incluez-le à nouveau, ou dépréciez d’abord le prix sur la page de la licence.',
+            secondNewDraft:
+              'Cet enregistrement crée déjà un brouillon de cette licence à partir de la v{{number}}. Enregistrez d’abord : ces modifications pourront ensuite aller dans ce brouillon.',
+          },
+          Conflicts: {
+            title: 'Modifié depuis la lecture de la matrice',
+            description:
+              'Ces cellules ont été enregistrées par quelqu’un d’autre après la lecture de la matrice. Enregistrer écrit vos valeurs à la place des leurs ; Recharger reprend les leurs.',
+            item: '{{name}} dans {{license}} v{{number}} : maintenant {{now}}, votre valeur {{after}}',
+            noteItem:
+              'La note sur {{name}} dans {{license}} v{{number}} : maintenant {{now}}, la vôtre {{after}}',
+            reload: 'Recharger',
+          },
+        },
+        Save: {
+          saved_one: 'Enregistré sur {{count}} brouillon. Rien n’a été publié.',
+          saved_other:
+            'Enregistré sur {{count}} brouillons. Rien n’a été publié.',
+          notesSaved: 'Notes enregistrées. Rien d’autre n’a changé.',
+          failed:
+            'L’enregistrement de {{name}} s’est arrêté : {{reason}}. Ce qui a été écrit reste ; le reste est toujours marqué dans la matrice, et enregistrer à nouveau le termine.',
+        },
+        NewLicense: {
+          open: 'Nouvelle licence',
+          title: 'Nouvelle licence',
+          description:
+            'Une nouvelle licence, créée en brouillon et affichée en colonne. Rien n’est publié.',
+          name: 'Nom',
+          start: 'Commence avec',
+          startEmpty: 'Aucun droit',
+          startFrom: 'Les droits de {{name}} v{{number}}',
+          create: 'Créer le brouillon',
+          created: '{{name}} a été créée en brouillon.',
+          Errors: {
+            name: 'Saisissez un nom',
+          },
+        },
+        Refusals: {
+          cellsToDecide:
+            'Cette version a encore des droits à décider : {{names}}. Décidez-les, ou retirez leur marque, avant de la publier.',
+          toDecideOnDraftOnly:
+            'Seul un brouillon a des cellules à décider. La note peut être enregistrée sans la marque.',
+          entitlementGranted:
+            'Cette version accorde {{names}} : une cellule accordée est décidée, et ne peut pas être marquée à décider.',
+          entitlementIsCombined:
+            'Un droit combiné n’est jamais accordé : il n’a rien à décider.',
+        },
+      },
       Public: {
         label: 'Catalogue public',
         switchLabel: 'Lister {{name}} dans le catalogue public',

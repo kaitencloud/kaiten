@@ -259,6 +259,9 @@ models:
   LicenseType:
     model:
       - github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema.Type
+  LicenseEntitlementNote:
+    model:
+      - github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema.LicenseEntitlementNote
   LicenseEntitlement:
     model:
       - github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema.LicenseEntitlement

@@ -16,6 +16,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getconversionrule"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicense"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicenseentitlement"
+	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicenseentitlementnotes"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicenseentitlements"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicensefamily"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicenseprice"
@@ -31,6 +32,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updateconversionrule"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicense"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicenseentitlement"
+	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicenseentitlementnotes"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicensefamily"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicenseprice"
 	"github.com/kaitencloud/kaiten/api/internal/shared/aiusage"
@@ -58,6 +60,8 @@ type UseCases struct {
 	GetLicenseEntitlements          *getlicenseentitlements.UseCase
 	DeleteLicenseEntitlement        *deletelicenseentitlement.UseCase
 	UpdateLicenseEntitlement        *updatelicenseentitlement.UseCase
+	GetLicenseEntitlementNotes      *getlicenseentitlementnotes.UseCase
+	UpdateLicenseEntitlementNotes   *updatelicenseentitlementnotes.UseCase
 	ListLicensePrices               *listlicenseprices.UseCase
 	GetLicensePrice                 *getlicenseprice.UseCase
 	CreateLicensePrice              *createlicenseprice.UseCase
@@ -160,6 +164,16 @@ func NewUseCases(svc services.Container, preview previewlicenseinvoice.Sources) 
 			Uof:           svc.Uof,
 		}),
 		UpdateLicenseEntitlement: updatelicenseentitlement.NewUseCase(updatelicenseentitlement.Deps{
+			AIPolicy:     aiusage.Policy{Flags: svc.PlatformFlags},
+			UserProvider: svc.UserProvider,
+			Uof:          svc.Uof,
+		}),
+		GetLicenseEntitlementNotes: getlicenseentitlementnotes.NewUseCase(getlicenseentitlementnotes.Deps{
+			AIPolicy:     aiusage.Policy{Flags: svc.PlatformFlags},
+			UserProvider: svc.UserProvider,
+			Queries:      queries,
+		}),
+		UpdateLicenseEntitlementNotes: updatelicenseentitlementnotes.NewUseCase(updatelicenseentitlementnotes.Deps{
 			AIPolicy:     aiusage.Policy{Flags: svc.PlatformFlags},
 			UserProvider: svc.UserProvider,
 			Uof:          svc.Uof,

@@ -2358,6 +2358,222 @@ export default {
     Licenses: {
       title: 'Licenses',
       subtitle: 'Manage licenses and entitlement limits',
+      Matrix: {
+        Tabs: {
+          list: 'List',
+          matrix: 'Matrix',
+        },
+        region: 'Licenses compared, entitlement by entitlement',
+        corner: 'Entitlement',
+        group: '{{name}} · {{count}}',
+        groupIncluded: '{{included}} of {{total}}',
+        noGroup: 'In no group',
+        noColumn: 'No license is shown. Choose some under “Licenses”.',
+        noMatch: 'No entitlement matches “{{q}}”.',
+        noDifference: 'Every entitlement reads the same in the licenses shown.',
+        noEntitlement: 'The catalog has no entitlement yet.',
+        Toolbar: {
+          search: 'Search an entitlement',
+          differencesOnly: 'Differences only',
+          rowCount_one: '{{count}} entitlement',
+          rowCount_other: '{{count}} entitlements',
+          columnCount_one: '{{count}} version',
+          columnCount_other: '{{count}} versions',
+          columns_one: '{{count}} license',
+          columns_other: '{{count}} licenses',
+          columnsLabel: 'Licenses shown',
+          archived: 'Archived',
+          export: 'Export CSV',
+        },
+        Head: {
+          chooseVersion: 'Version of {{name}} shown',
+          versionOption: 'v{{number}} · {{state}}',
+          versionNumber: 'v{{number}}',
+          allVersions: 'Show every version of {{name}}',
+          oneVersion: 'Show one version of {{name}}',
+          draftExists: 'v{{number}} draft →',
+          publishUnsaved:
+            'Save or discard the changes of this version before you publish it',
+          publishToDecide:
+            'Decide the cells of this version marked to decide before you publish it',
+          toDecide_one: '{{count}} to decide',
+          toDecide_other: '{{count}} to decide',
+          noInstance: 'No instance',
+          instances_one: '{{count}} instance',
+          instances_other: '{{count}} instances',
+        },
+        Row: {
+          combined: 'Combined',
+          perResource: 'Per resource',
+          otherGroups_one: 'Also in {{count}} other group',
+          otherGroups_other: 'Also in {{count}} other groups',
+        },
+        Cell: {
+          notIncluded: 'Not included',
+          included: 'Included',
+          unlimited: 'Unlimited',
+          softLimit: '{{limit}}, soft limit +{{percent}}%',
+          softShort: 'soft +{{percent}}%',
+          perResource: '{{value}} per resource',
+          perResourceShort: 'per resource',
+          combined: 'Sum of its sources',
+          addon: 'Add-on',
+          addonNamed: 'Add-on · {{name}}',
+          changed: '{{value}}, changed from {{before}}, not saved',
+          changedNewDraft:
+            '{{value}}, changed from {{before}}, not saved: goes to a new draft of this license',
+          toDecide: 'To decide',
+          note: 'Note: {{note}}',
+          noteChanged: 'Note changed, not saved.',
+          quoted: '“{{note}}”',
+          noNote: 'No note',
+        },
+        Csv: {
+          group: 'Group',
+          entitlement: 'Entitlement',
+          slug: 'Slug',
+          column: '{{name}} v{{number}}',
+          note: '{{column}} · note',
+          toDecide: '{{column}} · to decide',
+          toDecideMark: 'To decide',
+        },
+        Editor: {
+          title: 'Edit {{name}}',
+          mode: 'What this version includes of {{name}}',
+          limitMode: 'Limit',
+          limit: 'Limit',
+          atLimit: 'At the limit',
+          hard: 'Hard',
+          soft: 'Soft',
+          overage: 'Overage allowance (%)',
+          configMode: 'Configuration',
+          config: 'Configuration of {{name}}',
+          revert: 'Undo the change',
+          note: 'Note on {{name}}',
+          notePlaceholder: 'Why, what is open, whom to ask',
+          noteCounter: '{{count}}/{{max}} characters',
+          noteTitle: 'Note on {{name}}',
+          openNote: 'Note and to decide: {{name}}',
+          Errors: {
+            noteTooLong: 'A note is 500 characters at most',
+            limitRequired: 'Enter a limit',
+            limitInvalid: 'A limit is a whole number, 0 or more',
+            overageInvalid: 'The overage is a whole percentage',
+            overageRequired: 'A soft limit allows an overage above 0%',
+            configInvalidJson: 'This is not valid JSON',
+            configNotObject: 'A configuration is a JSON object',
+          },
+        },
+        Changes: {
+          region: 'Unsaved changes',
+          count_one: '{{count}} unsaved change',
+          count_other: '{{count}} unsaved changes',
+          versions_one: 'on {{count}} license version',
+          versions_other: 'on {{count}} license versions',
+          discard: 'Discard',
+          review: 'Review changes',
+          copies_one: '{{count}} draft made by a save is not finished',
+          copies_other: '{{count}} drafts made by a save are not finished',
+        },
+        Discard: {
+          title_one: 'Discard {{count}} unsaved change?',
+          title_other: 'Discard {{count}} unsaved changes?',
+          description:
+            'The cells you changed in the matrix go back to their saved values. Nothing was sent.',
+          keep: 'Keep editing',
+          confirm: 'Discard',
+        },
+        Review: {
+          title: 'Review changes',
+          description:
+            'What saving writes, license by license. A published version keeps its values: their changes go to a draft, and only its notes are written on it. Nothing is published.',
+          reading: 'Reading the licenses again…',
+          readFailed: 'The licenses could not be read again: {{reason}}',
+          retry: 'Try again',
+          keepEditing: 'Keep editing',
+          save: 'Save as drafts',
+          overwrite: 'Overwrite and save',
+          routeNew: 'v{{from}}, published → v{{to}}, draft',
+          routeNewUnknown: 'v{{from}}, published → new draft',
+          routeDraft: 'v{{from}}, draft',
+          routeArchived: 'v{{from}}, archived',
+          routeGone: 'v{{from}}, deleted',
+          routePublished: 'v{{from}}, published',
+          routeNotesInPlace:
+            'v{{from}}: its notes, written on it. What its instances get does not change.',
+          noteOf: 'Note on {{name}}',
+          notesCopied_one: 'Takes the note of v{{from}}.',
+          notesCopied_other: 'Takes the {{count}} notes of v{{from}}.',
+          noteNew:
+            'v{{from}} stays as it is, and so does what its instances get. The changes go to a new draft.',
+          noteContinue:
+            'v{{from}} stays as it is, and so does what its instances get. The changes go to its draft, v{{to}}.',
+          choice: 'Where the changes to {{name}} go',
+          choiceContinue: 'Continue v{{number}}, draft',
+          choiceNew: 'Start another draft from v{{number}}',
+          finishCopy:
+            'Finishes this draft: the changes listed, and the prices of the version it was made from.',
+          copied:
+            'Also copies, as they are in the version it was made from: {{names}}.',
+          forgotten:
+            'This version is no longer a draft: the matrix no longer finishes it.',
+          drop: 'Drop these changes',
+          upToDate: 'Nothing is left to write.',
+          change: 'from {{before}} to {{after}}',
+          Blocked: {
+            archived:
+              'This version is archived: its changes cannot be saved. Discard them.',
+            aiUnavailable:
+              'AI credits are off: no draft can be made of a version that grants AI credits.',
+            gone: 'This version was deleted since the matrix read it: its changes cannot be saved.',
+            meteredByPrice:
+              'A price this draft copies meters {{names}}, which the draft would not grant. Include it again, or deprecate the price on the License page first.',
+            secondNewDraft:
+              'This save already starts a draft of this license from v{{number}}. Save first: these changes can then go to that draft.',
+          },
+          Conflicts: {
+            title: 'Changed since the matrix was read',
+            description:
+              'These cells were saved by someone else after the matrix read them. Saving writes your values over theirs; Reload takes theirs.',
+            item: '{{name}} in {{license}} v{{number}}: now {{now}}, yours {{after}}',
+            noteItem:
+              'The note on {{name}} in {{license}} v{{number}}: now {{now}}, yours {{after}}',
+            reload: 'Reload',
+          },
+        },
+        Save: {
+          saved_one: 'Saved on {{count}} draft. Nothing was published.',
+          saved_other: 'Saved on {{count}} drafts. Nothing was published.',
+          notesSaved: 'Notes saved. Nothing else changed.',
+          failed:
+            'The save of {{name}} stopped: {{reason}}. What was written stays; what is left is still marked in the matrix, and saving again completes it.',
+        },
+        NewLicense: {
+          open: 'New license',
+          title: 'New license',
+          description:
+            'A new license, created as a draft and shown as a column. Nothing is published.',
+          name: 'Name',
+          start: 'Starts with',
+          startEmpty: 'No entitlement',
+          startFrom: 'The entitlements of {{name}} v{{number}}',
+          create: 'Create the draft',
+          created: '{{name}} was created as a draft.',
+          Errors: {
+            name: 'Enter a name',
+          },
+        },
+        Refusals: {
+          cellsToDecide:
+            'This version still has entitlements to decide: {{names}}. Decide them, or clear their mark, before publishing it.',
+          toDecideOnDraftOnly:
+            'Only a draft has cells to decide. The note can still be saved without the mark.',
+          entitlementGranted:
+            'This version grants {{names}}: a granted cell is decided, and cannot be marked to decide.',
+          entitlementIsCombined:
+            'A combined entitlement is never granted, so it has nothing to decide.',
+        },
+      },
       Public: {
         label: 'Public catalog',
         switchLabel: 'List {{name}} in the public catalog',

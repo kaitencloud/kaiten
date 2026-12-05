@@ -367,6 +367,7 @@ type ComplexityRoot struct {
 		AddonGrants           func(childComplexity int, entitlementSlug *string) int
 		ConversionRules       func(childComplexity int, status *schema.ConversionRuleStatus) int
 		Description           func(childComplexity int) int
+		EntitlementNotes      func(childComplexity int) int
 		Entitlements          func(childComplexity int) int
 		Family                func(childComplexity int) int
 		ID                    func(childComplexity int) int
@@ -413,6 +414,16 @@ type ComplexityRoot struct {
 		LimitCapExceededOveragePercent func(childComplexity int) int
 		Unlimited                      func(childComplexity int) int
 		Value                          func(childComplexity int) int
+	}
+
+	LicenseEntitlementNote struct {
+		CreatedAt       func(childComplexity int) int
+		CreatedBy       func(childComplexity int) int
+		EntitlementSlug func(childComplexity int) int
+		Note            func(childComplexity int) int
+		ToDecide        func(childComplexity int) int
+		UpdatedAt       func(childComplexity int) int
+		UpdatedBy       func(childComplexity int) int
 	}
 
 	LicenseFamily struct {
@@ -614,6 +625,7 @@ type LicenseResolver interface {
 	AddonGrants(ctx context.Context, obj *schema.License, entitlementSlug *string) ([]graphql3.LicenseAddonGrant, error)
 	ConversionRules(ctx context.Context, obj *schema.License, status *schema.ConversionRuleStatus) ([]schema.ConversionRule, error)
 	Entitlements(ctx context.Context, obj *schema.License) ([]schema.LicenseEntitlement, error)
+	EntitlementNotes(ctx context.Context, obj *schema.License) ([]schema.LicenseEntitlementNote, error)
 }
 type LicenseEntitlementResolver interface {
 	Value(ctx context.Context, obj *schema.LicenseEntitlement) (map[string]any, error)
@@ -2044,6 +2056,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.License.Description(childComplexity), true
+	case "License.entitlementNotes":
+		if e.ComplexityRoot.License.EntitlementNotes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.License.EntitlementNotes(childComplexity), true
 	case "License.entitlements":
 		if e.ComplexityRoot.License.Entitlements == nil {
 			break
@@ -2291,6 +2309,49 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.LicenseEntitlement.Value(childComplexity), true
+
+	case "LicenseEntitlementNote.createdAt":
+		if e.ComplexityRoot.LicenseEntitlementNote.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LicenseEntitlementNote.CreatedAt(childComplexity), true
+	case "LicenseEntitlementNote.createdBy":
+		if e.ComplexityRoot.LicenseEntitlementNote.CreatedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LicenseEntitlementNote.CreatedBy(childComplexity), true
+	case "LicenseEntitlementNote.entitlementSlug":
+		if e.ComplexityRoot.LicenseEntitlementNote.EntitlementSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LicenseEntitlementNote.EntitlementSlug(childComplexity), true
+	case "LicenseEntitlementNote.note":
+		if e.ComplexityRoot.LicenseEntitlementNote.Note == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LicenseEntitlementNote.Note(childComplexity), true
+	case "LicenseEntitlementNote.toDecide":
+		if e.ComplexityRoot.LicenseEntitlementNote.ToDecide == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LicenseEntitlementNote.ToDecide(childComplexity), true
+	case "LicenseEntitlementNote.updatedAt":
+		if e.ComplexityRoot.LicenseEntitlementNote.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LicenseEntitlementNote.UpdatedAt(childComplexity), true
+	case "LicenseEntitlementNote.updatedBy":
+		if e.ComplexityRoot.LicenseEntitlementNote.UpdatedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LicenseEntitlementNote.UpdatedBy(childComplexity), true
 
 	case "LicenseFamily.currentVersion":
 		if e.ComplexityRoot.LicenseFamily.CurrentVersion == nil {
@@ -4408,6 +4469,37 @@ extend type License {
   entitlements: [LicenseEntitlement!]!
 }
 `, BuiltIn: false},
+	{Name: "../../../../modules/licenses/schema/license_entitlement_note.graphqls", Input: `"""
+A working note on one cell of a license version -- the version and one
+entitlement -- for whoever designs the catalogue: a text, and whether the cell
+is still to decide. It sits beside the grant and grants nothing: no instance
+reads it. To decide exists on a DRAFT version only, never on a cell the version
+grants, and a version with a cell to decide is not published.
+"""
+type LicenseEntitlementNote {
+  """Slug of the entitlement the note is about."""
+  entitlementSlug: String!
+  """The note's text, at most 500 characters; empty when the cell is only marked to decide."""
+  note: String!
+  """Whether the cell is still to decide."""
+  toDecide: Boolean!
+  """Who first wrote a note on this cell."""
+  createdBy: User!
+  createdAt: Time!
+  """Who last changed the note or its mark, a new grant clearing the mark included."""
+  updatedBy: User!
+  updatedAt: Time!
+}
+
+extend type License {
+  """
+  The notes on this version's cells, one per entitlement that has one, ordered
+  by entitlement slug: what GET /licenses/{slug}/entitlement-notes returns.
+  Read in one query for every version of a page.
+  """
+  entitlementNotes: [LicenseEntitlementNote!]!
+}
+`, BuiltIn: false},
 	{Name: "../../../../modules/licenses/schema/license_price.graphqls", Input: `"""How a price bills: a flat fee per period, or the usage of an entitlement."""
 enum PriceBillingModel {
   FLAT_FEE
@@ -5264,6 +5356,8 @@ func (ec *executionContext) childFields_License(ctx context.Context, field graph
 		return ec.fieldContext_License_conversionRules(ctx, field)
 	case "entitlements":
 		return ec.fieldContext_License_entitlements(ctx, field)
+	case "entitlementNotes":
+		return ec.fieldContext_License_entitlementNotes(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type License", field.Name)
 }
@@ -5324,6 +5418,26 @@ func (ec *executionContext) childFields_LicenseEntitlement(ctx context.Context, 
 		return ec.fieldContext_LicenseEntitlement_entitlement(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type LicenseEntitlement", field.Name)
+}
+
+func (ec *executionContext) childFields_LicenseEntitlementNote(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "entitlementSlug":
+		return ec.fieldContext_LicenseEntitlementNote_entitlementSlug(ctx, field)
+	case "note":
+		return ec.fieldContext_LicenseEntitlementNote_note(ctx, field)
+	case "toDecide":
+		return ec.fieldContext_LicenseEntitlementNote_toDecide(ctx, field)
+	case "createdBy":
+		return ec.fieldContext_LicenseEntitlementNote_createdBy(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_LicenseEntitlementNote_createdAt(ctx, field)
+	case "updatedBy":
+		return ec.fieldContext_LicenseEntitlementNote_updatedBy(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_LicenseEntitlementNote_updatedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type LicenseEntitlementNote", field.Name)
 }
 
 func (ec *executionContext) childFields_LicenseFamily(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -12241,6 +12355,38 @@ func (ec *executionContext) fieldContext_License_entitlements(_ context.Context,
 	return fc, nil
 }
 
+func (ec *executionContext) _License_entitlementNotes(ctx context.Context, field graphql.CollectedField, obj *schema.License) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_License_entitlementNotes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.License().EntitlementNotes(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []schema.LicenseEntitlementNote) graphql.Marshaler {
+			return ec.marshalNLicenseEntitlementNote2ᚕgithubᚗcomᚋkaitencloudᚋkaitenᚋapiᚋinternalᚋmodulesᚋlicensesᚋschemaᚐLicenseEntitlementNoteᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_License_entitlementNotes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "License",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_LicenseEntitlementNote(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _LicenseAddonGrant_entitlementSlug(ctx context.Context, field graphql.CollectedField, obj *graphql3.LicenseAddonGrant) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -12777,6 +12923,185 @@ func (ec *executionContext) fieldContext_LicenseEntitlement_entitlement(_ contex
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _LicenseEntitlementNote_entitlementSlug(ctx context.Context, field graphql.CollectedField, obj *schema.LicenseEntitlementNote) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LicenseEntitlementNote_entitlementSlug(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EntitlementSlug, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LicenseEntitlementNote_entitlementSlug(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LicenseEntitlementNote", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _LicenseEntitlementNote_note(ctx context.Context, field graphql.CollectedField, obj *schema.LicenseEntitlementNote) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LicenseEntitlementNote_note(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Note, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LicenseEntitlementNote_note(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LicenseEntitlementNote", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _LicenseEntitlementNote_toDecide(ctx context.Context, field graphql.CollectedField, obj *schema.LicenseEntitlementNote) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LicenseEntitlementNote_toDecide(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ToDecide, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LicenseEntitlementNote_toDecide(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LicenseEntitlementNote", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _LicenseEntitlementNote_createdBy(ctx context.Context, field graphql.CollectedField, obj *schema.LicenseEntitlementNote) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LicenseEntitlementNote_createdBy(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedBy, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v user.User) graphql.Marshaler {
+			return ec.marshalNUser2githubᚗcomᚋkaitencloudᚋkaitenᚋapiᚋinternalᚋsharedᚋuserᚐUser(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LicenseEntitlementNote_createdBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "LicenseEntitlementNote",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_User(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _LicenseEntitlementNote_createdAt(ctx context.Context, field graphql.CollectedField, obj *schema.LicenseEntitlementNote) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LicenseEntitlementNote_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LicenseEntitlementNote_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LicenseEntitlementNote", field, false, false, errors.New("field of type Time does not have child fields"))
+}
+
+func (ec *executionContext) _LicenseEntitlementNote_updatedBy(ctx context.Context, field graphql.CollectedField, obj *schema.LicenseEntitlementNote) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LicenseEntitlementNote_updatedBy(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedBy, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v user.User) graphql.Marshaler {
+			return ec.marshalNUser2githubᚗcomᚋkaitencloudᚋkaitenᚋapiᚋinternalᚋsharedᚋuserᚐUser(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LicenseEntitlementNote_updatedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "LicenseEntitlementNote",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_User(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _LicenseEntitlementNote_updatedAt(ctx context.Context, field graphql.CollectedField, obj *schema.LicenseEntitlementNote) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LicenseEntitlementNote_updatedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LicenseEntitlementNote_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LicenseEntitlementNote", field, false, false, errors.New("field of type Time does not have child fields"))
 }
 
 func (ec *executionContext) _LicenseFamily_id(ctx context.Context, field graphql.CollectedField, obj *schema.LicenseFamily) (ret graphql.Marshaler) {
@@ -19891,6 +20216,44 @@ func (ec *executionContext) _License(ctx context.Context, sel ast.SelectionSet, 
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "entitlementNotes":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._License_entitlementNotes(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -20171,6 +20534,74 @@ func (ec *executionContext) _LicenseEntitlement(ctx context.Context, sel ast.Sel
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var licenseEntitlementNoteImplementors = []string{"LicenseEntitlementNote"}
+
+func (ec *executionContext) _LicenseEntitlementNote(ctx context.Context, sel ast.SelectionSet, obj *schema.LicenseEntitlementNote) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, licenseEntitlementNoteImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("LicenseEntitlementNote")
+		case "entitlementSlug":
+			out.Values[i] = ec._LicenseEntitlementNote_entitlementSlug(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "note":
+			out.Values[i] = ec._LicenseEntitlementNote_note(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "toDecide":
+			out.Values[i] = ec._LicenseEntitlementNote_toDecide(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdBy":
+			out.Values[i] = ec._LicenseEntitlementNote_createdBy(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._LicenseEntitlementNote_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updatedBy":
+			out.Values[i] = ec._LicenseEntitlementNote_updatedBy(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updatedAt":
+			out.Values[i] = ec._LicenseEntitlementNote_updatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -22894,6 +23325,26 @@ func (ec *executionContext) marshalNLicenseEntitlement2ᚕgithubᚗcomᚋkaitenc
 		fc := graphql.GetFieldContext(ctx)
 		fc.Result = &v[i]
 		return ec.marshalNLicenseEntitlement2githubᚗcomᚋkaitencloudᚋkaitenᚋapiᚋinternalᚋmodulesᚋlicensesᚋschemaᚐLicenseEntitlement(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNLicenseEntitlementNote2githubᚗcomᚋkaitencloudᚋkaitenᚋapiᚋinternalᚋmodulesᚋlicensesᚋschemaᚐLicenseEntitlementNote(ctx context.Context, sel ast.SelectionSet, v schema.LicenseEntitlementNote) graphql.Marshaler {
+	return ec._LicenseEntitlementNote(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNLicenseEntitlementNote2ᚕgithubᚗcomᚋkaitencloudᚋkaitenᚋapiᚋinternalᚋmodulesᚋlicensesᚋschemaᚐLicenseEntitlementNoteᚄ(ctx context.Context, sel ast.SelectionSet, v []schema.LicenseEntitlementNote) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNLicenseEntitlementNote2githubᚗcomᚋkaitencloudᚋkaitenᚋapiᚋinternalᚋmodulesᚋlicensesᚋschemaᚐLicenseEntitlementNote(ctx, sel, v[i])
 	})
 
 	for _, e := range ret {

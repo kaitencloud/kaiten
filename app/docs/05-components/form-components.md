@@ -10,6 +10,7 @@ Each field is a file of `app/src/components/form/fields/`, registered in `fieldC
 | --- | --- | --- |
 | `field.TextField` | `text-field.tsx` | `Input` |
 | `field.TextAreaField` | `textarea-field.tsx` | `Textarea`. The component is named `TextareaField` in its file and registered as `TextAreaField`. |
+| `field.CountedTextAreaField` | `counted-textarea-field.tsx` | `TextareaField`, with a counter of its characters against `maxLength` as its description, said again below the refusal once the text is too long |
 | `field.NumberField` | `number-field.tsx` | `NumberInput` |
 | `field.MoneyField` | `money-field.tsx` | `Input`, with the currency beside it; the value is the string typed in major units |
 | `field.SelectField` | `select-field.tsx` | `Select` |

@@ -19,6 +19,7 @@ import (
 	instanceschema "github.com/kaitencloud/kaiten/api/internal/modules/instances/schema"
 	licensesGraphql "github.com/kaitencloud/kaiten/api/internal/modules/licenses/graphql"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/prices"
+	licenseschema "github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema"
 	releasesGraphql "github.com/kaitencloud/kaiten/api/internal/modules/releases/graphql"
 )
 
@@ -166,6 +167,20 @@ func loaderCases() []loaderCase {
 				_, err := dataloader.GetLoader[uuid.UUID, []prices.Price](
 					dataloader.LoadersFromContext(ctx),
 					licensesGraphql.LicensePricesLoaderName,
+				)
+				return err
+			},
+		},
+		{
+			name: licensesGraphql.LicenseEntitlementNotesLoaderName,
+			load: func(ctx context.Context) error {
+				_, err := licensesGraphql.LoadLicenseEntitlementNotes(ctx, id)
+				return err
+			},
+			lookup: func(ctx context.Context) error {
+				_, err := dataloader.GetLoader[uuid.UUID, []licenseschema.LicenseEntitlementNote](
+					dataloader.LoadersFromContext(ctx),
+					licensesGraphql.LicenseEntitlementNotesLoaderName,
 				)
 				return err
 			},

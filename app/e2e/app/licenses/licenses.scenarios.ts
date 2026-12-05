@@ -663,3 +663,161 @@ export function createFamilySettingsCatalogModel(
     ],
   });
 }
+
+/**
+ * The matrix of the catalogue: Starter published (v1, served) with a draft
+ * (v2) that changes what it grants, Pro published, Legacy wholly archived. The
+ * entitlements cover each kind of cell: a number grouped under Quotas (hard on
+ * Starter, soft on Pro), a feature included by Pro alone, an entitlement no
+ * version grants, and a combined one that no version can grant.
+ */
+export function createLicenseMatrixModel() {
+  return new LicenseAppModel(licenseMatrixCatalogue());
+}
+
+/**
+ * The matrix to edit: the same catalogue, with a configuration, Branding,
+ * which Pro sets and Starter does not.
+ */
+function licenseMatrixEditSeed() {
+  const catalogue = licenseMatrixCatalogue();
+  const branding = buildEntitlement({
+    name: 'Branding',
+    slug: 'branding',
+    type: 'CONFIG',
+  });
+  const pro = catalogue.licenses.find((license) => license.slug === 'pro')!;
+
+  return {
+    entitlements: [...catalogue.entitlements, branding],
+    grants: [
+      ...catalogue.grants,
+      buildGrant({
+        entitlement: branding,
+        license: pro,
+        value: { theme: 'dark' },
+      }),
+    ],
+    licenses: catalogue.licenses,
+  };
+}
+
+export function createLicenseMatrixEditModel() {
+  return new LicenseAppModel(licenseMatrixEditSeed());
+}
+
+/**
+ * The matrix to save: the catalogue to edit, where Pro v1 is sold at a
+ * monthly fee (and a retired annual one, which a new version does not take),
+ * and the organisation may hold `familyLimit` licence families.
+ */
+export function createLicenseMatrixSaveModel(
+  options: { familyLimit?: number } = {},
+) {
+  return new LicenseAppModel({
+    ...licenseMatrixEditSeed(),
+    familyLimit: options.familyLimit,
+    prices: {
+      pro: [
+        buildPrice({
+          billingPeriod: 'MONTHLY',
+          displayLabel: 'Pro, monthly',
+          displayOrder: 1,
+          id: 'price-pro-monthly',
+          isDefault: true,
+          unitAmountDecimal: '4900',
+        }),
+        buildPrice({
+          billingPeriod: 'ANNUAL',
+          deprecatedAt: '2026-02-20T09:00:00.000Z',
+          displayLabel: 'Pro, annual',
+          displayOrder: 2,
+          id: 'price-pro-annual',
+          status: 'DEPRECATED',
+          unitAmountDecimal: '49000',
+        }),
+      ],
+    },
+  });
+}
+
+/**
+ * The matrix with notes: the catalogue to edit, where Starter v1 (published)
+ * notes how Seats is billed, Pro v1 (published) notes SSO, and the Starter v2
+ * draft has Exports to decide, with a note, which holds its publication.
+ */
+export function createLicenseMatrixNotesModel() {
+  return new LicenseAppModel({
+    ...licenseMatrixEditSeed(),
+    notes: {
+      pro: [{ entitlementSlug: 'sso', note: 'SAML only', toDecide: false }],
+      starter: [
+        {
+          entitlementSlug: 'seats',
+          note: 'Per seat, billed yearly',
+          toDecide: false,
+        },
+      ],
+      'starter-v2': [
+        {
+          entitlementSlug: 'exports',
+          note: 'Ask sales whether exports stay in Starter',
+          toDecide: true,
+        },
+      ],
+    },
+  });
+}
+
+function licenseMatrixCatalogue() {
+  const version = (
+    family: string,
+    name: string,
+    number: number,
+    lifecycleState: License['lifecycleState'],
+  ) =>
+    buildLicense({
+      description: `${name}, version ${number}`,
+      familyId: `family-${family}`,
+      id: `license-${family}-v${number}`,
+      lifecycleState,
+      name,
+      slug: number === 1 ? family : `${family}-v${number}`,
+      type: 'PAID',
+      version: String(number),
+    });
+  const starter = version('starter', 'Starter', 1, 'PUBLISHED');
+  const starterDraft = version('starter', 'Starter', 2, 'DRAFT');
+  const pro = version('pro', 'Pro', 1, 'PUBLISHED');
+  const legacy = version('legacy', 'Legacy', 1, 'ARCHIVED');
+  const quotas = [{ id: 'group-quotas', name: 'Quotas', slug: 'quotas' }];
+  const seats: Entitlement = {
+    ...buildEntitlement({ name: 'Seats', slug: 'seats' }),
+    entitlementGroups: quotas,
+  };
+  const sso = buildEntitlement({ name: 'SSO', slug: 'sso', type: 'BOOLEAN' });
+  const exportsCount = buildEntitlement({ name: 'Exports', slug: 'exports' });
+  const capacity: Entitlement = {
+    ...buildEntitlement({ name: 'Capacity', slug: 'capacity' }),
+    sources: [{ entitlementSlug: 'seats', weight: '1' }],
+    usageSource: 'COMBINED_USAGE',
+  };
+
+  return {
+    entitlements: [seats, sso, exportsCount, capacity],
+    grants: [
+      buildGrant({ entitlement: seats, license: starter, value: 10 }),
+      buildGrant({ entitlement: seats, license: starterDraft, value: 20 }),
+      buildGrant({ entitlement: sso, license: starterDraft, value: true }),
+      buildGrant({
+        entitlement: seats,
+        license: pro,
+        overagePercent: 20,
+        value: 50,
+      }),
+      buildGrant({ entitlement: sso, license: pro, value: true }),
+      buildGrant({ entitlement: seats, license: legacy, value: 3 }),
+    ],
+    licenses: [starter, starterDraft, pro, legacy],
+  };
+}

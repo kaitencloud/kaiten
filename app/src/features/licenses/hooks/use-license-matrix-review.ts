@@ -1,0 +1,141 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { getApiErrorMessage } from '@/lib/errors';
+import { invalidateLicenseLists } from '../queries';
+import {
+  type LicenseMatrixBufferStore,
+  selectMatrixEditCount,
+  selectMatrixPendingCopyCount,
+} from '../store';
+import {
+  matrixConflictKey,
+  matrixNoteConflictKey,
+} from '../utils/license-matrix-conflicts.utils';
+import type {
+  MatrixColumnPlan,
+  MatrixDraftChoice,
+} from '../utils/license-matrix-save.utils';
+import type {
+  LicenseMatrixSave,
+  MatrixSaveSnapshot,
+} from './use-license-matrix-save';
+
+type ReviewState =
+  | { status: 'closed' }
+  | { status: 'failed'; error: unknown }
+  | { status: 'reading' }
+  | { snapshot: MatrixSaveSnapshot; status: 'ready' };
+
+/**
+ * The review sheet's state: closed, reading the versions again, failed to
+ * read them, or ready with what saving writes. The choice of each published
+ * column whose family has a draft is the person's, and outlives a new read.
+ */
+export function useLicenseMatrixReview(
+  save: LicenseMatrixSave,
+  buffer: LicenseMatrixBufferStore,
+) {
+  const queryClient = useQueryClient();
+  const [state, setState] = useState<ReviewState>({ status: 'closed' });
+  const [choices, setChoices] = useState<Map<string, MatrixDraftChoice>>(
+    () => new Map(),
+  );
+  const [saving, setSaving] = useState(false);
+  // A read answered after the sheet was closed or read again is dropped.
+  const request = useRef(0);
+
+  async function load() {
+    const id = ++request.current;
+    setState({ status: 'reading' });
+    try {
+      const snapshot = await save.read();
+      if (id === request.current) setState({ snapshot, status: 'ready' });
+    } catch (error) {
+      if (id === request.current) setState({ error, status: 'failed' });
+    }
+  }
+
+  function close() {
+    request.current += 1;
+    setState({ status: 'closed' });
+  }
+
+  function open() {
+    setChoices(new Map());
+    void load();
+  }
+
+  const isEmpty = () =>
+    selectMatrixEditCount(buffer.store.state) === 0 &&
+    selectMatrixPendingCopyCount(buffer.store.state) === 0;
+
+  /** Takes the saved values of the cells changed since the matrix read them. */
+  async function reload() {
+    if (state.status !== 'ready') return;
+    for (const { edit } of state.snapshot.conflicts) {
+      buffer.actions.revert(edit.versionSlug, edit.entitlementSlug);
+    }
+    buffer.actions.discardNotes(
+      state.snapshot.noteConflicts.map(({ edit }) => edit),
+    );
+    await invalidateLicenseLists(queryClient);
+    if (isEmpty()) close();
+    else await load();
+  }
+
+  /** Saves; the conflicts the sheet shows are the ones the person chose to overwrite. */
+  async function confirm() {
+    if (state.status !== 'ready') return;
+    setSaving(true);
+    try {
+      const result = await save.save(
+        choices,
+        new Set([
+          ...state.snapshot.conflicts.map(matrixConflictKey),
+          ...state.snapshot.noteConflicts.map(matrixNoteConflictKey),
+        ]),
+      );
+      if (result.kind === 'conflicts') {
+        setState({ snapshot: result.snapshot, status: 'ready' });
+      } else {
+        close();
+      }
+    } catch (error) {
+      toast.error(getApiErrorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Drops the edits of a column that cannot be saved, such as a version deleted since. */
+  async function drop(plan: MatrixColumnPlan) {
+    for (const { slug } of plan.sources) {
+      buffer.actions.discardVersion(slug);
+      buffer.actions.finishCopy(slug);
+    }
+    buffer.actions.discardNotes(plan.notes.moved);
+    if (isEmpty()) close();
+    else await load();
+  }
+
+  function choose(sourceSlug: string, choice: MatrixDraftChoice) {
+    setChoices((current) => new Map(current).set(sourceSlug, choice));
+  }
+
+  return {
+    choices,
+    choose,
+    close,
+    confirm,
+    drop,
+    load,
+    open,
+    plans: state.status === 'ready' ? save.plan(state.snapshot, choices) : [],
+    reload,
+    saving,
+    state,
+  };
+}
+
+export type LicenseMatrixReview = ReturnType<typeof useLicenseMatrixReview>;
