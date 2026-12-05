@@ -21,4 +21,24 @@ export class FormRecoveryDriver {
   startOverButton(): Locator {
     return this.page.getByRole('button', { name: 'Start over', exact: true });
   }
+
+  /**
+   * What a creation says in its own form when its next request was refused: the object
+   * exists, and what the form sends again is that request alone.
+   */
+  followUpPending(): Locator {
+    return this.page
+      .getByRole('status')
+      .filter({ hasText: 'Created, but the next step did not go through.' });
+  }
+
+  /**
+   * What the next visit to the form says of a creation whose next request was refused and
+   * never retried: it names the object that was created.
+   */
+  followUpLater(name: string): Locator {
+    return this.page
+      .getByRole('status')
+      .filter({ hasText: `Sending “${name}” did not finish.` });
+  }
 }
