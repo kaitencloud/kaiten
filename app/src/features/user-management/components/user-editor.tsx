@@ -31,6 +31,10 @@ export function UserEditor({
   roles: Role[];
   available: string[];
   currentId?: string;
+  /**
+   * Leaves the dialog: the route goes back to where it was opened from, or takes the place of its
+   * entry with the page beneath.
+   */
   onClose: () => void;
   canWrite?: boolean;
   actorScopes?: string[];

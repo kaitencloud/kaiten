@@ -29,6 +29,15 @@ export class AddonFormDriver {
     await expect(this.nameField()).toBeVisible();
   }
 
+  /** The Cancel of the form: the way out that is not a write. */
+  cancelButton(): Locator {
+    return this.dialog().getByRole('button', { name: 'Cancel', exact: true });
+  }
+
+  async expectClosed() {
+    await expect(this.dialog()).toHaveCount(0);
+  }
+
   nameField(): Locator {
     return this.dialog().getByLabel(/^Name/);
   }

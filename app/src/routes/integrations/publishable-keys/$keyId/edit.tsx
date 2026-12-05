@@ -1,13 +1,9 @@
-import {
-  createFileRoute,
-  notFound,
-  redirect,
-  useNavigate,
-} from '@tanstack/react-router';
+import { createFileRoute, notFound, redirect } from '@tanstack/react-router';
 import {
   ensurePublishableKey,
   PublishableKeyFormDialog,
 } from '@/features/publishable-keys';
+import { useRouteDialog } from '@/hooks/use-route-dialog';
 
 export const Route = createFileRoute(
   '/integrations/publishable-keys/$keyId/edit',
@@ -38,13 +34,20 @@ export const Route = createFileRoute(
 });
 
 function EditPublishableKeyRoute() {
-  const navigate = useNavigate();
+  const { keyId } = Route.useParams();
   const { publishableKey } = Route.useRouteContext();
+  // The address of this dialog, built from the params as the router gives them: the path of the
+  // route holds `$keyId`, which no address equals, and the router's current pathname follows the
+  // person while the page they went back to loads.
+  const dialog = useRouteDialog({
+    pathname: `/integrations/publishable-keys/${keyId}/edit`,
+  });
 
   return (
     <PublishableKeyFormDialog
       onClose={() => {
-        void navigate({
+        // The list under the dialog is the page beneath it, with the search it has.
+        dialog.leave({
           search: (previous) => previous,
           to: '/integrations/publishable-keys',
         });

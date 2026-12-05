@@ -87,9 +87,12 @@ export function SubscribedState({ onClose, started }: SubscribedStateProps) {
                 'Pages.Customers.Instances.Detail.Billing.Subscribe.Started.activation',
               )}{' '}
               <Money amount={invoice.total} currency={invoice.currency} />{' '}
+              {/* The invoice takes the place of the dialog's entry, so that Back from
+                  it leads to where the dialog was opened from. */}
               <Link
                 className="underline underline-offset-4"
                 params={{ invoiceId: invoice.id }}
+                replace
                 to="/invoices/$invoiceId"
               >
                 {t(

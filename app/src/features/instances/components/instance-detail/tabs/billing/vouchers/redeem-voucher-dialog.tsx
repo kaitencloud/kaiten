@@ -5,15 +5,16 @@ import { useInstanceDetail } from '../../../instance-detail-context';
 import { RedeemVoucherForm } from './redeem-voucher-form';
 
 type RedeemVoucherDialogProps = {
-  /** Called when the dialog is closed: the route leads back to the tab. */
+  /** Called when the dialog is closed: the route goes back to where it was opened from. */
   onClose: () => void;
 };
 
 /**
  * The dialog that applies a voucher code to an instance, a route of its own over the
- * Billing tab (`/billing/redeem-voucher`): closing it leads back to the tab, and a link
- * to it opens it. The code is typed in the dialog and is not part of the address. It is
- * titled by the step it is on: the code being checked, then what the redemption did.
+ * Billing tab (`/billing/redeem-voucher`): closing it goes back to where it was opened
+ * from (the tab, when its address was opened directly), and a link to it opens it. The
+ * code is typed in the dialog and is not part of the address. It is titled by the step
+ * it is on: the code being checked, then what the redemption did.
  */
 export function RedeemVoucherDialog({ onClose }: RedeemVoucherDialogProps) {
   const { t } = useTranslation();

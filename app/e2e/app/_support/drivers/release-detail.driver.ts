@@ -26,6 +26,16 @@ export class ReleaseDetailDriver {
     ).toBeVisible();
   }
 
+  /** The Deploy link of the header of the page, over whichever tab is open. */
+  async openDeployDialog() {
+    await this.page.getByRole('link', { name: 'Deploy', exact: true }).click();
+  }
+
+  /** The call of the tab of a release that runs nowhere: it leads to the same dialog. */
+  async openDeployDialogFromTheEmptyTab() {
+    await this.page.getByRole('link', { name: 'Deploy to a zone' }).click();
+  }
+
   async openDeploymentZonesTab() {
     await this.page
       .getByRole('tab', { name: 'Deployment Zones', exact: true })

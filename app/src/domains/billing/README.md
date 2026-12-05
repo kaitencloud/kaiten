@@ -347,8 +347,8 @@ page holds, or an export the API streams.
   draws nothing for a dialog and the restricted state for a page (a card titled
   "Restricted access", the heading of the page, that names the missing scope in the
   language of the interface). A dialog that is opened from its address by a session that
-  may not use it says so in a toast and closes, which takes the address back to the page
-  behind it (`useLeaveRestrictedDialog`). The catalogue of the
+  may not use it says so in a toast and leaves, which takes the address back to the page
+  it was opened from, or to the page behind it (`useLeaveRestrictedDialog`). The catalogue of the
   licenses, the customers and the instances follow the same actions
   (`license.create`, `customers.update`, `instances.delete` and the others of
   `BILLING_ACTIONS`), down to the Actions column of their tables, which is not drawn when

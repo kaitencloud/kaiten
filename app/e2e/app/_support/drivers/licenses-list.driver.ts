@@ -71,6 +71,13 @@ export class LicensesListDriver {
       });
   }
 
+  /** Opens a version from its row, which links to its page. */
+  async openVersion(familyName: string, versionName: string) {
+    await this.versionRow(familyName, versionName)
+      .getByRole('link', { name: versionName, exact: true })
+      .click();
+  }
+
   lifecycleAction(
     familyName: string,
     versionName: string,

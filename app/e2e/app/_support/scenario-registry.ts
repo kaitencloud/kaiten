@@ -126,11 +126,14 @@ import {
   createResourcesInstancesModel,
   createTypedMetadataInstanceModel,
 } from '../instances/instances.scenarios';
+import { createAccessModel } from '../access/access.scenarios';
 import {
   createAnonymousCheckoutBillingModel,
   createEmptyPublishableKeysBillingModel,
+  createNumericIdPublishableKeyModel,
   createPublishableKeysBillingModel,
   createSdkServiceAccount,
+  createServiceAccountsModel,
 } from '../integrations/integrations.scenarios';
 import {
   createAiMeterCatalogModel,
@@ -156,6 +159,7 @@ import {
   createComponentsCatalogModel,
   createDeploymentFlowModel,
   createDeploymentZoneEditModel,
+  createNumericSlugZoneModel,
   createReleaseCreationModel,
   createReleaseManagementReadModel,
   createSupersededReleaseModel,
@@ -425,7 +429,9 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     'instances/createCustomerScopedInstanceModel',
     createCustomerScopedInstanceModel,
   ],
+  ['access/createAccessModel', createAccessModel],
   ['integrations/createSdkServiceAccount', createSdkServiceAccount],
+  ['integrations/createServiceAccountsModel', createServiceAccountsModel],
   [
     'integrations/createAnonymousCheckoutBillingModel',
     createAnonymousCheckoutBillingModel,
@@ -437,6 +443,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   [
     'integrations/createEmptyPublishableKeysBillingModel',
     createEmptyPublishableKeysBillingModel,
+  ],
+  [
+    'integrations/createNumericIdPublishableKeyModel',
+    createNumericIdPublishableKeyModel,
   ],
   ['licenses/createLicenseCatalogModel', createLicenseCatalogModel],
   ['plan/createPlanModel', createPlanModel],
@@ -476,6 +486,7 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createDeploymentZoneEditModel,
   ],
   ['release-management/createDeploymentFlowModel', createDeploymentFlowModel],
+  ['release-management/createNumericSlugZoneModel', createNumericSlugZoneModel],
   [
     'release-management/createSupersededReleaseModel',
     createSupersededReleaseModel,

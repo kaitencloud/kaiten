@@ -10,7 +10,7 @@ import { CancelSubscriptionForm } from './cancel-subscription-form';
 import { CanceledState } from './canceled-state';
 
 type CancelSubscriptionDialogProps = {
-  /** Called when the dialog is closed: the route leads back to the tab. */
+  /** Called when the dialog is closed: the route goes back to where it was opened from. */
   onClose: () => void;
 };
 
@@ -78,10 +78,11 @@ function CancelContent({
 
 /**
  * The dialog that cancels the subscription of an instance, a route of its own over
- * the Billing tab (`/billing/cancel`): closing it leads back to the tab, and a link
- * to it opens it. Once the cancellation has been accepted it says what it did, with
- * the way to the final invoice when one was issued, and stays until it is closed;
- * until then a refusal leaves it open with what was typed.
+ * the Billing tab (`/billing/cancel`): closing it goes back to where it was opened
+ * from (the tab, when its address was opened directly), and a link to it opens it.
+ * Once the cancellation has been accepted it says what it did, with the way to the
+ * final invoice when one was issued, and stays until it is closed; until then a
+ * refusal leaves it open with what was typed.
  */
 export function CancelSubscriptionDialog({
   onClose,

@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { getApiErrorMessage } from '@/lib/errors';
 import {
   createDeploymentZoneMutation,
+  getDeploymentZoneBySlugQueryKey,
   listDeploymentZonesQueryKey,
 } from '@/api-client/@tanstack/react-query.gen';
 import { releaseManagementOverviewBaseQueryKey } from '@/domains/release-management';
@@ -47,10 +48,16 @@ export const useDeploymentZoneForm = ({
   // Update mutation
   const updateMutation = useMutation({
     mutationFn: saveDeploymentZoneOnFresh,
-    onSuccess: async () => {
+    onSuccess: async (_zone, { deploymentZoneSlug }) => {
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: listDeploymentZonesQueryKey(),
+        }),
+        // The page of the zone reads the zone by its slug, apart from the list.
+        queryClient.invalidateQueries({
+          queryKey: getDeploymentZoneBySlugQueryKey({
+            path: { deploymentZoneSlug },
+          }),
         }),
         queryClient.invalidateQueries({
           queryKey: releaseManagementOverviewBaseQueryKey,

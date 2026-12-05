@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { BILLED_NOW } from '../../billing/billed-instances';
+import { pressOutsideSheet } from '../assertions/overlay';
 import { pickDay } from './date-picker.driver';
 
 /**
@@ -103,5 +104,10 @@ export class UsageHistoryDriver {
   async close() {
     await this.drawer().getByRole('button', { name: 'Close' }).first().click();
     await expect(this.drawer()).toHaveCount(0);
+  }
+
+  /** A press on the overlay beside the drawer, which has no role to find it by. */
+  async pressOutside() {
+    await pressOutsideSheet(this.page);
   }
 }

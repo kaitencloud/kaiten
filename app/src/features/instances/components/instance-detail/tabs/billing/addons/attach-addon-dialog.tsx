@@ -13,7 +13,7 @@ import { AddonsReadNotice } from './addons-read-notice';
 import { AttachAddonForm } from './attach-addon-form';
 
 type AttachAddonDialogProps = {
-  /** Called when the dialog is closed: the route leads back to the tab. */
+  /** Called when the dialog is closed: the route goes back to where it was opened from. */
   onClose: () => void;
 };
 
@@ -99,9 +99,10 @@ function AttachAddonContent({ onClose }: AttachAddonDialogProps) {
 
 /**
  * The dialog that attaches an add-on to an instance, a route of its own over the
- * Billing tab (`/billing/attach-addon`): closing it leads back to the tab, and a
- * link to it opens it. It offers the versions on sale that fit the instance, only
- * while its subscription is live; otherwise it says why there is nothing to do.
+ * Billing tab (`/billing/attach-addon`): closing it goes back to where it was opened
+ * from (the tab, when its address was opened directly), and a link to it opens it. It
+ * offers the versions on sale that fit the instance, only while its subscription is
+ * live; otherwise it says why there is nothing to do.
  */
 export function AttachAddonDialog({ onClose }: AttachAddonDialogProps) {
   const { t } = useTranslation();

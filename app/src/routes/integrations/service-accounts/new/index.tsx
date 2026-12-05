@@ -1,8 +1,9 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import {
   ServiceAccountCreateDialog,
   ServiceAccountsPageContent,
 } from '@/features/service-accounts';
+import { useRouteDialog } from '@/hooks/use-route-dialog';
 
 export const Route = createFileRoute('/integrations/service-accounts/new/')({
   component: NewServiceAccountRoute,
@@ -10,7 +11,9 @@ export const Route = createFileRoute('/integrations/service-accounts/new/')({
 });
 
 function NewServiceAccountRoute() {
-  const navigate = useNavigate();
+  // The path of this route, not the router's current one: the dialog is still drawn while the page
+  // the person went back to loads, and it must not take that page for its own address.
+  const dialog = useRouteDialog({ pathname: Route.fullPath });
 
   return (
     <ServiceAccountsPageContent>
@@ -18,7 +21,9 @@ function NewServiceAccountRoute() {
         open
         onOpenChange={(open) => {
           if (!open) {
-            navigate({ to: '/integrations/service-accounts' });
+            // The list is the page beneath the dialog. The dialog closes when the form is
+            // submitted, before the write answers, and a creation returns to it.
+            dialog.leave({ to: '/integrations/service-accounts' });
           }
         }}
       />

@@ -1,6 +1,7 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { ActionGate, requireBillingCapability } from '@/domains/billing';
 import { AttachAddonDialog } from '@/features/instances';
+import { useRouteDialog } from '@/hooks/use-route-dialog';
 
 export const Route = createFileRoute(
   '/customers/instances/$instanceSlug/billing/attach-addon',
@@ -15,14 +16,19 @@ export const Route = createFileRoute(
 });
 
 function AttachAddonRoute() {
-  const navigate = useNavigate();
   const { instanceSlug } = Route.useParams();
+  // The path of this route, built from its param and not the router's current one: the dialog is
+  // still drawn while the page the person went back to loads. `Route.fullPath` holds
+  // `$instanceSlug`, which no address equals.
+  const dialog = useRouteDialog({
+    pathname: `/customers/instances/${instanceSlug}/billing/attach-addon`,
+  });
 
   return (
     <ActionGate action="instance.addons.attach">
       <AttachAddonDialog
         onClose={() => {
-          void navigate({
+          dialog.leave({
             params: { instanceSlug },
             to: '/customers/instances/$instanceSlug/billing',
           });

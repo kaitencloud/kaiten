@@ -20,7 +20,11 @@ type EntitlementResourcesDrawerProps = {
   /** What every resource is measured against: the limit of the entitlement on the instance. */
   limit: ResourceLimit;
   locale: string;
-  /** Closes the drawer: the route drops the entitlement it was opened on. */
+  /**
+   * Leaves the drawer: back to where it was opened from, or, when its address was opened
+   * directly, the page it stands over, without the parameter, in the place of its entry (the tab
+   * decides, through `useRouteDialog`).
+   */
   onClose: () => void;
 };
 

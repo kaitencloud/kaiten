@@ -15,7 +15,7 @@ import { RedeemVoucherOutcome } from './redeem-voucher-outcome';
 import { RedeemVoucherVerdict } from './redeem-voucher-verdict';
 
 type RedeemVoucherFormProps = {
-  /** Closes the dialog: the route leads back to the tab. */
+  /** Closes the dialog: the route goes back to where it was opened from. */
   onClose: () => void;
   /** The two requests and what they returned: the dialog holds them, to title itself by the step it is on. */
   redeem: ReturnType<typeof useRedeemVoucher>;

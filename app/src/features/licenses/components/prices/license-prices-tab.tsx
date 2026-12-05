@@ -1,6 +1,7 @@
-import { Navigate, useNavigate } from '@tanstack/react-router';
+import { Navigate, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { Price } from '@/api-client';
+import { useRouteDialog } from '@/hooks/use-route-dialog';
 import { useLicensePricing } from '../../hooks/use-license-pricing';
 import { usePriceDrawerTarget } from '../../hooks/use-price-drawer-target';
 import { NewVersionDialog } from '../new-version-dialog';
@@ -38,21 +39,41 @@ export function LicensePricesTab({
   // What the API refused with when the version could not be changed any more.
   const [frozen, setFrozen] = useState<unknown>(null);
 
+  // The price is as the route's search holds it, and an absent parameter never matches.
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const drawerRoute = useRouteDialog({
+    pathname,
+    search: { price: priceParam ?? '' },
+  });
+
   // The tab keeps the rest of its search (the copy that stopped) when it drops
   // what it was asked for.
-  const dropSearch = (key: 'copyFrom' | 'price') =>
+  const dropCopyFrom = () =>
     void navigate({
       params: { licenseSlug },
-      search: (previous) => ({ ...previous, [key]: undefined }),
+      search: (previous) => ({ ...previous, copyFrom: undefined }),
       to: '/catalog/licenses/$licenseSlug/prices',
     });
+  // The tab without the price is the page beneath the drawer. Leaving goes back to where the
+  // drawer was opened from. A refusal ends the person's own write, so it goes back like a close
+  // and the local dialog is shown over the tab; this holds because the drawer is opened from its
+  // own tab or by its address, never from another page.
+  const dropPrice = () => {
+    drawerRoute.leave({
+      params: { licenseSlug },
+      search: (previous) => ({ ...previous, price: undefined }),
+      to: '/catalog/licenses/$licenseSlug/prices',
+    });
+  };
 
   return (
     <>
       <LicensePricesCard
         copyFrom={copyFrom}
         licenseSlug={licenseSlug}
-        onCopyDone={() => dropSearch('copyFrom')}
+        onCopyDone={dropCopyFrom}
         onDeprecate={setToDeprecate}
         onPreview={() => setPreviewing(true)}
         pricing={pricing}
@@ -60,9 +81,9 @@ export function LicensePricesTab({
       {drawer.isOpen ? (
         <PriceDrawer
           licenseSlug={licenseSlug}
-          onClose={() => dropSearch('price')}
+          onClose={dropPrice}
           onFrozen={(error) => {
-            dropSearch('price');
+            dropPrice();
             setFrozen(error);
           }}
           price={drawer.price}

@@ -276,6 +276,30 @@ export function createDeploymentFlowModel() {
 }
 
 /**
+ * The base seed plus a zone whose slug reads as a number, which the router reads back as a
+ * number when it stands in a search parameter: the address of its dialogs holds it as a path
+ * segment, which stays text.
+ */
+export function createNumericSlugZoneModel() {
+  const seed = createBaseSeed();
+
+  return new ReleaseManagementAppModel({
+    ...seed,
+    deploymentZones: [
+      ...(seed.deploymentZones ?? []),
+      buildDeploymentZone({
+        createdAt: '2026-03-25T08:00:00.000Z',
+        description: 'Edge cluster named after the year',
+        id: 'deployment-zone-2024',
+        name: 'Edge 2024',
+        slug: '2024',
+        type: 'production',
+      }),
+    ],
+  });
+}
+
+/**
  * The base seed plus v1.3.0, the production baseline until v1.4.0 replaced it
  * on both production zones, and v1.6.0, which never shipped. No zone runs
  * either of them, yet only v1.3.0 shipped: the releases pages must read it as

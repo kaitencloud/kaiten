@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import i18n from 'i18next';
 import { HttpResponse } from 'msw/http';
 import { Suspense } from 'react';
-import { beforeEach, expect, it, vi } from 'vite-plus/test';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
 import { getEntitlementsUsageMetricsOptions } from '@/api-client/@tanstack/react-query.gen';
 import {
@@ -15,23 +15,63 @@ import { allEntitlementsOptions } from '@/lib/api/all-pages-query-options';
 import { grantedScopesQueryKey } from '@/lib/granted-scopes';
 import en from '@/lib/i18n/locales/en';
 import { setAiAccessInputsForTest } from '@/test-fixtures/ai-access';
+import {
+  createRouteHistory,
+  renderWithRouteHistory,
+  type RouteHistory,
+} from '@/test-fixtures/route-history-test-support';
 import { InstanceAiUsageTab } from '../ai-usage-tab';
 
-// The tab keeps its state in the URL; here the URL is a plain object.
-const url = vi.hoisted(() => ({ search: {} as Record<string, unknown> }));
-vi.mock('@tanstack/react-router', () => ({
-  Link: () => null,
-  useSearch: () => url.search,
-  useNavigate: () => (options: { search: (previous: Record<string, unknown>) => Record<string, unknown> }) => {
-    url.search = options.search(url.search);
-  },
+// The tab keeps its state in the URL; here the URL is a plain object (`reads` counts the renders of
+// the tab), and the history the receipt leaves by is a memory one. The router is the real one over
+// it, and so is its state: the tab re-renders when the location changes. It is the router a test
+// holds, or else the one of the provider that mounts the tab.
+const { held, url } = vi.hoisted(() => ({
+  held: {} as { route?: RouteHistory },
+  url: { reads: 0, search: {} as Record<string, unknown> },
 }));
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@tanstack/react-router')>();
+
+  return {
+    ...original,
+    Link: () => null,
+    useRouter: (options?: { warn?: boolean }) => held.route?.router ?? original.useRouter(options),
+    useRouterState: (options?: object) =>
+      original.useRouterState({ ...options, router: held.route?.router } as never),
+    useSearch: () => {
+      url.reads += 1;
+
+      return url.search;
+    },
+    useNavigate: () => (options: { search: (previous: Record<string, unknown>) => Record<string, unknown> }) => {
+      url.search = options.search(url.search);
+    },
+  };
+});
 vi.mock('../../instance-detail-context', () => ({
   useInstanceDetail: () => ({ instance: { slug: 'fixture-instance' } }),
 }));
 
-beforeEach(() => {
+const OVERVIEW = '/customers/instances/fixture-instance';
+const BILLING = `${OVERVIEW}/billing`;
+const PAGE = `${OVERVIEW}/ai-usage`;
+
+/** The history of the page, loaded so that a navigation relative to the page it is on resolves. */
+async function openAt(entries: string[]) {
+  const route = createRouteHistory({
+    entries,
+    routes: ['/customers/instances/$instanceSlug/ai-usage'],
+  });
+  held.route = route;
+  await route.router.load();
+
+  return route;
+}
+
+beforeEach(async () => {
   configure({ asyncUtilTimeout: 30000 });
+  await openAt([PAGE]);
   url.search = {};
   i18n.addResourceBundle('en', 'translation', en, true, true);
   void i18n.changeLanguage('en');
@@ -51,7 +91,7 @@ const record = {
   valueAfter: 4.123456,
 };
 
-function renderTab(scopes: readonly string[] | null = null) {
+function tabElement(scopes: readonly string[] | null = null) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   setAiAccessInputsForTest(client, { capability: true, flag: true });
   client.setQueryData(grantedScopesQueryKey, scopes);
@@ -63,13 +103,17 @@ function renderTab(scopes: readonly string[] | null = null) {
     getEntitlementsUsageMetricsOptions({ path: { instanceSlug: 'fixture-instance' } }).queryKey,
     [{ entitlementId: 'pool', entitlementSlug: 'credits', licenseSlug: 'pro-v1', licenseId: 'license', source: 'addon', limitCapExceededOveragePercent: 20, reserved: '2.500000', value: { type: 'number', value: 4.123456 }, limit: { type: 'number', value: 10 } }],
   );
-  return render(
+  return (
     <QueryClientProvider client={client}>
       <Suspense fallback={null}>
         <InstanceAiUsageTab />
       </Suspense>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+}
+
+function renderTab(scopes: readonly string[] | null = null) {
+  return render(tabElement(scopes));
 }
 
 it('shows the balance with overage, open holds and cursor-complete inferences, with no native select', async () => {
@@ -112,6 +156,86 @@ it('opens a receipt through the URL instead of a raw record dialog', async () =>
 
   fireEvent.click(await screen.findByRole('button', { name: 'Open the receipt of first' }));
   await waitFor(() => expect(url.search).toMatchObject({ receipt: 'first' }));
+});
+
+describe('the receipt the URL opens', () => {
+  const serveFeed = () =>
+    server.use(
+      handleListModels(() => HttpResponse.json({ items: [], hasMore: false })),
+      handleListAiReservations(() => HttpResponse.json({ items: [] })),
+      handleListAiInferences(() => HttpResponse.json({ items: [record], hasMore: false })),
+    );
+
+  it('goes back to where it was opened from when it is closed', async () => {
+    serveFeed();
+    url.search = { pool: 'credits', receipt: 'first' };
+    const route = await openAt([PAGE, `${PAGE}?pool=credits&receipt=first`]);
+    renderTab();
+    await screen.findByRole('dialog');
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+
+    await waitFor(() => expect(route.navigations).toEqual([{ action: 'BACK', to: PAGE }]));
+    expect(route.at()).toBe(PAGE);
+    // The receipt's entry is still above, as after a back, and the page is in the history once.
+    expect(route.entries()).toEqual([PAGE, `${PAGE}?pool=credits&receipt=first`]);
+  });
+
+  it('does nothing when it is closed while the page the person went back to is still loading', async () => {
+    serveFeed();
+    let release!: () => void;
+    const loading = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    url.search = { pool: 'credits', receipt: 'first' };
+    const entries = [OVERVIEW, BILLING, `${PAGE}?pool=credits&receipt=first`];
+    // The tab is mounted in the router of the helper, which holds the page it goes back to.
+    held.route = undefined;
+    const route = await renderWithRouteHistory(tabElement(), {
+      entries,
+      routes: [
+        { loader: () => loading, path: '/customers/instances/$instanceSlug/billing' },
+        '/customers/instances/$instanceSlug/ai-usage',
+      ],
+    });
+    await screen.findByRole('dialog');
+    const reads = url.reads;
+    // The back button, before the answer of a close: the router is pending on the page it leads to,
+    // the history is already there, and the tab re-renders with that location.
+    act(() => route.history.back());
+    await waitFor(() => expect(route.router.state.status).toBe('pending'));
+    await act(async () => {});
+    expect(url.reads).toBeGreaterThan(reads);
+    route.navigations.length = 0;
+
+    // The sheet is still drawn: Escape reaches the close of the latest render.
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+
+    expect(route.at()).toBe(BILLING);
+    expect(route.navigations).toEqual([]);
+
+    release();
+    await waitFor(() => expect(route.router.state.status).toBe('idle'));
+    expect(route.at()).toBe(BILLING);
+    expect(route.navigations).toEqual([]);
+    expect(route.entries()).toEqual(entries);
+  });
+
+  it('takes the place of its own entry with the page, without the receipt, when its address was opened directly', async () => {
+    serveFeed();
+    url.search = { pool: 'credits', receipt: 'first' };
+    const route = await openAt([`${PAGE}?pool=credits&receipt=first`]);
+    renderTab();
+    await screen.findByRole('dialog');
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+
+    // The other parameters of the address stay.
+    await waitFor(() => expect(route.at()).toBe(`${PAGE}?pool=credits`));
+    expect(route.navigations).toEqual([{ action: 'REPLACE', to: `${PAGE}?pool=credits` }]);
+    expect(route.entries()).toEqual([`${PAGE}?pool=credits`]);
+    expect(route.history.canGoBack()).toBe(false);
+  });
 });
 
 it('sends model, request type and authorization to the API and shows what it answers', async () => {

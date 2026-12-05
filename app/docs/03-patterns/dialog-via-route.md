@@ -1,6 +1,6 @@
 # Dialog via route
 
-A create or edit dialog can have its own URL. `/customers/new` shows the customers page with the creation dialog open, and closing the dialog navigates back to `/customers`. A route renders the dialog; no `useState` decides whether it is open.
+A create or edit dialog can have its own URL. `/customers/new` shows the customers page with the creation dialog open, and closing the dialog goes back to where it was opened from, `/customers` when the address was opened directly. A route renders the dialog; no `useState` decides whether it is open.
 
 - The URL can be shared and bookmarked, and the back button closes an open dialog.
 - When the route tree loads the page data before the dialog route renders (see [Where the dialog route sits](#where-the-dialog-route-sits)), the page under the dialog has no loading state: its data is already in the TanStack Query cache.
@@ -28,16 +28,17 @@ A full page fits when:
 
 If a dialog only works by stacking tabs, a wizard or nested dialogs, it is a page.
 
-In the code, `/customers/new`, `/integrations/service-accounts/new`, `/catalog/features/new`, `/releases/deployment-zones/$zoneSlug/edit` and the four dialogs of a subscription, `/customers/instances/$instanceSlug/billing/subscribe`, `/cancel`, `/plan-change` and `/terms`, are dialog routes. The last four stand over a tab: the layout route (`billing/route.tsx`) draws the Billing tab and renders the `Outlet`, so that the tab stays where it was behind the dialog, and the `index` route beside it renders nothing. The two dialogs of the publishable keys, `/integrations/publishable-keys/new` and `/integrations/publishable-keys/$keyId/edit`, stand over the list the same way, and keep the search of the list (`?includeRevoked`) when they close. `/releases/new` (a multi-step form), `/feature-flags/new`, `/catalog/entitlements/new`, `/catalog/licenses/new` and the create and edit pages of a webhook, `/integrations/webhooks/new` and `/integrations/webhooks/$webhookId/edit` (a catalogue of 129 events to choose from), are full pages.
+In the code, `/customers/new`, `/integrations/service-accounts/new`, `/catalog/features/new`, `/releases/deployment-zones/$zoneSlug/edit` and the six dialogs of a subscription, `/customers/instances/$instanceSlug/billing/subscribe`, `/cancel`, `/plan-change`, `/terms`, `/attach-addon` and `/redeem-voucher`, are dialog routes. The last six stand over a tab: the layout route (`billing/route.tsx`) draws the Billing tab and renders the `Outlet`, so that the tab stays where it was behind the dialog, and the `index` route beside it renders nothing. The two dialogs of the publishable keys, `/integrations/publishable-keys/new` and `/integrations/publishable-keys/$keyId/edit`, stand over the list the same way, and keep the search of the list (`?includeRevoked`) when they close. `/releases/new` (a multi-step form), `/feature-flags/new`, `/catalog/entitlements/new`, `/catalog/licenses/new` and the create and edit pages of a webhook, `/integrations/webhooks/new` and `/integrations/webhooks/$webhookId/edit` (a catalogue of 129 events to choose from), are full pages.
 
 ## A dialog route
 
-The component renders the dialog, always open. Its `onOpenChange` navigates to the page beneath when the dialog closes ([Leaving the dialog](#leaving-the-dialog) says what that does to the history).
+The component renders the dialog, always open. Its `onOpenChange` leaves the dialog: back to where it was opened from, or to the page beneath when the address was opened directly ([Leaving the dialog](#leaving-the-dialog)).
 
 ```tsx
 // app/src/routes/releases/deployment-zones/new/index.tsx
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { DeploymentZoneFormDialog } from '@/features/deployment-zones';
+import { useRouteDialog } from '@/hooks/use-route-dialog';
 
 export const Route = createFileRoute('/releases/deployment-zones/new/')({
   component: NewDeploymentZoneDialog,
@@ -45,9 +46,12 @@ export const Route = createFileRoute('/releases/deployment-zones/new/')({
 });
 
 function NewDeploymentZoneDialog() {
-  const navigate = useNavigate();
+  // The path of this route, not the router's current one: the dialog is still drawn while the page
+  // the person went back to loads, and it must not take that page for its own address.
+  const dialog = useRouteDialog({ pathname: Route.fullPath });
+  // The list is the page beneath the dialog, and a creation returns to it.
   const backToList = () => {
-    navigate({ to: '/releases/deployment-zones' });
+    dialog.leave({ to: '/releases/deployment-zones' });
   };
 
   return (
@@ -145,13 +149,22 @@ routes/customers/
 ```tsx
 // app/src/routes/customers/new/index.tsx (abridged)
 function NewCustomerRoute() {
-  const navigate = useNavigate();
+  const dialog = useRouteDialog({ pathname: Route.fullPath });
+  // The list is the page beneath the dialog.
   const backToList = () => {
-    navigate({ to: '/customers' });
+    dialog.leave({ to: '/customers' });
   };
-  // Land on the customer that was just created.
+  // Land on what was just created, in the place of the dialog's entry.
   const openCreatedCustomer = (customer: Customer) => {
-    // …navigate to '/customers/$customerSlug'
+    if (!customer.slug) {
+      backToList();
+      return;
+    }
+
+    dialog.replaceWith({
+      to: '/customers/$customerSlug',
+      params: { customerSlug: customer.slug },
+    });
   };
 
   return (
@@ -176,7 +189,7 @@ The instances page has the same route shape but is not preloaded. `/customers/in
 
 ### A detail page and a child dialog
 
-A detail page is a layout route that loads the entity and renders the detail page around an `<Outlet />`. A child route opens a dialog over it and reads the entity from the cache the parent has warmed. Closing the dialog navigates to the parent's detail route.
+A detail page is a layout route that loads the entity and renders the detail page around an `<Outlet />`. A child route opens a dialog over it and reads the entity from the cache the parent has warmed. Leaving the dialog goes back to where it was opened from, or, when the address was opened directly, takes the place of its own entry with the parent's detail page.
 
 ```txt
 routes/customers/$customerSlug/
@@ -207,15 +220,24 @@ export const Route = createFileRoute('/customers/$customerSlug')({
 });
 
 function CustomerDetailRouteLayout() {
-  const navigate = useNavigate();
   const { customerSlug } = Route.useParams();
   const search = Route.useSearch();
   const { data: customer } = useSuspenseQuery(
     customerQueryOptions(customerSlug),
   );
 
+  // The dialog stands over any path of the page (its /overview, or the dialog that creates an
+  // instance), so it is told the one it is on, and the page beneath it is that path without
+  // `mode`, never the root of the customer.
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const dialog = useRouteDialog({ pathname, search: { mode: 'configure' } });
   const closeConfigure = () => {
-    navigate({ to: '/customers/$customerSlug', params: { customerSlug } });
+    dialog.leave({
+      search: (previous) => ({ ...previous, mode: undefined }),
+      to: '.',
+    });
   };
 
   return (
@@ -241,13 +263,15 @@ function CustomerDetailRouteLayout() {
 ```
 
 - **Opening.** The Edit button is a link to the detail route with `search={{ mode: 'configure' }}` (`app/src/features/customers/components/customer-detail/customer-detail-header.tsx`).
-- **Closing.** The form navigates to the detail route without a `search`, which drops every search parameter, `mode` included.
+- **Closing.** The dialog is left by going back to where it was opened from. With no entry below it, the page beneath takes the place of the dialog's entry: the path the person is on and every search parameter but `mode`, so that a tab stays the tab. The hook is given the router's current pathname and `mode: 'configure'`, never the root of the customer, which would make the close do nothing over a tab.
 - **Any tab.** The form belongs to the layout route, so it opens over whichever tab route is active.
 - **Other search parameters.** `.loose()` keeps the keys the schema does not name instead of stripping them (a plain `z.object` drops them), so the parsed search still carries any other parameter of the URL.
 - **Old URLs.** `/customers/$customerSlug/edit` and `/customers/instances/$instanceSlug/edit` redirect to the detail route with `mode: 'configure'`, keeping the other search parameters (`app/src/routes/customers/$customerSlug/edit.tsx`).
 - **Where it is used.** Customers, instances, entitlements and Features show a dialog. The feature flag route shows `FeatureFlagConfigurePage`, a full-page form that replaces the detail page while `mode` is `configure`. A license version shows `LicenseCommercialDialog`, which edits how it is sold and nothing else (the console does not edit the rest of a version); its layout route drops only `mode` on close (`search: (previous) => ({ ...previous, mode: undefined })`, `to: '.'`), since a tab of the version has search of its own.
 
-A nested entity can open from a search parameter of its tab in the same way, in a drawer: the Prices tab of a license version opens the drawer of a price from `?price=new` and `?price=<id>`. The tab reads the parameter, so a link can open it and the back button closes it; a link that cannot open it (an unknown id, a published version) is replaced by the tab, once what decides it is known.
+A nested entity can open from a search parameter of its tab in the same way, in a drawer: the Prices tab of a license version opens the drawer of a price from `?price=new` and `?price=<id>`. The tab reads the parameter, so a link can open it and the back button closes it; a link that cannot open it (an unknown id, a published version) is replaced by the tab, once what decides it is known. The drawer is left by the rule of [Leaving the dialog](#leaving-the-dialog): the hook is given the router's current pathname and the parameter as the address holds it, and the page beneath is the tab without the parameter.
+
+The Entitlements tab of an instance opens two drawers in this way: `?history=<entitlementSlug>`, the usage history of an entitlement, and `?resources=<entitlementSlug>`, the resources of an entitlement that counts per resource (`EntitlementResourcesDrawer`, drawn by `InstanceDetailEntitlementsTab`). Each has its own `useRouteDialog` and is left through it: back to where it was opened from, or, when the address was opened directly, the page it stands over, without the parameter, in the place of its entry (the tab for every address the console writes; an address typed over another page of the tab keeps that page). The link of a resource in the list opens the history of that one resource (`?history=<entitlementSlug>&resource=<key>`) and stays a plain link, which adds an entry: that history is left for the list of the resources, and the list for the tab.
 
 ## Where the focus goes when the dialog closes
 
@@ -257,7 +281,7 @@ The last control used is noted by two listeners that `main.tsx` starts once (`tr
 
 ## A session that may not use the dialog
 
-The buttons that lead to a dialog are hidden from a session whose scopes do not cover what the dialog sends, but its address can be opened by hand. A dialog that draws nothing for such a session would leave the page behind it with a breadcrumb that ends in "New" and no word of why, so it calls `useLeaveRestrictedDialog(access, close)` (`@/domains/billing`) before it returns `null`: a toast says the session may not, and the dialog closes, which takes the address back to the page behind it. A full page form says it with `ActionGate`'s restricted state instead. Nothing is said while the token is still being read.
+The buttons that lead to a dialog are hidden from a session whose scopes do not cover what the dialog sends, but its address can be opened by hand. A dialog that draws nothing for such a session would leave the page behind it with a breadcrumb that ends in "New" and no word of why, so it calls `useLeaveRestrictedDialog(access, close)` (`@/domains/billing`) before it returns `null`: a toast says the session may not, and the dialog is left, as by a Cancel (`close` is the dialog's `leave`), which takes the address back to the page it was opened from. A full page form says it with `ActionGate`'s restricted state instead. Nothing is said while the token is still being read.
 
 ## Avoiding a flash
 
@@ -306,22 +330,9 @@ export function CustomerFormDialog({
 
 `FormDialog` (`app/src/components/dialog/`) is a compound shell for compact or specialised dialogs that do not need the stacked one.
 
-### Leaving the dialog
-
-Closing a dialog, or saving it, leaves its address for the page beneath. A plain `navigate`, as in the samples above, adds an entry to the history, so the back button of that page leads into the dialog (after a creation, an empty "New" dialog; after a save, the form with the values just saved) and the page is in the history twice. The dialog routes described here leave that way, except the two of the Features, which go back to where the dialog was opened from. A route that wants the back button never to open a dialog that is done with does the same, with `useRouteDialog`.
-
-`useRouteDialog` (`@/hooks/use-route-dialog`) holds that rule. It is given the address of the dialog, its path and the search parameters it holds, and returns two functions:
-
-- `leave(toPageBeneath)` goes back when the console's history holds an entry below the dialog's (`router.history.canGoBack()`: each entry carries the index the router gave it, which a push raises and a replace keeps, so a reload keeps it and an address opened directly starts at 0). That entry is where the dialog was opened from: the list for a dialog opened over it, the page for one opened from the page. With no entry below, the address was opened directly (a link, a typed address): the dialog replaces its own entry with the page drawn beneath it, which is then the only entry of the console.
-- `replaceWith(page)` replaces the dialog's entry with another page, as the page of what a creation created.
-
-Both do nothing unless the router is still at the dialog's address when they are called, and nothing while a back that `leave` asked for waits for the browser's answer: a Cancel pressed twice in one task goes back once. The answer of a write can come after the person pressed the back button or followed a link, and must not take them back to the dialog's page: they stay where they went, and the toast and the refreshed lists tell them. A person who pressed Back and then Forward before the answer is at the dialog's address, in a dialog that has just opened, and the answer acts on that one: it replaces it with the page of what a creation created, or leaves it for an edit. The Forward button reopens a dialog that was left with Cancel in the same way, with none of what was typed, since its entry is left and not replaced.
-
-The routes of the Features follow it: `app/src/routes/catalog/features/new/index.tsx` leaves for the list and, once the Feature is created, replaces its entry with the page of that Feature, and `app/src/routes/catalog/features/$featureSlug/route.tsx` leaves for the page, without a `mode`, from Cancel, Escape, the cross and a save. The edit dialog opened from a row of the list goes back to the list.
-
 ### The form's `onSuccess`
 
-The form takes an optional `onSuccess` callback. The dialog passes one, and the route decides where to go next: `customers/new` lands on the customer it created, `deployment-zones/new` returns to the list. Without a callback the form navigates to the list itself.
+The form takes an optional `onSuccess` callback. The dialog passes one, and the route decides where to go next: `customers/new` lands on the customer it created, `deployment-zones/new` leaves for the list. Without a callback the form navigates to the list itself.
 
 ```tsx
 // app/src/features/customers/components/customer-form.tsx (abridged)
@@ -334,6 +345,72 @@ function handleSuccess(savedCustomer: Customer) {
   backToList();
 }
 ```
+
+### Leaving the dialog
+
+Closing a dialog, or saving it, leaves its address. A plain `navigate` adds an entry to the history, so the back button of the page it leads to leads into the dialog (after a creation, an empty "New" dialog; after a save, the form with the values just saved) and the page is in the history twice. A dialog opened from a tab or a list would also leave the person on a fixed page and not where they came from. The dialog routes therefore leave with `useRouteDialog`, which goes back to where the dialog was opened from. Two panels do not, and are named at the end of this section.
+
+`useRouteDialog` (`@/hooks/use-route-dialog`) holds that rule. It is given the address of the dialog, its path and the search parameters it holds, and returns two functions:
+
+- `leave(toPageBeneath)` goes back when the console's history holds an entry below the dialog's (`router.history.canGoBack()`: each entry carries the index the router gave it, which a push raises and a replace keeps, so a reload keeps it and an address opened directly starts at 0). That entry is where the dialog was opened from: the list for a dialog opened over it, the tab for one opened from the tab, the page for one opened from the page. With no entry below, the address was opened directly (a link, a typed address): the dialog replaces its own entry with the page drawn beneath it, which is then the only entry of the console.
+- `replaceWith(page)` replaces the dialog's entry with another page, as the page of what a creation created.
+
+Cancel, Escape, the cross, a press outside the dialog, the Close or Done button of a view and a session that may not use the dialog (`useLeaveRestrictedDialog`, given the dialog's close) all call `leave`. So does a save that leads back to the page beneath: an edit, a deploy, a change of plan, a creation that returns to its list or to its tab. A creation that lands on the page of what it created (a customer, an instance, an add-on, a Feature) calls `replaceWith`, so that the new page takes the place of the dialog's entry.
+
+Both functions do nothing unless the router is still at the dialog's address when they are called, and nothing while a back that `leave` asked for waits for the browser's answer: a Cancel pressed twice in one task goes back once. The answer of a write can come after the person pressed the back button or followed a link, and must not take them back to the dialog's page: they stay where they went, and the toast and the refreshed lists tell them, even while the page they went to is still loading. A person who pressed Back and then Forward before the answer is at the dialog's address, in a dialog that has just opened, and the answer acts on that one: it replaces it with the page of what a creation created, or leaves it for an edit. The Forward button reopens a dialog that was left with Cancel in the same way, with none of what was typed, since its entry is left and not replaced. The two functions are built at every render: an effect never lists them among its dependencies.
+
+#### The page beneath
+
+The page beneath is the address of the dialog without what opens it. It is given as the options of a navigation, and is the page the dialog replaces its entry with when no entry is below it.
+
+- A dialog opened by a search parameter keeps the path and the other search parameters, and drops the parameter and the ones that only live with it: the history drawer of an entitlement drops `from`, `to` and `resource` (which narrows the history to one resource) with `history`. It never leads to the root of the record when the dialog stands over a tab.
+- A dialog with a path of its own leads to the page its route draws beneath it, with the search that page keeps: the dialogs of the publishable keys give `search: (previous) => previous`, so that `?includeRevoked` stays.
+
+#### The address given to the hook
+
+- A dialog with a path of its own gives its own path, which does not move while it is open. With no param in the path it is `Route.fullPath`, as in the samples above. With a param it is the path built from the route's params, as the router gives them:
+
+  ```tsx
+  // app/src/routes/customers/instances/$instanceSlug/entitlements/exceptions/new.tsx (abridged)
+  const { instanceSlug } = Route.useParams();
+  const dialog = useRouteDialog({
+    pathname: `/customers/instances/${instanceSlug}/entitlements/exceptions/new`,
+  });
+  ```
+
+  Never the `Route.fullPath` of a path that has a param: it holds `$instanceSlug`, which no address equals, and the close would do nothing. Never the router's current pathname either: while the page the person went back to loads, the dialog is still drawn, with the location the router has reached, so an answer that lands then would take wherever the person went for the dialog's address.
+- A dialog opened by a search parameter stands over whichever path of its page the person is on, a tab for instance. It is given the router's current pathname and the parameter with its value as text, as in the `?mode=configure` sample above (`useRouterState({ select: (state) => state.location.pathname })` and `{ mode: 'configure' }`). The parameter is what tells the dialog open. The value is the slug or the id as the address holds it, `'true'` for a flag, and `''` while the parameter is absent, since the hook is called at every render and an absent parameter never matches.
+
+The hook compares addresses as the router matches them: without regard to capitals, to the slashes at the end of a path or to the way the address encodes a character, and a search value as the text the router's parser reads, so that a slug such as `2024` or `true`, which the router writes between quotes, is the same value. A path is given as the router reads it, with its params decoded, and a search value as text; nothing is encoded or quoted by hand. The one thing it cannot tell is a param that itself holds a percent sign followed by two hex digits: the hook decodes the path of the browser and the path it is given, so that a path built from decoded params is decoded once more. No record of Kaiten has such a slug, which the API holds to lower-case letters, digits and hyphens.
+
+#### What stays a replace
+
+A person leaving a dialog goes back. What the console itself does when it reads an address stays a replace, because a back there would throw the person out of the page they have just come to:
+
+- an address that cannot open what it names: `<Navigate replace>` for a `?history=`, a `?resources=` or a `?grant=` that names nothing, and the family settings dialog of `/catalog/licenses`, whose `onFamilyMissing` the route answers with `navigate({ replace: true, … })`;
+- a redirect: the `/edit` aliases, and the edit of a revoked publishable key;
+- more widely any drop the code makes when the address is read, before the person did anything in the dialog.
+
+A write that the API refuses, where the dialog then closes by itself and a local dialog says why, is not that case. A version frozen meanwhile ends the person's own write in the grant dialog of an add-on and in the price drawers of an add-on and of a license version: the refusal ends like a close, by `leave`, and the local dialog is shown over the tab the person comes back to. It holds because those dialogs are opened from their own tab or by their address, never from another page.
+
+#### A dialog that hands over to another
+
+The overlap alert of the exception dialog (`exceptions/new`) links to the revoke dialog of the conflicting exception. That link is the router's own `<Link replace>`, so that it takes the place of the first dialog's entry and the second is left for the tab, not for an emptied first dialog.
+
+#### A dialog that shows what was done
+
+Some dialogs do not leave at their write: they show what was done (a subscription started, a subscription canceled, a voucher redeemed, a publishable key created) and wait for the person. Their Close or Done button, Escape, the cross and a press outside are `leave`.
+
+A link in that view is the person leaving a dialog that is done with. When it leads elsewhere, it takes the place of the dialog's entry, so that Back from where it leads returns to where the dialog was opened from and not to the form of a write that is done: the invoice links of the started and of the canceled subscription are the router's own `<Link replace>`, with no click handler of ours, so that a click with ctrl, cmd or shift held still opens a tab and leaves the dialog alone. A link of such a view to the page beneath is a close: it keeps its `href`, and its click handler calls `event.preventDefault()` and `leave` for a plain left click only (`event.button === 0`, and none of `metaKey`, `ctrlKey`, `shiftKey` and `altKey` held), leaving any other click to the browser. A link shown before any write stays a plain link.
+
+#### Two panels that do not follow it
+
+- The pricing panel of `/ai/pricing` (`?cell=`) is not modal. Each cell adds an entry, and the panel holds the router's only blocker (`useDirtyGuard`), which a close that goes back would have to pass through.
+- The checkout sessions panel (`?session=`) goes back by its own hook, `usePanelOpenedHere` (`routes/customers/checkout-sessions.tsx`): a panel opened from the list goes back one entry, and one that came with the address replaces its own.
+
+#### Testing a dialog's leaving
+
+A route or a dialog is tested over a real router on a memory history, `renderWithRouteHistory` of `@/test-fixtures/route-history-test-support`, and the end-to-end specs of a dialog that has an address are named `*.dialog-leaving.spec.ts`: see [unit tests](../06-testing/unit-tests.md) and the [end-to-end guide](../../e2e/README.md).
 
 ## When local state is enough
 

@@ -7,6 +7,10 @@ export class TokenCreateDriver {
     await this.page.goto(
       `/integrations/service-accounts/${serviceAccountSlug}/tokens/new`,
     );
+    await this.expectLoaded();
+  }
+
+  async expectLoaded() {
     await expect(this.adjustButton()).toBeVisible();
   }
 

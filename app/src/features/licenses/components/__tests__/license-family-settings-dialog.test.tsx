@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw/http';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -97,6 +97,7 @@ beforeEach(() => {
 
 const renderDialog = (familySlug = 'pro') => {
   const onClose = vi.fn();
+  const onFamilyMissing = vi.fn();
   const client = createLoadedPageClient();
   // The token says nothing of scopes: every action is offered.
   client.setQueryData(grantedScopesQueryKey, null);
@@ -106,12 +107,16 @@ const renderDialog = (familySlug = 'pro') => {
     items: families,
   });
   client.setQueryData(licensesWithInstancesQueryOptions.queryKey, licenses);
-  renderWithClient(
-    <LicenseFamilySettingsDialog familySlug={familySlug} onClose={onClose} />,
+  const view = renderWithClient(
+    <LicenseFamilySettingsDialog
+      familySlug={familySlug}
+      onClose={onClose}
+      onFamilyMissing={onFamilyMissing}
+    />,
     client,
   );
 
-  return onClose;
+  return { ...view, onClose, onFamilyMissing };
 };
 
 const reminder = () => screen.findByLabelText(/^Trial reminder/);
@@ -141,7 +146,7 @@ describe('the settings of a family of licenses', () => {
   });
 
   it('sends the setting that was changed and nothing else, then closes', async () => {
-    const onClose = renderDialog();
+    const { onClose } = renderDialog();
     const days = await reminder();
 
     await userEvent.clear(days);
@@ -171,7 +176,7 @@ describe('the settings of a family of licenses', () => {
   });
 
   it('shows a refusal on the field it names in the words of the console, and keeps what was typed', async () => {
-    const onClose = renderDialog();
+    const { onClose } = renderDialog();
     server.use(
       handleUpdateLicenseFamily(() =>
         refusal(422, {
@@ -221,7 +226,7 @@ describe('the settings of a family of licenses', () => {
   });
 
   it('says any other refusal above the buttons', async () => {
-    const onClose = renderDialog();
+    const { onClose } = renderDialog();
     server.use(
       handleUpdateLicenseFamily(() =>
         refusal(404, {
@@ -292,10 +297,49 @@ describe('the settings of a family of licenses', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('closes for a family the lists do not know', async () => {
-    const onClose = renderDialog('nothing-here');
+  it('drops a family the lists do not know, once, and does not close as a person does', async () => {
+    const { onClose, onFamilyMissing, rerender } = renderDialog('nothing-here');
 
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(onFamilyMissing).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // The route builds its callbacks at every render: drawn with other ones, nothing is dropped twice.
+    const later = vi.fn();
+    rerender(
+      <LicenseFamilySettingsDialog
+        familySlug="nothing-here"
+        onClose={vi.fn()}
+        onFamilyMissing={later}
+      />,
+    );
+
+    expect(onFamilyMissing).toHaveBeenCalledTimes(1);
+    expect(later).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('drops a family that leaves the lists through the latest callback the route gave it, once', async () => {
+    const { client, onFamilyMissing, rerender } = renderDialog();
+    await reminder();
+    // The route builds its callbacks at every render: the dialog calls the latest one.
+    const later = vi.fn();
+    rerender(
+      <LicenseFamilySettingsDialog
+        familySlug="pro"
+        onClose={vi.fn()}
+        onFamilyMissing={later}
+      />,
+    );
+
+    // The family is gone from the lists, as when another session deleted it.
+    act(() => {
+      client.setQueryData(licenseFamiliesQueryOptions.queryKey, {
+        hasMore: false,
+        items: families.filter((candidate) => candidate.slug !== 'pro'),
+      });
+    });
+
+    await waitFor(() => expect(later).toHaveBeenCalledTimes(1));
+    expect(onFamilyMissing).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 

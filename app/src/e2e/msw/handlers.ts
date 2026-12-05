@@ -1,6 +1,7 @@
 import { HttpResponse, http } from 'msw/http';
 import env from '@/env';
 import type { E2EMswConfig } from '../../../e2e/app/_support/contracts/msw-slots';
+import { AccessAppModel } from '../../../e2e/app/_support/model/access-app-model';
 import { AiAppModel } from '../../../e2e/app/_support/model/ai-app-model';
 import { AuditTrailAppModel } from '../../../e2e/app/_support/model/audit-trail-app-model';
 import { BetaFeaturesAppModel } from '../../../e2e/app/_support/model/beta-features-app-model';
@@ -19,7 +20,9 @@ import { NO_PLATFORM_FLAGS } from '../../../e2e/app/_support/model/platform-flag
 import type { LicenseCatalogue } from '../../../e2e/app/_support/model/graphql-operations';
 import { createPreviewWorld } from '../../../e2e/app/_support/model/license-preview-world';
 import { ReleaseManagementAppModel } from '../../../e2e/app/_support/model/release-management-app-model';
+import { ServiceAccountAppModel } from '../../../e2e/app/_support/model/service-account-app-model';
 import { WebhooksAppModel } from '../../../e2e/app/_support/model/webhooks-app-model';
+import { accessHandlers } from './access-handlers';
 import { aiHandlers } from './ai-handlers';
 import { auditTrailHandlers } from './audit-trail-handlers';
 import { betaFeaturesHandlers } from './beta-features-handlers';
@@ -39,6 +42,7 @@ import { openRouterHandlers } from './openrouter-handlers';
 import type { persistSlot } from './persistence';
 import { type MockedKaitenCloud, planHandlers } from './plan-handlers';
 import { releaseManagementHandlers } from './release-management-handlers';
+import { serviceAccountHandlers } from './service-account-handlers';
 import {
   integrationStubHandlers,
   noWebhooksServiceHandler,
@@ -62,6 +66,9 @@ export function createMockHandlers(
     publishableKey: env.PLATFORM_PUBLISHABLE_KEY,
   },
 ) {
+  const access = effectiveConfig.access
+    ? AccessAppModel.fromSerialized(effectiveConfig.access)
+    : null;
   const ai = effectiveConfig.ai
     ? AiAppModel.fromSerialized(effectiveConfig.ai)
     : null;
@@ -108,6 +115,9 @@ export function createMockHandlers(
     ? ReleaseManagementAppModel.fromSerialized(
         effectiveConfig.releaseManagement,
       )
+    : null;
+  const serviceAccounts = effectiveConfig.serviceAccounts
+    ? ServiceAccountAppModel.fromSerialized(effectiveConfig.serviceAccounts)
     : null;
   const webhooks = effectiveConfig.webhooks
     ? WebhooksAppModel.fromSerialized(effectiveConfig.webhooks)
@@ -189,6 +199,11 @@ export function createMockHandlers(
         headers: { 'Cache-Control': 'no-store' },
       }),
     ),
+    ...(access
+      ? accessHandlers(access, () =>
+          persist('access', access.serializeForMsw()),
+        )
+      : []),
     ...(ai
       ? [
           ...aiHandlers(ai, () => persist('ai', ai.serializeForMsw()), {
@@ -289,6 +304,12 @@ export function createMockHandlers(
     ...(releaseManagement
       ? releaseManagementHandlers(releaseManagement, () =>
           persist('releaseManagement', releaseManagement.serializeForMsw()),
+        )
+      : []),
+    // Before the stub that serves the same routes read-only.
+    ...(serviceAccounts
+      ? serviceAccountHandlers(serviceAccounts, () =>
+          persist('serviceAccounts', serviceAccounts.serializeForMsw()),
         )
       : []),
     // Before the stubs and the 404 of a deployment without saas-api.
