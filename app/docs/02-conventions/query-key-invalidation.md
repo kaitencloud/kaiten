@@ -203,6 +203,7 @@ slug:
 | `invalidateReleaseQueries(queryClient, releaseSlug?)` | The releases, components and deployment zones, the release overview, and the release's detail |
 | `invalidateLicenseQueries(queryClient, licenseSlug?)` | The license lists and families, the license's detail and entitlements, then refetches them |
 | `invalidatePublishableKeyQueries(queryClient)` | The list of publishable keys, with the revoked ones and without |
+| `invalidateFeatureLists(queryClient)`, `invalidateFeatureQueries(queryClient, featureSlug)`, `invalidateFeatureHistory(queryClient, featureSlug)`, `forgetDeletedFeatureQueries(queryClient, featureSlug)` | After a Feature is created: the list of Features. After a write to one: the lists, the page of the Feature and its history, a change of target or of stage being an entry of it. After a change of stage, which answers with the Feature: the lists and the history, the page being put from the answer. After a delete: the lists, then the page and the history dropped once the page was left. The lists are always read again, though none is on screen (`refetchType: 'all'`), since the route's loader serves the cache |
 | `invalidateWebhookQueries(queryClient)` | After a create, an update or a delete: the list of webhooks and the delivery history (both exact) and the webhooks' details (by prefix), not their message lists nor their messages |
 | `removeWebhookQueries(queryClient, webhookId)` | After a delete: removes, rather than invalidates, the webhook's detail, message lists and messages |
 | `invalidateNotificationFeedQueries(queryClient)`, `invalidateAttioQueries(queryClient)` | The notification feed and the Attio connector |
@@ -212,7 +213,7 @@ slug:
 
 They live in `app/src/domains/customer-management/queries/`,
 `app/src/features/releases/queries/`, `app/src/features/licenses/queries/`,
-`app/src/features/webhooks/queries/`, `app/src/features/publishable-keys/queries/`, `app/src/features/notifications/queries/`,
+`app/src/features/webhooks/queries/`, `app/src/features/publishable-keys/queries/`, `app/src/features/feature-catalog/queries/`, `app/src/features/notifications/queries/`,
 `app/src/features/connectors/attio/queries/` and `app/src/domains/billing/queries/`.
 
 Some release-area mutations invalidate keys directly instead of calling
@@ -276,13 +277,17 @@ Showing the error is covered in [error handling](./error-handling.md).
 
 Invalidating the detail query of an entity that the server has just deleted refetches
 a row that no longer exists. The API answers 404, and React Query retries the fetch
-three times with backoff before it fails. For customers and instances, the delete
-removes the detail from the cache and invalidates only the lists:
+three times with backoff before it fails. For customers, instances and Features, the
+delete removes the detail from the cache and invalidates only the lists:
 `forgetDeletedCustomerQueries` and `forgetDeletedInstanceQueries` in the domain's
-`queries/` folder.
+`queries/` folder, and `forgetDeletedFeatureQueries` in
+`app/src/features/feature-catalog/queries/`, which also drops the history of the Feature.
 
 Call one of them only once nothing observes the detail any more. Removing a query that
 still has an observer only makes it fetch the deleted row again on the next render.
 The customer detail page
 (`app/src/features/customers/components/customer-detail/customer-detail-page-content.tsx`)
-navigates to `/customers` first, then calls `forgetDeletedCustomerQueries`.
+navigates to `/customers` first, then calls `forgetDeletedCustomerQueries`. The delete of a
+Feature (`useDeleteFeature`) does the same from its page and from its row, and asks the
+lists to be read again though none is on screen, so that the list it goes to is not drawn
+from a cache that still holds the Feature.

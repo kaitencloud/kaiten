@@ -3880,6 +3880,254 @@ export default {
           'Date de facturation (mensuelle ou annuelle seulement)',
       },
     },
+    Features: {
+      title: 'Fonctionnalités',
+      subtitle:
+        'Ce que votre produit promet, livre et retire, fonctionnalité par fonctionnalité.',
+      List: {
+        Columns: {
+          name: 'Nom',
+          stage: 'Étape',
+          target: 'Cible',
+          tags: 'Tags',
+          since: 'Depuis',
+          created: 'Créée',
+        },
+        Empty: {
+          title: 'Aucune fonctionnalité pour l’instant',
+          description:
+            'Une fonctionnalité est ce que votre produit promet, livre ou retire. Elle a une étape, une cible si vous en fixez une, et l’historique de chacun de ses changements.',
+          filteredTitle: 'Aucune fonctionnalité ne correspond',
+          filteredDescription:
+            'Aucune fonctionnalité ne correspond à cette recherche ou à ces filtres.',
+        },
+        Filters: {
+          search: 'Recherche',
+          searchPlaceholder: 'Nom ou slug',
+          stage: 'Étape',
+          tags: 'Tags',
+          clear: 'Effacer les filtres',
+        },
+        moreTags_one: '{{count}} autre tag : {{tags}}',
+        moreTags_other: '{{count}} autres tags : {{tags}}',
+        new: 'Créer une fonctionnalité',
+        Actions: {
+          edit: 'Modifier {{name}}',
+          changeStage: 'Changer l’étape de {{name}}',
+          delete: 'Supprimer {{name}}',
+          deleteForbidden:
+            'Cette fonctionnalité a déjà quitté une fois l’étape Planifiée : elle ne peut plus qu’être archivée.',
+          deleteForbiddenArchived:
+            'Une fonctionnalité archivée reste dans l’historique et ne peut pas être supprimée.',
+        },
+      },
+      Detail: {
+        Actions: {
+          changeStage: 'Changer d’étape',
+          archive: 'Archiver',
+        },
+        Details: {
+          title: 'Détails',
+          description:
+            'Ce qui identifie cette fonctionnalité, et quand elle a été créée puis mise à jour pour la dernière fois.',
+          Fields: {
+            slug: 'Slug',
+            description: 'Description',
+            tags: 'Tags',
+            created: 'Créée le',
+            createdBy: 'Créée par',
+            updated: 'Mise à jour le',
+            updatedBy: 'Mise à jour par',
+          },
+          noTags: 'Aucun tag',
+        },
+        Lifecycle: {
+          title: 'Cycle de vie',
+          description: 'Où en est cette fonctionnalité, et où elle va.',
+          Fields: {
+            stage: 'Étape',
+            target: 'Cible',
+          },
+          since: 'Depuis le {{date}}',
+        },
+        Timeline: {
+          title: 'Chronologie',
+          description:
+            'Chaque changement d’étape et de cible, du plus récent au plus ancien.',
+          loading: 'Chargement de la chronologie',
+          loadMore: 'Charger plus',
+          loadedMore_one:
+            '{{count}} entrée de plus chargée. {{total}} au total.',
+          loadedMore_other:
+            '{{count}} entrées de plus chargées. {{total}} au total.',
+          Problem: {
+            title: 'La chronologie n’a pas pu être lue',
+          },
+          Empty: {
+            title: 'Rien d’enregistré pour l’instant',
+            description:
+              'Chaque changement d’étape et de cible est consigné ici, avec son auteur.',
+          },
+          by: 'par {{name}}',
+          withRelease: 'avec la release',
+          note: '« {{note}} »',
+          Stage: {
+            created: 'Créée à l’étape',
+            movedFrom: 'Passée de l’étape',
+            movedTo: 'à l’étape',
+          },
+          Target: {
+            set: 'Cible annoncée',
+            postponed: 'Cible reportée',
+            broughtForward: 'Cible avancée',
+            changed: 'Cible modifiée',
+            removed: 'Cible retirée',
+            was: 'était',
+            becoming: 'devenant',
+          },
+        },
+      },
+      Mutation: {
+        titleNew: 'Nouvelle fonctionnalité',
+        titleUpdate: 'Modifier la fonctionnalité',
+        Form: {
+          Labels: {
+            name: 'Nom',
+            slug: 'Slug',
+            description: 'Description',
+            stage: 'Étape',
+            tags: 'Tags',
+            targetStage: 'Étape visée',
+            targetPeriod: 'Période cible',
+            targetUnit: 'Unité',
+            targetYear: 'Année',
+          },
+          Placeholders: {
+            name: 'Rapports planifiés',
+            slug: 'rapports-planifies',
+            description: 'Ce que cette fonctionnalité apporte à vos clients',
+            tags: 'Ajouter un tag',
+            targetYear: '2027',
+          },
+          Descriptions: {
+            slug: 'Lettres minuscules, chiffres et tirets. Il suit le nom tant que vous ne saisissez pas de slug vous-même, et ne pourra plus changer après la création.',
+            slugLocked:
+              'Le slug identifie la fonctionnalité et ne peut pas être modifié.',
+            stage:
+              'Une fonctionnalité créée à une autre étape que Planifiée ne pourra jamais être supprimée, seulement archivée.',
+            tags: 'Entrée ou virgule pour ajouter un tag. Lettres minuscules et chiffres, avec un seul tiret entre les mots. {{max}} tags au plus.',
+            targetStage:
+              'L’étape que vise cette fonctionnalité. Choisissez « Sans cible » s’il n’y en a pas.',
+          },
+          Errors: {
+            nameRequired: 'Saisissez un nom.',
+            nameTooLong: 'Un nom compte 100 caractères au plus.',
+            slugRequired: 'Saisissez un slug.',
+            slugLength: 'Un slug compte de 2 à 100 caractères.',
+            slugFormat:
+              'Utilisez des lettres minuscules, des chiffres et des tirets, en commençant et en finissant par une lettre ou un chiffre.',
+            slugReserved:
+              '« new » est réservé : c’est l’adresse de la page qui crée une fonctionnalité.',
+            slugTaken: 'Une autre fonctionnalité a déjà ce slug.',
+            descriptionTooLong:
+              'Une description compte 2000 caractères au plus.',
+            tagsLimit: 'Une fonctionnalité a 20 tags au plus.',
+            tagInvalid:
+              'Un tag est fait de lettres minuscules et de chiffres, avec un seul tiret entre les mots.',
+            tagTooLong: 'Un tag compte 50 caractères au plus.',
+            tagDraft:
+              'Le tag saisi dans le champ des tags ne peut pas être ajouté.',
+            targetYear: 'Saisissez une année à quatre chiffres, comme 2027.',
+          },
+          Tags: {
+            remove: 'Retirer {{tag}}',
+            selected: 'Tags choisis',
+            suggestions: 'Tags suggérés',
+            Announcements: {
+              added_one: 'Ajouté : {{tags}}. {{count}} tag au total.',
+              added_other: 'Ajouté : {{tags}}. {{count}} tags au total.',
+              removed_one: 'Retiré : {{tags}}. {{count}} tag restant.',
+              removed_other: 'Retiré : {{tags}}. {{count}} tags restants.',
+            },
+            Refusals: {
+              duplicate: '« {{tag}} » est déjà présent.',
+              invalid:
+                '« {{tag}} » n’est pas un tag valide. Utilisez des lettres minuscules et des chiffres, avec un seul tiret entre les mots.',
+              limit: 'Une fonctionnalité a {{max}} tags au plus.',
+              tooLong: 'Un tag compte {{max}} caractères au plus.',
+            },
+          },
+          Refusals: {
+            title: 'La fonctionnalité n’a pas été enregistrée',
+            immutableSlug:
+              'Le slug d’une fonctionnalité ne peut pas être modifié.',
+            stageNotSettable:
+              'L’étape d’une fonctionnalité ne change que par un changement d’étape.',
+          },
+          createSuccess: 'Fonctionnalité créée avec succès',
+          updateSuccess: 'Fonctionnalité mise à jour avec succès',
+          createButton: 'Créer la fonctionnalité',
+          updateButton: 'Mettre à jour la fonctionnalité',
+          invalidHint: 'Complétez ou corrigez les champs',
+        },
+      },
+      Stage: {
+        title: 'Changer d’étape',
+        description:
+          'Fait passer {{name}} à une autre étape. N’importe quelle étape peut en suivre une autre.',
+        success: 'Étape changée : {{stage}}',
+        Form: {
+          Labels: {
+            stage: 'Nouvelle étape',
+            release: 'Release',
+            note: 'Note',
+          },
+          Placeholders: {
+            release: 'Aucune',
+            note: 'Facultative : pourquoi ce changement.',
+          },
+          Descriptions: {
+            release:
+              'La release dans laquelle ce changement a été livré, si vous la connaissez.',
+            note: 'Visible dans la chronologie. 500 caractères au plus.',
+          },
+          Errors: {
+            stageRequired: 'Choisissez l’étape vers laquelle passer.',
+            noteTooLong: 'Une note compte 500 caractères au plus.',
+            releaseNotFound:
+              'Cette release n’existe plus. Choisissez-en une autre, ou aucune.',
+          },
+          current: 'Étape actuelle',
+          submit: 'Changer d’étape',
+        },
+        Release: {
+          searchPlaceholder: 'Rechercher une release',
+          loading: 'Chargement des releases…',
+          failed:
+            'Les releases n’ont pas pu être lues. Vous pouvez changer l’étape sans en nommer une.',
+          empty: 'Il n’y a pas encore de release à nommer.',
+          needsScope:
+            'Nommer une release demande le scope read:releases, que votre session n’a pas.',
+        },
+        Result: {
+          warnings: 'Avertissements',
+          done: 'Terminé',
+        },
+        Refusals: {
+          alreadyInStage: 'Cette fonctionnalité est déjà à l’étape {{stage}}.',
+        },
+        Warnings: {
+          GA_WITHOUT_CARRIER:
+            'Rien n’indique où cette fonctionnalité est livrée : aucun changement de son étape ne nomme la release qui l’a livrée.',
+        },
+      },
+      Delete: {
+        title: 'Supprimer {{name}} ?',
+        description:
+          'Cette fonctionnalité n’a jamais quitté l’étape Planifiée : elle peut donc être supprimée. Son historique est supprimé avec elle, et son slug redevient libre pour une autre fonctionnalité. Cette action est irréversible.',
+        success: 'Fonctionnalité supprimée avec succès',
+      },
+    },
     FeatureFlags: {
       title: 'Feature Flags',
       subtitle:
@@ -4906,6 +5154,11 @@ export default {
               description:
                 "Accès au catalogue des add-ons : versions, prix et droits qu'ils accordent",
             },
+            features: {
+              label: 'Fonctionnalités',
+              description:
+                "Accès au catalogue des fonctionnalités : l'étape, la cible et l'historique de chacune",
+            },
             deploymentZones: {
               label: 'Zones de déploiement',
               description: 'Accès à la gestion des zones de déploiement',
@@ -5021,6 +5274,7 @@ export default {
           voucher: 'Codes promo',
           payment: 'Paiements',
           checkout: 'Checkouts',
+          feature: 'Fonctionnalités',
           featureFlag: 'Feature flags',
           release: 'Releases',
           deploymentZone: 'Zones de déploiement',
@@ -6954,6 +7208,7 @@ export default {
         deployment_zones: 'Zones de déploiement',
         entitlements: 'Droits',
         feature_flags: 'Feature flags',
+        features: 'Fonctionnalités',
         instances: 'Instances',
         licenses: 'Licences',
         metadata_fields: 'Champs de métadonnées',
@@ -8039,10 +8294,15 @@ export default {
         ENTITLEMENT_USAGE_REPORT_ACCEPTED: 'Usage rapporté',
         ENTITLEMENT_USAGE_REPORT_REJECTED: 'Usage rejeté',
         ENTITLEMENT_VALUE_GET: 'Lecture de droit',
+        FEATURE_CREATED: 'Fonctionnalité créée',
+        FEATURE_DELETED: 'Fonctionnalité supprimée',
         FEATURE_FLAG_CREATED: 'Feature flag créé',
         FEATURE_FLAG_DELETED: 'Feature flag supprimé',
         FEATURE_FLAG_EVALUATED: 'Feature flag évalué',
         FEATURE_FLAG_UPDATED: 'Feature flag mis à jour',
+        FEATURE_STAGE_CHANGED: 'Étape de la fonctionnalité modifiée',
+        FEATURE_TARGET_CHANGED: 'Cible de la fonctionnalité modifiée',
+        FEATURE_UPDATED: 'Fonctionnalité mise à jour',
         INSTANCE_ADDON_ADDED: 'Add-on ajouté à une instance',
         INSTANCE_ADDON_QUANTITY_CHANGED: "Quantité d'add-on modifiée",
         INSTANCE_ADDON_REMOVED: "Add-on retiré d'une instance",
@@ -8137,6 +8397,33 @@ export default {
         atLimit: 'Limite atteinte',
         overLimit: 'Au-delà de la limite',
         unlimited: 'Illimité',
+      },
+    },
+    FeatureCatalog: {
+      stage: {
+        PLANNED: 'Planifiée',
+        ALPHA: 'Alpha',
+        BETA: 'Bêta',
+        GA: 'Disponible',
+        DEPRECATED: 'Dépréciée',
+        ARCHIVED: 'Archivée',
+      },
+      target: {
+        none: 'Sans cible',
+      },
+      periodUnit: {
+        year: 'Année',
+        half: 'Semestre',
+        quarter: 'Trimestre',
+        month: 'Mois',
+      },
+      period: {
+        half: 'S{{index}} {{year}}',
+        quarter: 'T{{index}} {{year}}',
+      },
+      periodIndex: {
+        half: 'S{{index}}',
+        quarter: 'T{{index}}',
       },
     },
     Targeting: {

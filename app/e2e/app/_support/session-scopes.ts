@@ -32,6 +32,26 @@ export const SESSION_SCOPES = {
     'read:voucher_redemptions',
     'write:voucher_redemptions',
   ],
+  /**
+   * Reads the Features and writes none: the scope of the Features is the only one the token
+   * names, so no Release can be listed either.
+   */
+  featuresReader: ['read:features'],
+  /**
+   * Reads and writes the Features, and nothing else: the person curates what the product
+   * promises and has no part in its releases, so a change of stage cannot name a Release.
+   */
+  featuresEditor: ['read:features', 'write:features'],
+  /** What the editor holds, with the scope that lists the Releases a change of stage can name. */
+  featuresEditorWithReleases: [
+    'read:features',
+    'write:features',
+    'read:releases',
+  ],
+  /** Writes the Features and names no other scope: the scope to write a module covers reading it. */
+  featuresWriteOnly: ['write:features'],
+  /** Every read and no write: the wildcard of a role that only looks. */
+  readsEverything: ['read:*'],
 } as const satisfies Record<string, readonly string[]>;
 
 const base64Url = (value: unknown) =>

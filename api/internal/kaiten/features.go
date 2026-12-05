@@ -1,0 +1,74 @@
+package kaiten
+
+import (
+	"context"
+
+	"github.com/kaitencloud/kaiten/api/internal/modules/features"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/changefeaturestage"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/createfeature"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/deletefeature"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/getfeature"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeaturehistory"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeatures"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/schema"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/updatefeature"
+	"github.com/kaitencloud/kaiten/api/internal/platform/caller"
+	"github.com/kaitencloud/kaiten/api/internal/shared/pagination"
+)
+
+// Features is the organization's feature catalogue: the capabilities of its
+// product, their stage, their target, their tags and their history. Every
+// edition has it; nothing gates it but the scope.
+type Features struct{ uc *features.UseCases }
+
+// Features returns the feature catalogue's surface.
+func (k *Kaiten) Features() Features { return Features{uc: k.modules.Features} }
+
+func (f Features) List(ctx context.Context, cl caller.OrganizationCaller, filter listfeatures.Filter, cursor string, limit int32) (pagination.Page[*schema.Feature], error) {
+	if err := cl.Require(listfeatures.RequiredScope); err != nil {
+		return pagination.Page[*schema.Feature]{}, err
+	}
+	return f.uc.ListFeatures.Execute(bindOrganization(ctx, cl), filter, cursor, limit)
+}
+
+func (f Features) Create(ctx context.Context, cl caller.OrganizationCaller, cmd *createfeature.Command) (*schema.Feature, error) {
+	if err := cl.Require(createfeature.RequiredScope); err != nil {
+		return nil, err
+	}
+	return f.uc.CreateFeature.Execute(bindOrganization(ctx, cl), cmd)
+}
+
+func (f Features) Get(ctx context.Context, cl caller.OrganizationCaller, slug string) (*schema.Feature, error) {
+	if err := cl.Require(getfeature.RequiredScope); err != nil {
+		return nil, err
+	}
+	return f.uc.GetFeature.Execute(bindOrganization(ctx, cl), slug)
+}
+
+func (f Features) Update(ctx context.Context, cl caller.OrganizationCaller, slug string, cmd *updatefeature.Command) (*schema.Feature, error) {
+	if err := cl.Require(updatefeature.RequiredScope); err != nil {
+		return nil, err
+	}
+	return f.uc.UpdateFeature.Execute(bindOrganization(ctx, cl), slug, cmd)
+}
+
+func (f Features) Delete(ctx context.Context, cl caller.OrganizationCaller, slug string) error {
+	if err := cl.Require(deletefeature.RequiredScope); err != nil {
+		return err
+	}
+	return f.uc.DeleteFeature.Execute(bindOrganization(ctx, cl), slug)
+}
+
+func (f Features) ChangeStage(ctx context.Context, cl caller.OrganizationCaller, slug string, cmd *changefeaturestage.Command) (*schema.FeatureStageChangeResult, error) {
+	if err := cl.Require(changefeaturestage.RequiredScope); err != nil {
+		return nil, err
+	}
+	return f.uc.ChangeFeatureStage.Execute(bindOrganization(ctx, cl), slug, cmd)
+}
+
+func (f Features) ListHistory(ctx context.Context, cl caller.OrganizationCaller, slug, cursor string, limit int32) (pagination.Page[*schema.FeatureHistoryEntry], error) {
+	if err := cl.Require(listfeaturehistory.RequiredScope); err != nil {
+		return pagination.Page[*schema.FeatureHistoryEntry]{}, err
+	}
+	return f.uc.ListFeatureHistory.Execute(bindOrganization(ctx, cl), slug, cursor, limit)
+}

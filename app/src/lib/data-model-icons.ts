@@ -6,6 +6,7 @@ import {
   FileText,
   Flag,
   KeySquare,
+  Lightbulb,
   type LucideIcon,
   MapPinned,
   Package,
@@ -29,9 +30,12 @@ import {
 // Stripe connector, the page that says it is off): it keeps the receipt with a
 // dollar sign, so that these do not read as one invoice. An invoice itself is the
 // receipt with its lines of text. `catalog` is an area too: the section that holds
-// licenses, add-ons, entitlements and vouchers, drawn as the shelf they stand on.
+// Features, licenses, add-ons, entitlements and vouchers, drawn as the shelf they
+// stand on.
 // `ai` is the area of AI credits (the pricing of the models and the models
 // themselves), which holds several entities and so borrows none of their icons.
+// `feature` is a Feature of the catalogue, what the product promises, with its
+// stage and its target; `featureFlag` is the flag that is evaluated at run time.
 export const dataModelIcons = {
   catalog: SquareLibrary,
   ai: Sparkles,
@@ -39,6 +43,7 @@ export const dataModelIcons = {
   customer: Users,
   instance: Server,
   entitlement: Boxes,
+  feature: Lightbulb,
   featureFlag: Flag,
   license: FileText,
   version: Tag,

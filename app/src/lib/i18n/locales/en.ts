@@ -3822,6 +3822,247 @@ export default {
         billingPeriodUnavailable: 'Billing date (monthly or yearly only)',
       },
     },
+    Features: {
+      title: 'Features',
+      subtitle:
+        'What your product promises, ships and retires, feature by feature.',
+      List: {
+        Columns: {
+          name: 'Name',
+          stage: 'Stage',
+          target: 'Target',
+          tags: 'Tags',
+          since: 'Since',
+          created: 'Created',
+        },
+        Empty: {
+          title: 'No feature yet',
+          description:
+            'A feature is something your product promises, ships or retires. It has a stage, a target if you set one, and a history of every change.',
+          filteredTitle: 'No feature matches',
+          filteredDescription:
+            'No feature matches this search or these filters.',
+        },
+        Filters: {
+          search: 'Search',
+          searchPlaceholder: 'Name or slug',
+          stage: 'Stage',
+          tags: 'Tags',
+          clear: 'Clear the filters',
+        },
+        moreTags_one: '{{count}} more tag: {{tags}}',
+        moreTags_other: '{{count}} more tags: {{tags}}',
+        new: 'Create Feature',
+        Actions: {
+          edit: 'Edit {{name}}',
+          changeStage: 'Change stage of {{name}}',
+          delete: 'Delete {{name}}',
+          deleteForbidden:
+            'This feature has already left Planned once: it can only be archived.',
+          deleteForbiddenArchived:
+            'An archived feature stays as history and cannot be deleted.',
+        },
+      },
+      Detail: {
+        Actions: {
+          changeStage: 'Change stage',
+          archive: 'Archive',
+        },
+        Details: {
+          title: 'Details',
+          description:
+            'What identifies this feature, and when it was created and last changed.',
+          Fields: {
+            slug: 'Slug',
+            description: 'Description',
+            tags: 'Tags',
+            created: 'Created',
+            createdBy: 'Created by',
+            updated: 'Updated',
+            updatedBy: 'Updated by',
+          },
+          noTags: 'No tags',
+        },
+        Lifecycle: {
+          title: 'Lifecycle',
+          description: 'Where this feature stands, and where it is headed.',
+          Fields: {
+            stage: 'Stage',
+            target: 'Target',
+          },
+          since: 'Since {{date}}',
+        },
+        Timeline: {
+          title: 'Timeline',
+          description: 'Every change of stage and of target, newest first.',
+          loading: 'Loading the timeline',
+          loadMore: 'Load more',
+          loadedMore_one: '{{count}} more entry loaded. {{total}} in all.',
+          loadedMore_other: '{{count}} more entries loaded. {{total}} in all.',
+          Problem: {
+            title: 'The timeline could not be read',
+          },
+          Empty: {
+            title: 'Nothing recorded yet',
+            description:
+              'Each change of stage and of target is recorded here, with who made it.',
+          },
+          by: 'by {{name}}',
+          withRelease: 'with release',
+          note: '“{{note}}”',
+          Stage: {
+            created: 'Created at stage',
+            movedFrom: 'Moved from',
+            movedTo: 'to',
+          },
+          Target: {
+            set: 'Target set',
+            postponed: 'Target postponed',
+            broughtForward: 'Target brought forward',
+            changed: 'Target changed',
+            removed: 'Target removed',
+            was: 'was',
+            becoming: 'becoming',
+          },
+        },
+      },
+      Mutation: {
+        titleNew: 'New Feature',
+        titleUpdate: 'Edit Feature',
+        Form: {
+          Labels: {
+            name: 'Name',
+            slug: 'Slug',
+            description: 'Description',
+            stage: 'Stage',
+            tags: 'Tags',
+            targetStage: 'Target stage',
+            targetPeriod: 'Target period',
+            targetUnit: 'Unit',
+            targetYear: 'Year',
+          },
+          Placeholders: {
+            name: 'Scheduled reports',
+            slug: 'scheduled-reports',
+            description: 'What this feature does for your customers',
+            tags: 'Add a tag',
+            targetYear: '2027',
+          },
+          Descriptions: {
+            slug: 'Lowercase letters, digits and hyphens. It follows the name until you edit it, and it cannot be changed afterwards.',
+            slugLocked:
+              'The slug identifies the feature and cannot be changed.',
+            stage:
+              'A feature created at a stage other than Planned can never be deleted, only archived.',
+            tags: 'Press Enter or a comma to add a tag. Lowercase letters and digits, with single hyphens between words. Up to {{max}} tags.',
+            targetStage:
+              'The stage this feature is aimed at. Choose “No target” when none is set.',
+          },
+          Errors: {
+            nameRequired: 'Enter a name.',
+            nameTooLong: 'A name has at most 100 characters.',
+            slugRequired: 'Enter a slug.',
+            slugLength: 'A slug has 2 to 100 characters.',
+            slugFormat:
+              'Use lowercase letters, digits and hyphens, starting and ending with a letter or a digit.',
+            slugReserved:
+              '“new” is reserved: it is the address of the page that creates a feature.',
+            slugTaken: 'Another feature already has this slug.',
+            descriptionTooLong: 'A description has at most 2000 characters.',
+            tagsLimit: 'A feature has at most 20 tags.',
+            tagInvalid:
+              'A tag is made of lowercase letters and digits, with single hyphens between words.',
+            tagTooLong: 'A tag has at most 50 characters.',
+            tagDraft: 'The tag typed in the tags field cannot be added.',
+            targetYear: 'Enter a year with four digits, such as 2027.',
+          },
+          Tags: {
+            remove: 'Remove {{tag}}',
+            selected: 'Selected tags',
+            suggestions: 'Suggested tags',
+            Announcements: {
+              added_one: 'Added {{tags}}. {{count}} tag in all.',
+              added_other: 'Added {{tags}}. {{count}} tags in all.',
+              removed_one: 'Removed {{tags}}. {{count}} tag left.',
+              removed_other: 'Removed {{tags}}. {{count}} tags left.',
+            },
+            Refusals: {
+              duplicate: '“{{tag}}” is already there.',
+              invalid:
+                '“{{tag}}” is not a valid tag. Use lowercase letters and digits, with single hyphens between words.',
+              limit: 'A feature has at most {{max}} tags.',
+              tooLong: 'A tag has at most {{max}} characters.',
+            },
+          },
+          Refusals: {
+            title: 'The feature was not saved',
+            immutableSlug: 'The slug of a feature cannot be changed.',
+            stageNotSettable:
+              'The stage of a feature changes only through a change of stage.',
+          },
+          createSuccess: 'Feature created successfully',
+          updateSuccess: 'Feature updated successfully',
+          createButton: 'Create Feature',
+          updateButton: 'Update Feature',
+          invalidHint: 'Complete or correct the fields',
+        },
+      },
+      Stage: {
+        title: 'Change stage',
+        description:
+          'Moves {{name}} to another stage. Any stage can follow any other.',
+        success: 'Stage changed to {{stage}}',
+        Form: {
+          Labels: {
+            stage: 'New stage',
+            release: 'Release',
+            note: 'Note',
+          },
+          Placeholders: {
+            release: 'None',
+            note: 'Optional: why this change.',
+          },
+          Descriptions: {
+            release: 'The release this change came with, if you know it.',
+            note: 'Shown in the timeline. Up to 500 characters.',
+          },
+          Errors: {
+            stageRequired: 'Choose the stage to move to.',
+            noteTooLong: 'A note has at most 500 characters.',
+            releaseNotFound:
+              'This release no longer exists. Pick another one, or none.',
+          },
+          current: 'Current stage',
+          submit: 'Change stage',
+        },
+        Release: {
+          searchPlaceholder: 'Search a release',
+          loading: 'Loading the releases…',
+          failed:
+            'The releases could not be read. You can change the stage without naming one.',
+          empty: 'There is no release to name yet.',
+          needsScope:
+            'Naming a release needs the read:releases scope, which your session does not hold.',
+        },
+        Result: {
+          warnings: 'Warnings',
+          done: 'Done',
+        },
+        Refusals: {
+          alreadyInStage: 'This feature is already at the {{stage}} stage.',
+        },
+        Warnings: {
+          GA_WITHOUT_CARRIER:
+            'Nothing records where this feature is carried: no change of its stage names the release it came with.',
+        },
+      },
+      Delete: {
+        title: 'Delete {{name}}?',
+        description:
+          'This feature never left Planned, so it can be deleted. Its history is deleted with it, and its slug becomes free for another feature. This cannot be undone.',
+        success: 'Feature deleted successfully',
+      },
+    },
     FeatureFlags: {
       title: 'Feature Flags',
       subtitle:
@@ -4827,6 +5068,11 @@ export default {
               description:
                 'Access to the add-on catalog: versions, prices and the entitlements they grant',
             },
+            features: {
+              label: 'Features',
+              description:
+                "Access to the feature catalog: each feature's stage, target and history",
+            },
             deploymentZones: {
               label: 'Deployment Zones',
               description: 'Access to deployment zone management',
@@ -4939,6 +5185,7 @@ export default {
           voucher: 'Vouchers',
           payment: 'Payments',
           checkout: 'Checkouts',
+          feature: 'Features',
           featureFlag: 'Feature flags',
           release: 'Releases',
           deploymentZone: 'Deployment zones',
@@ -6846,6 +7093,7 @@ export default {
         deployment_zones: 'Deployment zones',
         entitlements: 'Entitlements',
         feature_flags: 'Feature flags',
+        features: 'Features',
         instances: 'Instances',
         licenses: 'Licenses',
         metadata_fields: 'Metadata fields',
@@ -7906,10 +8154,15 @@ export default {
         ENTITLEMENT_USAGE_REPORT_ACCEPTED: 'Usage reported',
         ENTITLEMENT_USAGE_REPORT_REJECTED: 'Usage rejected',
         ENTITLEMENT_VALUE_GET: 'Entitlement read',
+        FEATURE_CREATED: 'Feature created',
+        FEATURE_DELETED: 'Feature deleted',
         FEATURE_FLAG_CREATED: 'Feature flag created',
         FEATURE_FLAG_DELETED: 'Feature flag deleted',
         FEATURE_FLAG_EVALUATED: 'Feature flag evaluated',
         FEATURE_FLAG_UPDATED: 'Feature flag updated',
+        FEATURE_STAGE_CHANGED: 'Feature stage changed',
+        FEATURE_TARGET_CHANGED: 'Feature target changed',
+        FEATURE_UPDATED: 'Feature updated',
         INSTANCE_ADDON_ADDED: 'Add-on attached to an instance',
         INSTANCE_ADDON_QUANTITY_CHANGED: 'Add-on quantity changed',
         INSTANCE_ADDON_REMOVED: 'Add-on removed from an instance',
@@ -8003,6 +8256,33 @@ export default {
         atLimit: 'Limit reached',
         overLimit: 'Over limit',
         unlimited: 'Unlimited',
+      },
+    },
+    FeatureCatalog: {
+      stage: {
+        PLANNED: 'Planned',
+        ALPHA: 'Alpha',
+        BETA: 'Beta',
+        GA: 'Generally available',
+        DEPRECATED: 'Deprecated',
+        ARCHIVED: 'Archived',
+      },
+      target: {
+        none: 'No target',
+      },
+      periodUnit: {
+        year: 'Year',
+        half: 'Half-year',
+        quarter: 'Quarter',
+        month: 'Month',
+      },
+      period: {
+        half: 'H{{index}} {{year}}',
+        quarter: 'Q{{index}} {{year}}',
+      },
+      periodIndex: {
+        half: 'H{{index}}',
+        quarter: 'Q{{index}}',
       },
     },
     Targeting: {

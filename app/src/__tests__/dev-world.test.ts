@@ -48,6 +48,7 @@ describe('dev world', () => {
       'customers',
       'dashboard',
       'entitlements',
+      'featureCatalog',
       'featureFlags',
       'flagEvaluations',
       'instances',
@@ -135,6 +136,39 @@ describe('dev world', () => {
     }
   });
 
+  it('tells of the Releases of the release train in the history of its Features', () => {
+    const catalog = slot(config.featureCatalog);
+    const releases = new Map(
+      releaseManagement.releases.map(({ id, slug, version }) => [
+        id,
+        { slug, version },
+      ]),
+    );
+    const named = Object.values(catalog.history)
+      .flat()
+      .flatMap((entry) => (entry.stage?.release ? [entry.stage.release] : []));
+
+    expect(catalog.releases.map(({ id }) => id).sort()).toEqual(
+      [...releases.keys()].sort(),
+    );
+    // A Release that is there keeps its id in the entries that name it, and the
+    // slug and version it has; one deleted since has no id, and no Release.
+    for (const release of named) {
+      if (release.id === null) {
+        expect(catalog.releases.map(({ slug }) => slug)).not.toContain(
+          release.slug,
+        );
+      } else {
+        expect(releases.get(release.id)).toEqual({
+          slug: release.slug,
+          version: release.version,
+        });
+      }
+    }
+    expect(named.some(({ id }) => id !== null)).toBe(true);
+    expect(named.some(({ id }) => id === null)).toBe(true);
+  });
+
   it('tells of the same records in the audit trail and the notifications', () => {
     for (const entry of slot(config.auditTrail).entries) {
       if (entry.instanceSlug) {
@@ -163,6 +197,48 @@ describe('dev world', () => {
         expect(customerSlugs).toContain(customer[1]);
       }
     }
+  });
+
+  it('tells of two Features of the world in its audit trail, each event dated and signed as the history entry it comes from', () => {
+    const catalog = slot(config.featureCatalog);
+    const entries = slot(config.auditTrail).entries;
+    const created = entries.find(({ eventName }) => eventName === 'FEATURE_CREATED');
+    const moved = entries.find(({ eventName }) => eventName === 'FEATURE_STAGE_CHANGED');
+    const featureOf = (slug: unknown) =>
+      catalog.features.find((feature) => feature.slug === slug);
+
+    // The creation: the Feature as it was made, dated and signed by the entry that created it.
+    const made = created?.payload as { slug: string } | undefined;
+    expect(made).toBeDefined();
+    expect(made).toEqual(featureOf(made?.slug));
+    const creation = catalog.history[made?.slug ?? '']?.[0];
+    expect(creation?.stage?.from).toBeNull();
+    expect(created?.timestamp).toBe(creation?.occurredAt);
+    expect(created?.actor).toEqual({
+      id: creation?.by.id,
+      kind: 'USER',
+      name: creation?.by.name,
+    });
+
+    // The move: an entry of the history of the Feature, which the Feature stands at, and the
+    // Release it came with is one of the release train.
+    const move = moved?.payload as
+      | { entry: { id: string; stage: { release?: { id: string | null }; to: string } }; feature: { slug: string; stage: string } }
+      | undefined;
+    expect(move?.feature).toEqual(featureOf(move?.feature.slug));
+    const recorded = catalog.history[move?.feature.slug ?? ''] ?? [];
+    const movement = recorded.find((entry) => entry.id === move?.entry.id);
+    expect(movement).toEqual(move?.entry);
+    expect(move?.entry.stage.to).toBe(move?.feature.stage);
+    expect(releaseIds).toContain(move?.entry.stage.release?.id);
+    expect(moved?.timestamp).toBe(movement?.occurredAt);
+    expect(moved?.actor).toEqual({
+      id: movement?.by.id,
+      kind: 'USER',
+      name: movement?.by.name,
+    });
+    // Organization-level events: no instance, no customer.
+    expect([created, moved].map((entry) => entry?.instanceSlug ?? null)).toEqual([null, null]);
   });
 
   it('turns billing on, with NoOp and a connected Stripe to collect invoices', () => {

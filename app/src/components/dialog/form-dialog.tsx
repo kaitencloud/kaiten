@@ -12,11 +12,22 @@ import { DialogFormSkeleton } from './dialog-form-skeleton';
 
 export interface FormDialogProps {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  /**
+   * Called when the dialog asks to open or close. The details name the reason: `escape-key`,
+   * `outside-press` and `close-press` are what a person does, and Base UI has `trigger-press`,
+   * `focus-out`, `imperative-action` and `none` too. A dialog that refuses some closes names
+   * the reasons it refuses and takes the rest.
+   */
+  onOpenChange: NonNullable<ComponentProps<typeof Dialog>['onOpenChange']>;
   children: ReactNode;
   /** Width/layout overrides for the dialog panel (defaults to `sm:max-w-lg`). */
   className?: string;
   disablePointerDismissal?: boolean;
+  /**
+   * What takes the focus when the dialog opens: the first field of a form by default. A dialog
+   * whose first decision is not its first field names the control that is.
+   */
+  initialFocus?: ComponentProps<typeof DialogContent>['initialFocus'];
 }
 
 /**
@@ -46,6 +57,7 @@ function Root({
   children,
   className,
   disablePointerDismissal,
+  initialFocus,
 }: FormDialogProps) {
   return (
     <Dialog
@@ -55,6 +67,7 @@ function Root({
     >
       <DialogContent
         className={cn('flex max-h-[90vh] flex-col sm:max-w-lg', className)}
+        initialFocus={initialFocus}
       >
         {children}
       </DialogContent>

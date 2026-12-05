@@ -1,6 +1,6 @@
 # Features
 
-Each folder here is one product area of the console. A feature owns its screens, its mutations, its UI state and its form schemas, and its `index.ts` is the API that routes import.
+Each folder here is one product area of the console. A feature owns its screens, its mutations, its UI state and its form schemas, and its `index.ts` is the API that routes import. A feature is code: the [Feature](../../docs/glossary.md#feature) of the catalogue, a record of the product with a stage and a target, is data, and the feature `feature-catalog` shows it.
 
 - The [features table](../../docs/04-features/README.md) lists every feature with its routes and a link to its README.
 - Each feature documents itself in its own `README.md`, at the root of its folder.

@@ -6123,6 +6123,227 @@ components:
         - discountId
         - amount
       type: object
+    Feature:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          readOnly: true
+          type: string
+        createdBy:
+          $ref: "#/components/schemas/User"
+          description: Who created the Feature; a service account is a user
+          readOnly: true
+        deletable:
+          description: "Whether the Feature can be deleted: true while it has never left PLANNED. Once it has, it is archived instead, by changing its stage to ARCHIVED."
+          readOnly: true
+          type: boolean
+        description:
+          description: What the Feature does. An update without it removes it.
+          examples:
+            - Export any list of the console as a CSV file.
+          maxLength: 2000
+          type: string
+        id:
+          readOnly: true
+          type: string
+        name:
+          description: The name a person recognises the Feature by
+          examples:
+            - CSV export
+          maxLength: 100
+          minLength: 1
+          type: string
+        slug:
+          description: Immutable identifier, unique in the organization. An update must send it unchanged (UpdateFeature.ImmutableSlug).
+          examples:
+            - csv-export
+          maxLength: 100
+          minLength: 2
+          pattern: ^[a-z0-9][a-z0-9-]*[a-z0-9]$
+          type: string
+        stage:
+          description: Where the Feature stands in its lifecycle. Always present in responses. Optional on create, where any of the six stages is accepted and PLANNED applies when it is omitted. After that it changes only through changeFeatureStage, which records each move in the Feature's history; update accepts the stored stage and refuses any other (UpdateFeature.StageNotSettable).
+          enum:
+            - PLANNED
+            - ALPHA
+            - BETA
+            - GA
+            - DEPRECATED
+            - ARCHIVED
+          examples:
+            - BETA
+          type: string
+        stageSince:
+          description: "When the Feature entered its stage: the date of the STAGE entry of its history that moved it there"
+          format: date-time
+          readOnly: true
+          type: string
+        tags:
+          description: "Flat labels: at most 20 as sent, duplicates included, each 1 to 50 lowercase letters and digits in words joined by single hyphens. The server then removes duplicates and sorts them. Always present in responses; an update without it empties the list."
+          examples:
+            - - reporting
+          items:
+            maxLength: 50
+            minLength: 1
+            pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+            type: string
+          maxItems: 20
+          type: array
+        target:
+          $ref: "#/components/schemas/FeatureTarget"
+          description: The stage the Feature aims at next, and when. Absent when none is set. An update without it removes the target; each change of target is recorded in the Feature's history (a TARGET entry). Reaching the stage does not clear it.
+        updatedAt:
+          format: date-time
+          readOnly: true
+          type: string
+        updatedBy:
+          $ref: "#/components/schemas/User"
+          description: "Who last changed the Feature: an update, or a change of its stage. The creator until then."
+          readOnly: true
+      required:
+        - id
+        - slug
+        - name
+        - stageSince
+        - deletable
+        - createdBy
+        - createdAt
+        - updatedBy
+        - updatedAt
+      type: object
+    FeatureChangedDelivered:
+      additionalProperties: false
+      properties:
+        checkoutSessionId:
+          description: "With via checkout_session: the session"
+          format: uuid
+          type: string
+        customerSessionId:
+          description: "With via customer_session: the session"
+          format: uuid
+          type: string
+        entry:
+          $ref: "#/components/schemas/FeatureHistoryEntry"
+          description: The entry the change added to the Feature's history
+        feature:
+          $ref: "#/components/schemas/Feature"
+          description: The Feature after the change
+        via:
+          description: "customer_session: written through a kst_ customer session, under the vendor principal that minted it. checkout_session: written by an anonymous checkout, under system:kaiten. Absent otherwise"
+          enum:
+            - customer_session
+            - checkout_session
+          type: string
+      required:
+        - feature
+        - entry
+      type: object
+      x-kaiten-payload: "#/components/schemas/FeatureChanged"
+    FeatureDelivered:
+      additionalProperties: false
+      properties:
+        checkoutSessionId:
+          description: "With via checkout_session: the session"
+          format: uuid
+          type: string
+        createdAt:
+          format: date-time
+          readOnly: true
+          type: string
+        createdBy:
+          $ref: "#/components/schemas/User"
+          description: Who created the Feature; a service account is a user
+          readOnly: true
+        customerSessionId:
+          description: "With via customer_session: the session"
+          format: uuid
+          type: string
+        deletable:
+          description: "Whether the Feature can be deleted: true while it has never left PLANNED. Once it has, it is archived instead, by changing its stage to ARCHIVED."
+          readOnly: true
+          type: boolean
+        description:
+          description: What the Feature does. An update without it removes it.
+          examples:
+            - Export any list of the console as a CSV file.
+          maxLength: 2000
+          type: string
+        id:
+          readOnly: true
+          type: string
+        name:
+          description: The name a person recognises the Feature by
+          examples:
+            - CSV export
+          maxLength: 100
+          minLength: 1
+          type: string
+        slug:
+          description: Immutable identifier, unique in the organization. An update must send it unchanged (UpdateFeature.ImmutableSlug).
+          examples:
+            - csv-export
+          maxLength: 100
+          minLength: 2
+          pattern: ^[a-z0-9][a-z0-9-]*[a-z0-9]$
+          type: string
+        stage:
+          description: Where the Feature stands in its lifecycle. Always present in responses. Optional on create, where any of the six stages is accepted and PLANNED applies when it is omitted. After that it changes only through changeFeatureStage, which records each move in the Feature's history; update accepts the stored stage and refuses any other (UpdateFeature.StageNotSettable).
+          enum:
+            - PLANNED
+            - ALPHA
+            - BETA
+            - GA
+            - DEPRECATED
+            - ARCHIVED
+          examples:
+            - BETA
+          type: string
+        stageSince:
+          description: "When the Feature entered its stage: the date of the STAGE entry of its history that moved it there"
+          format: date-time
+          readOnly: true
+          type: string
+        tags:
+          description: "Flat labels: at most 20 as sent, duplicates included, each 1 to 50 lowercase letters and digits in words joined by single hyphens. The server then removes duplicates and sorts them. Always present in responses; an update without it empties the list."
+          examples:
+            - - reporting
+          items:
+            maxLength: 50
+            minLength: 1
+            pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+            type: string
+          maxItems: 20
+          type: array
+        target:
+          $ref: "#/components/schemas/FeatureTarget"
+          description: The stage the Feature aims at next, and when. Absent when none is set. An update without it removes the target; each change of target is recorded in the Feature's history (a TARGET entry). Reaching the stage does not clear it.
+        updatedAt:
+          format: date-time
+          readOnly: true
+          type: string
+        updatedBy:
+          $ref: "#/components/schemas/User"
+          description: "Who last changed the Feature: an update, or a change of its stage. The creator until then."
+          readOnly: true
+        via:
+          description: "customer_session: written through a kst_ customer session, under the vendor principal that minted it. checkout_session: written by an anonymous checkout, under system:kaiten. Absent otherwise"
+          enum:
+            - customer_session
+            - checkout_session
+          type: string
+      required:
+        - id
+        - slug
+        - name
+        - stageSince
+        - deletable
+        - createdBy
+        - createdAt
+        - updatedBy
+        - updatedAt
+      type: object
+      x-kaiten-payload: "#/components/schemas/Feature"
     FeatureFlag:
       additionalProperties: false
       properties:
@@ -6318,6 +6539,237 @@ components:
         - reason
       type: object
       x-kaiten-payload: "#/components/schemas/FeatureFlagEvaluated"
+    FeatureHistoryEntry:
+      additionalProperties: false
+      properties:
+        by:
+          $ref: "#/components/schemas/User"
+          description: Who made the change
+        id:
+          type: string
+        kind:
+          description: "What the entry records: STAGE a change of stage, with stage; TARGET a change of target, with target. FLAG_LINK, ENTITLEMENT_LINK and CARRIED arrive with later steps of the feature catalogue and are not recorded yet."
+          enum:
+            - STAGE
+            - TARGET
+            - FLAG_LINK
+            - ENTITLEMENT_LINK
+            - CARRIED
+          type: string
+        note:
+          description: The note given with a change of stage, when one was
+          type: string
+        occurredAt:
+          description: When the change was made
+          format: date-time
+          type: string
+        stage:
+          $ref: "#/components/schemas/FeatureStageMove"
+          description: "With kind STAGE: the move"
+        target:
+          $ref: "#/components/schemas/FeatureTargetMove"
+          description: "With kind TARGET: the target before and after"
+      required:
+        - id
+        - kind
+        - occurredAt
+        - by
+      type: object
+    FeatureRelease:
+      additionalProperties: false
+      properties:
+        id:
+          description: The Release; null once it is deleted
+          type:
+            - string
+            - "null"
+        slug:
+          description: The Release's slug when the change was made
+          examples:
+            - v2-4-0
+          type: string
+        version:
+          description: The Release's version
+          examples:
+            - 2.4.0
+          type: string
+      required:
+        - id
+        - slug
+        - version
+      type: object
+    FeatureStageChange:
+      additionalProperties: false
+      properties:
+        note:
+          description: Why, in 1 to 500 characters, not blank (ChangeFeatureStage.InvalidNote)
+          examples:
+            - Opened to every customer after the beta.
+          maxLength: 500
+          minLength: 1
+          type: string
+        releaseSlug:
+          description: The Release the Feature came with, a Release of the organization (ChangeFeatureStage.ReleaseNotFound). The history entry keeps its slug and version, and the Release can still be deleted.
+          examples:
+            - v2-4-0
+          maxLength: 100
+          minLength: 2
+          pattern: ^[a-z0-9][a-z0-9-]*[a-z0-9]$
+          type: string
+        stage:
+          description: "The stage to move the Feature to: any stage but the one it is at (ChangeFeatureStage.AlreadyInStage)"
+          enum:
+            - PLANNED
+            - ALPHA
+            - BETA
+            - GA
+            - DEPRECATED
+            - ARCHIVED
+          examples:
+            - GA
+          type: string
+      required:
+        - stage
+      type: object
+    FeatureStageChangeResult:
+      additionalProperties: false
+      properties:
+        feature:
+          $ref: "#/components/schemas/Feature"
+          description: The Feature after the move
+        warnings:
+          description: What the move noticed without refusing it; empty when nothing. Warnings are answered once and recorded nowhere.
+          items:
+            $ref: "#/components/schemas/FeatureWarning"
+          type: array
+      required:
+        - feature
+        - warnings
+      type: object
+    FeatureStageMove:
+      additionalProperties: false
+      properties:
+        from:
+          description: The stage the Feature left; null on the entry that created it
+          enum:
+            - PLANNED
+            - ALPHA
+            - BETA
+            - GA
+            - DEPRECATED
+            - ARCHIVED
+            - null
+          type:
+            - string
+            - "null"
+        release:
+          $ref: "#/components/schemas/FeatureRelease"
+          description: The Release the Feature came with, when the change named one
+        to:
+          description: The stage the Feature moved to
+          enum:
+            - PLANNED
+            - ALPHA
+            - BETA
+            - GA
+            - DEPRECATED
+            - ARCHIVED
+          type: string
+      required:
+        - from
+        - to
+      type: object
+    FeatureTarget:
+      additionalProperties: false
+      properties:
+        period:
+          description: "The period aimed at: a year (2027), a half (2027-H1), a quarter (2027-Q1, the usual) or a month (2027-03)"
+          examples:
+            - 2027-Q1
+          pattern: ^[0-9]{4}(-Q[1-4]|-H[12]|-(0[1-9]|1[0-2]))?$
+          type: string
+        stage:
+          description: The stage aimed at
+          enum:
+            - PLANNED
+            - ALPHA
+            - BETA
+            - GA
+            - DEPRECATED
+            - ARCHIVED
+          examples:
+            - GA
+          type: string
+      required:
+        - stage
+        - period
+      type: object
+    FeatureTargetMove:
+      additionalProperties: false
+      properties:
+        from:
+          description: The target before; null when none was set
+          oneOf:
+            - $ref: "#/components/schemas/FeatureTarget"
+            - enum:
+                - null
+              type: "null"
+        to:
+          description: The target after; null when it was removed
+          oneOf:
+            - $ref: "#/components/schemas/FeatureTarget"
+            - enum:
+                - null
+              type: "null"
+      required:
+        - from
+        - to
+      type: object
+    FeatureUpdatedDelivered:
+      additionalProperties: false
+      properties:
+        after:
+          $ref: "#/components/schemas/Feature"
+          description: The Feature after the update
+        before:
+          $ref: "#/components/schemas/Feature"
+          description: The Feature before the update
+        checkoutSessionId:
+          description: "With via checkout_session: the session"
+          format: uuid
+          type: string
+        customerSessionId:
+          description: "With via customer_session: the session"
+          format: uuid
+          type: string
+        via:
+          description: "customer_session: written through a kst_ customer session, under the vendor principal that minted it. checkout_session: written by an anonymous checkout, under system:kaiten. Absent otherwise"
+          enum:
+            - customer_session
+            - checkout_session
+          type: string
+      required:
+        - before
+        - after
+      type: object
+      x-kaiten-payload: "#/components/schemas/FeatureUpdated"
+    FeatureWarning:
+      additionalProperties: false
+      properties:
+        code:
+          description: "What was noticed. An open set: clients must tolerate a code they do not know. GA_WITHOUT_CARRIER: the Feature moved to GA, and no change of its stage, this one or an earlier one, names the Release it came with (releaseSlug), so nothing records where it is carried. It is avoided by naming the Release with the move to GA; recording where a Feature is carried after the move arrives with a later step of the feature catalogue."
+          examples:
+            - GA_WITHOUT_CARRIER
+          type: string
+        message:
+          description: The same, as an English sentence
+          examples:
+            - "Nothing records where this Feature is carried: no change of its stage names the Release it came with."
+          type: string
+      required:
+        - code
+        - message
+      type: object
     FlagGrant:
       additionalProperties: false
       properties:
@@ -11773,6 +12225,23 @@ components:
         - items
         - hasMore
       type: object
+    PageFeature:
+      additionalProperties: false
+      properties:
+        hasMore:
+          description: Whether more rows exist beyond this page.
+          type: boolean
+        items:
+          items:
+            $ref: "#/components/schemas/Feature"
+          type: array
+        nextCursor:
+          description: Opaque cursor for the next page. Absent when hasMore is false.
+          type: string
+      required:
+        - items
+        - hasMore
+      type: object
     PageFeatureFlag:
       additionalProperties: false
       properties:
@@ -11782,6 +12251,23 @@ components:
         items:
           items:
             $ref: "#/components/schemas/FeatureFlag"
+          type: array
+        nextCursor:
+          description: Opaque cursor for the next page. Absent when hasMore is false.
+          type: string
+      required:
+        - items
+        - hasMore
+      type: object
+    PageFeatureHistoryEntry:
+      additionalProperties: false
+      properties:
+        hasMore:
+          description: Whether more rows exist beyond this page.
+          type: boolean
+        items:
+          items:
+            $ref: "#/components/schemas/FeatureHistoryEntry"
           type: array
         nextCursor:
           description: Opaque cursor for the next page. Absent when hasMore is false.
@@ -19055,6 +19541,7 @@ components:
         - read:deployment_zones
         - read:entitlements
         - read:feature_flags
+        - read:features
         - read:instances
         - read:licenses
         - read:metadata_fields
@@ -19078,6 +19565,7 @@ components:
         - write:deployment_zones
         - write:entitlements
         - write:feature_flags
+        - write:features
         - write:instances
         - write:licenses
         - write:metadata_fields
@@ -25468,6 +25956,483 @@ paths:
       summary: Update a featureflag
       tags:
         - featureflags
+  /features:
+    get:
+      description: "The organization's Features, newest first. Every stage is listed, ARCHIVED included, unless stage narrows the list; tag keeps the Features carrying every tag given. A cursor is refused (400 ListFeatures.InvalidCursor) when it does not decode to a position in this list: a creation date and a Feature id, both set."
+      operationId: listFeatures
+      parameters:
+        - description: "Only the Features at one of these stages; repeat the parameter for several (default: every stage, ARCHIVED included)"
+          explode: true
+          in: query
+          name: stage
+          schema:
+            description: "Only the Features at one of these stages; repeat the parameter for several (default: every stage, ARCHIVED included)"
+            items:
+              enum:
+                - PLANNED
+                - ALPHA
+                - BETA
+                - GA
+                - DEPRECATED
+                - ARCHIVED
+              type: string
+            type:
+              - array
+              - "null"
+        - description: Only the Features carrying every one of these tags; repeat the parameter for several (at most 20). Each value has the form of a Feature's tag.
+          explode: true
+          in: query
+          name: tag
+          schema:
+            description: Only the Features carrying every one of these tags; repeat the parameter for several (at most 20). Each value has the form of a Feature's tag.
+            items:
+              maxLength: 50
+              pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+              type: string
+            maxItems: 20
+            type:
+              - array
+              - "null"
+        - description: Opaque pagination cursor from a previous response's nextCursor
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque pagination cursor from a previous response's nextCursor
+            type: string
+        - description: Maximum number of entries to return (default 50, max 200)
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Maximum number of entries to return (default 50, max 200)
+            format: int32
+            maximum: 200
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageFeature"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - bearerAuth:
+            - read:features
+      summary: List Features
+      tags:
+        - features
+    post:
+      description: Declares a Feature, at PLANNED unless the body names another stage. Its history opens with a STAGE entry from no stage to that one and, when the body sets a target, a TARGET entry. The slug is unique in the organization (409 CreateFeature.SlugConflict). Emits FEATURE_CREATED.
+      operationId: createFeature
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Feature"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Feature"
+          description: Created
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - bearerAuth:
+            - write:features
+      summary: Create a Feature
+      tags:
+        - features
+  /features/{featureSlug}:
+    delete:
+      description: "Deletes a Feature that never left PLANNED, with its history, and frees its slug. One that has is history (409 DeleteFeature.LeftPlanned): archive it instead, by changing its stage to ARCHIVED. The Feature's deletable says which applies. Emits FEATURE_DELETED."
+      operationId: deleteFeature
+      parameters:
+        - description: Feature slug
+          in: path
+          name: featureSlug
+          required: true
+          schema:
+            description: Feature slug
+            examples:
+              - csv-export
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - bearerAuth:
+            - write:features
+      summary: Delete a Feature
+      tags:
+        - features
+    get:
+      description: A Feature by its slug (404 GetFeature.NotFound).
+      operationId: getFeature
+      parameters:
+        - description: Feature slug
+          in: path
+          name: featureSlug
+          required: true
+          schema:
+            description: Feature slug
+            examples:
+              - csv-export
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Feature"
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - bearerAuth:
+            - read:features
+      summary: Get a Feature
+      tags:
+        - features
+    put:
+      description: "Replaces a Feature's name, description, tags and target with the body's: a member the body omits is cleared. The slug cannot change (422 UpdateFeature.ImmutableSlug), nor the stage, which only changeFeatureStage moves: the body may omit it or repeat the stored one (422 UpdateFeature.StageNotSettable). A change of name, description or tags emits FEATURE_UPDATED; a change of target is recorded in the Feature's history (a TARGET entry) and emits FEATURE_TARGET_CHANGED. A body that changes nothing writes nothing."
+      operationId: updateFeature
+      parameters:
+        - description: Feature slug
+          in: path
+          name: featureSlug
+          required: true
+          schema:
+            description: Feature slug
+            examples:
+              - csv-export
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Feature"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Feature"
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - bearerAuth:
+            - write:features
+      summary: Update a Feature
+      tags:
+        - features
+  /features/{featureSlug}/change-stage:
+    post:
+      description: "Moves a Feature to another stage, ARCHIVED included. No move is refused for a business reason, but a move to the stage the Feature is at is (409 ChangeFeatureStage.AlreadyInStage). The body may name the Release the Feature came with, a Release of the organization (404 ChangeFeatureStage.ReleaseNotFound), and a note. Records a STAGE entry in the Feature's history, dates stageSince with it, and emits FEATURE_STAGE_CHANGED; the target is left as it is. Answers the Feature and warnings: what the move noticed without refusing it."
+      operationId: changeFeatureStage
+      parameters:
+        - description: Feature slug
+          in: path
+          name: featureSlug
+          required: true
+          schema:
+            description: Feature slug
+            examples:
+              - csv-export
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeatureStageChange"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeatureStageChangeResult"
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - bearerAuth:
+            - write:features
+      summary: Change a Feature's stage
+      tags:
+        - features
+  /features/{featureSlug}/history:
+    get:
+      description: "Every dated fact about a Feature, newest first in the order they were recorded: each change of stage (STAGE) and of target (TARGET), with who made it and when, from the entries that opened it at its creation. The history is never edited and has no retention. An unknown Feature is 404 ListFeatureHistory.NotFound. A cursor is refused (400 ListFeatureHistory.InvalidCursor) when it does not decode, names no entry, or names an entry that is not in this Feature's history, as another Feature's cursor does."
+      operationId: listFeatureHistory
+      parameters:
+        - description: Feature slug
+          in: path
+          name: featureSlug
+          required: true
+          schema:
+            description: Feature slug
+            examples:
+              - csv-export
+            type: string
+        - description: Opaque pagination cursor from a previous response's nextCursor
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque pagination cursor from a previous response's nextCursor
+            type: string
+        - description: Maximum number of entries to return (default 50, max 200)
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Maximum number of entries to return (default 50, max 200)
+            format: int32
+            maximum: 200
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageFeatureHistoryEntry"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - bearerAuth:
+            - read:features
+      summary: List a Feature's history
+      tags:
+        - features
   /instances:
     get:
       description: Returns a cursor-paginated page of instances for the current organization.
@@ -39637,6 +40602,211 @@ webhooks:
       tags:
         - webhooks
         - entitlement-groups
+  com.kaiten.feature.v1.created:
+    post:
+      description: Triggered when a Feature is declared, with the Feature. The entries that open its history are not announced on their own.
+      operationId: onFeatureCreated
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              properties:
+                data:
+                  $ref: "#/components/schemas/FeatureDelivered"
+                headers:
+                  $ref: "#/components/schemas/EventHeaders"
+                name:
+                  description: Event name
+                  enum:
+                    - FEATURE_CREATED
+                  examples:
+                    - FEATURE_CREATED
+                  type: string
+                type:
+                  description: Event type
+                  enum:
+                    - com.kaiten.feature.v1.created
+                  examples:
+                    - com.kaiten.feature.v1.created
+                  type: string
+              required:
+                - name
+                - type
+                - data
+              type: object
+        required: true
+      responses:
+        "200":
+          description: Webhook processed successfully
+      summary: Feature Created Webhook
+      tags:
+        - webhooks
+        - features
+  com.kaiten.feature.v1.deleted:
+    post:
+      description: Triggered when a Feature that never left PLANNED is deleted, with its last state.
+      operationId: onFeatureDeleted
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              properties:
+                data:
+                  $ref: "#/components/schemas/FeatureDelivered"
+                headers:
+                  $ref: "#/components/schemas/EventHeaders"
+                name:
+                  description: Event name
+                  enum:
+                    - FEATURE_DELETED
+                  examples:
+                    - FEATURE_DELETED
+                  type: string
+                type:
+                  description: Event type
+                  enum:
+                    - com.kaiten.feature.v1.deleted
+                  examples:
+                    - com.kaiten.feature.v1.deleted
+                  type: string
+              required:
+                - name
+                - type
+                - data
+              type: object
+        required: true
+      responses:
+        "200":
+          description: Webhook processed successfully
+      summary: Feature Deleted Webhook
+      tags:
+        - webhooks
+        - features
+  com.kaiten.feature.v1.stage_changed:
+    post:
+      description: Triggered when a Feature moves to another stage, ARCHIVED included, with the Feature after and the STAGE entry of its history.
+      operationId: onFeatureStageChanged
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              properties:
+                data:
+                  $ref: "#/components/schemas/FeatureChangedDelivered"
+                headers:
+                  $ref: "#/components/schemas/EventHeaders"
+                name:
+                  description: Event name
+                  enum:
+                    - FEATURE_STAGE_CHANGED
+                  examples:
+                    - FEATURE_STAGE_CHANGED
+                  type: string
+                type:
+                  description: Event type
+                  enum:
+                    - com.kaiten.feature.v1.stage_changed
+                  examples:
+                    - com.kaiten.feature.v1.stage_changed
+                  type: string
+              required:
+                - name
+                - type
+                - data
+              type: object
+        required: true
+      responses:
+        "200":
+          description: Webhook processed successfully
+      summary: Feature Stage Changed Webhook
+      tags:
+        - webhooks
+        - features
+  com.kaiten.feature.v1.target_changed:
+    post:
+      description: Triggered when a Feature's target is set, moved or removed, with the Feature after and the TARGET entry of its history.
+      operationId: onFeatureTargetChanged
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              properties:
+                data:
+                  $ref: "#/components/schemas/FeatureChangedDelivered"
+                headers:
+                  $ref: "#/components/schemas/EventHeaders"
+                name:
+                  description: Event name
+                  enum:
+                    - FEATURE_TARGET_CHANGED
+                  examples:
+                    - FEATURE_TARGET_CHANGED
+                  type: string
+                type:
+                  description: Event type
+                  enum:
+                    - com.kaiten.feature.v1.target_changed
+                  examples:
+                    - com.kaiten.feature.v1.target_changed
+                  type: string
+              required:
+                - name
+                - type
+                - data
+              type: object
+        required: true
+      responses:
+        "200":
+          description: Webhook processed successfully
+      summary: Feature Target Changed Webhook
+      tags:
+        - webhooks
+        - features
+  com.kaiten.feature.v1.updated:
+    post:
+      description: Triggered when a Feature's name, description or tags change, with the Feature before and after.
+      operationId: onFeatureUpdated
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              properties:
+                data:
+                  $ref: "#/components/schemas/FeatureUpdatedDelivered"
+                headers:
+                  $ref: "#/components/schemas/EventHeaders"
+                name:
+                  description: Event name
+                  enum:
+                    - FEATURE_UPDATED
+                  examples:
+                    - FEATURE_UPDATED
+                  type: string
+                type:
+                  description: Event type
+                  enum:
+                    - com.kaiten.feature.v1.updated
+                  examples:
+                    - com.kaiten.feature.v1.updated
+                  type: string
+              required:
+                - name
+                - type
+                - data
+              type: object
+        required: true
+      responses:
+        "200":
+          description: Webhook processed successfully
+      summary: Feature Updated Webhook
+      tags:
+        - webhooks
+        - features
   com.kaiten.feature_flag.v1.created:
     post:
       description: Triggered when a new feature flag is created.
