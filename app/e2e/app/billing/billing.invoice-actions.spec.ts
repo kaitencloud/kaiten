@@ -7,6 +7,7 @@ import {
 import { installBillingAppMocks } from '../_support/mocks/install-billing-app-mocks';
 import { e2eNow } from '../_support/clock';
 import { SESSION_SCOPES, signInWithScopes } from '../_support/session-scopes';
+import { BILLED_NOW } from './billed-instances';
 import {
   createDeletedInstanceModel,
   createInvoicesModel,
@@ -192,6 +193,13 @@ test.describe('releasing a hold', () => {
 });
 
 test.describe('recomposing an invoice', () => {
+  // A recompose reads the usage journal again, which the console only offers for a period
+  // inside the 18 months the stack keeps: the held draft of April 2026 is recomposable
+  // until October 2027, so the page is read on a day inside that window.
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(new Date(BILLED_NOW));
+  });
+
   test('composes a held draft again in place, and issues it once its journal is sound', async ({
     page,
   }) => {

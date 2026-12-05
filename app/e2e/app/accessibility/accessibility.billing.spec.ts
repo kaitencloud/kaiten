@@ -10,6 +10,7 @@ import { BillingHandoffDriver } from '../_support/drivers/billing-handoff.driver
 import { BillingInvoicesDriver } from '../_support/drivers/billing-invoices.driver';
 import { InvoiceDetailDriver } from '../_support/drivers/invoice-detail.driver';
 import { LineDrilldownDriver } from '../_support/drivers/line-drilldown.driver';
+import { BILLED_NOW } from '../billing/billed-instances';
 import { installBillingAppMocks } from '../_support/mocks/install-billing-app-mocks';
 import {
   createEmptyInvoicesModel,
@@ -247,6 +248,9 @@ test.describe('accessibility of an invoice', () => {
 
   test('the confirmation of a recompose is accessible', async ({ page }) => {
     const invoice = new InvoiceDetailDriver(page);
+    // The console offers a recompose for a period inside the 18 months of usage the stack
+    // keeps: the held draft of April 2026 is out of it after October 2027.
+    await page.clock.setFixedTime(new Date(BILLED_NOW));
 
     await invoice.goto('inv-h2');
     await invoice.action('Recompose').click();
