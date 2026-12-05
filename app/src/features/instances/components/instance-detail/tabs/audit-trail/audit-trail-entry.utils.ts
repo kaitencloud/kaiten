@@ -66,14 +66,17 @@ export const formatDayLabel = (iso: string, locale: string) => {
   );
 };
 
+// Today is the UTC day of now, as the days of this tab are: the timeline counts
+// events per UTC day and names each day in UTC, so the "Today" card has to
+// agree with them, whatever the zone of the browser.
 export const isToday = (timestamp: string) => {
   const date = new Date(timestamp);
   const now = new Date();
 
   return (
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate()
+    date.getUTCFullYear() === now.getUTCFullYear() &&
+    date.getUTCMonth() === now.getUTCMonth() &&
+    date.getUTCDate() === now.getUTCDate()
   );
 };
 
