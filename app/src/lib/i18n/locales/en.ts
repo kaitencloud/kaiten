@@ -3877,7 +3877,9 @@ export default {
             description: 'Description',
             tags: 'Tags',
             created: 'Created',
+            createdBy: 'Created by',
             updated: 'Updated',
+            updatedBy: 'Updated by',
           },
           noTags: 'No tags',
         },
@@ -4051,7 +4053,7 @@ export default {
         },
         Warnings: {
           GA_WITHOUT_CARRIER:
-            'Nothing records where this feature is carried. Name the release it came with when you change its stage.',
+            'Nothing records where this feature is carried: no change of its stage names the release it came with.',
         },
       },
       Delete: {

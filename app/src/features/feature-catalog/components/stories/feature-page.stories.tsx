@@ -87,7 +87,8 @@ export const NothingOptional: Story = {
   },
 };
 
-// A name of ninety-seven characters, twenty tags and a description held to two lines in the header.
+// A name of ninety-seven characters, twenty tags and a description held to two lines in the header,
+// and two people: Grace created it, Ada made the last change.
 export const LongNameAndTags: Story = {
   parameters: { msw: { handlers: featureHandlers(LONG_NAME) } },
   render: () => renderPage('role-based-access-control'),
@@ -98,6 +99,8 @@ export const LongNameAndTags: Story = {
       await canvas.findByRole('heading', { level: 1, name: /^Role-based access control/ }),
     ).toBeVisible();
     await expect(canvas.getByText('workspaces')).toBeVisible();
+    await expect(canvas.getByText('Created by').parentElement).toHaveTextContent('Grace Hopper');
+    await expect(canvas.getByText('Updated by').parentElement).toHaveTextContent('Ada Lovelace');
     await waitFor(() => expect(entriesOf(canvas)).toHaveLength(4));
   },
 };

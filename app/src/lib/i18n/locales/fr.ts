@@ -3935,7 +3935,9 @@ export default {
             description: 'Description',
             tags: 'Tags',
             created: 'Créée le',
+            createdBy: 'Créée par',
             updated: 'Mise à jour le',
+            updatedBy: 'Mise à jour par',
           },
           noTags: 'Aucun tag',
         },
@@ -4116,7 +4118,7 @@ export default {
         },
         Warnings: {
           GA_WITHOUT_CARRIER:
-            'Rien n’indique où cette fonctionnalité est livrée. Nommez la release qui l’a livrée quand vous changez son étape.',
+            'Rien n’indique où cette fonctionnalité est livrée : aucun changement de son étape ne nomme la release qui l’a livrée.',
         },
       },
       Delete: {

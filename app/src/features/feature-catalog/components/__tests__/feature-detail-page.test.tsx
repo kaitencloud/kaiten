@@ -128,6 +128,26 @@ describe('the page of a Feature', () => {
     expect(field(details, 'Updated')).toHaveTextContent('Mar 10, 2026, 08:00 AM');
   });
 
+  it('says in its details who created the Feature and who last changed it', async () => {
+    await renderPage({ ...SSO.feature, updatedBy: GRACE });
+
+    const details = detailsCard();
+    expect(field(details, 'Created by')).toHaveTextContent('Ada Lovelace');
+    expect(field(details, 'Updated by')).toHaveTextContent('Grace Hopper');
+  });
+
+  it('writes the system user as Kaiten, and a dash for a user with no name but an id', async () => {
+    await renderPage({
+      ...SSO.feature,
+      createdBy: { id: 'system:kaiten', name: 'Kaiten' },
+      updatedBy: { id: 'user-nameless', name: '' },
+    });
+
+    const details = detailsCard();
+    expect(field(details, 'Created by')).toHaveTextContent('Kaiten (system)');
+    expect(field(details, 'Updated by')).toHaveTextContent('—');
+  });
+
   it('says in its lifecycle the stage and since when, and the stage and period its target aims at', async () => {
     await renderPage();
 

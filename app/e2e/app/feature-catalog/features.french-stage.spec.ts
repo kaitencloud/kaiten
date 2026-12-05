@@ -192,7 +192,7 @@ test.describe('the dialog of a change of stage, in French', () => {
     await expect(
       dialog.getByRole('region', { name: 'Avertissements' }),
     ).toContainText(
-      'Rien n’indique où cette fonctionnalité est livrée. Nommez la release qui l’a livrée quand vous changez son étape.',
+      'Rien n’indique où cette fonctionnalité est livrée : aucun changement de son étape ne nomme la release qui l’a livrée.',
     );
     await expectReadInFrench(dialog, WRITTEN);
     await expectNoToast(page);

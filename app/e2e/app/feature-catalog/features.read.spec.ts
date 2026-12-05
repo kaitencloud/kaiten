@@ -405,6 +405,24 @@ test.describe('the list of Features', () => {
 });
 
 test.describe('the page of a Feature', () => {
+  test('names who created it and who last changed it, a different person each', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    const { name, slug } = FEATURES.gaWithRelease;
+    await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
+
+    await features.gotoFeature(slug, name);
+
+    const details = features.detailsCard();
+    await expect(features.field(details, 'Created by')).toContainText(
+      'Ada Lovelace',
+    );
+    await expect(features.field(details, 'Updated by')).toContainText(
+      'Grace Hopper',
+    );
+  });
+
   test('shows its details and its lifecycle', async ({ page }) => {
     const features = new FeatureCatalogDriver(page);
     const { name, slug } = FEATURES.targetPostponedTwice;
@@ -428,6 +446,12 @@ test.describe('the page of a Feature', () => {
     );
     await expect(features.field(details, 'Updated')).toContainText(
       'Mar 9, 2026, 01:00 PM',
+    );
+    await expect(features.field(details, 'Created by')).toContainText(
+      'Ada Lovelace',
+    );
+    await expect(features.field(details, 'Updated by')).toContainText(
+      'Ada Lovelace',
     );
     const lifecycle = features.lifecycleCard();
     await expect(features.field(lifecycle, 'Stage')).toContainText('Beta');

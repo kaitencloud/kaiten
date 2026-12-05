@@ -7,8 +7,9 @@ import {
   FeatureStageMark,
   FeatureTargetLabel,
 } from '@/domains/feature-catalog';
-import { formatDateTime, getAuditDisplayName } from '@/lib/detail';
+import { formatDateTime } from '@/lib/detail';
 import { cn } from '@/lib/utils';
+import { authorNameOf } from '../../utils/feature-author';
 import type {
   TargetChange,
   TimelineRow,
@@ -161,19 +162,9 @@ function TimelineSentence({ row }: { row: TimelineRow }): ReactNode {
   }
 }
 
-// Who made the change, and for a change of stage the Release it came with. An author the
-// API names by nothing but an id is left out rather than written as that id: the display
-// name falls back to the id, which says nothing to the reader, and the system actor reads
-// as Kaiten.
-function authorNameOf(row: TimelineRow): string | undefined {
-  const name = getAuditDisplayName({ actor: row.by });
-
-  return name && name !== row.by.id ? name : undefined;
-}
-
 function TimelineByLine({ row }: { row: TimelineRow }) {
   const { t } = useTranslation();
-  const name = authorNameOf(row);
+  const name = authorNameOf(row.by);
   const release = row.kind === 'moved' ? row.release : undefined;
 
   if (!name && !release) {
