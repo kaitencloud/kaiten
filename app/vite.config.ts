@@ -104,10 +104,6 @@ const storybookTestExclude = [
   'src/features/webhooks/components/stories/webhook-deliveries.stories.tsx',
   'src/features/webhooks/components/stories/webhook-form.stories.tsx',
   'src/features/webhooks/components/stories/webhooks.stories.tsx',
-  'src/functionals/cel-editor/stories/cel-editor.stories.tsx',
-  'src/functionals/stacked-form-dialog/stories/stacked-form-dialog.stories.tsx',
-  'src/functionals/step-stack/stories/step-stack.stories.tsx',
-  'src/routes/-components/path-breadcrumbs/stories/path-breadcrumbs.stories.tsx',
 ];
 
 // Serves <dev dir>/tokens.json as a virtual ESM module in dev mode.
