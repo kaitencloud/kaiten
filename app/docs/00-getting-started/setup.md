@@ -184,6 +184,7 @@ If something is off:
 | --- | --- |
 | "No dev tokens found" | The stack is not running, or started after the dev server. Run `task up`, then restart the dev server. |
 | `@/api-client/...` imports do not resolve | The client is not generated. Run `pnpm run generate` in `app/`. |
+| A test run stops with "The generated API client is stale" | `openapi.yaml`, a GraphQL schema or a GraphQL operation changed since the client was generated, often after a pull. Run `pnpm run generate` in `app/`. |
 | Every request is blocked by CORS | The app origin differs from `KAITEN_APP_URL`. See [Ports](#ports). |
 | Every request fails with `ERR_UNSAFE_PORT` | `KAITEN_PORT` is on a port browsers refuse, such as 6000. The root DEVELOPMENT.md explains, and `.env.example` defaults to 6060. |
 

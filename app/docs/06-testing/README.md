@@ -43,7 +43,7 @@ pnpm run generate                         # src/api-client is generated and git-
 pnpm exec playwright install chromium     # Storybook tests and both Playwright suites
 ```
 
-- Much of the code under test imports the generated client, so `pnpm run generate` comes before `test`. CI does the same before every test job.
+- Much of the code under test imports the generated client, so `pnpm run generate` comes before `test`. CI does the same before every test job. After a pull that changes `openapi.yaml` or a GraphQL schema, a Vitest run stops before any test, saying the client is stale, until you run it again ([how](../01-architecture/api-generation.md#a-client-older-than-its-inputs)).
 - `test:e2e:app` builds the app and serves that production build on port 3100 (`E2E_APP_PORT` moves it), and fails if something already listens there. `test:e2e` uses port 6006 for Storybook, and reuses a Storybook that is already running when it does not build a static one.
 - Docker is needed by the authenticated stack and the Linux visual-baseline
   update script, which rewrites snapshots. The unit and dev bootstrap suites need

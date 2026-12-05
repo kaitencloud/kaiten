@@ -63,6 +63,37 @@ run again.
 client has been generated. `task dev` and `task generate` do it, and the CI runs
 it before it lints, type-checks, tests or builds.
 
+### A client older than its inputs
+
+After a pull that changes `app/openapi.yaml` or a GraphQL schema, the client left
+by the last `pnpm run generate` still imports, and the tests that call what the
+contract added fail with "x is not a function" and no hint of the cause. So the
+last step of `pnpm run generate` writes `src/api-client/.generated-from.json`, a
+SHA-256 over the generation's inputs: `app/openapi.yaml`, every `.graphqls` file
+under `api/internal`, the `app/src` files that hold a GraphQL operation (a
+`graphql(` call whose document starts with `query`, `mutation`, `subscription`
+or `fragment`), the problem codes the console accepts (`app/error-codes.json`
+and the `error-codes.*.json` files beside it, with `generate-error-codes.js`,
+which turns them into `src/api-client/error-codes.gen.ts`), the generators'
+configuration (`app/codegen.ts` and `packages/api-codegen/openapi-ts.config.js`)
+and their installed versions. Only content counts, never a modification time,
+which a checkout rewrites.
+
+A Vitest global setup, `scripts/vitest-api-client-setup.ts`, recomputes the hash
+once per run, for the unit and the storybook projects alike. When it differs, or
+the file is missing, the run stops before any test with one line:
+
+```text
+The generated API client is stale: run `pnpm run generate` in app/.
+```
+
+The same check runs on its own with `pnpm exec tsx scripts/api-client-freshness.ts check`
+(exit code 1 when stale). The Playwright configs have no such check: the
+application E2E suite builds and serves the app, and CI generates the client
+in every job before any run, so the hash always matches there.
+`generate-api-sdk` alone deletes the stamp with the rest of `src/api-client/`,
+which is one more reason to run `pnpm run generate`.
+
 After a change to the API contract, run `task generate:oas`, then
 `pnpm run generate` in `app/`, and commit the regenerated `app/openapi.yaml`,
 `app/platform-openapi.yaml`, `app/error-codes.json`,
