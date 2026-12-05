@@ -20,7 +20,7 @@ Every command on this page runs from `app/`, and a path that starts with `e2e/`,
 | Is purely visual | A visual regression test | `e2e/tests/visual-regression.spec.ts` |
 
 - `e2e/app/` holds application specs only. `e2e/tests/` holds the visual regression spec only. A component interaction is a story, not a Playwright spec.
-- A story listed in `storybookTestExclude` in `app/vite.config.ts` stays in Storybook, but `pnpm run test:stories` never runs it, so its `play` function runs only when someone opens the story. The stories of the dialogs and forms that are coupled to forms, queries or the API are in that list. Cover that behaviour with an application spec.
+- A story listed in `storybookTestExclude` (`app/scripts/storybook-test-exclude.ts`, empty today) stays in Storybook, but `pnpm run test:stories` never runs it, so its `play` function runs only when someone opens the story. A story of a dialog or a form coupled to forms, queries or the API runs like any other once it declares what the API answers, but it cannot show what a mutation does to another screen: cover that with an application spec.
 - A sub-domain that spans several features gets one workspace pack, not one pack per feature. See [Write the specs for a workspace](#write-the-specs-for-a-workspace).
 
 ## Read first
@@ -108,7 +108,7 @@ Keep the specs in one folder and do not compose several object models when one s
 
 Its installer is `e2e/app/_support/mocks/install-release-management-app-mocks.ts`, and its drivers are `release-detail`, `release-form`, `release-list`, `releases-dialog`, `release-management-tabs`, `deployment-zone-detail`, `deployment-zone-dialog` and `deployment-zones-list` in `e2e/app/_support/drivers/`.
 
-The stories for `ReleaseForm`, `ReleaseTable`, `DeploymentZoneTable`, `DeployReleaseDialog` and `DeploymentZoneFormDialog` are in `storybookTestExclude`. The pack checks the same surfaces in the real screens: navigation, creating a release, creating a component, creating, editing and deleting a zone and deploying a release to a zone. A story cannot prove that a mutation refreshes another screen, so do not ask Storybook to.
+The stories for `ReleaseForm`, `ReleaseTable`, `DeploymentZoneTable`, `DeployReleaseDialog` and `DeploymentZoneFormDialog` run in `test:stories` with the API mocked. The pack checks the same surfaces in the real screens: navigation, creating a release, creating a component, creating, editing and deleting a zone and deploying a release to a zone. A story cannot prove that a mutation refreshes another screen, so do not ask Storybook to.
 
 The assistant reads, in this order: `app/src/routes/releases/**`, `app/src/domains/release-management/**` (including the shared workspace UI), then `app/src/features/releases/**`, `app/src/features/components/**` and `app/src/features/deployment-zones/**`.
 
@@ -136,13 +136,13 @@ Constraints:
 
 ## Write or extend a story
 
-A story with a `play` function covers what is local to a component that needs no form, query or API data: a table, a list, a stateless widget. A dialog or a form coupled to a mutation or a query belongs to an application spec, because its story is in `storybookTestExclude`. [Integration tests](../docs/06-testing/integration-tests.md#storybook-tests) explains how the runner works and what each story receives. For an assistant:
+A story with a `play` function covers what is local to a component that needs no form, query or API data: a table, a list, a stateless widget. A dialog or a form coupled to a mutation or a query belongs to an application spec, because a story cannot show that a mutation refreshes another screen. [Integration tests](../docs/06-testing/integration-tests.md#storybook-tests) explains how the runner works and what each story receives. For an assistant:
 
 1. Point to one explicit, stable story, by its file and its export.
 2. A story whose `play` function changes what is on screen must be interactive, or keep its state in a wrapper.
 3. `.storybook/preview.tsx` provides the query client, i18n, the theme and the tooltip provider. A router comes from `StorybookRouter` (`src/test-fixtures/storybook-router.tsx`). Any other context comes from the story or a local decorator.
 4. Assert what the user sees after the interaction, not only that a callback ran.
-5. Check that the story is not in `storybookTestExclude`. If it is, `pnpm run test:stories` does not run it.
+5. Check that the story file is not in `storybookTestExclude` (`app/scripts/storybook-test-exclude.ts`). If it is, `pnpm run test:stories` does not run it.
 
 Stories whose `play` function the runner executes:
 
