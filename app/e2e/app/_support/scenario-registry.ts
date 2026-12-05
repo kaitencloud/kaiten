@@ -120,7 +120,11 @@ import {
   createResourcesInstancesModel,
   createTypedMetadataInstanceModel,
 } from '../instances/instances.scenarios';
-import { createAccessModel } from '../access/access.scenarios';
+import {
+  createAccessAdministratorModel,
+  createAccessModel,
+  createAccessReaderModel,
+} from '../access/access.scenarios';
 import {
   createAnonymousCheckoutBillingModel,
   createEmptyPublishableKeysBillingModel,
@@ -412,6 +416,8 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createCustomerScopedInstanceModel,
   ],
   ['access/createAccessModel', createAccessModel],
+  ['access/createAccessAdministratorModel', createAccessAdministratorModel],
+  ['access/createAccessReaderModel', createAccessReaderModel],
   ['integrations/createSdkServiceAccount', createSdkServiceAccount],
   ['integrations/createServiceAccountsModel', createServiceAccountsModel],
   [
