@@ -316,6 +316,7 @@ test.describe('recomposing an invoice', () => {
     await invoice.confirm('Void and recompose').click();
 
     await expect(page).toHaveURL(/\/invoices\/inv-h1-replacement-\d+$/);
+    await expect.poll(() => writes.length).toBe(3);
     expect(writes.map((write) => write.pathname)).toEqual([
       '/api/invoices/inv-h1/recompose',
       '/api/invoices/inv-h1/void',
@@ -717,7 +718,7 @@ test.describe('voiding an invoice', () => {
 
     await expectToast(page, 'Invoice voided');
     await expect(invoice.statusBadge()).toHaveText('Void');
-    expect(writes).toHaveLength(2);
+    await expect.poll(() => writes.length).toBe(2);
     expect(writes[1].body).toEqual({ reason: 'wrong amount' });
   });
 

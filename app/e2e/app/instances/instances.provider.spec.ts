@@ -288,7 +288,7 @@ test.describe('moving a contract to Stripe', () => {
     await alert.getByRole('button', { name: 'Retry' }).click();
 
     await expectToast(page, 'The payment terms are saved');
-    expect(writes).toHaveLength(2);
+    await expect.poll(() => writes.length).toBe(2);
     expect(writes[1].body).toEqual({ providerKind: 'STRIPE' });
     await expect(
       billing.row(billing.subscriptionCard(), 'Provider'),
