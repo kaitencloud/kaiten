@@ -182,6 +182,13 @@ test.describe('changing the details of a Feature', () => {
     await expect(
       features.field(features.detailsCard(), 'Description'),
     ).toContainText('—');
+    // Grace Hopper made the last change before; the session that saved it made this one.
+    await expect(
+      features.field(features.detailsCard(), 'Created by'),
+    ).toContainText('Ada Lovelace');
+    await expect(
+      features.field(features.detailsCard(), 'Updated by'),
+    ).toContainText('E2E Tester');
   });
 
   test('takes a tag back and sends the tags that remain', async ({ page }) => {

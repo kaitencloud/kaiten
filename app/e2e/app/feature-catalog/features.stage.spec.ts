@@ -84,6 +84,10 @@ test.describe('moving a Feature to another stage from its page', () => {
     );
     await expect(entry).toContainText('“Shipped with 1.4.0.”');
     await expect(entry).toContainText('by E2E Tester');
+    // Ada Lovelace made its last change before; the session that moved it made this one.
+    await expect(
+      features.field(features.detailsCard(), 'Updated by'),
+    ).toContainText('E2E Tester');
   });
 
   test('opens with nothing chosen, the current stage disabled and marked, and sends nothing until a stage is', async ({
@@ -155,7 +159,7 @@ test.describe('moving a Feature to another stage from its page', () => {
       'Stage changed to Generally available',
     );
     await expect(lifecycle.stageWarnings()).toContainText(
-      'Nothing records where this feature is carried. Name the release it came with when you change its stage.',
+      'Nothing records where this feature is carried: no change of its stage names the release it came with.',
     );
     await expect(lifecycle.stageWarnings().getByRole('listitem')).toHaveCount(
       1,
@@ -470,7 +474,7 @@ test.describe('moving a Feature to another stage from its row', () => {
     // dialog, which is the list's and not the row's, still shows what the API noticed.
     await expect(features.row(DARK_MODE.name)).toHaveCount(0);
     await expect(lifecycle.stageWarnings()).toContainText(
-      'Nothing records where this feature is carried.',
+      'Nothing records where this feature is carried',
     );
     await lifecycle.doneButton().click();
     await lifecycle.expectStageDialogClosed();
@@ -710,7 +714,7 @@ test.describe('the dialog of a change of stage in French', () => {
         .getByRole('heading', { name: 'Étape changée : Disponible' }),
     ).toBeFocused();
     await expect(lifecycle.stageWarnings()).toContainText(
-      'Rien n’indique où cette fonctionnalité est livrée.',
+      'Rien n’indique où cette fonctionnalité est livrée',
     );
     await lifecycle.doneButton().click();
     await lifecycle.expectStageDialogClosed();

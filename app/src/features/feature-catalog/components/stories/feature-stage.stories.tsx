@@ -190,7 +190,7 @@ export const ResultWithAWarning: Story = {
     await expect(heading).toHaveFocus();
     await seen(
       within(within(root).getByRole('region', { name: 'Warnings' })).getByText(
-        'Nothing records where this feature is carried. Name the release it came with when you change its stage.',
+        'Nothing records where this feature is carried: no change of its stage names the release it came with.',
       ),
     );
     await seen(within(root).getByRole('button', { name: 'Done' }));
