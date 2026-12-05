@@ -8,11 +8,11 @@ Run these from `app/`. On a fresh clone, run `pnpm run generate` first: much of 
 
 | Command | What it does |
 | --- | --- |
-| `pnpm run test` | Runs every unit test once. App CI runs it, and so does `pnpm run check:ci`. |
+| `pnpm run test` | Runs every unit test once. `pnpm run check:ci` runs it. |
 | `pnpm run test:watch` | Runs them in watch mode. |
 | `pnpm run test src/functionals/slug` | Runs the test files whose path contains the filter. |
 | `pnpm run test -t "handle string with spaces"` | Runs the tests whose name matches. |
-| `pnpm run test:coverage` | Runs them with V8 coverage. See [coverage](./coverage.md). |
+| `pnpm run test:coverage` | Runs them with V8 coverage. App CI runs this, in four shards. See [coverage](./coverage.md). |
 
 Arguments after the script name go to Vitest: add `--reporter=verbose` to see each test name.
 
