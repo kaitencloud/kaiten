@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import type { QueryClient } from '@tanstack/react-query';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
 import type { AnchorHTMLAttributes } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
 import type { Addon, InstanceAddon, LicenseFamilyView, NewInstanceAddon } from '@/api-client';
 import {
@@ -91,6 +92,10 @@ const FITS: Record<string, string[]> = {
   'priority-support-v1': ['business'],
 };
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
   toast.error.mockReset();
   toast.success.mockReset();
@@ -148,10 +153,18 @@ function serveAttach(answer?: (body: NewInstanceAddon) => Response) {
   return bodies;
 }
 
+let dialogClient: QueryClient;
+
 const renderDialog = (onClose = vi.fn()) => {
-  renderWithClient(<AttachAddonDialog onClose={onClose} />);
+  dialogClient = renderWithClient(<AttachAddonDialog onClose={onClose} />).client;
 
   return { onClose };
+};
+
+/** Resolves once every read the dialog started has been answered and drawn, so that what is coming is there. */
+const readsSettled = async () => {
+  await waitFor(() => expect(dialogClient.isFetching()).toBe(0));
+  await act(async () => {});
 };
 
 const choose = async (name: string) => {
@@ -340,23 +353,44 @@ describe('the dialog that adds an add-on to an instance', () => {
     });
 
     it.each(['ADD', 'MAX'] as const)('says nothing for a %s grant, which never lowers a value', async (behavior) => {
-      server.use(handleListAddonEntitlements({ body: [grantOf(behavior, 30)] }));
+      let grantReads = 0;
+      server.use(
+        handleListAddonEntitlements(() => {
+          grantReads += 1;
+
+          return HttpResponse.json([grantOf(behavior, 30)]);
+        }),
+      );
       renderDialog();
 
       await choose('Extra storage · 2026');
       await screen.findByTestId('attach-addon-details');
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      // The grants of the version are read and drawn before the absence of a warning means anything.
+      await waitFor(() => expect(grantReads).toBeGreaterThan(0));
+      await readsSettled();
 
       expect(screen.queryByTestId('attach-addon-license-warning')).toBeNull();
     });
 
     it('says nothing for a grant of 0, which the API ignores, or when the license grants no such number', async () => {
-      server.use(handleListAddonEntitlements({ body: [grantOf('OVERRIDE', 0), { ...grantOf('OVERRIDE', 1), entitlementSlug: 'other', limitCapExceededOveragePercent: null }] }));
+      let grantReads = 0;
+      server.use(
+        handleListAddonEntitlements(() => {
+          grantReads += 1;
+
+          return HttpResponse.json([
+            grantOf('OVERRIDE', 0),
+            { ...grantOf('OVERRIDE', 1), entitlementSlug: 'other', limitCapExceededOveragePercent: null },
+          ]);
+        }),
+      );
       renderDialog();
 
       await choose('Extra storage · 2026');
       await screen.findByTestId('attach-addon-details');
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      // The grants of the version are read and drawn before the absence of a warning means anything.
+      await waitFor(() => expect(grantReads).toBeGreaterThan(0));
+      await readsSettled();
 
       expect(screen.queryByTestId('attach-addon-license-warning')).toBeNull();
     });
@@ -522,10 +556,13 @@ describe('the dialog that adds an add-on to an instance', () => {
       quantity: 1,
     });
     let attached = false;
+    let listReads = 0;
     server.use(
-      handleListInstanceAddons(() =>
-        HttpResponse.json(attached ? [heldSeats(), heldStorage] : [heldSeats()]),
-      ),
+      handleListInstanceAddons(() => {
+        listReads += 1;
+
+        return HttpResponse.json(attached ? [heldSeats(), heldStorage] : [heldSeats()]);
+      }),
     );
     const bodies = serveAttach(() => {
       attached = true;
@@ -546,7 +583,8 @@ describe('the dialog that adds an add-on to an instance', () => {
     expect(await screen.findByText(refusedAs)).toBeInTheDocument();
     // The list behind the dialog is read again, and no longer offers the family.
     await waitFor(() => expect(attached).toBe(true));
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await waitFor(() => expect(listReads).toBeGreaterThan(1));
+    await readsSettled();
     expect(screen.getByText(refusedAs)).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: /Add-on/ })).toHaveTextContent('Extra storage · 2026');
     expect(screen.queryByText('Choose an add-on', { selector: '[data-slot="form-message"]' })).toBeNull();
@@ -556,7 +594,7 @@ describe('the dialog that adds an add-on to an instance', () => {
     // Another version chosen: its refusal is not kept, and the choice sticks at the first pick.
     await choose('Priority support · 2026');
     expect(screen.queryByText(refusedAs)).toBeNull();
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await readsSettled();
     expect(screen.getByRole('combobox', { name: /Add-on/ })).toHaveTextContent('Priority support · 2026');
     expect(screen.queryByText('Choose an add-on', { selector: '[data-slot="form-message"]' })).toBeNull();
   });
@@ -597,13 +635,16 @@ describe('the dialog that adds an add-on to an instance', () => {
           )
         : HttpResponse.json(heldSeats({ id: 'attachment-new' }), { status: 201 });
     });
+    // The wait the API names is a second: the clock runs, and is moved past it once the dialog says so.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const { onClose } = renderDialog();
     await choose('Extra storage · 2026');
 
     await userEvent.click(await submit());
 
     expect(await screen.findByTestId('boundary-closing')).toHaveTextContent('Closing the period');
-    await waitFor(() => expect(onClose).toHaveBeenCalled(), { timeout: 4000 });
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(bodies).toEqual([
       { addonSlug: 'extra-storage-v1', quantity: 1 },
       { addonSlug: 'extra-storage-v1', quantity: 1 },
