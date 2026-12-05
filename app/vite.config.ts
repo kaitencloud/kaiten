@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { playwright } from 'vite-plus/test/browser-playwright';
 import { visualizer } from 'rollup-plugin-visualizer';
+import { storybookTestExclude } from './scripts/storybook-test-exclude';
 
 // Base UI is private to `src/components/ui`: every other file consumes the
 // wrappers that live there, so a primitive can be swapped or restyled in one
@@ -74,14 +75,6 @@ const staticFmtIgnorePatterns = [
   ...staticCheckIgnorePatterns,
   '**/*.queries.ts',
 ];
-
-// Stories the Storybook test runner never imports, so none of them is a test.
-// They remain in Storybook (visual review, docs). Each was left out because it is
-// coupled to the router, to forms, to queries or to the API, or because it pulls
-// heavy dependencies (recharts, the CEL editor). Being in this list does not
-// mean that an E2E spec covers the screen: look in e2e/app for one before
-// relying on it, and take a story out of the list once it passes.
-const storybookTestExclude: string[] = [];
 
 // Serves <dev dir>/tokens.json as a virtual ESM module in dev mode.
 // In production and tests it resolves to an empty array: no local credentials.
@@ -312,9 +305,9 @@ export default defineConfig({
         ],
         test: {
           name: 'storybook',
-          // Keep the browser suite lean: don't collect/import E2E-covered
-          // (Router/Form/Query/chart/CEL) stories. The addon-vitest plugin
-          // merges this with its own defaults.
+          // The story files that scripts/storybook-test-exclude.ts leaves out of the
+          // runner (none today). The addon-vitest plugin merges this with its own
+          // defaults.
           exclude: [
             '**/node_modules/**',
             '**/dist/**',
