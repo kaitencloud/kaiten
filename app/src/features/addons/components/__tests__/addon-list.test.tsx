@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { Suspense } from 'react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -20,15 +21,17 @@ import {
   handleUpdateAddonFamily,
 } from '@/api-client/msw.gen';
 import {
+  createLoadedPageClient,
   refusal,
+  renderWithClient,
   sessionToken,
   useBillingTexts,
 } from '@/test-fixtures/billing-test-support';
 import { billingCapabilitiesProfiles } from '../../../../../e2e/app/_support/model/billing-capabilities';
 import { buildPrice } from '../../../../../e2e/app/_support/fixtures';
+import { addonFamiliesQueryOptions } from '../../queries';
 import { AddonsPageContent } from '../pages';
 import {
-  renderScreen,
   SEATS_DRAFT,
   SEATS_V1,
   seatsGrant,
@@ -89,7 +92,19 @@ beforeEach(() => {
   );
 });
 
-const renderList = () => renderScreen(<AddonsPageContent />);
+// The list as its route draws it: the families are loaded first, so the page never suspends, and so
+// never shows a fallback that React holds on screen for 300 ms before it shows the list.
+const renderList = async () => {
+  const client = createLoadedPageClient();
+  await client.ensureQueryData(addonFamiliesQueryOptions);
+
+  return renderWithClient(
+    <Suspense fallback={null}>
+      <AddonsPageContent />
+    </Suspense>,
+    client,
+  );
+};
 const rowOf = async (versionName: string) => {
   const cells = await screen.findAllByText(versionName);
 
@@ -99,7 +114,7 @@ const rowOf = async (versionName: string) => {
 describe('the catalogue of add-ons', () => {
   it('keeps catalogue and retirement controls after grant loss but hides expansion', async () => {
     server.use(handleGetBillingCapabilities({ body: billingCapabilitiesProfiles.stack() }));
-    renderList();
+    await renderList();
 
     const draft = await rowOf('2027');
     expect(within(draft).getByText('Draft')).toBeInTheDocument();
@@ -116,7 +131,7 @@ describe('the catalogue of add-ons', () => {
   });
 
   it('lists each family by its name with how many versions it has, its default, and whether it is public', async () => {
-    renderList();
+    await renderList();
 
     const seats = (await screen.findByText('Extra seats')).closest('[data-slot="accordion-item"]') as HTMLElement;
 
@@ -129,7 +144,7 @@ describe('the catalogue of add-ons', () => {
   });
 
   it('lists the versions of a family with their state, newest first', async () => {
-    renderList();
+    await renderList();
 
     const rows = (await screen.findAllByRole('row')).map((row) => row.textContent ?? '');
     const seats = rows.filter((row) => /20(26|27|28)/.test(row));
@@ -143,14 +158,14 @@ describe('the catalogue of add-ons', () => {
 
   it('says there is none, with the way to a first one, for an organization with no add-on', async () => {
     server.use(handleListAddonFamilies({ body: [] }));
-    renderList();
+    await renderList();
 
     expect(await screen.findByTestId('addons-empty')).toHaveTextContent('No add-on yet');
     expect(await within(screen.getByTestId('addons-empty')).findByRole('link', { name: 'New add-on' })).toHaveAttribute('href', '/catalog/addons/new');
   });
 
   it('offers a new add-on and a new version to a session that may write, and neither to one that may not', async () => {
-    renderList();
+    await renderList();
 
     expect((await screen.findAllByRole('link', { name: 'New Version' })).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: 'New add-on' }).length).toBeGreaterThan(0);
@@ -158,7 +173,7 @@ describe('the catalogue of add-ons', () => {
 
   it('is only read by a session that may not write', async () => {
     getAuthToken.mockResolvedValue(sessionToken(['read:billing', 'read:addons']));
-    renderList();
+    await renderList();
 
     await screen.findByText('Extra seats');
 
@@ -170,7 +185,7 @@ describe('the catalogue of add-ons', () => {
   });
 
   it('filters the versions by name, and drops the families none of whose versions is kept', async () => {
-    renderList();
+    await renderList();
     await screen.findByText('Extra seats');
 
     await userEvent.type(screen.getByPlaceholderText('Add-on name'), 'storage');
@@ -190,7 +205,7 @@ describe('listing a family in the public catalog', () => {
         return HttpResponse.json({ ...FAMILIES[1], isPublic: true, slug: params.familySlug } as AddonFamily);
       }),
     );
-    renderList();
+    await renderList();
 
     await userEvent.click(await screen.findByRole('switch', { name: 'List Extra storage in the public catalog' }));
 
@@ -202,7 +217,7 @@ describe('listing a family in the public catalog', () => {
     server.use(
       handleUpdateAddonFamily(() => refusal(403, { code: 'Auth.MissingScope', detail: 'missing required scope: write:addons' })),
     );
-    renderList();
+    await renderList();
 
     const toggle = await screen.findByRole('switch', { name: 'List Extra storage in the public catalog' });
     await userEvent.click(toggle);
@@ -222,7 +237,7 @@ describe('the lifecycle of a version', () => {
         return HttpResponse.json({ ...SEATS_DRAFT, lifecycleState: 'PUBLISHED' });
       }),
     );
-    renderList();
+    await renderList();
 
     await userEvent.click(await within(await rowOf('2027')).findByRole('button', { name: 'Publish' }));
     const confirmation = await screen.findByRole('alertdialog');
@@ -248,7 +263,7 @@ describe('the lifecycle of a version', () => {
         return HttpResponse.json({ ...STORAGE_ARCHIVED, lifecycleState: 'PUBLISHED' });
       }),
     );
-    renderList();
+    await renderList();
 
     await userEvent.click(await within(await rowOf('2028')).findByRole('button', { name: 'Archive' }));
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Archive' }));
@@ -256,7 +271,7 @@ describe('the lifecycle of a version', () => {
   });
 
   it('keeps the default of a family from being archived: the button is there, off', async () => {
-    renderList();
+    await renderList();
 
     const row = await rowOf('2026');
 
@@ -272,7 +287,7 @@ describe('the lifecycle of a version', () => {
     server.use(
       handlePublishAddon(() => refusal(409, { code: 'PublishAddon.NotADraft', detail: 'add-on is PUBLISHED, not DRAFT' })),
     );
-    renderList();
+    await renderList();
 
     await userEvent.click(await within(await rowOf('2027')).findByRole('button', { name: 'Publish' }));
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Publish' }));
@@ -303,7 +318,7 @@ describe('the default version of a family', () => {
         return HttpResponse.json({ ...SEATS_PUBLISHED_PLAIN, isDefault: true });
       }),
     );
-    renderList();
+    await renderList();
 
     await userEvent.click(await within(await rowOf('2028')).findByRole('button', { name: 'Set as default' }));
 
@@ -327,7 +342,7 @@ describe('the default version of a family', () => {
         return HttpResponse.json({ ...SEATS_PUBLISHED_PLAIN, isDefault: true });
       }),
     );
-    renderList();
+    await renderList();
     const set = await within(await rowOf('2028')).findByRole('button', { name: 'Set as default' });
 
     stored['extra-seats-plain'] = {
@@ -357,7 +372,7 @@ describe('the default version of a family', () => {
         return HttpResponse.json({ ...SEATS_V1, isDefault: false });
       }),
     );
-    renderList();
+    await renderList();
     const unset = await within(await rowOf('2026')).findByRole('button', { name: 'Unset default' });
 
     // Another tab renamed this version after the page loaded.
@@ -378,7 +393,7 @@ describe('the default version of a family', () => {
         return HttpResponse.json(SEATS_PUBLISHED_PLAIN);
       }),
     );
-    renderList();
+    await renderList();
 
     await userEvent.click(await within(await rowOf('2028')).findByRole('button', { name: 'Set as default' }));
 
@@ -388,7 +403,7 @@ describe('the default version of a family', () => {
   });
 
   it('is withheld from a draft, which the button says on hover: only a published version can be the default', async () => {
-    renderList();
+    await renderList();
 
     const set = await within(await rowOf('2027')).findByRole('button', { name: 'Set as default' });
 
@@ -405,7 +420,7 @@ describe('the default version of a family', () => {
         return HttpResponse.json({ ...SEATS_V1, isDefault: false });
       }),
     );
-    renderList();
+    await renderList();
 
     await userEvent.click(await within(await rowOf('2026')).findByRole('button', { name: 'Unset default' }));
 
@@ -449,7 +464,7 @@ describe('deleting a draft', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    renderList();
+    await renderList();
 
     await userEvent.click(await within(await rowOf('2027')).findByRole('button', { name: 'Delete' }));
     const confirmation = await screen.findByRole('alertdialog');
@@ -466,7 +481,7 @@ describe('deleting a draft', () => {
   });
 
   it('is only offered for a draft', async () => {
-    renderList();
+    await renderList();
 
     await within(await rowOf('2026')).findByRole('button', { name: 'Unset default' });
     expect(within(await rowOf('2026')).queryByRole('button', { name: 'Delete' })).toBeNull();
@@ -485,7 +500,7 @@ describe('deleting a draft', () => {
         }),
       ),
     );
-    renderList();
+    await renderList();
 
     await userEvent.click(await within(await rowOf('2027')).findByRole('button', { name: 'Delete' }));
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
