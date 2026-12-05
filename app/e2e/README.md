@@ -87,6 +87,7 @@ e2e/
 ├── app/
 │   ├── _support/             # what the specs of every pack build on, one file per area
 │   │   ├── app-test.ts       # `test` and `expect` for specs, with optional V8 coverage; fails a test on an undeclared API request, a refusal the API does not answer, or an uncaught exception of the page
+│   │   ├── clock.ts          # `e2eNow`: what "now" is for a date a spec or a scenario computes before the page loads, the instant of `E2E_NOW` when the run is played at one; `e2eNowInstant`: that instant, at which `app-test` fixes the time of every page
 │   │   ├── coverage.ts
 │   │   ├── page-errors.ts    # the uncaught exceptions of the page that the suite lives with, each with its reason (empty unless a defect of the console is known and not fixed)
 │   │   ├── language.ts       # `startInLanguage`: makes every page the test loads start in a language, for a spec that goes on to navigate; `persistLanguage`: stores it for a page already loaded, to reload and assert
