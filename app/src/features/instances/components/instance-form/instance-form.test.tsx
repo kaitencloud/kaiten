@@ -7,7 +7,7 @@ import { server } from '@/__tests__/msw-server';
 import { getInstanceQueryKey } from '@/api-client/@tanstack/react-query.gen';
 import { handleGetInstance, handleUpdateInstance } from '@/api-client/msw.gen';
 import { InstanceForm } from './instance-form';
-import { serveInstanceApi } from './instance-api-test-support';
+import { serveInstanceApi } from './__tests__/instance-api-test-support';
 
 const invalidateInstancesListQueriesSpy = vi.fn();
 const mockRouterNavigate = vi.fn();

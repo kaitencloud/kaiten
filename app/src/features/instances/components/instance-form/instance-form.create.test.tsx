@@ -25,7 +25,7 @@ import en from '@/lib/i18n/locales/en';
 import '@/lib/api/bootstrap';
 import { getInstanceFormDefaults, InstanceForm } from './instance-form';
 import { instanceRecovery } from './instance-recovery';
-import { growth, serveInstanceApi } from './instance-api-test-support';
+import { growth, serveInstanceApi } from './__tests__/instance-api-test-support';
 
 const router = vi.hoisted(() => ({
   navigate: vi.fn(),
