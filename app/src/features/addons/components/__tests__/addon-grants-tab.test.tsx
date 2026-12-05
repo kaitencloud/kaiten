@@ -22,7 +22,7 @@ import {
 } from '@/api-client/msw.gen';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import {
-  createTestClient,
+  createLoadedPageClient,
   pageOf,
   refusal,
   sessionToken,
@@ -32,6 +32,8 @@ import { renderWithRouteHistory } from '@/test-fixtures/route-history-test-suppo
 import { buildGrant } from '../../../../../e2e/app/_support/fixtures/build-pricing';
 import { buildLicense } from '../../../../../e2e/app/_support/fixtures/build-license';
 import { billingCapabilitiesProfiles } from '../../../../../e2e/app/_support/model/billing-capabilities';
+import { addonCompatibilityQueryOptions, addonLicenseFamiliesQueryOptions } from '@/domains/billing';
+import { addonGrantsQueryOptions, addonQueryOptions, entitlementsQueryOptions } from '../../queries';
 import { AddonGrantsTab } from '../grants';
 import {
   API_CALLS,
@@ -66,6 +68,24 @@ beforeEach(() => {
   );
 });
 
+// The client of the tab on screen, and how many times the grants of a license were read.
+let tabClient: ReturnType<typeof createLoadedPageClient>;
+let licenseReads = 0;
+
+beforeEach(() => {
+  licenseReads = 0;
+});
+
+/**
+ * Resolves once the grants of the license have been read and shown: a warning that is going to
+ * appear has appeared by then, so that a test that expects none can look.
+ */
+async function licenseGrantsShown() {
+  await waitFor(() => expect(licenseReads).toBeGreaterThan(0));
+  await waitFor(() => expect(tabClient.isFetching()).toBe(0));
+  await act(async () => {});
+}
+
 const OVERVIEW = `/catalog/addons/${SEATS_DRAFT.slug}`;
 const TAB = `${OVERVIEW}/entitlements`;
 // The route of the tab, as the route tree writes it: the dialog leaves for it.
@@ -95,8 +115,20 @@ async function renderTab(
   entries = openedFromTheTab(grantParam),
   routes: Routes = [TAB_ROUTE],
 ) {
+  // What the route loads before the tab is drawn, as it loads it: the tab never suspends, so no
+  // fallback is shown and then replaced, which React holds back for 300 ms.
+  const client = createLoadedPageClient();
+  tabClient = client;
+  await Promise.all([
+    client.ensureQueryData(addonQueryOptions(SEATS_DRAFT.slug)),
+    client.ensureQueryData(addonGrantsQueryOptions(SEATS_DRAFT.slug)),
+    client.ensureQueryData(entitlementsQueryOptions),
+    client.prefetchQuery(addonCompatibilityQueryOptions(SEATS_DRAFT.slug)),
+    client.prefetchQuery(addonLicenseFamiliesQueryOptions()),
+  ]);
+
   return renderWithRouteHistory(
-    <QueryClientProvider client={createTestClient()}>
+    <QueryClientProvider client={client}>
       <TooltipProvider>
         <Suspense fallback={null}>
           <TabAtItsAddress />
@@ -337,15 +369,18 @@ describe("the overage a grant allows, against the license's", () => {
     server.use(
       handleListAddonCompatibility({ body: { familySlugs: ['pro'] } }),
       handleListLicenseFamilies({ body: pageOf([licenseFamily('pro', pro)]) }),
-      handleGetLicenseEntitlements({
-        body: pageOf([
-          buildGrant({
-            entitlement: API_CALLS,
-            license: pro,
-            overagePercent: percent,
-            value: 100_000,
-          }),
-        ]),
+      handleGetLicenseEntitlements(() => {
+        licenseReads += 1;
+        return HttpResponse.json(
+          pageOf([
+            buildGrant({
+              entitlement: API_CALLS,
+              license: pro,
+              overagePercent: percent,
+              value: 100_000,
+            }),
+          ]),
+        );
       }),
     );
   };
@@ -379,8 +414,9 @@ describe("the overage a grant allows, against the license's", () => {
     await userEvent.type(await screen.findByLabelText(/Value per unit/), '1000');
 
     await userEvent.type(screen.getByLabelText(/Overage allowance/), '20');
-    await new Promise((resolve) => setTimeout(resolve, 100));
 
+    // The grants of the license are never asked for, so there is nothing to compare with.
+    expect(licenseReads).toBe(0);
     expect(screen.queryByTestId('license-overage-warning')).toBeNull();
     expect(screen.queryByTestId('license-value-warning')).toBeNull();
   });
@@ -407,8 +443,11 @@ describe("the value a grant sets, against the license's", () => {
     server.use(
       handleListAddonCompatibility({ body: { familySlugs: ['pro'] } }),
       handleListLicenseFamilies({ body: pageOf([licenseFamily('pro', pro)]) }),
-      handleGetLicenseEntitlements({
-        body: pageOf([buildGrant({ entitlement: API_CALLS, license: pro, overagePercent: 50, value: 100_000 })]),
+      handleGetLicenseEntitlements(() => {
+        licenseReads += 1;
+        return HttpResponse.json(
+          pageOf([buildGrant({ entitlement: API_CALLS, license: pro, overagePercent: 50, value: 100_000 })]),
+        );
       }),
     );
   });
@@ -425,7 +464,7 @@ describe("the value a grant sets, against the license's", () => {
     await userEvent.type(value, '2000');
 
     // Combined by MAX, as it starts: the larger of the two stays.
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await licenseGrantsShown();
     expect(screen.queryByTestId('license-value-warning')).toBeNull();
 
     await chooseBehavior('Override');
@@ -450,11 +489,10 @@ describe("the value a grant sets, against the license's", () => {
     await choose('API Calls');
     await chooseBehavior('Override');
     await userEvent.type(await screen.findByLabelText(/Value per unit/), '0');
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await licenseGrantsShown();
     expect(screen.queryByTestId('license-value-warning')).toBeNull();
 
     await userEvent.click(screen.getByRole('checkbox', { name: 'Unlimited' }));
-    await new Promise((resolve) => setTimeout(resolve, 100));
     expect(screen.queryByTestId('license-value-warning')).toBeNull();
   });
 });

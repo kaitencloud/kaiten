@@ -18,7 +18,7 @@ import {
 } from '@/api-client/msw.gen';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import {
-  createTestClient,
+  createLoadedPageClient,
   pageOf,
   refusal,
   sessionToken,
@@ -27,6 +27,8 @@ import {
 import { renderWithRouteHistory } from '@/test-fixtures/route-history-test-support';
 import { buildAddonGrant, buildPrice } from '../../../../../e2e/app/_support/fixtures';
 import { billingCapabilitiesProfiles } from '../../../../../e2e/app/_support/model/billing-capabilities';
+import { addonPricesQueryOptions } from '@/domains/billing';
+import { addonGrantsQueryOptions, addonQueryOptions, entitlementsQueryOptions } from '../../queries';
 import { AddonPricesTab } from '../prices';
 import {
   ENTITLEMENTS,
@@ -120,8 +122,18 @@ async function renderTab(
   entries = openedFromTheTab(priceParam),
   routes: Routes = [TAB_ROUTE],
 ) {
+  // What the route loads before the tab is drawn, so that the tab never suspends: a boundary that
+  // shows its fallback and then reveals its content is held back by React for 300 ms.
+  const client = createLoadedPageClient();
+  await Promise.all([
+    client.ensureQueryData(addonQueryOptions(SEATS_DRAFT.slug)),
+    client.ensureQueryData(addonPricesQueryOptions(SEATS_DRAFT.slug)),
+    client.ensureQueryData(addonGrantsQueryOptions(SEATS_DRAFT.slug)),
+    client.ensureQueryData(entitlementsQueryOptions),
+  ]);
+
   return renderWithRouteHistory(
-    <QueryClientProvider client={createTestClient()}>
+    <QueryClientProvider client={client}>
       <TooltipProvider>
         <Suspense fallback={null}>
           <TabAtItsAddress />
