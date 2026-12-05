@@ -153,6 +153,7 @@ import {
   createComponentsCatalogModel,
   createDeploymentFlowModel,
   createDeploymentZoneEditModel,
+  createDeploymentZoneLifecycleModel,
   createNumericSlugZoneModel,
   createReleaseCreationModel,
   createReleaseManagementReadModel,
@@ -468,6 +469,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   ],
   ['release-management/createDeploymentFlowModel', createDeploymentFlowModel],
   ['release-management/createNumericSlugZoneModel', createNumericSlugZoneModel],
+  [
+    'release-management/createDeploymentZoneLifecycleModel',
+    createDeploymentZoneLifecycleModel,
+  ],
   [
     'release-management/createSupersededReleaseModel',
     createSupersededReleaseModel,

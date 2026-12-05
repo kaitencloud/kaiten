@@ -102,12 +102,13 @@ Keep the specs in one folder and do not compose several object models when one s
 - `release-management.scenarios.ts`, with the seeded models of its flows;
 - `workspace.read.spec.ts`: navigation across `/releases`, `/releases/deployments`, `/releases/components` and `/releases/deployment-zones`, and the detail pages of a release and of a zone;
 - `releases.create.spec.ts`, `components.create.spec.ts`, `deployment-zones.update.spec.ts` and `deployment-zones.deploy.spec.ts`: the flows driven by a route, each ending on what the other screens now show;
+- `deployment-zones.create-delete.spec.ts`: a zone created from `/releases/deployment-zones/new`, which the list and its own page then show, and deleted from its row, after which it stays out of the list, including on a fresh read;
 - `release-status.read.spec.ts`: a release replaced on every zone reads Superseded on both lists, the releases dialog of the catalog, the releases dialog of a zone and its own page, from a seeded log and after deployments replace it, the same statuses in French, and a deleted release leaving the deployments list and its cards;
 - `release-management.errors.spec.ts`: a server error on a release create.
 
-Its installer is `e2e/app/_support/mocks/install-release-management-app-mocks.ts`, and its drivers are `release-detail`, `release-form`, `release-list`, `releases-dialog`, `release-management-tabs`, `deployment-zone-detail` and `deployment-zone-dialog` in `e2e/app/_support/drivers/`.
+Its installer is `e2e/app/_support/mocks/install-release-management-app-mocks.ts`, and its drivers are `release-detail`, `release-form`, `release-list`, `releases-dialog`, `release-management-tabs`, `deployment-zone-detail`, `deployment-zone-dialog` and `deployment-zones-list` in `e2e/app/_support/drivers/`.
 
-The stories for `ReleaseForm`, `ReleaseTable`, `DeploymentZoneTable`, `DeployReleaseDialog` and `DeploymentZoneFormDialog` are in `storybookTestExclude`. The pack checks the same surfaces in the real screens: navigation, creating a release, creating a component, editing a zone and deploying a release to a zone. A story cannot prove that a mutation refreshes another screen, so do not ask Storybook to.
+The stories for `ReleaseForm`, `ReleaseTable`, `DeploymentZoneTable`, `DeployReleaseDialog` and `DeploymentZoneFormDialog` are in `storybookTestExclude`. The pack checks the same surfaces in the real screens: navigation, creating a release, creating a component, creating, editing and deleting a zone and deploying a release to a zone. A story cannot prove that a mutation refreshes another screen, so do not ask Storybook to.
 
 The assistant reads, in this order: `app/src/routes/releases/**`, `app/src/domains/release-management/**` (including the shared workspace UI), then `app/src/features/releases/**`, `app/src/features/components/**` and `app/src/features/deployment-zones/**`.
 
