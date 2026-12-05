@@ -51,6 +51,13 @@ What a production build changes for a spec:
 - **No React StrictMode double effects.** StrictMode doubles effects and renders in development only, so this suite no longer exercises that. The dev mock bootstrap smoke (`pnpm run test:e2e:dev-mock`), which serves the app in development, still does, and so do the unit tests that render under `StrictMode`.
 - **The address of the app is the configured one.** Use the `baseURL` fixture, never `http://127.0.0.1:3100`: `E2E_APP_PORT=3120 pnpm run test:e2e:app` runs the suite on another port.
 
+`E2E_NOW` plays a run at another date: set it to an ISO instant
+(`E2E_NOW=2027-01-31T10:00:00Z pnpm run test:e2e:app`) and `app-test` fixes the time of every page at that instant,
+timers still running, before any page script. A spec that freezes the clock itself (`page.clock`) keeps its own date;
+the others, which read the real one, are the ones a moved date shows. A date a spec or a scenario computes before the page
+loads ("20 days from now") reads `e2eNow()` from `_support/clock.ts`, so that the page and its data agree on the day. Without
+`E2E_NOW` nothing changes.
+
 The default app project is Chromium. `ALL_BROWSERS=true pnpm run test:e2e:app
 --project=firefox --project=webkit` runs the focused browser smoke (read,
 navigation, form, initial focus and focus return). These projects block service
