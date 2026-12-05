@@ -101,6 +101,14 @@ beforeEach(() => {
   server.use(
     handleGetBillingCapabilities({ body: billingCapabilitiesProfiles.stackWithVouchers() }),
     handleListLicensePrices({ body: [MONTHLY, ANNUAL] }),
+    // The instance was never subscribed, unless a test says it was: the dialog reads the
+    // subscription it replaces.
+    handleGetInstanceBilling(() =>
+      refusal(404, {
+        code: 'GetInstanceBilling.NotFound',
+        detail: 'The instance has no subscription',
+      }),
+    ),
     handleGetBillingSettings({
       body: { defaultCollectionMethod: 'SEND_INVOICE', defaultDaysUntilDue: 30, handoffStripeInvoices: false },
     }),
@@ -440,7 +448,6 @@ describe('known AI subscription vouchers', () => {
   });
   it('hides retained AI grants and refuses submission after validation loses availability, then restores with both true', async () => {
     detail.current.entitlements = [pool, { name: 'Storage', slug: 'storage-gb', type: 'NUMBER' }];
-    server.use(handleGetInstanceBilling(() => refusal(404, { code: 'GetInstanceBilling.NotFound', detail: 'not subscribed' })));
     serveCheck(() => valid(mixed));
     const bodies = serveSubscribe();
     const { client } = renderDialog();

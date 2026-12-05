@@ -127,6 +127,12 @@ pnpm exec playwright test -c playwright.app.config.ts e2e/app/customers/customer
 
 A failed test keeps its trace, screenshot and video, and Playwright writes an HTML report to `playwright-report/`; `pnpm run test:e2e:report` opens the last one. CI runs the suite in six shards (each builds the app itself first), retries a failure once and uploads the report of a failed shard. [CI/CD](../07-deployment/ci-cd.md) describes the workflow.
 
+## Uncaught page errors
+
+The shared fixture listens to the `pageerror` event of the page, which Playwright emits for an exception that nothing caught and for a promise rejected with nobody to handle it. Once the spec has run, the test fails if the page raised one, and prints its stack. A screen can look right while the console throws behind it, so a spec whose assertions all hold is not enough.
+
+Fix the cause. If the error is the console's own, a known defect that is not fixed yet, list it in `KNOWN_PAGE_ERRORS` of `e2e/app/_support/page-errors.ts`: a pattern that matches its message, and a line that says what raises it and why it stays. The suite then stays green and the error stays written down. Never list an error of a spec or of its mocks: fix it where it is. Remove the entry when the defect is fixed.
+
 ## Network mocks (MSW)
 
 The application suite serves the API with [Mock Service Worker](https://mswjs.io/), which runs inside the page. The mocked state lives in models the specs create, and the browser rebuilds them.
@@ -135,7 +141,7 @@ The application suite serves the API with [Mock Service Worker](https://mswjs.io
 2. The installer calls `installMswMocks(page, 'customers', model)` (`e2e/app/_support/mocks/install-app-mocks.ts`). It adds an init script that stores the model's serialised state under a slot of `window.__KAITEN_E2E_MSW__` and in `sessionStorage`, before the page's own scripts run.
 3. `src/main.tsx` sees `VITE_E2E_MSW=true` and that object, imports `src/e2e/msw/browser.ts` and starts the worker before it renders. The worker script, `/mockServiceWorker.js`, comes from the installed `msw` package: the `msw/vite` plugin of `app/vite.config.ts` serves it, so it cannot fall behind an upgrade. The canonical `E2EMswConfig` in `e2e/app/_support/contracts/msw-slots.ts` lists serialized slots. Each slot rebuilds its model with `fromSerialized`; its object-specific `*-handlers.ts` set handles transport. Its REST handlers are the ones generated from the OpenAPI contract (`@/api-client/msw.gen`), given a resolver that reads the model: a path or a param that the contract renames breaks the type check, not a spec at run time. The bootstrap owns registration order and puts explicit fallbacks after installed owners.
 4. A mutation changes the model in the browser; `src/e2e/msw/persistence.ts` writes it back to `sessionStorage`, so a reload in the same tab keeps the change. The next test gets a fresh browser context, hence fresh state.
-5. An API request that no declared handler matches ends in a network error naming the request. The shared Playwright fixture fails the test: install the slot the page needs. It fails it too for a refusal whose problem code or status the API does not answer ([problem codes](./problem-codes.md)).
+5. An API request that no declared handler matches ends in a network error naming the request. The shared Playwright fixture fails the test: install the slot the page needs. It fails it too for a refusal whose problem code or status the API does not answer ([problem codes](./problem-codes.md)), and for an exception that nothing caught in the page ([uncaught page errors](#uncaught-page-errors)).
 
 The model classes in `e2e/app/_support/model/` are plain TypeScript with no Playwright import, because both the specs and `src/e2e/msw/` import them. Most of them validate their seed against the generated Zod schemas (`e2e/app/_support/contracts/openapi-contract.ts`), and `pnpm run check:e2e-contracts` instantiates the scenario factories to catch a seed that no longer matches the API contract.
 

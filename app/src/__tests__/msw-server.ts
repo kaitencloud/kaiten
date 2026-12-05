@@ -11,9 +11,9 @@ import { graphqlOperationHandler } from '../e2e/msw/handler-factory';
  * (a test that wants billing on declares its own answer), and the two documents
  * the lists read once billing is on, with a page with nothing in it
  * (`emptyBillingDocuments`). A request that no
- * handler answers fails with a network error and an `[MSW]` error
- * (`msw-setup.ts` starts it with `onUnhandledFrame: 'error'`), so no test ever
- * reaches a real API.
+ * handler answers is never sent on: it gets an error response and an `[MSW]`
+ * error, and fails the test that sent it (`msw-setup.ts` errors every unhandled
+ * frame), so no test ever reaches a real API.
  *
  * A test declares what the API answers with `server.use(...)`, through the
  * handlers generated per operation in `@/api-client/msw.gen` when the endpoint
@@ -21,7 +21,12 @@ import { graphqlOperationHandler } from '../e2e/msw/handler-factory';
  * `msw-setup.ts` drops them after each test.
  */
 export const server = setupServer(
-  http.get('*/ai/capabilities', () => HttpResponse.json({ enabled: false }, { headers: { 'Cache-Control': 'no-store' } })),
+  http.get('*/ai/capabilities', () =>
+    HttpResponse.json(
+      { enabled: false },
+      { headers: { 'Cache-Control': 'no-store' } },
+    ),
+  ),
   handleGetBillingCapabilities({
     body: billingCapabilitiesProfiles.disabled(),
   }),
