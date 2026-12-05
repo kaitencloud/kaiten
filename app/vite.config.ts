@@ -253,6 +253,10 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'json-summary', 'html'],
+      // Every source file counts, loaded by a test or not: without `include`
+      // the report only lists the files a test imports, and a file no test
+      // reaches would not lower the percentages.
+      include: ['src/**/*.{ts,tsx}'],
       exclude: [
         '**/node_modules/**',
         '**/dist/**',
