@@ -130,16 +130,21 @@ jobs:
     # (libicudata.so.74 missing). Move with the Playwright release that
     # supports the next image.
     runs-on: ubuntu-24.04
-    # A shard's tests take 13 to 22 minutes. Its setup takes about one, except
-    # when the Ubuntu mirror is slow: `playwright install --with-deps` then spends
-    # 6 to 14 minutes fetching fonts (23 MB at 39 kB/s), and two or three shards a
-    # run hit it. At 30 the slowest was cancelled in every run with a test left.
+    # The tests of a shard, plus room for a slow Ubuntu mirror: a shard's setup
+    # takes about one minute, except when `playwright install --with-deps`
+    # spends 6 to 14 minutes fetching fonts (23 MB at 39 kB/s), which two or
+    # three shards a run hit. Lower it once the shard times on a production
+    # build are known.
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # About 150 tests a shard: a shard ran past 30 minutes at 190 when the runner was slow to install its packages.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        # About 300 tests a shard. The suite serves a production build, which the
+        # Playwright config builds in each shard: a separate build job would need
+        # its own install and codegen, plus an artifact to upload and download for
+        # every shard. Size the matrix from the shard times of the runs. Playwright
+        # splits by test count, in file order, and has no split by duration.
+        shard: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         working-directory: app

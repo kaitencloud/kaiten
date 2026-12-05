@@ -109,6 +109,9 @@ test.describe('the billing e-mail of a customer', () => {
     await form.updateButton().click();
 
     await expectToast(page, 'Customer updated successfully');
+    // The toast of the first update may still be on the screen: the second write is
+    // what is waited for.
+    await expect.poll(() => writes.length).toBe(2);
     expect(writes[1].body).toMatchObject({ billingEmail: 'accounts@acme.com' });
     await expect(detail.detailsRow('Billing e-mail')).toContainText(
       'accounts@acme.com',
