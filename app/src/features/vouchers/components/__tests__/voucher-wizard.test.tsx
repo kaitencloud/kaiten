@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import type { QueryClient } from '@tanstack/react-query';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -347,14 +348,31 @@ describe("a boost that sets a value, against the license's", () => {
           },
         ]),
       }),
-      handleGetLicenseEntitlements({
-        body: pageOf([buildGrant({ entitlement: TOKENS, license: pro, value: 100_000 })]),
+      handleGetLicenseEntitlements(() => {
+        licenseReads += 1;
+
+        return HttpResponse.json(
+          pageOf([buildGrant({ entitlement: TOKENS, license: pro, value: 100_000 })]),
+        );
       }),
     );
   });
 
+  // How many times the grants of a license were read, and the client the wizard on screen reads with.
+  let licenseReads = 0;
+  let wizardClient: QueryClient;
+  beforeEach(() => {
+    licenseReads = 0;
+  });
+
+  /** Resolves once every read the wizard started has been answered and drawn, so that a warning that is coming is there. */
+  const readsSettled = async () => {
+    await waitFor(() => expect(wizardClient.isFetching()).toBe(0));
+    await act(async () => {});
+  };
+
   async function toTokens(modifier: 'Add' | 'Set to') {
-    renderScreen(<VoucherWizardPage />);
+    wizardClient = renderScreen(<VoucherWizardPage />).client;
     await userEvent.click(await screen.findByRole('button', { name: /^Boost/ }));
     await userEvent.type(await nameField(), 'Tokens');
     await next();
@@ -393,8 +411,10 @@ describe("a boost that sets a value, against the license's", () => {
     const value = await toTokens('Add');
 
     await userEvent.type(value, '5');
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await readsSettled();
 
+    // Nothing is read for a change that adds: there is no value of the license to compare with.
+    expect(licenseReads).toBe(0);
     expect(screen.queryByTestId('boost-license-warning')).toBeNull();
   });
 
@@ -405,8 +425,10 @@ describe("a boost that sets a value, against the license's", () => {
     const value = await toTokens('Set to');
 
     await userEvent.type(value, '20000');
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await readsSettled();
 
+    // The grants of the licenses are not asked for, so there is nothing to compare with.
+    expect(licenseReads).toBe(0);
     expect(screen.queryByTestId('boost-license-warning')).toBeNull();
   });
 });

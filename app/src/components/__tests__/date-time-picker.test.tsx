@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
@@ -58,6 +58,13 @@ function Harness({
     </>
   );
 }
+
+/**
+ * Lets the one task go by in which the picker decides whether focus has left it (`useFocusLeave`
+ * takes its decision a task after the focus moved), so that a test can say it was not reported.
+ */
+const focusSettled = () =>
+  act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
 const trigger = () => screen.getByRole('button', { name: 'Starts (UTC)' });
 const hours = () => screen.getByRole('spinbutton', { name: 'Hours' });
@@ -686,7 +693,7 @@ describe('DateTimePicker', () => {
     expect(minutes()).toHaveFocus();
     await user.tab();
     expect(screen.getByRole('button', { name: 'Choose a time' })).toHaveFocus();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await focusSettled();
 
     expect(onBlur).not.toHaveBeenCalled();
 
@@ -702,16 +709,16 @@ describe('DateTimePicker', () => {
 
     await user.click(trigger());
     await screen.findByRole('dialog', { name: 'Choose a date' });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await focusSettled();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     await user.click(screen.getByRole('button', { name: 'Choose a time' }));
     await screen.findByRole('dialog', { name: 'Choose a time' });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await focusSettled();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await focusSettled();
 
     expect(onBlur).not.toHaveBeenCalled();
   });
