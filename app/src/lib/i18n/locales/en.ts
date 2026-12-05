@@ -1267,6 +1267,9 @@ export default {
               deployment: 'Deployment',
               metadata: 'Metadata',
             },
+            Recovery: {
+              finish: 'Open the instance',
+            },
             createButton: 'Create Instance',
             updateButton: 'Update Instance',
             createSuccess: 'Instance created successfully',

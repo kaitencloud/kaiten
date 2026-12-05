@@ -1298,6 +1298,9 @@ export default {
               deployment: 'Déploiement',
               metadata: 'Métadonnées',
             },
+            Recovery: {
+              finish: "Ouvrir l'instance",
+            },
             createButton: "Créer l'Instance",
             updateButton: "Mettre à jour l'Instance",
             createSuccess: 'Instance créée avec succès',

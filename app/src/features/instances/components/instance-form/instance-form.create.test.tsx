@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw/http';
 import { Suspense } from 'react';
@@ -37,7 +37,26 @@ vi.mock('sonner', () => ({ toast }));
 
 vi.mock('@tanstack/react-router', async (importActual) => ({
   ...(await importActual<typeof import('@tanstack/react-router')>()),
-  Link: ({ children }: { children: React.ReactNode }) => <a href="/">{children}</a>,
+  Link: ({
+    children,
+    params,
+    to,
+    ...props
+  }: React.ComponentProps<'a'> & {
+    params?: Record<string, string>;
+    to?: string;
+  }) => (
+    // What the button hands the link it renders (its role) reaches the anchor, as in the app.
+    <a
+      {...props}
+      href={Object.entries(params ?? {}).reduce(
+        (path, [name, value]) => path.replace(`$${name}`, value),
+        to ?? '/',
+      )}
+    >
+      {children}
+    </a>
+  ),
   useRouteContext: () => ({ queryClient: router.queryClient }),
   useRouter: () => ({ navigate: router.navigate }),
 }));
@@ -261,6 +280,42 @@ describe('creating an instance', () => {
     expect(onSuccess).toHaveBeenCalledWith(
       expect.objectContaining({ slug: 'acme-europe' }),
     );
+  });
+
+  it('leads a later visit to the instance a refused stage left without it, since the form that sent it is gone', async () => {
+    server.use(
+      handlePatchInstance(async ({ params, request }) => {
+        api.writes.push({
+          op: 'patch',
+          instanceSlug: params.instanceSlug,
+          body: await request.json(),
+        });
+        return HttpResponse.json(
+          { detail: 'The stage could not be saved', status: 500 },
+          { status: 500 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    await fillSteps(user, 'Trial');
+    await create(user);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+
+    // The page is lost: the instance the form kept in memory goes with it, and the next
+    // visit opens a blank form that can no longer finish the stage by sending again.
+    cleanup();
+    mount();
+
+    expect(
+      await screen.findByText('Sending “acme-europe” did not finish.'),
+    ).toBeInTheDocument();
+    expect(await screen.findByLabelText(/^Name/)).toHaveValue('');
+    // What it can do is lead to the instance, which exists and whose stage can be set.
+    expect(
+      screen.getByRole('link', { name: 'Open the instance' }),
+    ).toHaveAttribute('href', '/customers/instances/acme-europe');
+    expect(api.writes.map(({ op }) => op)).toEqual(['create', 'patch']);
   });
 
   it.each([
