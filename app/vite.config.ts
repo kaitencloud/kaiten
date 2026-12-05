@@ -237,6 +237,9 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
+    // Once per run, for every project: stops at once when the generated API client
+    // is older than its inputs, instead of failing hundreds of tests.
+    globalSetup: ['./scripts/vitest-api-client-setup.ts'],
     setupFiles: ['./src/__tests__/setup.ts'],
     testTimeout: 10000,
     // 10 seconds max per test
