@@ -81,30 +81,7 @@ const staticFmtIgnorePatterns = [
 // heavy dependencies (recharts, the CEL editor). Being in this list does not
 // mean that an E2E spec covers the screen: look in e2e/app for one before
 // relying on it, and take a story out of the list once it passes.
-const storybookTestExclude = [
-  'src/features/addons/components/stories/addon-catalogue.stories.tsx',
-  'src/features/connectors/components/stories/connectors.stories.tsx',
-  'src/features/customers/components/stories/customer-detail.stories.tsx',
-  'src/features/customers/components/stories/customer-form-dialog.stories.tsx',
-  'src/features/dashboard/components/stories/dashboard.stories.tsx',
-  'src/features/deployment-zones/components/stories/deploy-release-dialog.stories.tsx',
-  'src/features/deployment-zones/components/stories/deployment-zone-form-dialog.stories.tsx',
-  'src/features/deployment-zones/components/stories/deployment-zone-table.stories.tsx',
-  'src/features/entitlements/components/entitlement-detail/stories/entitlement-detail.stories.tsx',
-  'src/features/entitlements/components/form/stories/entitlement-form-dialog.stories.tsx',
-  'src/features/instances/components/stories/instance-billing-dialogs.stories.tsx',
-  'src/features/instances/components/stories/instance-form-dialog.stories.tsx',
-  'src/features/instances/components/stories/instance-overview-and-audit.stories.tsx',
-  'src/features/licenses/components/stories/deprecate-price-dialog.stories.tsx',
-  'src/features/licenses/components/stories/license-family-visibility.stories.tsx',
-  'src/features/licenses/components/stories/license-table.stories.tsx',
-  'src/features/releases/components/stories/release-form.stories.tsx',
-  'src/features/releases/components/stories/release-table.stories.tsx',
-  'src/features/settings/components/stories/settings-page-content.stories.tsx',
-  'src/features/webhooks/components/stories/webhook-deliveries.stories.tsx',
-  'src/features/webhooks/components/stories/webhook-form.stories.tsx',
-  'src/features/webhooks/components/stories/webhooks.stories.tsx',
-];
+const storybookTestExclude: string[] = [];
 
 // Serves <dev dir>/tokens.json as a virtual ESM module in dev mode.
 // In production and tests it resolves to an empty array: no local credentials.

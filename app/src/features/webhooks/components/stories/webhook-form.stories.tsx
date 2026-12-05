@@ -14,10 +14,10 @@ import {
 } from './webhooks.fixtures';
 
 // The page needs the router (it navigates), a QueryClient and the API: it is
-// excluded from the Storybook test runner (vite.config.ts), and its behaviour
-// is covered by the page's unit test and the e2e specs. These stories are for
-// looking at it: the sticky column, the chat notice, a long selection, and a
-// webhook without a filter, kept that way or about to be narrowed.
+// drawn here in a router on a memory history, with the API answered by the handlers
+// below. Its behaviour is also covered by the page's unit test. These stories show
+// the sticky column, the chat notice, a long selection, and a webhook without a
+// filter, kept that way or about to be narrowed.
 function FormFrame({ webhook }: { webhook?: ApiWebhook }) {
   return (
     <StorybookRouter
@@ -63,21 +63,30 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+// The first heading of the page is the `h3` of a section's accordion header, under no
+// `h1` or `h2`: axe says "heading-order". The stories that show it are marked `todo`,
+// which lists the violation in Storybook without failing the run, until the page has
+// a heading above it. `EditWithoutFilter`, which has no section, keeps the blocking check.
+const knownAccessibilityGaps = { a11y: { test: 'todo' as const } };
+
 const SIXTY_EVENTS = SUBSCRIBABLE_WEBHOOK_EVENTS.flatMap((entry) =>
   entry.events.map((event) => event.type as string),
 ).filter((_, index) => index % 2 === 0).slice(0, 60);
 
-export const Create: Story = {};
+export const Create: Story = { parameters: knownAccessibilityGaps };
 
 export const Edit: Story = {
+  parameters: knownAccessibilityGaps,
   args: { webhook: storyApiWebhooks[0] },
 };
 
 export const EditWithManyEvents: Story = {
+  parameters: knownAccessibilityGaps,
   args: { webhook: storyWebhookManyEvents },
 };
 
 export const EditWithOtherEvents: Story = {
+  parameters: knownAccessibilityGaps,
   args: { webhook: storyWebhookOtherEvents },
 };
 
@@ -90,6 +99,7 @@ export const EditWithoutFilter: Story = {
 
 /** The box unticked: the picker, and the warning that saving is for good. */
 export const EditWithoutFilterNarrowing: Story = {
+  parameters: knownAccessibilityGaps,
   args: EditWithoutFilter.args,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -102,15 +112,18 @@ export const EditWithoutFilterNarrowing: Story = {
 };
 
 export const SlackNotice: Story = {
+  parameters: knownAccessibilityGaps,
   args: { webhook: { ...storyApiWebhooks[0], url: STORY_SLACK_URL } },
 };
 
 export const GoogleChatNotice: Story = {
+  parameters: knownAccessibilityGaps,
   args: { webhook: { ...storyApiWebhooks[0], url: STORY_GOOGLE_CHAT_URL } },
 };
 
 /** Sixty events and the Slack notice: the tallest the column gets. */
 export const LongSelection: Story = {
+  parameters: knownAccessibilityGaps,
   args: {
     webhook: {
       ...storyApiWebhooks[0],
