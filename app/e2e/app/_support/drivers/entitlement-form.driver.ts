@@ -259,10 +259,10 @@ export class EntitlementFormDriver {
   /** The entitlements the picker of a line offers. */
   async offeredSources(position: number): Promise<string[]> {
     await this.sourceTrigger(position).click();
-    const names = await this.sourceLists()
-      .last()
-      .getByRole('option')
-      .allInnerTexts();
+    // The options mount a moment after the list opens: wait for the first one.
+    const options = this.sourceLists().last().getByRole('option');
+    await expect(options.first()).toBeVisible();
+    const names = await options.allInnerTexts();
     await this.page.keyboard.press('Escape');
     await expect(this.sourceLists()).toHaveCount(0);
 
