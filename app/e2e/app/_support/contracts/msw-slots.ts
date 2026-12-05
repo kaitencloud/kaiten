@@ -1,3 +1,4 @@
+import type { SerializedAccessAppModel } from '../model/access-app-model';
 import type { SerializedAiAppModel } from '../model/ai-app-model';
 import type { SerializedAuditTrailAppModel } from '../model/audit-trail-app-model';
 import type { SerializedBetaFeaturesAppModel } from '../model/beta-features-app-model';
@@ -12,11 +13,15 @@ import type { SerializedLicenseAppModel } from '../model/license-app-model';
 import type { SerializedNotificationAppModel } from '../model/notification-app-model';
 import type { SerializedPlanAppModel } from '../model/plan-app-model';
 import type { SerializedReleaseManagementAppModel } from '../model/release-management-app-model';
+import type { SerializedServiceAccountAppModel } from '../model/service-account-app-model';
 import type { SerializedWebhooksAppModel } from '../model/webhooks-app-model';
 import type { ServiceAccount } from '@/api-client';
 
 /** Transport-neutral serialized state installed before app navigation. */
 export type E2EMswConfig = {
+  // The users and the roles of the organization, and the session that manages them: the page of
+  // access reads them and writes the roles.
+  access?: SerializedAccessAppModel;
   ai?: SerializedAiAppModel;
   auditTrail?: SerializedAuditTrailAppModel;
   // The betas of the Beta features page: their flags, with their stage, and the
@@ -39,6 +44,9 @@ export type E2EMswConfig = {
   // session saas-api mints, and what Kaiten Cloud's public surface answers it.
   plan?: SerializedPlanAppModel;
   releaseManagement?: SerializedReleaseManagementAppModel;
+  // The service accounts and their tokens, with the creation of an account. A spec installs it
+  // or the read-only service account stub below, never both: the first answer wins.
+  serviceAccounts?: SerializedServiceAccountAppModel;
   // Kaiten Cloud's outbound webhooks, served by saas-api: a spec that creates,
   // edits or deletes a webhook installs this model. A spec installs it or one of
   // the webhooks stubs below, never both: the first answer wins.

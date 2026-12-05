@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { useEffect, useId, useMemo } from 'react';
+import { useEffect, useId, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LicenseFamilyView } from '@/api-client';
 import { Button } from '@/components/ui/button';
@@ -31,8 +31,13 @@ import { useLicenseFamilySettingsForm } from './use-license-family-settings-form
 type LicenseFamilySettingsDialogProps = {
   /** The slug of the family, as the URL carries it. */
   familySlug: string;
-  /** Closes the dialog: the route drops the family it was opened for. */
+  /**
+   * Leaves the dialog: the route goes back to where it was opened from, or takes the place of its
+   * entry with the page beneath.
+   */
   onClose: () => void;
+  /** The family does not exist: the route drops it from the address. */
+  onFamilyMissing: () => void;
 };
 
 type SettingsFormProps = {
@@ -89,11 +94,12 @@ function SettingsForm({
  * (`?familySettings=<slug>`) like the other edit dialogs of the console. The
  * settings are billing's: where billing is not there, or the session may not write
  * licenses, there is no dialog to open, and the link is inert. A slug that names no
- * family closes the dialog.
+ * family is dropped from the address.
  */
 export function LicenseFamilySettingsDialog({
   familySlug,
   onClose,
+  onFamilyMissing,
 }: LicenseFamilySettingsDialogProps) {
   const { t } = useTranslation();
   const { isEnabled } = useBillingCapabilities();
@@ -120,11 +126,17 @@ export function LicenseFamilySettingsDialog({
 
   // Where billing is off the link is not there at all, so only a session is told.
   useLeaveRestrictedDialog(access, onClose, isEnabled);
+  // The route builds `onFamilyMissing` at every render: the effect holds the latest one in a ref and
+  // runs when the family goes, not at every render.
+  const missingRef = useRef(onFamilyMissing);
+  useEffect(() => {
+    missingRef.current = onFamilyMissing;
+  });
   useEffect(() => {
     if (!family) {
-      onClose();
+      missingRef.current();
     }
-  }, [family, onClose]);
+  }, [family]);
   if (!isEnabled || !access.allowed || !family) {
     return null;
   }

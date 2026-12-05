@@ -50,6 +50,11 @@ export class AddonGrantsDriver {
     return this.page.getByRole('dialog');
   }
 
+  /** The Cancel of the dialog: the way out that is not a write. */
+  cancelButton(): Locator {
+    return this.dialog().getByRole('button', { name: 'Cancel', exact: true });
+  }
+
   entitlementField(): Locator {
     return this.dialog().getByRole('combobox', { name: /^Entitlement/ });
   }

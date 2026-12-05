@@ -1,6 +1,7 @@
-import { Navigate, useNavigate } from '@tanstack/react-router';
+import { Navigate, useRouterState } from '@tanstack/react-router';
 import { useState } from 'react';
 import { getEntitlementSlug } from '@/domains/billing';
+import { useRouteDialog } from '@/hooks/use-route-dialog';
 import { useAddonGrants } from '../../hooks';
 import { useGrantDialogTarget } from '../../hooks/use-grant-dialog-target';
 import { FrozenVersionDialog } from '../frozen-version-dialog';
@@ -20,7 +21,6 @@ type AddonGrantsTabProps = {
  * changed where it is, is a dialog over the tab.
  */
 export function AddonGrantsTab({ addonSlug, grantParam }: AddonGrantsTabProps) {
-  const navigate = useNavigate();
   const grants = useAddonGrants(addonSlug);
   const dialog = useGrantDialogTarget({
     available: grants.available,
@@ -30,12 +30,26 @@ export function AddonGrantsTab({ addonSlug, grantParam }: AddonGrantsTabProps) {
   // What the API refused with when the version could not be changed any more.
   const [frozen, setFrozen] = useState<unknown>(null);
 
-  const dropGrant = () =>
-    void navigate({
+  // The grant is as the route's search holds it, and an absent parameter never matches.
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const dialogRoute = useRouteDialog({
+    pathname,
+    search: { grant: grantParam ?? '' },
+  });
+
+  // The tab without the grant is the page beneath the dialog. Leaving goes back to where the
+  // dialog was opened from. A refusal ends the person's own write, so it goes back like a close
+  // and the local dialog is shown over the tab; this holds because the dialog is opened from its
+  // own tab or by its address, never from another page.
+  const dropGrant = () => {
+    dialogRoute.leave({
       params: { addonSlug },
       search: (previous) => ({ ...previous, grant: undefined }),
       to: '/catalog/addons/$addonSlug/entitlements',
     });
+  };
 
   return (
     <>

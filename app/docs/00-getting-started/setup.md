@@ -49,7 +49,7 @@ Two optional tools only matter for some scripts:
 | --- | --- | --- |
 | 3000 | The console dev server | `KAITEN_APP_PORT` (the `dev` script fixes 3000) |
 | 6060 | The API, behind Envoy | `KAITEN_PORT` in `.env` |
-| 3100 | The dev server of the Playwright app suite | `app/playwright.app.config.ts` |
+| 3100 | The production build served for the Playwright app suite (the dev server under `E2E_COVERAGE`) | `app/playwright.app.config.ts` |
 | 6006 | Storybook, and the Storybook Playwright suite | `pnpm run storybook` |
 
 Envoy accepts credentialed requests from one origin only, `KAITEN_APP_URL`

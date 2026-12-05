@@ -1,8 +1,10 @@
+import { useRouterState } from '@tanstack/react-router';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { EntitlementUsage } from '@/api-client';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useRouteDialog } from '@/hooks/use-route-dialog';
 import { getApiErrorMessage } from '@/lib/errors';
 import { useCatalogue } from './use-catalogue';
 import { AiInferenceFilters } from './ai-inference-filters';
@@ -41,6 +43,15 @@ export function AiPoolSection({
   const { t } = useTranslation();
   const errorId = useId();
   const { search, update, clearFilters } = useAiUsageSearch();
+  // The receipt stands over whichever path of the tab the person is on, so it is told the one it is
+  // on. The transaction is as the route's search holds it, and an absent parameter never matches.
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const sheet = useRouteDialog({
+    pathname,
+    search: { receipt: search.receipt ?? '' },
+  });
   const path = { instanceSlug, entitlementSlug: usage.entitlementSlug };
   const reservations = useReservations(path);
   const models = useCatalogue();
@@ -157,7 +168,12 @@ export function AiPoolSection({
             limit: balance.allowance < 0 ? null : balance.allowance,
             maximum: balance.maximum,
           }}
-          onClose={() => update({ receipt: undefined })}
+          onClose={() =>
+            sheet.leave({
+              search: (previous) => ({ ...previous, receipt: undefined }),
+              to: '.',
+            })
+          }
         />
       ) : null}
     </section>

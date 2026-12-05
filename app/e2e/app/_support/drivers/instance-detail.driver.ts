@@ -34,6 +34,19 @@ export class InstanceDetailDriver {
     await this.editButton().click();
   }
 
+  /** Back to the list through the breadcrumb: a client-side navigation. */
+  async backToList() {
+    await this.page
+      .getByRole('navigation', { name: 'breadcrumb' })
+      .getByRole('link', { name: 'Instances', exact: true })
+      .click();
+  }
+
+  /** Opens a tab of the page by its name. */
+  async openTab(tabName: string) {
+    await this.page.getByRole('tab', { name: tabName, exact: true }).click();
+  }
+
   async expectCustomerVisible(customerName: string) {
     await expect(
       this.detailsCard().getByText(customerName, { exact: true }),

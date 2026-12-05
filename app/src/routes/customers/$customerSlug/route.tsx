@@ -1,5 +1,10 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { createFileRoute, Outlet, useNavigate } from '@tanstack/react-router';
+import {
+  createFileRoute,
+  Outlet,
+  useNavigate,
+  useRouterState,
+} from '@tanstack/react-router';
 import { Suspense } from 'react';
 import { z } from 'zod';
 import {
@@ -8,6 +13,7 @@ import {
   customerQueryOptions,
   getCustomerDetailTarget,
 } from '@/features/customers';
+import { useRouteDialog } from '@/hooks/use-route-dialog';
 
 // `kaiten_setup_session` is what Stripe's page brings the customer back with once a
 // payment method is saved: the page checks it with the API, then drops it.
@@ -44,8 +50,18 @@ function CustomerDetailRouteLayout() {
     customerQueryOptions(customerSlug),
   );
 
+  // The dialog stands over any path of the page (its /overview, or the dialog that creates an
+  // instance), so it is told the one it is on, and the page beneath it is that path without
+  // `mode`, never the root of the customer.
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const dialog = useRouteDialog({ pathname, search: { mode: 'configure' } });
   const closeConfigure = () => {
-    navigate(getCustomerDetailTarget(customerSlug));
+    dialog.leave({
+      search: (previous) => ({ ...previous, mode: undefined }),
+      to: '.',
+    });
   };
 
   const dropSetupSession = () => {

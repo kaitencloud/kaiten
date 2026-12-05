@@ -41,7 +41,10 @@ import { publishableKeyRecovery } from './publishable-key-recovery';
 const BASE = 'Pages.Integrations.PublishableKeys';
 
 type PublishableKeyFormDialogProps = {
-  /** Closes the dialog: the route leads back to the list under it. */
+  /**
+   * Leaves the dialog: the route goes back to where it was opened from, or takes the place of its
+   * entry with the page beneath.
+   */
   onClose: () => void;
   /** The key to change; without one the dialog issues a new key. */
   publishableKey?: PublishableKey;

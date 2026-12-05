@@ -50,7 +50,7 @@ What a story gets:
 
 - `.storybook/preview.tsx` wraps every story in a fresh `QueryClient` (no retries, data never stale), an `I18nextProvider`, the `ThemeProvider` and a `TooltipProvider`, and adds a light and dark switch. A component that needs another context provides it in the story or in a local decorator.
 - The API is answered by Mock Service Worker in the page, which the preview's loader enables (`.storybook/msw.ts`). See [the API of a story](#the-api-of-a-story).
-- `src/test-fixtures/` holds what stories share: `StorybookRouter` (a router on a memory history), the shared handlers of `storybook-handlers.ts`, fixture data and the finders of visible elements in `storybook-test-utils.ts`.
+- `src/test-fixtures/` holds what stories share: `StorybookRouter` (a router on a memory history), the shared handlers of `storybook-handlers.ts`, fixture data and the finders of visible elements in `storybook-test-utils.ts`. `route-history-test-support.tsx` is the history of the unit tests of a route dialog (`renderWithRouteHistory`, `createRouteHistory`), described in [unit tests](./unit-tests.md#write-a-test).
 - A story you add is a test at once. The stories coupled to the router, to forms, to queries or to the API, and those that pull heavy dependencies (charts, the CEL editor), are listed in `storybookTestExclude` in `app/vite.config.ts`. The runner never imports them and Storybook still shows them; their behaviour is left to the [application suite](#application-e2e-e2eapp).
 - Accessibility checks from `@storybook/addon-a11y` are set to `todo` in `.storybook/preview.tsx`: violations show in the Storybook UI and do not fail a test. `e2e/app/accessibility/accessibility.spec.ts` checks the main screens with axe in the application suite.
 
@@ -98,16 +98,23 @@ In App CI, the `stories` job runs the suite after a throwaway pass that fills Vi
 
 The application suite runs the real console in Chromium with the sign-in bypassed and the API served by mocks. It checks what neither a unit test nor a story can: routes, dialogs driven by the URL, create, update and delete flows, the refresh of a list after a mutation, server errors, accessibility, i18n and a mobile viewport.
 
-`pnpm run test:e2e:app` reads `playwright.app.config.ts`, which starts its own dev server:
+`pnpm run test:e2e:app` reads `playwright.app.config.ts`, which builds the app and serves the **production build**:
 
 ```bash
 VITE_API_URL=/api VITE_LOCAL_AUTH=false VITE_E2E_BYPASS_AUTH=true VITE_E2E_MSW=true VITE_KAITEN_WEBHOOKS=true \
   VITE_KAITEN_PLATFORM_API_URL=https://kaiten-cloud.test/api VITE_KAITEN_PLATFORM_FLAGS_TOKEN= \
   VITE_KAITEN_PLATFORM_PUBLISHABLE_KEY=pk_mockKaitenCloudConsolePlanAndUsageCatalogue \
-  pnpm exec vp dev --host 127.0.0.1 --port 3100
+  pnpm exec vp build --outDir dist-e2e --emptyOutDir
+pnpm exec vp preview --outDir dist-e2e --host 127.0.0.1 --port 3100 --strictPort
 ```
 
-Locally, the suite needs the installed dependencies, the generated client, Chromium and a free port 3100. It refuses to reuse a server that already runs there (`reuseExistingServer: false`). It needs no backend, no Docker and no Clerk key: `VITE_LOCAL_AUTH=false` prevents a local setting from selecting the sign-in gate, `VITE_E2E_BYPASS_AUTH=true` renders the console without signing in, and `VITE_E2E_MSW=true` serves the API from the mocks below. The server also disables dev mocks and clears the token of the platform flag service, so that the flags come from the mocks; its platform URL and publishable key name the Kaiten Cloud the mocks stand for (`.test` resolves nowhere), whose public surface the Plan & usage page reads through Kaiten's React SDK. A build whose whole API is mocked reads neither the AI flags nor the webhooks from that URL (`MOCKED_API` in `src/lib/feature-flag-source.ts`, `webhooksCanBeServed`). A test has 60 seconds, because the dev server transforms modules on demand.
+The build goes to `dist-e2e/` (`dist-e2e-<port>/` when `E2E_APP_PORT` moves the suite, so that two suites never share a folder), so a `dist/` you built yourself is left alone. A production build is why the suite is fast: a page is a handful of bundled chunks, where the dev server transforms and serves each source module on a request of its own, which made a navigation cost seconds. `E2E_COVERAGE=true` (`test:e2e:coverage:app`) is the exception and runs `vp dev` instead with the same variables, because V8 coverage maps back to the sources through the dev server's source maps. Three things follow from serving a build:
+
+- the logger writes to the console and calls the tracking hook `window.__KAITEN_E2E_TRACK__` only in development and in a build made with `VITE_E2E_MSW=true` (`src/lib/logger.ts`): the specs that read console warnings or tracked events (`assertions/tracking.ts`) rely on it, and a production build made without that variable contains none of that code;
+- React's StrictMode doubles effects in development only, so this suite no longer exercises it: the dev mock bootstrap smoke (`test:e2e:dev-mock`), which serves the app in development, still does, and so do the unit tests that render under `StrictMode`;
+- a spec that read a result without waiting for it passed against the slow dev server and fails here, where the page is quick: poll (`expect.poll`, `toPass`), and arm a wait before the action that triggers it, not before `goto`.
+
+Locally, the suite needs the installed dependencies, the generated client, Chromium and a free port 3100 (`E2E_APP_PORT` picks another one; a spec reads the address from the `baseURL` fixture and never writes it). It refuses to reuse a server that already runs there (`reuseExistingServer: false`). It needs no backend, no Docker and no Clerk key: `VITE_LOCAL_AUTH=false` prevents a local setting from selecting the sign-in gate, `VITE_E2E_BYPASS_AUTH=true` renders the console without signing in, and `VITE_E2E_MSW=true` serves the API from the mocks below. The server also disables dev mocks and clears the token of the platform flag service, so that the flags come from the mocks; its platform URL and publishable key name the Kaiten Cloud the mocks stand for (`.test` resolves nowhere), whose public surface the Plan & usage page reads through Kaiten's React SDK. A build whose whole API is mocked reads neither the AI flags nor the webhooks from that URL (`MOCKED_API` in `src/lib/feature-flag-source.ts`, `webhooksCanBeServed`). A test has 45 seconds: most take about two, and the slowest, an Axe scan of both themes, can take 30 on a busy machine. The coverage run, on the dev server, has 60.
 
 Run one folder or file with the app config:
 
@@ -118,7 +125,7 @@ pnpm exec playwright test -c playwright.app.config.ts e2e/app/customers/customer
 
 `test:e2e:ui`, `test:e2e:headed`, `test:e2e:debug`, `test:e2e:report` and `test:e2e:all` use the default config, `playwright.config.ts`, which is the Storybook suite. To debug an application spec, pass `-c playwright.app.config.ts` and `--ui`, `--headed` or `--debug` to `pnpm exec playwright test` as above.
 
-A failed test keeps its trace, screenshot and video, and Playwright writes an HTML report to `playwright-report/`; `pnpm run test:e2e:report` opens the last one. CI runs the suite in seven shards, retries a failure once and uploads the report of a failed shard. [CI/CD](../07-deployment/ci-cd.md) describes the workflow.
+A failed test keeps its trace, screenshot and video, and Playwright writes an HTML report to `playwright-report/`; `pnpm run test:e2e:report` opens the last one. CI runs the suite in six shards (each builds the app itself first), retries a failure once and uploads the report of a failed shard. [CI/CD](../07-deployment/ci-cd.md) describes the workflow.
 
 ## Network mocks (MSW)
 

@@ -98,7 +98,7 @@ engine, the first natively and the second through the module `build:wasm` built.
 
 There are two Playwright suites. `e2e/tests` drives Storybook (visual regression).
 `e2e/app` drives the real app against mock network handlers (MSW) with the sign-in
-bypassed: its dev server listens on port 3100.
+bypassed: it serves a production build on port 3100.
 
 | Script | What it does |
 | --- | --- |
@@ -108,22 +108,27 @@ bypassed: its dev server listens on port 3100.
 | `test:e2e:headed` | Same as `test:e2e`, with a visible browser. |
 | `test:e2e:debug` | Same as `test:e2e`, in Playwright's debugger. |
 | `test:e2e:report` | Opens the last HTML report. |
-| `test:e2e:app` | Runs the application suite (`playwright.app.config.ts`). It starts its own dev server on port 3100 and refuses to reuse a running one. Runs in CI. |
+| `test:e2e:app` | Runs the application suite (`playwright.app.config.ts`). It builds the app into `dist-e2e/` (`dist-e2e-<port>/` on another port) and serves it with `vp preview` on port 3100 (`E2E_APP_PORT` moves it), and refuses to reuse a running server. Runs in CI. |
 | `test:e2e:codegen:app` | Starts Playwright's code generator on `http://127.0.0.1:3100`. It starts no server: run a dev server on that port yourself, as shown below the table. |
 | `test:e2e:codegen:storybook` | Same, on `http://127.0.0.1:6006`. Start Storybook first. |
 | `test:e2e:visual:update:linux` | Rewrites the visual-regression baselines inside the Linux Playwright Docker image that CI uses. Needs a running Docker daemon. Also available from the repository root. |
 
-The dev server that `test:e2e:app` starts (`webServer` in
-`playwright.app.config.ts`) is, from `app/`:
+The server that `test:e2e:app` starts (`webServer` in
+`playwright.app.config.ts`) builds the app with the E2E switches, then serves
+the build. From `app/`:
 
 ```bash
 VITE_API_URL=/api VITE_E2E_BYPASS_AUTH=true VITE_E2E_MSW=true VITE_KAITEN_WEBHOOKS=true \
   VITE_KAITEN_PLATFORM_API_URL=https://kaiten-cloud.test/api \
   VITE_KAITEN_PLATFORM_PUBLISHABLE_KEY=pk_mockKaitenCloudConsolePlanAndUsageCatalogue \
-  pnpm exec vp dev --host 127.0.0.1 --port 3100
+  pnpm exec vp build --outDir dist-e2e --emptyOutDir
+pnpm exec vp preview --outDir dist-e2e --host 127.0.0.1 --port 3100 --strictPort
 ```
 
-Started by hand for `test:e2e:codegen:app`, that server has no mocks. The specs
+With `E2E_COVERAGE=true` (`test:e2e:coverage:app`) it starts `vp dev` on the same
+port instead, with the same variables. For `test:e2e:codegen:app`, run that dev
+server by hand (`pnpm exec vp dev --host 127.0.0.1 --port 3100`, with the
+variables above): it has no mocks. The specs
 install them from the test (the console reads `window.__KAITEN_E2E_MSW__`), and the
 dev server proxies `/api` nowhere, so the recorded page has no data to show.
 

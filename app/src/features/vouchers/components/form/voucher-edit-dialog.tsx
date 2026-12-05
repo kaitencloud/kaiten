@@ -17,7 +17,10 @@ import { useVoucherEditForm } from '../../hooks/use-voucher-edit-form';
 import { VoucherEditFields } from './voucher-edit-fields';
 
 type VoucherEditDialogProps = {
-  /** Closes the dialog: the route leads back to the page under it. */
+  /**
+   * Leaves the dialog: the route goes back to where it was opened from, or takes the place of its
+   * entry with the page beneath.
+   */
   onClose: () => void;
   voucher: Voucher;
 };

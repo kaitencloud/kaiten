@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
 import type { DeploymentZone } from '@/api-client';
+import { getDeploymentZoneBySlugQueryKey } from '@/api-client/@tanstack/react-query.gen';
 import {
   handleGetDeploymentZoneBySlug,
   handleListDeploymentZones,
@@ -49,6 +50,11 @@ const opened = {
   slug: 'production-eu',
   type: 'production',
 } as unknown as DeploymentZone;
+
+// The read that the page of the zone is drawn from.
+const zonePageKey = getDeploymentZoneBySlugQueryKey({
+  path: { deploymentZoneSlug: 'production-eu' },
+});
 
 let stored: DeploymentZone;
 let updates: Array<{ body: unknown; deploymentZoneSlug: string }>;
@@ -131,6 +137,17 @@ describe('deploying a release to a zone', () => {
     ]);
   });
 
+  it('marks the zone of its page as out of date, so that the page shows the release deployed', async () => {
+    const { result } = renderHook(() => useDeployReleaseMutation(), {
+      wrapper,
+    });
+    queryClient.setQueryData(zonePageKey, opened);
+
+    await act(() => deploy(result.current.mutateAsync, 'release-2'));
+
+    expect(queryClient.getQueryState(zonePageKey)?.isInvalidated).toBe(true);
+  });
+
   it('says the zone is gone when it was deleted meanwhile, and writes nothing', async () => {
     const { result } = renderHook(() => useDeployReleaseMutation(), {
       wrapper,
@@ -180,6 +197,19 @@ describe('the form that edits a zone', () => {
         deploymentZoneSlug: 'production-eu',
       },
     ]);
+  });
+
+  it('marks the zone of its page as out of date, so that the page shows what was saved', async () => {
+    renderHook(() => useDeploymentZoneForm({ deploymentZone: opened }), {
+      wrapper,
+    });
+    queryClient.setQueryData(zonePageKey, opened);
+
+    await act(() =>
+      captured.options.onSubmit({ value: values({ name: 'Production EMEA' }) }),
+    );
+
+    expect(queryClient.getQueryState(zonePageKey)?.isInvalidated).toBe(true);
   });
 
   it('says the zone is gone when it was deleted meanwhile, and writes nothing', async () => {

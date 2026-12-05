@@ -1,6 +1,7 @@
-import { Navigate, useNavigate } from '@tanstack/react-router';
+import { Navigate, useRouterState } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { Price } from '@/api-client';
+import { useRouteDialog } from '@/hooks/use-route-dialog';
 import { useAddonPricing } from '../../hooks';
 import { usePriceDrawerTarget } from '../../hooks/use-price-drawer-target';
 import { FrozenVersionDialog } from '../frozen-version-dialog';
@@ -22,7 +23,6 @@ type AddonPricesTabProps = {
  * A price is never edited, so there is no drawer for one that exists.
  */
 export function AddonPricesTab({ addonSlug, priceParam }: AddonPricesTabProps) {
-  const navigate = useNavigate();
   const pricing = useAddonPricing(addonSlug);
   const drawer = usePriceDrawerTarget({
     canAdd: pricing.canAdd,
@@ -32,12 +32,26 @@ export function AddonPricesTab({ addonSlug, priceParam }: AddonPricesTabProps) {
   // What the API refused with when the version could not be changed any more.
   const [frozen, setFrozen] = useState<unknown>(null);
 
-  const dropPrice = () =>
-    void navigate({
+  // The price is as the route's search holds it, and an absent parameter never matches.
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const drawerRoute = useRouteDialog({
+    pathname,
+    search: { price: priceParam ?? '' },
+  });
+
+  // The tab without the price is the page beneath the drawer. Leaving goes back to where the
+  // drawer was opened from. A refusal ends the person's own write, so it goes back like a close
+  // and the local dialog is shown over the tab; this holds because the drawer is opened from its
+  // own tab or by its address, never from another page.
+  const dropPrice = () => {
+    drawerRoute.leave({
       params: { addonSlug },
       search: (previous) => ({ ...previous, price: undefined }),
       to: '/catalog/addons/$addonSlug/prices',
     });
+  };
 
   return (
     <>

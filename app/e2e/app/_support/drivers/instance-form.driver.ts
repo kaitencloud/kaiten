@@ -21,6 +21,44 @@ type InstanceDetailsValues = {
 export class InstanceFormDriver {
   constructor(private readonly page: Page) {}
 
+  dialog(): Locator {
+    return this.page.getByRole('dialog');
+  }
+
+  /** The Cancel of the first step: the way out of the stepper, which asks before it discards changes. */
+  cancelButton(): Locator {
+    return this.dialog().getByRole('button', { name: 'Cancel' });
+  }
+
+  /**
+   * The dialog is open and its form is drawn: until then it is a title over a skeleton, and the
+   * dialog, which has not been told that nothing was typed, asks before it closes.
+   */
+  async expectDialogOpen(title: string) {
+    await expect(this.page.getByRole('dialog', { name: title })).toBeVisible();
+    await expect(this.nameField()).toBeVisible();
+  }
+
+  async expectDialogClosed() {
+    await expect(this.dialog()).toHaveCount(0);
+  }
+
+  /** What is asked when the dialog is left with changes that were not saved. */
+  discardQuestion(): Locator {
+    return this.page.getByRole('alertdialog', {
+      name: 'Discard your changes?',
+    });
+  }
+
+  confirmDiscard(): Locator {
+    return this.discardQuestion().getByRole('button', { name: 'Discard' });
+  }
+
+  /** The answer that keeps the dialog open, whose button reads Cancel as the dialog's own does. */
+  declineDiscard(): Locator {
+    return this.discardQuestion().getByRole('button', { name: 'Cancel' });
+  }
+
   nameField(): Locator {
     return this.page.getByLabel('Name', { exact: true });
   }

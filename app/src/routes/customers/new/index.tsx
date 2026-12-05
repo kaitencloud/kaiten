@@ -1,6 +1,7 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import type { Customer } from '@/api-client';
 import { CustomerFormDialog, CustomersPageContent } from '@/features/customers';
+import { useRouteDialog } from '@/hooks/use-route-dialog';
 
 export const Route = createFileRoute('/customers/new/')({
   component: NewCustomerRoute,
@@ -8,19 +9,22 @@ export const Route = createFileRoute('/customers/new/')({
 });
 
 function NewCustomerRoute() {
-  const navigate = useNavigate();
+  // The path of this route, not the router's current one: the dialog is still drawn while the page
+  // the person went back to loads, and it must not take that page for its own address.
+  const dialog = useRouteDialog({ pathname: Route.fullPath });
+  // The list is the page beneath the dialog.
   const backToList = () => {
-    navigate({ to: '/customers' });
+    dialog.leave({ to: '/customers' });
   };
-  // Land on what was just created: the next step is almost always to add an
-  // instance to it or to check it, not to find it again in the list.
+  // Land on what was just created, in the place of the dialog's entry: the next step is
+  // almost always to add an instance to it or to check it, not to look for it in the list.
   const openCreatedCustomer = (customer: Customer) => {
     if (!customer.slug) {
       backToList();
       return;
     }
 
-    navigate({
+    dialog.replaceWith({
       to: '/customers/$customerSlug',
       params: { customerSlug: customer.slug },
     });
