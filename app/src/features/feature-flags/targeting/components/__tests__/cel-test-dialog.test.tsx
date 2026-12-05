@@ -206,6 +206,65 @@ describe('a context that is not JSON', () => {
   });
 });
 
+describe('what an earlier run left on the screen', () => {
+  it('is gone when the next run is refused for its context: only the hint shows after a failed run', async () => {
+    answer = () => HttpResponse.json({ detail: 'Down', status: 500 }, { status: 500 });
+    const user = await openDialog();
+    await user.click(runButton());
+    expect(await screen.findByRole('alert')).toBeVisible();
+
+    await user.click(screen.getByLabelText(`${EDITOR}.testContext`));
+    await user.paste('{"plan": ');
+    await user.click(runButton());
+
+    expect(await screen.findByText(`${EDITOR}.testContextInvalid`)).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(trials).toHaveLength(1);
+  });
+
+  it('is gone when the next run is refused for its context: only the hint shows after an outcome', async () => {
+    const user = await openDialog();
+    await user.click(runButton());
+    expect(await screen.findByText(`${EDITOR}.testMatched`)).toBeVisible();
+
+    await user.click(screen.getByLabelText(`${EDITOR}.testContext`));
+    await user.paste('{"plan": ');
+    await user.click(runButton());
+
+    expect(await screen.findByText(`${EDITOR}.testContextInvalid`)).toBeVisible();
+    expect(screen.queryByText(`${EDITOR}.testMatched`)).not.toBeInTheDocument();
+    expect(screen.queryByText(`${EDITOR}.testFacts`)).not.toBeInTheDocument();
+  });
+
+  it('is gone when the dialog is closed and opened again', async () => {
+    const user = await openDialog();
+    await user.click(runButton());
+    expect(await screen.findByText(`${EDITOR}.testMatched`)).toBeVisible();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: `${EDITOR}.test` }));
+    await screen.findByRole('dialog');
+
+    expect(screen.queryByText(`${EDITOR}.testMatched`)).not.toBeInTheDocument();
+    expect(screen.queryByText(`${EDITOR}.testFacts`)).not.toBeInTheDocument();
+  });
+
+  it('keeps no error either when the dialog is closed and opened again', async () => {
+    answer = () => HttpResponse.json({ detail: 'Down', status: 500 }, { status: 500 });
+    const user = await openDialog();
+    await user.click(runButton());
+    expect(await screen.findByRole('alert')).toBeVisible();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: `${EDITOR}.test` }));
+    await screen.findByRole('dialog');
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
 describe('what a rehearsal shows', () => {
   it('says the rule matched, with the facts it read', async () => {
     const user = await openDialog();
@@ -280,5 +339,59 @@ describe('what a rehearsal shows', () => {
 
     expect(await screen.findByText(`${EDITOR}.testNotMatched`)).toBeVisible();
     expect(screen.queryByText(`${EDITOR}.testMatched`)).not.toBeInTheDocument();
+  });
+});
+
+describe('a rehearsal that could not be run', () => {
+  it('tells the author when the API answers with an error, and shows no outcome', async () => {
+    answer = () =>
+      HttpResponse.json(
+        { detail: 'The rehearsal service is down', status: 500, title: 'Internal Server Error' },
+        { status: 500 },
+      );
+    const user = await openDialog();
+
+    await user.click(runButton());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The rehearsal service is down',
+    );
+    expect(screen.queryByText(`${EDITOR}.testMatched`)).not.toBeInTheDocument();
+    expect(screen.queryByText(`${EDITOR}.testNotMatched`)).not.toBeInTheDocument();
+  });
+
+  it('tells the author when the API cannot be reached', async () => {
+    server.use(handleTestTargetingRule(() => HttpResponse.error()));
+    const user = await openDialog();
+
+    await user.click(runButton());
+
+    expect(await screen.findByRole('alert')).toBeVisible();
+  });
+
+  it('takes the previous outcome off the screen, and puts the error in its place', async () => {
+    const user = await openDialog();
+    await user.click(runButton());
+    expect(await screen.findByText(`${EDITOR}.testMatched`)).toBeVisible();
+
+    answer = () =>
+      HttpResponse.json({ detail: 'Gateway timeout', status: 504 }, { status: 504 });
+    await user.click(runButton());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Gateway timeout');
+    expect(screen.queryByText(`${EDITOR}.testMatched`)).not.toBeInTheDocument();
+  });
+
+  it('clears the error when the next run works', async () => {
+    answer = () => HttpResponse.json({ detail: 'Down', status: 500 }, { status: 500 });
+    const user = await openDialog();
+    await user.click(runButton());
+    expect(await screen.findByRole('alert')).toBeVisible();
+
+    answer = () => HttpResponse.json(rehearsalOf());
+    await user.click(runButton());
+
+    expect(await screen.findByText(`${EDITOR}.testMatched`)).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
