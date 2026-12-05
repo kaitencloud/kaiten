@@ -149,7 +149,7 @@ describe('the Stripe connector, as the mocks serve it', () => {
 
     const refused = await putSettings({ stripeSecretKey: 'sk_live_x' });
 
-    expect(refused.status).toBe(422);
+    expect(refused.status).toBe(400);
     const body = await problem(refused);
     expect(body.code).toBe('UpdateConnectorSettings.InvalidPayloadSchema');
     // The API words a schema failure in its detail and locates nothing.
@@ -163,7 +163,7 @@ describe('the Stripe connector, as the mocks serve it', () => {
 
     const refused = await putSettings({ automaticTax: true });
 
-    expect(refused.status).toBe(422);
+    expect(refused.status).toBe(400);
     expect((await problem(refused)).code).toBe(
       'UpdateConnectorSettings.InvalidPayloadSchema',
     );

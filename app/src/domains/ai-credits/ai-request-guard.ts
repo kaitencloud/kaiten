@@ -1,4 +1,5 @@
 import { subscribeAiFlagUnavailable } from '@/lib/ai-feature-flag-events';
+import { isProblemCode } from '@/lib/errors';
 import { usesPlatform } from '@/lib/feature-flag-source';
 import type { Query, QueryClient } from '@tanstack/react-query';
 import { client } from '@/api-client/client.gen';
@@ -193,7 +194,7 @@ export function subscribeAiAccess(queryClient: QueryClient) {
   ) => {
     if (request) active.delete(request);
     const data = (error as { data?: { code?: string } } | null)?.data;
-    if (data?.code === 'AIUsage.Disabled') {
+    if (isProblemCode(data?.code, 'AIUsage.Disabled')) {
       revokeAiAccess(queryClient);
     }
     return error;

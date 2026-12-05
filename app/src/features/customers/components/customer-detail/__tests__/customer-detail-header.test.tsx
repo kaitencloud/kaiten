@@ -123,7 +123,7 @@ describe('the rename of a customer from its page', () => {
     server.use(
       handleGetCustomer(() =>
         refusal(404, {
-          code: 'GetCustomer.NotFound',
+          code: 'Customer.NotFound',
           detail: 'The customer does not exist',
         }),
       ),

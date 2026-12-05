@@ -469,15 +469,18 @@ test.describe('syncing with Stripe now', () => {
     await expect(list.statusBadge('inv-pp')).toHaveText('Paid');
   });
 
-  test("shows a refusal above the tiles in the API's words, and asks again when told to", async ({
+  // The sync pass returns the provider's error as it is, so the API answers a
+  // provider that cannot be reached with a bare INTERNAL: there is no
+  // `.ProviderUnavailable` code, and so no Retry button, on this route.
+  test("shows a provider that cannot be reached above the tiles in the API's words, and syncs when the button is pressed again", async ({
     page,
   }) => {
     const settings = new BillingSettingsDriver(page);
     const model = createStripeBillingModel();
     model.providers.armProblem('syncBillingProvider', {
-      code: 'SyncProvider.ProviderUnavailable',
-      detail: 'the payment provider could not be reached',
-      status: 503,
+      code: 'INTERNAL',
+      detail: 'An unexpected error occurred',
+      status: 500,
     });
     await installBillingAppMocks(page, model);
 
@@ -485,13 +488,9 @@ test.describe('syncing with Stripe now', () => {
     await settings.syncNowButton().click();
 
     const alert = settings.health().getByRole('alert');
-    await expect(alert).toContainText(
-      'the payment provider could not be reached',
-    );
-    await expect(alert).toContainText(
-      'The payment provider could not be reached. Nothing was changed.',
-    );
-    await alert.getByRole('button', { name: 'Retry' }).click();
+    await expect(alert).toContainText('An unexpected error occurred');
+    await expect(alert.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+    await settings.syncNowButton().click();
 
     await expectToast(
       page,

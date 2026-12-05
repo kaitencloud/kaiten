@@ -88,7 +88,7 @@ test.describe('adding a price', () => {
     const drawer = new LicensePriceDrawerDriver(page);
     const model = createPricedCatalogModel();
     model.setNextProblem('createPrice', {
-      code: 'Armed.Unavailable',
+      code: 'UNAVAILABLE',
       detail: 'The billing service is restarting',
       status: 503,
     });

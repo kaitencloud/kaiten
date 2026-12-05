@@ -6,7 +6,7 @@ The workflows live in `.github/workflows/`.
 | --- | --- | --- |
 | `app-ci.yml` | Pull requests | Static checks, unit tests, Storybook tests, production build |
 | `app-e2e.yml` | Pull requests, pushes to `main`, nightly, manual | Playwright end-to-end suites |
-| `app-stack.yml` | Boundary-affecting pull requests, manual | Isolated authenticated API/gateway/database/SSE smoke |
+| `app-stack.yml` | Boundary-affecting pull requests, nightly, manual | Isolated authenticated API/gateway/database/SSE suite, including the shared scenarios |
 | `release-app.yml` | Pushes to `main`, version tags | Publishes the Docker image |
 
 Two more run on pull requests: `theme-ci.yml` checks `@kaitencloud/theme` when
@@ -19,7 +19,9 @@ changes.
 `app-ci.yml` and `app-e2e.yml` run on a pull request whose base branch is
 `main`, `feat/**`, `fix/**` or `chore/**`, and only when it touches `app/**`,
 `packages/theme/**`, `packages/api-codegen/**`, the root `package.json`, `pnpm-lock.yaml`,
-`pnpm-workspace.yaml`, `.npmrc` or the workflow itself. `app-e2e.yml` also
+`pnpm-workspace.yaml`, `.npmrc` or the workflow itself. `app-ci.yml` also runs when
+`api/tests/scenarios/**` changes: the [shared scenarios](../06-testing/README.md#shared-scenarios)
+there are played by the unit tests. `app-e2e.yml` also
 watches `.github/actions/setup-app-e2e/**`. A new push cancels the previous run
 of the same workflow on the same ref.
 Both workflows watch the root `vite.config.ts` and the GraphQL schema inputs
@@ -98,6 +100,20 @@ Docker visual runs install the entire workspace, then generate both clients:
 filtering only the app omits `packages/api-codegen`.
 The visual job resolves the image version from the committed lockfile and does
 not install Node dependencies or browsers on the host before running Docker.
+
+## App authenticated stack (`app-stack.yml`)
+
+| Job | What it runs |
+| --- | --- |
+| `smoke` | Builds the isolated Docker stack (Envoy, the API, Postgres, a signed local identity) and plays every spec under `app/e2e/stack`, including the shared scenarios of `api/tests/scenarios` over REST |
+| `notify_nightly_failure` | On the scheduled run only: when `smoke` fails, opens a `Nightly authenticated stack run failed` issue labelled `e2e`/`stack`/`nightly-failure`, or comments on today's |
+
+Besides pull requests and manual dispatch, the workflow runs every night at
+03:30 UTC on `main`, half an hour after the App E2E nightly run. The path
+filters only scope pull requests: the nightly run also catches a drift they
+cannot see, such as a base image, the gateway's image, or the shared scenarios
+meeting a new day of the month. A pull request or a manual run that fails
+already says so where it was started, so only the scheduled run files an issue.
 
 ## Release (`release-app.yml`)
 

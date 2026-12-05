@@ -126,7 +126,7 @@ test.describe('the export of the data of the organization', () => {
     const settings = new BillingSettingsDriver(page);
     const instances = createBilledInstancesModel();
     instances.usageHistory.armProblem('exportOrganizationUsageReports', {
-      code: 'ExportUsageReports.Unavailable',
+      code: 'UNAVAILABLE',
       detail: 'the usage journal is not available right now',
       status: 503,
     });

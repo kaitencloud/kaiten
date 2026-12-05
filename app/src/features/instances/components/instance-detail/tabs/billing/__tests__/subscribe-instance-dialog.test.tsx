@@ -588,7 +588,7 @@ describe('the billing e-mail of the customer', () => {
     const updates: unknown[] = [];
     server.use(
       handleGetCustomer(() =>
-        refusal(404, { code: 'GetCustomer.NotFound', detail: 'The customer does not exist' }),
+        refusal(404, { code: 'Customer.NotFound', detail: 'The customer does not exist' }),
       ),
       handleUpdateCustomer(async ({ request }) => {
         updates.push(await request.json());

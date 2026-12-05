@@ -557,7 +557,7 @@ describe('the review and the publication', () => {
         if (refused) {
           refused = false;
 
-          return refusal(503, { code: 'Billing.Down', detail: 'Billing is being moved.' });
+          return refusal(503, { code: 'Billing.EntitlementCheckUnavailable', detail: 'Billing is being moved.' });
         }
 
         return undefined;

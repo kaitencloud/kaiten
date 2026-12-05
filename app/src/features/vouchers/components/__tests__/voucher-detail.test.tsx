@@ -220,7 +220,7 @@ describe('the page of a voucher', () => {
 
     server.use(
       handleListVoucherRedemptions(() =>
-        refusal(503, { code: 'Billing.Down', detail: 'Billing is being moved.' }),
+        refusal(503, { code: 'Billing.EntitlementCheckUnavailable', detail: 'Billing is being moved.' }),
       ),
     );
     renderPage();

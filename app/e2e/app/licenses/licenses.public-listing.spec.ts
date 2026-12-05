@@ -92,9 +92,9 @@ test.describe('listing a family of licenses in the public catalog', () => {
     const licenses = new LicensesListDriver(page);
     const model = createLifecycleLicensesModel();
     model.setNextProblem('updateLicenseFamily', {
-      code: 'UpdateLicenseFamily.NoPublishedVersion',
-      detail: 'the family has no published version to list',
-      status: 409,
+      code: 'UpdateLicenseFamily.NotFound',
+      detail: 'the license family does not exist',
+      status: 404,
     });
     await installLicenseAppMocks(page, model);
     await installBillingAppMocks(page, createLifecycleBillingModel());
@@ -102,7 +102,7 @@ test.describe('listing a family of licenses in the public catalog', () => {
 
     await licenses.publicSwitch('Pro').click();
 
-    await expectErrorToast(page, 'the family has no published version to list');
+    await expectErrorToast(page, 'the license family does not exist');
     await expect(licenses.publicSwitch('Pro')).not.toBeChecked();
     await expect(licenses.publicBadge('Pro')).toHaveCount(0);
   });

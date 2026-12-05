@@ -312,8 +312,8 @@ test.describe('cancelling a subscription', () => {
     const writes = recordWrites(page, WRITES);
     const model = createLifecycleBillingModel();
     model.subscriptions.armProblem('detachInstanceAddon', {
-      code: 'DetachInstanceAddon.Locked',
-      detail: 'the subscription is being closed',
+      code: 'DetachInstanceAddon.SubscriptionIncomplete',
+      detail: 'the subscription is not complete yet',
       status: 409,
     });
     await installBillingAppMocks(page, model);
@@ -325,7 +325,7 @@ test.describe('cancelling a subscription', () => {
 
     await expect(lifecycle.canceled()).toContainText('Cancellation scheduled');
     await expect(lifecycle.followUps()).toContainText(
-      'extra-seats-v1 could not be removed. the subscription is being closed',
+      'extra-seats-v1 could not be removed. the subscription is not complete yet',
     );
     await lifecycle
       .followUps()

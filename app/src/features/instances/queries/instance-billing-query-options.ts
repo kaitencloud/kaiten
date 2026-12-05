@@ -12,10 +12,12 @@ import {
 } from '@/api-client/@tanstack/react-query.gen';
 import { getProblemCode } from '@/domains/billing';
 import { allInstanceInvoicesOptions } from '@/lib/api/all-pages-query-options';
+import type { ProblemCode } from '@/lib/errors';
 
-const NOT_SUBSCRIBED = 'GetInstanceBilling.NotFound';
-const UPCOMING_NOT_FOUND = 'GetUpcomingInvoice.NotFound';
-const UPCOMING_NOT_ACTIVE = 'GetUpcomingInvoice.NotActive';
+const NOT_SUBSCRIBED = 'GetInstanceBilling.NotFound' satisfies ProblemCode;
+const UPCOMING_NOT_FOUND = 'GetUpcomingInvoice.NotFound' satisfies ProblemCode;
+const UPCOMING_NOT_ACTIVE =
+  'GetUpcomingInvoice.NotActive' satisfies ProblemCode;
 
 /**
  * The subscription of an instance, or `null` when it was never subscribed: the

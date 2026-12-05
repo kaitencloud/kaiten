@@ -7,6 +7,7 @@ import {
   formatUtcDate,
   handleBillingProblem,
   placeRefusalOnFields,
+  type RefusalFields,
   setProblemFieldError,
 } from '@/domains/billing';
 import { useAppForm } from '@/hooks/form';
@@ -31,7 +32,7 @@ const REFUSED_ON = {
   [`${OPERATION}.OutsideRetention`]: 'instanceSlug',
   [`${OPERATION}.VoucherInvalid`]: 'voucherCode',
   [`${OPERATION}.VoucherNotFound`]: 'voucherCode',
-} as const;
+} as const satisfies NonNullable<RefusalFields['byCode']>;
 
 type UseLicensePreviewFormOptions = {
   /** The base the API picks when none is named. */

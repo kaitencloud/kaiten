@@ -1,4 +1,4 @@
-import { isApiError } from '@/lib/errors';
+import { isApiError, isProblemCode } from '@/lib/errors';
 import {
   requireAiAccess,
   useAiAccess,
@@ -37,7 +37,10 @@ export const Route = createFileRoute('/catalog/entitlements/$entitlementSlug')({
         // A disabled server can refuse the generic target before returning its type.
         if (
           isApiError(error) &&
-          (error.data as { code?: string } | null)?.code === 'AIUsage.Disabled'
+          isProblemCode(
+            (error.data as { code?: string } | null)?.code,
+            'AIUsage.Disabled',
+          )
         )
           throw notFound();
         throw error;

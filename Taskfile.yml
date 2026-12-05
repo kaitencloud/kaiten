@@ -402,7 +402,7 @@ tasks:
         pnpm run generate
 
   generate:oas:
-    desc: "The Core and Platform OpenAPI specs from Go source"
+    desc: "The Core and Platform OpenAPI specs, and the list of problem codes, from Go source"
     dir: api
     cmds:
       - go run cmd/docs/main.go openapi | tee openapi.yaml ../app/openapi.yaml > /dev/null
@@ -410,6 +410,10 @@ tasks:
       # app/ carries it: nothing generates a client from it inside api/, and the
       # committed copy is what sdk-go's platform package is generated from.
       - go run cmd/docs/main.go platform-openapi | tee ../app/platform-openapi.yaml > /dev/null
+      # The problem codes the Go source can answer, with their statuses: what the
+      # console's tests check their mocked refusals against. Written through a
+      # temporary file so a failed reading leaves the committed list alone.
+      - go run ./cmd/errorcodes > ../app/error-codes.json.tmp && mv ../app/error-codes.json.tmp ../app/error-codes.json || { rm -f ../app/error-codes.json.tmp; exit 1; }
 
   generate:sqlc:
     desc: "sqlc query helpers from SQL"

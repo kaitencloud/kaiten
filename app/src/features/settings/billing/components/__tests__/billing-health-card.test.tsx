@@ -401,23 +401,29 @@ describe('syncing with the payment provider now', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
-  it('offers to ask again when the provider cannot be reached, and syncs when it can', async () => {
+  // The sync pass returns the provider's error as it is, so the API answers a
+  // provider that cannot be reached with a bare INTERNAL: there is no
+  // `.ProviderUnavailable` code, and so no Retry button, on this route.
+  it('shows a provider that cannot be reached as the API words it, keeps the button, and syncs when it is pressed again', async () => {
     let calls = 0;
     serveSync(() => {
       calls += 1;
 
       return calls === 1
-        ? refusal(503, {
-            code: 'SyncProvider.ProviderUnavailable',
-            detail: 'the payment provider could not be reached',
+        ? refusal(500, {
+            code: 'INTERNAL',
+            detail: 'An unexpected error occurred',
           })
         : { providers: [outcome({ applied: 1 })] };
     });
     renderWithClient(<BillingHealthCard />);
 
     await userEvent.click(await syncNow());
-    const alert = await screen.findByRole('alert');
-    await userEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'An unexpected error occurred',
+    );
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    await userEvent.click(await syncNow());
 
     await waitFor(() => expect(calls).toBe(2));
     await waitFor(() =>

@@ -1,0 +1,21 @@
+{
+  "name": "voucher-create-order",
+  "doc": "The order in which a voucher draft is refused: code, then the voucher's family (a PRICE voucher carries no flag grants), duration, window, discount, then the other family checks; and the rules on a code once a draft exists.",
+  "setup": [],
+  "steps": [
+    {"call":"POST /vouchers","note":"the code is read before the discount","body":{"name":"Launch","duration":"FOREVER","voucherType":"PRICE","priceDiscountType":"PERCENTAGE","priceDiscountValue":"120","priceAppliesTo":"LICENSE_BASE","code":"bad code!"},"expect":{"status":422,"code":"CreateVoucher.InvalidCode"}},
+    {"call":"POST /vouchers","body":{"name":"Launch","duration":"FOREVER","voucherType":"PRICE","priceDiscountType":"PERCENTAGE","priceDiscountValue":"120","priceAppliesTo":"LICENSE_BASE","code":"SHORT123"},"expect":{"status":422,"code":"CreateVoucher.WeakCodeUnbounded"}},
+    {"call":"POST /vouchers","body":{"name":"Launch","duration":"REPEATING","voucherType":"PRICE","priceDiscountType":"PERCENTAGE","priceDiscountValue":"120","priceAppliesTo":"LICENSE_BASE"},"expect":{"status":422,"code":"CreateVoucher.InvalidDuration"}},
+    {"call":"POST /vouchers","note":"flag grants on a PRICE voucher are refused before the duration is read","body":{"name":"Launch","duration":"REPEATING","voucherType":"PRICE","priceDiscountType":"PERCENTAGE","priceDiscountValue":"10","priceAppliesTo":"LICENSE_BASE","flagGrants":[{"flagSlug":"beta","variant":"on"}]},"expect":{"status":422,"code":"CreateVoucher.InvalidDiscount"}},
+    {"call":"POST /vouchers","body":{"name":"Launch","duration":"FOREVER","voucherType":"PRICE","priceDiscountType":"PERCENTAGE","priceDiscountValue":"120","priceAppliesTo":"LICENSE_BASE","startsAt":"2030-01-01T00:00:00Z","expiresAt":"2029-01-01T00:00:00Z"},"expect":{"status":422,"code":"CreateVoucher.InvalidWindow"}},
+    {"call":"POST /vouchers","body":{"name":"Launch","duration":"FOREVER","voucherType":"PRICE","priceDiscountType":"PERCENTAGE","priceDiscountValue":"120","priceAppliesTo":"LICENSE_BASE"},"expect":{"status":422,"code":"CreateVoucher.InvalidDiscount"}},
+    {"call":"POST /vouchers","body":{"name":"x","duration":"FOREVER","voucherType":"PRICE","priceDiscountType":"FIXED_AMOUNT","priceDiscountValue":"500","priceAppliesTo":"BOTH"},"expect":{"status":422,"code":"CreateVoucher.CurrencyRequired"}},
+    {"call":"POST /vouchers","body":{"name":"Launch","duration":"FOREVER","voucherType":"PRICE","priceDiscountType":"PERCENTAGE","priceDiscountValue":"10","priceAppliesTo":"SELECTED_PRICES"},"expect":{"status":422,"code":"CreateVoucher.SelectedPricesRequired"}},
+    {"call":"POST /vouchers","body":{"name":"x","duration":"FOREVER","voucherType":"ENTITLEMENT_BOOST"},"expect":{"status":422,"code":"CreateVoucher.GrantsRequired"}},
+    {"call":"POST /vouchers","body":{"name":"Launch","duration":"FOREVER","voucherType":"PRICE","priceDiscountType":"PERCENTAGE","priceDiscountValue":"10","priceAppliesTo":"LICENSE_BASE","restrictedCustomerSlug":"nobody"},"expect":{"status":404,"code":"CreateVoucher.CustomerNotFound"}},
+    {"call":"POST /vouchers","body":{"name":"Launch","duration":"FOREVER","voucherType":"PRICE","priceDiscountType":"PERCENTAGE","priceDiscountValue":"30","priceAppliesTo":"LICENSE_BASE","code":"SPRING-LAUNCH-2027"},"save":{"v":"id"},"expect":{"status":201,"body":{"status":"DRAFT"}}},
+    {"call":"POST /vouchers","note":"a code is compared without case","body":{"name":"Launch","duration":"FOREVER","voucherType":"PRICE","priceDiscountType":"PERCENTAGE","priceDiscountValue":"10","priceAppliesTo":"LICENSE_BASE","code":"spring-launch-2027"},"expect":{"status":409,"code":"CreateVoucher.CodeConflict"}},
+    {"call":"POST /vouchers/{v}/publish","expect":{"status":200,"body":{"status":"ACTIVE"}}},
+    {"call":"POST /vouchers/{v}/publish","expect":{"status":409,"code":"PublishVoucher.NotADraft"}}
+  ]
+}

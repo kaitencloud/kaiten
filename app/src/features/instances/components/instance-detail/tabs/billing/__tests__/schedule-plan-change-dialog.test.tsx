@@ -213,7 +213,7 @@ describe('the plan change dialog', () => {
   describe('when the API refuses', () => {
     it('puts a refusal about the plan on the plan, in the words of the API, and keeps the choice', async () => {
       serveSchedule(() =>
-        refusal(409, {
+        refusal(422, {
           code: 'SchedulePlanChange.PriceDeprecated',
           detail: 'the price was taken off sale',
         }),
@@ -342,7 +342,7 @@ describe('the plan change dialog', () => {
       server.use(
         handleCancelPlanChange(() =>
           refusal(409, {
-            code: 'CancelPlanChange.NoScheduledChange',
+            code: 'CancelPlanChange.NoPlanChangeScheduled',
             detail: 'no plan change is scheduled',
           }),
         ),

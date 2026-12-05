@@ -4,6 +4,10 @@ import { handleGetBillingCapabilities } from '../src/api-client/msw.gen';
 import { billingCapabilitiesProfiles } from '../e2e/app/_support/model/billing-capabilities';
 import { emptyBillingDocuments } from '../e2e/app/_support/model/graphql-operations';
 import { graphqlOperationHandler } from '../src/e2e/msw/handler-factory';
+import {
+	createProblemCodeRecorder,
+	describeProblemCodeViolations,
+} from '../src/e2e/msw/problem-code-check';
 import { createPageNetwork } from '../src/e2e/msw/page-network';
 
 /**
@@ -41,6 +45,12 @@ const undeclaredApiRequest = http.all('*/api/*', ({ request }) => {
 // those imports failed. In the page, only the requests of the stories' own code
 // are seen.
 const network = createPageNetwork();
+// The refusals the stories mock must carry a problem code, and the status, that the
+// API answers (src/e2e/msw/problem-code-check.ts).
+const problemCodes = createProblemCodeRecorder();
+network.events.on('response:mocked', ({ request, response }) =>
+	problemCodes.record(request, response),
+);
 let enabled: Promise<void> | undefined;
 
 /**
@@ -58,10 +68,24 @@ export async function mswLoader({
 }) {
 	enabled ??= Promise.resolve(network.enable());
 	await enabled;
+	// What an earlier story left unread is not this story's.
+	await problemCodes.take();
 	network.resetHandlers(
 		...(parameters.msw?.handlers ?? []),
 		...defaultHandlers,
 		undeclaredApiRequest,
 	);
 	return {};
+}
+
+/**
+ * Fails the story that mocked a refusal the API does not answer: a code it does
+ * not know, or a known one with another status. It runs after the story's `play`
+ * function, as the preview's `afterEach`.
+ */
+export async function problemCodeAfterEach() {
+	const violations = await problemCodes.take();
+	if (violations.length > 0) {
+		throw new Error(describeProblemCodeViolations(violations));
+	}
 }

@@ -570,11 +570,14 @@ describe('the form of a combined entitlement', () => {
     async (code, sentence) => {
       stored = credits;
       renderHook(() => useEntitlementMutationForm(credits), { wrapper });
+      // The API answers a source that does not exist with a 404, the other
+      // refusals about the sources with a 422.
+      const status = code === 'UpdateEntitlement.SourceNotFound' ? 404 : 422;
       server.use(
         handleUpdateEntitlement(() =>
           HttpResponse.json(
-            { code, detail: 'The API says it in English', status: 422 },
-            { status: 422 },
+            { code, detail: 'The API says it in English', status },
+            { status },
           ),
         ),
       );

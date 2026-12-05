@@ -63,8 +63,12 @@ the pull request template and the `pr-check` skill point here.
     for the client types.
   - An HTTP operation: `task generate` (it runs `task generate:oas`, then
     `pnpm run generate` in `app/`), and commit what it regenerates:
-    `app/openapi.yaml`, `app/platform-openapi.yaml`,
+    `app/openapi.yaml`, `app/platform-openapi.yaml`, `app/error-codes.json`,
     `app/src/lib/api/scopes.gen.ts` and `app/src/lib/api/operation-scopes.gen.ts`.
+    A new problem code or a new status reaches the console's tests through
+    `app/error-codes.json`; if a console test fails with "A mocked refusal
+    disagrees with the problem codes of the API", read
+    [the problem codes](app/docs/06-testing/problem-codes.md).
 
   A new migration is named with a timestamp **newer than the highest one on
   `main` when you merge**, not when you branch: goose refuses a pending version
@@ -72,7 +76,7 @@ the pull request template and the `pr-check` skill point here.
   `migrate up` on every long-lived database. Rebase and renumber if another
   migration lands first. `scripts/check-migration-order.sh` is the CI guard.
 
-  CI regenerates the sqlc and gqlgen output and both OpenAPI documents (`codegen`
+  CI regenerates the sqlc and gqlgen output, both OpenAPI documents and `app/error-codes.json` (`codegen`
   job of `go-ci.yml`), and fails when any of them differs from what you committed. If you changed Go dependencies, run
   `task vuln:api` as well.
 

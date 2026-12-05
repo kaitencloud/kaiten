@@ -252,7 +252,7 @@ test.describe('the list of checkouts, when the API refuses it', () => {
     const checkouts = new CheckoutSessionsDriver(page);
     const model = createCheckoutSessionsBillingModel();
     model.checkoutSessions.armProblem('listCheckoutSessions', {
-      code: 'Internal',
+      code: 'INTERNAL',
       detail: 'the checkout store is down',
       status: 500,
     });
