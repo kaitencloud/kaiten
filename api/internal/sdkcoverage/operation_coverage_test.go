@@ -108,6 +108,11 @@ const awaitsServiceAccountDelete = "service accounts: the SDK adds Delete after 
 // release that follows the contract.
 const awaitsFeatures = "features: the SDK models them after the contract"
 
+// awaitsResources is the reason of the operations on the resources of an
+// entitlement that counts per resource (limitScope RESOURCE): report, read, list
+// and delete one. They join the contract first, and the SDK models them after it.
+const awaitsResources = "per-resource entitlements: the SDK models them after the contract"
+
 var awaitingSDKOperations = map[string]string{
 	"delete-service-account": awaitsServiceAccountDelete,
 
@@ -118,6 +123,11 @@ var awaitingSDKOperations = map[string]string{
 	"deleteFeature":      awaitsFeatures,
 	"changeFeatureStage": awaitsFeatures,
 	"listFeatureHistory": awaitsFeatures,
+
+	"reportEntitlementResourceUsageMetric": awaitsResources,
+	"getEntitlementResourceUsageMetrics":   awaitsResources,
+	"listEntitlementResources":             awaitsResources,
+	"deleteEntitlementResource":            awaitsResources,
 
 	"listOrganizationAiInferences": awaitsAIHistory,
 	"refundAiInference":            awaitsAIRefund,

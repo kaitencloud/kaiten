@@ -64,6 +64,23 @@ export function UsageSourceRow({ entitlement }: { entitlement: Entitlement }) {
   );
 }
 
+// What the limit applies to: the API says it for the number family only, so a Boolean
+// or a Config entitlement has no row. The words are those of the form's choice.
+export function LimitScopeRow({ entitlement }: { entitlement: Entitlement }) {
+  const { t } = useTranslation();
+
+  if (!entitlement.limitScope) {
+    return null;
+  }
+
+  return (
+    <DetailCard.Row
+      label={t('Pages.Entitlements.Detail.Overview.general.fields.limitScope')}
+      value={t(`Pages.Entitlements.LimitScopes.${entitlement.limitScope}`)}
+    />
+  );
+}
+
 // Each label with its English default, written out in full so that a key that does not
 // exist fails the check of the keys.
 const RESET_LABELS = {

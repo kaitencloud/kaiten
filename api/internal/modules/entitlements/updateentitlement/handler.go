@@ -90,9 +90,25 @@ func (h *UseCase) Execute(ctx context.Context, command *Command, slug string) er
 				return kaitenerrors.Validation("UpdateEntitlement.ImmutableAggregationMethod", "aggregationMethod is immutable and cannot be changed after creation")
 			}
 		}
+		// usageSource and limitScope are both immutable: that is what keeps a combined
+		// entitlement from counting per resource, and a per-resource one from becoming
+		// combined (the database refuses the pair too). That none of a combined
+		// entitlement's sources counts per resource is checked each time the sources are
+		// written, by combined.Resolve.
 		if command.UsageSource != nil {
 			if currentEntitlement.UsageSource == nil || *command.UsageSource != *currentEntitlement.UsageSource {
 				return kaitenerrors.Validation("UpdateEntitlement.ImmutableUsageSource", "usageSource is immutable and cannot be changed after creation")
+			}
+		}
+		// Immutable like the type: absent is accepted, as for Type. BOOLEAN and
+		// CONFIG carry none, so naming one there is a scope on a type that has no
+		// counter, not a change.
+		if command.LimitScope != nil {
+			if currentEntitlement.LimitScope == nil {
+				return kaitenerrors.Validation("UpdateEntitlement.InvalidLimitScope", "limitScope is only allowed when type is NUMBER or NUMBER_AI_CREDIT")
+			}
+			if *command.LimitScope != *currentEntitlement.LimitScope {
+				return kaitenerrors.Validation("UpdateEntitlement.ImmutableLimitScope", "limitScope is immutable and cannot be changed after creation")
 			}
 		}
 		// A combined entitlement's window is not its own to hold: it is derived

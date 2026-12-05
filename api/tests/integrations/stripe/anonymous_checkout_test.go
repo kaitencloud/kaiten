@@ -72,6 +72,7 @@ func TestAnonymousCheckoutTrialWithoutCard(t *testing.T) {
 		"/api/public/checkout-sessions/"+opened.SessionID.String()+"/confirm", nil,
 		map[string]string{"Authorization": "Bearer " + *opened.Token}), fiber.StatusOK)
 	require.Equal(t, tier2.ConfirmCompleted, done.Status, "the provider's failure after the commit undoes nothing")
+	require.False(t, done.Session.PaymentMethodSaved, "completed with no setup")
 	require.Len(t, fake.CallsOf(stripefake.OpCreateCustomer), before+1, "tried once, after the commit")
 
 	billingPath := "/api/instances/" + *done.Session.InstanceSlug + "/billing"

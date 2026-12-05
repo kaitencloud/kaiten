@@ -80,6 +80,14 @@ func confirmAnonymous(t *testing.T, opened tier2.CheckoutSessionStart) tier2.Che
 		map[string]string{"Authorization": "Bearer " + *opened.Token}), fiber.StatusOK)
 }
 
+// readAnonymous reads the session as its ksc_ does, from the storefront.
+func readAnonymous(t *testing.T, opened tier2.CheckoutSessionStart) tier2.CheckoutSession {
+	t.Helper()
+	return commonfixture.AssertJSONResponse[tier2.CheckoutSession](t, anonymousCall(t, "GET",
+		"/api/public/checkout-sessions/"+opened.SessionID.String(), nil,
+		map[string]string{"Authorization": "Bearer " + *opened.Token}), fiber.StatusOK)
+}
+
 // setupSessionID is the Stripe session a setup URL of the fake names.
 func setupSessionID(t *testing.T, confirmation tier2.CheckoutConfirmation) string {
 	t.Helper()
@@ -106,6 +114,8 @@ func TestAnonymousCheckoutPaysThroughASetup(t *testing.T) {
 	first := confirmAnonymous(t, opened)
 	pageID := setupSessionID(t, first)
 	require.Equal(t, tier2.StatusOpen, first.Session.Status)
+	require.False(t, first.Session.PaymentMethodSaved, "the page is open, nothing is saved yet")
+	require.False(t, readAnonymous(t, opened).PaymentMethodSaved)
 	require.NotEmpty(t, opened.DueToday.Lines)
 	require.Equal(t, opened.DueToday, first.Session.DueToday, "the confirm shows what the start showed, lines included (E-26)")
 	require.Equal(t, customersBefore, fake.Customers(stripefake.DefaultAccount), "no Stripe customer before the setup (INV-34)")
@@ -131,6 +141,7 @@ func TestAnonymousCheckoutPaysThroughASetup(t *testing.T) {
 	done := confirmAnonymous(t, opened)
 	require.Equal(t, tier2.ConfirmCompleted, done.Status, "charged inline, the payment completed the session")
 	require.Equal(t, tier2.StatusCompleted, done.Session.Status)
+	require.True(t, done.Session.PaymentMethodSaved)
 	require.NotNil(t, done.Session.Payment)
 	require.Equal(t, "paid", done.Session.Payment.Status)
 	require.NotNil(t, done.Session.ActivationInvoice)

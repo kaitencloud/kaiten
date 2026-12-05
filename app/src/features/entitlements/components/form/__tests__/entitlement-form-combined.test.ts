@@ -353,3 +353,51 @@ describe('entitlementToUpdateBody, for the other types', () => {
     ).toBe('CALCULATED_USAGE');
   });
 });
+
+// Where the usage of a number comes from and what its limit applies to are both chosen when
+// the entitlement is made and never change: a PUT that left either out of a rename would lose
+// it, or read as a change of it, so the update names the two it holds, on top of the sources.
+describe('entitlementToUpdateBody, for a number that has both choices', () => {
+  it('echoes the usage source and the scope of a number that counts per resource', () => {
+    const body = entitlementToUpdateBody(
+      { ...calculated, limitScope: 'RESOURCE' },
+      { name: 'Renamed' },
+    );
+
+    expect(body.usageSource).toBe('CALCULATED_USAGE');
+    expect(body.limitScope).toBe('RESOURCE');
+    expect(body).not.toHaveProperty('sources');
+  });
+
+  it('echoes the scope of a combined entitlement along with its sources, and still no window', () => {
+    const body = entitlementToUpdateBody(
+      { ...combined, limitScope: 'INSTANCE' },
+      { name: 'Renamed' },
+    );
+
+    expect(body.usageSource).toBe('COMBINED_USAGE');
+    expect(body.limitScope).toBe('INSTANCE');
+    expect(body.sources).toEqual([
+      { entitlementSlug: 'ai-credits', weight: '0.6' },
+      { entitlementSlug: 'firecrawl-credits', weight: '0.4' },
+    ]);
+    expect(body.resetPeriod).toBeUndefined();
+    expect(body.resetAnchor).toBeUndefined();
+  });
+
+  it.each(['BOOLEAN', 'CONFIG'] as const)(
+    'says nothing of either for a %s entitlement',
+    (type) => {
+      const body = entitlementToUpdateBody({
+        ...calculated,
+        limitScope: undefined,
+        type,
+        usageSource: undefined,
+      });
+
+      expect(body).not.toHaveProperty('usageSource');
+      expect(body).not.toHaveProperty('limitScope');
+      expect(body).not.toHaveProperty('sources');
+    },
+  );
+});

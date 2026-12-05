@@ -65,6 +65,7 @@ func ToEntitlement(entitlement *db.Entitlement) *schema.Entitlement {
 		Type:                    &t,
 		AggregationMethod:       aggregationMethod,
 		UsageSource:             ToUsageSource(t, entitlement.UsageSource),
+		LimitScope:              ToLimitScope(entitlement),
 		Icon:                    entitlement.Icon,
 		UnitSingular:            entitlement.UnitSingular,
 		UnitPlural:              entitlement.UnitPlural,
@@ -100,6 +101,18 @@ func ToEntitlementSources(rows []db.ListCombinedSourcesRow) []schema.Entitlement
 		sources = append(sources, schema.EntitlementSource{EntitlementSlug: row.SourceSlug, Weight: row.Weight})
 	}
 	return sources
+}
+
+// ToLimitScope is the limitScope an entitlement answers with: its stored scope
+// for the NUMBER family, nil for BOOLEAN and CONFIG, which have no counter to
+// scope. The column holds INSTANCE for those too (NOT NULL DEFAULT), and the API
+// never says so.
+func ToLimitScope(entitlement *db.Entitlement) *schema.LimitScope {
+	if !schema.IsNumberFamily(schema.Type(entitlement.Type)) {
+		return nil
+	}
+	scope := schema.LimitScope(entitlement.LimitScope)
+	return &scope
 }
 
 // ToEntitlementType converts a stored entitlement_type into its schema
