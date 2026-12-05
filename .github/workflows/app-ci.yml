@@ -56,6 +56,8 @@ jobs:
           node-version: '24'
           working-directory: app
           cache: true
+          # The lockfile is the workspace's, one level above working-directory.
+          cache-dependency-path: ../pnpm-lock.yaml
           run-install: false
 
       - name: Install dependencies
@@ -150,6 +152,8 @@ jobs:
           node-version: '24'
           working-directory: app
           cache: true
+          # The lockfile is the workspace's, one level above working-directory.
+          cache-dependency-path: ../pnpm-lock.yaml
           run-install: false
 
       - name: Install dependencies
@@ -208,6 +212,8 @@ jobs:
           node-version: '24'
           working-directory: app
           cache: true
+          # The lockfile is the workspace's, one level above working-directory.
+          cache-dependency-path: ../pnpm-lock.yaml
           run-install: false
 
       - name: Install dependencies
@@ -305,6 +311,8 @@ jobs:
           node-version: '24'
           working-directory: app
           cache: true
+          # The lockfile is the workspace's, one level above working-directory.
+          cache-dependency-path: ../pnpm-lock.yaml
           run-install: false
 
       - name: Install dependencies
@@ -416,6 +424,8 @@ jobs:
           node-version: '24'
           working-directory: app
           cache: true
+          # The lockfile is the workspace's, one level above working-directory.
+          cache-dependency-path: ../pnpm-lock.yaml
           run-install: false
       - name: Install dependencies
         run: vp install
@@ -462,6 +472,8 @@ jobs:
           node-version: '24'
           working-directory: app
           cache: true
+          # The lockfile is the workspace's, one level above working-directory.
+          cache-dependency-path: ../pnpm-lock.yaml
           run-install: false
 
       # `stable` is a BRANCH on this action, not a tag, so every upstream push to
