@@ -663,6 +663,19 @@ describe('RolloutDateConfig', () => {
       );
     }
 
+    it('names each slider after the percentage it sets', async () => {
+      renderRollout(vi.fn(), 10, 90);
+
+      const [start, end] = await screen.findAllByRole('slider');
+
+      expect(start).toHaveAccessibleName(
+        'Features.Targeting.RolloutDateForm.startPercentage',
+      );
+      expect(end).toHaveAccessibleName(
+        'Features.Targeting.RolloutDateForm.endPercentage',
+      );
+    });
+
     it('moves the start percentage and leaves the end percentage when the start stays below it', async () => {
       const user = userEvent.setup();
       const onChange = vi.fn();
