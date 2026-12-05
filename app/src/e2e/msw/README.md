@@ -169,6 +169,13 @@ connecting it in one is seen by the other, and the billing e-mail of a customer 
 is the one a move to Stripe finds. `src/__tests__/billing-provider-mocks.test.ts` reads these
 answers off the wire.
 
+The page of access is the `access` slot (`AccessAppModel`, served by `access-handlers.ts`): who the
+session is, the users and the roles, and the creation, the change and the deletion of a role; a user is
+read and never written. The service accounts are the `serviceAccounts` slot
+(`ServiceAccountAppModel`, served by `service-account-handlers.ts`): the list with the tokens each
+account holds, one account, and the creation of an account. A spec installs that slot or the
+`serviceAccount` of `integrationStubs`, never both: the first answer wins.
+
 `page-network.ts` runs the same handlers in the page, patching `fetch` and
 `XMLHttpRequest`: the stories use it, and the bootstrap when a browser refuses
 the service worker (the notification stream, an `EventSource`, is then left

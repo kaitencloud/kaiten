@@ -24,6 +24,24 @@ export class DeploymentZoneDetailDriver {
     ).toBeVisible();
   }
 
+  /** The Edit link of the header of the page. */
+  async openEditDialog() {
+    await this.page.getByRole('link', { name: 'Edit', exact: true }).click();
+  }
+
+  /** The Deploy link of the header of the page. */
+  async openDeployDialog() {
+    await this.page.getByRole('link', { name: 'Deploy', exact: true }).click();
+  }
+
+  /** Back to the list through the breadcrumb: a client-side navigation. */
+  async backToList() {
+    await this.page
+      .getByRole('navigation', { name: 'breadcrumb' })
+      .getByRole('link', { name: 'Deployment Zones', exact: true })
+      .click();
+  }
+
   async openPeersTab() {
     await this.page.getByRole('tab', { name: 'Peers', exact: true }).click();
   }

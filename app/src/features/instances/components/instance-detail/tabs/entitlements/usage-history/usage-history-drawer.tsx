@@ -21,7 +21,11 @@ type UsageHistoryDrawerProps = {
   instanceSlug: string;
   /** Takes the resource off the URL: the history is read for every resource again. */
   onClearResource: () => void;
-  /** Closes the drawer: the route drops the entitlement it was opened on. */
+  /**
+   * Leaves the drawer: back to where it was opened from, or, when its address was opened
+   * directly, the page it stands over, without the history, its period and its resource, in the
+   * place of its entry (the tab decides, through `useRouteDialog`).
+   */
   onClose: () => void;
   /** Writes the period to the URL, which the drawer then reads it back from. */
   onRangeChange: (range: UsageHistoryRange) => void;

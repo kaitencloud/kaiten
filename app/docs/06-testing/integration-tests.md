@@ -50,7 +50,7 @@ What a story gets:
 
 - `.storybook/preview.tsx` wraps every story in a fresh `QueryClient` (no retries, data never stale), an `I18nextProvider`, the `ThemeProvider` and a `TooltipProvider`, and adds a light and dark switch. A component that needs another context provides it in the story or in a local decorator.
 - The API is answered by Mock Service Worker in the page, which the preview's loader enables (`.storybook/msw.ts`). See [the API of a story](#the-api-of-a-story).
-- `src/test-fixtures/` holds what stories share: `StorybookRouter` (a router on a memory history), the shared handlers of `storybook-handlers.ts`, fixture data and the finders of visible elements in `storybook-test-utils.ts`.
+- `src/test-fixtures/` holds what stories share: `StorybookRouter` (a router on a memory history), the shared handlers of `storybook-handlers.ts`, fixture data and the finders of visible elements in `storybook-test-utils.ts`. `route-history-test-support.tsx` is the history of the unit tests of a route dialog (`renderWithRouteHistory`, `createRouteHistory`), described in [unit tests](./unit-tests.md#write-a-test).
 - A story you add is a test at once. The stories coupled to the router, to forms, to queries or to the API, and those that pull heavy dependencies (charts, the CEL editor), are listed in `storybookTestExclude` in `app/vite.config.ts`. The runner never imports them and Storybook still shows them; their behaviour is left to the [application suite](#application-e2e-e2eapp).
 - Accessibility checks from `@storybook/addon-a11y` are set to `todo` in `.storybook/preview.tsx`: violations show in the Storybook UI and do not fail a test. `e2e/app/accessibility/accessibility.spec.ts` checks the main screens with axe in the application suite.
 

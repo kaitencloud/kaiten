@@ -89,6 +89,23 @@ export class PublishableKeysDriver {
     return this.dialog().getByRole('button', { name: 'Create key' });
   }
 
+  cancelButton(): Locator {
+    return this.dialog().getByRole('button', { name: 'Cancel', exact: true });
+  }
+
+  /** The cross at the corner of the dialog. */
+  closeButton(): Locator {
+    return this.dialog().getByRole('button', { name: 'Close', exact: true });
+  }
+
+  async expectDialogOpen(title: string) {
+    await expect(this.page.getByRole('dialog', { name: title })).toBeVisible();
+  }
+
+  async expectDialogClosed() {
+    await expect(this.dialog()).toHaveCount(0);
+  }
+
   saveButton(): Locator {
     return this.dialog().getByRole('button', { name: 'Save' });
   }

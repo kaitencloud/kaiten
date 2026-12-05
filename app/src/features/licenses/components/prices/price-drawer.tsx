@@ -20,7 +20,10 @@ import { usePriceForm } from './use-price-form';
 
 type PriceDrawerProps = {
   licenseSlug: string;
-  /** Closes the drawer: the route drops the price it was opened on. */
+  /**
+   * Leaves the drawer: the route goes back to where it was opened from, or takes the place of its
+   * entry with the page beneath.
+   */
   onClose: () => void;
   /** The API refused because the version cannot be changed where it is. */
   onFrozen: (error: unknown) => void;

@@ -1,12 +1,18 @@
 import { Button } from '@/components/ui/button';
 import { useQuery } from '@tanstack/react-query';
 import { listUsageReportsOptions } from '@/api-client/@tanstack/react-query.gen';
-import { Navigate, useNavigate, useRouter } from '@tanstack/react-router';
+import {
+  Navigate,
+  useNavigate,
+  useRouter,
+  useRouterState,
+} from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExceptionsCard } from '../../../../entitlement-exceptions/exceptions-card';
 import { TableCard } from '@/functionals/table';
 import { useCanPerform } from '@/domains/billing';
+import { useRouteDialog } from '@/hooks/use-route-dialog';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import {
   buildInstanceEntitlementGroupOptions,
@@ -54,6 +60,25 @@ export const InstanceDetailEntitlementsTab = ({
   const { entitlementsRows, canonicalEntitlementsRows, instance } =
     useInstanceDetail();
   const instanceSlug = instance.slug ?? instance.id;
+  // The drawers stand over whichever page of the tab the person is on: the tab, or the page of the
+  // dialog that creates an exception or of the one that ends it. Each is told that page. A drawer
+  // that is left goes back to the entry below its own, wherever that is. In the other cases (no
+  // entry below, a link that cannot open it dropped, the period written, the resource taken off) it
+  // keeps the path of the address (`.`) and changes only its own parameters. `.` is the page the
+  // history is on, so a write made while the page the person went back to is still loading is made
+  // on that page, which may read `from` and `to` itself (the AI usage tab does).
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  // A slug is as the route's search holds it, and an absent parameter never matches.
+  const historyDrawer = useRouteDialog({
+    pathname,
+    search: { history: historyParam ?? '' },
+  });
+  const resourcesDrawer = useRouteDialog({
+    pathname,
+    search: { resources: resourcesParam ?? '' },
+  });
   const [groupFilter, setGroupFilter] = useState('all');
   // The history is read with the scope of the instances, which the page itself
   // needs: a session that lacks it is not offered what it would be refused.
@@ -79,8 +104,7 @@ export const InstanceDetailEntitlementsTab = ({
   const liveTarget = (canonicalEntitlementsRows ?? entitlementsRows).find(
     (row) => row.entitlementSlug === historyParam,
   );
-  const needsEvidence =
-    canViewHistory && Boolean(historyParam) && !liveTarget;
+  const needsEvidence = canViewHistory && Boolean(historyParam) && !liveTarget;
   const evidence = useQuery({
     ...listUsageReportsOptions({
       path: { instanceSlug, entitlementSlug: historyParam ?? '' },
@@ -190,8 +214,7 @@ export const InstanceDetailEntitlementsTab = ({
           instanceSlug={instanceSlug}
           // The drawer drops with it the period it was read for, and the resource.
           onClose={() =>
-            void navigate({
-              params: { instanceSlug },
+            historyDrawer.leave({
               search: (previous) => ({
                 ...previous,
                 from: undefined,
@@ -199,24 +222,22 @@ export const InstanceDetailEntitlementsTab = ({
                 resource: undefined,
                 to: undefined,
               }),
-              to: '/customers/instances/$instanceSlug/entitlements',
+              to: '.',
             })
           }
           onClearResource={() =>
             void navigate({
-              params: { instanceSlug },
               replace: true,
               search: (previous) => ({ ...previous, resource: undefined }),
-              to: '/customers/instances/$instanceSlug/entitlements',
+              to: '.',
             })
           }
           // Writing the period to the URL makes the drawer read it from there.
           onRangeChange={(range) =>
             void navigate({
-              params: { instanceSlug },
               replace: true,
               search: (previous) => ({ ...previous, ...range }),
-              to: '/customers/instances/$instanceSlug/entitlements',
+              to: '.',
             })
           }
           range={historyRange}
@@ -232,11 +253,11 @@ export const InstanceDetailEntitlementsTab = ({
           instanceSlug={instanceSlug}
           limit={resourcesRow}
           locale={locale}
+          // The page beneath is the page the drawer stands over, without the entitlement it lists.
           onClose={() =>
-            void navigate({
-              params: { instanceSlug },
+            resourcesDrawer.leave({
               search: (previous) => ({ ...previous, resources: undefined }),
-              to: '/customers/instances/$instanceSlug/entitlements',
+              to: '.',
             })
           }
         />
@@ -245,17 +266,15 @@ export const InstanceDetailEntitlementsTab = ({
         // A link to a list that is not one (a counter of the instance, an entitlement it does
         // not have, a session that may not list them): the page opens as it is, with no drawer.
         <Navigate
-          params={{ instanceSlug }}
           replace
           search={(previous) => ({ ...previous, resources: undefined })}
-          to="/customers/instances/$instanceSlug/entitlements"
+          to="."
         />
       ) : null}
       {historyParam !== undefined && !evidenceSlug && !evidencePending ? (
         // A link to a history that is not one (a flag, an entitlement the instance
         // does not have): the page opens as it is, with no drawer.
         <Navigate
-          params={{ instanceSlug }}
           replace
           search={(previous) => ({
             ...previous,
@@ -264,7 +283,7 @@ export const InstanceDetailEntitlementsTab = ({
             resource: undefined,
             to: undefined,
           })}
-          to="/customers/instances/$instanceSlug/entitlements"
+          to="."
         />
       ) : null}
     </div>

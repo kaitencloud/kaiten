@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import type { AnchorHTMLAttributes, ReactNode } from 'react';
+import { vi } from 'vite-plus/test';
 import type {
   Addon,
   AddonEntitlement,
@@ -88,9 +89,23 @@ export const licenseFamily = (
   versionCount: 1,
 });
 
-/** The router the screens read, over plain anchors: the links, and the redirect that leaves a dialog the URL cannot open. */
-export function createAddonRouterModule(navigate: (options: unknown) => void) {
+/**
+ * The router the screens read, over plain anchors: the links, and the redirect that leaves a dialog the URL cannot open.
+ * Given `withHistory`, the router is the real one of the provider the test mounts the screen in, which a screen that
+ * leaves a dialog by going back needs, and only the links, the redirect and `useNavigate` are stood in for.
+ */
+export async function createAddonRouterModule(
+  navigate: (options: unknown) => void,
+  withHistory = false,
+) {
+  const original = withHistory
+    ? await vi.importActual<typeof import('@tanstack/react-router')>(
+        '@tanstack/react-router',
+      )
+    : undefined;
+
   return {
+    ...original,
     Link: ({
       children,
       params,
@@ -118,29 +133,40 @@ export function createAddonRouterModule(navigate: (options: unknown) => void) {
         </a>
       );
     },
-    Navigate: ({ to }: { to: string }) => (
-      <div data-testid="left" data-to={to} />
+    Navigate: ({ replace, to }: { replace?: boolean; to: string }) => (
+      <div
+        data-replace={String(replace === true)}
+        data-testid="left"
+        data-to={to}
+      />
     ),
     useNavigate: () => navigate,
-    useRouter: () => ({
-      buildLocation: ({
-        params,
-        to,
-      }: {
-        params?: Record<string, string>;
-        to: string;
-      }) => ({
-        pathname: Object.entries(params ?? {}).reduce(
-          (result, [name, value]) => result.replace(`$${name}`, value),
-          to,
-        ),
-      }),
-    }),
-    useRouterState: ({
-      select,
-    }: {
-      select: (state: { location: { pathname: string } }) => unknown;
-    }) => select({ location: { pathname: '/catalog/addons/extra-seats-v2' } }),
+    ...(original
+      ? {}
+      : {
+          useRouter: () => ({
+            buildLocation: ({
+              params,
+              to,
+            }: {
+              params?: Record<string, string>;
+              to: string;
+            }) => ({
+              pathname: Object.entries(params ?? {}).reduce(
+                (result, [name, value]) => result.replace(`$${name}`, value),
+                to,
+              ),
+            }),
+          }),
+          useRouterState: ({
+            select,
+          }: {
+            select: (state: { location: { pathname: string } }) => unknown;
+          }) =>
+            select({
+              location: { pathname: '/catalog/addons/extra-seats-v2' },
+            }),
+        }),
   };
 }
 

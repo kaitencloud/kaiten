@@ -123,6 +123,74 @@ export async function delayRequests(
   );
 }
 
+let holds = 0;
+
+/**
+ * Holds back every request that matches until `release` is called, in the page, so that a spec
+ * can do what it has to while the API has not answered, and let it answer when it chooses, where
+ * `delayRequests` lets it answer after a time. `reached` counts the requests that came to the
+ * hold in the document that is open. It wraps `fetch` before the page's own scripts run, as
+ * `delayRequests` does, so it is installed before the navigation that loads the document, a
+ * `reload` being one: the document that is open when it is installed is not held.
+ */
+export async function holdRequests(
+  page: Page,
+  {
+    methods = ['POST', 'PUT', 'PATCH', 'DELETE'],
+    pathname,
+  }: { methods?: readonly string[]; pathname: RegExp },
+) {
+  holds += 1;
+  const name = `heldRequests${holds}`;
+
+  await page.addInitScript(
+    ({ allowed, key, source }) => {
+      const original = window.fetch.bind(window);
+      const pattern = new RegExp(source);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const hold = { reached: 0, release };
+      (window as unknown as Record<string, typeof hold>)[key] = hold;
+
+      window.fetch = async (input, init) => {
+        const request = input instanceof Request ? input : undefined;
+        const url = request?.url ?? String(input);
+        const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
+
+        if (
+          allowed.includes(method) &&
+          pattern.test(new URL(url, location.href).pathname)
+        ) {
+          hold.reached += 1;
+          await gate;
+        }
+
+        return original(input, init);
+      };
+    },
+    { allowed: [...methods], key: name, source: pathname.source },
+  );
+
+  return {
+    reached: () =>
+      page.evaluate(
+        (key) =>
+          (window as unknown as Record<string, { reached: number }>)[key]
+            .reached,
+        name,
+      ),
+    release: async () => {
+      await page.evaluate((key) => {
+        (window as unknown as Record<string, { release: () => void }>)[
+          key
+        ].release();
+      }, name);
+    },
+  };
+}
+
 /**
  * Presses a control twice in the same task, so before the page has painted anything
  * the first press caused. A real `dblclick()` of the browser leaves a task between

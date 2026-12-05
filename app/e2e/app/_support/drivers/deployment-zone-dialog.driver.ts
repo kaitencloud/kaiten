@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 type DeploymentZoneDetailsValues = {
   description?: string;
@@ -7,6 +7,35 @@ type DeploymentZoneDetailsValues = {
 
 export class DeploymentZoneDialogDriver {
   constructor(private readonly page: Page) {}
+
+  cancelButton(): Locator {
+    return this.dialog().getByRole('button', { name: 'Cancel', exact: true });
+  }
+
+  /** The cross at the corner of the dialog. */
+  closeButton(): Locator {
+    return this.dialog().getByRole('button', { name: 'Close', exact: true });
+  }
+
+  createButton(): Locator {
+    return this.dialog().getByRole('button', { name: 'Create', exact: true });
+  }
+
+  async expectDialogOpen(title: string) {
+    await expect(this.page.getByRole('dialog', { name: title })).toBeVisible();
+  }
+
+  async expectDialogClosed() {
+    await expect(this.page.getByRole('dialog')).toHaveCount(0);
+  }
+
+  /** Picks the zone in the select of the dialog that deploys a given release. */
+  async chooseZone(optionName: RegExp | string) {
+    await this.dialog()
+      .getByRole('combobox', { name: 'Deployment zone', exact: true })
+      .click();
+    await this.page.getByRole('option', { name: optionName }).click();
+  }
 
   deployButton(): Locator {
     return this.dialog().getByRole('button', { name: 'Deploy', exact: true });

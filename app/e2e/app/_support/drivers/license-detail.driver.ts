@@ -10,6 +10,21 @@ export class LicenseDetailDriver {
     ).toBeVisible();
   }
 
+  /** Back to the catalogue through the breadcrumb: a client-side navigation. */
+  async backToList() {
+    await this.page
+      .getByRole('navigation', { name: 'breadcrumb' })
+      .getByRole('link', { name: 'Licenses', exact: true })
+      .click();
+  }
+
+  /** The page shows the version under its name, whichever tab is open. */
+  async expectLoaded(name: string) {
+    await expect(
+      this.page.getByRole('heading', { name, level: 1 }),
+    ).toBeVisible();
+  }
+
   detailsCard(): Locator {
     return this.page
       .locator('[data-slot="card"]')
