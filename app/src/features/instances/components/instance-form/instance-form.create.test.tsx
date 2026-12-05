@@ -282,6 +282,67 @@ describe('creating an instance', () => {
     );
   });
 
+  it('sends nothing more, and ends the follow-up the creation owed, when the stage is emptied before sending again after a refused PATCH', async () => {
+    server.use(
+      handlePatchInstance(async ({ params, request }) => {
+        api.writes.push({
+          op: 'patch',
+          instanceSlug: params.instanceSlug,
+          body: await request.json(),
+        });
+        return HttpResponse.json(
+          { detail: 'The stage could not be saved', status: 500 },
+          { status: 500 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    await fillSteps(user, 'Trial');
+    await create(user);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(
+      await screen.findByText(/Created, but the next step did not go through/),
+    ).toBeInTheDocument();
+    expect(storedRecords()).toEqual([
+      expect.objectContaining({ followUp: true, kind: 'tombstone' }),
+    ]);
+
+    // The person gives the stage up: back to the first step, where it is, to empty it.
+    await user.click(screen.getAllByRole('button', { name: 'Previous' }).at(-1)!);
+    await user.click(screen.getAllByRole('button', { name: 'Previous' }).at(0)!);
+    await user.click(screen.getByRole('button', { name: /^Lifecycle stage/ }));
+    await user.click(
+      await screen.findByRole('option', { name: 'No lifecycle stage' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getAllByRole('button', { name: 'Next' }).at(-1)!);
+    await create(user);
+
+    // Nothing is left to send: the instance exists, and no stage is asked for.
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(onSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ slug: 'acme-europe' }),
+    );
+    expect(api.writes.map(({ op }) => op)).toEqual(['create', 'patch']);
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    // What is kept no longer owes a next request, and the notice about it is gone.
+    await waitFor(() =>
+      expect(
+        screen.queryByText(/Created, but the next step did not go through/),
+      ).not.toBeInTheDocument(),
+    );
+    expect(storedRecords()).toEqual([
+      expect.objectContaining({
+        created: { id: 'acme-europe', label: 'acme-europe' },
+        followUp: false,
+        kind: 'tombstone',
+        reason: 'sent',
+      }),
+    ]);
+  });
+
   it('leads a later visit to the instance a refused stage left without it, since the form that sent it is gone', async () => {
     server.use(
       handlePatchInstance(async ({ params, request }) => {
