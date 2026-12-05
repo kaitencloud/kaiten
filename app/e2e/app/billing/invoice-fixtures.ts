@@ -1,4 +1,5 @@
 import type { Invoice, UsageReport } from '@/api-client';
+import { e2eNow } from '../_support/clock';
 import {
   buildInvoice,
   buildInvoiceLine,
@@ -36,7 +37,7 @@ const APRIL = {
 };
 
 const minutesFromNow = (minutes: number) =>
-  new Date(Date.now() + minutes * 60_000).toISOString();
+  new Date(e2eNow() + minutes * 60_000).toISOString();
 const daysFromNow = (days: number) => minutesFromNow(days * 24 * 60);
 
 /** The five usage reports of the worked example: 172,345 traces, 52,345 above the limit. */

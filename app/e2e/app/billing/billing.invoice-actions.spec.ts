@@ -5,6 +5,7 @@ import {
   type InvoiceActionName,
 } from '../_support/drivers/invoice-detail.driver';
 import { installBillingAppMocks } from '../_support/mocks/install-billing-app-mocks';
+import { e2eNow } from '../_support/clock';
 import { SESSION_SCOPES, signInWithScopes } from '../_support/session-scopes';
 import {
   createDeletedInstanceModel,
@@ -21,12 +22,12 @@ const WRITES =
 
 /** A time at which something was surely done: yesterday, at ten, in the format of the field. */
 const yesterdayAt10 = () => {
-  const day = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const day = new Date(e2eNow() - 24 * 60 * 60 * 1000);
 
   return `${day.toISOString().slice(0, 10)}T10:00`;
 };
 const tomorrowAt10 = () => {
-  const day = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const day = new Date(e2eNow() + 24 * 60 * 60 * 1000);
 
   return `${day.toISOString().slice(0, 10)}T10:00`;
 };
