@@ -93,5 +93,6 @@ export {
   expectErrorToast,
   expectPageHeading,
   expectToast,
+  expectToastGone,
 } from './assertions/toast';
 export { type RecordedWrite, recordWrites } from './assertions/requests';
