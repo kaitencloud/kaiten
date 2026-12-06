@@ -2466,7 +2466,7 @@ export default {
             noteTooLong: 'A note is 500 characters at most',
             limitRequired: 'Enter a limit',
             limitInvalid: 'A limit is a whole number, 0 or more',
-            overageInvalid: 'The overage is a whole percentage',
+            overageInvalid: 'The overage is a whole percentage, up to 32,767%',
             overageRequired: 'A soft limit allows an overage above 0%',
             configInvalidJson: 'This is not valid JSON',
             configNotObject: 'A configuration is a JSON object',
@@ -3175,7 +3175,7 @@ export default {
         configError: 'Configuration must be valid JSON',
         overagePercentPlaceholder: 'e.g. 10',
         overagePercentError:
-          'Overage allowance must be a whole percentage greater than or equal to 0',
+          'Overage allowance must be a whole percentage from 0 to 32,767',
         Status: {
           enabled: 'Enabled',
           disabled: 'Disabled',

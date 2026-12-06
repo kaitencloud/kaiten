@@ -223,6 +223,13 @@ describe('the number editor', () => {
     expect(
       numberEditorErrors(limit({ enforcement: 'soft', overagePercent: '15%' })),
     ).toEqual({});
+    // The API refuses an overage above 32767%.
+    expect(
+      numberEditorErrors(limit({ enforcement: 'soft', overagePercent: '40000' })),
+    ).toEqual({ overagePercent: `${ERRORS}.overageInvalid` });
+    expect(
+      numberEditorErrors(limit({ enforcement: 'soft', overagePercent: '32767' })),
+    ).toEqual({});
     // A hard limit ignores what the overage field held.
     expect(
       numberEditorErrors(limit({ enforcement: 'hard', overagePercent: 'x' })),

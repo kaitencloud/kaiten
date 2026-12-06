@@ -2509,7 +2509,8 @@ export default {
             noteTooLong: 'Une note compte 500 caractères au plus',
             limitRequired: 'Saisissez une limite',
             limitInvalid: 'Une limite est un nombre entier, 0 ou plus',
-            overageInvalid: 'Le dépassement est un pourcentage entier',
+            overageInvalid:
+              'Le dépassement est un pourcentage entier, jusqu’à 32 767 %',
             overageRequired:
               'Une limite souple permet un dépassement supérieur à 0 %',
             configInvalidJson: 'Ce n’est pas du JSON valide',
@@ -3226,7 +3227,7 @@ export default {
         configError: 'La configuration doit être un JSON valide',
         overagePercentPlaceholder: 'ex. 10',
         overagePercentError:
-          'La tolérance de dépassement doit être un pourcentage entier supérieur ou égal à 0',
+          'La tolérance de dépassement doit être un pourcentage entier de 0 à 32 767',
         Status: {
           enabled: 'Activé',
           disabled: 'Désactivé',

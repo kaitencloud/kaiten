@@ -172,7 +172,8 @@ export const noteEditorError = (text: string) =>
 
 /**
  * What the editor of a number says is wrong, field by field: a limit is a
- * whole number from 0, and a soft limit allows a whole percentage above 0.
+ * whole number from 0, and a soft limit allows a whole percentage above 0,
+ * up to the 32767% the API stores.
  * The parsers are those of the License page's inline editor.
  */
 export function numberEditorErrors(
