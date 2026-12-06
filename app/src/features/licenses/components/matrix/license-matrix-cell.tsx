@@ -11,6 +11,7 @@ import {
   type MatrixCellValue,
 } from '../../utils/license-matrix-cells.utils';
 import type { MatrixNote } from '../../utils/license-matrix-notes.utils';
+import { useComputedSumFormat } from '../entitlements/use-computed-sum-format';
 import { useMatrixCellLabel } from './use-matrix-cell-label';
 
 /** What a cell changed and not saved was, which it says. */
@@ -80,6 +81,34 @@ function AddonBadge({ addons }: { addons: MatrixAddonGrant[] }) {
   );
 }
 
+/** A combined entitlement's total, in its unit: computed, drawn as a limit is. */
+function CombinedValue({
+  cell,
+}: {
+  cell: Extract<MatrixCellValue, { kind: 'combined' }>;
+}) {
+  const { t } = useTranslation();
+  const format = useComputedSumFormat();
+  const { sum } = cell;
+  if (!sum) {
+    return (
+      <Minus aria-hidden="true" className="size-4 text-muted-foreground" />
+    );
+  }
+  if (sum.limit.unlimited) {
+    return <span>{t('Pages.Licenses.Matrix.Cell.unlimited')}</span>;
+  }
+
+  return (
+    <span className="flex items-baseline gap-1.5">
+      <span className="tabular-nums">{format.amount(sum.limit)}</span>
+      {sum.unit ? (
+        <span className="text-xs text-muted-foreground">{sum.unit}</span>
+      ) : null}
+    </span>
+  );
+}
+
 function CellValue({ cell }: { cell: MatrixCellValue }) {
   const { t } = useTranslation();
 
@@ -117,11 +146,7 @@ function CellValue({ cell }: { cell: MatrixCellValue }) {
         </code>
       );
     case 'combined':
-      return (
-        <span className="text-xs text-muted-foreground">
-          {t('Pages.Licenses.Matrix.Cell.combined')}
-        </span>
-      );
+      return <CombinedValue cell={cell} />;
     case 'toDecide':
       return (
         <ToDecideBadge>
@@ -155,6 +180,24 @@ export function ToDecideBadge({
   );
 }
 
+/**
+ * What a combined cell says: its total, computed from its sources, and the
+ * parts of it, or that the version grants none of them.
+ */
+function combinedText(
+  cell: Extract<MatrixCellValue, { kind: 'combined' }>,
+  label: (cell: MatrixCellValue) => string,
+  format: ReturnType<typeof useComputedSumFormat>,
+  t: ReturnType<typeof useTranslation>['t'],
+) {
+  return cell.sum
+    ? t('Pages.Licenses.Matrix.Cell.computed', {
+        parts: format.parts(cell.sum.parts),
+        total: label(cell),
+      })
+    : t('Pages.Licenses.Matrix.Cell.computedNone');
+}
+
 /** What the cell says, as text: its value, what it was, its note. */
 function useCellText(
   cell: MatrixCellValue,
@@ -163,6 +206,7 @@ function useCellText(
 ) {
   const { t } = useTranslation();
   const label = useMatrixCellLabel();
+  const format = useComputedSumFormat();
   const before =
     change && matrixCellKey(change.before) !== matrixCellKey(cell)
       ? change.before
@@ -170,10 +214,11 @@ function useCellText(
   const changedKey = change?.newDraft
     ? 'Pages.Licenses.Matrix.Cell.changedNewDraft'
     : 'Pages.Licenses.Matrix.Cell.changed';
+  const value = before
+    ? t(changedKey, { before: label(before), value: label(cell) })
+    : label(cell);
   const parts = [
-    before
-      ? t(changedKey, { before: label(before), value: label(cell) })
-      : label(cell),
+    cell.kind === 'combined' ? combinedText(cell, label, format, t) : value,
   ];
   if (note?.note) {
     parts.push(t('Pages.Licenses.Matrix.Cell.note', { note: note.note }));
@@ -187,7 +232,9 @@ function useCellText(
 /**
  * What one version includes of one entitlement. The value is drawn, and said
  * in words to a screen reader; a cell the version does not grant says when an
- * add-on of its family does, and a cell to decide reads so. A cell with a
+ * add-on of its family does, a cell to decide reads so, and a combined
+ * entitlement's cell its total, which it says is computed from its sources,
+ * with the parts. A cell with a
  * note has a discreet mark, and says the note in its name and its tooltip. A
  * cell changed and not saved is marked, and says what it was and, in a
  * published column, that the change goes to a new draft. Spans only, so that

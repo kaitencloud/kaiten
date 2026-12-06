@@ -669,7 +669,9 @@ export function createFamilySettingsCatalogModel(
  * (v2) that changes what it grants, Pro published, Legacy wholly archived. The
  * entitlements cover each kind of cell: a number grouped under Quotas (hard on
  * Starter, soft on Pro), a feature included by Pro alone, an entitlement no
- * version grants, and a combined one that no version can grant.
+ * version grants, and a combined one that no version can grant, which each
+ * version makes from what it grants of its sources (Capacity: Seats at 1.5,
+ * Exports at 2).
  */
 export function createLicenseMatrixModel() {
   return new LicenseAppModel(licenseMatrixCatalogue());
@@ -797,9 +799,19 @@ function licenseMatrixCatalogue() {
   };
   const sso = buildEntitlement({ name: 'SSO', slug: 'sso', type: 'BOOLEAN' });
   const exportsCount = buildEntitlement({ name: 'Exports', slug: 'exports' });
+  // Seats at 1.5 and Exports at 2: no version grants Exports, so each
+  // version's total is 1.5 × its Seats (15 on Starter, 75 on Pro, whose soft
+  // limit counts its threshold, 4.5 on Legacy).
   const capacity: Entitlement = {
-    ...buildEntitlement({ name: 'Capacity', slug: 'capacity' }),
-    sources: [{ entitlementSlug: 'seats', weight: '1' }],
+    ...buildEntitlement({
+      name: 'Capacity',
+      slug: 'capacity',
+      unit: { plural: 'units', singular: 'unit' },
+    }),
+    sources: [
+      { entitlementSlug: 'seats', weight: '1.5' },
+      { entitlementSlug: 'exports', weight: '2' },
+    ],
     usageSource: 'COMBINED_USAGE',
   };
 

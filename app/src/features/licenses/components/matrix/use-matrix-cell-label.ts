@@ -6,14 +6,18 @@ import {
   type MatrixCellValue,
 } from '../../utils/license-matrix-cells.utils';
 import type { MatrixNote } from '../../utils/license-matrix-notes.utils';
+import { useComputedSumFormat } from '../entitlements/use-computed-sum-format';
 
 /**
  * What a cell says, as text: what the cell shows to a screen reader and what
  * the CSV export writes. A soft limit says how far usage may run past it; a
- * limit with no such mark is a hard one.
+ * limit with no such mark is a hard one. A combined entitlement says its total
+ * as the computed entitlements card does, or not included where the version
+ * grants none of its sources.
  */
 export function useMatrixCellLabel() {
   const { t } = useTranslation();
+  const format = useComputedSumFormat();
 
   return useCallback(
     (cell: MatrixCellValue): string => {
@@ -41,12 +45,14 @@ export function useMatrixCellLabel() {
         case 'config':
           return formatConfigValue(cell.value);
         case 'combined':
-          return t('Pages.Licenses.Matrix.Cell.combined');
+          return cell.sum
+            ? format.total(cell.sum.limit, cell.sum.unit)
+            : t('Pages.Licenses.Matrix.Cell.notIncluded');
         case 'toDecide':
           return t('Pages.Licenses.Matrix.Cell.toDecide');
       }
     },
-    [t],
+    [format, t],
   );
 }
 

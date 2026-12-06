@@ -4,7 +4,11 @@ import { useTranslation } from 'react-i18next';
 import type { Entitlement, License } from '@/api-client';
 import type { MatrixAddonGrant } from '../../queries';
 import { selectMatrixEdit, selectMatrixNoteEdit } from '../../store';
-import type { MatrixGrantCell } from '../../utils/license-matrix-cells.utils';
+import type {
+  MatrixCellValue,
+  MatrixGrantCell,
+} from '../../utils/license-matrix-cells.utils';
+import { sameShownCell } from '../../utils/license-matrix-combined.utils';
 import {
   type MatrixEditValue,
   matrixEditDestination,
@@ -17,6 +21,7 @@ import {
   type MatrixNote,
   shownCell,
 } from '../../utils/license-matrix-notes.utils';
+import type { MatrixUnsavedCells } from '../../utils/license-matrix-rows.utils';
 import { LicenseMatrixBooleanEditor } from './license-matrix-boolean-editor';
 import {
   LicenseMatrixCell,
@@ -41,6 +46,11 @@ export type LicenseMatrixEditableCellProps = {
   loaded: MatrixGrantCell;
   /** The note the matrix loaded for the cell. */
   loadedNote: MatrixNote;
+  /**
+   * A combined entitlement's total, read with the unsaved edits of its
+   * sources: it moves with them, and is never an edit of its own.
+   */
+  readCombined?: (unsaved: MatrixUnsavedCells) => MatrixCellValue;
   versionSlug: string;
 };
 
@@ -74,6 +84,11 @@ function useCellModel(
   );
   const noteEdit = useStore(editing.store, (state) =>
     selectMatrixNoteEdit(state, versionSlug, slug),
+  );
+  const combined = useStore(
+    editing.store,
+    (state) => props.readCombined?.(state),
+    sameShownCell,
   );
   const destination = matrixEditDestination(props.lifecycleState) ?? 'version';
   // A combined entitlement has no value to edit: what it reads stands for it.
@@ -109,11 +124,12 @@ function useCellModel(
     value,
     view: {
       addons: props.addons,
-      cell: shownCell(loaded.kind === 'combined' ? loaded : value, note),
+      cell: shownCell(combined ?? value, note),
       change: changed
         ? {
+            // A combined cell changes by its note alone: its total is no edit.
             before: shownCell(
-              edit?.before ?? loaded,
+              combined ?? edit?.before ?? loaded,
               noteEdit?.before ?? loadedNote,
             ),
             newDraft: destination === 'newDraft',

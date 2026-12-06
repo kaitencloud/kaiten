@@ -4,6 +4,14 @@ import {
   resolveLimitCapExceededOveragePercent,
 } from '@/domains/entitlement-usage';
 import type { MatrixGrant } from '../queries/license-matrix-query-options';
+import type { ComputedSum } from './license-computed-entitlements.utils';
+
+/**
+ * What a combined entitlement comes to in one version: the sum of what the
+ * version grants of its sources, with their weights, and the unit it is
+ * counted in. Computed from the sources (`combinedCellOf`), never granted.
+ */
+export type MatrixCombinedSum = ComputedSum & { unit: string | undefined };
 
 /**
  * What a licence version includes of one entitlement. A `BOOLEAN` granted at
@@ -22,8 +30,13 @@ export type MatrixCellValue =
       perResource: boolean;
     }
   | { kind: 'config'; value: Record<string, unknown> }
-  /** A combined entitlement: no version grants it, it sums its sources. */
-  | { kind: 'combined' }
+  /**
+   * A combined entitlement: no version grants it, it is the sum of its
+   * sources. `sum` is `null` when the version grants none of them, and then
+   * the cell reads not included. A grant alone never says it: it is read
+   * with the sources' grants (`combinedCellOf`).
+   */
+  | { kind: 'combined'; sum: MatrixCombinedSum | null }
   /**
    * Not granted, and marked to decide in the cell's note: never read from a
    * grant, only shown (`shownCell`), and never written as one.
@@ -73,7 +86,8 @@ export function matrixCellValue(
   entitlement: MatrixEntitlement,
   grant: MatrixGrant | undefined,
 ): MatrixGrantCell {
-  if (isCombinedEntitlement(entitlement)) return { kind: 'combined' };
+  if (isCombinedEntitlement(entitlement))
+    return { kind: 'combined', sum: null };
   if (!grant) return NOT_INCLUDED;
 
   const value = (grant.value ?? {}) as { type?: unknown; value?: unknown };
@@ -92,11 +106,20 @@ export function matrixCellValue(
   }
 }
 
-/** Whether a cell includes anything: what a group's heading counts. */
+/**
+ * Whether a cell includes anything: what a group's heading counts. A combined
+ * entitlement is included where its sources make a total.
+ */
 export const isIncluded = (cell: MatrixCellValue) =>
-  cell.kind !== 'notIncluded' &&
-  cell.kind !== 'combined' &&
-  cell.kind !== 'toDecide';
+  cell.kind === 'combined'
+    ? cell.sum !== null
+    : cell.kind !== 'notIncluded' && cell.kind !== 'toDecide';
+
+/** A combined entitlement's total, as one string: what two cells compare on. */
+const combinedKey = (sum: MatrixCombinedSum | null) => {
+  if (!sum) return 'none';
+  return sum.limit.unlimited ? 'unlimited' : sum.limit.limit;
+};
 
 /** One string per distinct value: two cells that read the same compare equal. */
 export function matrixCellKey(cell: MatrixCellValue): string {
@@ -105,6 +128,8 @@ export function matrixCellKey(cell: MatrixCellValue): string {
       return `limit:${cell.limit}:${cell.overagePercent}`;
     case 'config':
       return `config:${stableJson(cell.value)}`;
+    case 'combined':
+      return `combined:${combinedKey(cell.sum)}`;
     default:
       return cell.kind;
   }

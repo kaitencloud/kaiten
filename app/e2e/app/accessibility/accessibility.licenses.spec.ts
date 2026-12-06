@@ -242,7 +242,8 @@ test.describe('accessibility of the licence matrix', () => {
 });
 
 // Editing and saving the matrix: the editor a cell opens, a cell marked as
-// changed and the line that counts the changes, the review with a conflict
+// changed and the line that counts the changes, a combined entitlement's
+// total moved by an edit of its source, the review with a conflict
 // and a draft choice, the question before a discard, and the dialog of a new
 // licence. Each dialog is free of violations, holds the focus and closes on
 // Escape.
@@ -310,6 +311,19 @@ test.describe('accessibility of editing and saving the licence matrix', () => {
     ).toBeVisible();
 
     await expectDialogAccessible(page, matrix.review());
+  });
+
+  test('a combined entitlement’s total, moved by an unsaved edit of its source', async ({
+    page,
+  }) => {
+    await matrix.setLimit('Seats', 'Starter', '7');
+    await expect(await matrix.cell('Capacity', 'Starter')).toHaveAccessibleName(
+      '10.5 units, computed from its sources: 1.5 × Seats (7)',
+    );
+
+    await expectNoAccessibilityViolations(page);
+    await useLightTheme(page);
+    await expectNoAccessibilityViolations(page);
   });
 
   test('the question before the changes are discarded', async ({ page }) => {

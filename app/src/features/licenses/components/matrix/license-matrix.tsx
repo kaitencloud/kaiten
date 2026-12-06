@@ -66,25 +66,19 @@ function exportCsv(
       name: column.family.name,
       number: column.license.version,
     });
-  const csv = buildMatrixCsv(
-    view.columns,
-    view.groups,
-    view.grants,
-    {
-      cell: cellLabel,
-      column: columnName,
-      entitlement: t('Pages.Licenses.Matrix.Csv.entitlement'),
-      group: t('Pages.Licenses.Matrix.Csv.group'),
-      noGroup: t('Pages.Licenses.Matrix.noGroup'),
-      note: (column) =>
-        t('Pages.Licenses.Matrix.Csv.note', { column: columnName(column) }),
-      slug: t('Pages.Licenses.Matrix.Csv.slug'),
-      toDecide: (column) =>
-        t('Pages.Licenses.Matrix.Csv.toDecide', { column: columnName(column) }),
-      toDecideMark: t('Pages.Licenses.Matrix.Csv.toDecideMark'),
-    },
-    view.notes,
-  );
+  const csv = buildMatrixCsv(view.columns, view.groups, view.context, {
+    cell: cellLabel,
+    column: columnName,
+    entitlement: t('Pages.Licenses.Matrix.Csv.entitlement'),
+    group: t('Pages.Licenses.Matrix.Csv.group'),
+    noGroup: t('Pages.Licenses.Matrix.noGroup'),
+    note: (column) =>
+      t('Pages.Licenses.Matrix.Csv.note', { column: columnName(column) }),
+    slug: t('Pages.Licenses.Matrix.Csv.slug'),
+    toDecide: (column) =>
+      t('Pages.Licenses.Matrix.Csv.toDecide', { column: columnName(column) }),
+    toDecideMark: t('Pages.Licenses.Matrix.Csv.toDecideMark'),
+  });
   const stamp = new Date().toISOString().slice(0, 10);
   saveBlob(
     new Blob([csv], { type: 'text/csv;charset=utf-8;' }),
@@ -162,8 +156,8 @@ function useMatrixSaving(
 export function LicenseMatrix({ search }: { search: LicensesPageSearch }) {
   const { t } = useTranslation();
   const matrix = useMemo(() => readMatrixSearch(search), [search]);
-  const view = useLicenseMatrix(matrix);
   const buffer = useLicenseMatrixBuffer();
+  const view = useLicenseMatrix(matrix, buffer);
   const { guard } = buffer;
   const cellLabel = useMatrixCellLabel();
   const shownFamilies = new Set(
@@ -208,10 +202,9 @@ export function LicenseMatrix({ search }: { search: LicensesPageSearch }) {
           <LicenseMatrixGrid
             addons={view.addons}
             columns={view.columns}
+            context={view.context}
             emptyMessage={emptyMessage(t, view, matrix)}
-            grants={view.grants}
             groups={view.groups}
-            notes={view.notes}
             onNewLicense={
               mayCreate ? () => write.setNewLicense(true) : undefined
             }

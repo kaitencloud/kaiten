@@ -10,6 +10,10 @@ import {
   selectMatrixNoteEdit,
 } from '../../store';
 import type { MatrixEditValue } from '../../utils/license-matrix-edit.utils';
+import {
+  combinedCellAt,
+  type MatrixCellContext,
+} from '../../utils/license-matrix-rows.utils';
 import { LicenseMatrixConfigEditor } from '../matrix/license-matrix-config-editor';
 import { LicenseMatrixEditableCell } from '../matrix/license-matrix-editable-cell';
 import {
@@ -21,6 +25,7 @@ import { LicenseMatrixNumberEditor } from '../matrix/license-matrix-number-edito
 vi.mock('react-i18next', () => ({
   // Keys come back verbatim, followed by the values they are given.
   useTranslation: () => ({
+    i18n: { resolvedLanguage: 'en' },
     t: (key: string, values?: Record<string, unknown>) =>
       values ? `${key} ${JSON.stringify(values)}` : key,
   }),
@@ -373,5 +378,78 @@ describe('LicenseMatrixEditableCell', () => {
       note: 'Kept for the record',
       toDecide: false,
     });
+  });
+
+  it('shows a combined entitlement’s total, follows an unsaved edit of its source, and is no edit itself', () => {
+    const seats = { id: 'ent-seats', name: 'Seats', slug: 'seats', type: 'NUMBER' } as Entitlement;
+    const capacity = {
+      id: 'ent-capacity',
+      name: 'Capacity',
+      slug: 'capacity',
+      sources: [{ entitlementSlug: 'seats', weight: '1.5' }],
+      type: 'NUMBER',
+      unitPlural: 'units',
+      usageSource: 'COMBINED_USAGE',
+    } as Entitlement;
+    const context: MatrixCellContext = {
+      aiAvailable: true,
+      catalogue: new Map([
+        ['seats', seats],
+        ['capacity', capacity],
+      ]),
+      grants: new Map([
+        [
+          'starter',
+          new Map([
+            [
+              'seats',
+              {
+                entitlementSlug: 'seats',
+                limitCapExceededOveragePercent: 0,
+                unlimited: false,
+                value: { type: 'number', value: 10 },
+              },
+            ],
+          ]),
+        ],
+      ]),
+      notes: new Map(),
+    };
+    const buffer = createLicenseMatrixBufferStore();
+    render(
+      <LicenseMatrixEditingProvider
+        value={{ ...buffer, aiAvailable: true, mayCreateVersion: true, mayUpdate: true }}
+      >
+        <LicenseMatrixEditableCell
+          addons={undefined}
+          entitlement={capacity}
+          familyKey="family-starter"
+          lifecycleState="PUBLISHED"
+          loaded={combinedCellAt(context, capacity, 'starter')}
+          loadedNote={NO_NOTE}
+          readCombined={(unsaved) => combinedCellAt(context, capacity, 'starter', unsaved)}
+          versionSlug="starter"
+        />
+      </LicenseMatrixEditingProvider>,
+    );
+    const cell = screen.getByRole('button');
+    expect(cell).toHaveAccessibleName(
+      'Pages.Licenses.Matrix.Cell.computed {"parts":"Pages.Licenses.Entitlements.Computed.part {\\"grant\\":\\"10\\",\\"name\\":\\"Seats\\",\\"weight\\":\\"1.5\\"}","total":"15 units"}',
+    );
+
+    act(() =>
+      buffer.actions.setEdit({
+        destination: 'newDraft',
+        entitlementSlug: 'seats',
+        familyKey: 'family-starter',
+        loaded: { kind: 'limit', limit: 10, overagePercent: 0, perResource: false },
+        value: { kind: 'limit', limit: 7, overagePercent: 0, perResource: false },
+        versionSlug: 'starter',
+      }),
+    );
+    expect(cell).toHaveAccessibleName(/"total":"10.5 units"/);
+    // Its own cell holds no edit: not marked.
+    expect(selectMatrixEdit(buffer.store.state, 'starter', 'capacity')).toBeUndefined();
+    expect(cell.querySelector('[data-slot="unsaved-mark"]')).toBeNull();
   });
 });

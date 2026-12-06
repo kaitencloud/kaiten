@@ -66,9 +66,13 @@ test.describe('the licence matrix', () => {
     await expect(
       (await cell(page, 'SSO', 'Pro')).getByRole('button').first(),
     ).toHaveAccessibleName('Included');
-    // No version grants a combined entitlement: it sums its sources.
+    // No version grants a combined entitlement: it is the total its sources
+    // make, a soft limit counting its threshold (1.5 × 50).
     await expect(await cell(page, 'Capacity', 'Pro')).toHaveAccessibleName(
-      'Sum of its sources',
+      '75 units, computed from its sources: 1.5 × Seats (50)',
+    );
+    await expect(await cell(page, 'Capacity', 'Starter')).toHaveAccessibleName(
+      '15 units, computed from its sources: 1.5 × Seats (10)',
     );
 
     // Only what differs: no version grants Exports, so its row goes.
@@ -78,6 +82,10 @@ test.describe('the licence matrix', () => {
       0,
     );
     await expect(page.getByRole('rowheader', { name: 'Seats' })).toBeVisible();
+    // Their totals differ: the combined row stays.
+    await expect(
+      page.getByRole('rowheader', { name: /Capacity/ }),
+    ).toBeVisible();
 
     // Starter has a draft: one click shows it, and what it grants.
     await page.getByRole('button', { name: 'v2 draft →' }).click();

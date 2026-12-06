@@ -1,5 +1,7 @@
 import { useQueries, useSuspenseQuery } from '@tanstack/react-query';
+import { useStore } from '@tanstack/react-store';
 import { useMemo } from 'react';
+import type { Entitlement } from '@/api-client';
 import { useBillingCapabilities } from '@/domains/billing';
 import {
   entitlementsQueryOptions,
@@ -20,13 +22,15 @@ import {
   buildMatrixRowGroups,
   indexMatrixGrants,
   keepDifferences,
-  type MatrixGrantIndex,
+  type MatrixCellContext,
+  type MatrixRow,
   type MatrixRowGroup,
+  type MatrixUnsavedCells,
+  readMatrixCell,
+  rowsWithUnsavedEdits,
 } from '../utils/license-matrix-rows.utils';
-import {
-  indexMatrixNotes,
-  type MatrixNoteIndex,
-} from '../utils/license-matrix-notes.utils';
+import { indexMatrixNotes } from '../utils/license-matrix-notes.utils';
+import type { LicenseMatrixBuffer } from './use-license-matrix-buffer';
 
 /** The published add-ons that grant an entitlement on a family, by family key then slug. */
 export type MatrixAddonIndex = ReadonlyMap<
@@ -38,11 +42,10 @@ export type LicenseMatrixView = {
   /** What add-ons grant per family; absent where they cannot be read. */
   addons: MatrixAddonIndex | undefined;
   columns: MatrixColumn[];
+  /** What the cells are read from: the grants and the notes as loaded, and the catalogue. */
+  context: MatrixCellContext;
   families: MatrixFamily[];
-  grants: MatrixGrantIndex;
   groups: MatrixRowGroup[];
-  /** The notes of every version's cells, as loaded. */
-  notes: MatrixNoteIndex;
   /** Every row before "differences only", for the counts of the toolbar. */
   rowCount: number;
 };
@@ -71,13 +74,62 @@ function indexAddons(
   return index;
 }
 
+const sameUnsaved = (
+  a: MatrixUnsavedCells | undefined,
+  b: MatrixUnsavedCells | undefined,
+) => a?.edits === b?.edits && a?.notes === b?.notes;
+
+/**
+ * "Differences only": the rows whose cells read differently in the versions
+ * shown, each cell as it shows now (the unsaved edit on top of what is saved),
+ * and every row with an unsaved edit in a version shown, so that a row never
+ * leaves the screen while it is being edited. Once saved, the buffer is empty
+ * and the saved values decide.
+ */
+function useShownGroups(
+  allGroups: MatrixRowGroup[],
+  columns: MatrixColumn[],
+  context: MatrixCellContext,
+  diff: boolean,
+  buffer: Pick<LicenseMatrixBuffer, 'store'>,
+) {
+  // Read only while "differences only" is on: otherwise an edit draws its
+  // cell alone, not the whole grid.
+  const unsaved = useStore(
+    buffer.store,
+    (state): MatrixUnsavedCells | undefined =>
+      diff ? { edits: state.edits, notes: state.notes } : undefined,
+    sameUnsaved,
+  );
+
+  return useMemo(() => {
+    if (!diff) return allGroups;
+    const slugs = columns.map((column) => column.license.slug ?? '');
+    const cellAt = (row: MatrixRow, slug: string) =>
+      readMatrixCell(context, row, slug, unsaved);
+    const kept = unsaved ? rowsWithUnsavedEdits(unsaved, slugs) : undefined;
+    return keepDifferences(allGroups, slugs, cellAt, kept);
+  }, [allGroups, columns, context, diff, unsaved]);
+}
+
+const indexCatalogue = (entitlements: readonly Entitlement[]) =>
+  new Map(
+    entitlements.flatMap((entitlement) =>
+      entitlement.slug ? [[entitlement.slug, entitlement] as const] : [],
+    ),
+  );
+
 /**
  * The matrix of the catalogue: the reads the list already has (versions with
  * their instances, families, entitlements), what every version grants, and,
  * where billing is on, what add-ons grant per family, read once per family
- * shown and never per cell.
+ * shown and never per cell. `buffer` holds the unsaved edits, which
+ * "differences only" compares with the rest.
  */
-export function useLicenseMatrix(search: MatrixSearch): LicenseMatrixView {
+export function useLicenseMatrix(
+  search: MatrixSearch,
+  buffer: Pick<LicenseMatrixBuffer, 'aiAvailable' | 'store'>,
+): LicenseMatrixView {
   const { data: licenses } = useSuspenseQuery(
     licensesWithInstancesQueryOptions,
   );
@@ -94,26 +146,25 @@ export function useLicenseMatrix(search: MatrixSearch): LicenseMatrixView {
     () => buildMatrixColumns(families, search),
     [families, search],
   );
-  const grants = useMemo(
-    () => indexMatrixGrants(versionGrants),
-    [versionGrants],
+  const context = useMemo(
+    (): MatrixCellContext => ({
+      aiAvailable: buffer.aiAvailable,
+      catalogue: indexCatalogue(entitlementList?.items ?? []),
+      grants: indexMatrixGrants(versionGrants),
+      notes: indexMatrixNotes(versionGrants),
+    }),
+    [buffer.aiAvailable, entitlementList, versionGrants],
   );
-  const notes = useMemo(() => indexMatrixNotes(versionGrants), [versionGrants]);
   const allGroups = useMemo(
     () => buildMatrixRowGroups(entitlementList?.items ?? [], search.q),
     [entitlementList, search.q],
   );
-  const groups = useMemo(
-    () =>
-      search.diff
-        ? keepDifferences(
-            allGroups,
-            grants,
-            columns.map((column) => column.license.slug ?? ''),
-            notes,
-          )
-        : allGroups,
-    [allGroups, columns, grants, notes, search.diff],
+  const groups = useShownGroups(
+    allGroups,
+    columns,
+    context,
+    search.diff,
+    buffer,
   );
 
   // One read per family shown, of the version its first column shows: an add-on
@@ -135,10 +186,9 @@ export function useLicenseMatrix(search: MatrixSearch): LicenseMatrixView {
   return {
     addons,
     columns,
+    context,
     families,
-    grants,
     groups,
-    notes,
     rowCount: new Set(allGroups.flatMap((g) => g.rows.map((r) => r.slug))).size,
   };
 }

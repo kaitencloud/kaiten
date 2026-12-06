@@ -21,6 +21,7 @@ import { LicenseMatrixReviewSheet } from '../matrix/license-matrix-review-sheet'
 vi.mock('react-i18next', () => ({
   // Keys come back verbatim, followed by the values they are given.
   useTranslation: () => ({
+    i18n: { resolvedLanguage: 'en' },
     t: (key: string, values?: Record<string, unknown>) =>
       values ? `${key} ${JSON.stringify(values)}` : key,
   }),

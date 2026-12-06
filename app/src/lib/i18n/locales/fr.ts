@@ -2458,7 +2458,9 @@ export default {
           softShort: 'souple +{{percent}} %',
           perResource: '{{value}} par ressource',
           perResourceShort: 'par ressource',
-          combined: 'Somme de ses sources',
+          computed: '{{total}}, calculé à partir de ses sources : {{parts}}',
+          computedNone:
+            "Non inclus : cette version n'accorde aucune de ses sources",
           addon: 'Add-on',
           addonNamed: 'Add-on · {{name}}',
           changed: '{{value}}, modifié (avant : {{before}}), non enregistré',

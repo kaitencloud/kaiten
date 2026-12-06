@@ -6,23 +6,22 @@ import type { MatrixColumn } from '../../utils/license-matrix-columns.utils';
 import { isIncluded } from '../../utils/license-matrix-cells.utils';
 import {
   cellOf,
-  type MatrixGrantIndex,
+  combinedCellAt,
+  type MatrixCellContext,
   type MatrixRow,
   type MatrixRowGroup,
+  type MatrixUnsavedCells,
 } from '../../utils/license-matrix-rows.utils';
-import {
-  type MatrixNoteIndex,
-  noteOf,
-} from '../../utils/license-matrix-notes.utils';
+import { isCombinedEntitlement } from '../../utils/license-matrix-cells.utils';
+import { noteOf } from '../../utils/license-matrix-notes.utils';
 import { LicenseMatrixEditableCell } from './license-matrix-editable-cell';
 import { LicenseMatrixRowHead } from './license-matrix-row-head';
 
 type LicenseMatrixGroupProps = {
   addons: MatrixAddonIndex | undefined;
   columns: MatrixColumn[];
-  grants: MatrixGrantIndex;
+  context: MatrixCellContext;
   group: MatrixRowGroup;
-  notes: MatrixNoteIndex;
   onToggle: (groupKey: string) => void;
   open: boolean;
   /** Each row ends with an empty cell, under the "+" of the head. */
@@ -39,18 +38,18 @@ export const matrixColumnKey = (column: MatrixColumn) =>
 export function LicenseMatrixGroup({
   addons,
   columns,
-  grants,
+  context,
   group,
-  notes,
   onToggle,
   open,
   trailingCell,
 }: LicenseMatrixGroupProps) {
   const { t } = useTranslation();
 
+  // As saved: a combined entitlement is included where its sources make a total.
   function renderCount(column: MatrixColumn) {
     const included = group.rows.filter((row) =>
-      isIncluded(cellOf(grants, row, matrixColumnKey(column))),
+      isIncluded(cellOf(context, row, matrixColumnKey(column))),
     ).length;
 
     return (
@@ -64,16 +63,24 @@ export function LicenseMatrixGroup({
   }
 
   function renderCell(row: MatrixRow, column: MatrixColumn) {
+    const versionSlug = matrixColumnKey(column);
+    // A combined entitlement's total follows the unsaved edits of its sources.
+    const readCombined = isCombinedEntitlement(row.entitlement)
+      ? (unsaved: MatrixUnsavedCells) =>
+          combinedCellAt(context, row.entitlement, versionSlug, unsaved)
+      : undefined;
+
     return (
-      <MatrixGrid.Cell key={matrixColumnKey(column)}>
+      <MatrixGrid.Cell key={versionSlug}>
         <LicenseMatrixEditableCell
           addons={addons?.get(column.family.key)?.get(row.slug)}
           entitlement={row.entitlement}
           familyKey={column.family.key}
           lifecycleState={column.license.lifecycleState}
-          loaded={cellOf(grants, row, matrixColumnKey(column))}
-          loadedNote={noteOf(notes, matrixColumnKey(column), row.slug)}
-          versionSlug={matrixColumnKey(column)}
+          loaded={cellOf(context, row, versionSlug)}
+          loadedNote={noteOf(context.notes, versionSlug, row.slug)}
+          readCombined={readCombined}
+          versionSlug={versionSlug}
         />
       </MatrixGrid.Cell>
     );

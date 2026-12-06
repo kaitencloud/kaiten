@@ -25,7 +25,9 @@ import {
   cellOf,
   indexMatrixGrants,
   keepDifferences,
-  shownCellOf,
+  type MatrixCellContext,
+  type MatrixRow,
+  readMatrixCell,
 } from '../license-matrix-rows.utils';
 import { indexMatrixNotes } from '../license-matrix-notes.utils';
 
@@ -72,6 +74,22 @@ const grant = (
   unlimited: value.value === -1,
   value,
 });
+
+/** What the cells read from: the versions as loaded, with their notes when `withNotes`. */
+const contextOf = (
+  versions: MatrixVersionGrants[],
+  withNotes = true,
+): MatrixCellContext => ({
+  aiAvailable: true,
+  catalogue: new Map(),
+  grants: indexMatrixGrants(versions),
+  notes: withNotes ? indexMatrixNotes(versions) : new Map(),
+});
+
+/** The saved cells of a context, as "differences only" reads them. */
+const savedCells =
+  (context: MatrixCellContext) => (row: MatrixRow, versionSlug: string) =>
+    readMatrixCell(context, row, versionSlug);
 
 const search = (raw: Record<string, unknown> = {}) =>
   readMatrixSearch(licensesPageSearchSchema.parse(raw));
@@ -154,19 +172,19 @@ describe('the rows of the matrix', () => {
   });
 
   it('keeps only the rows that differ between the versions shown', () => {
-    const grants = indexMatrixGrants([
+    const context = contextOf([
       { entitlements: [grant('seats', { type: 'number', value: 5 }), grant('sso', { type: 'boolean', value: false })], slug: 'a' },
       { entitlements: [grant('seats', { type: 'number', value: 5 })], slug: 'b' },
     ] as MatrixVersionGrants[]);
     const groups = buildMatrixRowGroups(ENTITLEMENTS, '');
 
     // `sso` at false in one version and absent in the other reads "not included" in both.
-    expect(keepDifferences(groups, grants, ['a', 'b'])).toEqual([]);
-    const more = indexMatrixGrants([
+    expect(keepDifferences(groups, ['a', 'b'], savedCells(context))).toEqual([]);
+    const more = contextOf([
       { entitlements: [grant('seats', { type: 'number', value: 5 })], slug: 'a' },
       { entitlements: [grant('seats', { type: 'number', value: 5 }, 20)], slug: 'b' },
     ] as MatrixVersionGrants[]);
-    expect(keepDifferences(groups, more, ['a', 'b']).map((g) => g.key)).toEqual(['quotas']);
+    expect(keepDifferences(groups, ['a', 'b'], savedCells(more)).map((g) => g.key)).toEqual(['quotas']);
   });
 
   it('reads a cell to decide as a value of its own, and a note’s text as no difference', () => {
@@ -181,16 +199,15 @@ describe('the rows of the matrix', () => {
       },
       { entitlementNotes: [], entitlements: [grant('seats', { type: 'number', value: 5 })], slug: 'b' },
     ] as MatrixVersionGrants[];
-    const grants = indexMatrixGrants(versions);
-    const notes = indexMatrixNotes(versions);
+    const context = contextOf(versions);
     const groups = buildMatrixRowGroups(ENTITLEMENTS, '');
 
-    expect(shownCellOf(grants, notes, groups.at(-1)!.rows[0]!, 'a')).toEqual({ kind: 'toDecide' });
-    expect(keepDifferences(groups, grants, ['a', 'b'], notes).flatMap((g) => g.rows.map((r) => r.slug))).toEqual([
+    expect(readMatrixCell(context, groups.at(-1)!.rows[0]!, 'a')).toEqual({ kind: 'toDecide' });
+    expect(keepDifferences(groups, ['a', 'b'], savedCells(context)).flatMap((g) => g.rows.map((r) => r.slug))).toEqual([
       'sso',
     ]);
     // Without the notes, `sso` reads "not included" in both, and nothing differs.
-    expect(keepDifferences(groups, grants, ['a', 'b'])).toEqual([]);
+    expect(keepDifferences(groups, ['a', 'b'], savedCells(contextOf(versions, false)))).toEqual([]);
     expect(isIncluded({ kind: 'toDecide' })).toBe(false);
   });
 });
@@ -214,12 +231,13 @@ describe('a cell of the matrix', () => {
     });
   });
 
-  it('marks a limit counted per resource, and reads a combined entitlement as the sum of its sources', () => {
+  it('marks a limit counted per resource, and leaves a combined entitlement’s total to its sources', () => {
     expect(matrixCellValue(entitlement('runs', { limitScope: 'RESOURCE' }), grant('runs', { type: 'number', value: 4 }))).toMatchObject({
       perResource: true,
     });
+    // A grant alone never says what a combined entitlement comes to: no version grants it.
     const combined = matrixCellValue(entitlement('total', { usageSource: 'COMBINED_USAGE' }), undefined);
-    expect(combined).toEqual({ kind: 'combined' });
+    expect(combined).toEqual({ kind: 'combined', sum: null });
     expect(isIncluded(combined)).toBe(false);
   });
 
@@ -234,7 +252,7 @@ describe('a cell of the matrix', () => {
 describe('the CSV export', () => {
   it('writes the rows and the columns shown, each cell in words', () => {
     const columns = buildMatrixColumns(families, search({ families: 'starter' }));
-    const grants = indexMatrixGrants([
+    const context = contextOf([
       { entitlements: [grant('seats', { type: 'number', value: 5 })], slug: 'starter-v1' },
     ] as MatrixVersionGrants[]);
     const groups = buildMatrixRowGroups([entitlement('seats')], '');
@@ -249,13 +267,13 @@ describe('the CSV export', () => {
       toDecide: (column: MatrixColumn) => `${column.family.name} v${column.license.version} to decide`,
       toDecideMark: 'yes',
     };
-    const csv = buildMatrixCsv(columns, groups, grants, labels);
+    const csv = buildMatrixCsv(columns, groups, context, labels);
 
     expect(Papa.parse(csv).data).toEqual([
       ['Group', 'Entitlement', 'Slug', 'Starter v1', 'Starter v1 note', 'Starter v1 to decide'],
       ['None', 'Seats', 'seats', '5', '', ''],
     ]);
-    expect(cellOf(grants, groups[0]!.rows[0]!, 'starter-v2')).toEqual({ kind: 'notIncluded' });
+    expect(cellOf(context, groups[0]!.rows[0]!, 'starter-v2')).toEqual({ kind: 'notIncluded' });
   });
 
   it('writes the note of each cell, and says which cells are to decide', () => {
@@ -271,7 +289,7 @@ describe('the CSV export', () => {
     const csv = buildMatrixCsv(
       columns,
       groups,
-      indexMatrixGrants(versions),
+      contextOf(versions),
       {
         cell: (cell) => cell.kind,
         column: () => 'Starter v1',
@@ -283,7 +301,6 @@ describe('the CSV export', () => {
         toDecide: () => 'To decide',
         toDecideMark: 'yes',
       },
-      indexMatrixNotes(versions),
     );
 
     expect(Papa.parse(csv).data).toEqual([

@@ -11,6 +11,12 @@ import {
   type MatrixGrantCell,
 } from './license-matrix-cells.utils';
 import {
+  combinedCellOf,
+  thresholdOfGrant,
+  thresholdOfValue,
+} from './license-matrix-combined.utils';
+import {
+  type MatrixNote,
   type MatrixNoteIndex,
   noteOf,
   shownCell,
@@ -107,58 +113,154 @@ export function buildMatrixRowGroups(
     });
 }
 
-/** The value a row's grant gives it in one version, its note aside. */
+/**
+ * What the cells are read from: what every version grants and the notes of its
+ * cells, as saved, the catalogue (a combined entitlement's sources), and
+ * whether AI credits are offered (a credit pool hidden from the reader counts
+ * for nothing in a sum).
+ */
+export type MatrixCellContext = {
+  aiAvailable: boolean;
+  catalogue: ReadonlyMap<string, Entitlement>;
+  grants: MatrixGrantIndex;
+  notes: MatrixNoteIndex;
+};
+
+/**
+ * The unsaved edits of the cells, by version slug then entitlement slug: what
+ * the buffer holds (its grant edits and its note edits), shown on top of what
+ * is saved.
+ */
+export type MatrixUnsavedCells = {
+  edits: ReadonlyMap<string, ReadonlyMap<string, { after: MatrixCellValue }>>;
+  notes: ReadonlyMap<string, ReadonlyMap<string, { after: MatrixNote }>>;
+};
+
+/** Reads what a row shows in one version. */
+export type MatrixCellReader = (
+  row: MatrixRow,
+  versionSlug: string,
+) => MatrixCellValue;
+
+/** The note a cell shows: its unsaved one, else the saved one. */
+const noteAt = (
+  context: MatrixCellContext,
+  versionSlug: string,
+  entitlementSlug: string,
+  unsaved: MatrixUnsavedCells | undefined,
+) =>
+  unsaved?.notes.get(versionSlug)?.get(entitlementSlug)?.after ??
+  noteOf(context.notes, versionSlug, entitlementSlug);
+
+/**
+ * A combined entitlement's cell in one version: the total of what the version
+ * grants of its sources, each read as its cell shows it (an unsaved edit on
+ * top of the saved grant; a source to decide has no grant).
+ */
+export function combinedCellAt(
+  context: MatrixCellContext,
+  entitlement: Entitlement,
+  versionSlug: string,
+  unsaved?: MatrixUnsavedCells,
+) {
+  const thresholdOf = (slug: string) => {
+    if (noteAt(context, versionSlug, slug, unsaved).toDecide) return undefined;
+    const edit = unsaved?.edits.get(versionSlug)?.get(slug);
+    return edit
+      ? thresholdOfValue(edit.after)
+      : thresholdOfGrant(context.grants.get(versionSlug)?.get(slug));
+  };
+  return combinedCellOf(
+    entitlement,
+    context.catalogue,
+    thresholdOf,
+    context.aiAvailable,
+  );
+}
+
+/**
+ * The value of a row's grant in one version, as saved, its note aside: what
+ * a cell's editor starts from. A combined entitlement's is its total.
+ */
 export const cellOf = (
-  grants: MatrixGrantIndex,
+  context: MatrixCellContext,
   row: MatrixRow,
   versionSlug: string,
 ): MatrixGrantCell =>
-  matrixCellValue(row.entitlement, grants.get(versionSlug)?.get(row.slug));
-
-/** What a row reads in one version: its grant's value, or "to decide" when its note says so. */
-export const shownCellOf = (
-  grants: MatrixGrantIndex,
-  notes: MatrixNoteIndex | undefined,
-  row: MatrixRow,
-  versionSlug: string,
-): MatrixCellValue =>
-  shownCell(
-    cellOf(grants, row, versionSlug),
-    noteOf(notes, versionSlug, row.slug),
-  );
+  isCombinedEntitlement(row.entitlement)
+    ? combinedCellAt(context, row.entitlement, versionSlug)
+    : matrixCellValue(
+        row.entitlement,
+        context.grants.get(versionSlug)?.get(row.slug),
+      );
 
 /**
- * Whether a row reads differently in the versions shown, a cell to decide
- * being a value of its own. A combined entitlement never does: no version
- * grants it. A note's text is no difference.
+ * What a row shows in one version, as the cell draws it: the saved grant with
+ * the unsaved edit on top, and "to decide" when its note says so. Without
+ * `unsaved`, what is saved.
+ */
+export function readMatrixCell(
+  context: MatrixCellContext,
+  row: MatrixRow,
+  versionSlug: string,
+  unsaved?: MatrixUnsavedCells,
+): MatrixCellValue {
+  if (isCombinedEntitlement(row.entitlement)) {
+    return combinedCellAt(context, row.entitlement, versionSlug, unsaved);
+  }
+  const edit = unsaved?.edits.get(versionSlug)?.get(row.slug);
+  return shownCell(
+    edit?.after ?? cellOf(context, row, versionSlug),
+    noteAt(context, versionSlug, row.slug, unsaved),
+  );
+}
+
+/** The rows that hold an unsaved edit, of their grant or their note, in one of the versions shown. */
+export function rowsWithUnsavedEdits(
+  unsaved: MatrixUnsavedCells,
+  versionSlugs: readonly string[],
+): Set<string> {
+  return new Set(
+    versionSlugs.flatMap((slug) => [
+      ...(unsaved.edits.get(slug)?.keys() ?? []),
+      ...(unsaved.notes.get(slug)?.keys() ?? []),
+    ]),
+  );
+}
+
+/**
+ * Whether a row reads differently in the versions shown, as `cellAt` reads
+ * them: a cell to decide is a value of its own, a combined entitlement
+ * compares its totals, and a note's text is no difference.
  */
 export function rowDiffers(
-  grants: MatrixGrantIndex,
   row: MatrixRow,
   versionSlugs: readonly string[],
-  notes?: MatrixNoteIndex,
+  cellAt: MatrixCellReader,
 ): boolean {
-  if (isCombinedEntitlement(row.entitlement)) return false;
   const keys = new Set(
-    versionSlugs.map((slug) =>
-      matrixCellKey(shownCellOf(grants, notes, row, slug)),
-    ),
+    versionSlugs.map((slug) => matrixCellKey(cellAt(row, slug))),
   );
   return keys.size > 1;
 }
 
-/** Only the rows that differ between the versions shown, and the groups left with any. */
+/**
+ * Only the rows that differ between the versions shown, as `cellAt` reads
+ * them, and the groups left with any. A row in `kept` stays whatever it
+ * reads: a row with an unsaved edit never leaves the screen while it is being
+ * edited.
+ */
 export function keepDifferences(
   groups: readonly MatrixRowGroup[],
-  grants: MatrixGrantIndex,
   versionSlugs: readonly string[],
-  notes?: MatrixNoteIndex,
+  cellAt: MatrixCellReader,
+  kept: ReadonlySet<string> = new Set(),
 ): MatrixRowGroup[] {
   return groups
     .map((group) => ({
       ...group,
-      rows: group.rows.filter((row) =>
-        rowDiffers(grants, row, versionSlugs, notes),
+      rows: group.rows.filter(
+        (row) => kept.has(row.slug) || rowDiffers(row, versionSlugs, cellAt),
       ),
     }))
     .filter((group) => group.rows.length > 0);
