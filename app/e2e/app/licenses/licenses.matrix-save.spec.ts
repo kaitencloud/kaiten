@@ -170,11 +170,14 @@ test.describe('saving the licence matrix', () => {
     page,
   }) => {
     const model = createLicenseMatrixSaveModel();
+    // The second grant meets the organization's limit on grants, which the API
+    // answers in the middle of a save as it would anywhere else.
     model.setNextProblem('associateGrant', {
       after: 1,
-      code: 'AssociateEntitlement.Refused',
-      detail: 'The grant was refused',
-      status: 422,
+      code: 'AssociateEntitlementWithLicense.LicenseEntitlementLimitReached',
+      detail:
+        'License entitlement creation limit reached for this organization',
+      status: 409,
     });
     await installLicenseAppMocks(page, model);
     const matrix = new LicenseMatrixDriver(page);
@@ -185,7 +188,10 @@ test.describe('saving the licence matrix', () => {
     await matrix.openReview();
     await matrix.saveButton().click();
 
-    await expectToast(page, 'The save of Pro stopped: The grant was refused');
+    await expectToast(
+      page,
+      'The save of Pro stopped: License entitlement creation limit reached for this organization',
+    );
     // The draft made stays, shown in Pro's column, with what is left marked.
     await expect(page).toHaveURL(/versions=pro%3Apro-v2/);
     await expect(matrix.changes()).toContainText(
