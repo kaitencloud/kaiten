@@ -122,7 +122,10 @@ function PublishableKeyForm({
             <FormRecoveryAlert fieldLabels={omittedLabels} recovery={recovery}>
               <PublishableKeyListLink />
             </FormRecoveryAlert>
-            <FormRecoveryNotes fieldLabels={omittedLabels} recovery={recovery} />
+            <FormRecoveryNotes
+              fieldLabels={omittedLabels}
+              recovery={recovery}
+            />
             <PublishableKeyFields form={form} />
             {failure ? (
               <FormFailure

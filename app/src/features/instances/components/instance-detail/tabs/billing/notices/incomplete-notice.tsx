@@ -62,7 +62,9 @@ export function IncompleteNotice({
       <CreditCard />
       <AlertTitle>
         {expiresAt
-          ? t(`${BASE}.title`, { date: formatInstant(expiresAt, i18n.language) })
+          ? t(`${BASE}.title`, {
+              date: formatInstant(expiresAt, i18n.language),
+            })
           : t(`${BASE}.titleNoExpiry`)}
       </AlertTitle>
       <AlertDescription>

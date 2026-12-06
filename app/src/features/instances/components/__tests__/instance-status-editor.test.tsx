@@ -18,7 +18,8 @@ describe('InstanceStatusEditor', () => {
 
     await user.click(
       screen.getByRole('button', {
-        name: 'Pages.Customers.Instances.Detail.statusEditor.title',
+        // The visible status first, then what the button edits.
+        name: 'Pages.Customers.Instances.Detail.status.healthy Pages.Customers.Instances.Detail.statusEditor.title',
       }),
     );
     await user.click(

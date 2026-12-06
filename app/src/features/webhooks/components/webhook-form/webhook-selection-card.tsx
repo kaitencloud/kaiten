@@ -26,6 +26,19 @@ const chipCount = (summary: SelectionGroupSummary) =>
   summary.isAll ? 1 : summary.types.length;
 
 /**
+ * The index of each group's first chip, counted across every group, so a
+ * removal can say which chip takes the focus.
+ */
+function firstChipIndexes(summaries: readonly SelectionGroupSummary[]) {
+  let next = 0;
+  return summaries.map((summary) => {
+    const first = next;
+    next += chipCount(summary);
+    return first;
+  });
+}
+
+/**
  * What will be sent: the count, the selection by group as removable chips, and
  * "Clear all", or "Every event" alone for a webhook that keeps no filter. It
  * owns no state: it reads the field's value and asks for every change. After a
@@ -69,15 +82,14 @@ export function WebhookSelectionCard({
     onChange(() => []);
   }
 
-  let nextIndex = 0;
-  function renderChipGroup(summary: SelectionGroupSummary) {
-    const firstIndex = nextIndex;
-    nextIndex += chipCount(summary);
+  const firstIndexes = useMemo(() => firstChipIndexes(summaries), [summaries]);
+
+  function renderChipGroup(summary: SelectionGroupSummary, groupIndex: number) {
     return (
       <WebhookSelectionChips
         key={summary.group}
         summary={summary}
-        firstIndex={firstIndex}
+        firstIndex={firstIndexes[groupIndex] ?? 0}
         onRemove={handleRemove}
       />
     );

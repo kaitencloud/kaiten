@@ -52,9 +52,6 @@ export const InstanceStatusEditor = ({
         render={
           <button
             type="button"
-            aria-label={t(
-              'Pages.Customers.Instances.Detail.statusEditor.title',
-            )}
             disabled={isUpdating}
             className={cn(
               'rounded-md outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring',
@@ -62,6 +59,12 @@ export const InstanceStatusEditor = ({
             )}
           >
             <InstanceStatusBadge status={current} />
+            {/* The name starts with the visible status (WCAG 2.5.3, label in
+                name), then says what the button edits. The space keeps the
+                two words apart in the computed name. */}{' '}
+            <span className="sr-only">
+              {t('Pages.Customers.Instances.Detail.statusEditor.title')}
+            </span>
           </button>
         }
       />
