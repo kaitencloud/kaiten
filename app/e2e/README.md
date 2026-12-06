@@ -79,8 +79,9 @@ Before you push a change to `e2e/`, run `pnpm run lint`, `pnpm run typecheck:e2e
 e2e/
 ├── app/
 │   ├── _support/             # what the specs of every pack build on, one file per area
-│   │   ├── app-test.ts       # `test` and `expect` for specs, with optional V8 coverage; fails a test on an undeclared API request or a refusal the API does not answer
+│   │   ├── app-test.ts       # `test` and `expect` for specs, with optional V8 coverage; fails a test on an undeclared API request, a refusal the API does not answer, or an uncaught exception of the page
 │   │   ├── coverage.ts
+│   │   ├── page-errors.ts    # the uncaught exceptions of the page that the suite lives with, each with its reason (empty unless a defect of the console is known and not fixed)
 │   │   ├── language.ts       # `startInLanguage`: makes every page the test loads start in a language, for a spec that goes on to navigate; `persistLanguage`: stores it for a page already loaded, to reload and assert
 │   │   ├── assertions/       # shared expectations: toasts, accessibility, a dialog's focus trap, a page with no sideways scroll, a table that fits its container, a control that stays inside its card, tracked events, `recordWrites`, the writes a page sent (given `['GET']`, the reads, with their query), and `delayRequests`, which holds the requests that match back for a while so that a spec can look at the screen before the API has answered, `holdRequests`, which holds them until the spec releases them (`reached` counts the ones that came, `release` lets them answer), so that it can do what it has to while the API has not answered, `pressTwiceInOneFrame`, which presses a control twice in one task, `pressOutsideSheet` (`overlay.ts`), which presses the overlay beside a sheet, where no role finds it, at a point that the widest sheet leaves to it, and fails on a viewport too narrow for that, the history assertions of `history.ts` for a dialog that has its own address (`arriveFromAnotherPage` opens a page and follows a link of the console from it, so that the page it leads to has an entry of the console below it, `expectEntryBelow` proves that it has, `expectBackLeavesFor` proves that the back button leaves a page for the page before it and opens no dialog, `expectOnlyEntry` proves that a page is the only entry of the console, and `followInAnotherTab` follows a link with ctrl or cmd held, which opens a tab, and closes the tab), and `readConsoleStorage`, which reads what the console keeps in the storage of the browser without the state of the mocked API that the suite keeps there
 │   │   ├── session-scopes.ts # `signInWithScopes`: signs the page in as a session whose token carries given scopes, to check what a person who may not write sees
@@ -203,6 +204,11 @@ structural split. See [browser mock adapter](../src/e2e/msw/README.md).
   service worker, so the in-page fallback of Firefox and WebKit is not judged. See
   [problem codes](../docs/06-testing/problem-codes.md), which also says how to add
   a code the console makes up to `app/error-codes.exceptions.json`.
+- **Uncaught page errors:** `app-test.ts` listens to `pageerror` and fails the test
+  that ran when the page raised an exception nothing caught, or left a rejected
+  promise unhandled. A known defect of the console is listed, with a pattern and
+  its reason, in `KNOWN_PAGE_ERRORS` of `_support/page-errors.ts`; see
+  [uncaught page errors](../docs/06-testing/integration-tests.md#uncaught-page-errors).
 - **Dev world:** `dev:mock` installs its shared model seeds, warns on an
   undeclared API call, and passes it through. Its inventory and cross-record
   consistency run under Vitest because its domain imports need Vite's env.

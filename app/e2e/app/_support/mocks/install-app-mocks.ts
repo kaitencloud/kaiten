@@ -95,7 +95,13 @@ async function installSlot<K extends MswSlotKey>(
         [slotKey]: storedConfig[slotKey] ?? slotValue,
       };
 
-      window.sessionStorage.setItem(storageKey, JSON.stringify(nextConfig));
+      try {
+        window.sessionStorage.setItem(storageKey, JSON.stringify(nextConfig));
+      } catch {
+        // A document with no storage of its own, such as the about:blank a spec
+        // opens to leave the console, is not the console: nothing to install.
+        return;
+      }
       target.__KAITEN_E2E_MSW__ = nextConfig;
     },
     { storageKey: E2E_MSW_STORAGE_KEY, slotKey: slot, slotValue: payload },

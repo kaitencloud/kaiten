@@ -6,7 +6,9 @@ import { Suspense } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
 import { getEntitlementsUsageMetricsOptions } from '@/api-client/@tanstack/react-query.gen';
+import type { License } from '@/api-client';
 import {
+  handleGetLicense,
   handleListAiInferences,
   handleListAiReservations,
   handleListModels,
@@ -159,11 +161,26 @@ it('opens a receipt through the URL instead of a raw record dialog', async () =>
 });
 
 describe('the receipt the URL opens', () => {
+  // The receipt reads the name of the license its row names.
+  const license = {
+    createdAt: '2026-06-11T12:00:00Z',
+    description: 'Pro',
+    id: 'license',
+    isDefault: false,
+    lifecycleState: 'PUBLISHED',
+    name: 'Pro',
+    pricingType: 'PAID',
+    slug: 'pro-v1',
+    type: 'PAID',
+    updatedAt: '2026-06-11T12:00:00Z',
+    version: '1',
+  } as License;
   const serveFeed = () =>
     server.use(
       handleListModels(() => HttpResponse.json({ items: [], hasMore: false })),
       handleListAiReservations(() => HttpResponse.json({ items: [] })),
       handleListAiInferences(() => HttpResponse.json({ items: [record], hasMore: false })),
+      handleGetLicense(() => HttpResponse.json(license)),
     );
 
   it('goes back to where it was opened from when it is closed', async () => {

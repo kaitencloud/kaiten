@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import type { InstanceEntitlementRow } from '../../../../../utils/instance-detail-entitlements.utils';
 import { useEntitlementsColumns } from '../instance-detail-entitlements-columns';
+import { TEST_ZONES, useTimeZone } from '@/test-fixtures/time-zone';
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({
@@ -109,17 +110,21 @@ describe('current window column', () => {
   // The API defines these windows on UTC boundaries and the anchor help text
   // promises exactly that, so rendering them in the viewer's zone would show a
   // March calendar month as "Feb 28 -> Mar 31" west of Greenwich.
-  it('renders the bounds on their UTC boundaries, not the viewer clock', () => {
-    renderCurrentPeriodCell(
-      row({
-        currentPeriodStart: '2026-03-01T00:00:00.000Z',
-        currentPeriodEnd: '2026-04-01T00:00:00.000Z',
-      }),
-    );
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    expect(
-      screen.getByText('Mar 1, 2026, 12:00 AM UTC → Apr 1, 2026, 12:00 AM UTC'),
-    ).toBeInTheDocument();
+    it('renders the bounds on their UTC boundaries, not the viewer clock', () => {
+      renderCurrentPeriodCell(
+        row({
+          currentPeriodStart: '2026-03-01T00:00:00.000Z',
+          currentPeriodEnd: '2026-04-01T00:00:00.000Z',
+        }),
+      );
+
+      expect(
+        screen.getByText('Mar 1, 2026, 12:00 AM UTC → Apr 1, 2026, 12:00 AM UTC'),
+      ).toBeInTheDocument();
+    });
   });
 
   it('calls a number entitlement without bounds a lifetime counter', () => {

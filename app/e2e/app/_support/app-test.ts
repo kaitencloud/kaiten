@@ -5,6 +5,7 @@ import {
   type ProblemCodeViolation,
 } from '@/e2e/msw/problem-code-check';
 import { startE2ECoverage, stopE2ECoverage } from './coverage';
+import { describePageErrors, unexpectedPageErrors } from './page-errors';
 
 export { expect };
 
@@ -38,6 +39,12 @@ export const test = base.extend({
         ),
       );
     });
+    // An exception that nothing caught, or a promise that was rejected and nobody
+    // handled, is a defect of the console even when the spec's own assertions hold:
+    // the screen may still look right. The few the console is known to raise are
+    // listed, with their reason, in ./page-errors.ts.
+    const pageErrors: Error[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error));
     // Starts strict MSW even when a spec installs no business model. The
     // default flags are already closed; a spec may install an explicit gate.
     await page.addInitScript(() => {
@@ -70,6 +77,8 @@ export const test = base.extend({
       (violation) => violation !== undefined,
     );
     expect(violations, describeProblemCodeViolations(violations)).toEqual([]);
+    const uncaught = unexpectedPageErrors(pageErrors);
+    expect(uncaught, describePageErrors(uncaught)).toEqual([]);
   },
 });
 export {

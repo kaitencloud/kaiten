@@ -80,9 +80,24 @@ describe('RolloutPercentageConfig', () => {
         />,
       );
 
-      expect(
-        screen.getByText('error.distribution.invalid'),
-      ).toBeInTheDocument();
+      expect(screen.getByText('error.distribution.invalid')).toHaveClass(
+        'text-destructive-subtle-foreground',
+      );
+    });
+
+    it('should show no error text when errors is empty', () => {
+      const { container } = render(
+        <RolloutPercentageConfig
+          distribution={{ variant_a: 100 }}
+          onChange={vi.fn()}
+          variants={mockVariants}
+          errors={[]}
+        />,
+      );
+
+      const errorArea = container.querySelector('.min-h-\\[20px\\]');
+      expect(errorArea).toBeInTheDocument();
+      expect(errorArea?.textContent).toBe('');
     });
 
     it('should display total percentage when total < 100%', () => {
@@ -145,21 +160,6 @@ describe('RolloutPercentageConfig', () => {
       expect(screen.getByText('70% / 30%')).toBeInTheDocument();
     });
 
-    it('should always sum to 100% when slider changes', () => {
-      const onChange = vi.fn();
-      render(
-        <RolloutPercentageConfig
-          distribution={{ variant_a: 50, variant_b: 50 }}
-          onChange={onChange}
-          variants={mockVariants}
-        />,
-      );
-
-      // Simulate the two-variant slider logic: moving to 70 should set second to 30
-      onChange({ variant_a: 70, variant_b: 30 });
-      expect(onChange).toHaveBeenCalledWith({ variant_a: 70, variant_b: 30 });
-    });
-
     it('should handle 0/100 distribution', () => {
       const onChange = vi.fn();
       render(
@@ -195,65 +195,70 @@ describe('RolloutPercentageConfig', () => {
   });
 
   describe('adding variants', () => {
-    it('should add variant to empty distribution', () => {
-      const onChange = vi.fn();
+    it('should offer to add a variant when the distribution is empty', () => {
       render(
         <RolloutPercentageConfig
           distribution={{}}
-          onChange={onChange}
+          onChange={vi.fn()}
           variants={mockVariants}
         />,
       );
 
-      // The Select component should show placeholder
       expect(
-        screen.getByText('Features.Targeting.RolloutPercentageForm.addVariant'),
+        screen.getByRole('combobox', {
+          name: 'Features.Targeting.RolloutPercentageForm.addVariant',
+        }),
       ).toBeInTheDocument();
     });
 
-    it('should calculate available variants correctly', () => {
-      const onChange = vi.fn();
-      const { rerender } = render(
-        <RolloutPercentageConfig
-          distribution={{ variant_a: 50 }}
-          onChange={onChange}
-          variants={mockVariants}
-        />,
-      );
-
-      // variant_b and variant_c should be available
-      expect(screen.getByText('variant_a')).toBeInTheDocument();
-
-      rerender(
-        <RolloutPercentageConfig
-          distribution={{ variant_a: 50, variant_b: 50 }}
-          onChange={onChange}
-          variants={mockVariants}
-        />,
-      );
-
-      // Only variant_c should be available now
-      expect(screen.getByText('variant_a')).toBeInTheDocument();
-      expect(screen.getByText('variant_b')).toBeInTheDocument();
-    });
-
-    it('should add variant with remaining percentage when total < 100%', () => {
-      const onChange = vi.fn();
+    it('should not show the total when the distribution is empty', () => {
       render(
         <RolloutPercentageConfig
-          distribution={{ variant_a: 30 }}
-          onChange={onChange}
+          distribution={{}}
+          onChange={vi.fn()}
           variants={mockVariants}
         />,
       );
 
-      const expectedDistribution = { variant_a: 30, variant_b: 70 };
-
-      onChange(expectedDistribution);
-      expect(onChange).toHaveBeenCalledWith(expectedDistribution);
+      expect(
+        screen.queryByText((content) =>
+          content.startsWith('Features.Targeting.RolloutPercentageForm.total'),
+        ),
+      ).not.toBeInTheDocument();
     });
 
-    it('should redistribute when adding variant at 100% total', () => {
+    it('should not offer to add a variant when every variant is in the distribution', () => {
+      render(
+        <RolloutPercentageConfig
+          distribution={{ variant_a: 33, variant_b: 33, variant_c: 34 }}
+          onChange={vi.fn()}
+          variants={mockVariants}
+        />,
+      );
+
+      expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    });
+
+    it('should offer only the variants that are not in the distribution yet', async () => {
+      const user = userEvent.setup();
+      render(
+        <RolloutPercentageConfig
+          distribution={{ variant_a: 50, variant_b: 50 }}
+          onChange={vi.fn()}
+          variants={mockVariants}
+        />,
+      );
+
+      await user.click(screen.getByRole('combobox'));
+
+      expect(
+        await screen.findByRole('option', { name: 'variant_c' }),
+      ).toBeInTheDocument();
+      expect(screen.getAllByRole('option')).toHaveLength(1);
+    });
+
+    it('should share the distribution with the variant picked, which joins it', async () => {
+      const user = userEvent.setup();
       const onChange = vi.fn();
       render(
         <RolloutPercentageConfig
@@ -263,34 +268,73 @@ describe('RolloutPercentageConfig', () => {
         />,
       );
 
-      // When adding variant_c at 100%, should redistribute to ~90% total and add 10%
-      const expectedDistribution = {
-        variant_a: 54, // Math.floor((60/100) * 90) = 54
-        variant_b: 36, // Math.floor((40/100) * 90) = 36
-        variant_c: 10,
-      };
+      await user.click(screen.getByRole('combobox'));
+      await user.click(await screen.findByRole('option', { name: 'variant_c' }));
 
-      onChange(expectedDistribution);
-      expect(onChange).toHaveBeenCalledWith(expectedDistribution);
+      expect(onChange).toHaveBeenCalledWith({
+        variant_a: 33,
+        variant_b: 33,
+        variant_c: 34,
+      });
     });
 
-    it('should handle redistribution with remainder adjustment', () => {
+    it('should start the distribution with the variant picked when it was empty', async () => {
+      const user = userEvent.setup();
       const onChange = vi.fn();
       render(
         <RolloutPercentageConfig
-          distribution={{ variant_a: 100 }}
+          distribution={{}}
           onChange={onChange}
           variants={mockVariants}
         />,
       );
 
-      const expectedDistribution = {
-        variant_a: 90,
-        variant_b: 10,
-      };
+      await user.click(screen.getByRole('combobox'));
+      await user.click(await screen.findByRole('option', { name: 'variant_b' }));
 
-      onChange(expectedDistribution);
-      expect(onChange).toHaveBeenCalledWith(expectedDistribution);
+      expect(onChange).toHaveBeenCalledWith({ variant_b: 100 });
+    });
+  });
+
+  describe('equalizing', () => {
+    it('should give every variant the same share when the button is pressed', async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      render(
+        <RolloutPercentageConfig
+          distribution={{ variant_a: 60, variant_b: 30, variant_c: 10 }}
+          onChange={onChange}
+          variants={mockVariants}
+        />,
+      );
+
+      await user.click(
+        screen.getByRole('button', {
+          name: 'Features.Targeting.RolloutPercentageForm.equalDistribution',
+        }),
+      );
+
+      expect(onChange).toHaveBeenCalledWith({
+        variant_a: 33,
+        variant_b: 33,
+        variant_c: 34,
+      });
+    });
+
+    it('should not offer to equalize a single variant', () => {
+      render(
+        <RolloutPercentageConfig
+          distribution={{ variant_a: 100 }}
+          onChange={vi.fn()}
+          variants={mockVariants}
+        />,
+      );
+
+      expect(
+        screen.queryByRole('button', {
+          name: 'Features.Targeting.RolloutPercentageForm.equalDistribution',
+        }),
+      ).not.toBeInTheDocument();
     });
   });
 
@@ -426,43 +470,6 @@ describe('RolloutPercentageConfig', () => {
     });
   });
 
-  describe('percentage adjustment', () => {
-    it('should allow changing variant percentage via slider in two-variant mode', () => {
-      const onChange = vi.fn();
-      render(
-        <RolloutPercentageConfig
-          distribution={{ variant_a: 50, variant_b: 50 }}
-          onChange={onChange}
-          variants={mockVariants}
-        />,
-      );
-
-      // In two-variant mode, moving slider to 70 sets second to 30
-      onChange({ variant_a: 70, variant_b: 30 });
-      expect(onChange).toHaveBeenCalledWith({ variant_a: 70, variant_b: 30 });
-    });
-
-    it('should handle percentage values between 0 and 100 in two-variant mode', () => {
-      const onChange = vi.fn();
-      render(
-        <RolloutPercentageConfig
-          distribution={{ variant_a: 0, variant_b: 100 }}
-          onChange={onChange}
-          variants={mockVariants}
-        />,
-      );
-
-      const percentages = screen.getAllByText(/\d+%/);
-      expect(percentages.length).toBeGreaterThan(0);
-      expect(percentages.some((el) => el.textContent?.includes('0'))).toBe(
-        true,
-      );
-      expect(percentages.some((el) => el.textContent?.includes('100'))).toBe(
-        true,
-      );
-    });
-  });
-
   describe('total calculation', () => {
     it('should calculate total correctly for multiple variants', () => {
       const onChange = vi.fn();
@@ -477,32 +484,35 @@ describe('RolloutPercentageConfig', () => {
       expect(screen.getByText('100%')).toBeInTheDocument();
     });
 
+    const totalLine = () =>
+      screen.getByText((content) =>
+        content.startsWith('Features.Targeting.RolloutPercentageForm.total'),
+      );
+
     it('should show warning style when total != 100%', () => {
-      const onChange = vi.fn();
-      const { container } = render(
+      render(
         <RolloutPercentageConfig
           distribution={{ variant_a: 50 }}
-          onChange={onChange}
+          onChange={vi.fn()}
           variants={mockVariants}
         />,
       );
 
-      const totalElement = container.querySelector('.text-destructive-subtle-foreground');
-      expect(totalElement).toBeInTheDocument();
+      expect(totalLine()).toHaveClass('text-destructive-subtle-foreground');
+      expect(totalLine()).not.toHaveClass('text-muted-foreground');
     });
 
     it('should show normal style when total = 100%', () => {
-      const onChange = vi.fn();
-      const { container } = render(
+      render(
         <RolloutPercentageConfig
           distribution={{ variant_a: 50, variant_b: 50 }}
-          onChange={onChange}
+          onChange={vi.fn()}
           variants={mockVariants}
         />,
       );
 
-      const totalElement = container.querySelector('.text-muted-foreground');
-      expect(totalElement).toBeInTheDocument();
+      expect(totalLine()).toHaveClass('text-muted-foreground');
+      expect(totalLine()).not.toHaveClass('text-destructive-subtle-foreground');
     });
   });
 
@@ -565,6 +575,52 @@ describe('RolloutPercentageConfig', () => {
 
       // In two-variant mode, percentages are displayed together in format "35% / 65%"
       expect(screen.getByText('35% / 65%')).toBeInTheDocument();
+    });
+
+    it('should move the two-variant slider and keep the two shares at 100', async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      render(
+        <RolloutPercentageConfig
+          distribution={{ variant_a: 50, variant_b: 50 }}
+          onChange={onChange}
+          variants={mockVariants}
+        />,
+      );
+
+      (await screen.findByRole('slider')).focus();
+      await user.keyboard('{ArrowRight}');
+
+      expect(onChange).toHaveBeenCalledWith({ variant_a: 51, variant_b: 49 });
+    });
+
+    it('should scale the other variants to keep the total at 100 when a slider moves', async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      render(
+        <RolloutPercentageConfig
+          distribution={{ variant_a: 30, variant_b: 30, variant_c: 40 }}
+          onChange={onChange}
+          variants={mockVariants}
+        />,
+      );
+
+      // One slider per variant, in the order of the distribution
+      (await screen.findAllByRole('slider'))[0].focus();
+      await user.keyboard('{End}');
+
+      // variant_a at 100: 100 + 30 + 40 = 170, scaled back to 100
+      expect(onChange).toHaveBeenCalledTimes(1);
+      const distribution = onChange.mock.calls[0][0] as Record<string, number>;
+      expect(Object.keys(distribution)).toEqual([
+        'variant_a',
+        'variant_b',
+        'variant_c',
+      ]);
+      expect(distribution.variant_a).toBe(59);
+      expect(
+        Object.values(distribution).reduce((sum, value) => sum + value, 0),
+      ).toBe(100);
     });
 
     it('should call onChange when slider value changes', async () => {

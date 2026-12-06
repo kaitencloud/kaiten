@@ -24,7 +24,7 @@ The same module, `src/e2e/msw/problem-code-check.ts`, runs in three places:
 
 | Suite | Where it looks | What fails |
 | --- | --- | --- |
-| Unit | `response:mocked` of the Node server (`src/__tests__/msw-setup.ts`) | The test, in its `afterEach` |
+| Unit | `response:mocked` of the Node server (`src/__tests__/msw-setup.ts`) | The test, once it is over (`onTestFinished`) |
 | Application E2E | The responses the page receives (`page.on('response')` in `e2e/app/_support/app-test.ts`), judged once the test is over | The test |
 | Storybook | `response:mocked` of the page network (`.storybook/msw.ts`), read by the preview's `afterEach` | The story |
 

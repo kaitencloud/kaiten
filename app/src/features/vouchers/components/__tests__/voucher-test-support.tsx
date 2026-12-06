@@ -11,6 +11,7 @@ import {
   handleListAddons,
   handleListCustomers,
   handleListEntitlements,
+  handleListLicenseFamilies,
 } from '@/api-client/msw.gen';
 import {
   pageOf,
@@ -102,6 +103,9 @@ export function serveReferences({
     handleGetLicenses(() => HttpResponse.json(pageOf(licenses))),
     handleListAddons(() => HttpResponse.json(pageOf(addons))),
     handleListEntitlements(() => HttpResponse.json(pageOf(entitlements))),
+    // The offer of a boost reads the license families, for what each head grants: a
+    // test that is about it declares them.
+    handleListLicenseFamilies(() => HttpResponse.json(pageOf([]))),
   );
 }
 

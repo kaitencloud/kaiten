@@ -25,6 +25,7 @@ import { billingCapabilitiesProfiles } from '../../../../../../../../../e2e/app/
 import { instanceUsageQueryOptions } from '../../../../../../hooks/instance-detail/instance-detail-query-options';
 import { INSTANCE, subscription } from '../../__tests__/lifecycle-fixtures';
 import { InstanceAddonsCard } from '../instance-addons-card';
+import { TEST_ZONES, useTimeZone } from '@/test-fixtures/time-zone';
 import { buildPrice } from '../../../../../../../../../e2e/app/_support/fixtures';
 import {
   heldSeats,
@@ -85,6 +86,9 @@ beforeEach(() => {
   server.use(
     handleGetBillingCapabilities({ body: billingCapabilitiesProfiles.stackWithAddons() }),
     handleListAddons({ body: pageOf([SEATS_V1, STORAGE_V1]) }),
+    // The page around the card reads the usage of the instance (the observer below
+    // stands in for it): nothing is used, unless `serveHeld` says what is.
+    handleGetEntitlementsUsageMetrics({ body: [] }),
   );
 });
 
@@ -258,12 +262,13 @@ describe('what the card lists', () => {
     expect(within(card).getByTestId('addons-note')).toHaveTextContent(NOTE);
   });
 
-  it('dates the attachment by the UTC day, marked, whatever the zone of the browser: the tab dates everything else that way', async () => {
-    // Late on the 8th in UTC is already the 9th at Kiritimati, 14 hours ahead.
-    const originalZone = process.env.TZ;
-    process.env.TZ = 'Pacific/Kiritimati';
-    try {
-      serveHeld([heldSeats({ attachedAt: '2026-09-08T23:30:00.000Z' })]);
+  // The attachment is on the 7th in UTC, and not on the 7th in either zone: late on it
+  // is already the 8th at Kiritimati, and early on it is still the 6th at Los Angeles.
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
+
+    it('dates the attachment by the UTC day, marked, whatever the zone of the browser: the tab dates everything else that way', async () => {
+      serveHeld([heldSeats({ attachedAt: utcMoment })]);
       renderCard();
 
       const card = await screen.findByTestId('instance-addons');
@@ -271,15 +276,10 @@ describe('what the card lists', () => {
         'tr',
       ) as HTMLElement;
 
-      expect(row).toHaveTextContent('Sep 8, 2026 (UTC)');
-      expect(row).not.toHaveTextContent('Sep 9, 2026');
-    } finally {
-      if (originalZone === undefined) {
-        delete process.env.TZ;
-      } else {
-        process.env.TZ = originalZone;
-      }
-    }
+      expect(row).toHaveTextContent('Oct 7, 2026 (UTC)');
+      expect(row).not.toHaveTextContent('Oct 6, 2026');
+      expect(row).not.toHaveTextContent('Oct 8, 2026');
+    });
   });
 
   it('says what an add-on bills on usage, on top of its flat fee, and alone when it sells nothing else', async () => {
