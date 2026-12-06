@@ -2535,6 +2535,19 @@ export default {
           title_other: 'Abandonner {{count}} modifications non enregistrées ?',
           description:
             'Les cellules modifiées dans la matrice reprennent leur valeur enregistrée. Rien n’a été envoyé.',
+          edits:
+            'Les cellules modifiées dans la matrice reprennent leur valeur enregistrée ; aucune de ces modifications n’a été envoyée.',
+          unfinished_one:
+            'Le brouillon {{drafts}} a été créé par un enregistrement qui ne s’est pas terminé. Il reste un brouillon avec ce que cet enregistrement a écrit : {{lacks}} qui restaient à reprendre de {{bases}} ne seront pas écrits, et rien ne le signalera plus comme inachevé.',
+          unfinished_other:
+            'Les brouillons {{drafts}} ont été créés par un enregistrement qui ne s’est pas terminé. Ils restent des brouillons avec ce que cet enregistrement a écrit : {{lacks}} qui restaient à reprendre de {{bases}} ne seront pas écrits, et rien ne les signalera plus comme inachevés.',
+          version: '{{name}} v{{number}}',
+          Lacks: {
+            grants: 'les droits',
+            notes: 'les notes',
+            prices: 'les prix',
+            rules: 'les règles de conversion',
+          },
           keep: 'Continuer à modifier',
           confirm: 'Abandonner',
         },

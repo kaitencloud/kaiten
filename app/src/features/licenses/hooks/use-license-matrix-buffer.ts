@@ -33,6 +33,7 @@ export function useLicenseMatrixBuffer() {
   const count = useStore(buffer.store, selectMatrixEditCount);
   const versionCount = useStore(buffer.store, selectMatrixEditedVersionCount);
   const copyCount = useStore(buffer.store, selectMatrixPendingCopyCount);
+  const copies = useStore(buffer.store, (state) => state.copies);
   const guard = useDirtyGuard({ drops: leavesLicenseMatrix });
   const mayUpdate = useCanPerform('license.update');
   const mayCreateVersion = useCanPerform('license.createVersion');
@@ -63,6 +64,7 @@ export function useLicenseMatrixBuffer() {
   return {
     ...editing,
     buffer,
+    copies,
     copyCount,
     count,
     editing,

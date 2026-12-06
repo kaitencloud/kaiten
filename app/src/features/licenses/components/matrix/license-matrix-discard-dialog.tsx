@@ -1,4 +1,6 @@
 import { useTranslation } from 'react-i18next';
+import { useAiAccess } from '@/domains/ai-credits';
+import { useBillingCapabilities } from '@/domains/billing';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -9,9 +11,16 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import {
+  matrixDiscardDescription,
+  type MatrixUnfinishedDraft,
+} from '../../utils/license-matrix-discard.utils';
 
 type LicenseMatrixDiscardDialogProps = {
+  /** The unsaved edits: of grants and of notes. */
   count: number;
+  /** The drafts a save made and did not finish. */
+  drafts: readonly MatrixUnfinishedDraft[];
   onCancel: () => void;
   onConfirm: () => void;
   open: boolean;
@@ -20,25 +29,42 @@ type LicenseMatrixDiscardDialogProps = {
 /**
  * Asked before the matrix's unsaved changes are dropped: by "Discard", by
  * the List tab, or by leaving the page. The guard of the matrix opens it.
+ * It says what is lost: the edits, none of which was sent, and, for a draft
+ * a save left unfinished, what that draft will go without.
  */
 export function LicenseMatrixDiscardDialog({
   count,
+  drafts,
   onCancel,
   onConfirm,
   open,
 }: LicenseMatrixDiscardDialogProps) {
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
+  const access = useAiAccess();
+  const { isEnabled: hasBilling } = useBillingCapabilities();
+  const description = matrixDiscardDescription(
+    t,
+    i18n.language,
+    count,
+    drafts,
+    {
+      prices: hasBilling,
+      rules:
+        access.allows('listConversionRules') &&
+        access.allows('createConversionRule'),
+    },
+  );
 
   return (
     <AlertDialog onOpenChange={(next) => !next && onCancel()} open={open}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {t('Pages.Licenses.Matrix.Discard.title', { count })}
+            {t('Pages.Licenses.Matrix.Discard.title', {
+              count: count + drafts.length,
+            })}
           </AlertDialogTitle>
-          <AlertDialogDescription>
-            {t('Pages.Licenses.Matrix.Discard.description')}
-          </AlertDialogDescription>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>

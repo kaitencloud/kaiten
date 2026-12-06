@@ -2488,6 +2488,19 @@ export default {
           title_other: 'Discard {{count}} unsaved changes?',
           description:
             'The cells you changed in the matrix go back to their saved values. Nothing was sent.',
+          edits:
+            'The cells you changed in the matrix go back to their saved values; none of these changes was sent.',
+          unfinished_one:
+            'Draft {{drafts}} was made by a save that did not finish. It stays a draft with what that save wrote: {{lacks}} still to come from {{bases}} will not be written, and nothing will mark it as unfinished.',
+          unfinished_other:
+            'Drafts {{drafts}} were made by a save that did not finish. They stay drafts with what that save wrote: {{lacks}} still to come from {{bases}} will not be written, and nothing will mark them as unfinished.',
+          version: '{{name}} v{{number}}',
+          Lacks: {
+            grants: 'the grants',
+            notes: 'the notes',
+            prices: 'the prices',
+            rules: 'the conversion rules',
+          },
           keep: 'Keep editing',
           confirm: 'Discard',
         },

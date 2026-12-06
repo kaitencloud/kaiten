@@ -32,6 +32,7 @@ import {
 } from '../../utils/license-matrix-columns.utils';
 import type { MatrixCellValue } from '../../utils/license-matrix-cells.utils';
 import { buildMatrixCsv } from '../../utils/license-matrix-csv.utils';
+import { unfinishedDrafts } from '../../utils/license-matrix-discard.utils';
 import { LicenseMatrixChangesBar } from './license-matrix-changes-bar';
 import { LicenseMatrixDiscardDialog } from './license-matrix-discard-dialog';
 import { LicenseMatrixEditingProvider } from './license-matrix-editing-context';
@@ -88,6 +89,24 @@ function exportCsv(
     new Blob([csv], { type: 'text/csv;charset=utf-8;' }),
     `licenses-matrix-${stamp}.csv`,
   );
+}
+
+/** A version by its family's name and its number, as the matrix loaded it; else its slug. */
+function versionName(
+  t: TFunction,
+  families: readonly MatrixFamily[],
+  slug: string,
+) {
+  for (const family of families) {
+    const version = family.versions.find((license) => license.slug === slug);
+    if (version) {
+      return t('Pages.Licenses.Matrix.Discard.version', {
+        name: family.name,
+        number: version.version,
+      });
+    }
+  }
+  return slug;
 }
 
 /** The family of a key, as the matrix loaded it. */
@@ -256,7 +275,10 @@ export function LicenseMatrix({ search }: { search: LicensesPageSearch }) {
         />
       ) : null}
       <LicenseMatrixDiscardDialog
-        count={buffer.count + buffer.copyCount}
+        count={buffer.count}
+        drafts={unfinishedDrafts(buffer.copies, (slug) =>
+          versionName(t, view.families, slug),
+        )}
         onCancel={guard.cancel}
         onConfirm={guard.confirm}
         open={guard.asking && !locked}
