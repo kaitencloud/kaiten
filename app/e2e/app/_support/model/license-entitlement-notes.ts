@@ -63,7 +63,7 @@ function refuseOffContract(entries: LicenseEntitlementNoteChanges['entries']) {
         ]
       : []),
     ...entries.flatMap((entry, index) =>
-      [...entry.note].length > MAX_NOTE_LENGTH
+      Array.from(entry.note).length > MAX_NOTE_LENGTH
         ? [
             {
               location: entryAt(index, 'note'),
