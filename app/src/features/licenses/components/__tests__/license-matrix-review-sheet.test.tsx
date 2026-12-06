@@ -265,9 +265,17 @@ describe('LicenseMatrixReviewSheet', () => {
       true,
     );
 
-    expect(
-      screen.getByRole('button', { name: `${REVIEW}.saving` }),
-    ).toBeDisabled();
+    // The button pressed keeps the focus in the sheet: marked, not disabled.
+    const saving = screen.getByRole('button', { name: `${REVIEW}.saving` });
+    expect(saving).toHaveAttribute('aria-disabled', 'true');
+    expect(saving).toBeEnabled();
+    await user.click(saving);
+    expect(review.confirm).not.toHaveBeenCalled();
+    // The body, its controls disabled, takes the focus to scroll.
+    expect(screen.getByRole('group', { name: `${REVIEW}.title` })).toHaveAttribute(
+      'tabindex',
+      '0',
+    );
     expect(
       screen.getByRole('button', { name: `${REVIEW}.keepEditing` }),
     ).toBeDisabled();

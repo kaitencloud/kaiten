@@ -94,7 +94,10 @@ function ReviewColumns({
  *
  * While the save runs the sheet stays open and still: no Escape, no click
  * outside, no close button and none of its controls, so that nothing changes
- * the buffer the save is writing from.
+ * the buffer the save is writing from. The save button the person pressed
+ * keeps the focus inside the sheet (`aria-disabled`, not `disabled`, which
+ * would drop it to the page behind), and the body, whose controls are all
+ * disabled then, takes the keyboard's focus to scroll.
  */
 export function LicenseMatrixReviewSheet(props: LicenseMatrixReviewSheetProps) {
   const { t } = useTranslation();
@@ -159,8 +162,10 @@ export function LicenseMatrixReviewSheet(props: LicenseMatrixReviewSheetProps) {
         </SheetHeader>
         {/* Disabled as a whole while the save runs, and still read. */}
         <fieldset
+          aria-label={saving ? t(`${REVIEW}.title`) : undefined}
           className="m-0 flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto border-0 p-4"
           disabled={saving}
+          tabIndex={saving ? 0 : undefined}
         >
           {renderBody()}
         </fieldset>
@@ -174,8 +179,12 @@ export function LicenseMatrixReviewSheet(props: LicenseMatrixReviewSheetProps) {
             {t(`${REVIEW}.keepEditing`)}
           </Button>
           <Button
-            disabled={!canSave || saving}
-            onClick={() => void review.confirm()}
+            aria-disabled={saving || undefined}
+            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            disabled={!canSave && !saving}
+            onClick={() => {
+              if (!saving) void review.confirm();
+            }}
             type="button"
           >
             {saveLabel()}

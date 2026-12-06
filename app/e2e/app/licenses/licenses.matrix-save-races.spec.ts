@@ -81,11 +81,15 @@ test.describe('saving the licence matrix while things move', () => {
     await matrix.saveButton().click();
     await expect.poll(held.reached).toBe(1);
 
-    // The review stays open, and nothing in it can be used.
+    // The review stays open, and nothing in it can be used. The button
+    // pressed keeps the focus inside it, and the body can be scrolled.
     const review = matrix.review();
+    const saving = review.getByRole('button', { name: 'Saving…' });
+    await expect(saving).toBeDisabled();
+    await expect(saving).toBeFocused();
     await expect(
-      review.getByRole('button', { name: 'Saving…' }),
-    ).toBeDisabled();
+      review.getByRole('group', { name: 'Review changes' }),
+    ).toHaveAttribute('tabindex', '0');
     await expect(
       review.getByRole('button', { name: 'Keep editing' }),
     ).toBeDisabled();
