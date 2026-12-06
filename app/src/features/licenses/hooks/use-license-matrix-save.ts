@@ -33,11 +33,14 @@ import {
   selectMatrixNoteEdits,
 } from '../store';
 import {
+  findPlanConflicts,
   matrixConflictKey,
   matrixNoteConflictKey,
+  uniqueConflicts,
 } from '../utils/license-matrix-conflicts.utils';
 import { describeNoteRefusal } from '../utils/license-note-refusals.utils';
 import {
+  type MatrixColumnPlan,
   type MatrixDraftChoice,
   planMatrixSave,
 } from '../utils/license-matrix-save.utils';
@@ -206,9 +209,11 @@ function useMatrixCatalogue(): ReadonlyMap<string, Entitlement> {
 /**
  * The review and the save of the matrix's buffer. `read` reads again every
  * version the save touches and lists what changed on the server since the
- * matrix loaded it; `plan` says what saving writes; `save` reads again, stops
- * on a change the person has not seen, and otherwise writes each version to
- * its target, then refreshes once.
+ * matrix loaded it; `plan` says what saving writes; `save` reads again, adds
+ * what changed since the review on the versions its plans write on (the
+ * draft a published column continues included), stops on a change the
+ * person has not seen, and otherwise writes each version to its target, then
+ * refreshes once.
  */
 export function useLicenseMatrixSave({
   buffer,
@@ -254,8 +259,21 @@ export function useLicenseMatrixSave({
     async (
       choices: MatrixDraftChoices,
       acknowledged: ReadonlySet<string>,
+      reviewed: readonly MatrixColumnPlan[],
     ): Promise<MatrixSaveResult> => {
-      const snapshot = await read();
+      const reread = await read();
+      const moved = findPlanConflicts(reviewed, reread.fresh, catalogue);
+      const snapshot: MatrixSaveSnapshot = {
+        ...reread,
+        conflicts: uniqueConflicts(
+          [...reread.conflicts, ...moved.conflicts],
+          matrixConflictKey,
+        ),
+        noteConflicts: uniqueConflicts(
+          [...reread.noteConflicts, ...moved.noteConflicts],
+          matrixNoteConflictKey,
+        ),
+      };
       if (
         snapshot.conflicts.some(
           (conflict) => !acknowledged.has(matrixConflictKey(conflict)),

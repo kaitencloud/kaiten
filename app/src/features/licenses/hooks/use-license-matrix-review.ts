@@ -73,18 +73,26 @@ export function useLicenseMatrixReview(
   /** Takes the saved values of the cells changed since the matrix read them. */
   async function reload() {
     if (state.status !== 'ready') return;
-    for (const { edit } of state.snapshot.conflicts) {
-      buffer.actions.revert(edit.versionSlug, edit.entitlementSlug);
+    // A conflict found on the version a plan writes drops the edits behind it.
+    for (const { drops, edit } of state.snapshot.conflicts) {
+      for (const cell of drops ?? [edit]) {
+        buffer.actions.revert(cell.versionSlug, cell.entitlementSlug);
+      }
     }
     buffer.actions.discardNotes(
-      state.snapshot.noteConflicts.map(({ edit }) => edit),
+      state.snapshot.noteConflicts.flatMap(
+        ({ drops, edit }) => drops ?? [edit],
+      ),
     );
     await invalidateLicenseLists(queryClient);
     if (isEmpty()) close();
     else await load();
   }
 
-  /** Saves; the conflicts the sheet shows are the ones the person chose to overwrite. */
+  /**
+   * Saves what the sheet shows: the conflicts it lists are the ones the
+   * person chose to overwrite, and its plans what they read.
+   */
   async function confirm() {
     if (state.status !== 'ready') return;
     setSaving(true);
@@ -95,6 +103,7 @@ export function useLicenseMatrixReview(
           ...state.snapshot.conflicts.map(matrixConflictKey),
           ...state.snapshot.noteConflicts.map(matrixNoteConflictKey),
         ]),
+        save.plan(state.snapshot, choices),
       );
       if (result.kind === 'conflicts') {
         setState({ snapshot: result.snapshot, status: 'ready' });

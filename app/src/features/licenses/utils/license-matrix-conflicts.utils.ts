@@ -20,14 +20,26 @@ import {
   type MatrixNoteMap,
   sameNote,
 } from './license-matrix-notes.utils';
+import type {
+  MatrixColumnPlan,
+  MatrixVersionState,
+} from './license-matrix-save.types';
 
 const editableCell = (
   cell: ReturnType<typeof cellOfGrants>,
 ): MatrixEditValue | undefined =>
   cell && cell.kind !== 'combined' ? cell : undefined;
 
-/** A cell whose saved value is no longer the one the matrix had loaded. */
-export type MatrixConflict = { edit: MatrixEdit; now: MatrixEditValue };
+/**
+ * A cell whose saved value is no longer the one the matrix had loaded, or the
+ * review showed. "Reload" drops `drops`, the buffer's edits behind it, or
+ * `edit` itself when it is one.
+ */
+export type MatrixConflict = {
+  drops?: readonly MatrixEdit[];
+  edit: MatrixEdit;
+  now: MatrixEditValue;
+};
 
 /**
  * The cells changed on the server since the matrix read them: what the save
@@ -89,8 +101,12 @@ export function findCopyConflicts(
 export const matrixConflictKey = ({ edit, now }: MatrixConflict) =>
   `${edit.versionSlug}:${edit.entitlementSlug}:${matrixCellKey(now)}`;
 
-/** A cell whose saved note is no longer the one the matrix had loaded. */
-export type MatrixNoteConflict = { edit: MatrixNoteEdit; now: MatrixNote };
+/** A cell whose saved note is no longer the one the matrix had loaded, or the review showed. */
+export type MatrixNoteConflict = {
+  drops?: readonly MatrixNoteEdit[];
+  edit: MatrixNoteEdit;
+  now: MatrixNote;
+};
 
 /**
  * The notes changed on the server since the matrix read them, as the grants'
@@ -117,3 +133,89 @@ export function findNoteConflicts(
 /** One key per note conflict and per note found. */
 export const matrixNoteConflictKey = ({ edit, now }: MatrixNoteConflict) =>
   `note:${edit.versionSlug}:${edit.entitlementSlug}:${now.toDecide}:${now.note}`;
+
+/** The version a plan writes on, as read now: the base of a new draft, which does not exist yet. */
+function writtenOn(
+  plan: MatrixColumnPlan,
+  fresh: ReadonlyMap<string, MatrixVersionState>,
+) {
+  const slug = plan.create ? plan.sourceSlug : plan.targetSlug;
+  const held = slug ? fresh.get(slug) : undefined;
+  return slug && held && !held.gone ? { held, slug } : undefined;
+}
+
+/**
+ * The cells that moved on the server since the review showed what saving
+ * writes: each planned change of `reviewed`, the plans the review showed,
+ * compared with what the version the plan writes on holds now, the family's
+ * draft a published column continues included. The edits are compared with
+ * the version they were made on apart (`findMatrixConflicts`); this is what
+ * lets "Overwrite and save" write over exactly what the review listed. A
+ * cell that now holds what the plan writes is no conflict, and a new draft's
+ * notes, taken from its base as it is read when the save starts, write over
+ * nobody's.
+ */
+export function findPlanConflicts(
+  reviewed: readonly MatrixColumnPlan[],
+  fresh: ReadonlyMap<string, MatrixVersionState>,
+  catalogue: MatrixCatalogue,
+): { conflicts: MatrixConflict[]; noteConflicts: MatrixNoteConflict[] } {
+  const conflicts: MatrixConflict[] = [];
+  const noteConflicts: MatrixNoteConflict[] = [];
+  for (const plan of reviewed) {
+    const on = plan.blocked ? undefined : writtenOn(plan, fresh);
+    if (!on) continue;
+    const cell = {
+      familyKey: plan.familyKey,
+      versionSlug: on.slug,
+    };
+    for (const { after, before, entitlementSlug } of plan.changes) {
+      const now = editableCell(
+        cellOfGrants(catalogue, on.held.grants, entitlementSlug),
+      );
+      if (!now || sameMatrixValue(now, before) || sameMatrixValue(now, after)) {
+        continue;
+      }
+      conflicts.push({
+        drops: plan.edits.filter(
+          (edit) => edit.entitlementSlug === entitlementSlug,
+        ),
+        edit: {
+          ...cell,
+          after,
+          before,
+          destination: 'version',
+          entitlementSlug,
+        },
+        now,
+      });
+    }
+    if (plan.create) continue;
+    for (const { after, before, entitlementSlug } of plan.notes.changes) {
+      const now = on.held.notes.get(entitlementSlug) ?? EMPTY_NOTE;
+      if (sameNote(now, before) || sameNote(now, after)) continue;
+      noteConflicts.push({
+        drops: plan.notes.moved.filter(
+          (edit) => edit.entitlementSlug === entitlementSlug,
+        ),
+        edit: { ...cell, after, before, entitlementSlug },
+        now,
+      });
+    }
+  }
+  return { conflicts, noteConflicts };
+}
+
+/** Conflicts found twice, by the edits and by the plans, listed once. */
+export function uniqueConflicts<T extends MatrixConflict | MatrixNoteConflict>(
+  conflicts: readonly T[],
+  key: (conflict: T) => string,
+): T[] {
+  const seen = new Set<string>();
+  return conflicts.filter((conflict) => {
+    const id = key(conflict);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
