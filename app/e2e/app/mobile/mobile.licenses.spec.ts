@@ -224,6 +224,12 @@ test.describe('the licence matrix, on the narrowest phone', () => {
         await expect(
           editor.getByRole('textbox', { name: /Overage/ }),
         ).toBeVisible();
+      } else {
+        // The JSON editor is fetched when first drawn, and is taller than the
+        // placeholder it replaces: the editor at its full height first.
+        await expect(
+          editor.getByRole('textbox', { name: 'Configuration of Branding' }),
+        ).toBeVisible();
       }
       const popover = page.locator('[data-slot="popover-content"][data-open]');
       const box = await popover.boundingBox();
@@ -232,8 +238,12 @@ test.describe('the licence matrix, on the narrowest phone', () => {
       expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(420);
 
       const apply = editor.getByRole('button', { name: 'Apply' });
-      await apply.scrollIntoViewIfNeeded();
-      await expect(apply).toBeInViewport();
+      // The popover may still be placed or measured once more after a
+      // scroll: scroll again until Apply is in view.
+      await expect(async () => {
+        await apply.scrollIntoViewIfNeeded();
+        await expect(apply).toBeInViewport({ timeout: 1_000 });
+      }).toPass();
       await expectWithinScreen(popover);
       await editor.getByRole('button', { name: 'Cancel' }).click();
       await expect(editor).toBeHidden();
