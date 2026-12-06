@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '../_support/app-test';
 import { expectToast } from '../_support/assertions/toast';
 import { LicenseMatrixDriver } from '../_support/drivers/license-matrix.driver';
@@ -7,7 +8,8 @@ import { createLicenseMatrixSaveModel } from './licenses.scenarios';
 // What the matrix's cells show now, the unsaved edits on top of what is saved:
 // "differences only" compares that, and keeps a row while it is being edited;
 // a combined entitlement shows the total its sources make, and follows the
-// unsaved edits of its sources without being an edit itself.
+// unsaved edits of its sources without being an edit itself. The CSV writes
+// the saved values, and says so while edits are pending.
 
 test.describe('what the licence matrix shows now', () => {
   let matrix: LicenseMatrixDriver;
@@ -55,6 +57,44 @@ test.describe('what the licence matrix shows now', () => {
     await expect(matrix.changes()).toHaveCount(0);
     await expect(row('Seats')).toHaveCount(0);
     await expect(row('Branding')).toBeVisible();
+  });
+
+  test('exports the saved values while edits are pending, and says so', async ({
+    page,
+  }, testInfo) => {
+    const exportButton = page.getByRole('button', { name: 'Export CSV' });
+    const note = page.getByText('Exports the saved values only');
+    await page.getByRole('switch', { name: 'Differences only' }).click();
+    await expect(note).toHaveCount(0);
+
+    // Pro's Seats set to Starter's 10: the grid keeps Seats for its edit, and
+    // Capacity, now 15 units on both, leaves the screen.
+    await matrix.setLimit('Seats', 'Pro', '10');
+    await expect(row('Capacity')).toHaveCount(0);
+    await expect(note).toBeVisible();
+    await expect(exportButton).toHaveAccessibleDescription(
+      'Exports the saved values only',
+    );
+
+    const download = page.waitForEvent('download');
+    await exportButton.click();
+    const filePath = testInfo.outputPath('matrix.csv');
+    await (await download).saveAs(filePath);
+    const lines = (await readFile(filePath, 'utf8')).split(/\r?\n/);
+    // As saved, Seats and Capacity differ: both are written, with Pro's saved
+    // values, not the edit the grid shows.
+    const line = (slug: string) =>
+      lines.find((item) => item.includes(`,${slug},`));
+    expect(line('seats')).toContain('"50, soft limit +20%"');
+    expect(line('capacity')).toContain('75 units');
+
+    // Discarded, nothing is pending: the line goes.
+    await matrix.changes().getByRole('button', { name: 'Discard' }).click();
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Discard' })
+      .click();
+    await expect(note).toHaveCount(0);
   });
 
   test('shows a combined entitlement’s total, and follows an unsaved edit of its sources', async () => {

@@ -1,8 +1,11 @@
+import Papa from 'papaparse';
 import { describe, expect, it } from 'vite-plus/test';
 import type { Entitlement } from '@/api-client';
 import type { MatrixVersionGrants } from '../../queries/license-matrix-query-options';
-import { isIncluded, type MatrixCellValue } from '../license-matrix-cells.utils';
+import { isIncluded, matrixCellKey, type MatrixCellValue } from '../license-matrix-cells.utils';
+import type { MatrixColumn } from '../license-matrix-columns.utils';
 import { thresholdOfGrant } from '../license-matrix-combined.utils';
+import { buildMatrixCsv } from '../license-matrix-csv.utils';
 import type { MatrixNote } from '../license-matrix-notes.utils';
 import { indexMatrixNotes } from '../license-matrix-notes.utils';
 import {
@@ -229,6 +232,44 @@ describe('"differences only" on what the cells show now', () => {
     const back = unsavedOf([['a', 'seats', { kind: 'limit', limit: 10, overagePercent: 0, perResource: false }]]);
     expect(kept(SAME, back)).toEqual(['seats']);
     expect(kept(SAME, undefined)).toEqual([]);
+  });
+
+  it('writes the CSV from the saved values, whatever the buffer holds', () => {
+    // Seats in a set to 50, as b holds: the grid shows Seats alone, for its
+    // edit. As saved, Seats and Capacity differ: those are the rows written,
+    // each cell as saved.
+    const context = contextOf([
+      { entitlements: [number('seats', 10)], slug: 'a' },
+      { entitlements: [number('seats', 50)], slug: 'b' },
+    ]);
+    const fifty = unsavedOf([['a', 'seats', { kind: 'limit', limit: 50, overagePercent: 0, perResource: false }]]);
+    const all = buildMatrixRowGroups(CATALOGUE, '');
+    const view = {
+      columns: ['a', 'b'].map(
+        (slug) => ({ family: { name: slug.toUpperCase() }, license: { slug, version: '1' } }) as MatrixColumn,
+      ),
+      context,
+      groups: matrixDifferences(all, ['a', 'b'], context, fifty),
+      savedGroups: matrixDifferences(all, ['a', 'b'], context),
+    };
+    expect(view.groups.flatMap((group) => group.rows.map((item) => item.slug))).toEqual(['seats']);
+
+    const csv = buildMatrixCsv(view, {
+      cell: matrixCellKey,
+      column: (column) => column.family.name,
+      entitlement: 'Entitlement',
+      group: 'Group',
+      noGroup: 'None',
+      note: () => 'Note',
+      slug: 'Slug',
+      toDecide: () => 'To decide',
+      toDecideMark: 'yes',
+    });
+    const rows = (Papa.parse(csv).data as string[][]).slice(1);
+    expect(rows.map((cells) => [cells[2], cells[3], cells[6]])).toEqual([
+      ['seats', 'limit:10:0', 'limit:50:0'],
+      ['capacity', 'combined:6', 'combined:30'],
+    ]);
   });
 
   it('indexes the catalogue by slug, leaving out an entitlement with none', () => {
