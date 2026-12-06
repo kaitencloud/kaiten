@@ -169,7 +169,12 @@ export function LicenseMatrix({ search }: { search: LicensesPageSearch }) {
       .filter((family) => isFamilyShown(family, matrix))
       .map((family) => family.key),
   );
-  const write = useLicenseMatrixSearch(matrix, view.families, shownFamilies);
+  const write = useLicenseMatrixSearch(
+    matrix,
+    view.families,
+    shownFamilies,
+    search.newLicense === true,
+  );
   const saving = useMatrixSaving(view, buffer, write.showVersions);
   const mayCreate = useCanPerform('license.create');
   const shownRows = new Set(
@@ -209,9 +214,7 @@ export function LicenseMatrix({ search }: { search: LicensesPageSearch }) {
             context={view.context}
             emptyMessage={emptyMessage(t, view, matrix)}
             groups={view.groups}
-            onNewLicense={
-              mayCreate ? () => write.setNewLicense(true) : undefined
-            }
+            onNewLicense={mayCreate ? write.openNewLicense : undefined}
             onPickVersion={write.pickVersion}
             onToggleAllVersions={write.toggleAllVersions}
           />
@@ -225,7 +228,7 @@ export function LicenseMatrix({ search }: { search: LicensesPageSearch }) {
       {search.newLicense && mayCreate ? (
         <LicenseMatrixNewLicenseDialog
           columns={view.columns}
-          onClose={() => write.setNewLicense(false)}
+          onClose={write.closeNewLicense}
           onCreated={write.showNewFamily}
         />
       ) : null}

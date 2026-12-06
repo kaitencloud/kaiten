@@ -1,5 +1,6 @@
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useCallback } from 'react';
+import { useRouteDialog } from '@/hooks/use-route-dialog';
 import {
   type LicensesPageSearch,
   type MatrixSearch,
@@ -22,13 +23,28 @@ const toggled = (set: ReadonlySet<string>, key: string) => {
  * What the matrix writes into the URL of the page: each choice of the toolbar
  * and of a column head is a change of the search, so that a link keeps it. A
  * choice that is the default leaves its field out, so one view is one link.
+ *
+ * The dialog of a new licence (`?newLicense=true`) is a route dialog: it is
+ * left by going back to where it was opened from (`useRouteDialog`), and a
+ * creation takes the place of its entry with the matrix showing the new
+ * family, so that Back never reopens it empty.
  */
 export function useLicenseMatrixSearch(
   matrix: MatrixSearch,
   families: readonly MatrixFamily[],
   shownFamilies: ReadonlySet<string>,
+  newLicenseOpen: boolean,
 ) {
   const navigate = useNavigate();
+  // The dialog stands over the path the person is on; an absent parameter
+  // never matches.
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const newLicenseDialog = useRouteDialog({
+    pathname,
+    search: { newLicense: newLicenseOpen ? 'true' : '' },
+  });
 
   const setSearch = useCallback(
     (patch: Partial<LicensesPageSearch>, replace = false) =>
@@ -77,27 +93,42 @@ export function useLicenseMatrixSearch(
     [navigate],
   );
 
-  /**
-   * Closes the dialog of a new licence and shows the family it made: added
-   * to the list of the URL when it holds one.
-   */
-  const showNewFamily = useCallback(
-    (familyKey: string) =>
-      void navigate({
-        search: (previous: LicensesPageSearch) => {
-          const shown = readMatrixSearch(previous).families;
-          return {
-            ...previous,
-            families: shown
-              ? writeSlugList([...shown, familyKey])
-              : previous.families,
-            newLicense: undefined,
-          };
-        },
-        to: '/catalog/licenses',
+  // The page beneath the dialog is the matrix without it.
+  const closeNewLicense = () =>
+    newLicenseDialog.leave({
+      search: (previous: LicensesPageSearch) => ({
+        ...previous,
+        newLicense: undefined,
       }),
-    [navigate],
-  );
+      to: '/catalog/licenses',
+    });
+
+  /**
+   * Shows the family a new licence made. With no list in the URL, every
+   * family that is not wholly archived is shown, the new one too: the matrix
+   * beneath the dialog is that page, and the creation goes back to it. A list
+   * gains the new family, in the place of the dialog's entry. Built at every
+   * render, as the route dialog's functions are.
+   */
+  const showNewFamily = (familyKey: string) => {
+    if (!matrix.families) {
+      closeNewLicense();
+      return;
+    }
+    newLicenseDialog.replaceWith({
+      search: (previous: LicensesPageSearch) => {
+        const shown = readMatrixSearch(previous).families;
+        return {
+          ...previous,
+          families: shown
+            ? writeSlugList([...shown, familyKey])
+            : previous.families,
+          newLicense: undefined,
+        };
+      },
+      to: '/catalog/licenses',
+    });
+  };
 
   function toggleFamily(familyKey: string) {
     const next = toggled(shownFamilies, familyKey);
@@ -115,8 +146,8 @@ export function useLicenseMatrixSearch(
     setDiff: (diff: boolean) => setSearch({ diff: diff || undefined }),
     // Typing replaces the entry: the back button leaves the search, not each letter.
     setQuery: (q: string) => setSearch({ q: q || undefined }, true),
-    setNewLicense: (open: boolean) =>
-      setSearch({ newLicense: open || undefined }),
+    openNewLicense: () => setSearch({ newLicense: true }),
+    closeNewLicense,
     showNewFamily,
     showVersions,
     toggleAllVersions,
