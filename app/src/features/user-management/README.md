@@ -36,9 +36,12 @@ a change of tab, which also drops the editor, is a navigation of its own
 
 Tests cover route normalization, permission inheritance/matrix transformations,
 contract validation, filtering, conflict explanations and query invalidation.
-`app/src/routes/settings/-access.test.tsx` and `access-policy.test.tsx` prove how the
-editors are left, and `app/e2e/app/access/access.editors.dialog-leaving.spec.ts` does it
-end to end.
+`components/access-page.requests.test.tsx` renders the real page against Mock Service
+Worker: disabling a user, deleting a role, the 409 refusals that keep an editor open,
+what a directory reader or a limited manager can and cannot change, and the page asking
+the route to leave once when an editor, or the notice of a user that does not exist, is
+closed. `app/src/routes/settings/-access.test.tsx` proves how the route then leaves the
+editors, and `app/e2e/app/access/access.editors.dialog-leaving.spec.ts` does it end to end.
 
 ## Form refinements
 

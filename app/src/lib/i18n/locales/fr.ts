@@ -1298,6 +1298,9 @@ export default {
               deployment: 'Déploiement',
               metadata: 'Métadonnées',
             },
+            Recovery: {
+              finish: "Ouvrir l'instance",
+            },
             createButton: "Créer l'Instance",
             updateButton: "Mettre à jour l'Instance",
             createSuccess: 'Instance créée avec succès',
@@ -5495,6 +5498,12 @@ export default {
             title: 'Bloquée : {{reason}}',
             description:
               'Après la clôture de la période, le journal d’usage de cette facture a échoué à un contrôle de cohérence. La facture a été composée mais pas émise : la facturation ne facture pas un montant dont elle ne peut pas répondre.',
+            descriptionItemLimit_one:
+              '{{provider}} accepte au plus {{count}} ligne sur une facture, et ce brouillon en demande {{items}}. La facture a été composée mais pas émise.',
+            descriptionItemLimit_other:
+              '{{provider}} accepte au plus {{count}} lignes sur une facture, et ce brouillon en demande {{items}}. La facture a été composée mais pas émise.',
+            descriptionProviderLimit:
+              'Le fournisseur de paiement accepte moins de lignes que ce brouillon n’en a. La facture a été composée mais pas émise.',
             Columns: {
               meter: 'Compteur',
               check: 'Contrôle',

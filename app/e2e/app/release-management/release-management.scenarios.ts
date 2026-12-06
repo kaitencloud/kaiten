@@ -271,6 +271,10 @@ export function createDeploymentZoneEditModel() {
   return new ReleaseManagementAppModel(createBaseSeed());
 }
 
+export function createDeploymentZoneLifecycleModel() {
+  return new ReleaseManagementAppModel(createBaseSeed());
+}
+
 export function createDeploymentFlowModel() {
   return new ReleaseManagementAppModel(createBaseSeed());
 }

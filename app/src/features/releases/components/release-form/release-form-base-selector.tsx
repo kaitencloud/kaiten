@@ -96,7 +96,10 @@ export function ReleaseFormBaseSelector({
               if (value !== null) onPreviousReleaseChange(value);
             }}
           >
-            <SelectTrigger className="w-full">
+            <SelectTrigger
+              aria-label={t('Pages.Releases.Deployments.Form.previousRelease')}
+              className="w-full"
+            >
               <SelectValue
                 placeholder={t(
                   'Pages.Releases.Deployments.Form.selectPreviousRelease',

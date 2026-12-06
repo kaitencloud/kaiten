@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   createMemoryHistory,
@@ -262,6 +262,12 @@ export const InteractiveChangeRelease: Story = {
       name: 'Deploy',
     });
     await expect(deployButton).toBeEnabled();
+    // The list stays in the page while it fades out. Axe checks the story as soon as
+    // `play` returns and reads that closing list as an unnamed one, so end on the
+    // settled screen: the list gone.
+    await waitFor(() =>
+      expect(within(document.body).queryByRole('listbox')).not.toBeInTheDocument(),
+    );
   },
 };
 

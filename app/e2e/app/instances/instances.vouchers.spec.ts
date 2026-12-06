@@ -134,6 +134,7 @@ test.describe('applying a code', () => {
     expect(
       Number(after.replace(/,/g, '')) - Number(before.replace(/,/g, '')),
     ).toBe(100_000);
+    await expect.poll(() => writes.length).toBe(2);
     expect(
       writes.map(({ method, pathname }) => `${method} ${pathname}`),
     ).toEqual([
@@ -399,7 +400,7 @@ test.describe('applying a code', () => {
     await expect(vouchers.problem()).toContainText(
       'the period has ended and is being closed',
     );
-    expect(writes).toHaveLength(2);
+    await expect.poll(() => writes.length).toBe(2);
     expect(writes[1].body).toEqual(writes[0].body);
     await vouchers.problem().getByRole('button', { name: 'Retry' }).click();
     await expect(vouchers.outcome()).toBeVisible();

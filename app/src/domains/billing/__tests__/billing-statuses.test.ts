@@ -302,11 +302,12 @@ describe('subscription actions', () => {
 });
 
 describe('the checks that hold a draft', () => {
-  it('knows the three checks the contract has, and none the API might add', () => {
+  it('knows the four reasons the contract has, and none the API might add', () => {
     for (const reason of [
       'LEDGER_SEQUENCE_GAP',
       'LEDGER_CHAIN_BREAK',
       'LEDGER_COUNTER_MISMATCH',
+      'PROVIDER_ITEM_LIMIT',
     ]) {
       expect(isKnownHoldReason(reason), reason).toBe(true);
     }

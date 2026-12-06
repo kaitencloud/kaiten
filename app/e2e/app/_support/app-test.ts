@@ -4,6 +4,7 @@ import {
   problemCodeViolation,
   type ProblemCodeViolation,
 } from '@/e2e/msw/problem-code-check';
+import { e2eNowInstant } from './clock';
 import { startE2ECoverage, stopE2ECoverage } from './coverage';
 import { describePageErrors, unexpectedPageErrors } from './page-errors';
 
@@ -45,6 +46,10 @@ export const test = base.extend({
     // listed, with their reason, in ./page-errors.ts.
     const pageErrors: Error[] = [];
     page.on('pageerror', (error) => pageErrors.push(error));
+    // A fixed time only: timers still run, so waits and debounces behave as on
+    // the real clock. Set before the page loads, ahead of every page script.
+    const now = e2eNowInstant();
+    if (now) await page.clock.setFixedTime(now);
     // Starts strict MSW even when a spec installs no business model. The
     // default flags are already closed; a spec may install an explicit gate.
     await page.addInitScript(() => {
@@ -88,5 +93,6 @@ export {
   expectErrorToast,
   expectPageHeading,
   expectToast,
+  expectToastGone,
 } from './assertions/toast';
 export { type RecordedWrite, recordWrites } from './assertions/requests';

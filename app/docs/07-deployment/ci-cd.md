@@ -73,8 +73,9 @@ so the bundle builds without it.
 | `e2e_app` | Full Chromium application suite with MSW in 6 shards, including notifications. Each shard builds the app with the E2E switches (`dist-e2e/`, or `dist-e2e-<port>/` when `E2E_APP_PORT` moves the server) and serves that production build with `vp preview`: the suite no longer runs against the dev server |
 | `browser_smoke` | Focused Firefox/WebKit read, keyboard, navigation and dialog smoke |
 | `dev_mock_smoke` | Starts the actual `dev:mock` command and reads/reloads its seeded world, without a stack |
+| `e2e_moved_date` | Nightly only: the billing and instances packs of the application suite, played at 1 March 2028 with `E2E_NOW` (see the E2E README), to catch a spec that reads the real clock before the real date reaches it |
 | `publish_trace_preview` | When a pull request from this repository fails: builds a preview site from the failed shards' Playwright reports, publishes it to GitHub Pages when Pages is configured (otherwise it stays a run artifact), and comments on the pull request |
-| `notify_nightly_failure` | Watches visual, app, Firefox/WebKit and dev bootstrap results; opens an `e2e`/`nightly-failure` issue on failure, or comments on today's |
+| `notify_nightly_failure` | Watches visual, app, Firefox/WebKit, dev bootstrap and moved-date results; opens an `e2e`/`nightly-failure` issue on failure, or comments on today's |
 
 The suites also run on every push to `main` that touches the same paths, on
 manual dispatch, and every night at 03:00 UTC. Locally, from `app/`:

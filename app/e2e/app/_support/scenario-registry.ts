@@ -120,7 +120,11 @@ import {
   createResourcesInstancesModel,
   createTypedMetadataInstanceModel,
 } from '../instances/instances.scenarios';
-import { createAccessModel } from '../access/access.scenarios';
+import {
+  createAccessAdministratorModel,
+  createAccessModel,
+  createAccessReaderModel,
+} from '../access/access.scenarios';
 import {
   createAnonymousCheckoutBillingModel,
   createEmptyPublishableKeysBillingModel,
@@ -153,6 +157,7 @@ import {
   createComponentsCatalogModel,
   createDeploymentFlowModel,
   createDeploymentZoneEditModel,
+  createDeploymentZoneLifecycleModel,
   createNumericSlugZoneModel,
   createReleaseCreationModel,
   createReleaseManagementReadModel,
@@ -411,6 +416,8 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createCustomerScopedInstanceModel,
   ],
   ['access/createAccessModel', createAccessModel],
+  ['access/createAccessAdministratorModel', createAccessAdministratorModel],
+  ['access/createAccessReaderModel', createAccessReaderModel],
   ['integrations/createSdkServiceAccount', createSdkServiceAccount],
   ['integrations/createServiceAccountsModel', createServiceAccountsModel],
   [
@@ -468,6 +475,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   ],
   ['release-management/createDeploymentFlowModel', createDeploymentFlowModel],
   ['release-management/createNumericSlugZoneModel', createNumericSlugZoneModel],
+  [
+    'release-management/createDeploymentZoneLifecycleModel',
+    createDeploymentZoneLifecycleModel,
+  ],
   [
     'release-management/createSupersededReleaseModel',
     createSupersededReleaseModel,
