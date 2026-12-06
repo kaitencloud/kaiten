@@ -81,6 +81,13 @@ export type LicenseMatrixBufferStoreState = {
   edits: MatrixEditIndex;
   /** The cells whose note (its text or its mark) is changed, beside their grant edits. */
   notes: MatrixNoteEditIndex;
+  /**
+   * The drafts that existed before a save, on which it wrote part of what it
+   * carried and then stopped: they hold some of the person's changes already,
+   * and the rest is still in the buffer. Forgotten once a save brings the
+   * draft to its target (`finishCopy`), or when the buffer is discarded.
+   */
+  partlyWritten: ReadonlySet<string>;
 };
 
 /** What the cell editor sends: the edit, with the value the matrix shows as saved. */
@@ -107,8 +114,10 @@ export type LicenseMatrixBufferStoreActions = {
    * "Drop these changes", on a column that cannot be saved.
    */
   discardVersion: (versionSlug: string) => void;
-  /** The draft is finished, or no longer one: forget it. */
+  /** The draft is finished, or no longer one: forget it, as unfinished and as partly written. */
   finishCopy: (draftSlug: string) => void;
+  /** A save wrote on a draft that existed before it, and has not finished it yet. */
+  markPartlyWritten: (draftSlug: string) => void;
   /**
    * Moves the edits a save writes on a version there: the edits it carried
    * go (as `discardEdits` drops them), and `edits`, one per write still to
@@ -198,6 +207,7 @@ export function createLicenseMatrixBufferStore() {
     copies: new Map(),
     edits: new Map(),
     notes: new Map(),
+    partlyWritten: new Set<string>(),
   });
   const update = (change: (edits: MatrixEditIndex) => MatrixEditIndex) =>
     store.setState((state) => ({ ...state, edits: change(state.edits) }));
@@ -225,6 +235,7 @@ export function createLicenseMatrixBufferStore() {
         copies: new Map(),
         edits: new Map(),
         notes: new Map(),
+        partlyWritten: new Set<string>(),
       })),
 
     discardEdits: (carried) =>
@@ -244,8 +255,20 @@ export function createLicenseMatrixBufferStore() {
       store.setState((state) => {
         const copies = new Map(state.copies);
         copies.delete(draftSlug);
-        return { ...state, copies };
+        const partlyWritten = new Set(state.partlyWritten);
+        partlyWritten.delete(draftSlug);
+        return { ...state, copies, partlyWritten };
       }),
+
+    markPartlyWritten: (draftSlug) =>
+      store.setState((state) =>
+        state.partlyWritten.has(draftSlug)
+          ? state
+          : {
+              ...state,
+              partlyWritten: new Set(state.partlyWritten).add(draftSlug),
+            },
+      ),
 
     restate: (carried, toVersionSlug, restated) =>
       update((edits) =>

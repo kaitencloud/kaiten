@@ -20,6 +20,7 @@ export type MatrixSaveDeps = {
     | 'discardEdits'
     | 'discardNoteEdits'
     | 'finishCopy'
+    | 'markPartlyWritten'
     | 'restate'
     | 'restateNotes'
     | 'settleWrite'
@@ -149,8 +150,16 @@ async function runColumn(
   // after a failure they are written there by the next save, not copied again.
   const notes = restatedNoteEdits(plan, targetSlug);
   deps.actions.restateNotes(plan.notes.moved, targetSlug, notes);
+  // A draft that existed holds part of the changes from its first write on,
+  // until the column is done: what discarding would leave there. A new draft
+  // is remembered as unfinished already.
+  const existing = plan.create ? undefined : targetSlug;
+  const wrote = () => {
+    if (existing) deps.actions.markPartlyWritten(existing);
+  };
   for (const op of plan.ops) {
     await deps.writeGrant(targetSlug, op);
+    wrote();
     deps.actions.settleWrite(
       targetSlug,
       op.entitlementSlug,
@@ -161,6 +170,7 @@ async function runColumn(
   // grant made clears its cell's mark on the server anyway.
   if (plan.notes.entries.length > 0) {
     await deps.writeNotes(targetSlug, plan.notes.entries);
+    wrote();
   }
   deps.actions.discardNoteEdits(notes);
   if (plan.copyFrom) {

@@ -280,6 +280,23 @@ describe('createLicenseMatrixBufferStore', () => {
     expect(selectMatrixPendingCopyCount(store.state)).toBe(0);
   });
 
+  it('remembers a draft a save wrote part of until a save finishes it, and forgets it on Discard', () => {
+    const { actions, store } = createLicenseMatrixBufferStore();
+
+    actions.markPartlyWritten('pro-v2');
+    actions.markPartlyWritten('pro-v2');
+    expect([...store.state.partlyWritten]).toEqual(['pro-v2']);
+    // Not a change of its own: it counts nothing and holds no Publish.
+    expect(selectMatrixEditCount(store.state)).toBe(0);
+    expect(selectMatrixVersionUnsaved(store.state, 'pro-v2')).toBe(false);
+    actions.finishCopy('pro-v2');
+    expect(store.state.partlyWritten.size).toBe(0);
+
+    actions.markPartlyWritten('pro-v2');
+    actions.discardAll();
+    expect(store.state.partlyWritten.size).toBe(0);
+  });
+
   it('drops a grant an unfinished draft was still to copy once its cell is set, put back or written', () => {
     const { actions, store } = createLicenseMatrixBufferStore();
     const grantOf = (entitlementSlug: string) => ({

@@ -458,6 +458,9 @@ describe('runMatrixSave', () => {
     expect(left.map((item) => [item.versionSlug, item.entitlementSlug])).toEqual(
       [['pro-v2', 'sso']],
     );
+    // The draft holds part of the changes: what Discard would leave there.
+    expect([...buffer.store.state.partlyWritten]).toEqual(['pro-v2']);
+    expect(buffer.store.state.copies.size).toBe(0);
 
     const second = await save(server, buffer, () => 'pro-v2');
 
@@ -468,6 +471,33 @@ describe('runMatrixSave', () => {
     });
     expect(server.read('pro-v2').grants.has('sso')).toBe(false);
     expect(selectMatrixEditCount(buffer.store.state)).toBe(0);
+    expect(buffer.store.state.partlyWritten.size).toBe(0);
+  });
+
+  it('records no draft as partly written when its first write fails, nor a new draft, remembered as unfinished', async () => {
+    const server = createServer();
+    server.seed('pro-v2', license('pro-v2', '2', 'DRAFT'), [
+      grant('seats', limit(50)),
+    ]);
+    const buffer = createLicenseMatrixBufferStore();
+    editPro(buffer);
+    server.failNext(1);
+
+    await save(server, buffer, () => 'pro-v2');
+
+    expect(server.written).toEqual([]);
+    expect(buffer.store.state.partlyWritten.size).toBe(0);
+
+    const fresh = createServer();
+    const other = createLicenseMatrixBufferStore();
+    editPro(other);
+    fresh.failNext(2);
+
+    await save(fresh, other);
+
+    expect(fresh.written).toEqual(['add pro-v2 seats']);
+    expect(other.store.state.partlyWritten.size).toBe(0);
+    expect(other.store.state.copies.has('pro-v2')).toBe(true);
   });
 
   it('writes on the next save what a failure left of a new draft, a BOOLEAN at false included', async () => {
