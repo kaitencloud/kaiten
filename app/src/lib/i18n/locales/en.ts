@@ -2972,6 +2972,7 @@ export default {
           },
           Errors: {
             name: 'Name is required',
+            nameTooLong: 'That name is too long',
             savedAsDraft: 'Saved as a draft, not published: {{reason}}',
           },
           createSuccess: 'License created successfully',

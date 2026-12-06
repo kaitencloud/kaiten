@@ -121,6 +121,7 @@ The form schema starts from the generated schema of its entity in `@/api-client/
 // app/src/features/licenses/schemas/license.schema.ts (abridged)
 import { z } from 'zod';
 import { zLicenseWritable } from '@/api-client/zod.gen';
+import { checkLicenseName } from './license-name.schema';
 
 // Accept an empty string so the optional slug can be left blank in the form.
 const optionalField = <TSchema extends z.ZodTypeAny>(schema: TSchema) =>
@@ -129,8 +130,13 @@ const optionalField = <TSchema extends z.ZodTypeAny>(schema: TSchema) =>
 export const licenseFormSchema = zLicenseWritable
   .pick({ name: true, description: true, type: true, versionName: true })
   .extend({
-    // Override with i18n-friendly validation messages
-    name: z.string().min(1, 'Pages.Licenses.Mutation.Form.Errors.name'),
+    // The contract's rule for the name (1 to maxLength), in the form's words
+    name: z.string().superRefine(
+      checkLicenseName({
+        empty: 'Pages.Licenses.Mutation.Form.Errors.name',
+        tooLong: 'Pages.Licenses.Mutation.Form.Errors.nameTooLong',
+      }),
+    ),
     // Optional: left empty, the API generates the slug.
     slug: optionalField(zLicenseWritable.shape.slug.unwrap()),
     // A field that exists only in the form
@@ -140,7 +146,7 @@ export const licenseFormSchema = zLicenseWritable
 export type LicenseFormValues = z.infer<typeof licenseFormSchema>;
 ```
 
-- `.pick()` keeps the fields the form shows; `.extend()` overrides only what differs: a message, a UI-only field, a stricter rule.
+- `.pick()` keeps the fields the form shows; `.extend()` overrides only what differs: a message, a UI-only field, a stricter rule. An override that only changes the words keeps the contract's rule: `checkLicenseName` runs the generated `name` schema and turns its refusals into the form's keys, so its bounds are never copied (`features/publishable-keys/schemas/publishable-key.schema.ts` does the same for a key's label).
 - `zDeploymentZoneWritable.extend({...})` (`features/deployment-zones/schemas/deployment-zone.schema.ts`) extends the whole schema; `zVariant` is used as is in `features/feature-flags/variants/schemas/variant.schema.ts`.
 - A form made of several steps validates each step with a `.pick()` of one schema: `step1Schema` to `step4Schema` in `features/feature-flags/schemas/feature-flag.schema.ts`. A step schema holds every field the step shows, including the slug the name fills in and the display order: Next is disabled until it passes, and a field left out would let its error through to the last step, where only a greyed button points at it (`entitlementIdentityStepSchema`, `instanceCreationDetailsFormSchema`). A stepper that jumps forward checks the steps it passes. The Next of a step is `StepNextButton` (`components/form/step-next-button.tsx`): while it is disabled it is described, for assistive technology, by a sentence that says why (`Common.nextBlocked`), since the field in error can be out of view. A message that a schema gives a field is the key of a translation, and a type check of the generated schema (a fraction for an integer) is given one in the form's words, as `displayOrderSchema` does for the order of an entitlement.
 - When the form state is not the request body, compose the schema from generated fields. The release form also carries its creation mode and component patches, so `features/releases/schemas/release.schema.ts` builds a `z.object` around `zReleaseWritable.shape.version` and its sibling fields. A plain `z.object` with no generated field is for form state the contract does not describe, such as `features/webhooks/schemas/webhook-form.schema.ts` (the webhook endpoints are called from `features/webhooks/webhooks.api.ts`, outside the OpenAPI contract).

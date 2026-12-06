@@ -3020,6 +3020,7 @@ export default {
           },
           Errors: {
             name: 'Le nom est requis',
+            nameTooLong: 'Ce nom est trop long',
             savedAsDraft:
               'Enregistrée comme brouillon, sans être publiée : {{reason}}',
           },
