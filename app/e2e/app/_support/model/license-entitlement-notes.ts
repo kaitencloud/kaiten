@@ -34,6 +34,57 @@ const AUTHOR = { id: 'user-1', name: 'Ada Admin' };
 const entryAt = (index: number, field: string) =>
   `body.entries[${index}].${field}`;
 
+/** Every repeat of an entitlement already listed, in one refusal, first of all. */
+function refuseRepeated(entries: LicenseEntitlementNoteChanges['entries']) {
+  const seen = new Set<string>();
+  const repeats: ErrorDetail[] = entries.flatMap((entry, index) => {
+    if (!seen.has(entry.entitlementSlug)) {
+      seen.add(entry.entitlementSlug);
+      return [];
+    }
+    return [
+      {
+        location: entryAt(index, 'entitlementSlug'),
+        message: 'this entitlement is already listed',
+        value: entry.entitlementSlug,
+      },
+    ];
+  });
+  if (repeats.length > 0) {
+    throw new LicenseProblem(
+      422,
+      'UpdateLicenseEntitlementNotes.DuplicateEntitlement',
+      'an entitlement is listed more than once: list each one once',
+      repeats,
+    );
+  }
+}
+
+/** Every note holding a NUL character, in one refusal. */
+function refuseNulCharacters(
+  entries: LicenseEntitlementNoteChanges['entries'],
+) {
+  const holding: ErrorDetail[] = entries.flatMap((entry, index) =>
+    entry.note.includes('\u0000')
+      ? [
+          {
+            location: entryAt(index, 'note'),
+            message: 'a note cannot hold a NUL character (U+0000)',
+            value: entry.entitlementSlug,
+          },
+        ]
+      : [],
+  );
+  if (holding.length > 0) {
+    throw new LicenseProblem(
+      422,
+      'UpdateLicenseEntitlementNotes.NulCharacterInNote',
+      'a note holds a NUL character (U+0000): remove it',
+      holding,
+    );
+  }
+}
+
 /**
  * The notes beside a version's grants, as the Core API keeps them: one per
  * version and entitlement, a text and a "to decide" mark, written by a list of
@@ -85,9 +136,16 @@ export class LicenseNoteBook {
   }
 
   /** PUT /licenses/{slug}/entitlement-notes: all of it, or nothing. */
-  update(slug: string, { entries }: LicenseEntitlementNoteChanges) {
+  update(slug: string, changes: LicenseEntitlementNoteChanges) {
+    refuseRepeated(changes.entries);
+    refuseNulCharacters(changes.entries);
+    // Stored trimmed, as String.prototype.trim trims.
+    const entries = changes.entries.map((entry) => ({
+      ...entry,
+      note: entry.note.trim(),
+    }));
     const license = this.host.findLicense(slug);
-    this.refuseUnknownOrRepeated(entries);
+    this.refuseUnknown(entries);
     const marks = entries.flatMap((entry, index) =>
       entry.toDecide ? [{ entry, index }] : [],
     );
@@ -159,35 +217,28 @@ export class LicenseNoteBook {
     this.notes.delete(slug);
   }
 
-  private refuseUnknownOrRepeated(
-    entries: LicenseEntitlementNoteChanges['entries'],
-  ) {
+  /** Every entitlement the organization does not have, in one refusal. */
+  private refuseUnknown(entries: LicenseEntitlementNoteChanges['entries']) {
     const known = new Set(this.host.entitlements().map((item) => item.slug));
-    const seen = new Set<string>();
-    entries.forEach((entry, index) => {
-      if (!known.has(entry.entitlementSlug)) {
-        throw new LicenseProblem(
-          404,
-          'UpdateLicenseEntitlementNotes.EntitlementNotFound',
-          `entitlement "${entry.entitlementSlug}" not found`,
-        );
-      }
-      if (seen.has(entry.entitlementSlug)) {
-        throw new LicenseProblem(
-          422,
-          'UpdateLicenseEntitlementNotes.DuplicateEntitlement',
-          'an entitlement is listed more than once: list each one once',
-          [
+    const unknown: ErrorDetail[] = entries.flatMap((entry, index) =>
+      known.has(entry.entitlementSlug)
+        ? []
+        : [
             {
               location: entryAt(index, 'entitlementSlug'),
-              message: 'this entitlement is already listed',
+              message: 'no entitlement has this slug',
               value: entry.entitlementSlug,
             },
           ],
-        );
-      }
-      seen.add(entry.entitlementSlug);
-    });
+    );
+    if (unknown.length > 0) {
+      throw new LicenseProblem(
+        404,
+        'UpdateLicenseEntitlementNotes.EntitlementNotFound',
+        'an entitlement listed does not exist: list only entitlements of the organization',
+        unknown,
+      );
+    }
   }
 
   private find(slug: string, entitlementSlug: string) {
