@@ -237,6 +237,9 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
+    // Once per run, for every project: stops at once when the generated API client
+    // is older than its inputs, instead of failing hundreds of tests.
+    globalSetup: ['./scripts/vitest-api-client-setup.ts'],
     setupFiles: ['./src/__tests__/setup.ts'],
     testTimeout: 10000,
     // 10 seconds max per test
@@ -250,6 +253,10 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'json-summary', 'html'],
+      // Every source file counts, loaded by a test or not: without `include`
+      // the report only lists the files a test imports, and a file no test
+      // reaches would not lower the percentages.
+      include: ['src/**/*.{ts,tsx}'],
       exclude: [
         '**/node_modules/**',
         '**/dist/**',

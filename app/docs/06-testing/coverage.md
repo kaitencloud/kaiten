@@ -34,12 +34,23 @@ pnpm run test:coverage       # the unit project
 pnpm run test:all:coverage   # the unit and Storybook projects
 ```
 
-Vitest measures with V8 and writes a text summary to the terminal and JSON and HTML reports to `app/coverage/` (git-ignored). The coverage configuration in `app/vite.config.ts` leaves these out:
+Vitest measures with V8 and writes a text summary to the terminal and JSON and HTML reports to `app/coverage/` (git-ignored). The coverage configuration in `app/vite.config.ts` counts every file matching `src/**/*.{ts,tsx}` (`coverage.include`), whether a test loads it or not. A file no test imports therefore appears at 0% and lowers the totals. Without `include`, V8 reports only the files the tests load, and an untested file would not show at all. The configuration leaves these out:
 
 - `node_modules`, `dist`, the generated `api-client/` and `routeTree.gen.ts`;
 - `e2e/`, `__tests__/` and `*.stories.tsx`;
 - `src/components/ui/`, the wrappers over third-party primitives;
 - `routes/`, which the Storybook and Playwright suites exercise.
+
+The unit run of 5 December 2026 on this branch (`pnpm run test:coverage --maxWorkers=4`, 683 test files, 8,395 tests; the unit project only) gives:
+
+| Metric | Files loaded by a test only | Every source file (`include`) |
+| --- | --- | --- |
+| Lines | 86.10% (21,612 of 25,100) | 79.42% (21,298 of 26,815) |
+| Statements | 85.75% (22,442 of 26,170) | 79.12% (22,099 of 27,928) |
+| Functions | 83.17% (7,276 of 8,748) | 75.59% (7,200 of 9,525) |
+| Branches | 79.99% (16,216 of 20,272) | 74.23% (15,948 of 21,482) |
+
+The second column is the figure to quote. The report lists 1,965 files instead of 1,690, which is 275 more: 283 files no test loaded now count, with 2,139 lines in all, and 8 files under `scripts/` that the unit tests cover (424 lines) leave the report, because `include` is limited to `src`. Net, the report holds 1,715 more lines. 226 files are at 0% with code, against 63 before. Of the 226, 163 are added files, and they hold all 2,139 added lines. The largest, by line count, are `use-license-detail-page.ts`, `use-notification-stream.ts` and `use-default-variant-config.ts`; `src/main.tsx`, the entry point, is also in the list. Sort `coverage/coverage-summary.json` by `lines.total` among the entries with `lines.covered` at 0 to list them.
 
 ### Sharded run
 
