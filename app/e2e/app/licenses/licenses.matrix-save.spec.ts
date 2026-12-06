@@ -225,6 +225,45 @@ test.describe('saving the licence matrix', () => {
     await expect(await matrix.cell('Exports', 'Pro')).toHaveAccessibleName('5');
   });
 
+  test('says on Discard what a save that stopped half-way already wrote on the draft it continued', async ({
+    page,
+  }) => {
+    const model = createLicenseMatrixSaveModel();
+    // Seats goes to the Starter v2 draft; Exports, the next grant, is refused.
+    model.setNextProblem('associateGrant', {
+      code: 'AssociateEntitlementWithLicense.LicenseEntitlementLimitReached',
+      detail:
+        'License entitlement creation limit reached for this organization',
+      status: 409,
+    });
+    await installLicenseAppMocks(page, model);
+    const matrix = new LicenseMatrixDriver(page);
+    const writes = recordWrites(page, LICENSE_WRITES);
+
+    await matrix.goto(2);
+    await matrix.setLimit('Seats', 'Starter', '15');
+    await matrix.setLimit('Exports', 'Starter', '5');
+    await matrix.openReview();
+    await matrix.saveButton().click();
+
+    await expectToast(
+      page,
+      'The save of Starter stopped: License entitlement creation limit reached for this organization',
+    );
+    expect(calls(writes)).toEqual([
+      'PUT /api/licenses/starter-v2/entitlements/seats',
+      'POST /api/licenses/starter-v2/entitlements',
+    ]);
+    await expect(matrix.changes()).toContainText('1 unsaved change');
+
+    await matrix.changes().getByRole('button', { name: 'Discard' }).click();
+    const question = page.getByRole('alertdialog');
+    await expect(question).toContainText(
+      'A save that stopped part-way already wrote some of the changes on draft Starter v2: they stay there, and the draft will not get the rest.',
+    );
+    await expect(question).not.toContainText('Nothing was sent');
+  });
+
   test('lists a cell saved by someone else since the matrix read it, and reloads it', async ({
     page,
   }) => {
