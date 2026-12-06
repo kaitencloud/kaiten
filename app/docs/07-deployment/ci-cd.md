@@ -35,10 +35,15 @@ the API/gateway/identity files, so a frontend flow change also exercises it.
 | Job | What it runs |
 | --- | --- |
 | `lint_typecheck` | `generate`, then `lint`, the app type check (`tsc --noEmit`), `typecheck:e2e`, `check:architecture`, `check:e2e-contracts`, `check:i18n-parity`, `check:i18n-keys`, `check:api-error-i18n`, `check:file-sizes`, and `scripts/check-token-contrast.mjs` from the repo root |
-| `unit` | `generate`, then `test:coverage`; SHA-named artifact and sensitive-file branch summary |
+| `unit` | Four parallel jobs (the `unit` matrix lists them), `Unit Tests (shard N/4)`: `generate`, then `test:coverage` on one quarter of the test files, each uploading a blob report |
+| `unit_report` | The check named `Unit Tests`: merges the four blob reports and their coverage, then writes the SHA-named coverage artifact and the sensitive-file branch summary. Fails when a shard failed, or when a shard's blob is missing |
 | `stories` | `generate`, then Storybook in 3 sequential shards after optimizer warmup; JSON and logs retained per invocation, including failed attempts |
 | `build` | `generate`, then the production bundle; independent of static checks and Rust |
 | `cel_wasm` | Native CEL tests (`cargo test --locked`), Wasm compilation, Node runtime smoke and Chromium app-loader smoke; independent of the bundle |
+
+The unit suite runs in four shards, so that it is not the slowest job of the workflow. Every shard runs the `unit` project with `--shard=N/4` and Vitest's blob reporter, which keeps the shard's raw V8 coverage; the `Unit Tests` job downloads the four blobs and runs `test:coverage --merge-reports`, so the totals, the per-file figures and the test counts are those of a single run. A branch rule that requires `Unit Tests` requires the whole suite, whatever the number of shards. The merge job needs no generated API client. It also fails when a shard did not succeed, even if that shard left no blob. Re-running one failed shard replaces its blob in the same run.
+
+Vitest merges whatever blobs it finds and refuses only an empty set, so the job checks them itself before the merge: every blob is named `blob-N-TOTAL.json` after the shard's `--shard=N/TOTAL`, and the job fails with an `::error::` line unless all N from 1 to TOTAL are there and nothing else is. The number of shards is written once, in the `unit` matrix: the job names and `--shard` read `strategy.job-total`, and the check reads the total from the blobs. A blob upload that finds no file fails its shard. Blobs are kept one day, so re-running a single shard of an older run leaves the others expired and fails the check: re-run all the jobs of the workflow.
 
 The names in the table are `app/package.json` scripts. What each architecture
 check enforces is in [AI_CONTEXT](../AI_CONTEXT.md#checks).
