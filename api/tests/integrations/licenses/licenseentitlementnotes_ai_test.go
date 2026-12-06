@@ -80,6 +80,95 @@ func TestLicenseEntitlementNotes_AICreditMarkWhileAIIsOff(t *testing.T) {
 		instance.LicenseID = marked.ID
 		require.Equal(t, fiber.StatusNoContent, updateInstance(t, created.Slug, instance), "moved back onto it")
 	})
+
+	t.Run("AWriteNamingItIsRefusedAsAIAndWritesNothing", func(t *testing.T) {
+		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+		draft := newLicenseInState(t, "undecided", schema.Draft)
+		newBooleanEntitlement(t, "sso")
+		newAICreditEntitlement(t)
+
+		for _, entry := range []noteEntry{
+			{EntitlementSlug: "ai-credits", ToDecide: true},
+			{EntitlementSlug: "ai-credits", Note: "Text alone"},
+		} {
+			problem := putNotes[kaitenerrors.Problem](t, draft.Slug, []noteEntry{
+				{EntitlementSlug: "sso", Note: "Written?"}, entry,
+			}, fiber.StatusForbidden)
+			require.Equal(t, "AIUsage.Disabled", problem.Code)
+			require.Empty(t, problem.Errors, "it names nothing the policy hides")
+		}
+		require.Zero(t, countNotes(t))
+	})
+
+	t.Run("AWriteAnswersWithoutTheAINotes", func(t *testing.T) {
+		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+		draft := newLicenseInState(t, "undecided", schema.Draft)
+		newBooleanEntitlement(t, "sso")
+		markAICreditToDecide(t, draft.Slug)
+
+		written := putNotes[[]schema.LicenseEntitlementNote](t, draft.Slug, []noteEntry{
+			{EntitlementSlug: "sso", Note: "Ask sales"},
+		}, fiber.StatusOK)
+
+		require.Len(t, written, 1, "the AI credit note is not in the answer")
+		require.Equal(t, "sso", written[0].EntitlementSlug)
+		require.Equal(t, 2, countNotes(t), "and is still there")
+	})
+
+	t.Run("GraphQLReadsTheNotesWithoutTheAIOnes", func(t *testing.T) {
+		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+		draft := newLicenseInState(t, "undecided", schema.Draft)
+		newBooleanEntitlement(t, "sso")
+		on := markAICreditToDecide(t, draft.Slug)
+		putNotes[[]schema.LicenseEntitlementNote](t, draft.Slug, []noteEntry{{EntitlementSlug: "sso", Note: "Ask sales"}}, fiber.StatusOK)
+
+		require.Equal(t, []string{"sso"}, graphQLNoteSlugs(t, testServer, draft.Slug), "AI off: the AI credit note is hidden")
+		require.Equal(t, []string{"ai-credits", "sso"}, graphQLNoteSlugs(t, on, draft.Slug), "AI on: it is read")
+	})
+}
+
+// graphQLNoteSlugs is the entitlement slugs of a version's notes, as the
+// matrix reads them over GraphQL from server.
+func graphQLNoteSlugs(t *testing.T, server *tests.TestServer, licenseSlug string) []string {
+	t.Helper()
+	req := commonfixture.NewJSONRequest(t, http.MethodPost, "/api/graphql", map[string]any{
+		"query": `{ licenses { items { slug entitlementNotes { entitlementSlug } } } }`,
+	})
+	resp, err := server.App.Test(req, fiber.TestConfig{})
+	require.NoError(t, err)
+	defer commonfixture.MustCloseBody(t, resp.Body)
+	body := commonfixture.AssertJSONResponse[struct {
+		Data struct {
+			Licenses struct {
+				Items []struct {
+					Slug             string
+					EntitlementNotes []struct{ EntitlementSlug string }
+				}
+			}
+		}
+		Errors []any
+	}](t, resp, fiber.StatusOK)
+	require.Empty(t, body.Errors)
+	for _, item := range body.Data.Licenses.Items {
+		if item.Slug != licenseSlug {
+			continue
+		}
+		slugs := make([]string, len(item.EntitlementNotes))
+		for i, note := range item.EntitlementNotes {
+			slugs[i] = note.EntitlementSlug
+		}
+		return slugs
+	}
+	t.Fatalf("license %s not in the GraphQL answer", licenseSlug)
+	return nil
+}
+
+func newAICreditEntitlement(t *testing.T) {
+	t.Helper()
+	_, err := testServer.Dependencies.DB.Exec(t.Context(),
+		`INSERT INTO entitlement (organization_id, name, slug, type, aggregation_method) VALUES ($1, 'AI credits', 'ai-credits', 'NUMBER_AI_CREDIT', 'SUM')`,
+		testDb.DefaultData.OrganizationID)
+	require.NoError(t, err)
 }
 
 // markAICreditToDecide creates an AI credit entitlement and marks its cell of
@@ -87,10 +176,7 @@ func TestLicenseEntitlementNotes_AICreditMarkWhileAIIsOff(t *testing.T) {
 // write the mark. It answers that server; testServer stays the one with AI off.
 func markAICreditToDecide(t *testing.T, licenseSlug string) *tests.TestServer {
 	t.Helper()
-	_, err := testServer.Dependencies.DB.Exec(t.Context(),
-		`INSERT INTO entitlement (organization_id, name, slug, type, aggregation_method) VALUES ($1, 'AI credits', 'ai-credits', 'NUMBER_AI_CREDIT', 'SUM')`,
-		testDb.DefaultData.OrganizationID)
-	require.NoError(t, err)
+	newAICreditEntitlement(t)
 	off := testServer
 	on := tests.NewTestServer(testDb, tests.TestServerOptions{PlatformFlags: aitest.Flags(true)})
 	t.Cleanup(func() { require.NoError(t, on.Close()) })

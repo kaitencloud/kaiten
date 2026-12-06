@@ -20,6 +20,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema"
 	"github.com/kaitencloud/kaiten/api/internal/platform/principal"
 	"github.com/kaitencloud/kaiten/api/internal/shared/aiusage"
+	"github.com/kaitencloud/kaiten/api/internal/shared/aiusage/aitest"
 )
 
 // noteRow is a row of GetLicenseEntitlementNotesByLicenseIDs.
@@ -138,4 +139,31 @@ func TestLicenseEntitlementNotesOfAPageAreOneStatement(t *testing.T) {
 	// A version with no note has an empty list, never a missing one.
 	assert.NotNil(t, byLicense[starter])
 	assert.Empty(t, byLicense[starter])
+}
+
+// TestLicenseEntitlementNotesShowAINotesWhileAIIsOn is the other side of the
+// hide_ai argument above: with AI on for the organization, the loader asks
+// for every note, those of AI credit entitlements included.
+func TestLicenseEntitlementNotesShowAINotesWhileAIIsOn(t *testing.T) {
+	organizationID := uuid.New()
+	pro := uuid.New()
+	fake := &notesDBTX{rows: []noteRow{{licenseID: pro, slug: "ai-credits", note: "ask finance"}}}
+	policy := aiusage.Policy{Flags: aitest.Flags(true)}
+
+	loaders := dataloader.NewLoaders()
+	loaders.Register(LicenseEntitlementNotesLoaderName, dataloaderLib.NewBatchedLoader(
+		newLicenseEntitlementNotesBatchFn(db.New(fake), policy),
+	))
+	ctx := principal.ContextWithPrincipal(t.Context(), &principal.Principal{OrganizationID: organizationID})
+	// What the GraphQL handler does for each operation.
+	ctx = policy.Resolve(ctx, organizationID)
+	ctx = dataloader.ContextWithLoaders(ctx, loaders)
+
+	list, err := LoadLicenseEntitlementNotes(ctx, pro)
+
+	require.NoError(t, err)
+	require.Len(t, fake.queries(), 1)
+	assert.Equal(t, false, fake.queries()[0][2], "AI credit notes are read while AI is on")
+	require.Len(t, list, 1)
+	assert.Equal(t, "ai-credits", list[0].EntitlementSlug)
 }
