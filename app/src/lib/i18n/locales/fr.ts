@@ -2545,6 +2545,10 @@ export default {
             'Les cellules modifiées dans la matrice reprennent leur valeur enregistrée. Rien n’a été envoyé.',
           edits:
             'Les cellules modifiées dans la matrice reprennent leur valeur enregistrée ; aucune de ces modifications n’a été envoyée.',
+          partial_one:
+            'Un enregistrement interrompu a déjà écrit une partie des modifications sur le brouillon {{drafts}} : elles y restent, et ce brouillon n’aura pas le reste.',
+          partial_other:
+            'Un enregistrement interrompu a déjà écrit une partie des modifications sur les brouillons {{drafts}} : elles y restent, et ces brouillons n’auront pas le reste.',
           unfinished_one:
             'Le brouillon {{drafts}} a été créé par un enregistrement qui ne s’est pas terminé. Il reste un brouillon avec ce que cet enregistrement a écrit : {{lacks}} qui restaient à reprendre de {{bases}} ne seront pas écrits, et rien ne le signalera plus comme inachevé.',
           unfinished_other:

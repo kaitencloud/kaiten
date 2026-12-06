@@ -9,7 +9,10 @@ import {
   selectMatrixPendingCopyCount,
 } from '../../store';
 import type { MatrixFamily } from '../../utils/license-matrix-columns.utils';
-import { unfinishedDrafts } from '../../utils/license-matrix-discard.utils';
+import {
+  partlyWrittenDrafts,
+  unfinishedDrafts,
+} from '../../utils/license-matrix-discard.utils';
 import { LicenseMatrixChangesBar } from './license-matrix-changes-bar';
 import { LicenseMatrixDiscardDialog } from './license-matrix-discard-dialog';
 import { LicenseMatrixToolbar } from './license-matrix-toolbar';
@@ -73,24 +76,30 @@ function versionName(
   return slug;
 }
 
-/** The question before the buffer is dropped: what it holds, and the drafts left unfinished. */
+/** The question before the buffer is dropped: what it holds, the drafts a save wrote part of, and those left unfinished. */
 export function LicenseMatrixBufferDiscardDialog({
   families,
   store,
   ...props
 }: Omit<
   ComponentProps<typeof LicenseMatrixDiscardDialog>,
-  'count' | 'drafts'
+  'count' | 'drafts' | 'partial'
 > & { families: readonly MatrixFamily[]; store: BufferStore }) {
   const { t } = useTranslation();
   const count = useStore(store, selectMatrixEditCount);
   const copies = useStore(store, (state) => state.copies);
+  const edits = useStore(store, (state) => state.edits);
+  const notes = useStore(store, (state) => state.notes);
+  const partlyWritten = useStore(store, (state) => state.partlyWritten);
+  const nameOf = (slug: string) => versionName(t, families, slug);
   return (
     <LicenseMatrixDiscardDialog
       {...props}
       count={count}
-      drafts={unfinishedDrafts(copies, (slug) =>
-        versionName(t, families, slug),
+      drafts={unfinishedDrafts(copies, nameOf)}
+      partial={partlyWrittenDrafts(
+        { copies, edits, notes, partlyWritten },
+        nameOf,
       )}
     />
   );

@@ -24,6 +24,7 @@ const KEY = 'Pages.Licenses.Matrix.Discard';
 function renderDialog(
   count: number,
   drafts: Array<{ base: string; draft: string }>,
+  partial?: string[],
 ) {
   render(
     <LicenseMatrixDiscardDialog
@@ -32,6 +33,7 @@ function renderDialog(
       onCancel={() => undefined}
       onConfirm={() => undefined}
       open
+      partial={partial}
     />,
   );
   return screen.getByRole('alertdialog');
@@ -43,6 +45,16 @@ describe('LicenseMatrixDiscardDialog', () => {
 
     expect(dialog).toHaveTextContent(`${KEY}.title {"count":2}`);
     expect(dialog).toHaveTextContent(`${KEY}.description`);
+  });
+
+  it('says which draft a save already wrote part of the changes on, not that nothing was sent', () => {
+    const dialog = renderDialog(1, [], ['Pro v3']);
+
+    expect(dialog).toHaveTextContent(`${KEY}.title {"count":1}`);
+    expect(dialog).not.toHaveTextContent(`${KEY}.description`);
+    expect(dialog).toHaveTextContent(
+      `${KEY}.edits ${KEY}.partial {"count":1,"drafts":"Pro v3"}`,
+    );
   });
 
   it('names the unfinished draft and what it lacks, with the prices billing copies and no rules while AI is off', () => {

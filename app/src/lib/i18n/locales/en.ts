@@ -2498,6 +2498,10 @@ export default {
             'The cells you changed in the matrix go back to their saved values. Nothing was sent.',
           edits:
             'The cells you changed in the matrix go back to their saved values; none of these changes was sent.',
+          partial_one:
+            'A save that stopped part-way already wrote some of the changes on draft {{drafts}}: they stay there, and the draft will not get the rest.',
+          partial_other:
+            'A save that stopped part-way already wrote some of the changes on drafts {{drafts}}: they stay there, and those drafts will not get the rest.',
           unfinished_one:
             'Draft {{drafts}} was made by a save that did not finish. It stays a draft with what that save wrote: {{lacks}} still to come from {{bases}} will not be written, and nothing will mark it as unfinished.',
           unfinished_other:

@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { MatrixDraftCopy } from '../store';
+import type { LicenseMatrixBufferStoreState, MatrixDraftCopy } from '../store';
 
 const KEY = 'Pages.Licenses.Matrix.Discard';
 
@@ -29,10 +29,33 @@ export function unfinishedDrafts(
 }
 
 /**
+ * The drafts that existed before a save that wrote part of what it carried
+ * there and then stopped, by name: those that still have a change in the
+ * buffer, which discarding drops while the part written stays. A draft
+ * remembered as unfinished is said apart (`unfinishedDrafts`).
+ */
+export function partlyWrittenDrafts(
+  state: Pick<
+    LicenseMatrixBufferStoreState,
+    'copies' | 'edits' | 'notes' | 'partlyWritten'
+  >,
+  versionName: (slug: string) => string,
+): string[] {
+  return [...state.partlyWritten]
+    .filter(
+      (slug) =>
+        !state.copies.has(slug) &&
+        (state.edits.has(slug) || state.notes.has(slug)),
+    )
+    .map(versionName);
+}
+
+/**
  * What discarding drops, said in full. The edits go back to their saved
- * values, none of them having been sent. An unfinished draft stays on the
- * server with what its save wrote: what its record still holds to write
- * there (the grants and notes left of its base and its edits, and, from
+ * values, none of them having been sent. A draft that existed, on which a
+ * save wrote part of the changes before it stopped (`partial`), keeps that
+ * part and goes without the rest. An unfinished draft stays on the server
+ * with what its save wrote: what its record still holds to write there (the grants and notes left of its base and its edits, and, from
  * where its copy stopped, its base's prices where billing is on and
  * conversion rules where AI credits are) is forgotten, and nothing marks the
  * draft as unfinished any more.
@@ -43,10 +66,20 @@ export function matrixDiscardDescription(
   count: number,
   drafts: readonly MatrixUnfinishedDraft[],
   parts: MatrixDraftCopyParts,
+  partial: readonly string[] = [],
 ): string {
-  if (drafts.length === 0) return t(`${KEY}.description`);
-  const list = (items: string[]) =>
+  if (drafts.length === 0 && partial.length === 0) {
+    return t(`${KEY}.description`);
+  }
+  const list = (items: readonly string[]) =>
     new Intl.ListFormat(language, { type: 'conjunction' }).format(items);
+  const sentences = [
+    ...(count > 0 ? [t(`${KEY}.edits`)] : []),
+    ...(partial.length > 0
+      ? [t(`${KEY}.partial`, { count: partial.length, drafts: list(partial) })]
+      : []),
+  ];
+  if (drafts.length === 0) return sentences.join(' ');
   const lacks = [
     t(`${KEY}.Lacks.grants`),
     t(`${KEY}.Lacks.notes`),
@@ -59,5 +92,5 @@ export function matrixDiscardDescription(
     drafts: list(drafts.map((draft) => draft.draft)),
     lacks: list(lacks),
   });
-  return count > 0 ? `${t(`${KEY}.edits`)} ${unfinished}` : unfinished;
+  return [...sentences, unfinished].join(' ');
 }

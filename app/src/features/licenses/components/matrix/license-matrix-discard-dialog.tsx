@@ -24,13 +24,16 @@ type LicenseMatrixDiscardDialogProps = {
   onCancel: () => void;
   onConfirm: () => void;
   open: boolean;
+  /** The drafts that existed, on which a save wrote part of the changes and stopped, by name. */
+  partial?: readonly string[];
 };
 
 /**
  * Asked before the matrix's unsaved changes are dropped: by "Discard", by
  * the List tab, or by leaving the page. The guard of the matrix opens it.
- * It says what is lost: the edits, none of which was sent, and, for a draft
- * a save left unfinished, what that draft will go without.
+ * It says what is lost: the edits, none of which was sent, a draft a save
+ * wrote part of them on keeping only that part, and, for a draft a save left
+ * unfinished, what that draft will go without.
  */
 export function LicenseMatrixDiscardDialog({
   count,
@@ -38,6 +41,7 @@ export function LicenseMatrixDiscardDialog({
   onCancel,
   onConfirm,
   open,
+  partial = [],
 }: LicenseMatrixDiscardDialogProps) {
   const { i18n, t } = useTranslation();
   const access = useAiAccess();
@@ -53,6 +57,7 @@ export function LicenseMatrixDiscardDialog({
         access.allows('listConversionRules') &&
         access.allows('createConversionRule'),
     },
+    partial,
   );
 
   return (
