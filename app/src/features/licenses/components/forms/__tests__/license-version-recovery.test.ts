@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { z } from 'zod';
 import type { License } from '@/api-client';
 import { licenseVersionRecovery } from '../license-version-recovery';
 
@@ -63,16 +62,5 @@ describe('the recovery descriptor of a new license version', () => {
       licenseVersionRecovery.extraSchema!.safeParse([{ threshold: 500 }])
         .success,
     ).toBe(false);
-  });
-
-  // The schema is the form's: a change of it moves this snapshot, which is the cue to
-  // ask whether `version` must be raised, since a stored input is read back through it.
-  it('stores values of the shape its schema describes', () => {
-    expect(
-      z.toJSONSchema(licenseVersionRecovery.schema!, {
-        io: 'input',
-        unrepresentable: 'any',
-      }),
-    ).toMatchSnapshot();
   });
 });

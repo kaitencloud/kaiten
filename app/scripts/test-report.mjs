@@ -9,7 +9,7 @@ let report = `# Console test report\n\nSHA: \`${sha}\`\nGenerated: ${new Date().
 const dirty = execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim() !== '';
 report += `Working tree: ${dirty ? 'modified (measurements include uncommitted changes)' : 'clean'}.\n\n`;
 report += summary ? `Unit lines: ${metric(summary.total.lines)}; branches: ${metric(summary.total.branches)}.\n\n` : 'Unit coverage not collected in this job.\n\n';
-report += 'Scope excludes generated clients, router tree, routes, UI primitives, stories and e2e handlers/dev world. This is unit coverage, not a unit/E2E line union.\n\n';
+report += 'Scope counts every file of src, loaded by a test or not, and excludes generated clients, router tree, routes, UI primitives, stories and e2e handlers/dev world. This is unit coverage, not a unit/E2E line union.\n\n';
 report += '| Sensitive file | Lines | Branches |\n| --- | --- | --- |\n';
 for (const [file, data] of sensitive) report += `| ${file.replace(/^.*\/app\//, '')} | ${metric(data.lines)} | ${metric(data.branches)} |\n`;
 for (const path of process.argv.slice(2)) {

@@ -2,9 +2,6 @@ import type { EvaluateFlagsBulkResponses } from '@/api-client';
 import { zEvaluateFlagsBulkResponse } from '@/api-client/zod.gen';
 import { parseContract } from '../contracts/openapi-contract';
 
-/** Where the app's platform flags are evaluated in the e2e build. */
-export const PLATFORM_FLAGS_EVALUATION_URL = '**/api/ofrep/v1/evaluate/flags';
-
 /**
  * A flag answered with its metadata, which a boolean entry does not carry:
  * evaluated, or reported in error, OFREP's two shapes of a flag in the bulk

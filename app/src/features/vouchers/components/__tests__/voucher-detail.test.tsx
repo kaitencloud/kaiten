@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { Suspense } from 'react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -15,12 +16,18 @@ import {
   handleRevokeInstanceVoucher,
   handleUpdateVoucher,
 } from '@/api-client/msw.gen';
-import { refusal, useBillingTexts } from '@/test-fixtures/billing-test-support';
+import {
+  createLoadedPageClient,
+  refusal,
+  renderWithClient,
+  useBillingTexts,
+} from '@/test-fixtures/billing-test-support';
 import {
   buildRedemption,
   buildVoucher,
 } from '../../../../../e2e/app/_support/fixtures';
 import { billingCapabilitiesProfiles } from '../../../../../e2e/app/_support/model/billing-capabilities';
+import { voucherQueryOptions } from '../../queries';
 import { VoucherDetailPage, VoucherEditDialog } from '../index';
 import { renderScreen, serveReferences, sessionWith } from './voucher-test-support';
 
@@ -86,8 +93,19 @@ beforeEach(() => {
   serveVoucher(WELCOME);
 });
 
-const renderPage = (id = 'voucher-welcome') =>
-  renderScreen(<VoucherDetailPage voucherId={id} />);
+// The page as its route draws it: the route has read the voucher before it hands it over, so the
+// page never suspends, and never shows a fallback that React keeps for 300 ms before the page.
+const renderPage = async (id = 'voucher-welcome') => {
+  const client = createLoadedPageClient();
+  await client.ensureQueryData(voucherQueryOptions(id));
+
+  return renderWithClient(
+    <Suspense fallback={null}>
+      <VoucherDetailPage voucherId={id} />
+    </Suspense>,
+    client,
+  );
+};
 const title = () => screen.findByRole('heading', { level: 1 });
 
 describe('the page of a voucher', () => {
@@ -98,7 +116,7 @@ describe('the page of a voucher', () => {
       archive();
       return HttpResponse.json({ ...WELCOME, status: 'ARCHIVED' });
     }));
-    renderPage();
+    await renderPage();
 
     expect(await title()).toHaveTextContent('Welcome spring');
     expect(screen.getByTestId('voucher-code')).toHaveTextContent('WELCOME-SPRING-2027');
@@ -111,7 +129,7 @@ describe('the page of a voucher', () => {
   });
 
   it('gives its code in the header, under the name, with a copy button', async () => {
-    renderPage();
+    await renderPage();
 
     const heading = await title();
     expect(heading).toHaveTextContent('Welcome spring');
@@ -126,7 +144,7 @@ describe('the page of a voucher', () => {
   });
 
   it('puts what it does and its details side by side, each in a card of its own', async () => {
-    renderPage();
+    await renderPage();
 
     await title();
     const offer = (await screen.findByText('What it does')).closest(
@@ -148,7 +166,7 @@ describe('the page of a voucher', () => {
       configurable: true,
       value: { writeText },
     });
-    renderPage();
+    await renderPage();
 
     await userEvent.click(await screen.findByRole('button', { name: 'Copy the code' }));
 
@@ -161,7 +179,7 @@ describe('the page of a voucher', () => {
       configurable: true,
       value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
     });
-    renderPage();
+    await renderPage();
 
     await userEvent.click(await screen.findByRole('button', { name: 'Copy the code' }));
 
@@ -171,7 +189,7 @@ describe('the page of a voucher', () => {
 
   it('shows only the end of the code, as plain text, to an answer that carries no code', async () => {
     serveVoucher({ ...WELCOME, code: undefined });
-    renderPage();
+    await renderPage();
 
     await title();
     expect(screen.queryByTestId('voucher-code')).not.toBeInTheDocument();
@@ -180,7 +198,7 @@ describe('the page of a voucher', () => {
   });
 
   it('keeps the code out of the address, the storage and the cache of the page', async () => {
-    const { client } = renderPage();
+    const { client } = await renderPage();
 
     await title();
 
@@ -192,7 +210,7 @@ describe('the page of a voucher', () => {
   });
 
   it('says what it does in plain language, naming the customer it is reserved for', async () => {
-    renderPage();
+    await renderPage();
 
     const summary = await screen.findByTestId('voucher-summary');
     await waitFor(() => expect(summary).toHaveTextContent('It is reserved for Hooli.'));
@@ -202,7 +220,7 @@ describe('the page of a voucher', () => {
   });
 
   it('lists what was redeemed of it, by instance, with the invoices used and the state', async () => {
-    renderPage();
+    await renderPage();
 
     const first = await screen.findByRole('row', { name: /initech-annual/ });
     expect(first).toHaveTextContent('Mar 1, 2026 (UTC)');
@@ -212,7 +230,7 @@ describe('the page of a voucher', () => {
 
   it('says so when nothing was redeemed yet, and why the redemptions could not be read when they could not', async () => {
     serveVoucher(WELCOME, { redemptions: [] });
-    const { unmount } = renderPage();
+    const { unmount } = await renderPage();
     expect(await screen.findByTestId('voucher-redemptions-empty')).toHaveTextContent(
       'No instance has redeemed this voucher yet.',
     );
@@ -223,7 +241,7 @@ describe('the page of a voucher', () => {
         refusal(503, { code: 'Billing.EntitlementCheckUnavailable', detail: 'Billing is being moved.' }),
       ),
     );
-    renderPage();
+    await renderPage();
 
     expect(await screen.findByText('Billing is being moved.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
@@ -245,7 +263,7 @@ describe('what a state allows', () => {
   });
 
   it('lets a published voucher be edited in a dialog, given a boost and archived, and not published again', async () => {
-    renderPage();
+    await renderPage();
     await loaded();
 
     const { addBoost, archive, edit, publish } = actions();
@@ -258,7 +276,7 @@ describe('what a state allows', () => {
 
   it('lets a draft be finished in the wizard, published and archived, and offers no boost for it yet', async () => {
     serveVoucher({ ...WELCOME, status: 'DRAFT' });
-    renderPage();
+    await renderPage();
     await loaded();
 
     const { addBoost, archive, edit, publish } = actions();
@@ -272,7 +290,7 @@ describe('what a state allows', () => {
     'lets a voucher the API closed (%s) be archived and read, and not edited',
     async (status) => {
       serveVoucher({ ...WELCOME, status });
-      renderPage();
+      await renderPage();
       await loaded();
 
       const { archive, edit, publish } = actions();
@@ -284,7 +302,7 @@ describe('what a state allows', () => {
 
   it('lets an archived voucher be read only', async () => {
     serveVoucher({ ...WELCOME, status: 'ARCHIVED' });
-    renderPage();
+    await renderPage();
     await loaded();
 
     const { archive, edit, publish } = actions();
@@ -295,7 +313,7 @@ describe('what a state allows', () => {
 
   it('offers no boost for a boost', async () => {
     serveVoucher({ ...WELCOME, grants: [{ entitlementSlug: 'tokens', modifierType: 'ADD', modifierValue: '5' }], voucherType: 'ENTITLEMENT_BOOST' });
-    renderPage();
+    await renderPage();
     await loaded();
 
     expect(actions().addBoost).not.toBeInTheDocument();
@@ -303,7 +321,7 @@ describe('what a state allows', () => {
 
   it('offers nothing to a session that may only read vouchers', async () => {
     getAuthToken.mockResolvedValue(sessionWith(['read:vouchers', 'read:customers']));
-    renderPage();
+    await renderPage();
     await loaded();
 
     const { addBoost, archive, edit, publish } = actions();
@@ -326,7 +344,7 @@ describe('publishing and archiving', () => {
         return HttpResponse.json({ ...WELCOME, status: 'ACTIVE' });
       }),
     );
-    renderPage();
+    await renderPage();
 
     await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));
     expect(published).toEqual([]);
@@ -346,7 +364,7 @@ describe('publishing and archiving', () => {
         return refusal(409, { code: 'ArchiveVoucher.AlreadyArchived', detail: 'the voucher is already archived' });
       }),
     );
-    renderPage();
+    await renderPage();
 
     await userEvent.click(await screen.findByRole('button', { name: 'Archive' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Archive', hidden: false }));
@@ -371,7 +389,7 @@ describe('deleting a voucher no instance redeemed', () => {
     'offers it for a voucher %s that no instance redeemed',
     async (status) => {
       serveVoucher({ ...FRESH, status }, { redemptions: [] });
-      renderPage();
+      await renderPage();
 
       expect(await screen.findByRole('button', { name: 'Delete' })).toBeInTheDocument();
     },
@@ -379,7 +397,7 @@ describe('deleting a voucher no instance redeemed', () => {
 
   it('offers nothing for a voucher redeemed at least once', async () => {
     serveVoucher(WELCOME);
-    renderPage();
+    await renderPage();
 
     // Archiving is offered: the scopes of the session are read.
     expect(await screen.findByRole('button', { name: 'Archive' })).toBeInTheDocument();
@@ -388,7 +406,7 @@ describe('deleting a voucher no instance redeemed', () => {
 
   it('offers nothing to a session that may only read vouchers', async () => {
     getAuthToken.mockResolvedValue(sessionWith(['read:vouchers', 'read:customers']));
-    renderPage();
+    await renderPage();
 
     await screen.findByTestId('voucher-redemptions-empty');
     expect(deleteButton()).not.toBeInTheDocument();
@@ -403,7 +421,7 @@ describe('deleting a voucher no instance redeemed', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    const { client, unmount } = renderPage();
+    const { client, unmount } = await renderPage();
     // Leaving the page unmounts it, as the router does.
     navigate.mockImplementation(() => unmount());
 
@@ -425,7 +443,7 @@ describe('deleting a voucher no instance redeemed', () => {
     server.use(
       handleDeleteVoucher(() => refusal(409, { code: 'DeleteVoucher.Redeemed', detail })),
     );
-    renderPage();
+    await renderPage();
 
     await confirmDelete();
 
@@ -448,7 +466,7 @@ describe('revoking a redemption from the page of a voucher', () => {
         return HttpResponse.json({ ...FIRST, status: 'REVOKED' });
       }),
     );
-    renderPage();
+    await renderPage();
 
     const row = await screen.findByRole('row', { name: /initech-annual/ });
     await userEvent.click(within(row).getByRole('button', { name: 'Revoke Welcome spring' }));

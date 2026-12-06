@@ -141,8 +141,9 @@ dev server proxies `/api` nowhere, so the recorded page has no data to show.
 | `coverage:e2e:clean` | Deletes the collected E2E and combined coverage. |
 | `coverage:merge` | Merges the unit coverage (`coverage/`) and the E2E coverage into a summary in `.coverage/combined/`. |
 
-No coverage threshold is enforced and CI does not collect coverage: the numbers are
-informational.
+No coverage threshold is enforced: the numbers are informational. The unit report
+counts every file under `src`, including those no test loads (see
+[coverage](../06-testing/coverage.md#unit-coverage)).
 
 ## Repository root scripts
 

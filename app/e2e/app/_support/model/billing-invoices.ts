@@ -573,11 +573,6 @@ export class BillingInvoices {
     return this.pushQueue.has(id);
   }
 
-  /** What the payment provider now says of an invoice: a customer paid it, or someone finalized or deleted it there. */
-  setProviderTruth(id: string, truth: ProviderTruth) {
-    this.providerTruth.set(id, truth);
-  }
-
   // --- Reads ----------------------------------------------------------------
 
   private matches(invoice: Invoice, query: InvoiceListQuery): boolean {
