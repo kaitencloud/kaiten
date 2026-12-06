@@ -94,6 +94,18 @@ func IsForeignKeyViolation(err error) bool {
 	return false
 }
 
+// IsForeignKeyViolationOnConstraint returns true if err is a PostgreSQL
+// foreign_key_violation on the specific named FOREIGN KEY constraint. Use it
+// where a row references several tables, so that a caller reports the
+// reference that actually failed and lets any other fall through to a 500.
+func IsForeignKeyViolationOnConstraint(err error, constraintName string) bool {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code == pgForeignKeyViolation && pgErr.ConstraintName == constraintName
+	}
+	return false
+}
+
 // IsMissingPartition returns true if err is PostgreSQL refusing a row that no
 // partition of the partitioned table accepts ("no partition of relation ...
 // found for row"). That error is a check_violation too, but it names no
