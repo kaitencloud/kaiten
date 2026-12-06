@@ -153,11 +153,29 @@ test.describe('the notes of the licence matrix', () => {
     const order = calls(writes);
     expect(order[0]).toBe('POST /api/licenses');
     expect(order.at(-1)).toBe('PUT /api/licenses/pro-v2/entitlement-notes');
-    expect(
-      order
-        .slice(1, -1)
-        .every((call) => call === 'POST /api/licenses/pro-v2/entitlements'),
-    ).toBe(true);
+    // Between them, the grants of v1 copied on the draft, one each: Seats with
+    // its soft limit, SSO, and Branding's configuration.
+    expect(order.slice(1, -1)).toEqual(
+      Array.from({ length: 3 }, () => 'POST /api/licenses/pro-v2/entitlements'),
+    );
+    const grants = writes.slice(1, -1).map((write) => write.body);
+    expect(grants).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          entitlementSlug: 'seats',
+          limitCapExceededOveragePercent: 20,
+          value: { type: 'number', value: 50 },
+        }),
+        expect.objectContaining({
+          entitlementSlug: 'sso',
+          value: { type: 'boolean', value: true },
+        }),
+        expect.objectContaining({
+          entitlementSlug: 'branding',
+          value: { type: 'object', value: { theme: 'dark' } },
+        }),
+      ]),
+    );
     expect(writes.at(-1)?.body).toEqual({
       entries: [
         {
