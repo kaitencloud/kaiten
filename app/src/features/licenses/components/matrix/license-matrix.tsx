@@ -55,7 +55,11 @@ function emptyMessage(
   return t('Pages.Licenses.Matrix.noEntitlement');
 }
 
-/** Saves the rows and the columns shown as a CSV, each cell in words. */
+/**
+ * Saves the columns shown as a CSV, each cell in words, as saved: with
+ * "differences only", its rows are those that differ as saved, not those an
+ * unsaved edit keeps on screen.
+ */
 function exportCsv(
   t: TFunction,
   view: LicenseMatrixView,
@@ -66,7 +70,7 @@ function exportCsv(
       name: column.family.name,
       number: column.license.version,
     });
-  const csv = buildMatrixCsv(view.columns, view.groups, view.context, {
+  const csv = buildMatrixCsv(view.columns, view.savedGroups, view.context, {
     cell: cellLabel,
     column: columnName,
     entitlement: t('Pages.Licenses.Matrix.Csv.entitlement'),

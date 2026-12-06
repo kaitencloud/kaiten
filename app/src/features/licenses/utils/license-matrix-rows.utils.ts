@@ -57,6 +57,17 @@ export function indexMatrixGrants(
   );
 }
 
+/** The catalogue by entitlement slug: what a combined entitlement's sources are read from. */
+export function indexMatrixCatalogue(
+  entitlements: readonly Entitlement[],
+): ReadonlyMap<string, Entitlement> {
+  return new Map(
+    entitlements.flatMap((entitlement) =>
+      entitlement.slug ? [[entitlement.slug, entitlement] as const] : [],
+    ),
+  );
+}
+
 const NO_GROUP = '';
 
 const byOrderThenName = (a: MatrixRow, b: MatrixRow) =>
@@ -264,4 +275,24 @@ export function keepDifferences(
       ),
     }))
     .filter((group) => group.rows.length > 0);
+}
+
+/**
+ * "Differences only" over the cells of a context: the rows that differ, each
+ * cell read as it shows with `unsaved` on top, and every row holding an
+ * unsaved edit in a version shown. Without `unsaved`, the rows that differ as
+ * saved: what the CSV writes, since it writes the saved values.
+ */
+export function matrixDifferences(
+  groups: readonly MatrixRowGroup[],
+  versionSlugs: readonly string[],
+  context: MatrixCellContext,
+  unsaved?: MatrixUnsavedCells,
+): MatrixRowGroup[] {
+  return keepDifferences(
+    groups,
+    versionSlugs,
+    (row, slug) => readMatrixCell(context, row, slug, unsaved),
+    unsaved ? rowsWithUnsavedEdits(unsaved, versionSlugs) : undefined,
+  );
 }

@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CombinedGrant } from '@/domains/entitlement-usage';
 import { formatDecimalQuantity } from '@/lib/decimal';
-import type { ComputedPart } from '../../utils';
+import type { ComputedPart } from '../utils';
 
 const KEY = 'Pages.Licenses.Entitlements.Computed';
 

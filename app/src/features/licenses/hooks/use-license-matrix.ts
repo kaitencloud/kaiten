@@ -1,7 +1,6 @@
 import { useQueries, useSuspenseQuery } from '@tanstack/react-query';
 import { useStore } from '@tanstack/react-store';
 import { useMemo } from 'react';
-import type { Entitlement } from '@/api-client';
 import { useBillingCapabilities } from '@/domains/billing';
 import {
   entitlementsQueryOptions,
@@ -20,14 +19,12 @@ import {
 } from '../utils/license-matrix-columns.utils';
 import {
   buildMatrixRowGroups,
+  indexMatrixCatalogue,
   indexMatrixGrants,
-  keepDifferences,
+  matrixDifferences,
   type MatrixCellContext,
-  type MatrixRow,
   type MatrixRowGroup,
   type MatrixUnsavedCells,
-  readMatrixCell,
-  rowsWithUnsavedEdits,
 } from '../utils/license-matrix-rows.utils';
 import { indexMatrixNotes } from '../utils/license-matrix-notes.utils';
 import type { LicenseMatrixBuffer } from './use-license-matrix-buffer';
@@ -48,6 +45,11 @@ export type LicenseMatrixView = {
   groups: MatrixRowGroup[];
   /** Every row before "differences only", for the counts of the toolbar. */
   rowCount: number;
+  /**
+   * The groups the CSV writes: with "differences only", the rows that differ
+   * as saved, since the CSV writes the saved values; otherwise every row.
+   */
+  savedGroups: MatrixRowGroup[];
 };
 
 function indexAddons(
@@ -79,6 +81,9 @@ const sameUnsaved = (
   b: MatrixUnsavedCells | undefined,
 ) => a?.edits === b?.edits && a?.notes === b?.notes;
 
+const versionSlugsOf = (columns: readonly MatrixColumn[]) =>
+  columns.map((column) => column.license.slug ?? '');
+
 /**
  * "Differences only": the rows whose cells read differently in the versions
  * shown, each cell as it shows now (the unsaved edit on top of what is saved),
@@ -102,22 +107,19 @@ function useShownGroups(
     sameUnsaved,
   );
 
-  return useMemo(() => {
-    if (!diff) return allGroups;
-    const slugs = columns.map((column) => column.license.slug ?? '');
-    const cellAt = (row: MatrixRow, slug: string) =>
-      readMatrixCell(context, row, slug, unsaved);
-    const kept = unsaved ? rowsWithUnsavedEdits(unsaved, slugs) : undefined;
-    return keepDifferences(allGroups, slugs, cellAt, kept);
-  }, [allGroups, columns, context, diff, unsaved]);
-}
-
-const indexCatalogue = (entitlements: readonly Entitlement[]) =>
-  new Map(
-    entitlements.flatMap((entitlement) =>
-      entitlement.slug ? [[entitlement.slug, entitlement] as const] : [],
-    ),
+  return useMemo(
+    () =>
+      diff
+        ? matrixDifferences(
+            allGroups,
+            versionSlugsOf(columns),
+            context,
+            unsaved,
+          )
+        : allGroups,
+    [allGroups, columns, context, diff, unsaved],
   );
+}
 
 /**
  * The matrix of the catalogue: the reads the list already has (versions with
@@ -149,7 +151,7 @@ export function useLicenseMatrix(
   const context = useMemo(
     (): MatrixCellContext => ({
       aiAvailable: buffer.aiAvailable,
-      catalogue: indexCatalogue(entitlementList?.items ?? []),
+      catalogue: indexMatrixCatalogue(entitlementList?.items ?? []),
       grants: indexMatrixGrants(versionGrants),
       notes: indexMatrixNotes(versionGrants),
     }),
@@ -165,6 +167,13 @@ export function useLicenseMatrix(
     context,
     search.diff,
     buffer,
+  );
+  const savedGroups = useMemo(
+    () =>
+      search.diff
+        ? matrixDifferences(allGroups, versionSlugsOf(columns), context)
+        : allGroups,
+    [allGroups, columns, context, search.diff],
   );
 
   // One read per family shown, of the version its first column shows: an add-on
@@ -190,5 +199,6 @@ export function useLicenseMatrix(
     families,
     groups,
     rowCount: new Set(allGroups.flatMap((g) => g.rows.map((r) => r.slug))).size,
+    savedGroups,
   };
 }

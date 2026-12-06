@@ -11,7 +11,7 @@ import {
   type MatrixCellValue,
 } from '../../utils/license-matrix-cells.utils';
 import type { MatrixNote } from '../../utils/license-matrix-notes.utils';
-import { useComputedSumFormat } from '../entitlements/use-computed-sum-format';
+import { useComputedSumFormat } from '../../hooks/use-computed-sum-format';
 import { useMatrixCellLabel } from './use-matrix-cell-label';
 
 /** What a cell changed and not saved was, which it says. */

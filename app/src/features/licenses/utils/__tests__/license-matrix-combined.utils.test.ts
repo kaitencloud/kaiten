@@ -8,10 +8,10 @@ import { indexMatrixNotes } from '../license-matrix-notes.utils';
 import {
   buildMatrixRowGroups,
   cellOf,
+  indexMatrixCatalogue,
   indexMatrixGrants,
-  keepDifferences,
   type MatrixCellContext,
-  type MatrixRow,
+  matrixDifferences,
   type MatrixUnsavedCells,
   readMatrixCell,
   rowsWithUnsavedEdits,
@@ -68,7 +68,7 @@ const contextOf = (
   })) as MatrixVersionGrants[];
   return {
     aiAvailable,
-    catalogue: new Map(CATALOGUE.map((item) => [item.slug!, item])),
+    catalogue: indexMatrixCatalogue(CATALOGUE),
     grants: indexMatrixGrants(loaded),
     notes: indexMatrixNotes(loaded),
   };
@@ -179,12 +179,9 @@ describe('"differences only" on what the cells show now', () => {
     unsaved: MatrixUnsavedCells | undefined,
     versions: string[] = ['a', 'b'],
   ) =>
-    keepDifferences(
-      buildMatrixRowGroups(CATALOGUE, ''),
-      versions,
-      (item: MatrixRow, slug: string) => readMatrixCell(context, item, slug, unsaved),
-      unsaved ? rowsWithUnsavedEdits(unsaved, versions) : undefined,
-    ).flatMap((group) => group.rows.map((item) => item.slug));
+    matrixDifferences(buildMatrixRowGroups(CATALOGUE, ''), versions, context, unsaved).flatMap((group) =>
+      group.rows.map((item) => item.slug),
+    );
 
   const SAME = contextOf([
     { entitlements: [number('seats', 10)], slug: 'a' },
@@ -216,6 +213,28 @@ describe('"differences only" on what the cells show now', () => {
     // An edit of storage in b: its row stays (it is edited), and the totals now differ.
     const storage = unsavedOf([['b', 'storage', { kind: 'limit', limit: 5, overagePercent: 0, perResource: false }]]);
     expect(kept(SAME, storage)).toEqual(['storage', 'capacity']);
+  });
+
+  it('chooses the rows of the CSV from the saved values, as its cells are written', () => {
+    // Seats in a set to 50, as b holds: shown, the totals of capacity meet and
+    // seats stays for its edit. As saved, seats differs and so does capacity.
+    const context = contextOf([
+      { entitlements: [number('seats', 10)], slug: 'a' },
+      { entitlements: [number('seats', 50)], slug: 'b' },
+    ]);
+    const fifty = unsavedOf([['a', 'seats', { kind: 'limit', limit: 50, overagePercent: 0, perResource: false }]]);
+    expect(kept(context, fifty)).toEqual(['seats']);
+    expect(kept(context, undefined)).toEqual(['seats', 'capacity']);
+    // A row kept on screen only by its edit is no difference as saved.
+    const back = unsavedOf([['a', 'seats', { kind: 'limit', limit: 10, overagePercent: 0, perResource: false }]]);
+    expect(kept(SAME, back)).toEqual(['seats']);
+    expect(kept(SAME, undefined)).toEqual([]);
+  });
+
+  it('indexes the catalogue by slug, leaving out an entitlement with none', () => {
+    const index = indexMatrixCatalogue([SEATS, { ...STORAGE, slug: undefined }]);
+    expect([...index.keys()]).toEqual(['seats']);
+    expect(index.get('seats')).toBe(SEATS);
   });
 
   it('lists the rows that hold an unsaved edit in the versions shown', () => {

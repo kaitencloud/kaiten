@@ -12,6 +12,7 @@ import {
 import type { MatrixEditValue } from '../../utils/license-matrix-edit.utils';
 import {
   combinedCellAt,
+  indexMatrixCatalogue,
   type MatrixCellContext,
 } from '../../utils/license-matrix-rows.utils';
 import { LicenseMatrixConfigEditor } from '../matrix/license-matrix-config-editor';
@@ -393,10 +394,7 @@ describe('LicenseMatrixEditableCell', () => {
     } as Entitlement;
     const context: MatrixCellContext = {
       aiAvailable: true,
-      catalogue: new Map([
-        ['seats', seats],
-        ['capacity', capacity],
-      ]),
+      catalogue: indexMatrixCatalogue([seats, capacity]),
       grants: new Map([
         [
           'starter',

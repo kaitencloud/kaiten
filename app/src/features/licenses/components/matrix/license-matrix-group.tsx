@@ -3,7 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { MatrixGrid } from '@/functionals/matrix-grid';
 import type { MatrixAddonIndex } from '../../hooks/use-license-matrix';
 import type { MatrixColumn } from '../../utils/license-matrix-columns.utils';
-import { isIncluded } from '../../utils/license-matrix-cells.utils';
+import {
+  isCombinedEntitlement,
+  isIncluded,
+} from '../../utils/license-matrix-cells.utils';
 import {
   cellOf,
   combinedCellAt,
@@ -12,7 +15,6 @@ import {
   type MatrixRowGroup,
   type MatrixUnsavedCells,
 } from '../../utils/license-matrix-rows.utils';
-import { isCombinedEntitlement } from '../../utils/license-matrix-cells.utils';
 import { noteOf } from '../../utils/license-matrix-notes.utils';
 import { LicenseMatrixEditableCell } from './license-matrix-editable-cell';
 import { LicenseMatrixRowHead } from './license-matrix-row-head';

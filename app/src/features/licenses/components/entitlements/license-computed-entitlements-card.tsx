@@ -11,7 +11,7 @@ import {
   type ComputedEntitlement,
   type EditableLicenseEntitlement,
 } from '../../utils';
-import { useComputedSumFormat } from './use-computed-sum-format';
+import { useComputedSumFormat } from '../../hooks/use-computed-sum-format';
 
 const KEY = 'Pages.Licenses.Entitlements.Computed';
 

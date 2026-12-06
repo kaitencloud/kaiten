@@ -6,7 +6,7 @@ import {
   type MatrixCellValue,
 } from '../../utils/license-matrix-cells.utils';
 import type { MatrixNote } from '../../utils/license-matrix-notes.utils';
-import { useComputedSumFormat } from '../entitlements/use-computed-sum-format';
+import { useComputedSumFormat } from '../../hooks/use-computed-sum-format';
 
 /**
  * What a cell says, as text: what the cell shows to a screen reader and what
