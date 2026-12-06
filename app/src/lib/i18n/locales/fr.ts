@@ -2530,6 +2530,11 @@ export default {
           copies_other:
             '{{count}} brouillons créés par un enregistrement ne sont pas terminés',
         },
+        Addons: {
+          readFailed:
+            'Ce que les add-ons accordent sur {{families}} n’a pas pu être lu : ces cellules ne disent pas quel add-on les accorde.',
+          retry: 'Réessayer',
+        },
         Discard: {
           title_one: 'Abandonner {{count}} modification non enregistrée ?',
           title_other: 'Abandonner {{count}} modifications non enregistrées ?',

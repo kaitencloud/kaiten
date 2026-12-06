@@ -33,6 +33,7 @@ import {
 import type { MatrixCellValue } from '../../utils/license-matrix-cells.utils';
 import { buildMatrixCsv } from '../../utils/license-matrix-csv.utils';
 import { unfinishedDrafts } from '../../utils/license-matrix-discard.utils';
+import { LicenseMatrixAddonNotice } from './license-matrix-addon-notice';
 import { LicenseMatrixChangesBar } from './license-matrix-changes-bar';
 import { LicenseMatrixDiscardDialog } from './license-matrix-discard-dialog';
 import { LicenseMatrixEditingProvider } from './license-matrix-editing-context';
@@ -248,6 +249,10 @@ export function LicenseMatrix({ search }: { search: LicensesPageSearch }) {
           onDiscard={discardAll}
           onReview={saving.review.open}
           versionCount={buffer.versionCount}
+        />
+        <LicenseMatrixAddonNotice
+          families={view.addonFailures.families}
+          onRetry={view.addonFailures.retry}
         />
         <div className="min-h-0 flex-1">
           <LicenseMatrixGrid

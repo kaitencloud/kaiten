@@ -8,9 +8,12 @@ import {
   licenseMatrixAddonGrantsQueryOptions,
   licenseMatrixQueryOptions,
   licensesWithInstancesQueryOptions,
-  type MatrixAddonGrant,
 } from '../queries';
 import type { MatrixSearch } from '../schemas/license-matrix-search.schema';
+import {
+  indexMatrixAddons,
+  type MatrixAddonIndex,
+} from '../utils/license-matrix-addons.utils';
 import {
   buildMatrixColumns,
   buildMatrixFamilies,
@@ -29,15 +32,16 @@ import {
 import { indexMatrixNotes } from '../utils/license-matrix-notes.utils';
 import type { LicenseMatrixBuffer } from './use-license-matrix-buffer';
 
-/** The published add-ons that grant an entitlement on a family, by family key then slug. */
-export type MatrixAddonIndex = ReadonlyMap<
-  string,
-  ReadonlyMap<string, MatrixAddonGrant[]>
->;
+export type { MatrixAddonIndex } from '../utils/license-matrix-addons.utils';
 
 export type LicenseMatrixView = {
   /** What add-ons grant per family; absent where they cannot be read. */
   addons: MatrixAddonIndex | undefined;
+  /**
+   * The add-on reads that failed: the names of their families, whose cells
+   * say nothing of add-ons, and what reads them again.
+   */
+  addonFailures: { families: string[]; retry: () => void };
   columns: MatrixColumn[];
   /** What the cells are read from: the grants and the notes as loaded, and the catalogue. */
   context: MatrixCellContext;
@@ -51,30 +55,6 @@ export type LicenseMatrixView = {
    */
   savedGroups: MatrixRowGroup[];
 };
-
-function indexAddons(
-  families: readonly string[],
-  answers: ReadonlyArray<{
-    data?: { readable: boolean; grants?: MatrixAddonGrant[] };
-  }>,
-): MatrixAddonIndex | undefined {
-  if (answers.some((answer) => answer.data && !answer.data.readable)) {
-    return undefined;
-  }
-  const index = new Map<string, Map<string, MatrixAddonGrant[]>>();
-  answers.forEach((answer, position) => {
-    const bySlug = new Map<string, MatrixAddonGrant[]>();
-    for (const grant of answer.data?.grants ?? []) {
-      if (grant.lifecycleState !== 'PUBLISHED') continue;
-      bySlug.set(grant.entitlementSlug, [
-        ...(bySlug.get(grant.entitlementSlug) ?? []),
-        grant,
-      ]);
-    }
-    index.set(families[position]!, bySlug);
-  });
-  return index;
-}
 
 const sameUnsaved = (
   a: MatrixUnsavedCells | undefined,
@@ -186,14 +166,25 @@ export function useLicenseMatrix(
     })),
   });
   const addons = hasBilling
-    ? indexAddons(
+    ? indexMatrixAddons(
         shown.map((column) => column.family.key),
         addonAnswers,
       )
-    : undefined;
+    : { failed: [], index: undefined };
+  const failedFamilies = new Set(addons.failed);
 
   return {
-    addons,
+    addonFailures: {
+      families: shown
+        .filter((column) => failedFamilies.has(column.family.key))
+        .map((column) => column.family.name),
+      retry: () => {
+        for (const answer of addonAnswers) {
+          if (answer.isError) void answer.refetch();
+        }
+      },
+    },
+    addons: addons.index,
     columns,
     context,
     families,

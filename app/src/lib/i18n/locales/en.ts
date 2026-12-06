@@ -2483,6 +2483,11 @@ export default {
           copies_one: '{{count}} draft made by a save is not finished',
           copies_other: '{{count}} drafts made by a save are not finished',
         },
+        Addons: {
+          readFailed:
+            'What add-ons grant on {{families}} could not be read: those cells do not say which add-on grants them.',
+          retry: 'Try again',
+        },
         Discard: {
           title_one: 'Discard {{count}} unsaved change?',
           title_other: 'Discard {{count}} unsaved changes?',
