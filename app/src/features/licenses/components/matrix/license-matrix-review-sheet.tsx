@@ -128,7 +128,7 @@ export function LicenseMatrixReviewSheet(props: LicenseMatrixReviewSheetProps) {
             <AlertDescription className="flex flex-col gap-2">
               <p>
                 {t(`${REVIEW}.readFailed`, {
-                  reason: getApiErrorMessage(state.error),
+                  reason: getApiErrorMessage(state.error, t),
                 })}
               </p>
               <Button

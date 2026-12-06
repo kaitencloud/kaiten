@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { getApiErrorMessage } from '@/lib/errors';
 import { invalidateLicenseLists } from '../queries';
@@ -41,6 +42,7 @@ export function useLicenseMatrixReview(
   save: LicenseMatrixSave,
   buffer: LicenseMatrixBufferStore,
 ) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [state, setState] = useState<ReviewState>({ status: 'closed' });
   const [choices, setChoices] = useState<Map<string, MatrixDraftChoice>>(
@@ -126,7 +128,7 @@ export function useLicenseMatrixReview(
         close();
       }
     } catch (error) {
-      toast.error(getApiErrorMessage(error));
+      toast.error(getApiErrorMessage(error, t));
     } finally {
       setSaving(false);
     }

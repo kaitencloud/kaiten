@@ -163,7 +163,7 @@ function failureReason(
   if (error instanceof MatrixVersionNotDraftError) {
     return t('Pages.Licenses.Matrix.Save.notDraft', { number: error.version });
   }
-  return describeNoteRefusal(error, t, nameOf) ?? getApiErrorMessage(error);
+  return describeNoteRefusal(error, t, nameOf) ?? getApiErrorMessage(error, t);
 }
 
 /**
