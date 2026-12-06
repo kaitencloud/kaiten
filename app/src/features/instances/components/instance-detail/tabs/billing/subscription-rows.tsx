@@ -96,9 +96,7 @@ export function SubscriptionTermsRows({
             <SubscriptionStatusBadge subscription={subscription} />
           )
         }
-        align={
-          isCheckoutAwaitingPayment(subscription) ? 'start' : undefined
-        }
+        align={isCheckoutAwaitingPayment(subscription) ? 'start' : undefined}
       />
       {subscription.pastDueSince ? (
         <DetailCard.Row

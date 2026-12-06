@@ -99,7 +99,9 @@ export const CustomerForm = ({
 
   // The body is built before the request: an error while building it is not an answer
   // that never came. What was created is named by its slug, never by the customer's name.
-  const createCustomer = (body: ReturnType<typeof customerFormValuesToCreateBody>) =>
+  const createCustomer = (
+    body: ReturnType<typeof customerFormValuesToCreateBody>,
+  ) =>
     recovery.send(() => createMutation.mutateAsync({ body }), {
       created: (created) => ({
         id: created.slug ?? created.id ?? '',
@@ -160,13 +162,13 @@ export const CustomerForm = ({
         </StackedFormDialogFooter>
         <StackedFormDialogPanel className={panelClassName}>
           <div className="space-y-6">
-            <FormRecoveryAlert
-              fieldLabels={omittedLabels}
-              recovery={recovery}
-            >
+            <FormRecoveryAlert fieldLabels={omittedLabels} recovery={recovery}>
               <CustomerListLink />
             </FormRecoveryAlert>
-            <FormRecoveryNotes fieldLabels={omittedLabels} recovery={recovery} />
+            <FormRecoveryNotes
+              fieldLabels={omittedLabels}
+              recovery={recovery}
+            />
             <CustomerFormFields
               form={form}
               isEditing={!!customer}

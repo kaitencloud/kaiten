@@ -156,7 +156,10 @@ export function useAddonForm({
         onSaved(
           await (recovery
             ? recovery.send(request, {
-                created: (created) => ({ id: created.slug, label: created.name }),
+                created: (created) => ({
+                  id: created.slug,
+                  label: created.name,
+                }),
               })
             : request()),
         );

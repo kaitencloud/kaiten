@@ -67,7 +67,13 @@ export const InstanceDetailLayout = ({
             </Page.Icon>
             <Page.Heading>
               <Page.TitleRow>
-                <Page.Title className={activeTab === 'ai-usage' ? 'text-2xl font-semibold' : undefined}>
+                <Page.Title
+                  className={
+                    activeTab === 'ai-usage'
+                      ? 'text-2xl font-semibold'
+                      : undefined
+                  }
+                >
                   <EditableTitle
                     value={instance.name}
                     onSave={handleRename}

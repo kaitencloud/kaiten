@@ -379,7 +379,9 @@ test.describe('changing a key that opens the anonymous checkout', () => {
     await expect(keys.dialog()).toContainText(
       'Change what is marked above to save',
     );
-    await expect(keys.dialog()).not.toContainText('Fill in the required fields');
+    await expect(keys.dialog()).not.toContainText(
+      'Fill in the required fields',
+    );
     await expect(keys.saveButton()).toBeDisabled();
 
     await keys.anonymousCheckout().click();

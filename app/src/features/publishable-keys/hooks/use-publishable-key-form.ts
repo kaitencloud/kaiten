@@ -184,13 +184,21 @@ export function usePublishableKeyForm({
           // elsewhere in the meantime: the key is read again, and the form stops saying
           // that one is stored. The PATCH reads the secret from the values alone, so the
           // values the form opened with need no change.
-          if (publishableKey && formApi.state.values.turnstileSecretAction === 'keep') {
+          if (
+            publishableKey &&
+            formApi.state.values.turnstileSecretAction === 'keep'
+          ) {
             void invalidatePublishableKeyQueries(queryClient);
             // A read that fails leaves the form as it was: the refusal is said anyway.
             const keys = await queryClient
-              .fetchQuery({ ...publishableKeysQueryOptions(true), staleTime: 0 })
+              .fetchQuery({
+                ...publishableKeysQueryOptions(true),
+                staleTime: 0,
+              })
               .catch(() => undefined);
-            const fresh = keys?.items.find(({ id }) => id === publishableKey.id);
+            const fresh = keys?.items.find(
+              ({ id }) => id === publishableKey.id,
+            );
             if (fresh && !fresh.turnstileSecretConfigured) {
               formApi.setFieldValue('turnstileSecretOnFile', false);
               formApi.setFieldValue('turnstileSecretAction', 'set');
