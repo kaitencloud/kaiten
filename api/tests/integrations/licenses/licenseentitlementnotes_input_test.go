@@ -120,21 +120,24 @@ func TestLicenseEntitlementNotes_Input(t *testing.T) {
 		require.False(t, written[0].ToDecide)
 	})
 
-	// The contract allows updatelicenseentitlementnotes.MaxEntries entries of
-	// 500 characters each, however they are encoded: the server reads such a
-	// body (here every character escaped as a surrogate pair, about 3 MB) and
+	// The contract allows updatelicenseentitlementnotes.MaxEntries entries,
+	// each a slug of 100 characters and a note of 500, however they are
+	// encoded: the server reads the heaviest such body (every character but
+	// a slug's unique prefix escaped as a surrogate pair, about 3.6 MB) and
 	// answers about its entries, not 413. One entry more is refused by the
 	// contract.
 	t.Run("TheLargestBodyTheContractAllowsIsRead", func(t *testing.T) {
 		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
 		draft := newLicenseInState(t, "noted", schema.Draft)
-		note := strings.Repeat(`\ud83d\ude00`, schema.EntitlementNoteMaxLength)
+		const escaped = `\ud83d\ude00` // one character, as a surrogate pair
+		note := strings.Repeat(escaped, schema.EntitlementNoteMaxLength)
+		slugTail := strings.Repeat(escaped, 100-3) // a slug's maxLength, less its prefix
 		entries := make([]string, updatelicenseentitlementnotes.MaxEntries)
 		for i := range entries {
-			entries[i] = fmt.Sprintf(`{"entitlementSlug":"unknown-%03d","note":"%s","toDecide":false}`, i, note)
+			entries[i] = fmt.Sprintf(`{"entitlementSlug":"%03d%s","note":"%s","toDecide":false}`, i, slugTail, note)
 		}
 		body := json.RawMessage(`{"entries":[` + strings.Join(entries, ",") + `]}`)
-		require.Greater(t, len(body), 3_000_000)
+		require.Greater(t, len(body), 3_600_000)
 
 		problem := putRaw[kaitenerrors.Problem](t, draft.Slug, body, fiber.StatusNotFound)
 		require.Equal(t, "UpdateLicenseEntitlementNotes.EntitlementNotFound", problem.Code)
