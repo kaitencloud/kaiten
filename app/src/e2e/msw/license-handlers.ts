@@ -259,12 +259,11 @@ export const licenseHandlers = (
     }),
     // What add-ons grant on a family, read by the matrix where billing is on:
     // the AI slot answers it from its add-ons when it is installed; this
-    // catalogue alone holds none.
+    // catalogue answers it from its seed otherwise (none by default).
     asFallback(
       graphqlOperationHandler({
-        LicenseMatrixAddonGrants: (variables) => ({
-          license: { addonGrants: [], slug: variables?.licenseSlug },
-        }),
+        LicenseMatrixAddonGrants: (variables) =>
+          model.listAddonGrants(variables),
       }),
     ),
   ];

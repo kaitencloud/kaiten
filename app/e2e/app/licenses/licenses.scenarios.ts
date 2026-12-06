@@ -828,6 +828,32 @@ export function createLicenseMatrixAiModel(
   });
 }
 
+/**
+ * The matrix where billing is on, with what add-ons grant: a published add-on
+ * of the Starter family grants SSO, which Starter v1 does not, and the read of
+ * Pro's add-ons fails as the licensing authority's check does while it cannot
+ * answer.
+ */
+export function createLicenseMatrixAddonsModel() {
+  return new LicenseAppModel({
+    ...licenseMatrixEditSeed(),
+    addonGrants: {
+      byFamily: {
+        'family-starter': [
+          {
+            addonFamilySlug: 'sso-pack',
+            addonName: 'SSO pack',
+            addonSlug: 'sso-pack',
+            entitlementSlug: 'sso',
+            lifecycleState: 'PUBLISHED',
+          },
+        ],
+      },
+      failing: ['family-pro'],
+    },
+  });
+}
+
 function licenseMatrixCatalogue() {
   const version = (
     family: string,

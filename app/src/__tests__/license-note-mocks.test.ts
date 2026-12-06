@@ -4,6 +4,7 @@ import { createMockHandlers, undeclaredApiRequest } from '@/e2e/msw/handlers';
 import type { E2EMswConfig } from '../../e2e/app/_support/contracts/msw-slots';
 import type { LicenseAppModel } from '../../e2e/app/_support/model/license-app-model';
 import {
+  createLicenseMatrixAddonsModel,
   createLicenseMatrixAiModel,
   createLicenseMatrixNotesModel,
 } from '../../e2e/app/licenses/licenses.scenarios';
@@ -11,7 +12,7 @@ import { server } from './msw-server';
 
 // What the mocks standing in for the notes of a licence's cells answer, read
 // off the wire: the refusals of a write in the order and shape the API has,
-// and what AI off hides and holds. The matrix
+// what AI off hides and holds, and what add-ons grant on a family. The matrix
 // reaches few of these refusals, so they are checked here.
 
 const API = 'http://api.test/api';
@@ -183,5 +184,39 @@ describe('AI off, as the mocks serve it', () => {
       locations: ['entitlement'],
       status: 409,
     });
+  });
+});
+
+describe('what add-ons grant on a family, as the licence mocks serve it', () => {
+  const addonGrants = async (licenseSlug: string) => {
+    const response = await fetch(`${API}/graphql`, {
+      body: JSON.stringify({
+        query: 'query LicenseMatrixAddonGrants { _health }',
+        variables: { licenseSlug },
+      }),
+      headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+    });
+    return (await response.json()) as {
+      data: {
+        license: { addonGrants: Array<{ entitlementSlug: string }> } | null;
+      } | null;
+      errors?: Array<{ extensions?: { code?: string } }>;
+    };
+  };
+
+  it('answers the same through every version of a family, and fails the family whose read fails', async () => {
+    install(createLicenseMatrixAddonsModel());
+
+    for (const slug of ['starter', 'starter-v2']) {
+      expect(
+        (await addonGrants(slug)).data?.license?.addonGrants.map(
+          (grant) => grant.entitlementSlug,
+        ),
+      ).toEqual(['sso']);
+    }
+    expect((await addonGrants('pro')).errors?.[0]?.extensions?.code).toBe(
+      'Billing.EntitlementCheckUnavailable',
+    );
   });
 });

@@ -14,6 +14,7 @@ import type {
   InvoicePreviewScenario,
 } from '@/api-client';
 import { zEntitlement, zLicense } from '@/api-client/zod.gen';
+import type { GraphQLVariables } from '../contracts/mock-http';
 import { parseContract } from '../contracts/openapi-contract';
 import { ErrorInjector } from './error-injector';
 import {
@@ -34,6 +35,10 @@ import {
   type SeedEntitlementNote,
   type SerializedEntitlementNotes,
 } from './license-entitlement-notes';
+import {
+  licenseAddonGrantsAnswer,
+  type LicenseAddonGrantsSeed,
+} from './license-addon-grants';
 import { LicenseProblem } from './license-problem';
 export { LicenseProblem } from './license-problem';
 
@@ -105,6 +110,8 @@ export type LicenseAppModelSeed = PricingSeed & {
    * slot, which a spec turns off with it.
    */
   aiDisabled?: boolean;
+  /** What add-ons grant on the families, read by the matrix where billing is on; none by default. */
+  addonGrants?: LicenseAddonGrantsSeed;
   /** The entitlement catalogue the detail page and the version form read. */
   entitlements?: Entitlement[];
   /**
@@ -125,6 +132,7 @@ export type LicenseAppModelSeed = PricingSeed & {
 export type SerializedLicenseAppModel = {
   /** AI usage off for the organization; a state stored before it was modelled has it on. */
   aiDisabled?: boolean;
+  addonGrants?: LicenseAddonGrantsSeed;
   armedProblems?: Array<[LicenseProblemOperation, ArmedProblem]>;
   clock: number;
   entitlements: Entitlement[];
@@ -228,6 +236,7 @@ function checkCommercialFields(
 export class LicenseAppModel {
   private clock = Date.parse('2026-03-01T08:00:00.000Z');
   private aiDisabled: boolean;
+  private addonGrants: LicenseAddonGrantsSeed;
   private entitlements: Entitlement[];
   private familyLimit: number | undefined;
   private licenses: LicenseRecord[];
@@ -241,6 +250,7 @@ export class LicenseAppModel {
 
   static fromSerialized(state: SerializedLicenseAppModel) {
     const model = new LicenseAppModel({
+      addonGrants: state.addonGrants,
       aiDisabled: state.aiDisabled,
       entitlements: state.entitlements,
       familyLimit: state.familyLimit,
@@ -264,6 +274,7 @@ export class LicenseAppModel {
 
   serializeForMsw(): SerializedLicenseAppModel {
     return {
+      addonGrants: clone(this.addonGrants),
       aiDisabled: this.aiDisabled,
       armedProblems: [...this.armed.entries()],
       clock: this.clock,
@@ -292,6 +303,7 @@ export class LicenseAppModel {
     );
     this.sequence = this.licenses.length + 1;
     this.aiDisabled = seed.aiDisabled ?? false;
+    this.addonGrants = clone(seed.addonGrants ?? {});
     this.familyLimit = seed.familyLimit;
     this.publicFamilyIds = new Set(seed.publicFamilyIds ?? []);
     this.familySettings = new Map(
@@ -565,6 +577,11 @@ export class LicenseAppModel {
         (candidate) => candidate.id === family.id,
       ) ?? family
     );
+  }
+
+  /** `LicenseMatrixAddonGrants`: what add-ons grant on a version's family. */
+  listAddonGrants(variables: GraphQLVariables) {
+    return licenseAddonGrantsAnswer(this.licenses, this.addonGrants, variables);
   }
 
   listEntitlements(): Entitlement[] {
