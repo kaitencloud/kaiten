@@ -78,7 +78,12 @@ vi.mock('@/features/entitlements', () => ({
   entitlementQueryOptions: () => ({ queryKey: ['entitlement'] }),
 }));
 
-vi.mock('@/features/licenses', () => ({
+// The search of the Licenses page stands in for the matrix's, which these dialogs do not read: the
+// route extends it with `familySettings` and keeps any other parameter.
+vi.mock('@/features/licenses', async () => ({
+  licensesPageSearchSchema: (await import('zod')).z.object({}),
+  entitlementsQueryOptions: { queryKey: ['entitlements'] },
+  licenseMatrixQueryOptions: { queryKey: ['matrix'] },
   LicenseCommercialDialog: (props: DialogProps) => <StandInDialog {...props} />,
   LicenseDetailPage: Page,
   LicenseFamilySettingsDialog: (props: DialogProps) => (
