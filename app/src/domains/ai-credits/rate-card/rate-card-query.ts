@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import type { AiRateCardQuery } from '@/api-client/graphql/graphql';
 import { fetchAllPages } from '@/lib/api/pagination';
+import { isProblemCode } from '@/lib/errors';
 import { graphqlClient, GraphQLRequestError } from '@/lib/graphql-client';
 import { assertAiRequestAllowed, revokeAiAccess } from '../ai-request-guard';
 import { AI_RATE_CARD } from './rate-card.queries';
@@ -28,7 +29,14 @@ export const RATE_CARD_PAGE_SIZE = 150;
 
 const isAiDisabled = (error: unknown) =>
   error instanceof GraphQLRequestError &&
-  error.errors.some((item) => item.extensions?.code === 'AIUsage.Disabled');
+  error.errors.some((item) =>
+    isProblemCode(
+      typeof item.extensions?.code === 'string'
+        ? item.extensions.code
+        : undefined,
+      'AIUsage.Disabled',
+    ),
+  );
 
 /**
  * Every licence version with its grants and active rules, all pages walked: the

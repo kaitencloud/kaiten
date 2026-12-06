@@ -32,9 +32,14 @@ interface LogEntry {
 }
 
 /**
- * Check if we're in development mode
+ * Whether the logger writes to the console and feeds the E2E tracking hook:
+ * in development, and in a build made for the end-to-end suite
+ * (`VITE_E2E_MSW=true`), whose specs read those console lines and the tracked
+ * events from a production bundle. Both are folded when the app is built, so
+ * a build made without either carries none of this code, the hook included.
  */
-const isDev = import.meta.env.DEV;
+const logsToConsole =
+  import.meta.env.DEV || import.meta.env.VITE_E2E_MSW === 'true';
 
 /**
  * Format a log entry for console output
@@ -104,7 +109,7 @@ export const logger = {
    * Log debug information (development only)
    */
   debug: (message: string, context?: LogContext): void => {
-    if (!isDev) return;
+    if (!logsToConsole) return;
 
     const entry = createLogEntry('debug', message, context);
     console.debug(formatLogEntry(entry));
@@ -116,7 +121,7 @@ export const logger = {
   info: (message: string, context?: LogContext): void => {
     const entry = createLogEntry('info', message, context);
 
-    if (isDev) {
+    if (logsToConsole) {
       console.info(formatLogEntry(entry));
     }
 
@@ -129,7 +134,7 @@ export const logger = {
   warn: (message: string, context?: LogContext): void => {
     const entry = createLogEntry('warn', message, context);
 
-    if (isDev) {
+    if (logsToConsole) {
       console.warn(formatLogEntry(entry));
     }
 
@@ -145,7 +150,7 @@ export const logger = {
   error: (error: Error, context?: LogContext): void => {
     const entry = createLogEntry('error', error.message, context, error);
 
-    if (isDev) {
+    if (logsToConsole) {
       console.error(formatLogEntry(entry));
       console.error(error.stack);
     }
@@ -160,7 +165,7 @@ export const logger = {
    * logger.track('feature_flag_created', { flagType: 'boolean', hasTargeting: true });
    */
   track: (event: string, properties?: LogContext): void => {
-    if (isDev) {
+    if (logsToConsole) {
       console.log(`[TRACK] ${event}`, properties);
       if (typeof window !== 'undefined') {
         window.__KAITEN_E2E_TRACK__?.(event, properties);
@@ -178,7 +183,7 @@ export const logger = {
    * logger.identify(user.id, { email: user.email, plan: 'pro' });
    */
   identify: (userId: string, traits?: LogContext): void => {
-    if (isDev) {
+    if (logsToConsole) {
       console.log(`[IDENTIFY] ${userId}`, traits);
     }
 
@@ -193,7 +198,7 @@ export const logger = {
    * logger.page('Dashboard', { customerId: '123' });
    */
   page: (name: string, properties?: LogContext): void => {
-    if (isDev) {
+    if (logsToConsole) {
       console.log(`[PAGE] ${name}`, properties);
     }
 

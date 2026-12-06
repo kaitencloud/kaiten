@@ -33,3 +33,12 @@ are changes (`setDirty`), draws the question while `asking` is true, and says
 which navigations drop them (`drops`; `leavesPage` by default): the AI rate
 card's rule form (`dropsRuleForm`) and the licence matrix's buffer
 (`leavesLicenseMatrix`) use it.
+
+`use-route-dialog.ts` is how a dialog that has its own address is left, so that the back
+button never opens a dialog that is done with: back to where it was opened from, or, when
+the address was opened directly, the page beneath it in the place of its own entry, and
+the page of what a creation created in the place of the dialog's. It does nothing once the
+router is elsewhere, which is where the answer of a write that outlived the dialog finds
+the person, nor while a back it asked for waits for the browser, so that a button pressed
+twice in one task goes back once. See
+[dialog via route](../../docs/03-patterns/dialog-via-route.md#leaving-the-dialog).

@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { expectInVerticalOrder } from '../assertions/layout';
 
 type FeatureFlagGeneralValues = {
   description?: string;
@@ -166,6 +167,109 @@ export class FeatureFlagFormDriver {
     await this.targetingDialog()
       .getByRole('button', { name: 'Save', exact: true })
       .click();
+  }
+
+  /** The card of a rule in the Targeting Rules tab, found by the name it shows. */
+  private targetingRuleCard(ruleName: string) {
+    return (
+      this.activeTabPanel()
+        .locator('[data-slot="card"]')
+        .filter({ has: this.page.getByText(ruleName, { exact: true }) })
+        // The tab wraps the rules in a card of its own, which holds every name.
+        .filter({ hasNot: this.page.locator('[data-slot="card"]') })
+    );
+  }
+
+  /** Opens the dialog of a rule, changes what is given and saves the dialog. */
+  async editTargetingRule(
+    ruleName: string,
+    changes: { name?: string; variant?: string },
+  ) {
+    await this.openTab('Targeting Rules');
+    await this.targetingRuleCard(ruleName)
+      .getByRole('button', { name: 'Edit', exact: true })
+      .click();
+    const dialog = this.targetingDialog();
+
+    await expect(
+      dialog.getByRole('heading', { name: 'Edit Targeting Rule' }),
+    ).toBeVisible();
+
+    if (changes.name !== undefined) {
+      await dialog.getByLabel('Name', { exact: true }).fill(changes.name);
+    }
+
+    if (changes.variant !== undefined) {
+      await dialog
+        .locator('[data-field-name="variant"]')
+        .getByRole('combobox')
+        .click();
+      await this.page
+        .getByRole('option', {
+          name: new RegExp(`^${escapeRegExp(changes.variant)}\\s-`),
+        })
+        .click();
+    }
+
+    await this.saveTargetingDialog();
+    await expect(dialog).toBeHidden();
+  }
+
+  /** Asks to delete a rule and answers the confirmation: `confirm` or `cancel`. */
+  async deleteTargetingRule(ruleName: string, answer: 'cancel' | 'confirm') {
+    await this.openTab('Targeting Rules');
+    await this.targetingRuleCard(ruleName)
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click();
+    const confirmation = this.page.getByRole('alertdialog');
+
+    await expect(confirmation).toBeVisible();
+    await confirmation
+      .getByRole('button', {
+        name: answer === 'confirm' ? 'Delete' : 'Cancel',
+        exact: true,
+      })
+      .click();
+    await expect(confirmation).toBeHidden();
+  }
+
+  async moveTargetingRule(ruleName: string, direction: 'down' | 'up') {
+    await this.openTab('Targeting Rules');
+    await this.targetingRuleCard(ruleName)
+      .getByRole('button', {
+        name: direction === 'up' ? 'Move up' : 'Move down',
+        exact: true,
+      })
+      .click();
+  }
+
+  async expectCannotMoveTargetingRule(
+    ruleName: string,
+    direction: 'down' | 'up',
+  ) {
+    await expect(
+      this.targetingRuleCard(ruleName).getByRole('button', {
+        name: direction === 'up' ? 'Move up' : 'Move down',
+        exact: true,
+      }),
+    ).toBeDisabled();
+  }
+
+  /** The rules of the tab, top to bottom, are exactly these names. */
+  async expectTargetingRulesInOrder(ruleNames: string[]) {
+    await this.openTab('Targeting Rules');
+    const tab = this.activeTabPanel();
+
+    // Each rule carries its position (`#1`, `#2`, ...): counting them catches a
+    // rule that the names given do not mention.
+    await expect(tab.getByText(/^#\d+$/)).toHaveCount(ruleNames.length);
+    await expectInVerticalOrder(tab, ruleNames);
+  }
+
+  async expectTargetingRuleAbsent(ruleName: string) {
+    await expect(
+      this.activeTabPanel().getByText(ruleName, { exact: true }),
+    ).toHaveCount(0);
   }
 
   async expectTargetingRuleVisible(ruleName: string) {

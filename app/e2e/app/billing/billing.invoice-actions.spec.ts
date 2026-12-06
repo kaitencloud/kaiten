@@ -5,7 +5,9 @@ import {
   type InvoiceActionName,
 } from '../_support/drivers/invoice-detail.driver';
 import { installBillingAppMocks } from '../_support/mocks/install-billing-app-mocks';
+import { e2eNow } from '../_support/clock';
 import { SESSION_SCOPES, signInWithScopes } from '../_support/session-scopes';
+import { BILLED_NOW } from './billed-instances';
 import {
   createDeletedInstanceModel,
   createInvoicesModel,
@@ -21,12 +23,12 @@ const WRITES =
 
 /** A time at which something was surely done: yesterday, at ten, in the format of the field. */
 const yesterdayAt10 = () => {
-  const day = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const day = new Date(e2eNow() - 24 * 60 * 60 * 1000);
 
   return `${day.toISOString().slice(0, 10)}T10:00`;
 };
 const tomorrowAt10 = () => {
-  const day = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const day = new Date(e2eNow() + 24 * 60 * 60 * 1000);
 
   return `${day.toISOString().slice(0, 10)}T10:00`;
 };
@@ -191,6 +193,13 @@ test.describe('releasing a hold', () => {
 });
 
 test.describe('recomposing an invoice', () => {
+  // A recompose reads the usage journal again, which the console only offers for a period
+  // inside the 18 months the stack keeps: the held draft of April 2026 is recomposable
+  // until October 2027, so the page is read on a day inside that window.
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(new Date(BILLED_NOW));
+  });
+
   test('composes a held draft again in place, and issues it once its journal is sound', async ({
     page,
   }) => {
@@ -307,6 +316,7 @@ test.describe('recomposing an invoice', () => {
     await invoice.confirm('Void and recompose').click();
 
     await expect(page).toHaveURL(/\/invoices\/inv-h1-replacement-\d+$/);
+    await expect.poll(() => writes.length).toBe(3);
     expect(writes.map((write) => write.pathname)).toEqual([
       '/api/invoices/inv-h1/recompose',
       '/api/invoices/inv-h1/void',
@@ -708,7 +718,7 @@ test.describe('voiding an invoice', () => {
 
     await expectToast(page, 'Invoice voided');
     await expect(invoice.statusBadge()).toHaveText('Void');
-    expect(writes).toHaveLength(2);
+    await expect.poll(() => writes.length).toBe(2);
     expect(writes[1].body).toEqual({ reason: 'wrong amount' });
   });
 

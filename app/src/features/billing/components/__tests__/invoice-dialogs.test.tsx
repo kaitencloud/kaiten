@@ -309,7 +309,9 @@ describe('marking an invoice paid', () => {
   it('puts the error the API locates on its field', async () => {
     servePayment(() =>
       refusal(422, {
-        code: 'MarkInvoicePaid.Invalid',
+        // A bound of the schema that names no code of its own: the API answers the
+        // generic 422 and locates the failure in `errors`.
+        code: 'UNPROCESSABLE',
         detail: 'the request is not valid',
         errors: [{ location: 'body.note', message: 'note is too long' }],
       }),

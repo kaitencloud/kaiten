@@ -1267,6 +1267,9 @@ export default {
               deployment: 'Deployment',
               metadata: 'Metadata',
             },
+            Recovery: {
+              finish: 'Open the instance',
+            },
             createButton: 'Create Instance',
             updateButton: 'Update Instance',
             createSuccess: 'Instance created successfully',
@@ -5625,6 +5628,12 @@ export default {
             title: 'Held: {{reason}}',
             description:
               'After the period closed, the usage journal behind this invoice failed a consistency check. The invoice was composed but not issued: billing does not bill an amount it cannot vouch for.',
+            descriptionItemLimit_one:
+              '{{provider}} takes at most {{count}} line on one invoice, and this draft needs {{items}}. The invoice was composed but not issued.',
+            descriptionItemLimit_other:
+              '{{provider}} takes at most {{count}} lines on one invoice, and this draft needs {{items}}. The invoice was composed but not issued.',
+            descriptionProviderLimit:
+              'The payment provider takes fewer lines than this draft has. The invoice was composed but not issued.',
             Columns: {
               meter: 'Meter',
               check: 'Check',
@@ -8328,6 +8337,7 @@ export default {
         testContextPlaceholder: '{ "user": { "cohort": "beta" } }',
         testContextInvalid: 'This is not valid JSON',
         testRun: 'Run the rule',
+        testRunFailed: 'The rule could not be run',
         testMatched: 'Matched',
         testNotMatched: 'Did not match',
         testInvalidRule: 'The rule has errors and was not run',

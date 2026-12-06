@@ -7,6 +7,9 @@ import { installCustomerAppMocks } from '../_support/mocks/install-customer-app-
 import { createSubscriptionsModel } from '../billing/billing.scenarios';
 import { createBillingCustomersModel } from './customers.scenarios';
 
+// How far the page's clock is moved to be sure the pause before a write is over.
+const PAST_THE_WRITE_PAUSE_MS = 5_000;
+
 // The unsent input of the customer creation, as the console keeps it in the browser:
 // offered back after a reload, never with the billing e-mail, which is a person's
 // address and is to be entered again.
@@ -85,9 +88,13 @@ test('keeps nothing on the edit of a customer', async ({ page }) => {
   await form.createButton().click();
   await expect(page).toHaveURL('/customers/orbit-labs');
 
+  // The console writes what is typed after a pause (a second, at the time of writing).
+  // The clock is the page's own, installed before the page it applies to loads, so the
+  // test moves it far past that pause instead of waiting for one that may be too short.
+  await page.clock.install();
   await page.goto('/customers/orbit-labs?mode=configure');
   await form.nameField().fill('Orbit Labs Renamed');
-  await page.waitForTimeout(600);
+  await page.clock.runFor(PAST_THE_WRITE_PAUSE_MS);
 
   expect(await readConsoleStorage(page)).not.toContain('Orbit Labs Renamed');
 });

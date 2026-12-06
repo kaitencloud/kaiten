@@ -18,6 +18,7 @@ The contract files themselves, and where each one comes from, are listed in
 | REST (Core API) | `app/openapi.yaml` | `@hey-api/openapi-ts` | `src/api-client/` (`types.gen.ts`, `zod.gen.ts`, `sdk.gen.ts`, `@tanstack/react-query.gen.ts`, `msw.gen.ts`, the fetch client in `client/` and `core/`) |
 | REST scopes | `app/openapi.yaml` (`x-kaiten-scopes`) | `packages/api-codegen/generate-scopes.js` | `src/lib/api/scopes.gen.ts` (tracked) |
 | Scope of each operation | `app/openapi.yaml` (the `security` of each operation) | `packages/api-codegen/generate-scopes.js` | `src/lib/api/operation-scopes.gen.ts` (tracked): `OPERATION_SCOPES`, keyed by the SDK name of the operation (`getBillingCapabilities`) |
+| Problem codes | `app/error-codes.json` (the Go API, from `task generate:oas`), `app/error-codes.saas-api.json` and `app/error-codes.exceptions.json` (kept by hand) | `packages/api-codegen/generate-error-codes.js` | `src/api-client/error-codes.gen.ts`: the codes as types, and the table the tests check mocked refusals against. See [the problem codes](../06-testing/problem-codes.md) |
 | GraphQL | the `.graphqls` files in `api/` | GraphQL Code Generator | `src/api-client/graphql/` |
 
 ```
@@ -29,7 +30,8 @@ api/**/*.graphqls (written by hand) ──generate-graphql──▶ src/api-clie
 ```
 
 `task generate:oas` also writes `app/platform-openapi.yaml`, the Platform API
-document. The console builds no client from it.
+document, which the console builds no client from, and `app/error-codes.json`,
+the problem codes the Go source can answer, from `api/cmd/errorcodes`.
 
 The `.graphqls` files are sources, not outputs. Editing one and running
 `task generate:gqlgen` regenerates the Go resolvers; `codegen.ts` reads the same
@@ -49,7 +51,7 @@ From `app/`:
 
 ```bash
 pnpm run generate          # generate-api-sdk, then generate-graphql
-pnpm run generate-api-sdk  # REST only: openapi-ts, scopes.gen.ts and operation-scopes.gen.ts
+pnpm run generate-api-sdk  # REST only: openapi-ts, scopes.gen.ts, operation-scopes.gen.ts and error-codes.gen.ts
 pnpm run generate-graphql  # GraphQL only: graphql-codegen --config codegen.ts
 ```
 
@@ -61,11 +63,43 @@ run again.
 client has been generated. `task dev` and `task generate` do it, and the CI runs
 it before it lints, type-checks, tests or builds.
 
+### A client older than its inputs
+
+After a pull that changes `app/openapi.yaml` or a GraphQL schema, the client left
+by the last `pnpm run generate` still imports, and the tests that call what the
+contract added fail with "x is not a function" and no hint of the cause. So the
+last step of `pnpm run generate` writes `src/api-client/.generated-from.json`, a
+SHA-256 over the generation's inputs: `app/openapi.yaml`, every `.graphqls` file
+under `api/internal`, the `app/src` files that hold a GraphQL operation (a
+`graphql(` call whose document starts with `query`, `mutation`, `subscription`
+or `fragment`), the problem codes the console accepts (`app/error-codes.json`
+and the `error-codes.*.json` files beside it, with `generate-error-codes.js`,
+which turns them into `src/api-client/error-codes.gen.ts`), the generators'
+configuration (`app/codegen.ts` and `packages/api-codegen/openapi-ts.config.js`)
+and their installed versions. Only content counts, never a modification time,
+which a checkout rewrites.
+
+A Vitest global setup, `scripts/vitest-api-client-setup.ts`, recomputes the hash
+once per run, for the unit and the storybook projects alike. When it differs, or
+the file is missing, the run stops before any test with one line:
+
+```text
+The generated API client is stale: run `pnpm run generate` in app/.
+```
+
+The same check runs on its own with `pnpm exec tsx scripts/api-client-freshness.ts check`
+(exit code 1 when stale). The Playwright configs have no such check: the
+application E2E suite builds and serves the app, and CI generates the client
+in every job before any run, so the hash always matches there.
+`generate-api-sdk` alone deletes the stamp with the rest of `src/api-client/`,
+which is one more reason to run `pnpm run generate`.
+
 After a change to the API contract, run `task generate:oas`, then
 `pnpm run generate` in `app/`, and commit the regenerated `app/openapi.yaml`,
-`app/platform-openapi.yaml`, `app/src/lib/api/scopes.gen.ts` and
-`app/src/lib/api/operation-scopes.gen.ts`. TypeScript then flags every call site
-the change breaks.
+`app/platform-openapi.yaml`, `app/error-codes.json`,
+`app/src/lib/api/scopes.gen.ts` and `app/src/lib/api/operation-scopes.gen.ts`.
+TypeScript then flags every call site the change breaks, a problem code the API
+stopped answering included.
 
 Configuration:
 

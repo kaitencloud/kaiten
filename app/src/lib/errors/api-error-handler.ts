@@ -1,5 +1,6 @@
 import i18n from 'i18next';
 import { AI_API_ERROR_KEYS } from './ai-error-messages';
+import { lookupProblemCode } from './problem-code';
 import { logger } from '../logger';
 import type { ApiError } from './api-error';
 import { isApiError } from './api-error';
@@ -84,13 +85,13 @@ export function mapApiError(
 
   // Handle API Problem format
   if (isProblem(data)) {
+    const aiKey = lookupProblemCode(AI_API_ERROR_KEYS, data.code);
     return {
       code,
       status,
-      message:
-        data.code && AI_API_ERROR_KEYS[data.code]
-          ? t(AI_API_ERROR_KEYS[data.code])
-          : (problemText(data) ?? genericMessage(code, t)),
+      message: aiKey
+        ? t(aiKey)
+        : (problemText(data) ?? genericMessage(code, t)),
       details: data.errors ?? undefined,
       originalError: error,
     };

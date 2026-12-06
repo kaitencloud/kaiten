@@ -11,12 +11,12 @@ import {
   licenseToCommercialFormValues,
 } from '../../schemas/license-commercial.schema';
 import { commercialFormOpts } from './license-commercial-form-options';
+import { lookupProblemCode, type ProblemCodeTable } from '@/lib/errors';
 
 // The refusals of the API that are about one field of the form, by their code:
 // the API names the field in prose, in `detail`, and does not locate it. Each is
 // shown on its field, which is where the person is looking.
-const FIELD_BY_CODE: Record<
-  string,
+const FIELD_BY_CODE: ProblemCodeTable<
   'pricingType' | 'selfServeCtaUrl' | 'trialPeriodDays'
 > = {
   'UpdateLicense.FreePriceNotZero': 'pricingType',
@@ -78,7 +78,7 @@ export function useLicenseCommercialForm({
         onDone();
       } catch (error) {
         const problem = handleBillingProblem(error);
-        const field = FIELD_BY_CODE[problem.code ?? ''];
+        const field = lookupProblemCode(FIELD_BY_CODE, problem.code);
         if (field && problem.detail) {
           setProblemFieldError(formApi, field, problem.detail);
 

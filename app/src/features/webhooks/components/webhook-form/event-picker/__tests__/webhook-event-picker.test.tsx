@@ -46,8 +46,11 @@ function PickerFrame({
 const groupTrigger = (title: string) =>
   screen.getByRole('button', { name: new RegExp(`^${title}\\b`) });
 
+// Pasted, not typed: the tests are about what a query matches, and a query typed key by key
+// draws the whole catalogue again for each key.
 async function search(user: ReturnType<typeof userEvent.setup>, query: string) {
-  await user.type(screen.getByRole('searchbox', { name: 'Search events' }), query);
+  await user.click(screen.getByRole('searchbox', { name: 'Search events' }));
+  await user.paste(query);
 }
 
 describe('WebhookEventPicker', () => {

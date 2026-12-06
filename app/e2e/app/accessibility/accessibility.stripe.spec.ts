@@ -191,9 +191,9 @@ test.describe('accessibility of the settings of billing where Stripe is connecte
     const settings = new BillingSettingsDriver(page);
     const model = createStripeBillingModel();
     model.providers.armProblem('syncBillingProvider', {
-      code: 'SyncProvider.ProviderUnavailable',
-      detail: 'the payment provider could not be reached',
-      status: 503,
+      code: 'INTERNAL',
+      detail: 'An unexpected error occurred',
+      status: 500,
     });
     await installBillingAppMocks(page, model);
 

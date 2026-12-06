@@ -271,8 +271,36 @@ export function createDeploymentZoneEditModel() {
   return new ReleaseManagementAppModel(createBaseSeed());
 }
 
+export function createDeploymentZoneLifecycleModel() {
+  return new ReleaseManagementAppModel(createBaseSeed());
+}
+
 export function createDeploymentFlowModel() {
   return new ReleaseManagementAppModel(createBaseSeed());
+}
+
+/**
+ * The base seed plus a zone whose slug reads as a number, which the router reads back as a
+ * number when it stands in a search parameter: the address of its dialogs holds it as a path
+ * segment, which stays text.
+ */
+export function createNumericSlugZoneModel() {
+  const seed = createBaseSeed();
+
+  return new ReleaseManagementAppModel({
+    ...seed,
+    deploymentZones: [
+      ...(seed.deploymentZones ?? []),
+      buildDeploymentZone({
+        createdAt: '2026-03-25T08:00:00.000Z',
+        description: 'Edge cluster named after the year',
+        id: 'deployment-zone-2024',
+        name: 'Edge 2024',
+        slug: '2024',
+        type: 'production',
+      }),
+    ],
+  });
 }
 
 /**

@@ -44,8 +44,9 @@ export class EntitlementsListDriver {
     await this.createLink().click();
   }
 
+  /** Follows the name of the entitlement: the middle of its row can be a control of another column. */
   async openEntitlement(name: string) {
-    await this.entitlementRow(name).click();
+    await this.entitlementRow(name).getByRole('link', { name }).click();
   }
 
   async openDeleteDialog(name: string) {

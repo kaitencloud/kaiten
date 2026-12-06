@@ -321,9 +321,12 @@ export const createBilledCatalogModel = () => pricedCatalog({ billed: true });
 
 /**
  * A draft that already has a flat fee and a usage price: what the price editor
- * edits, and what a new version copies.
+ * edits, and what a new version copies. The id of the flat fee is a parameter, for
+ * the spec that gives it one that reads as a number.
  */
-export function createDraftPricesModel() {
+export function createDraftPricesModel({
+  basePriceId = 'price-1-base',
+}: { basePriceId?: string } = {}) {
   return new LicenseAppModel({
     entitlements: PRICING_CATALOGUE,
     grants: PRO_V4_GRANTS,
@@ -334,7 +337,7 @@ export function createDraftPricesModel() {
           billingPeriod: 'MONTHLY',
           displayLabel: 'Pro, monthly',
           displayOrder: 1,
-          id: 'price-1-base',
+          id: basePriceId,
           isDefault: true,
           unitAmountDecimal: '3900',
         }),

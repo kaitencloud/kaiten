@@ -52,7 +52,7 @@ export const PLAN_SESSION_REFUSALS: Record<
   ArmedBillingProblem
 > = {
   forbidden: {
-    code: 'Auth.InsufficientScope',
+    code: 'RequireScope.MissingScope',
     detail: 'only an administrator of the organization may read its plan',
     status: 403,
   },
@@ -197,11 +197,6 @@ export class PlanAppModel {
   /** The next call of `operation` (after `after` that go through) is refused with `problem`. */
   armProblem(operation: PlanOperation, problem: ArmedBillingProblem) {
     this.problems.arm(operation, problem);
-  }
-
-  /** How many sessions saas-api has minted for the page. */
-  get sessionsMinted(): number {
-    return this.sessions.length;
   }
 
   // --- saas-api -------------------------------------------------------------------

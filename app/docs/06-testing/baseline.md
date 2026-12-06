@@ -34,6 +34,8 @@ included in this report.
 | `VITE_LOCAL_AUTH=false E2E_MOCKS=msw pnpm run test:e2e:app --workers=4` | All 111 passed; no retries | 2.6 min (runner summary) |
 | `VITE_LOCAL_AUTH=false E2E_MOCKS=page-route pnpm run test:e2e:app --workers=4` | 103 passed, 8 notification cases skipped by design; no retries | 2.6 min (runner summary) |
 
+These percentages count only the files a test loaded: the coverage perimeter
+has since been widened to every source file, see [coverage](./coverage.md#unit-coverage).
 The last unit run measured 70.59% statements, **61.68% branches**, 66.90%
 functions and **70.92% lines**. Exclusions: generated clients, router tree,
 `e2e`, `__tests__`, UI primitives, routes and stories. Browser results are

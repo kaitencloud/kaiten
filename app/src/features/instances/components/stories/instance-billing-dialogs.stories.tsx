@@ -266,8 +266,8 @@ export const CancelWithAFollowUpThatFailed: Story = {
           params.addonSlug === 'connector-v2'
             ? HttpResponse.json(
                 {
-                  code: 'DetachInstanceAddon.Locked',
-                  detail: 'the subscription is being closed',
+                  code: 'DetachInstanceAddon.SubscriptionIncomplete',
+                  detail: 'the subscription is not complete yet',
                   status: 409,
                 },
                 { status: 409 },

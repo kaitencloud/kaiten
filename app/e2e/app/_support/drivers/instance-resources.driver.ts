@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { pressOutsideSheet } from '../assertions/overlay';
 
 /** What the API answered the product of a vendor that reports, reads or forgets a resource. */
 export type ResourceCall = {
@@ -90,6 +91,11 @@ export class InstanceResourcesDriver {
   async close() {
     await this.drawer().getByRole('button', { name: 'Close' }).first().click();
     await expect(this.drawer()).toHaveCount(0);
+  }
+
+  /** A press on the overlay beside the drawer, which has no role to find it by. */
+  async pressOutside() {
+    await pressOutsideSheet(this.page);
   }
 
   /**

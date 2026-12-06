@@ -143,7 +143,7 @@ describe('useResendWebhookMessage', () => {
           {
             status: 409,
             title: 'Conflict',
-            code: 'ResendWebhookMessage.SomethingElse',
+            code: 'Test.SomethingElse',
             detail: 'Refused by saas-api.',
           },
           { status: 409 },
@@ -208,8 +208,11 @@ describe('useResendWebhookMessage', () => {
     expect(invalidated).toEqual([]);
   });
 
-  it.each([403, 500])('shows the API message of a %i, without reading again', async (status) => {
-    serveResend(status);
+  it.each([
+    [403, 'RequireScope.MissingScope'],
+    [500, 'ResendWebhookMessage.ResendFailed'],
+  ])('shows the API message of a %i, without reading again', async (status, code) => {
+    serveResend(status, code);
     const { invalidated, resend } = renderResend();
 
     await resend();

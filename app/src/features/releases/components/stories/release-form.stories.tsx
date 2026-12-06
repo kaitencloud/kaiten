@@ -322,6 +322,9 @@ export const InteractiveExistingReleaseMode: Story = {
     await waitFor(() =>
       expect(canvas.getByRole('button', { name: 'Next' })).toBeEnabled(),
     );
+    // The list stays in the page while it fades out, and axe, which checks the story as
+    // soon as `play` returns, reads it as an unnamed list: end on the settled screen.
+    await waitFor(() => expect(body.queryByRole('listbox')).not.toBeInTheDocument());
   },
 };
 

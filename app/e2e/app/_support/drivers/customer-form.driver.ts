@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 type CustomerFormValues = {
   billingEmail?: string;
@@ -25,6 +25,27 @@ export class CustomerFormDriver {
   /** Only there where billing is on: the address the invoices of the customer are addressed to. */
   billingEmailField(): Locator {
     return this.page.getByLabel('Billing e-mail', { exact: true });
+  }
+
+  dialog(): Locator {
+    return this.page.getByRole('dialog');
+  }
+
+  cancelButton(): Locator {
+    return this.dialog().getByRole('button', { name: 'Cancel' });
+  }
+
+  /** The cross at the corner of the dialog. */
+  closeButton(): Locator {
+    return this.dialog().getByRole('button', { name: 'Close' });
+  }
+
+  async expectDialogOpen(title: string) {
+    await expect(this.page.getByRole('dialog', { name: title })).toBeVisible();
+  }
+
+  async expectDialogClosed() {
+    await expect(this.dialog()).toHaveCount(0);
   }
 
   createButton(): Locator {

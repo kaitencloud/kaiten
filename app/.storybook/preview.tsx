@@ -5,7 +5,7 @@ import { withThemeByClassName } from '@storybook/addon-themes';
 import { ThemeProvider } from '../src/components/theme-provider';
 import { TooltipProvider } from '../src/components/ui/tooltip';
 import i18n from '../src/lib/i18n/config';
-import { mswLoader } from './msw';
+import { mswLoader, problemCodeAfterEach } from './msw';
 import { darkTheme } from './theme';
 import '../src/styles.css';
 
@@ -32,6 +32,7 @@ const createQueryClient = () => new QueryClient({
 
 const preview: Preview = {
 	loaders: [mswLoader],
+	afterEach: problemCodeAfterEach,
 	decorators: [
 		// Theme decorator must be first to apply theme classes to the root
 		withThemeByClassName({

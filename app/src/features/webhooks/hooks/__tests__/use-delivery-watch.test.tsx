@@ -887,8 +887,9 @@ describe('useDeliveryWatch', () => {
     rerender({ open: false });
     await advance(2 * WATCH_INTERVAL_MS);
 
-    // The second tick's read showed it: one more read of the lists, then none.
-    await waitFor(() => expect(readList).toHaveBeenCalledTimes(5));
+    // The second tick's read showed it: one more read of the lists, at the tick that follows, then none.
+    await advance(WATCH_INTERVAL_MS);
+    expect(readList).toHaveBeenCalledTimes(5);
     await advance(30_000);
     expect(readList).toHaveBeenCalledTimes(5);
     // The list on screen shows the message's attempts.

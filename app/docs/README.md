@@ -119,6 +119,8 @@ and the local Docker stack in `compose.yml` and `docker/`; the root
 - [Unit tests](./06-testing/unit-tests.md): Vitest tests next to the code.
 - [Integration tests](./06-testing/integration-tests.md): the Storybook and
   application Playwright suites.
+- [Problem codes](./06-testing/problem-codes.md): the codes and statuses the API
+  answers, and the check that keeps mocked refusals to them.
 - [Coverage](./06-testing/coverage.md): collecting and combining coverage.
 
 ### 07 - Deployment

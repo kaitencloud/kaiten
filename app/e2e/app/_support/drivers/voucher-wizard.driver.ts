@@ -148,7 +148,10 @@ export class VoucherWizardDriver {
   /** The entitlements the picker of a change offers. */
   async offeredEntitlements(index: number): Promise<string[]> {
     await this.change(index).getByRole('button').first().click();
-    const names = await this.page.getByRole('option').allInnerTexts();
+    // The options mount a moment after the list opens: wait for the first one.
+    const options = this.page.getByRole('option');
+    await expect(options.first()).toBeVisible();
+    const names = await options.allInnerTexts();
     await this.page.keyboard.press('Escape');
 
     return names.map((name) => name.trim());

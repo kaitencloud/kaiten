@@ -11,7 +11,7 @@ import { DialogLoading, DialogNotice, DialogProblem } from '../dialog-states';
 import { PlanChangeForm } from './plan-change-form';
 
 type SchedulePlanChangeDialogProps = {
-  /** Called when the dialog is closed: the route leads back to the tab. */
+  /** Called when the dialog is closed: the route goes back to where it was opened from. */
   onClose: () => void;
 };
 
@@ -66,9 +66,10 @@ function PlanChangeContent({ onClose }: SchedulePlanChangeDialogProps) {
 
 /**
  * The dialog that schedules the move of a subscription to another plan, a route of
- * its own over the Billing tab (`/billing/plan-change`): closing it leads back to
- * the tab, and a link to it opens it. A subscription that cannot change plan (a
- * trial, one that is set to cancel, one that ended) says why instead.
+ * its own over the Billing tab (`/billing/plan-change`): closing it goes back to
+ * where it was opened from (the tab, when its address was opened directly), and a
+ * link to it opens it. A subscription that cannot change plan (a trial, one that is
+ * set to cancel, one that ended) says why instead.
  */
 export function SchedulePlanChangeDialog({
   onClose,

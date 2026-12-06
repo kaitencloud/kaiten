@@ -2,6 +2,7 @@ import { queryOptions } from '@tanstack/react-query';
 import { getInstanceBilling, getInstances } from '@/api-client';
 import { getProblemCode } from '@/domains/billing';
 import { fetchAllPages, MAX_PAGE_SIZE } from '@/lib/api/pagination';
+import { isProblemCode } from '@/lib/errors';
 
 /** An instance whose subscription is scheduled to move to a price. */
 export type PlanChangeInstance = {
@@ -67,7 +68,12 @@ export const planChangeInstancesQueryOptions = (priceId: string) =>
               });
             }
           } catch (error) {
-            if (getProblemCode(error) !== 'GetInstanceBilling.NotFound') {
+            if (
+              !isProblemCode(
+                getProblemCode(error),
+                'GetInstanceBilling.NotFound',
+              )
+            ) {
               throw error;
             }
           }

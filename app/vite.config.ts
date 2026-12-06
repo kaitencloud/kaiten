@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { playwright } from 'vite-plus/test/browser-playwright';
 import { visualizer } from 'rollup-plugin-visualizer';
+import { storybookTestExclude } from './scripts/storybook-test-exclude';
 
 // Base UI is private to `src/components/ui`: every other file consumes the
 // wrappers that live there, so a primitive can be swapped or restyled in one
@@ -73,43 +74,6 @@ const staticCheckIgnorePatterns = [
 const staticFmtIgnorePatterns = [
   ...staticCheckIgnorePatterns,
   '**/*.queries.ts',
-];
-
-// Stories whose component behaviour is covered by E2E (coupled to
-// Router/Form/Query/API, or pulling heavy deps like recharts/monaco-CEL).
-// Excluded from the storybook *browser test* so the vitest runner never
-// imports them — keeping the browser suite lean and avoiding overlap with
-// E2E. They remain available in Storybook (visual/docs) as usual.
-const storybookTestExclude = [
-  'src/features/addons/components/stories/addon-catalogue.stories.tsx',
-  'src/features/connectors/components/stories/connectors.stories.tsx',
-  'src/features/customers/components/stories/customer-detail.stories.tsx',
-  'src/features/customers/components/stories/customer-form-dialog.stories.tsx',
-  'src/features/dashboard/components/stories/dashboard.stories.tsx',
-  'src/features/deployment-zones/components/stories/deploy-release-dialog.stories.tsx',
-  'src/features/deployment-zones/components/stories/deployment-zone-form-dialog.stories.tsx',
-  'src/features/deployment-zones/components/stories/deployment-zone-table.stories.tsx',
-  'src/features/entitlements/components/entitlement-detail/stories/entitlement-detail.stories.tsx',
-  'src/features/entitlements/components/form/stories/entitlement-form-dialog.stories.tsx',
-  'src/features/feature-flags/components/feature-flag-form/stories/feature-flag-form.stories.tsx',
-  'src/features/feature-flags/targeting/components/stories/targeting-form-dialog.stories.tsx',
-  'src/features/feature-flags/variants/components/stories/variant-list.stories.tsx',
-  'src/features/instances/components/stories/instance-billing-dialogs.stories.tsx',
-  'src/features/instances/components/stories/instance-form-dialog.stories.tsx',
-  'src/features/instances/components/stories/instance-overview-and-audit.stories.tsx',
-  'src/features/licenses/components/stories/deprecate-price-dialog.stories.tsx',
-  'src/features/licenses/components/stories/license-family-visibility.stories.tsx',
-  'src/features/licenses/components/stories/license-table.stories.tsx',
-  'src/features/releases/components/stories/release-form.stories.tsx',
-  'src/features/releases/components/stories/release-table.stories.tsx',
-  'src/features/settings/components/stories/settings-page-content.stories.tsx',
-  'src/features/webhooks/components/stories/webhook-deliveries.stories.tsx',
-  'src/features/webhooks/components/stories/webhook-form.stories.tsx',
-  'src/features/webhooks/components/stories/webhooks.stories.tsx',
-  'src/functionals/cel-editor/stories/cel-editor.stories.tsx',
-  'src/functionals/stacked-form-dialog/stories/stacked-form-dialog.stories.tsx',
-  'src/functionals/step-stack/stories/step-stack.stories.tsx',
-  'src/routes/-components/path-breadcrumbs/stories/path-breadcrumbs.stories.tsx',
 ];
 
 // Serves <dev dir>/tokens.json as a virtual ESM module in dev mode.
@@ -273,6 +237,9 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
+    // Once per run, for every project: stops at once when the generated API client
+    // is older than its inputs, instead of failing hundreds of tests.
+    globalSetup: ['./scripts/vitest-api-client-setup.ts'],
     setupFiles: ['./src/__tests__/setup.ts'],
     testTimeout: 10000,
     // 10 seconds max per test
@@ -286,6 +253,10 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'json-summary', 'html'],
+      // Every source file counts, loaded by a test or not: without `include`
+      // the report only lists the files a test imports, and a file no test
+      // reaches would not lower the percentages.
+      include: ['src/**/*.{ts,tsx}'],
       exclude: [
         '**/node_modules/**',
         '**/dist/**',
@@ -341,9 +312,9 @@ export default defineConfig({
         ],
         test: {
           name: 'storybook',
-          // Keep the browser suite lean: don't collect/import E2E-covered
-          // (Router/Form/Query/chart/CEL) stories. The addon-vitest plugin
-          // merges this with its own defaults.
+          // The story files that scripts/storybook-test-exclude.ts leaves out of the
+          // runner (none today). The addon-vitest plugin merges this with its own
+          // defaults.
           exclude: [
             '**/node_modules/**',
             '**/dist/**',

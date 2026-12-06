@@ -8,6 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { getProviderKindLabelKey } from '@/domains/billing';
 import { DataTable } from '@/functionals/table';
 import { getCheckLabel, useHeldPairColumns } from './hold-banner-columns';
 
@@ -29,7 +30,22 @@ export function HoldBanner({ invoice }: HoldBannerProps) {
   const { t } = useTranslation();
   const columns = useHeldPairColumns(invoice);
   const pairs = invoice.holdDetail?.pairs ?? [];
+  const itemLimit = invoice.holdDetail?.itemLimit;
   const reason = invoice.holdReason ?? '';
+
+  // A draft held for its provider's line limit failed no check of the journal:
+  // it says the limit and the lines it needs, not the consistency check.
+  const description = itemLimit
+    ? t('Pages.Billing.Invoices.Detail.Hold.descriptionItemLimit', {
+        count: itemLimit.limit,
+        items: itemLimit.items,
+        provider: t(getProviderKindLabelKey(itemLimit.providerKind)),
+      })
+    : t(
+        reason === 'PROVIDER_ITEM_LIMIT'
+          ? 'Pages.Billing.Invoices.Detail.Hold.descriptionProviderLimit'
+          : 'Pages.Billing.Invoices.Detail.Hold.description',
+      );
 
   return (
     <Card
@@ -49,9 +65,7 @@ export function HoldBanner({ invoice }: HoldBannerProps) {
             })}
           </CardTitle>
         </div>
-        <CardDescription>
-          {t('Pages.Billing.Invoices.Detail.Hold.description')}
-        </CardDescription>
+        <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {pairs.length > 0 ? (

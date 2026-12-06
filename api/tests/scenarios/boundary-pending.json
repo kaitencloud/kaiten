@@ -1,0 +1,16 @@
+{
+  "name": "boundary-pending",
+  "doc": "A period that has ended and not yet been closed holds the subscription still: changing or cancelling it is refused with a 409 that asks the caller to retry in a minute. The subscription starts a month ago, give or take a few seconds, so its first period ends while the scenario waits.",
+  "setup": [
+    {"call":"POST /customers","body":{"name":"acme","billingEmail":"billing@acme.test"},"save":{"acme.slug":"slug","acme.id":"id"}},
+    {"call":"POST /licenses","body":{"name":"Pro","description":"d","type":"PAID","isDefault":false,"lifecycleState":"PUBLISHED"},"save":{"pro.slug":"slug","pro.id":"id"}},
+    {"call":"POST /licenses/{pro.slug}/prices","body":{"billingModel":"FLAT_FEE","billingPeriod":"MONTHLY","currency":"EUR","unitAmountDecimal":"2900"},"save":{"monthly.id":"id"}},
+    {"call":"POST /instances","body":{"name":"Acme prod","description":"d","customerId":"{acme.id}","licenseId":"{pro.id}","startLicenseDate":"2020-01-01T00:00:00Z","endLicenseDate":"2099-01-01T00:00:00Z","metadata":{}},"save":{"prod.slug":"slug","prod.id":"id"}}
+  ],
+  "steps": [
+    {"call":"POST /instances/{prod.slug}/billing","body":{"basePriceId":"{monthly.id}","startAt":"{startAtSoon}"},"expect":{"status":201}},
+    {"call":"PATCH /instances/{prod.slug}/billing","body":{"daysUntilDue":3},"note":"before the boundary","expect":{"status":200}},
+    {"wait":9,"call":"PATCH /instances/{prod.slug}/billing","body":{"daysUntilDue":4},"note":"after the boundary, before the close","expect":{"status":409,"code":"UpdateInstanceBilling.BoundaryPending","headers":{"Retry-After":"60"}}},
+    {"call":"POST /instances/{prod.slug}/billing/cancel","body":{},"expect":{"status":409,"code":"CancelSubscription.BoundaryPending","headers":{"Retry-After":"60"}}}
+  ]
+}

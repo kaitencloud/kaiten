@@ -73,11 +73,6 @@ export class WebhooksDeliveriesDriver {
     return this.deliveries().filter({ hasText: text });
   }
 
-  async selectDelivery(text: string | RegExp) {
-    await this.delivery(text).click();
-    await expect(this.delivery(text)).toHaveAttribute('aria-current', 'true');
-  }
-
   /** The detail on screen: the dialog's right pane, or the History tab's dialog. */
   detail(): Locator {
     return this.page.getByTestId('webhook-delivery-detail');

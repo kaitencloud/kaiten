@@ -169,6 +169,16 @@ connecting it in one is seen by the other, and the billing e-mail of a customer 
 is the one a move to Stripe finds. `src/__tests__/billing-provider-mocks.test.ts` reads these
 answers off the wire.
 
+The page of access is the `access` slot (`AccessAppModel`, served by `access-handlers.ts`): who the
+session is, the users and the roles, disabling a user and enabling them again, and the creation, the
+change and the deletion of a role. It answers by the rules of `api/internal/modules/users`: what the
+caller holds is read from the store, never from the token, and a refusal carries the code the API gives
+it, in the order the API checks; `src/__tests__/access-mocks.test.ts` reads the answers off the wire. The
+profile and the assignments of a user are read and never written. The service accounts are the `serviceAccounts` slot
+(`ServiceAccountAppModel`, served by `service-account-handlers.ts`): the list with the tokens each
+account holds, one account, and the creation of an account. A spec installs that slot or the
+`serviceAccount` of `integrationStubs`, never both: the first answer wins.
+
 `page-network.ts` runs the same handlers in the page, patching `fetch` and
 `XMLHttpRequest`: the stories use it, and the bootstrap when a browser refuses
 the service worker (the notification stream, an `EventSource`, is then left
@@ -211,3 +221,10 @@ fails undeclared API requests with a network error; the shared Playwright fixtur
 named console error. Explicit shell fallbacks run after model owners.
 Dev-world mocks warn and pass through, and partial notification mocks pass
 through the business API, flags and webhooks. See the [mock policy](../../../e2e/README.md#mock-policy).
+
+`problem-code-check.ts` is the check every mocked refusal goes through (the unit
+tests, the Storybook tests and the application suite): a status of 400 or more
+with a JSON body that has a `code` must carry a code, and a status, that the API
+answers. A refusal built by `billing-problems.ts` or `mock-http.ts` takes the
+code of the situation as the Go source answers it, from `app/error-codes.json`.
+See [problem codes](../../../docs/06-testing/problem-codes.md).

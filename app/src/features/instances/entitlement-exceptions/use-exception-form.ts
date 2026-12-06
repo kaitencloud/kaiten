@@ -9,6 +9,7 @@ import {
   getProblemCode,
 } from '@/domains/billing';
 import { useAppForm } from '@/hooks/form';
+import { problemReasonOf, type ProblemReasonOf } from '@/lib/errors';
 import {
   exceptionDefaults,
   exceptionFormSchema,
@@ -56,14 +57,18 @@ export function useExceptionForm(
         });
         onSaved();
       } catch (error) {
-        const code = getProblemCode(error)?.split('.').at(-1);
+        const code = problemReasonOf<
+          ProblemReasonOf<'CreateEntitlementException'>
+        >(getProblemCode(error));
         const fields = {
           InvalidValue: 'valueText',
           InvalidKind: 'kind',
           InvalidWindow: 'endsAt',
           ReasonRequired: 'reason',
           EntitlementNotFound: 'entitlementSlug',
-        } as const;
+        } as const satisfies Partial<
+          Record<ProblemReasonOf<'CreateEntitlementException'>, string>
+        >;
         const field =
           code && code in fields ? fields[code as keyof typeof fields] : null;
         if (field) {

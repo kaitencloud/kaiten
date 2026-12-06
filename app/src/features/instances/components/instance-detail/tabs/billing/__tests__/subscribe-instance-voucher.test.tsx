@@ -14,6 +14,7 @@ import type {
 import {
   handleGetBillingCapabilities,
   handleGetBillingSettings,
+  handleGetInstanceBilling,
   handleListAddonCompatibility,
   handleListAddons,
   handleListInstanceAddons,
@@ -117,6 +118,14 @@ beforeEach(() => {
   server.use(
     handleGetBillingCapabilities({ body: billingCapabilitiesProfiles.stackWithVouchers() }),
     handleListLicensePrices({ body: [MONTHLY] }),
+    // The instance was never subscribed, unless a test says it was: the dialog reads the
+    // subscription it replaces.
+    handleGetInstanceBilling(() =>
+      refusal(404, {
+        code: 'GetInstanceBilling.NotFound',
+        detail: 'The instance has no subscription',
+      }),
+    ),
     handleGetBillingSettings({
       body: { defaultCollectionMethod: 'SEND_INVOICE', defaultDaysUntilDue: 30, handoffStripeInvoices: false },
     }),
@@ -300,7 +309,7 @@ describe('the voucher code a subscription can start with', () => {
   });
 
   it('shows a refusal that is about no field above the buttons', async () => {
-    serveSubscribe(() => refusal(503, { code: 'Billing.Down', detail: 'Billing is being moved.' }));
+    serveSubscribe(() => refusal(503, { code: 'Billing.EntitlementCheckUnavailable', detail: 'Billing is being moved.' }));
     renderDialog();
     await userEvent.type(await codeField(), 'launch-20-off');
 

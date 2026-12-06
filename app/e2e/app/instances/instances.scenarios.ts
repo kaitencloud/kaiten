@@ -18,6 +18,7 @@ import { billingCapabilitiesProfiles } from '../_support/model/billing-capabilit
 import { identityProvenance } from '../_support/model/effective-entitlement';
 import { InstanceAppModel } from '../_support/model/instance-app-model';
 import { stableUuid } from '../_support/model/stable-uuid';
+import { e2eNow } from '../_support/clock';
 import {
   ACME_LEGACY_OPEN_INVOICE_ID,
   acmeProductionUsageReports,
@@ -1070,7 +1071,7 @@ export function createResourcesInstancesModel({
     overagePercent: 0,
     properties: null,
     reportSeq,
-    reportedAt: new Date(Date.now() - daysAgo * day).toISOString(),
+    reportedAt: new Date(e2eNow() - daysAgo * day).toISOString(),
     reportedValue: String(reportedValue),
     resourceKey,
     transactionId: null,

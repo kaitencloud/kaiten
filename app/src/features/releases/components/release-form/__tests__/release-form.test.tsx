@@ -274,7 +274,11 @@ describe('ReleaseForm', () => {
     await user.click(screen.getByText('Use existing release'));
 
     expect(screen.getByText('Select a base release')).toBeInTheDocument();
-    expect(screen.getByRole('combobox')).toBeInTheDocument();
+    // A combobox takes its name from a label, not from its text: without one, a
+    // screen reader reads the chosen version and nothing about what it is for.
+    expect(
+      screen.getByRole('combobox', { name: 'Select a base release' }),
+    ).toBeInTheDocument();
     // Still on the base step: the metadata fields are not mounted yet.
     expect(screen.queryByPlaceholderText('v1.0.0')).not.toBeInTheDocument();
   });

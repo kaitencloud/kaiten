@@ -87,7 +87,9 @@ describe('known AI voucher admission and live operational projections', () => {
     server.use(handleRedeemVoucher(() => {
       writes();
       setAiAccessInputsForTest(client, { capability: true, flag: false });
-      return refusal(409, { code: 'RedeemVoucher.BoundaryPending', detail: 'closing' }, { 'Retry-After': '0' });
+      // The API never refuses a redemption for a period being closed: the console
+      // reads the reason of any code, which this test states with the test prefix.
+      return refusal(409, { code: 'Test.BoundaryPending', detail: 'closing' }, { 'Retry-After': '0' });
     }));
     await redeem();
     expect(writes).toHaveBeenCalledOnce();

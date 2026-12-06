@@ -81,6 +81,42 @@ export const Held: Story = {
   },
 };
 
+// A draft held because Stripe takes fewer lines than it has: no meter failed, so
+// the banner says the limit and the lines needed, with no table.
+const heldForLineLimit = buildInvoice({
+  boundaryAt: BOUNDARY,
+  holdDetail: {
+    itemLimit: { items: 142, limit: 100, providerKind: 'STRIPE' },
+    pairs: [],
+  },
+  holdReason: 'PROVIDER_ITEM_LIMIT',
+  id: 'inv-limit',
+  lines: [line],
+  providerKind: 'STRIPE',
+  status: 'DRAFT',
+});
+
+export const HeldForLineLimit: Story = {
+  render: () => (
+    <div className="max-w-3xl">
+      <HoldBanner invoice={heldForLineLimit} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(
+      await canvas.findByText('Held: More lines than the payment provider accepts'),
+    ).toBeVisible();
+    await expect(
+      canvas.getByText(
+        /Stripe takes at most 100 lines on one invoice, and this draft needs 142/,
+      ),
+    ).toBeVisible();
+    await expect(canvas.queryByRole('table')).toBeNull();
+  },
+};
+
 const onRun = fn();
 
 // The actions an invoice offers: the first is where the status leads, and one

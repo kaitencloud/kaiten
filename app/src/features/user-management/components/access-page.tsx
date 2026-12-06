@@ -20,9 +20,15 @@ import { RoleEditor } from './role-editor';
 
 export function AccessPage({
   search,
+  onCloseEditor,
   onSearchChange,
 }: {
   search: AccessSearch;
+  /**
+   * Leaves the dialog: the route goes back to where it was opened from, or takes the place of its
+   * entry with the page beneath.
+   */
+  onCloseEditor: () => void;
   onSearchChange: (search: AccessSearch) => void;
 }) {
   const { t } = useTranslation();
@@ -72,14 +78,6 @@ export function AccessPage({
   const grantablePermissions = (me.data?.availablePermissions ?? []).filter(
     (permission) => hasAccessScope(grants, permission),
   );
-  function closeEditor() {
-    onSearchChange({
-      ...search,
-      manageUser: undefined,
-      manageRole: undefined,
-      createRole: undefined,
-    });
-  }
   function changeTab(value: unknown) {
     onSearchChange({
       ...search,
@@ -283,7 +281,7 @@ export function AccessPage({
                 <Button
                   variant="outline"
                   className="mt-3"
-                  onClick={closeEditor}
+                  onClick={onCloseEditor}
                 >
                   {t('Common.close')}
                 </Button>
@@ -299,7 +297,7 @@ export function AccessPage({
                 actorScopes={grants}
                 canWrite={editableUser}
                 currentId={me.data?.user.id}
-                onClose={closeEditor}
+                onClose={onCloseEditor}
               />
             )}
             {(selectedRole || creatingRole) && (
@@ -314,7 +312,7 @@ export function AccessPage({
                     user.authorization.roles.includes(selectedRole?.slug ?? ''),
                   ).length
                 }
-                onClose={closeEditor}
+                onClose={onCloseEditor}
               />
             )}
           </>

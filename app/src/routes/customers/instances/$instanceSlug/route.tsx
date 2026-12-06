@@ -1,5 +1,9 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { createFileRoute, Outlet, useNavigate } from '@tanstack/react-router';
+import {
+  createFileRoute,
+  Outlet,
+  useRouterState,
+} from '@tanstack/react-router';
 import { Suspense } from 'react';
 import { z } from 'zod';
 import { releaseManagementOverviewQueryOptions } from '@/domains/release-management';
@@ -12,6 +16,7 @@ import {
   instanceQueryOptions,
 } from '@/features/instances';
 import { releasesQueryOptions } from '@/features/releases';
+import { useRouteDialog } from '@/hooks/use-route-dialog';
 
 const instanceDetailSearchSchema = z
   .object({
@@ -41,7 +46,6 @@ export const Route = createFileRoute('/customers/instances/$instanceSlug')({
 });
 
 function InstanceDetailRouteLayout() {
-  const navigate = useNavigate();
   const { instanceSlug } = Route.useParams();
   const search = Route.useSearch();
 
@@ -49,10 +53,16 @@ function InstanceDetailRouteLayout() {
     instanceQueryOptions(instanceSlug),
   );
 
+  // The dialog stands over any tab of the page, so it is told the path it is on, and the page
+  // beneath it is that path without `mode`, never the root of the instance.
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const dialog = useRouteDialog({ pathname, search: { mode: 'configure' } });
   const closeConfigure = () => {
-    navigate({
-      to: '/customers/instances/$instanceSlug',
-      params: { instanceSlug },
+    dialog.leave({
+      search: (previous) => ({ ...previous, mode: undefined }),
+      to: '.',
     });
   };
 

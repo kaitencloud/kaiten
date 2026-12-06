@@ -55,9 +55,13 @@ export class LicenseFamilySettingsDriver {
   /** The options a select lists, in order, with the select left closed. */
   async options(trigger: Locator): Promise<string[]> {
     await trigger.click();
-    const labels = await this.page
-      .getByRole('option')
-      .evaluateAll((nodes) => nodes.map((node) => node.textContent ?? ''));
+    // The popup mounts its options a moment after it opens: reading them at once
+    // gives an empty list. They are all there when the first one is.
+    const options = this.page.getByRole('option');
+    await expect(options.first()).toBeVisible();
+    const labels = await options.evaluateAll((nodes) =>
+      nodes.map((node) => node.textContent ?? ''),
+    );
     await this.page.keyboard.press('Escape');
 
     return labels;

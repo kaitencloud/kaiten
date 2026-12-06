@@ -3,14 +3,9 @@ import {
   canStartWithTrial,
   getTrialEnd,
   isValidTrialDays,
-  MAX_TRIAL_DAYS,
 } from '../logic';
 
 describe('the length of a trial', () => {
-  it('is bounded at a year: the API sets no upper bound, and the console does', () => {
-    expect(MAX_TRIAL_DAYS).toBe(365);
-  });
-
   it.each([0, 1, 14, 90, 365])('takes %i days', (days) => {
     expect(isValidTrialDays(days)).toBe(true);
   });

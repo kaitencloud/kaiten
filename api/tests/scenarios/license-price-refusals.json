@@ -1,0 +1,27 @@
+{
+  "name": "license-price-refusals",
+  "doc": "Recomputation parity: the order in which a licence price is refused, its shape first and then what a metered price may meter. The console shows few of these codes itself; the scenario keeps the mock's own recomputation of them honest.",
+  "setup": [
+    {"call":"POST /entitlements","body":{"name":"tokens","slug":"tokens","description":"tokens","type":"NUMBER","aggregationMethod":"SUM","resetPeriod":"MONTH"}},
+    {"call":"POST /entitlements","body":{"name":"calls","slug":"calls","description":"calls","type":"NUMBER","aggregationMethod":"SUM","resetPeriod":"MONTH"}},
+    {"call":"POST /entitlements","body":{"name":"storage","slug":"storage","description":"storage","type":"NUMBER","aggregationMethod":"MAX"}},
+    {"call":"POST /licenses","body":{"name":"Pro","description":"d","type":"PAID","isDefault":false,"lifecycleState":"DRAFT"},"save":{"pro.slug":"slug","pro.id":"id"}},
+    {"call":"POST /licenses/{pro.slug}/entitlements","body":{"entitlementSlug":"tokens","value":{"type":"number","value":1000},"limitCapExceededOveragePercent":0}},
+    {"call":"POST /licenses","body":{"name":"Free","description":"d","type":"PAID","isDefault":false,"lifecycleState":"DRAFT","pricingType":"FREE"},"save":{"free.slug":"slug","free.id":"id"}}
+  ],
+  "steps": [
+    {"call":"POST /licenses/{pro.slug}/prices","note":"currency is read before the amount","body":{"billingModel":"FLAT_FEE","billingPeriod":"MONTHLY","currency":"eur","unitAmountDecimal":"-1"},"expect":{"status":422,"code":"CreateLicensePrice.InvalidCurrency"}},
+    {"call":"POST /licenses/{pro.slug}/prices","body":{"billingModel":"FLAT_FEE","billingPeriod":"MONTHLY","currency":"EUR","unitAmountDecimal":"-1"},"expect":{"status":422,"code":"CreateLicensePrice.InvalidAmount"}},
+    {"call":"POST /licenses/{pro.slug}/prices","body":{"billingModel":"OVERAGE","currency":"EUR","unitAmountDecimal":"5","billingTiming":"ADVANCE","meteredEntitlementSlug":"tokens"},"expect":{"status":422,"code":"CreateLicensePrice.InvalidTiming"}},
+    {"call":"POST /licenses/{pro.slug}/prices","note":"a flat fee names its period","body":{"billingModel":"FLAT_FEE","currency":"EUR","unitAmountDecimal":"2900"},"expect":{"status":422,"code":"CreateLicensePrice.InvalidPeriod"}},
+    {"call":"POST /licenses/{pro.slug}/prices","body":{"billingModel":"FLAT_FEE","billingPeriod":"MONTHLY","currency":"EUR","unitAmountDecimal":"2900","meteredEntitlementSlug":"tokens"},"expect":{"status":422,"code":"CreateLicensePrice.InvalidPeriod"}},
+    {"call":"POST /licenses/{pro.slug}/prices","note":"a metered price with no meteredEntitlementSlug is refused as not granted","body":{"billingModel":"USAGE_BASED","currency":"EUR","unitAmountDecimal":"5"},"expect":{"status":422,"code":"CreateLicensePrice.EntitlementNotGranted"}},
+    {"call":"POST /licenses/{pro.slug}/prices","body":{"billingModel":"OVERAGE","currency":"EUR","unitAmountDecimal":"5","meteredEntitlementSlug":"tokens","isDefault":true},"expect":{"status":422,"code":"CreateLicensePrice.InvalidDefault"}},
+    {"call":"POST /licenses/{pro.slug}/prices","note":"a lifetime counter is a stock, granted or not","body":{"billingModel":"USAGE_BASED","currency":"EUR","unitAmountDecimal":"5","meteredEntitlementSlug":"storage"},"expect":{"status":422,"code":"CreateLicensePrice.EntitlementIsStock"}},
+    {"call":"POST /licenses/{pro.slug}/prices","note":"calls is a flow the version does not grant","body":{"billingModel":"USAGE_BASED","currency":"EUR","unitAmountDecimal":"5","meteredEntitlementSlug":"calls"},"expect":{"status":422,"code":"CreateLicensePrice.EntitlementNotGranted"}},
+    {"call":"POST /licenses/{pro.slug}/prices","note":"a hard limit has no overage to bill","body":{"billingModel":"OVERAGE","currency":"EUR","unitAmountDecimal":"5","meteredEntitlementSlug":"tokens"},"expect":{"status":422,"code":"CreateLicensePrice.OverageUnreachable"}},
+    {"call":"POST /licenses/{pro.slug}/prices","body":{"billingModel":"USAGE_BASED","currency":"EUR","unitAmountDecimal":"5","meteredEntitlementSlug":"tokens"},"expect":{"status":201,"body":{"billingModel":"USAGE_BASED","billingTiming":"ARREARS"}}},
+    {"call":"POST /licenses/{pro.slug}/prices","body":{"billingModel":"USAGE_BASED","currency":"EUR","unitAmountDecimal":"6","meteredEntitlementSlug":"tokens"},"expect":{"status":422,"code":"CreateLicensePrice.EntitlementAlreadyMetered"}},
+    {"call":"POST /licenses/{free.slug}/prices","body":{"billingModel":"FLAT_FEE","billingPeriod":"MONTHLY","currency":"EUR","unitAmountDecimal":"100"},"expect":{"status":422,"code":"CreateLicensePrice.FreePriceNotZero"}}
+  ]
+}

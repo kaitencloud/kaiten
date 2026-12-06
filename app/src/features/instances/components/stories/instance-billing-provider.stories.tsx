@@ -167,7 +167,11 @@ export const ProviderAndTerms: Story = {
     await expect(
       within(frame).getByRole('combobox', { name: /Collection method/ }),
     ).toHaveTextContent('Send the invoice');
-    await expect(within(frame).getByLabelText('Payment terms (days)')).toBeVisible();
+    // The dialog fades in from an opacity of 0: on a busy machine its first frames
+    // are still transparent, and a field in them is not visible yet.
+    await waitFor(() =>
+      expect(within(frame).getByLabelText('Payment terms (days)')).toBeVisible(),
+    );
   },
 };
 

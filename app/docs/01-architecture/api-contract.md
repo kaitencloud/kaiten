@@ -8,6 +8,7 @@ describe that API: the app consumes its contract, which is generated or written 
 |---|---|---|
 | REST, Core API | `app/openapi.yaml` | generated from the Go handlers by `task generate:oas`; the generated file is committed |
 | REST, Platform API | `app/platform-openapi.yaml` | generated and committed the same way; the console does not build a client from it |
+| Problem codes | `app/error-codes.json` | generated and committed the same way, from the Go source: every code the API answers with its HTTP status. `app/error-codes.saas-api.json` and `app/error-codes.exceptions.json` are kept by hand. See [the problem codes](../06-testing/problem-codes.md) |
 | GraphQL | `api/internal/infrastructure/http/graphql/schema.graphqls` and `api/internal/modules/*/schema/*.graphqls` | written by hand: the Go resolvers are generated from them (`task generate:gqlgen`) |
 | Database | `api/docs/database_schema.md` | generated from the migrations by `task schema-docs` |
 

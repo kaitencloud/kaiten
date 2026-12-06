@@ -280,6 +280,20 @@ export function checkDraft(
       );
     }
   }
+  // Read before the duration, as the API does: flag grants on a PRICE or an
+  // ENTITLEMENT_BOOST voucher are refused whatever its duration says.
+  const flags = Boolean(draft.flagGrants?.length);
+  if (
+    draft.voucherType !== 'FLAG_GRANT' &&
+    draft.voucherType !== 'COMPOSITE' &&
+    flags
+  ) {
+    throw unprocessable(
+      operation,
+      'InvalidDiscount',
+      'only a FLAG_GRANT or a COMPOSITE grants flag variants: omit flagGrants',
+    );
+  }
   if (
     (draft.duration === 'REPEATING') !==
       (draft.durationInPeriods !== undefined) ||
@@ -326,7 +340,6 @@ export function checkDraft(
   }
   const price = draft.priceDiscountType !== undefined;
   const boost = Boolean(draft.grants?.length);
-  const flags = Boolean(draft.flagGrants?.length);
   if (
     draft.voucherType === 'COMPOSITE' &&
     [price, boost, flags].filter(Boolean).length < 2
@@ -340,8 +353,7 @@ export function checkDraft(
   if (
     draft.voucherType !== 'COMPOSITE' &&
     ((draft.voucherType !== 'PRICE' && price) ||
-      (draft.voucherType !== 'ENTITLEMENT_BOOST' && boost) ||
-      (draft.voucherType !== 'FLAG_GRANT' && flags))
+      (draft.voucherType !== 'ENTITLEMENT_BOOST' && boost))
   )
     throw unprocessable(
       operation,

@@ -1,4 +1,4 @@
-import { isApiError } from '@/lib/errors';
+import { isApiError, isProblemCode } from '@/lib/errors';
 import {
   requireAiAccess,
   useAiAccess,
@@ -9,7 +9,7 @@ import {
   createFileRoute,
   notFound,
   Outlet,
-  useNavigate,
+  useRouterState,
 } from '@tanstack/react-router';
 import { Suspense } from 'react';
 import { z } from 'zod';
@@ -19,6 +19,7 @@ import {
   entitlementGroupsQueryOptions,
   entitlementQueryOptions,
 } from '@/features/entitlements';
+import { useRouteDialog } from '@/hooks/use-route-dialog';
 
 const entitlementDetailSearchSchema = z
   .object({
@@ -36,7 +37,10 @@ export const Route = createFileRoute('/catalog/entitlements/$entitlementSlug')({
         // A disabled server can refuse the generic target before returning its type.
         if (
           isApiError(error) &&
-          (error.data as { code?: string } | null)?.code === 'AIUsage.Disabled'
+          isProblemCode(
+            (error.data as { code?: string } | null)?.code,
+            'AIUsage.Disabled',
+          )
         )
           throw notFound();
         throw error;
@@ -57,13 +61,25 @@ export const Route = createFileRoute('/catalog/entitlements/$entitlementSlug')({
 
 function EntitlementDetailRouteLayout() {
   const access = useAiAccess();
-  const navigate = useNavigate();
   const { entitlementSlug } = Route.useParams();
   const search = Route.useSearch();
 
   const { data: entitlement } = useSuspenseQuery(
     entitlementQueryOptions(entitlementSlug),
   );
+
+  // The dialog stands over any tab of the page, so it is told the path it is on, and the page
+  // beneath it is that path without `mode`, never the root of the entitlement.
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const dialog = useRouteDialog({ pathname, search: { mode: 'configure' } });
+  const closeConfigure = () => {
+    dialog.leave({
+      search: (previous) => ({ ...previous, mode: undefined }),
+      to: '.',
+    });
+  };
 
   if (isAiEntitlement(entitlement.type) && !access.available) return null;
   return (
@@ -75,18 +91,10 @@ function EntitlementDetailRouteLayout() {
         <EntitlementFormDialog
           open
           entitlement={entitlement}
-          onSuccess={() => {
-            navigate({
-              to: '/catalog/entitlements/$entitlementSlug',
-              params: { entitlementSlug },
-            });
-          }}
+          onSuccess={closeConfigure}
           onOpenChange={(open) => {
             if (!open) {
-              navigate({
-                to: '/catalog/entitlements/$entitlementSlug',
-                params: { entitlementSlug },
-              });
+              closeConfigure();
             }
           }}
         />

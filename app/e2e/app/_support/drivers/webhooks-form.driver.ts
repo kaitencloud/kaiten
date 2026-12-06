@@ -144,10 +144,6 @@ export class WebhooksFormDriver {
     return this.selection().getByRole('listitem').filter({ hasText: name });
   }
 
-  async removeChip(name: string) {
-    await this.chip(name).getByRole('button').click();
-  }
-
   // --- Actions -------------------------------------------------------------
 
   submitButton(): Locator {

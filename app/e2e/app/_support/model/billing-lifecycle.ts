@@ -8,8 +8,6 @@ import type {
   SubscriptionCancellation,
   SubscriptionTerms,
 } from '@/api-client';
-import { zInstanceBilling } from '@/api-client/zod.gen';
-import { parseContract } from '../contracts/openapi-contract';
 import { buildInvoice, buildInvoiceLine } from '../fixtures/build-invoice';
 import { type BillingInvoices, toSummary } from './billing-invoices';
 import { BillingProblem } from './billing-problem';
@@ -606,13 +604,4 @@ export class SubscriptionLifecycle {
 
     return this.host.write(next);
   }
-}
-
-/** Checks a subscription against the contract, as every state of the model is. */
-export function parseSubscription(subscription: InstanceBilling) {
-  return parseContract(
-    zInstanceBilling,
-    subscription,
-    'BillingSubscriptions lifecycle',
-  );
 }

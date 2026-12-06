@@ -52,6 +52,21 @@ const env = {
   STACK_API_URL: `http://127.0.0.1:${ports.KAITEN_PORT}`,
   STACK_TOKENS_FILE: resolve(credentials, 'tokens.json'),
 };
+// The two billing jobs that act on their own are off, as they are in the Go
+// integration test: a period then ends and stays open until a spec closes it
+// (POST /billing/close-periods), and an invoice stays where the spec left it. The
+// shared scenarios wait for a period to end and expect the API to refuse until it
+// is closed, which a job passing every minute would do behind their back.
+const override = resolve(dir, 'compose.override.yml');
+writeFileSync(
+  override,
+  `services:
+  api:
+    environment:
+      KAITEN_BILLING_PERIOD_CLOSE_INTERVAL: "-1s"
+      KAITEN_BILLING_INVOICE_PUSH_INTERVAL: "-1s"
+`,
+);
 const composeArgs = [
   'compose',
   '--project-name',
@@ -60,6 +75,8 @@ const composeArgs = [
   resolve(root, '.env.example'),
   '-f',
   resolve(root, 'compose.yml'),
+  '-f',
+  override,
 ];
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {

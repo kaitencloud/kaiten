@@ -743,7 +743,7 @@ test.describe('the review and the publication', () => {
     const writes = recordWrites(page, MAKING);
     const model = createVouchersBillingModel();
     model.vouchers.armProblem('publishVoucher', {
-      code: 'Billing.Unavailable',
+      code: 'UNAVAILABLE',
       detail: 'Billing is being moved.',
       status: 503,
     });
@@ -780,7 +780,7 @@ test.describe('the review and the publication', () => {
     const wizard = new VoucherWizardDriver(page);
     const model = createVouchersBillingModel();
     model.vouchers.armProblem('publishVoucher', {
-      code: 'PublishVoucher.Refused',
+      code: 'PublishVoucher.NotADraft',
       detail: 'Publishing is closed for now.',
       status: 409,
     });

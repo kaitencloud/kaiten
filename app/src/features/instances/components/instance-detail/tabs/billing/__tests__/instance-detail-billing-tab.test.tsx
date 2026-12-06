@@ -28,6 +28,7 @@ import {
   useBillingTexts,
 } from '@/test-fixtures/billing-test-support';
 import { InstanceDetailBillingTab } from '../instance-detail-billing-tab';
+import { TEST_ZONES, useTimeZone } from '@/test-fixtures/time-zone';
 
 const getAuthToken = vi.hoisted(() => vi.fn());
 const detail = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
@@ -194,25 +195,29 @@ describe('an instance nobody bills yet', () => {
 });
 
 describe('a subscription', () => {
-  it('says its status, who collects, the terms and where they come from, the price and the period, in UTC', async () => {
-    serveSubscription(subscription());
-    server.use(handleGetUpcomingInvoice({ body: upcoming() }));
-    renderTab();
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    expect(await screen.findByText('Subscription')).toBeInTheDocument();
-    const card = screen.getByText('Subscription').closest('[data-slot="card"]') as HTMLElement;
-    const scoped = within(card);
-    expect(scoped.getByText('Active')).toBeInTheDocument();
-    expect(scoped.getByText('Manual')).toBeInTheDocument();
-    expect(scoped.getByText('Invoice sent to the customer')).toBeInTheDocument();
-    expect(scoped.getByText('Payable within 30 days')).toBeInTheDocument();
-    // Neither the method nor the terms are the contract's own.
-    expect(scoped.getAllByText('Organization default')).toHaveLength(2);
-    expect(scoped.getByText('Pro, monthly')).toBeInTheDocument();
-    expect(scoped.getByText(/\$29\.00\/month/)).toBeInTheDocument();
-    expect(scoped.getByText('Sep 27 – Oct 27, 2026 (UTC)')).toBeInTheDocument();
-    expect(scoped.getByText('Aug 28, 2026 (UTC)')).toBeInTheDocument();
-    expect(scoped.getByText('The period ends then and its invoice is composed.')).toBeInTheDocument();
+    it('says its status, who collects, the terms and where they come from, the price and the period, in UTC', async () => {
+      serveSubscription(subscription());
+      server.use(handleGetUpcomingInvoice({ body: upcoming() }));
+      renderTab();
+
+      expect(await screen.findByText('Subscription')).toBeInTheDocument();
+      const card = screen.getByText('Subscription').closest('[data-slot="card"]') as HTMLElement;
+      const scoped = within(card);
+      expect(scoped.getByText('Active')).toBeInTheDocument();
+      expect(scoped.getByText('Manual')).toBeInTheDocument();
+      expect(scoped.getByText('Invoice sent to the customer')).toBeInTheDocument();
+      expect(scoped.getByText('Payable within 30 days')).toBeInTheDocument();
+      // Neither the method nor the terms are the contract's own.
+      expect(scoped.getAllByText('Organization default')).toHaveLength(2);
+      expect(scoped.getByText('Pro, monthly')).toBeInTheDocument();
+      expect(scoped.getByText(/\$29\.00\/month/)).toBeInTheDocument();
+      expect(scoped.getByText('Sep 27 – Oct 27, 2026 (UTC)')).toBeInTheDocument();
+      expect(scoped.getByText('Aug 28, 2026 (UTC)')).toBeInTheDocument();
+      expect(scoped.getByText('The period ends then and its invoice is composed.')).toBeInTheDocument();
+    });
   });
 
   it('marks the terms of this contract when it has its own', async () => {
@@ -224,33 +229,41 @@ describe('a subscription', () => {
     expect(days.parentElement).toHaveTextContent('This contract');
   });
 
-  it('says since when it is past due', async () => {
-    serveSubscription(
-      subscription({ pastDueSince: '2026-10-01T00:00:00.000Z', status: 'PAST_DUE' }),
-    );
-    server.use(handleGetUpcomingInvoice({ body: upcoming() }));
-    renderTab();
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    expect(await screen.findByText('Past due since')).toBeInTheDocument();
-    expect(screen.getByText('Oct 1, 2026 (UTC)')).toBeInTheDocument();
+    it('says since when it is past due', async () => {
+      serveSubscription(
+        subscription({ pastDueSince: '2026-10-01T00:00:00.000Z', status: 'PAST_DUE' }),
+      );
+      server.use(handleGetUpcomingInvoice({ body: upcoming() }));
+      renderTab();
+
+      expect(await screen.findByText('Past due since')).toBeInTheDocument();
+      expect(screen.getByText('Oct 1, 2026 (UTC)')).toBeInTheDocument();
+    });
   });
 
-  it('shows what the next boundary will issue, and the lines of it on request', async () => {
-    serveSubscription(subscription());
-    server.use(handleGetUpcomingInvoice({ body: upcoming({ total: 10320 }) }));
-    renderTab();
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    const card = await screen.findByText('Upcoming invoice');
-    const region = card.closest('[data-slot="card"]') as HTMLElement;
-    expect(within(region).getByText('Renewal')).toBeInTheDocument();
-    expect(within(region).getByText('Oct 27, 2026 (UTC)')).toBeInTheDocument();
-    expect(within(region).getByText('1 line')).toBeInTheDocument();
-    expect(within(region).getByText('$103.20')).toBeInTheDocument();
-    await userEvent.click(within(region).getByRole('button', { name: 'View the lines' }));
+    it('shows what the next boundary will issue, and the lines of it on request', async () => {
+      serveSubscription(subscription());
+      server.use(handleGetUpcomingInvoice({ body: upcoming({ total: 10320 }) }));
+      renderTab();
 
-    const dialog = await screen.findByRole('dialog', { name: 'Upcoming invoice' });
-    expect(within(dialog).getByText('Preview, not an invoice')).toBeInTheDocument();
-    expect(within(dialog).getByText('Business, monthly')).toBeInTheDocument();
+      const card = await screen.findByText('Upcoming invoice');
+      const region = card.closest('[data-slot="card"]') as HTMLElement;
+      expect(within(region).getByText('Renewal')).toBeInTheDocument();
+      expect(within(region).getByText('Oct 27, 2026 (UTC)')).toBeInTheDocument();
+      expect(within(region).getByText('1 line')).toBeInTheDocument();
+      expect(within(region).getByText('$103.20')).toBeInTheDocument();
+      await userEvent.click(within(region).getByRole('button', { name: 'View the lines' }));
+
+      const dialog = await screen.findByRole('dialog', { name: 'Upcoming invoice' });
+      expect(within(dialog).getByText('Preview, not an invoice')).toBeInTheDocument();
+      expect(within(dialog).getByText('Business, monthly')).toBeInTheDocument();
+    });
   });
 
   it('says what the discounts take off the next invoice beside its total, as the API states the sum', async () => {
@@ -362,26 +375,30 @@ describe('a subscription', () => {
 });
 
 describe('a subscription that ended', () => {
-  it('says when and why, offers to subscribe again, and has no upcoming invoice', async () => {
-    serveSubscription(
-      subscription({
-        canceledAt: '2026-06-01T00:00:00.000Z',
-        cancellationReason: 'The contract was not renewed',
-        status: 'CANCELED',
-      }),
-    );
-    renderTab();
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    expect(await screen.findByText('Canceled on')).toBeInTheDocument();
-    expect(screen.getByText('Jun 1, 2026 (UTC)')).toBeInTheDocument();
-    expect(screen.getByText('The contract was not renewed')).toBeInTheDocument();
-    expect(screen.getByText(/This subscription has ended/)).toBeInTheDocument();
-    expect(
-      await screen.findByRole('link', { name: 'Subscribe' }),
-    ).toHaveAttribute('href', '/customers/instances/$instanceSlug/billing/subscribe');
-    expect(screen.queryByText('Upcoming invoice')).toBeNull();
-    // The next boundary of a subscription that ended is nothing to wait for.
-    expect(screen.queryByText('Next boundary')).toBeNull();
+    it('says when and why, offers to subscribe again, and has no upcoming invoice', async () => {
+      serveSubscription(
+        subscription({
+          canceledAt: '2026-06-01T00:00:00.000Z',
+          cancellationReason: 'The contract was not renewed',
+          status: 'CANCELED',
+        }),
+      );
+      renderTab();
+
+      expect(await screen.findByText('Canceled on')).toBeInTheDocument();
+      expect(screen.getByText('Jun 1, 2026 (UTC)')).toBeInTheDocument();
+      expect(screen.getByText('The contract was not renewed')).toBeInTheDocument();
+      expect(screen.getByText(/This subscription has ended/)).toBeInTheDocument();
+      expect(
+        await screen.findByRole('link', { name: 'Subscribe' }),
+      ).toHaveAttribute('href', '/customers/instances/$instanceSlug/billing/subscribe');
+      expect(screen.queryByText('Upcoming invoice')).toBeNull();
+      // The next boundary of a subscription that ended is nothing to wait for.
+      expect(screen.queryByText('Next boundary')).toBeNull();
+    });
   });
 });
 
@@ -490,27 +507,31 @@ describe('an upcoming invoice the usage history no longer covers', () => {
       }),
     );
 
-  it('explains that there is no preview and that the invoice is not affected, where the kept usage begins and for how long it is kept', async () => {
-    serveSubscription(subscription());
-    server.use(
-      outsideRetention([
-        { location: 'retentionStart', value: '2026-04-15T00:00:00Z' },
-      ]),
-    );
-    renderTab();
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    const notice = await screen.findByTestId('upcoming-invoice-outside-retention');
-    expect(notice).toHaveTextContent(
-      'No preview: the usage history no longer covers this period',
-    );
-    expect(notice).toHaveTextContent(
-      'older than the usage your organization keeps',
-    );
-    expect(notice).toHaveTextContent('Usage before Apr 15, 2026 (UTC) is no longer kept.');
-    expect(await screen.findByText(/keeps usage for 18 months/)).toBeInTheDocument();
-    expect(notice).toHaveTextContent(
-      'The invoice itself is not affected: it is composed when the period closes, from the usage that was recorded.',
-    );
+    it('explains that there is no preview and that the invoice is not affected, where the kept usage begins and for how long it is kept', async () => {
+      serveSubscription(subscription());
+      server.use(
+        outsideRetention([
+          { location: 'retentionStart', value: '2026-04-15T00:00:00Z' },
+        ]),
+      );
+      renderTab();
+
+      const notice = await screen.findByTestId('upcoming-invoice-outside-retention');
+      expect(notice).toHaveTextContent(
+        'No preview: the usage history no longer covers this period',
+      );
+      expect(notice).toHaveTextContent(
+        'older than the usage your organization keeps',
+      );
+      expect(notice).toHaveTextContent('Usage before Apr 15, 2026 (UTC) is no longer kept.');
+      expect(await screen.findByText(/keeps usage for 18 months/)).toBeInTheDocument();
+      expect(notice).toHaveTextContent(
+        'The invoice itself is not affected: it is composed when the period closes, from the usage that was recorded.',
+      );
+    });
   });
 
   it('is not the generic problem, and offers nothing to ask again since the answer would be the same', async () => {
@@ -548,20 +569,24 @@ describe('an upcoming invoice the usage history no longer covers', () => {
     expect(notice).not.toHaveTextContent('keeps usage for');
   });
 
-  it('leaves the date alone when the retention is not reported', async () => {
-    serveSubscription(subscription());
-    server.use(
-      handleGetBillingCapabilities({
-        body: { ...billingCapabilitiesProfiles.stack(), usageHistoryRetentionMonths: null },
-      }),
-      outsideRetention([
-        { location: 'retentionStart', value: '2026-04-15T00:00:00Z' },
-      ]),
-    );
-    renderTab();
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    const notice = await screen.findByTestId('upcoming-invoice-outside-retention');
-    expect(notice).toHaveTextContent('Usage before Apr 15, 2026 (UTC) is no longer kept.');
-    expect(notice).not.toHaveTextContent('keeps usage for');
+    it('leaves the date alone when the retention is not reported', async () => {
+      serveSubscription(subscription());
+      server.use(
+        handleGetBillingCapabilities({
+          body: { ...billingCapabilitiesProfiles.stack(), usageHistoryRetentionMonths: null },
+        }),
+        outsideRetention([
+          { location: 'retentionStart', value: '2026-04-15T00:00:00Z' },
+        ]),
+      );
+      renderTab();
+
+      const notice = await screen.findByTestId('upcoming-invoice-outside-retention');
+      expect(notice).toHaveTextContent('Usage before Apr 15, 2026 (UTC) is no longer kept.');
+      expect(notice).not.toHaveTextContent('keeps usage for');
+    });
   });
 });

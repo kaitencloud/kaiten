@@ -1,44 +1,17 @@
-import type { Page } from '@playwright/test';
 import { expect, test } from '../_support/app-test';
 import { recordWrites } from '../_support/assertions/requests';
 import { expectNoAccessibilityViolations } from '../_support/assertions/accessibility';
 import { pickDateTime } from '../_support/drivers/date-picker.driver';
-import { installInstanceAppMocks } from '../_support/mocks/install-instance-app-mocks';
-import { installLicenseAppMocks } from '../_support/mocks/install-license-app-mocks';
-import { installBillingAppMocks } from '../_support/mocks/install-billing-app-mocks';
+import { buildEntitlement } from '../_support/fixtures';
 import { signInWithScopes } from '../_support/session-scopes';
-import { buildEntitlement, buildGrant } from '../_support/fixtures';
-import { InstanceAppModel } from '../_support/model/instance-app-model';
-import { LicenseAppModel } from '../_support/model/license-app-model';
-import { identityProvenance } from '../_support/model/effective-entitlement';
-import { BillingAppModel } from '../_support/model/billing-app-model';
-import { billingCapabilitiesProfiles } from '../_support/model/billing-capabilities';
-import {
-  createVouchersInstancesModel,
-  createVouchersLicensesModel,
-} from '../vouchers/vouchers.scenarios';
 import { BILLED_NOW } from '../billing/billed-instances';
-import type { Entitlement, EntitlementException } from '@/api-client';
+import {
+  EXCEPTIONS_TAB as BASE,
+  exceptionRow as row,
+  installExceptionsWorld as install,
+} from './exceptions-world';
+import type { Entitlement } from '@/api-client';
 
-const BASE = '/customers/instances/initech-prod/entitlements';
-const SSO = buildEntitlement({ name: 'SSO', slug: 'sso', type: 'BOOLEAN' });
-const row = (
-  overrides: Partial<EntitlementException> = {},
-): EntitlementException => ({
-  id: 'exception-sso',
-  instanceSlug: 'initech-prod',
-  entitlementSlug: 'sso',
-  entitlementType: 'BOOLEAN',
-  kind: 'SET',
-  value: false,
-  reason: 'Private evaluation reason',
-  startsAt: '2026-10-01T09:00:00Z',
-  endsAt: '2026-11-01T09:00:00Z',
-  status: 'ACTIVE',
-  createdAt: BILLED_NOW,
-  revokedAt: null,
-  ...overrides,
-});
 // Two counters the license may grant, and the combined entitlement that sums them: a
 // customer reads "Credits", and an exception targets the counters behind it.
 const FIRECRAWL = buildEntitlement({
@@ -63,46 +36,6 @@ const CREDITS: Entitlement = {
   ],
   usageSource: 'COMBINED_USAGE',
 };
-
-async function install(
-  page: Page,
-  rows: EntitlementException[] = [],
-  extraEntitlements: Entitlement[] = [],
-) {
-  const licenseState = createVouchersLicensesModel().serializeForMsw();
-  const license = licenseState.licenses.find((item) => item.slug === 'pro')!;
-  const grant = buildGrant({ entitlement: SSO, license, value: true });
-  licenseState.entitlements.push(SSO, ...extraEntitlements);
-  licenseState.pricing.grants.push(grant);
-  const licenses = LicenseAppModel.fromSerialized(licenseState);
-
-  // The exception lowers an existing BOOLEAN grant, as in S22-076(b).
-  const instanceState = createVouchersInstancesModel().serializeForMsw();
-  instanceState.licenseEntitlements.push(grant);
-  instanceState.entitlementUsagesByInstance['initech-prod']!.push({
-    entitlementId: SSO.id,
-    entitlementSlug: 'sso',
-    licenseId: license.id,
-    licenseSlug: license.slug!,
-    source: 'license',
-    value: grant.value,
-    limit: grant.value,
-    provenance: identityProvenance(grant),
-  });
-  instanceState.entitlementExceptions = {
-    catalogue: licenseState.entitlements,
-    rows,
-  };
-  const instances = InstanceAppModel.fromSerialized(instanceState);
-  await installInstanceAppMocks(page, instances);
-  await installLicenseAppMocks(page, licenses);
-  await installBillingAppMocks(
-    page,
-    new BillingAppModel({
-      capabilities: billingCapabilitiesProfiles.disabled('DEPLOYMENT_DISABLED'),
-    }),
-  );
-}
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date(BILLED_NOW));
@@ -213,7 +146,7 @@ test('shows the public exception layer without its private reason', async ({
 test('offers no combined entitlement for an exception, only the entitlements it sums', async ({
   page,
 }) => {
-  await install(page, [], [FIRECRAWL, AI, CREDITS]);
+  await install(page, [], undefined, [FIRECRAWL, AI, CREDITS]);
   await page.goto(`${BASE}/exceptions/new`);
   await page
     .getByRole('dialog')

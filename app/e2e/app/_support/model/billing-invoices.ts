@@ -127,6 +127,11 @@ export type BillingInvoicesSeed = {
   /** The usage journal behind each metered line, by line id. */
   lineReports?: Record<string, UsageReport[]>;
   /**
+   * The ids of PAID invoices that someone marked paid: only those answer a
+   * second mark-paid with the invoice, as the API does.
+   */
+  markedPaid?: string[];
+  /**
    * What the payment provider says of an invoice it holds, by invoice id, when it
    * is not what Kaiten last read: an invoice paid at the provider, not yet synced.
    */
@@ -151,6 +156,8 @@ export type SerializedBillingInvoices = {
   defaultDaysUntilDue: number;
   invoices: Invoice[];
   lineReports: Record<string, UsageReport[]>;
+  /** The invoices someone marked paid; a state stored before this was kept has none. */
+  markedPaid?: string[];
   /** The invoices queued for a push, with the reads left until the job runs; a state stored before there were providers has none. */
   pushQueue?: Record<string, number>;
   providerTruth?: Record<string, ProviderTruth>;
@@ -362,6 +369,8 @@ export class BillingInvoices {
   private deleted: Set<string>;
   private defaultDaysUntilDue: number;
   private invoices: Invoice[];
+  /** The invoices someone marked paid, by id. */
+  private markedPaid: Set<string>;
   private providerTruth: Map<string, ProviderTruth>;
   /** The invoices queued for a push: the reads left until the job of the provider runs. */
   private pushQueue = new Map<string, number>();
@@ -391,6 +400,7 @@ export class BillingInvoices {
       ]),
     );
     this.deleted = new Set(seed.deletedInstances ?? []);
+    this.markedPaid = new Set(seed.markedPaid ?? []);
     this.defaultDaysUntilDue = seed.defaultDaysUntilDue ?? 30;
     this.providerTruth = new Map(Object.entries(seed.providerTruth ?? {}));
     this.pushFailures = new Map(Object.entries(seed.pushFailures ?? {}));
@@ -408,6 +418,7 @@ export class BillingInvoices {
         deletedInstances: state.deletedInstances,
         invoices: state.invoices,
         lineReports: state.lineReports,
+        markedPaid: state.markedPaid,
         providerTruth: state.providerTruth,
         pushFailures: state.pushFailures,
         retentionStart: state.retentionStart ?? undefined,
@@ -439,6 +450,7 @@ export class BillingInvoices {
           clone(rows),
         ]),
       ),
+      markedPaid: [...this.markedPaid],
       providerTruth: Object.fromEntries(this.providerTruth),
       pushFailures: Object.fromEntries(this.pushFailures),
       pushQueue: Object.fromEntries(this.pushQueue),
@@ -559,11 +571,6 @@ export class BillingInvoices {
   /** Whether an invoice waits in the push queue: the next read of it lets the job run. */
   hasQueuedPush(id: string): boolean {
     return this.pushQueue.has(id);
-  }
-
-  /** What the payment provider now says of an invoice: a customer paid it, or someone finalized or deleted it there. */
-  setProviderTruth(id: string, truth: ProviderTruth) {
-    this.providerTruth.set(id, truth);
   }
 
   // --- Reads ----------------------------------------------------------------
@@ -1194,7 +1201,14 @@ export class BillingInvoices {
     const invoice = this.find(id, 'MarkInvoicePaid.NotFound');
     this.refuseProviderManaged('MarkInvoicePaid', invoice);
     const stored = invoice.handoff.externalReference;
-    if (invoice.status === 'PAID' && stored === body.externalReference) {
+    // A replay is of an invoice someone marked paid, with the same reference or
+    // none on both sides: an invoice paid without a reference stores null, a
+    // body without one holds undefined.
+    if (
+      invoice.status === 'PAID' &&
+      this.markedPaid.has(invoice.id) &&
+      (stored ?? null) === (body.externalReference ?? null)
+    ) {
       return clone(invoice);
     }
     if (invoice.status !== 'MANUAL') {
@@ -1226,6 +1240,7 @@ export class BillingInvoices {
     }
     invoice.status = 'PAID';
     invoice.paidAt = new Date(paidAt).toISOString();
+    this.markedPaid.add(invoice.id);
     if (invoice.handoffStatus === 'PENDING') {
       invoice.handoffStatus = 'ACKNOWLEDGED';
       invoice.handoff = {

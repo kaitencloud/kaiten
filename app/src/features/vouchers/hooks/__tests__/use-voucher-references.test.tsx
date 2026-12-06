@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
 import {
+  handleGetFeatureFlags,
   handleGetLicenses,
   handleListAddons,
   handleListCustomers,
@@ -39,6 +40,8 @@ async function mountAfterRefusedCustomers(startedByLoader: boolean) {
 
       return refusal(403, { code: 'Auth.MissingScope', detail: 'read' });
     }),
+    // The scopes read the feature flags too, which the test is not about.
+    handleGetFeatureFlags(() => HttpResponse.json(pageOf([]))),
     handleGetLicenses(() => HttpResponse.json(pageOf([]))),
     handleListAddons(() => HttpResponse.json(pageOf([]))),
     handleListEntitlements(() => HttpResponse.json(pageOf([]))),

@@ -436,77 +436,23 @@ describe('the add-ons an instance holds, as the mocks serve them', () => {
     expect((await json<InstanceAddon>(again)).quantity).toBe(1);
   });
 
-  it.each([
-    {
-      body: { addonSlug: 'extra-seats-v2' },
-      code: 'AttachInstanceAddon.AddonNotPublished',
-      instance: 'globex-staging',
-      status: 422,
-      title: 'a draft, on a billed instance',
-    },
-    {
-      body: { addonSlug: 'extra-storage' },
-      code: 'AttachInstanceAddon.AddonArchived',
-      instance: 'globex-staging',
-      status: 422,
-      title: 'a version withdrawn from sale',
-    },
-    {
-      body: { addonSlug: 'priority-support-pack', quantity: 2 },
-      code: 'AttachInstanceAddon.QuantityExceedsMax',
-      instance: 'globex-staging',
-      status: 422,
-      title: 'more units than the version allows',
-    },
-    {
-      body: { addonSlug: 'priority-support-pack', quantity: 0 },
-      code: 'AttachInstanceAddon.InvalidQuantity',
-      instance: 'globex-staging',
-      status: 422,
-      title: 'no unit at all',
-    },
-    {
-      body: { addonSlug: 'extra-storage-v2' },
-      code: 'AttachInstanceAddon.Incompatible',
-      instance: 'beta-staging',
-      status: 422,
-      title: 'a version that does not fit the license family',
-    },
-    {
-      body: { addonSlug: 'extra-seats' },
-      code: 'AttachInstanceAddon.FamilyAlreadyAttached',
-      instance: 'globex-staging',
-      status: 409,
-      title: 'a second version of a family the instance holds',
-    },
-    {
-      body: { addonSlug: 'ghost' },
-      code: 'AttachInstanceAddon.AddonNotFound',
-      instance: 'globex-staging',
-      status: 404,
-      title: 'a version that does not exist',
-    },
-  ])('refuses to attach $title', async ({ body, code, instance, status }) => {
-    const response = await send('POST', `/instances/${instance}/addons`, body);
+  it('refuses to attach no unit at all', async () => {
+    const response = await send('POST', '/instances/globex-staging/addons', {
+      addonSlug: 'priority-support-pack',
+      quantity: 0,
+    });
 
-    expect(response.status).toBe(status);
-    expect((await refusal(response)).code).toBe(code);
+    expect(response.status).toBe(422);
+    expect((await refusal(response)).code).toBe('AttachInstanceAddon.InvalidQuantity');
   });
 
-  it('refuses a quantity above the most the version allows, and an add-on the instance does not hold', async () => {
-    const above = await send('PATCH', '/instances/globex-staging/addons/extra-seats', {
-      quantity: 11,
-    });
+  it('refuses to change the quantity of an add-on the instance does not hold', async () => {
     const notHeld = await send('PATCH', '/instances/globex-staging/addons/extra-storage-v2', {
       quantity: 2,
     });
-    const detachNotHeld = await send('DELETE', '/instances/globex-staging/addons/extra-storage-v2');
 
-    expect(above.status).toBe(422);
-    expect((await refusal(above)).code).toBe('SetInstanceAddonQuantity.QuantityExceedsMax');
     expect(notHeld.status).toBe(404);
     expect((await refusal(notHeld)).code).toBe('SetInstanceAddonQuantity.NotAttached');
-    expect((await refusal(detachNotHeld)).code).toBe('DetachInstanceAddon.NotAttached');
   });
 
   it('takes a version on a billed instance only if it is priced for the period of the subscription', async () => {

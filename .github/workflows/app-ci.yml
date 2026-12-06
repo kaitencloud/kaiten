@@ -9,6 +9,7 @@ on:
       - 'packages/api-codegen/**'
       - 'api/internal/infrastructure/http/graphql/schema.graphqls'
       - 'api/internal/modules/**/schema/*.graphqls'
+      - 'api/tests/scenarios/**'
       - 'vite.config.ts'
       - 'scripts/check-token-contrast.mjs'
       - '.oxlintrc.json'
@@ -55,6 +56,8 @@ jobs:
           node-version: '24'
           working-directory: app
           cache: true
+          # The lockfile is the workspace's, one level above working-directory.
+          cache-dependency-path: ../pnpm-lock.yaml
           run-install: false
 
       - name: Install dependencies
@@ -114,8 +117,78 @@ jobs:
         working-directory: .
         run: node scripts/check-token-contrast.mjs
 
+  # The unit suite runs in shards in parallel: it was the slowest job of this
+  # workflow. Each shard writes a blob report with its V8 coverage; `unit_report`
+  # merges them and publishes what one single run used to. The matrix list below is
+  # the one place that says how many shards there are: the job name and `--shard`
+  # read `strategy.job-total`, and the blob's own file name (`blob-N-TOTAL.json`)
+  # carries the total on to `unit_report`.
   unit:
+    name: Unit Tests (shard ${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: app
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Setup Vite+ Toolchain
+        uses: voidzero-dev/setup-vp@v1.21.1
+        with:
+          node-version: '24'
+          working-directory: app
+          cache: true
+          # The lockfile is the workspace's, one level above working-directory.
+          cache-dependency-path: ../pnpm-lock.yaml
+          run-install: false
+
+      - name: Install dependencies
+        run: vp install
+
+      - name: Generate API SDK & GraphQL Client
+        run: vp run generate
+
+      - name: Run unit tests (shard ${{ matrix.shard }}/${{ strategy.job-total }})
+        # The blob report carries the shard's raw V8 coverage; the merge job writes the
+        # reports, so a shard only writes the small summary.
+        run: vp run test:coverage --coverage.reportOnFailure --coverage.reporter=json-summary --reporter=default --reporter=blob --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      # Vitest writes the blob to app/.vitest/blob. It is a dot folder, which
+      # upload-artifact skips unless told otherwise.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: unit-blob-${{ github.sha }}-${{ matrix.shard }}
+          path: app/.vitest/blob
+          include-hidden-files: true
+          # Re-running one failed shard replaces its blob in the same run.
+          overwrite: true
+          # A shard that wrote no blob must fail here, not leave the merge a partial set.
+          if-no-files-found: error
+          retention-days: 1
+
+  # Named "Unit Tests" on purpose: it is the one check that stands for the whole
+  # suite, whatever the number of shards, so a branch rule can require it by name.
+  # It runs when a shard failed too, to publish what the others covered, and fails
+  # then; `!cancelled()` rather than `always()`, so that a run replaced by a newer
+  # push does not start it.
+  unit_report:
     name: Unit Tests
+    needs: unit
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -139,16 +212,58 @@ jobs:
           node-version: '24'
           working-directory: app
           cache: true
+          # The lockfile is the workspace's, one level above working-directory.
+          cache-dependency-path: ../pnpm-lock.yaml
           run-install: false
 
       - name: Install dependencies
         run: vp install
 
-      - name: Generate API SDK & GraphQL Client
-        run: vp run generate
+      - name: Download the shards' blob reports
+        uses: actions/download-artifact@v8
+        with:
+          pattern: unit-blob-${{ github.sha }}-*
+          path: app/.vitest/blob
+          merge-multiple: true
 
-      - name: Run unit tests
-        run: vp run test:coverage --coverage.reportOnFailure
+      # Vitest merges whatever blobs it finds and fails only when there are none, so a
+      # shard whose artifact has expired (retention is one day: re-running one failed
+      # shard later puts back only its own blob) or is missing would give a green check
+      # over part of the suite. Every blob is named `blob-N-TOTAL.json`, from the
+      # shard's `--shard=N/TOTAL`: the number of shards is read from there, so it is not
+      # written a second time in this job.
+      - name: Check every shard's blob report is there
+        run: |
+          shopt -s nullglob
+          blobs=(.vitest/blob/*)
+          if [ "${#blobs[@]}" -eq 0 ]; then
+            echo "::error::No unit blob report was downloaded: the shards' artifacts are missing or have expired. Re-run all the jobs of the workflow."
+            exit 1
+          fi
+          re='^blob-([0-9]+)-([0-9]+)\.json$'
+          if [[ ! "$(basename "${blobs[0]}")" =~ $re ]]; then
+            echo "::error::Unexpected file in the unit blob reports: ${blobs[0]}"
+            exit 1
+          fi
+          total="${BASH_REMATCH[2]}"
+          for blob in "${blobs[@]}"; do
+            if [[ ! "$(basename "$blob")" =~ ^blob-[0-9]+-${total}\.json$ ]]; then
+              echo "::error::Unexpected file in the unit blob reports: ${blob} (expected blob-N-${total}.json)"
+              exit 1
+            fi
+          done
+          missing=""
+          for i in $(seq 1 "$total"); do
+            [ -f ".vitest/blob/blob-${i}-${total}.json" ] || missing="${missing} ${i}"
+          done
+          if [ "${#blobs[@]}" -ne "$total" ] || [ -n "$missing" ]; then
+            echo "::error::Found ${#blobs[@]} unit blob reports, expected ${total} (shards missing:${missing:- none}). A blob expires after one day: re-run all the jobs of the workflow, not only the failed one."
+            exit 1
+          fi
+          echo "All ${total} shards' blob reports are there."
+
+      - name: Merge the shards' reports and coverage
+        run: vp run test:coverage --merge-reports --coverage.reportOnFailure
       - name: Publish coverage and sensitive branches
         if: always()
         run: node scripts/test-report.mjs
@@ -158,6 +273,14 @@ jobs:
           name: unit-coverage-${{ github.sha }}
           path: app/coverage
           retention-days: 14
+
+      # A shard that was cancelled or died before writing its blob leaves nothing for
+      # the merge to fail on: the shards' own result is what says the suite is whole.
+      - name: Fail when a shard failed
+        if: always() && needs.unit.result != 'success'
+        run: |
+          echo "::error::The unit shards finished as '${{ needs.unit.result }}', not 'success'."
+          exit 1
 
   stories:
     name: Storybook Tests
@@ -188,6 +311,8 @@ jobs:
           node-version: '24'
           working-directory: app
           cache: true
+          # The lockfile is the workspace's, one level above working-directory.
+          cache-dependency-path: ../pnpm-lock.yaml
           run-install: false
 
       - name: Install dependencies
@@ -299,6 +424,8 @@ jobs:
           node-version: '24'
           working-directory: app
           cache: true
+          # The lockfile is the workspace's, one level above working-directory.
+          cache-dependency-path: ../pnpm-lock.yaml
           run-install: false
       - name: Install dependencies
         run: vp install
@@ -345,6 +472,8 @@ jobs:
           node-version: '24'
           working-directory: app
           cache: true
+          # The lockfile is the workspace's, one level above working-directory.
+          cache-dependency-path: ../pnpm-lock.yaml
           run-install: false
 
       # `stable` is a BRANCH on this action, not a tag, so every upstream push to

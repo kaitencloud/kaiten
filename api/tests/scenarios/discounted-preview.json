@@ -1,0 +1,23 @@
+{
+  "name": "discounted-preview",
+  "doc": "The invoice the next boundary will issue with three vouchers redeemed: percentages first in redemption order, the fixed amount last, each amount rounded half up (a tie, 1498.5, goes up), then the total.",
+  "setup": [
+    {"call":"POST /customers","body":{"name":"acme","billingEmail":"billing@acme.test"},"save":{"acme.slug":"slug","acme.id":"id"}},
+    {"call":"POST /licenses","body":{"name":"Pro","description":"d","type":"PAID","isDefault":false,"lifecycleState":"PUBLISHED"},"save":{"pro.slug":"slug","pro.id":"id"}},
+    {"call":"POST /licenses/{pro.slug}/prices","body":{"billingModel":"FLAT_FEE","billingPeriod":"MONTHLY","currency":"EUR","unitAmountDecimal":"2997"},"save":{"monthly.id":"id"}},
+    {"call":"POST /instances","body":{"name":"Acme prod","description":"d","customerId":"{acme.id}","licenseId":"{pro.id}","startLicenseDate":"2020-01-01T00:00:00Z","endLicenseDate":"2099-01-01T00:00:00Z","metadata":{}},"save":{"prod.slug":"slug","prod.id":"id"}}
+  ],
+  "steps": [
+    {"call":"POST /instances/{prod.slug}/billing","body":{"basePriceId":"{monthly.id}"},"expect":{"status":201,"body":{"activationInvoice.total":2997}}},
+    {"call":"POST /vouchers","body":{"name":"Five off","duration":"FOREVER","voucherType":"PRICE","priceDiscountType":"FIXED_AMOUNT","priceDiscountValue":"500","currency":"EUR","priceAppliesTo":"LICENSE_BASE","code":"FIVE-EUR-OFF-2027"},"save":{"fixed":"id"},"expect":{"status":201}},
+    {"call":"POST /vouchers","body":{"name":"Half","duration":"FOREVER","voucherType":"PRICE","priceDiscountType":"PERCENTAGE","priceDiscountValue":"50","priceAppliesTo":"LICENSE_BASE","code":"HALF-OFF-2027-XXXX"},"save":{"half":"id"},"expect":{"status":201}},
+    {"call":"POST /vouchers","body":{"name":"Tenth","duration":"FOREVER","voucherType":"PRICE","priceDiscountType":"PERCENTAGE","priceDiscountValue":"10","priceAppliesTo":"LICENSE_BASE","code":"TENTH-OFF-2027-XXX"},"save":{"tenth":"id"},"expect":{"status":201}},
+    {"call":"POST /vouchers/{fixed}/publish","expect":{"status":200,"body":{"status":"ACTIVE"}}},
+    {"call":"POST /vouchers/{half}/publish","expect":{"status":200,"body":{"status":"ACTIVE"}}},
+    {"call":"POST /vouchers/{tenth}/publish","expect":{"status":200,"body":{"status":"ACTIVE"}}},
+    {"call":"POST /instances/{prod.slug}/vouchers/redeem","note":"the fixed amount is redeemed first and still comes last","body":{"code":"FIVE-EUR-OFF-2027"},"expect":{"status":201}},
+    {"call":"POST /instances/{prod.slug}/vouchers/redeem","body":{"code":"HALF-OFF-2027-XXXX"},"expect":{"status":201}},
+    {"call":"POST /instances/{prod.slug}/vouchers/redeem","body":{"code":"TENTH-OFF-2027-XXX"},"expect":{"status":201}},
+    {"call":"GET /instances/{prod.slug}/billing/upcoming-invoice","note":"50% of 2997 is 1498.5, a tie: 1499; 10% of what is left, 1498, is 149.8: 150; then 500","expect":{"status":200,"body":{"kind":"RENEWAL","status":"PREVIEW","subtotal":2997,"lines.0.type":"BASE","lines.0.amount":2997,"lines.1.type":"DISCOUNT","lines.1.amount":-1499,"lines.2.type":"DISCOUNT","lines.2.amount":-150,"lines.3.type":"DISCOUNT","lines.3.amount":-500,"discountTotal":2149,"total":848}}}
+  ]
+}

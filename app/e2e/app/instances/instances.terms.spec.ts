@@ -152,6 +152,7 @@ test.describe('changing the payment terms of a contract', () => {
     await lifecycle.saveTermsButton().click();
 
     await expectToast(page, 'The terms of your organization apply again');
+    await expect.poll(() => writes.length).toBe(2);
     expect(writes[1].body).toEqual({ daysUntilDue: null });
   });
 
@@ -222,7 +223,7 @@ test.describe('changing the payment terms of a contract', () => {
 
     await expect(lifecycle.closing()).toContainText('Closing the period');
     await expectToast(page, 'The payment terms are saved');
-    expect(writes).toHaveLength(2);
+    await expect.poll(() => writes.length).toBe(2);
     expect(writes[1].body).toEqual({ daysUntilDue: 45 });
   });
 

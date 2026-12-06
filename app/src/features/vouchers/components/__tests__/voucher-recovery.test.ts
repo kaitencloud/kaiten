@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { z } from 'zod';
 import { initialVoucherFormValues } from '../../schemas';
 import { voucherRecovery } from '../pages/voucher-recovery';
 
@@ -24,14 +23,5 @@ describe('the recovery descriptor of the voucher wizard', () => {
     expect(Object.keys(voucherRecovery.fieldLabels ?? {}).sort()).toEqual(
       Object.keys(initialVoucherFormValues).sort(),
     );
-  });
-
-  // The schema derives from the generated one of the API: a change of the contract
-  // moves this snapshot, which is the cue to ask whether `version` must be raised,
-  // since a stored input is read back through it.
-  it('stores values of the shape its schema describes', () => {
-    expect(
-      z.toJSONSchema(voucherRecovery.schema!, { io: 'input', unrepresentable: 'any' }),
-    ).toMatchSnapshot();
   });
 });

@@ -1,10 +1,11 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { createFileRoute, notFound, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, notFound } from '@tanstack/react-router';
 import {
   DeployReleaseDialog,
   deploymentZonesQueryOptions,
 } from '@/features/deployment-zones';
 import { releasesQueryOptions } from '@/features/releases';
+import { useRouteDialog } from '@/hooks/use-route-dialog';
 
 export const Route = createFileRoute(
   '/releases/deployment-zones/$zoneSlug/deploy',
@@ -29,9 +30,20 @@ export const Route = createFileRoute(
 });
 
 function DeployReleaseDialogRoute() {
-  const navigate = useNavigate();
+  const { zoneSlug } = Route.useParams();
   const { deploymentZone } = Route.useRouteContext();
   const { data: releases } = useSuspenseQuery(releasesQueryOptions);
+  // The address of this dialog, built from the params as the router gives them: the path of the
+  // route holds `$zoneSlug`, which no address equals, and the router's current pathname follows
+  // the person while the page they went back to loads.
+  const dialog = useRouteDialog({
+    pathname: `/releases/deployment-zones/${zoneSlug}/deploy`,
+  });
+  // The dialog is drawn over the list, which is the page beneath it. Opened from the page of the
+  // zone, it goes back to that page.
+  const backToList = () => {
+    dialog.leave({ to: '/releases/deployment-zones' });
+  };
 
   return (
     <DeployReleaseDialog
@@ -40,7 +52,7 @@ function DeployReleaseDialogRoute() {
       open
       onOpenChange={(open) => {
         if (!open) {
-          navigate({ to: '/releases/deployment-zones' });
+          backToList();
         }
       }}
     />

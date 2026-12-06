@@ -6,6 +6,18 @@ export async function expectToast(page: Page, message: string) {
   ).toBeVisible();
 }
 
+/**
+ * Waits for the toast that says `message` to leave the screen. A spec that expects the
+ * same message twice calls it between the two: without it the second `expectToast` is
+ * satisfied by the first toast, still on screen, before the second action has been
+ * answered.
+ */
+export async function expectToastGone(page: Page, message: string) {
+  await expect(
+    page.locator('[data-sonner-toast]').filter({ hasText: message }),
+  ).toHaveCount(0);
+}
+
 /** Asserts that no toast is on screen: nothing was reported to the person. */
 export async function expectNoToast(page: Page) {
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);

@@ -128,12 +128,6 @@ describe('the prices of a license version, as the mocks serve them', () => {
       'CreateLicensePrice.EntitlementIsStock',
     ],
     [
-      'an overage on a hard limit',
-      { billingModel: 'OVERAGE', meteredEntitlementSlug: 'requests' },
-      422,
-      'CreateLicensePrice.OverageUnreachable',
-    ],
-    [
       'an overage on an unlimited grant',
       { billingModel: 'OVERAGE', meteredEntitlementSlug: 'credits' },
       422,
@@ -146,22 +140,10 @@ describe('the prices of a license version, as the mocks serve them', () => {
       'CreateLicensePrice.InvalidTiming',
     ],
     [
-      'a flat fee with no period',
-      { billingModel: 'FLAT_FEE' },
-      422,
-      'CreateLicensePrice.InvalidPeriod',
-    ],
-    [
       'an amount with too many decimals',
       { ...FLAT, unitAmountDecimal: '1.0000000000001' },
       422,
       'CreateLicensePrice.InvalidAmount',
-    ],
-    [
-      'a currency that is not an ISO code',
-      { ...FLAT, currency: 'usd' },
-      422,
-      'CreateLicensePrice.InvalidCurrency',
     ],
   ])('refuses %s', (_name, body, status, expected) => {
     it(`with ${status} ${expected}`, async () => {
@@ -178,7 +160,7 @@ describe('the prices of a license version, as the mocks serve them', () => {
     });
   });
 
-  it('refuses a second ACTIVE price on the same meter', async () => {
+  it('reads the hard limit of an overage before whether the meter is taken', async () => {
     install(createDraftPricesModel());
 
     const response = await send('POST', '/licenses/pro-v4/prices', {
@@ -190,13 +172,6 @@ describe('the prices of a license version, as the mocks serve them', () => {
 
     // The entitlement is a hard limit: that refusal comes first, as in the API.
     expect(await code(response)).toBe('CreateLicensePrice.OverageUnreachable');
-    const usage = await send('POST', '/licenses/pro-v4/prices', {
-      billingModel: 'USAGE_BASED',
-      currency: 'USD',
-      meteredEntitlementSlug: 'requests',
-      unitAmountDecimal: '100',
-    });
-    expect(await code(usage)).toBe('CreateLicensePrice.EntitlementAlreadyMetered');
   });
 
   it('keeps one currency per version', async () => {

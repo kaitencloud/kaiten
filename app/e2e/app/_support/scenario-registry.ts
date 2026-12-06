@@ -104,6 +104,7 @@ import {
   createFeatureFlagsListModel,
   createNumberFeatureFlagModel,
   createObjectFeatureFlagModel,
+  createTargetingRulesFeatureFlagModel,
 } from '../feature-flags/feature-flags.scenarios';
 import {
   createBilledInstancesModel,
@@ -120,10 +121,17 @@ import {
   createTypedMetadataInstanceModel,
 } from '../instances/instances.scenarios';
 import {
+  createAccessAdministratorModel,
+  createAccessModel,
+  createAccessReaderModel,
+} from '../access/access.scenarios';
+import {
   createAnonymousCheckoutBillingModel,
   createEmptyPublishableKeysBillingModel,
+  createNumericIdPublishableKeyModel,
   createPublishableKeysBillingModel,
   createSdkServiceAccount,
+  createServiceAccountsModel,
 } from '../integrations/integrations.scenarios';
 import {
   createAiMeterCatalogModel,
@@ -153,6 +161,8 @@ import {
   createComponentsCatalogModel,
   createDeploymentFlowModel,
   createDeploymentZoneEditModel,
+  createDeploymentZoneLifecycleModel,
+  createNumericSlugZoneModel,
   createReleaseCreationModel,
   createReleaseManagementReadModel,
   createSupersededReleaseModel,
@@ -399,6 +409,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   ],
   ['feature-flags/createNumberFeatureFlagModel', createNumberFeatureFlagModel],
   ['feature-flags/createObjectFeatureFlagModel', createObjectFeatureFlagModel],
+  [
+    'feature-flags/createTargetingRulesFeatureFlagModel',
+    createTargetingRulesFeatureFlagModel,
+  ],
   ['instances/createInstancesListModel', createInstancesListModel],
   ['instances/createEmptyInstancesModel', createEmptyInstancesModel],
   ['instances/createEditableInstanceModel', createEditableInstanceModel],
@@ -412,7 +426,11 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     'instances/createCustomerScopedInstanceModel',
     createCustomerScopedInstanceModel,
   ],
+  ['access/createAccessModel', createAccessModel],
+  ['access/createAccessAdministratorModel', createAccessAdministratorModel],
+  ['access/createAccessReaderModel', createAccessReaderModel],
   ['integrations/createSdkServiceAccount', createSdkServiceAccount],
+  ['integrations/createServiceAccountsModel', createServiceAccountsModel],
   [
     'integrations/createAnonymousCheckoutBillingModel',
     createAnonymousCheckoutBillingModel,
@@ -424,6 +442,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   [
     'integrations/createEmptyPublishableKeysBillingModel',
     createEmptyPublishableKeysBillingModel,
+  ],
+  [
+    'integrations/createNumericIdPublishableKeyModel',
+    createNumericIdPublishableKeyModel,
   ],
   ['licenses/createLicenseCatalogModel', createLicenseCatalogModel],
   ['plan/createPlanModel', createPlanModel],
@@ -463,6 +485,11 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createDeploymentZoneEditModel,
   ],
   ['release-management/createDeploymentFlowModel', createDeploymentFlowModel],
+  ['release-management/createNumericSlugZoneModel', createNumericSlugZoneModel],
+  [
+    'release-management/createDeploymentZoneLifecycleModel',
+    createDeploymentZoneLifecycleModel,
+  ],
   [
     'release-management/createSupersededReleaseModel',
     createSupersededReleaseModel,
