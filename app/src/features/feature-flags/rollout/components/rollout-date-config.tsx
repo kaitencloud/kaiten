@@ -111,6 +111,7 @@ export function RolloutDateConfig({
             </span>
           </div>
           <Slider
+            aria-label={t('Features.Targeting.RolloutDateForm.startPercentage')}
             value={[Number(value.start.percentage)]}
             onValueChange={([val]) => {
               // Start cannot be higher than End
@@ -169,6 +170,7 @@ export function RolloutDateConfig({
             </span>
           </div>
           <Slider
+            aria-label={t('Features.Targeting.RolloutDateForm.endPercentage')}
             value={[Number(value.end.percentage)]}
             onValueChange={([val]) => {
               // End cannot be lower than Start

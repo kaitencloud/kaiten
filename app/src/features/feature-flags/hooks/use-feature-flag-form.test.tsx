@@ -217,6 +217,35 @@ describe('useFeatureFlagForm', () => {
     );
   });
 
+  it('creates a flag of type number with its variants as numbers, 0 included', async () => {
+    const numberFlag = {
+      ...baseFormValues,
+      default_variant: { type: 'basic', value: 'off' } as const,
+      name: 'Page size',
+      slug: 'page-size',
+      type: 'number' as const,
+      variants: [
+        { description: 'Nothing', name: 'off', value: 0 },
+        { description: 'Small', name: 'small', value: 25 },
+        { description: 'Large', name: 'large', value: 100.5 },
+      ],
+    };
+    renderHook(() => useFeatureFlagForm({}), { wrapper });
+
+    await act(async () => {
+      await captured.options.onSubmit({ value: numberFlag });
+    });
+
+    expect(calls).toEqual([{ op: 'create', body: numberFlag }]);
+    expect(
+      (calls[0] as { body: typeof numberFlag }).body.variants.map(
+        (variant) => variant.value,
+      ),
+    ).toEqual([0, 25, 100.5]);
+    expect(navigateMock).toHaveBeenCalledWith({ to: '/feature-flags' });
+    expect(toastErrorMock).not.toHaveBeenCalled();
+  });
+
   it('submits edition through the update mutation, invalidates detail, and navigates to the edited flag', async () => {
     const featureFlag = {
       ...baseFormValues,

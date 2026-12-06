@@ -226,6 +226,59 @@ export function createEditableFeatureFlagModel() {
   });
 }
 
+export function createTargetingRulesFeatureFlagModel() {
+  return new FeatureFlagAppModel({
+    featureFlags: [
+      buildFeatureFlag({
+        defaultVariant: {
+          type: 'basic',
+          value: 'control',
+        },
+        description: 'Gates the new release for the cohorts that opted in',
+        eventName: 'release_gate_evaluated',
+        id: 'feature-flag-release-gate',
+        name: 'Release Gate',
+        slug: 'release-gate',
+        targetings: [
+          buildBasicTargeting({
+            name: 'Alpha cohort',
+            rule: 'context.cohort == "alpha"',
+            variant: 'express',
+          }),
+          buildBasicTargeting({
+            name: 'Beta cohort',
+            rule: 'context.cohort == "beta"',
+            variant: 'classic',
+          }),
+          buildBasicTargeting({
+            name: 'Gamma cohort',
+            rule: 'context.cohort == "gamma"',
+            variant: 'express',
+          }),
+        ],
+        type: 'string',
+        variants: [
+          buildVariant({
+            description: 'Current experience',
+            name: 'control',
+            value: 'control',
+          }),
+          buildVariant({
+            description: 'Classic release',
+            name: 'classic',
+            value: 'classic',
+          }),
+          buildVariant({
+            description: 'Express release',
+            name: 'express',
+            value: 'express',
+          }),
+        ],
+      }),
+    ],
+  });
+}
+
 export function createNumberFeatureFlagModel() {
   return new FeatureFlagAppModel({
     featureFlags: [

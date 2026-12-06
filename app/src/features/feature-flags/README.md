@@ -181,7 +181,7 @@ import { VariantList } from '../../variants';
   - `TargetingBaseFields` wires the lint as an async field validator, debounced by 400 ms, on change and on submit, so the verdict that draws the editor's markers is the one that disables Save.
   - A lint that cannot be reached does not block a save. The feature has no CEL validator of its own; the editor also runs a local syntax check, which its README describes.
   - The issues are shown in English, as the server words them.
-- **Test.** The editor toolbar has a Test button, disabled while the rule is empty. It opens `CelTestDialog`, which runs the draft rule through `POST /feature-flags/targeting/test` for an optional instance, a targeting key and a JSON context. It reports whether the rule matched, was invalid or failed to evaluate, and shows the facts the server computed.
+- **Test.** The editor toolbar has a Test button, disabled while the rule is empty. It opens `CelTestDialog`, which runs the draft rule through `POST /feature-flags/targeting/test` for an optional instance, a targeting key and a JSON context. It reports whether the rule matched, was invalid or failed to evaluate, and shows the facts the server computed. When the request itself fails, it shows the API's message in an alert and no outcome.
 
 ## Rollout
 

@@ -8248,6 +8248,7 @@ export default {
         testContextPlaceholder: '{ "user": { "cohort": "beta" } }',
         testContextInvalid: "Ce n'est pas du JSON valide",
         testRun: 'Exécuter la règle',
+        testRunFailed: "La règle n'a pas pu être exécutée",
         testMatched: 'A matché',
         testNotMatched: "N'a pas matché",
         testInvalidRule:

@@ -75,11 +75,12 @@ const staticFmtIgnorePatterns = [
   '**/*.queries.ts',
 ];
 
-// Stories whose component behaviour is covered by E2E (coupled to
-// Router/Form/Query/API, or pulling heavy deps like recharts/monaco-CEL).
-// Excluded from the storybook *browser test* so the vitest runner never
-// imports them — keeping the browser suite lean and avoiding overlap with
-// E2E. They remain available in Storybook (visual/docs) as usual.
+// Stories the Storybook test runner never imports, so none of them is a test.
+// They remain in Storybook (visual review, docs). Each was left out because it is
+// coupled to the router, to forms, to queries or to the API, or because it pulls
+// heavy dependencies (recharts, the CEL editor). Being in this list does not
+// mean that an E2E spec covers the screen: look in e2e/app for one before
+// relying on it, and take a story out of the list once it passes.
 const storybookTestExclude = [
   'src/features/addons/components/stories/addon-catalogue.stories.tsx',
   'src/features/connectors/components/stories/connectors.stories.tsx',
@@ -91,9 +92,6 @@ const storybookTestExclude = [
   'src/features/deployment-zones/components/stories/deployment-zone-table.stories.tsx',
   'src/features/entitlements/components/entitlement-detail/stories/entitlement-detail.stories.tsx',
   'src/features/entitlements/components/form/stories/entitlement-form-dialog.stories.tsx',
-  'src/features/feature-flags/components/feature-flag-form/stories/feature-flag-form.stories.tsx',
-  'src/features/feature-flags/targeting/components/stories/targeting-form-dialog.stories.tsx',
-  'src/features/feature-flags/variants/components/stories/variant-list.stories.tsx',
   'src/features/instances/components/stories/instance-billing-dialogs.stories.tsx',
   'src/features/instances/components/stories/instance-form-dialog.stories.tsx',
   'src/features/instances/components/stories/instance-overview-and-audit.stories.tsx',
