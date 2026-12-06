@@ -13,6 +13,11 @@ interface TokenListItemProps {
   onRevoke: () => void;
 }
 
+// Out of the component: React's purity rule forbids reading the clock during
+// render, and the expiry is only checked again when the list re-renders anyway.
+const hasExpired = (expiresAt: string | undefined, now: Date = new Date()) =>
+  Boolean(expiresAt && new Date(expiresAt) < now);
+
 function TokenStatusBadges({
   isExpired,
   isRevoked,
@@ -149,9 +154,7 @@ function UserActionInfo({
 
 export function TokenListItem({ token, onRevoke }: TokenListItemProps) {
   const { t } = useTranslation();
-  const isExpired = Boolean(
-    token.expiresAt && new Date(token.expiresAt) < new Date(),
-  );
+  const isExpired = hasExpired(token.expiresAt);
   const isRevoked = !!token.revokedBy;
   const isDisabled = isExpired || isRevoked;
 

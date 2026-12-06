@@ -62,7 +62,6 @@ export const TurnstileSecretField = withForm({
       clearProblemFieldError(form, 'anonymousCheckout');
     };
 
-
     if (action === 'set') {
       return (
         <div className="space-y-2" ref={block}>

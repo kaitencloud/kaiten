@@ -295,7 +295,11 @@ function activationAwaited(
 
 function checkoutInvoices(): Invoice[] {
   return [
-    activationAwaited(INITECH_CHECKOUT_INVOICE_ID, 'initech-checkout', 'in_checkout'),
+    activationAwaited(
+      INITECH_CHECKOUT_INVOICE_ID,
+      'initech-checkout',
+      'in_checkout',
+    ),
     activationAwaited(
       INITECH_UPGRADING_INVOICE_ID,
       'initech-upgrading',

@@ -24,14 +24,14 @@ catalog:
   # The runner, the coverage provider and the browser provider must be the exact
   # same version -- mismatched copies split expect/mock state and desync reporters.
   # The version is NOT ours to pick: `vp test` runs the vitest bundled with
-  # vite-plus (1.0.0 pins the whole @vitest/* family to 5.0.1), so these three
+  # vite-plus (1.9.0 pins the whole @vitest/* family to 5.1.2), so these three
   # anchor to that, not to the latest release. Check `vp --version` before
   # bumping, and move them in the same commit as vite-plus. A provider ahead of
   # the runner fails at browser spawn (`_parentBrowser.spawn is not a function`);
   # behind it, at import (`does not provide an export named 'Traces'`).
-  vitest: 5.0.1
-  '@vitest/browser-playwright': 5.0.1
-  '@vitest/coverage-v8': 5.0.1
+  vitest: 5.1.2
+  '@vitest/browser-playwright': 5.1.2
+  '@vitest/coverage-v8': 5.1.2
   class-variance-authority: ^0.7.1
   clsx: ^2.1.1
   lucide-react: ^1.46.0
@@ -44,8 +44,8 @@ catalog:
   # Keep the plugin-facing 'vite' aliased to the SAME vite-plus-core version
   # that the vite-plus CLI itself runs, or storybook/plugins crash on plugin
   # name enums ("builtin:vite-wasm-fallback does not match any variant").
-  vite: npm:@voidzero-dev/vite-plus-core@1.0.0
-  vite-plus: 1.0.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.0
+  vite-plus: 1.9.0
   '@openfeature/ofrep-web-provider': ^0.4.3
   '@openfeature/web-sdk': ^1.10.0
   '@kaitencloud/client': 2.0.0
@@ -114,17 +114,7 @@ minimumReleaseAgeExclude:
   - '@tanstack/db-ivm@0.1.22'
   - '@tanstack/db@0.9.2'
   - '@tanstack/react-db@0.4.1'
-  - '@voidzero-dev/vite-plus-core@1.0.0'
-  - '@voidzero-dev/vite-plus-darwin-arm64@1.0.0'
-  - '@voidzero-dev/vite-plus-darwin-x64@1.0.0'
-  - '@voidzero-dev/vite-plus-linux-arm64-gnu@1.0.0'
-  - '@voidzero-dev/vite-plus-linux-arm64-musl@1.0.0'
-  - '@voidzero-dev/vite-plus-linux-x64-gnu@1.0.0'
-  - '@voidzero-dev/vite-plus-linux-x64-musl@1.0.0'
-  - '@voidzero-dev/vite-plus-win32-arm64-msvc@1.0.0'
-  - '@voidzero-dev/vite-plus-win32-x64-msvc@1.0.0'
   - oxc-parser@0.150.0
-  - vite-plus@1.0.0
   - lucide-react@1.46.0
   - '@kaitencloud/client@2.0.0'
   - '@kaitencloud/react@2.0.0'

@@ -72,7 +72,7 @@ export function CanceledState({ onClose, outcome }: CanceledStateProps) {
                     ? 'Pages.Customers.Instances.Detail.Billing.Cancel.Done.incomplete'
                     : kind === 'PENDING_CHECKOUT'
                       ? 'Pages.Customers.Instances.Detail.Billing.Cancel.Done.incompleteFree'
-                    : 'Pages.Customers.Instances.Detail.Billing.Cancel.Done.immediate',
+                      : 'Pages.Customers.Instances.Detail.Billing.Cancel.Done.immediate',
               { date },
             )}
           </p>

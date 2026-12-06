@@ -100,7 +100,10 @@ function AuditEventRowDetail({
           value={formatDateTime(entry.timestamp, locale)}
         />
         {reason ? (
-          <DetailItem label={t('Pages.AuditTrail.detail.reason')} value={reason} />
+          <DetailItem
+            label={t('Pages.AuditTrail.detail.reason')}
+            value={reason}
+          />
         ) : null}
       </dl>
       {entry.payload != null && (
