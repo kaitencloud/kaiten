@@ -74,7 +74,9 @@ function ReviewColumns({
         <Alert>
           <TriangleAlert aria-hidden="true" />
           <AlertTitle>{t(`${REVIEW}.Moved.title`)}</AlertTitle>
-          <AlertDescription>{t(`${REVIEW}.Moved.description`)}</AlertDescription>
+          <AlertDescription>
+            {t(`${REVIEW}.Moved.description`)}
+          </AlertDescription>
         </Alert>
       ) : null}
       <LicenseMatrixReviewConflicts

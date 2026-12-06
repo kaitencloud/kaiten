@@ -139,7 +139,9 @@ function behind<T extends { entitlementSlug: string }>(
   items: readonly T[],
   entitlementSlug: string,
 ): T[] | undefined {
-  const found = items.filter((item) => item.entitlementSlug === entitlementSlug);
+  const found = items.filter(
+    (item) => item.entitlementSlug === entitlementSlug,
+  );
   return found.length > 0 ? found : undefined;
 }
 

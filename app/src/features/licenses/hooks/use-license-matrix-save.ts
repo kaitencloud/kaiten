@@ -268,12 +268,7 @@ export function useLicenseMatrixSave({
     ): Promise<MatrixSaveResult> => {
       const reread = await read();
       const plans = plan(reread, choices);
-      const moved = findPlanConflicts(
-        reviewed,
-        plans,
-        reread.fresh,
-        catalogue,
-      );
+      const moved = findPlanConflicts(reviewed, plans, reread.fresh, catalogue);
       const snapshot: MatrixSaveSnapshot = {
         ...reread,
         conflicts: uniqueConflicts(
