@@ -115,7 +115,7 @@ export const licenseMatrixAddonGrantsQueryOptions = (
         if (codes.some(isBillingOff)) {
           return { readable: false, reason: 'BILLING_OFF' };
         }
-        if (codes.includes('Auth.MissingScope')) {
+        if (codes.some((code) => isProblemCode(code, 'Auth.MissingScope'))) {
           return { readable: false, reason: 'NO_SCOPE' };
         }
         throw error;
