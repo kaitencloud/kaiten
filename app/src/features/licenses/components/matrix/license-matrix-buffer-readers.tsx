@@ -96,7 +96,7 @@ export function LicenseMatrixBufferDiscardDialog({
     <LicenseMatrixDiscardDialog
       {...props}
       count={count}
-      drafts={unfinishedDrafts(copies, nameOf)}
+      drafts={unfinishedDrafts({ copies, edits, notes }, nameOf)}
       partial={partlyWrittenDrafts(
         { copies, edits, notes, partlyWritten },
         nameOf,

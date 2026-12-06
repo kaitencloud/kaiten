@@ -23,7 +23,12 @@ const KEY = 'Pages.Licenses.Matrix.Discard';
 
 function renderDialog(
   count: number,
-  drafts: Array<{ base: string; draft: string }>,
+  drafts: Array<{
+    base: string;
+    draft: string;
+    grants: boolean;
+    notes: boolean;
+  }>,
   partial?: string[],
 ) {
   render(
@@ -58,7 +63,9 @@ describe('LicenseMatrixDiscardDialog', () => {
   });
 
   it('names the unfinished draft and what it lacks, with the prices billing copies and no rules while AI is off', () => {
-    const dialog = renderDialog(1, [{ base: 'Pro v1', draft: 'Pro v2' }]);
+    const dialog = renderDialog(1, [
+      { base: 'Pro v1', draft: 'Pro v2', grants: true, notes: true },
+    ]);
 
     expect(dialog).toHaveTextContent(`${KEY}.title {"count":2}`);
     expect(dialog).not.toHaveTextContent(`${KEY}.description`);

@@ -25,20 +25,56 @@ const names: Record<string, string> = {
 };
 const nameOf = (slug: string) => names[slug] ?? slug;
 const everything = { prices: true, rules: true };
+/** An unfinished draft that still has grants and notes to write. */
+const lacking = (base: string, draft: string) => ({
+  base,
+  draft,
+  grants: true,
+  notes: true,
+});
 
 describe('unfinishedDrafts', () => {
+  const held = new Map([['seats', {}]]) as never;
+
   it('names each draft a save left unfinished and the version it copies from', () => {
     expect(
       unfinishedDrafts(
-        new Map([
-          ['pro-v2', copy('pro')],
-          ['starter-v5', copy('starter')],
-        ]),
+        {
+          copies: new Map([
+            ['pro-v2', copy('pro')],
+            ['starter-v5', copy('starter')],
+          ]),
+          edits: new Map(),
+          notes: new Map(),
+        },
         nameOf,
       ),
     ).toEqual([
-      { base: 'Pro v1', draft: 'Pro v2' },
-      { base: 'Starter v4', draft: 'Starter v5' },
+      { base: 'Pro v1', draft: 'Pro v2', grants: false, notes: false },
+      { base: 'Starter v4', draft: 'Starter v5', grants: false, notes: false },
+    ]);
+  });
+
+  it('says which still has grants to write, copied or edited, and which notes', () => {
+    const copying: MatrixDraftCopy = {
+      ...copy('starter'),
+      unmarked: new Map([['sso', {}]]) as never,
+    };
+    expect(
+      unfinishedDrafts(
+        {
+          copies: new Map([
+            ['pro-v2', copy('pro')],
+            ['starter-v5', copying],
+          ]),
+          edits: new Map([['pro-v2', held]]),
+          notes: new Map([['pro-v2', held]]),
+        },
+        nameOf,
+      ),
+    ).toEqual([
+      { base: 'Pro v1', draft: 'Pro v2', grants: true, notes: true },
+      { base: 'Starter v4', draft: 'Starter v5', grants: true, notes: false },
     ]);
   });
 });
@@ -105,7 +141,7 @@ describe('matrixDiscardDescription', () => {
       t,
       'en',
       1,
-      [{ base: 'Starter v4', draft: 'Starter v5' }],
+      [lacking('Starter v4', 'Starter v5')],
       everything,
       ['Pro v2'],
     );
@@ -119,7 +155,7 @@ describe('matrixDiscardDescription', () => {
       t,
       'en',
       0,
-      [{ base: 'Pro v1', draft: 'Pro v2' }],
+      [lacking('Pro v1', 'Pro v2')],
       everything,
     );
 
@@ -139,12 +175,56 @@ describe('matrixDiscardDescription', () => {
       t,
       'en',
       0,
-      [{ base: 'Pro v1', draft: 'Pro v2' }],
+      [lacking('Pro v1', 'Pro v2')],
       { prices: false, rules: false },
     );
 
     expect(text).toContain(
       `"lacks":"${KEY}.Lacks.grants and ${KEY}.Lacks.notes"`,
+    );
+  });
+
+  it('leaves out the grants and notes a save already wrote on the draft', () => {
+    // Pro v2 got every grant and its notes, then the copy of the prices failed.
+    const text = matrixDiscardDescription(
+      t,
+      'en',
+      0,
+      [{ base: 'Pro v1', draft: 'Pro v2', grants: false, notes: false }],
+      everything,
+    );
+
+    expect(text).toContain(
+      `"lacks":"${KEY}.Lacks.prices and ${KEY}.Lacks.rules"`,
+    );
+    expect(text).not.toContain(`${KEY}.Lacks.grants`);
+    expect(text).not.toContain(`${KEY}.Lacks.notes`);
+  });
+
+  it('says a draft with nothing left the buffer knows of apart, and each group of drafts with what it lacks', () => {
+    const text = matrixDiscardDescription(
+      t,
+      'en',
+      0,
+      [
+        { base: 'Pro v1', draft: 'Pro v2', grants: false, notes: false },
+        { base: 'Starter v4', draft: 'Starter v5', grants: false, notes: true },
+      ],
+      { prices: false, rules: false },
+    );
+
+    expect(text).toBe(
+      `${KEY}.unfinishedComplete ${JSON.stringify({
+        bases: 'Pro v1',
+        count: 1,
+        drafts: 'Pro v2',
+        lacks: '',
+      })} ${KEY}.unfinished ${JSON.stringify({
+        bases: 'Starter v4',
+        count: 1,
+        drafts: 'Starter v5',
+        lacks: `${KEY}.Lacks.notes`,
+      })}`,
     );
   });
 
@@ -154,8 +234,8 @@ describe('matrixDiscardDescription', () => {
       'en',
       2,
       [
-        { base: 'Pro v1', draft: 'Pro v2' },
-        { base: 'Starter v4', draft: 'Starter v5' },
+        lacking('Pro v1', 'Pro v2'),
+        lacking('Starter v4', 'Starter v5'),
       ],
       everything,
     );

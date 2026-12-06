@@ -3,8 +3,17 @@ import type { LicenseMatrixBufferStoreState, MatrixDraftCopy } from '../store';
 
 const KEY = 'Pages.Licenses.Matrix.Discard';
 
-/** A draft a save made and did not finish, and the version it copies from, by name. */
-export type MatrixUnfinishedDraft = { base: string; draft: string };
+/**
+ * A draft a save made and did not finish, and the version it copies from, by
+ * name, with what the buffer still holds to write there: grants (copied from
+ * the base, or edits carried to it) and notes.
+ */
+export type MatrixUnfinishedDraft = {
+  base: string;
+  draft: string;
+  grants: boolean;
+  notes: boolean;
+};
 
 /** What an unfinished draft may still be waiting for besides its grants and notes. */
 export type MatrixDraftCopyParts = {
@@ -16,16 +25,22 @@ export type MatrixDraftCopyParts = {
 
 /**
  * The drafts a save left unfinished, each with the version it was made from,
- * by the names the matrix gives them (`versionName`).
+ * by the names the matrix gives them (`versionName`), and whether grants and
+ * notes are still to be written there.
  */
 export function unfinishedDrafts(
-  copies: ReadonlyMap<string, MatrixDraftCopy>,
+  state: Pick<LicenseMatrixBufferStoreState, 'copies' | 'edits' | 'notes'>,
   versionName: (slug: string) => string,
 ): MatrixUnfinishedDraft[] {
-  return [...copies].map(([draftSlug, copy]) => ({
-    base: versionName(copy.baseSlug),
-    draft: versionName(draftSlug),
-  }));
+  return [...state.copies].map(
+    ([draftSlug, copy]: [string, MatrixDraftCopy]) => ({
+      base: versionName(copy.baseSlug),
+      draft: versionName(draftSlug),
+      grants:
+        copy.unmarked.size > 0 || (state.edits.get(draftSlug)?.size ?? 0) > 0,
+      notes: (state.notes.get(draftSlug)?.size ?? 0) > 0,
+    }),
+  );
 }
 
 /**
@@ -55,10 +70,12 @@ export function partlyWrittenDrafts(
  * values, none of them having been sent. A draft that existed, on which a
  * save wrote part of the changes before it stopped (`partial`), keeps that
  * part and goes without the rest. An unfinished draft stays on the server
- * with what its save wrote: what its record still holds to write there (the grants and notes left of its base and its edits, and, from
- * where its copy stopped, its base's prices where billing is on and
- * conversion rules where AI credits are) is forgotten, and nothing marks the
- * draft as unfinished any more.
+ * with what its save wrote: what the buffer still holds to write there is
+ * forgotten, and nothing marks the draft as unfinished any more. That is the
+ * grants and notes it still holds for that draft, if any, and, since the
+ * record does not say how far the copy of the base went, the base's prices
+ * where billing is on and conversion rules where AI credits are. Drafts that
+ * lack the same are said together.
  */
 export function matrixDiscardDescription(
   t: TFunction,
@@ -79,18 +96,34 @@ export function matrixDiscardDescription(
       ? [t(`${KEY}.partial`, { count: partial.length, drafts: list(partial) })]
       : []),
   ];
-  if (drafts.length === 0) return sentences.join(' ');
-  const lacks = [
-    t(`${KEY}.Lacks.grants`),
-    t(`${KEY}.Lacks.notes`),
+  const lacksOf = (draft: MatrixUnfinishedDraft) => [
+    ...(draft.grants ? [t(`${KEY}.Lacks.grants`)] : []),
+    ...(draft.notes ? [t(`${KEY}.Lacks.notes`)] : []),
     ...(parts.prices ? [t(`${KEY}.Lacks.prices`)] : []),
     ...(parts.rules ? [t(`${KEY}.Lacks.rules`)] : []),
   ];
-  const unfinished = t(`${KEY}.unfinished`, {
-    bases: list([...new Set(drafts.map((draft) => draft.base))]),
-    count: drafts.length,
-    drafts: list(drafts.map((draft) => draft.draft)),
-    lacks: list(lacks),
+  const groups = new Map<
+    string,
+    { drafts: MatrixUnfinishedDraft[]; lacks: string[] }
+  >();
+  for (const draft of drafts) {
+    const lacks = lacksOf(draft);
+    const key = lacks.join('\n');
+    groups.set(key, {
+      drafts: [...(groups.get(key)?.drafts ?? []), draft],
+      lacks,
+    });
+  }
+  const unfinished = [...groups.values()].map(({ drafts: group, lacks }) => {
+    const values = {
+      bases: list([...new Set(group.map((draft) => draft.base))]),
+      count: group.length,
+      drafts: list(group.map((draft) => draft.draft)),
+      lacks: list(lacks),
+    };
+    return lacks.length > 0
+      ? t(`${KEY}.unfinished`, values)
+      : t(`${KEY}.unfinishedComplete`, values);
   });
-  return [...sentences, unfinished].join(' ');
+  return [...sentences, ...unfinished].join(' ');
 }

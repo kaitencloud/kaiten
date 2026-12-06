@@ -2553,6 +2553,10 @@ export default {
             'Le brouillon {{drafts}} a été créé par un enregistrement qui ne s’est pas terminé. Il reste un brouillon avec ce que cet enregistrement a écrit : {{lacks}} qui restaient à reprendre de {{bases}} ne seront pas écrits, et rien ne le signalera plus comme inachevé.',
           unfinished_other:
             'Les brouillons {{drafts}} ont été créés par un enregistrement qui ne s’est pas terminé. Ils restent des brouillons avec ce que cet enregistrement a écrit : {{lacks}} qui restaient à reprendre de {{bases}} ne seront pas écrits, et rien ne les signalera plus comme inachevés.',
+          unfinishedComplete_one:
+            'Le brouillon {{drafts}} a été créé par un enregistrement qui ne s’est pas terminé. Il reste un brouillon avec ce que cet enregistrement a écrit, et rien ne le signalera plus comme inachevé.',
+          unfinishedComplete_other:
+            'Les brouillons {{drafts}} ont été créés par un enregistrement qui ne s’est pas terminé. Ils restent des brouillons avec ce que cet enregistrement a écrit, et rien ne les signalera plus comme inachevés.',
           version: '{{name}} v{{number}}',
           Lacks: {
             grants: 'les droits',

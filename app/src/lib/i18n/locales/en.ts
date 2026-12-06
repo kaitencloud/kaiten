@@ -2506,6 +2506,10 @@ export default {
             'Draft {{drafts}} was made by a save that did not finish. It stays a draft with what that save wrote: {{lacks}} still to come from {{bases}} will not be written, and nothing will mark it as unfinished.',
           unfinished_other:
             'Drafts {{drafts}} were made by a save that did not finish. They stay drafts with what that save wrote: {{lacks}} still to come from {{bases}} will not be written, and nothing will mark them as unfinished.',
+          unfinishedComplete_one:
+            'Draft {{drafts}} was made by a save that did not finish. It stays a draft with what that save wrote, and nothing will mark it as unfinished.',
+          unfinishedComplete_other:
+            'Drafts {{drafts}} were made by a save that did not finish. They stay drafts with what that save wrote, and nothing will mark them as unfinished.',
           version: '{{name}} v{{number}}',
           Lacks: {
             grants: 'the grants',
