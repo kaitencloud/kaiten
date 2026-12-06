@@ -1,4 +1,10 @@
-import { expect, type Locator, type Page, type Route } from '@playwright/test';
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Request,
+  type Route,
+} from '@playwright/test';
 import { expectDialogClosed } from './toast';
 
 // What a spec says about the browser's history when it checks how a dialog that has its own
@@ -27,11 +33,11 @@ import { expectDialogClosed } from './toast';
 // - `expectEntryBelow` is what `arriveFromAnotherPage` proves, for a spec that reaches the page
 //   another way, by the tabs of a page for instance.
 // - `followInAnotherTab` follows a link with ctrl (cmd on a Mac) held, which a browser answers with
-//   a tab of its own; it proves that the tab opens the address of the link, and closes the tab. A
-//   spec uses it on a link of a dialog that takes the place of the dialog's entry when it is
-//   followed plainly, and then proves that this tab kept the dialog and its entry: the browser's
-//   back button, pressed as many times as the spec expects entries, leads to the pages it was
-//   opened from.
+//   a tab of its own; it proves that a tab asks for the address of the link and is answered, and
+//   leaves that tab in the background. A spec uses it on a link of a dialog that takes the place
+//   of the dialog's entry when it is followed plainly, and then proves that this tab kept the
+//   dialog and its entry: the browser's back button, pressed as many times as the spec expects
+//   entries, leads to the pages it was opened from.
 
 /** The index of the current entry among the ones the console wrote: 0 for the first of them. */
 const consoleIndex = (page: Page) =>
@@ -79,12 +85,33 @@ export async function expectBackLeavesFor(page: Page, address: string) {
 }
 
 /**
- * Follows `link` with ctrl (cmd on a Mac) held, which a browser answers with a tab of its own,
- * proves that the tab opens the address of the link, and closes it. The tab shows a blank document
- * where the console would boot: a console that boots in a second tab sends requests that the mocks
- * of `page` do not declare, which the fixture of the spec reports. The router's own link leaves
- * such a click to the browser, so `page` stays where it is: a spec asserts that the dialog and its
- * entry are still there.
+ * The page that sent `request`, when Playwright has one to give: it has none for a tab that the
+ * browser opened by itself and that it has not reported yet.
+ */
+function pageOf(request: Request): Page | undefined {
+  try {
+    return request.frame().page();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Follows `link` with ctrl (cmd on a Mac) held, which a browser answers with a tab of its own, and
+ * proves that a tab asks for the address of the link as its document, and is answered. The answer
+ * is a blank document where the console would boot: a console that boots in a second tab sends
+ * requests that the mocks of `page` do not declare, which the fixture of the spec reports. The
+ * router's own link leaves such a click to the browser, so `page` stays where it is: a spec
+ * asserts that the dialog and its entry are still there.
+ *
+ * The tab is known by the request for its document, not by the page that Playwright reports for
+ * it. The browser opens the tab and loads it while Playwright is still attaching to it, and the
+ * blank document is there at once: on a slow machine it is in place by the time Playwright is
+ * attached, and the browser then never says that the tab went to the address. Playwright is left
+ * with a tab that it never announces, or with one that it believes still on its empty document.
+ * The request and its answer are reported every time. The tab is not closed, for the same reason:
+ * there may be no page to close. It stays in the background, as it does for a person, until the
+ * context of the test is closed.
  */
 export async function followInAnotherTab(page: Page, link: Locator) {
   const href = await link.getAttribute('href');
@@ -98,14 +125,21 @@ export async function followInAnotherTab(page: Page, link: Locator) {
       body: '<!doctype html><title>Another tab</title>',
       contentType: 'text/html',
     });
+  const isDocumentOfAnotherTab = (request: Request) =>
+    request.isNavigationRequest() &&
+    request.url() === address &&
+    pageOf(request) !== page;
   await page.context().route(isLink, blank);
 
-  const [opened] = await Promise.all([
-    page.context().waitForEvent('page'),
+  // The answer, not the request: the blank document is given by then, and the route can go.
+  await Promise.all([
+    page
+      .context()
+      .waitForEvent('response', (response) =>
+        isDocumentOfAnotherTab(response.request()),
+      ),
     link.click({ modifiers: ['ControlOrMeta'] }),
   ]);
-  await expect(opened).toHaveURL(address);
-  await opened.close();
   await page.context().unroute(isLink, blank);
 }
 
