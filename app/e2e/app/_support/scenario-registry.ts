@@ -137,6 +137,8 @@ import {
   createAiMeterCatalogModel,
   createBilledCatalogModel,
   createCombinedGrantsModel,
+  createLicenseMatrixAddonsModel,
+  createLicenseMatrixAiModel,
   createLicenseMatrixEditModel,
   createLicenseMatrixModel,
   createLicenseMatrixNotesModel,
@@ -283,6 +285,12 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   ['licenses/createLicenseMatrixModel', createLicenseMatrixModel],
   ['licenses/createLicenseMatrixEditModel', createLicenseMatrixEditModel],
   ['licenses/createLicenseMatrixNotesModel', createLicenseMatrixNotesModel],
+  ['licenses/createLicenseMatrixAiModel', () => createLicenseMatrixAiModel()],
+  [
+    'licenses/createLicenseMatrixAiModel({ aiDisabled: true })',
+    () => createLicenseMatrixAiModel({ aiDisabled: true }),
+  ],
+  ['licenses/createLicenseMatrixAddonsModel', createLicenseMatrixAddonsModel],
   [
     'licenses/createLicenseMatrixSaveModel',
     () => createLicenseMatrixSaveModel(),
