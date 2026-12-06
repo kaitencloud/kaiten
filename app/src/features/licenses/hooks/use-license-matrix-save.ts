@@ -49,6 +49,7 @@ import {
   getPriceCopyState,
 } from '../utils/license-price-copy.utils';
 import { copyConversionRules } from './copy-conversion-rules';
+import { matrixBaseCopy } from './matrix-base-copy';
 import {
   type MatrixSaveDeps,
   type MatrixSaveOutcome,
@@ -83,21 +84,20 @@ function useBaseCopy() {
   const { isEnabled: hasBilling } = useBillingCapabilities();
   const { copyPrices, fetchCopiablePrices } = useLicensePriceCopy();
 
-  return useCallback(async (): Promise<MatrixSaveDeps['copy']> => {
-    const rules =
-      access.allows('listConversionRules') &&
-      access.allows('createConversionRule') &&
-      (await readCurrentAiAccess(queryClient).catch(() => false));
-    if (!hasBilling && !rules) return undefined;
-
-    return {
-      check: async (baseSlug) => {
-        if (hasBilling) await fetchCopiablePrices(baseSlug);
-      },
-      // From where a copy stopped: the prices the draft has a copy of, and the
-      // rules it has, are not sent again.
-      run: async (baseSlug, draftSlug) => {
-        if (hasBilling) {
+  return useCallback(
+    (): MatrixSaveDeps['copy'] =>
+      matrixBaseCopy({
+        hasBilling,
+        mayCopyRules:
+          access.allows('listConversionRules') &&
+          access.allows('createConversionRule'),
+        readAiAccess: () => readCurrentAiAccess(queryClient),
+        checkPrices: async (baseSlug) => {
+          await fetchCopiablePrices(baseSlug);
+        },
+        // The prices the draft has a copy of, and the rules it has, are not
+        // sent again.
+        copyPrices: async (baseSlug, draftSlug) => {
           const source = await fetchCopiablePrices(baseSlug);
           const target =
             (await queryClient.fetchQuery({
@@ -112,17 +112,17 @@ function useBaseCopy() {
               targetSlug: draftSlug,
             });
           }
-        }
-        if (rules) {
+        },
+        copyRules: async (baseSlug, draftSlug) => {
           const results = await copyConversionRules(baseSlug, draftSlug, {
             skipCopied: true,
           });
           const failed = results.find((result) => result.error);
           if (failed) throw failed.error;
-        }
-      },
-    };
-  }, [access, copyPrices, fetchCopiablePrices, hasBilling, queryClient]);
+        },
+      }),
+    [access, copyPrices, fetchCopiablePrices, hasBilling, queryClient],
+  );
 }
 
 /**
@@ -287,7 +287,7 @@ export function useLicenseMatrixSave({
       const outcome = await runMatrixSave(plan(snapshot, choices), {
         actions: buffer.actions,
         catalogue,
-        copy: await baseCopy(),
+        copy: baseCopy(),
         createLicense: createMatrixLicense,
         isDraft: isMatrixDraft,
         writeGrant: writeMatrixGrant,

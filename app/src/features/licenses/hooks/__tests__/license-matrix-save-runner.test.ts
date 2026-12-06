@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import type { License, LicenseWritable } from '@/api-client';
 import type { MatrixGrant } from '../../queries/license-matrix-query-options';
 import {
@@ -38,6 +38,7 @@ import {
   MatrixVersionNotDraftError,
   runMatrixSave,
 } from '../license-matrix-save-runner';
+import { matrixBaseCopy } from '../matrix-base-copy';
 
 /**
  * A server of licences in memory: what the runner creates and writes, with
@@ -324,6 +325,111 @@ describe('runMatrixSave', () => {
     expect(server.created).toHaveLength(1);
     expect(buffer.store.state.copies.size).toBe(0);
   });
+  it('fails the copy on an AI access it could not read, and completes the conversion rules on the next save', async () => {
+    const server = createServer();
+    const buffer = createLicenseMatrixBufferStore();
+    editPro(buffer);
+    const copied: string[] = [];
+    let outage = true;
+    const copy = matrixBaseCopy({
+      hasBilling: true,
+      mayCopyRules: true,
+      readAiAccess: async () => {
+        if (outage) {
+          outage = false;
+          throw new Error('AI access unreadable');
+        }
+        return true;
+      },
+      checkPrices: async () => undefined,
+      copyPrices: async (base, draft) => {
+        if (!copied.includes(`prices ${base} -> ${draft}`)) {
+          copied.push(`prices ${base} -> ${draft}`);
+        }
+      },
+      copyRules: async (base, draft) => {
+        copied.push(`rules ${base} -> ${draft}`);
+      },
+    });
+    const run = () => {
+      const touches = touchedColumns(
+        selectMatrixEdits(buffer.store.state),
+        buffer.store.state.copies,
+        () => undefined,
+      );
+      return runMatrixSave(
+        planMatrixSave(
+          touches,
+          new Map(touches.map((t) => [t.sourceSlug, server.read(t.sourceSlug)])),
+          new Map(),
+          { aiAvailable: true, catalogue },
+        ),
+        {
+          actions: buffer.actions,
+          catalogue,
+          copy,
+          createLicense: server.createLicense,
+          isDraft: server.isDraft,
+          writeGrant: server.writeGrant,
+          writeNotes: server.writeNotes,
+        },
+      );
+    };
+
+    const first = await run();
+    // Not read as "AI off": the save stops, and the draft stays unfinished.
+    expect(first.failure?.error).toEqual(new Error('AI access unreadable'));
+    expect(copied).toEqual(['prices pro -> pro-v2']);
+    expect(buffer.store.state.copies.get('pro-v2')?.baseSlug).toBe('pro');
+
+    const second = await run();
+    expect(second.failure).toBeUndefined();
+    expect(copied).toEqual(['prices pro -> pro-v2', 'rules pro -> pro-v2']);
+    expect(server.created).toHaveLength(1);
+    expect(buffer.store.state.copies.size).toBe(0);
+  });
+
+  it('leaves the conversion rules out when AI is off, and finishes the copy', async () => {
+    const server = createServer();
+    const buffer = createLicenseMatrixBufferStore();
+    editPro(buffer);
+    const copyRules = vi.fn(async () => undefined);
+    const touches = touchedColumns(
+      selectMatrixEdits(buffer.store.state),
+      buffer.store.state.copies,
+      () => undefined,
+    );
+
+    const outcome = await runMatrixSave(
+      planMatrixSave(
+        touches,
+        new Map(touches.map((t) => [t.sourceSlug, server.read(t.sourceSlug)])),
+        new Map(),
+        { aiAvailable: true, catalogue },
+      ),
+      {
+        actions: buffer.actions,
+        catalogue,
+        copy: matrixBaseCopy({
+          hasBilling: false,
+          mayCopyRules: true,
+          readAiAccess: async () => false,
+          checkPrices: async () => undefined,
+          copyPrices: async () => undefined,
+          copyRules,
+        }),
+        createLicense: server.createLicense,
+        isDraft: server.isDraft,
+        writeGrant: server.writeGrant,
+        writeNotes: server.writeNotes,
+      },
+    );
+
+    expect(outcome.failure).toBeUndefined();
+    expect(copyRules).not.toHaveBeenCalled();
+    expect(buffer.store.state.copies.size).toBe(0);
+  });
+
   it('keeps the draft’s own edits when a published column continuing it fails half-way, and completes both', async () => {
     const server = createServer();
     server.seed('pro-v2', license('pro-v2', '2', 'DRAFT'), [
