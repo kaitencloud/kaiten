@@ -3,7 +3,7 @@ import type {
   LicenseMatrixAddonGrantsQuery,
   LicenseMatrixQuery,
 } from '@/api-client/graphql/graphql';
-import { isApiError, isProblem } from '@/lib/errors';
+import { isApiError, isProblem, isProblemCode } from '@/lib/errors';
 import { fetchAllPages, MAX_PAGE_SIZE } from '@/lib/api/pagination';
 import { graphqlClient, GraphQLRequestError } from '@/lib/graphql-client';
 import {
@@ -61,6 +61,16 @@ export type MatrixAddonGrantsAnswer =
   | { readable: true; grants: MatrixAddonGrant[] }
   | { readable: false; reason: 'BILLING_OFF' | 'NO_SCOPE' };
 
+/**
+ * What says billing is off rather than broken: off on this deployment
+ * (`Billing.Disabled`) or not in the organization's plan
+ * (`Billing.NotEntitled`). `Billing.EntitlementCheckUnavailable` is a
+ * failure that may pass, not a setting.
+ */
+const isBillingOff = (code: string) =>
+  isProblemCode(code, 'Billing.Disabled') ||
+  isProblemCode(code, 'Billing.NotEntitled');
+
 const codesOf = (error: unknown): string[] => {
   if (error instanceof GraphQLRequestError) {
     return error.errors.flatMap((item) =>
@@ -95,7 +105,7 @@ export const licenseMatrixAddonGrantsQueryOptions = (licenseSlug: string) =>
         return { grants: data.license?.addonGrants ?? [], readable: true };
       } catch (error) {
         const codes = codesOf(error);
-        if (codes.some((code) => code.startsWith('Billing.'))) {
+        if (codes.some(isBillingOff)) {
           return { readable: false, reason: 'BILLING_OFF' };
         }
         if (codes.includes('Auth.MissingScope')) {
