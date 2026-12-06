@@ -1088,6 +1088,7 @@
     {"code":"UpdateLicenseEntitlementNotes.EntitlementIsCombined","status":422},
     {"code":"UpdateLicenseEntitlementNotes.EntitlementNotFound","status":404},
     {"code":"UpdateLicenseEntitlementNotes.LicenseNotFound","status":404},
+    {"code":"UpdateLicenseEntitlementNotes.NulCharacterInNote","status":422},
     {"code":"UpdateLicenseEntitlementNotes.ToDecideOnDraftOnly","status":422},
     {"code":"UpdateLicenseFamily.InvalidFallback","status":422},
     {"code":"UpdateLicenseFamily.InvalidTrialEndBehavior","status":422},

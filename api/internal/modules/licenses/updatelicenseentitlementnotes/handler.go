@@ -27,12 +27,17 @@ func NewUseCase(deps Deps) *UseCase {
 }
 
 // Execute writes the notes in one transaction and answers the version's notes
-// afterwards. It records no event: a note grants nothing, and no subscriber
-// has anything to do with one.
+// afterwards, each note's text trimmed. It records no event: a note grants
+// nothing, and no subscriber has anything to do with one. The audit trail is
+// written from the events, so a write of notes is not in it either.
 func (h *UseCase) Execute(ctx context.Context, licenseSlug string, cmd *Command) ([]schema.LicenseEntitlementNote, error) {
 	if err := refuseDuplicates(cmd.Entries); err != nil {
 		return nil, err
 	}
+	if err := refuseNulCharacters(cmd.Entries); err != nil {
+		return nil, err
+	}
+	trimmed := &Command{Entries: trimNotes(cmd.Entries)}
 
 	user, err := h.deps.UserProvider.GetUser(ctx)
 	if err != nil {
@@ -42,7 +47,7 @@ func (h *UseCase) Execute(ctx context.Context, licenseSlug string, cmd *Command)
 
 	var notes []schema.LicenseEntitlementNote
 	err = h.deps.Uof.Transact(ctx, func(ctx context.Context) error {
-		written, err := h.repo.Replace(ctx, licenseSlug, cmd, user.ID, user.OrganizationID)
+		written, err := h.repo.Replace(ctx, licenseSlug, trimmed, user.ID, user.OrganizationID)
 		notes = written
 		return err
 	})
