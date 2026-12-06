@@ -1,5 +1,6 @@
+import { TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Sheet,
@@ -46,6 +47,8 @@ function ReviewColumns({
   review,
   snapshot,
 }: LicenseMatrixReviewSheetProps & { snapshot: MatrixSaveSnapshot }) {
+  const { t } = useTranslation();
+
   function drop(plan: MatrixColumnPlan) {
     void review.drop(plan);
   }
@@ -67,6 +70,13 @@ function ReviewColumns({
 
   return (
     <>
+      {review.state.status === 'ready' && review.state.moved ? (
+        <Alert>
+          <TriangleAlert aria-hidden="true" />
+          <AlertTitle>{t(`${REVIEW}.Moved.title`)}</AlertTitle>
+          <AlertDescription>{t(`${REVIEW}.Moved.description`)}</AlertDescription>
+        </Alert>
+      ) : null}
       <LicenseMatrixReviewConflicts
         nameOf={nameOf}
         onReload={() => void review.reload()}

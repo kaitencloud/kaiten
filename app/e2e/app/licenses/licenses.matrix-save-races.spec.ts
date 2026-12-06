@@ -199,6 +199,41 @@ test.describe('saving the licence matrix while things move', () => {
     ]);
   });
 
+  test('stops on a draft published between the review and the click, and shows the new draft the changes go to', async ({
+    page,
+  }) => {
+    await installLicenseAppMocks(page, createLicenseMatrixSaveModel());
+    const matrix = new LicenseMatrixDriver(page);
+    const writes = recordWrites(page, LICENSE_WRITES);
+
+    await matrix.goto(2);
+    await matrix.setLimit('Seats', 'Starter', '15');
+    await matrix.openReview();
+    const starter = matrix.reviewed('Starter');
+    await expect(starter).toContainText('v1, published → v2, draft');
+    await page.evaluate(() =>
+      fetch('/api/licenses/starter-v2/publish', { method: 'POST' }),
+    );
+    writes.length = 0;
+
+    await matrix.saveButton().click();
+
+    await expect(
+      matrix.review().getByRole('alert').filter({
+        hasText: 'Where some changes go has changed',
+      }),
+    ).toBeVisible();
+    await expect(starter).toContainText('v1, published → v3, draft');
+    expect(writes).toEqual([]);
+
+    await matrix.saveButton().click();
+    await expectToast(page, 'Saved on 1 draft. Nothing was published.');
+    expect(calls(writes)).toEqual([
+      'POST /api/licenses',
+      'POST /api/licenses/starter-v3/entitlements',
+    ]);
+  });
+
   test('writes nothing on a draft published between the save’s read and its writes, says so, and saves to a new draft next', async ({
     page,
   }) => {

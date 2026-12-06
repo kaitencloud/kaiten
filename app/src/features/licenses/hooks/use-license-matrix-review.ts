@@ -25,7 +25,12 @@ type ReviewState =
   | { status: 'closed' }
   | { status: 'failed'; error: unknown }
   | { status: 'reading' }
-  | { snapshot: MatrixSaveSnapshot; status: 'ready' };
+  | {
+      /** The click found a column's changes going elsewhere than the review showed. */
+      moved?: boolean;
+      snapshot: MatrixSaveSnapshot;
+      status: 'ready';
+    };
 
 /**
  * The review sheet's state: closed, reading the versions again, failed to
@@ -109,8 +114,12 @@ export function useLicenseMatrixReview(
         save.plan(state.snapshot, choices),
       );
       if (id !== request.current) return;
-      if (result.kind === 'conflicts') {
-        setState({ snapshot: result.snapshot, status: 'ready' });
+      if (result.kind === 'conflicts' || result.kind === 'moved') {
+        setState({
+          moved: result.kind === 'moved',
+          snapshot: result.snapshot,
+          status: 'ready',
+        });
       } else {
         close();
       }

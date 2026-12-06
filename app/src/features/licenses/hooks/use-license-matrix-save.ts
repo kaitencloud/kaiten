@@ -33,6 +33,7 @@ import {
   selectMatrixNoteEdits,
 } from '../store';
 import {
+  findMovedColumns,
   findPlanConflicts,
   matrixConflictKey,
   matrixNoteConflictKey,
@@ -65,6 +66,8 @@ export type MatrixDraftChoices = ReadonlyMap<string, MatrixDraftChoice>;
 export type MatrixSaveResult =
   | { kind: 'conflicts'; snapshot: MatrixSaveSnapshot }
   | { kind: 'failed' }
+  /** A column's changes would go elsewhere than the review showed: nothing was written. */
+  | { kind: 'moved'; snapshot: MatrixSaveSnapshot }
   | { kind: 'saved' };
 
 type UseLicenseMatrixSaveOptions = {
@@ -174,7 +177,7 @@ export function announceMatrixSave(
   outcome: MatrixSaveOutcome,
   t: TFunction,
   nameOf: (entitlementSlug: string) => string = (slug) => slug,
-): Exclude<MatrixSaveResult, { kind: 'conflicts' }> {
+): Extract<MatrixSaveResult, { kind: 'failed' | 'saved' }> {
   if (outcome.failure) {
     const error = getCopyFailure(outcome.failure.error);
     toast.error(
@@ -210,7 +213,8 @@ function useMatrixCatalogue(): ReadonlyMap<string, Entitlement> {
  * The review and the save of the matrix's buffer. `read` reads again every
  * version the save touches and lists what changed on the server since the
  * matrix loaded it; `plan` says what saving writes; `save` reads again and
- * plans again, adds every
+ * plans again, stops when a column's changes would go elsewhere than the
+ * review showed (its family's draft published or deleted since), adds every
  * cell its plans write that changed since the review on a version that exists
  * (the draft a published column continues included), stops on a change the
  * person has not seen, and otherwise writes each version to its target, then
@@ -281,6 +285,9 @@ export function useLicenseMatrixSave({
           matrixNoteConflictKey,
         ),
       };
+      if (findMovedColumns(reviewed, plans).length > 0) {
+        return { kind: 'moved', snapshot };
+      }
       if (
         snapshot.conflicts.some(
           (conflict) => !acknowledged.has(matrixConflictKey(conflict)),

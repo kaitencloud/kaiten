@@ -2608,6 +2608,11 @@ export default {
             secondNewDraft:
               'Cet enregistrement crée déjà un brouillon de cette licence à partir de la v{{number}}. Enregistrez d’abord : ces modifications pourront ensuite aller dans ce brouillon.',
           },
+          Moved: {
+            title: 'La destination de certaines modifications a changé',
+            description:
+              'Un brouillon que ces modifications devaient poursuivre a été publié ou supprimé depuis cette revue : elles vont désormais dans un nouveau brouillon. Rien n’a été écrit : vérifiez ci-dessous où va chaque licence, puis enregistrez à nouveau.',
+          },
           Conflicts: {
             title: 'Modifié depuis la lecture de la matrice',
             description:

@@ -3,6 +3,7 @@ import type { MatrixNoteEdit } from '../../store/license-matrix-buffer-store';
 import type { MatrixEdit } from '../../store/license-matrix-buffer-store';
 import {
   findMatrixConflicts,
+  findMovedColumns,
   findPlanConflicts,
   matrixConflictKey,
   uniqueConflicts,
@@ -250,5 +251,34 @@ describe('findPlanConflicts', () => {
         now: note('Settled'),
       },
     ]);
+  });
+});
+
+describe('findMovedColumns', () => {
+  it('finds a published column whose continued draft was published since the review', () => {
+    const { plans } = reviewed([pro, proDraft(60)]);
+    const published = version('pro-v2', '2', 'PUBLISHED', [
+      grant('seats', limit(60)),
+    ]);
+
+    const click = planOf([pro, published]);
+    expect(click[0]?.create).toBe(true);
+
+    expect(findMovedColumns(plans, click)).toEqual(['pro']);
+  });
+
+  it('finds the same when that draft was deleted since', () => {
+    const { plans } = reviewed([pro, proDraft(60)]);
+
+    expect(
+      findMovedColumns(plans, planOf([pro, { ...proDraft(60), gone: true }])),
+    ).toEqual(['pro']);
+  });
+
+  it('finds nothing when every column goes where the review showed', () => {
+    const { plans } = reviewed([pro, proDraft(60)]);
+
+    expect(findMovedColumns(plans, planOf([pro, proDraft(70)]))).toEqual([]);
+    expect(findMovedColumns(plans, plans)).toEqual([]);
   });
 });

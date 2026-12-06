@@ -2561,6 +2561,11 @@ export default {
             secondNewDraft:
               'This save already starts a draft of this license from v{{number}}. Save first: these changes can then go to that draft.',
           },
+          Moved: {
+            title: 'Where some changes go has changed',
+            description:
+              'A draft these changes were to continue was published or deleted since this review, so they now go to a new draft. Nothing was written: check where each license goes below, then save again.',
+          },
           Conflicts: {
             title: 'Changed since the matrix was read',
             description:

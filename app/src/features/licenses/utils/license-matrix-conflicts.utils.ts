@@ -254,7 +254,8 @@ const reviewedOn = (
  * edits are compared with the version they were made on apart
  * (`findMatrixConflicts`). A cell that now holds what the plan writes is no
  * conflict, and a new draft's notes, taken from its base as it is read when
- * the save starts, write over nobody's.
+ * the save starts, write over nobody's. A version whose plan is not the
+ * review's is `findMovedColumns`'s to say.
  */
 export function findPlanConflicts(
   reviewed: readonly MatrixColumnPlan[],
@@ -274,6 +275,39 @@ export function findPlanConflicts(
     noteConflicts.push(...notesMovedOnVersion(review, plan));
   }
   return { conflicts, noteConflicts };
+}
+
+/** Where a plan writes its columns' values: nowhere when it is blocked or has nothing to write. */
+function destinationOf(plan: MatrixColumnPlan) {
+  if (plan.blocked) return undefined;
+  if (plan.create) return `new:${plan.sourceSlug}`;
+  return plan.targetSlug ? `version:${plan.targetSlug}` : undefined;
+}
+
+const destinations = (plans: readonly MatrixColumnPlan[]) =>
+  new Map(
+    plans
+      .filter((plan) => !plan.inPlace)
+      .flatMap((plan) =>
+        plan.sources.map(({ slug }) => [slug, destinationOf(plan)] as const),
+      ),
+  );
+
+/**
+ * The columns whose values the plans built at the click write somewhere the
+ * review did not show: the family's draft published or deleted between the
+ * review and the click, so a new draft instead. Saving stops on them, and the
+ * review shows where they go now. A column that now writes nothing (blocked)
+ * is not one: the review says why.
+ */
+export function findMovedColumns(
+  reviewed: readonly MatrixColumnPlan[],
+  replanned: readonly MatrixColumnPlan[],
+): string[] {
+  const before = destinations(reviewed);
+  return [...destinations(replanned)].flatMap(([slug, destination]) =>
+    destination && destination !== before.get(slug) ? [slug] : [],
+  );
 }
 
 /** Conflicts found twice, by the edits and by the plans, listed once. */

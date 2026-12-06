@@ -49,6 +49,7 @@ function snapshotOf(
 function renderSheet(
   snapshot: MatrixSaveSnapshot | 'reading',
   saving = false,
+  moved = false,
 ) {
   const review: LicenseMatrixReview = {
     choices: new Map(),
@@ -70,7 +71,7 @@ function renderSheet(
     state:
       snapshot === 'reading'
         ? { status: 'reading' }
-        : { snapshot, status: 'ready' },
+        : { moved, snapshot, status: 'ready' },
   };
   render(
     <LicenseMatrixReviewSheet
@@ -167,6 +168,30 @@ describe('LicenseMatrixReviewSheet', () => {
       `${REVIEW}.change {"after":"80","before":"50"}`,
     );
 
+    await userEvent.click(saveButton());
+    expect(review.confirm).toHaveBeenCalled();
+  });
+
+  it('says the changes go elsewhere than the review showed when the click found the draft published, and saves them there next', async () => {
+    const review = renderSheet(
+      snapshotOf(
+        [edit('pro', 'seats', limit(50), limit(80))],
+        'pro-v2',
+        new Map([
+          ['pro', pro],
+          ['pro-v2', version('pro-v2', '2', 'PUBLISHED', [])],
+        ]),
+      ),
+      false,
+      true,
+    );
+
+    const notice = screen.getByRole('alert');
+    expect(notice).toHaveTextContent(`${REVIEW}.Moved.title`);
+    expect(notice).toHaveTextContent(`${REVIEW}.Moved.description`);
+    expect(screen.getByRole('region', { name: 'Pro' })).toHaveTextContent(
+      `${REVIEW}.routeNew {"from":"1","to":"3"}`,
+    );
     await userEvent.click(saveButton());
     expect(review.confirm).toHaveBeenCalled();
   });
