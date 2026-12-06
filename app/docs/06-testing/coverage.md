@@ -41,16 +41,16 @@ Vitest measures with V8 and writes a text summary to the terminal and JSON and H
 - `src/components/ui/`, the wrappers over third-party primitives;
 - `routes/`, which the Storybook and Playwright suites exercise.
 
-The unit run of 5 December 2026 on this branch (`pnpm run test:coverage --maxWorkers=4`, 683 test files, 8,395 tests; the unit project only) gives:
+Two runs of `pnpm run test:coverage` on 6 December 2026, the unit project only, give the two perimeters, with the percentages as the report prints them (cut, not rounded, to two decimals). The second column is the current configuration (705 test files, 8,978 tests). The first was measured just before `include` was set, on the same tests less the 13 of the generated client's stamp check (`scripts/api-client-freshness.test.ts`).
 
 | Metric | Files loaded by a test only | Every source file (`include`) |
 | --- | --- | --- |
-| Lines | 86.10% (21,612 of 25,100) | 79.42% (21,298 of 26,815) |
-| Statements | 85.75% (22,442 of 26,170) | 79.12% (22,099 of 27,928) |
-| Functions | 83.17% (7,276 of 8,748) | 75.59% (7,200 of 9,525) |
-| Branches | 79.99% (16,216 of 20,272) | 74.23% (15,948 of 21,482) |
+| Lines | 87.23% (22,273 of 25,533) | 82.05% (22,007 of 26,819) |
+| Statements | 86.87% (23,115 of 26,606) | 81.73% (22,831 of 27,933) |
+| Functions | 84.54% (7,538 of 8,916) | 78.39% (7,471 of 9,530) |
+| Branches | 81.08% (16,684 of 20,577) | 76.48% (16,434 of 21,487) |
 
-The second column is the figure to quote. The report lists 1,965 files instead of 1,690, which is 275 more: 283 files no test loaded now count, with 2,139 lines in all, and 8 files under `scripts/` that the unit tests cover (424 lines) leave the report, because `include` is limited to `src`. Net, the report holds 1,715 more lines. 226 files are at 0% with code, against 63 before. Of the 226, 163 are added files, and they hold all 2,139 added lines. The largest, by line count, are `use-license-detail-page.ts`, `use-notification-stream.ts` and `use-default-variant-config.ts`; `src/main.tsx`, the entry point, is also in the list. Sort `coverage/coverage-summary.json` by `lines.total` among the entries with `lines.covered` at 0 to list them.
+The second column is the figure to quote. The report lists 1,966 files instead of 1,730, which is 236 more: 244 files no test loads now count, with 1,649 lines in all, and 8 files under `scripts/`, whose 363 lines the unit tests cover for 264, leave the report, because `include` is limited to `src`. Net, the report holds 1,286 more lines. 183 files are at 0% with code, against 55 when only loaded files count. Of the 183, 128 are files that only `include` brings in, and they hold all 1,649 of its lines. The largest, by line count, are `use-entitlement-detail-data.ts`, `use-license-detail-page.ts` and `use-default-variant-config.ts`; `src/main.tsx`, the entry point, is also among the 183. To list them, sort `coverage/coverage-summary.json` by `lines.total`, among the entries with `lines.total` above 0 and `lines.covered` at 0.
 
 ### Sharded run
 
