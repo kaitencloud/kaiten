@@ -24,8 +24,10 @@ import (
 // Each pair of requests is queued behind the version's row lock, held by a
 // transaction of the test, then released at once: both are in flight when
 // the version frees, and the database lets them through one after the other.
-// Each pair is run in both orders of arrival, and whichever went first, the
-// final state is one the rules allow.
+// Each pair is run in both orders of arrival: the request that reaches the
+// lock first goes through first (the database queues the waiters in order),
+// so each order takes its own branch, and the final state is one the rules
+// allow.
 func TestLicenseEntitlementNotes_Interleavings(t *testing.T) {
 	for _, order := range raceOrders {
 		t.Run("AMarkAgainstANewGrantOfItsCell/"+order.name, func(t *testing.T) {
@@ -40,15 +42,17 @@ func TestLicenseEntitlementNotes_Interleavings(t *testing.T) {
 
 			mark, granted := answers[0], answers[1]
 			require.Equal(t, fiber.StatusNoContent, granted.status, "the grant always goes through: %s", granted.body)
+			var first int
 			switch mark.status {
 			case fiber.StatusOK: // the mark first, then the grant cleared it
-				t.Log("the mark went first")
+				first = 0
 			case fiber.StatusConflict: // the grant first, then the mark was refused
-				t.Log("the grant went first")
+				first = 1
 				require.Equal(t, "UpdateLicenseEntitlementNotes.EntitlementGranted", problemOf(t, mark).Code)
 			default:
 				t.Fatalf("the mark answered %d: %s", mark.status, mark.body)
 			}
+			requireFirstArrivedFirst(t, order.arrival, first, "the mark", "the grant")
 			require.Equal(t, 1, countGrants(t, draft.ID))
 			require.Zero(t, countMarks(t), "a cell is never both granted and to decide")
 		})
@@ -64,15 +68,16 @@ func TestLicenseEntitlementNotes_Interleavings(t *testing.T) {
 			)
 
 			mark, publication := answers[0], answers[1]
+			var first int
 			switch {
 			case mark.status == fiber.StatusOK: // the mark first: it holds the publication
-				t.Log("the mark went first")
+				first = 0
 				require.Equal(t, fiber.StatusConflict, publication.status, "%s", publication.body)
 				require.Equal(t, "PublishLicense.CellsToDecide", problemOf(t, publication).Code)
 				require.Equal(t, schema.Draft, lifecycleStateOfLicense(t, draft.Slug))
 				require.Equal(t, 1, countMarks(t))
 			case publication.status == fiber.StatusOK: // the publication first: no mark on what is on sale
-				t.Log("the publication went first")
+				first = 1
 				require.Equal(t, fiber.StatusUnprocessableEntity, mark.status, "%s", mark.body)
 				require.Equal(t, "UpdateLicenseEntitlementNotes.ToDecideOnDraftOnly", problemOf(t, mark).Code)
 				require.Equal(t, schema.Published, lifecycleStateOfLicense(t, draft.Slug))
@@ -81,6 +86,7 @@ func TestLicenseEntitlementNotes_Interleavings(t *testing.T) {
 				t.Fatalf("neither went through: the mark answered %d (%s), the publication %d (%s)",
 					mark.status, mark.body, publication.status, publication.body)
 			}
+			requireFirstArrivedFirst(t, order.arrival, first, "the mark", "the publication")
 		})
 
 		// Each write is whole: the version ends with the notes of one write or
@@ -109,8 +115,8 @@ func TestLicenseEntitlementNotes_Interleavings(t *testing.T) {
 				require.Equal(t, []string{want, want}, noteTexts(written), "each write answers the notes it left")
 			}
 			final := noteTexts(getNotes[[]schema.LicenseEntitlementNote](t, draft.Slug, fiber.StatusOK))
-			require.Contains(t, [][]string{{"first", "first"}, {"second", "second"}}, final, "one write or the other, whole")
-			t.Logf("the %s write went last", final[0])
+			last := []string{"first", "second"}[order.arrival[1]]
+			require.Equal(t, []string{last, last}, final, "the write that arrived last, whole")
 		})
 	}
 }
@@ -123,6 +129,15 @@ var raceOrders = []struct {
 }{
 	{"FirstArrivesFirst", []int{0, 1}},
 	{"SecondArrivesFirst", []int{1, 0}},
+}
+
+// requireFirstArrivedFirst checks that the request which went through first,
+// by the answers, is the one that reached the version's lock first: each
+// order of arrival covers its own branch.
+func requireFirstArrivedFirst(t *testing.T, arrival []int, first int, names ...string) {
+	t.Helper()
+	require.Equal(t, arrival[0], first, "%s arrived first, yet %s went first", names[arrival[0]], names[first])
+	t.Logf("%s went first", names[first])
 }
 
 type raceAnswer struct {
