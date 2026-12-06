@@ -27,7 +27,7 @@ import type { MatrixVersionState } from '../utils/license-matrix-save.utils';
 /**
  * The calls of the matrix's save: a version read again just before it is
  * written (never from the cache), its new draft, one grant write at a time,
- * and one write of a version's notes. None refreshes anything: the save
+ * and the write of a version's notes. None refreshes anything: the save
  * refreshes once, at its end.
  */
 
@@ -66,19 +66,33 @@ export async function readMatrixVersion(
   };
 }
 
+/** The most entries one write of notes lists: the contract's `maxItems`. */
+export const MAX_NOTE_ENTRIES_PER_WRITE = 500;
+
 /**
- * Writes the notes of a version in one request: each entry replaces its
- * cell's note, an empty one removes it, and a cell not listed keeps its own.
+ * Writes the notes of a version: each entry replaces its cell's note, an empty
+ * one removes it, and a cell not listed keeps its own. One request, or one per
+ * `MAX_NOTE_ENTRIES_PER_WRITE` entries when there are more, one after the
+ * other. Each request is whole on the server; when a later one fails, the
+ * earlier ones stay written, and writing them again changes nothing.
  */
 export async function writeMatrixNotes(
   licenseSlug: string,
   entries: MatrixNoteEntry[],
 ) {
-  await updateLicenseEntitlementNotes({
-    body: { entries },
-    path: { licenseSlug },
-    throwOnError: true,
-  });
+  for (
+    let start = 0;
+    start < entries.length;
+    start += MAX_NOTE_ENTRIES_PER_WRITE
+  ) {
+    await updateLicenseEntitlementNotes({
+      body: {
+        entries: entries.slice(start, start + MAX_NOTE_ENTRIES_PER_WRITE),
+      },
+      path: { licenseSlug },
+      throwOnError: true,
+    });
+  }
 }
 
 /** Creates a version: the draft of a published one, or a new family. */
