@@ -53,6 +53,19 @@ export class DeploymentZoneDialogDriver {
     return this.page.getByRole('listbox').getByRole('option');
   }
 
+  slugField(): Locator {
+    return this.dialog().getByLabel('Slug', { exact: true });
+  }
+
+  // The type is a free-form combobox: the three classes of the console and the
+  // types the organization already uses are offered.
+  typeField(): Locator {
+    return this.dialog()
+      .locator('[data-field-name="type"]')
+      .locator('[role="combobox"], button')
+      .first();
+  }
+
   updateButton(): Locator {
     return this.dialog().getByRole('button', { name: 'Update', exact: true });
   }
@@ -60,6 +73,15 @@ export class DeploymentZoneDialogDriver {
   async chooseRelease(optionName: RegExp | string) {
     await this.releaseField().click();
     await this.page.getByRole('option', { name: optionName }).click();
+  }
+
+  async chooseType(typeLabel: string) {
+    await this.typeField().click();
+    await this.page
+      .locator('[data-slot="combobox-item"]')
+      .filter({ hasText: typeLabel })
+      .first()
+      .click();
   }
 
   async fillDetails(values: DeploymentZoneDetailsValues) {

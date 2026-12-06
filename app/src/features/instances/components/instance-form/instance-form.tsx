@@ -108,6 +108,9 @@ const InstanceFormContent = ({
   // The submit is on the last step, and a refusal about a field on an earlier
   // one has to take the person there.
   const stepsRef = useRef<InstanceFormStepsHandle>(null);
+  // The instance a creation made whose lifecycle stage was then refused: sending the
+  // form again finishes it and does not create it a second time.
+  const createdRef = useRef<Instance | undefined>(undefined);
   // The instance and the form as they were when the form opened: an update sends
   // the fields that differ from them, and takes the others from the instance as
   // the API holds it.
@@ -166,23 +169,31 @@ const InstanceFormContent = ({
           // one, is the follow-up the recovery waits for.
           const body = instanceFormValuesToInstanceInput(value, licenses ?? []);
           const create = () => createMutation.mutateAsync({ body });
-          savedInstance = await (recovery
-            ? recovery.send(create, {
-                created: (created) => ({
-                  id: created.slug ?? created.id ?? '',
-                  label: created.slug ?? '',
-                }),
-                followUp: Boolean(nextLifecycleStage),
-              })
-            : create());
+          const alreadyCreated = createdRef.current;
+          savedInstance =
+            alreadyCreated ??
+            (await (recovery
+              ? recovery.send(create, {
+                  created: (created) => ({
+                    id: created.slug ?? created.id ?? '',
+                    label: created.slug ?? '',
+                  }),
+                  followUp: Boolean(nextLifecycleStage),
+                })
+              : create()));
 
           if (nextLifecycleStage && savedInstance?.slug) {
+            createdRef.current = savedInstance;
             await lifecycleMutation.mutateAsync({
               path: { instanceSlug: savedInstance.slug },
               body: instanceLifecycleStageToPatchBody(nextLifecycleStage),
             });
             recovery?.complete();
+          } else if (alreadyCreated) {
+            // The stage was emptied before sending again: nothing is owed any more.
+            recovery?.complete();
           }
+          createdRef.current = undefined;
         }
 
         // Once everything is saved, lifecycle stage included.

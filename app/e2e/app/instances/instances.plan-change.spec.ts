@@ -291,7 +291,7 @@ test.describe('changing the plan of a subscription', () => {
 
     await expect(lifecycle.closing()).toContainText('Closing the period');
     await expectToast(page, 'The plan change is scheduled');
-    expect(writes).toHaveLength(2);
+    await expect.poll(() => writes.length).toBe(2);
     expect(writes[1].body).toEqual(writes[0].body);
   });
 

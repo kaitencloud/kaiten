@@ -4,6 +4,7 @@ import {
   buildInvoiceLine,
   buildProviderRecord,
 } from '../_support/fixtures/build-invoice';
+import { e2eNow } from '../_support/clock';
 import type { ProviderTruth } from '../_support/model/billing-invoices';
 import type { BillingProvidersSeed } from '../_support/model/billing-providers';
 
@@ -31,7 +32,7 @@ const APRIL = {
 const ISSUED = '2026-04-01T00:06:00.000Z';
 /** Within the two hours an invoice charged to a card may stay unpaid before it is overdue. */
 const issuedHalfAnHourAgo = () =>
-  new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  new Date(e2eNow() - 30 * 60 * 1000).toISOString();
 
 const baseLine = (invoiceId: string, seq = 1): InvoiceLine =>
   buildInvoiceLine({

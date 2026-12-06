@@ -275,6 +275,7 @@ test.describe('cancelling a subscription', () => {
     await expect(lifecycle.followUps()).toContainText(
       'The license now ends on Oct 20, 2026, 8:30 AM (UTC).',
     );
+    await expect.poll(() => writes.length).toBe(3);
     expect(writes.map((write) => `${write.method} ${write.pathname}`)).toEqual([
       'POST /api/instances/initech-seats/billing/cancel',
       'DELETE /api/instances/initech-seats/addons/extra-seats-v1',
@@ -415,7 +416,7 @@ test.describe('cancelling a subscription', () => {
     await expect(lifecycle.alert()).toHaveCount(0);
     await expect(lifecycle.canceled()).toContainText('Cancellation scheduled');
     // The very same request, twice: nothing was changed by the first.
-    expect(writes).toHaveLength(2);
+    await expect.poll(() => writes.length).toBe(2);
     expect(writes[1].body).toEqual(writes[0].body);
   });
 
@@ -499,7 +500,7 @@ test.describe('cancelling while the period is being closed', () => {
       'the period has ended and is being closed',
     );
     await expect(lifecycle.closing()).toHaveCount(0);
-    expect(writes).toHaveLength(2);
+    await expect.poll(() => writes.length).toBe(2);
     expect(writes[1].body).toEqual(writes[0].body);
     await lifecycle.alert().getByRole('button', { name: 'Retry' }).click();
 

@@ -20,6 +20,6 @@ The tests of a feature sit with its code. Run every command from `app/`; on a fr
 | Visual regression (Playwright) | `app/e2e/tests/visual-regression.spec.ts` | `VISUAL_TESTS=true pnpm run test:e2e` |
 
 - The routes of a feature can carry unit tests too: a `-<name>.test.ts(x)` file next to the route file, such as `app/src/routes/customers/$customerSlug/-edit.test.ts`. The `-` prefix keeps it out of the route tree.
-- Some stories are coupled to the router, to the forms or to the API, or pull heavy dependencies such as recharts or the CEL editor. `storybookTestExclude` in `app/vite.config.ts` lists the stories that `test:stories` does not collect. They stay available in Storybook, and an E2E spec also covers some of them.
+- A story that needs the router, a form or the API declares them (`StorybookRouter`, `parameters.msw.handlers`) and runs in `test:stories` like the others. `storybookTestExclude` in `app/scripts/storybook-test-exclude.ts` lists the story files the runner never imports; it is empty today. Whether an E2E spec covers a screen is for you to check.
 - The E2E folders are named after an area of the console, not always after a feature: `app/e2e/app/release-management/` covers releases, components and deployment zones.
 - Which tests a feature has, and which of its behaviours they cover, is in the `Tests` section of its README. The [testing guide](../../docs/06-testing/README.md) explains how to write each kind.

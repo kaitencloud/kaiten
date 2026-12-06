@@ -10,10 +10,10 @@ import {
 import type { ColumnDef } from '@/functionals/table';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import { formatDateTime, getAuditDisplayName } from '@/lib/detail';
+import { formatRelativeTimeToNow } from '@/lib/feed-time';
 import type { InstanceEntitlementRow } from '../../../../utils/instance-detail-entitlements.utils';
 import { AuditDetailDialog } from './audit-trail-detail-dialog';
 import {
-  formatRelativeTimeToNow,
   getEntitlementLabelForAuditSlug,
   getPayload,
 } from './audit-trail.utils';

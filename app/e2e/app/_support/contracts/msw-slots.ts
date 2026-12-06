@@ -21,7 +21,7 @@ import type { ServiceAccount } from '@/api-client';
 /** Transport-neutral serialized state installed before app navigation. */
 export type E2EMswConfig = {
   // The users and the roles of the organization, and the session that manages them: the page of
-  // access reads them and writes the roles.
+  // access reads them and writes the users' enablement and the roles.
   access?: SerializedAccessAppModel;
   ai?: SerializedAiAppModel;
   auditTrail?: SerializedAuditTrailAppModel;

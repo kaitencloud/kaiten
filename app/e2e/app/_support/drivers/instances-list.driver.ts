@@ -63,6 +63,11 @@ export class InstancesListDriver {
       .filter({ has: this.page.getByText(name, { exact: true }) });
   }
 
+  /** Every row of the table, whatever it holds: what a spec counts to know that nothing was created twice. */
+  rows(): Locator {
+    return this.page.locator('tbody tr');
+  }
+
   instanceRow(name: string): Locator {
     return this.instanceRows(name).first();
   }

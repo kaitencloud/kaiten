@@ -209,8 +209,11 @@ is the one a move to Stripe finds. `src/__tests__/billing-provider-mocks.test.ts
 answers off the wire.
 
 The page of access is the `access` slot (`AccessAppModel`, served by `access-handlers.ts`): who the
-session is, the users and the roles, and the creation, the change and the deletion of a role; a user is
-read and never written. The service accounts are the `serviceAccounts` slot
+session is, the users and the roles, disabling a user and enabling them again, and the creation, the
+change and the deletion of a role. It answers by the rules of `api/internal/modules/users`: what the
+caller holds is read from the store, never from the token, and a refusal carries the code the API gives
+it, in the order the API checks; `src/__tests__/access-mocks.test.ts` reads the answers off the wire. The
+profile and the assignments of a user are read and never written. The service accounts are the `serviceAccounts` slot
 (`ServiceAccountAppModel`, served by `service-account-handlers.ts`): the list with the tokens each
 account holds, one account, and the creation of an account. A spec installs that slot or the
 `serviceAccount` of `integrationStubs`, never both: the first answer wins.

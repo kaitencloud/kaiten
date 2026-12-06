@@ -21,7 +21,7 @@ startup and, after a Rust build, the real Wasm loader in Chromium.
 
 - A pure function, a schema, a store, a hook: a unit test.
 - A component whose behaviour needs no router and no server data: a unit test with Testing Library, or a story with a `play` function when its visual states matter too.
-- A screen that depends on the router, on mutations and on the refresh of several queries, or a flow across features: an application E2E spec. The stories coupled to those (listed in `storybookTestExclude` in `app/vite.config.ts`) are kept out of `test:stories` for that reason.
+- A screen that depends on the router, on mutations and on the refresh of several queries, or a flow across features: an application E2E spec. A story of such a screen still runs in `test:stories` when it declares what the API answers, and it cannot show what a mutation does to another screen. `storybookTestExclude` (`app/scripts/storybook-test-exclude.ts`) lists the story files the runner never imports; it is empty today.
 - A layout that must not drift pixel by pixel: a visual regression test, and only on a story that is stable.
 
 ## Shared scenarios

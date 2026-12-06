@@ -145,12 +145,19 @@ export const instanceHandlers = (
   handleGetInstances(() =>
     HttpResponse.json({ hasMore: false, items: model.listInstances() }),
   ),
+  // The writes of an instance keep a refusal they were armed with consumed across a
+  // reload: the model spent it in answering, and a page that is loaded again must not
+  // be given it a second time.
   handleCreateInstance(
-    withErrorHandling('Unexpected instance mock error', async ({ request }) => {
-      const instance = model.createInstance(await request.json());
-      persist();
-      return HttpResponse.json(instance, { status: 201 });
-    }),
+    withErrorHandling(
+      'Unexpected instance mock error',
+      async ({ request }) => {
+        const instance = model.createInstance(await request.json());
+        persist();
+        return HttpResponse.json(instance, { status: 201 });
+      },
+      persist,
+    ),
   ),
   handleGetEntitlementsUsageMetrics(
     withErrorHandling('Unexpected instance mock error', ({ params }) =>
@@ -251,6 +258,7 @@ export const instanceHandlers = (
         persist();
         return HttpResponse.json(instance);
       },
+      persist,
     ),
   ),
   // The lifecycle stage and the status, which the edit form and the detail
@@ -263,14 +271,19 @@ export const instanceHandlers = (
         persist();
         return new HttpResponse(null, { status: 204 });
       },
+      persist,
     ),
   ),
   handleDeleteInstance(
-    withErrorHandling('Unexpected instance mock error', ({ params }) => {
-      model.deleteInstance(params.instanceSlug);
-      persist();
-      return new HttpResponse(null, { status: 204 });
-    }),
+    withErrorHandling(
+      'Unexpected instance mock error',
+      ({ params }) => {
+        model.deleteInstance(params.instanceSlug);
+        persist();
+        return new HttpResponse(null, { status: 204 });
+      },
+      persist,
+    ),
   ),
   // The usage history of an entitlement of an instance, and its exports. They
   // are never gated by billing: they read the journal of the instance.

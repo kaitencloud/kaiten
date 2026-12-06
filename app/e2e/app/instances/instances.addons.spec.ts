@@ -482,7 +482,7 @@ test.describe('adding an add-on to an instance', () => {
     await expect(addons.dialog()).toHaveCount(0);
     await expect(addons.row(HELD_TOKENS)).toBeVisible();
     // The very same request, twice: nothing was changed by the first.
-    expect(writes).toHaveLength(2);
+    await expect.poll(() => writes.length).toBe(2);
     expect(writes[1].body).toEqual(writes[0].body);
   });
 
@@ -624,7 +624,7 @@ test.describe('a period being closed, while an add-on is changed', () => {
       'the period has ended and is being closed',
     );
     await expect(addons.closing()).toHaveCount(0);
-    expect(writes).toHaveLength(2);
+    await expect.poll(() => writes.length).toBe(2);
     expect(writes[1].body).toEqual(writes[0].body);
     await expect(addons.quantity(HELD_SEATS)).toHaveText('2');
     await addons.alert().getByRole('button', { name: 'Retry' }).click();
