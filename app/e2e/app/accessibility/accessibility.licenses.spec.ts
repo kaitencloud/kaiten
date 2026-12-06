@@ -317,9 +317,13 @@ test.describe('accessibility of editing and saving the licence matrix', () => {
     page,
   }) => {
     await matrix.setLimit('Seats', 'Starter', '7');
-    await expect(await matrix.cell('Capacity', 'Starter')).toHaveAccessibleName(
-      '10.5 units, computed from its sources: 1.5 × Seats (7)',
+    const capacity = await matrix.cell('Capacity', 'Starter');
+    await expect(capacity).toHaveAccessibleName(
+      '10.5 units, computed from its sources: 1.5 × Seats (7) Reads unsaved changes of its sources; saved: 15 units.',
     );
+    await expect(
+      capacity.locator('[data-slot="follows-unsaved-mark"]'),
+    ).toBeVisible();
 
     await expectNoAccessibilityViolations(page);
     await useLightTheme(page);

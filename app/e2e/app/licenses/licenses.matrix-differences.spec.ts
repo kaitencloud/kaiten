@@ -8,7 +8,8 @@ import { createLicenseMatrixSaveModel } from './licenses.scenarios';
 // What the matrix's cells show now, the unsaved edits on top of what is saved:
 // "differences only" compares that, and keeps a row while it is being edited;
 // a combined entitlement shows the total its sources make, and follows the
-// unsaved edits of its sources without being an edit itself. The CSV writes
+// unsaved edits of its sources with a mark of its own, without being an edit
+// itself. The CSV writes
 // the saved values, and says so while edits are pending.
 
 test.describe('what the licence matrix shows now', () => {
@@ -103,20 +104,33 @@ test.describe('what the licence matrix shows now', () => {
       '15 units, computed from its sources: 1.5 × Seats (10)',
     );
 
-    // Seats edited on Starter: the total moves with it, and is no change of
-    // its own: not marked, not counted.
+    // Seats edited on Starter: the total moves with it, and says so, with its
+    // saved total, in its name and its tooltip. It is no change of its own: a
+    // lighter mark than an edited cell's, and not counted.
     await matrix.setLimit('Seats', 'Starter', '7');
-    await expect(await capacity()).toHaveAccessibleName(
-      '10.5 units, computed from its sources: 1.5 × Seats (7)',
+    const follows =
+      '10.5 units, computed from its sources: 1.5 × Seats (7) Reads unsaved changes of its sources; saved: 15 units.';
+    await expect(await capacity()).toHaveAccessibleName(follows);
+    await expect((await capacity()).locator('[title]')).toHaveAttribute(
+      'title',
+      follows,
     );
+    await expect(
+      (await capacity()).locator('[data-slot="follows-unsaved-mark"]'),
+    ).toHaveCount(1);
     await expect(
       (await capacity()).locator('[data-slot="unsaved-mark"]'),
     ).toHaveCount(0);
     await expect(matrix.changes()).toContainText('1 unsaved change');
-    // Pro's own total does not move.
+    // Pro's own total does not move, and is unmarked.
     await expect(await matrix.cell('Capacity', 'Pro')).toHaveAccessibleName(
       '75 units, computed from its sources: 1.5 × Seats (50)',
     );
+    await expect(
+      (await matrix.cell('Capacity', 'Pro')).locator(
+        '[data-slot="follows-unsaved-mark"]',
+      ),
+    ).toHaveCount(0);
 
     // Seats not included: Starter grants none of the sources.
     await (await matrix.cell('Seats', 'Starter')).getByRole('button').click();
@@ -124,7 +138,7 @@ test.describe('what the licence matrix shows now', () => {
     await editor.getByRole('button', { name: 'Not included' }).click();
     await editor.getByRole('button', { name: 'Apply' }).click();
     await expect(await capacity()).toHaveAccessibleName(
-      'Not included: this version grants none of its sources',
+      'Not included: this version grants none of its sources Reads unsaved changes of its sources; saved: 15 units.',
     );
 
     // The review lists Seats alone: the total is never written.
