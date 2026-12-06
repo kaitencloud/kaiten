@@ -231,6 +231,6 @@ export function featureHandlers(
 /** What the API answers a read it refuses: a problem document. */
 export const unavailable = (detail: string) =>
   HttpResponse.json(
-    { code: 'ListFeatureHistory.Unavailable', detail, status: 503 },
+    { code: 'UNAVAILABLE', detail, status: 503 },
     { status: 503 },
   );

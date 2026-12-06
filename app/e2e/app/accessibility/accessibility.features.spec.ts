@@ -110,7 +110,7 @@ test.describe('accessibility of the page of a Feature', () => {
     const model = createLongHistoryFeatureCatalogModel();
     model.setNextProblem('listFeatureHistory', {
       after: 1,
-      code: 'ListFeatureHistory.Unavailable',
+      code: 'UNAVAILABLE',
       detail: 'The next entries could not be read right now.',
       status: 503,
     });

@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { PlanChangeTarget } from '@/api-client';
 import { zPlanChangeTarget } from '@/api-client/zod.gen';
+import type { RefusalFields } from '@/domains/billing';
 
 const TARGET_ERROR_KEY =
   'Pages.Customers.Instances.Detail.Billing.PlanChange.Errors.target';
@@ -40,4 +41,4 @@ export const PLAN_CHANGE_REFUSAL_FIELDS = {
     'SchedulePlanChange.SamePrice': 'licensePriceId',
   },
   byLocation: { licensePriceId: 'licensePriceId' },
-} as const;
+} as const satisfies RefusalFields;

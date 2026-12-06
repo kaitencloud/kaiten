@@ -43,6 +43,12 @@ export function redistributeDistribution(
     return nextDistribution;
   }
 
+  // Nothing left to scale from: every variant was at 0, so share 100 equally
+  // instead of dividing by zero.
+  if (total === 0) {
+    return equalizeDistribution(nextDistribution);
+  }
+
   const keys = Object.keys(nextDistribution);
   const normalizedValues = normalizeToWholePercentages(
     keys.map((key) => (nextDistribution[key] / total) * DISTRIBUTION_TOTAL),
@@ -57,7 +63,7 @@ export function addVariantToDistribution(
   distribution: Record<string, number>,
   variantName: string,
 ) {
-  if (distribution[variantName]) {
+  if (Object.hasOwn(distribution, variantName)) {
     return distribution;
   }
 

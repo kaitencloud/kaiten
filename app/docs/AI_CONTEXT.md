@@ -77,7 +77,7 @@ Never edit these files by hand; regenerate them.
 | `app/src/api-client/**`, git-ignored: absent after a clone | `pnpm run generate` in `app/`. REST comes from `app/openapi.yaml`, GraphQL from the `.graphqls` schemas under `api/`. |
 | `app/src/lib/api/scopes.gen.ts`, `app/src/lib/api/operation-scopes.gen.ts` | `pnpm run generate` in `app/` |
 | `app/src/routeTree.gen.ts` | written by the TanStack Router plugin when the dev server or a build runs |
-| `app/openapi.yaml`, `app/platform-openapi.yaml` | `task generate:oas` from the repository root, from the Go source |
+| `app/openapi.yaml`, `app/platform-openapi.yaml`, `app/error-codes.json` | `task generate:oas` from the repository root, from the Go source |
 
 After a fresh clone, run `pnpm run generate` before the type check or the tests. [api-generation.md](01-architecture/api-generation.md) explains the chain.
 

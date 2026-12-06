@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { BillingSettings } from '@/api-client';
 import { zBillingSettings } from '@/api-client/zod.gen';
-import { isValidDaysUntilDue } from '@/domains/billing';
+import { isValidDaysUntilDue, type RefusalFields } from '@/domains/billing';
 
 export const DAYS_UNTIL_DUE_ERROR_KEY =
   'Pages.Settings.Billing.Defaults.Errors.daysUntilDue';
@@ -60,4 +60,4 @@ export const BILLING_SETTINGS_REFUSAL_FIELDS = {
     defaultDaysUntilDue: 'defaultDaysUntilDue',
     handoffStripeInvoices: 'handoffStripeInvoices',
   },
-} as const;
+} as const satisfies RefusalFields;

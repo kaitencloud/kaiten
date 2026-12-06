@@ -361,7 +361,11 @@ export class AiAppModel {
     return this.present(rule);
   }
 
-  private assertTerms(body: CreateConversionRule | UpdateConversionRule) {
+  /** The terms of a rule, refused with the code of the operation, as the API words them. */
+  private assertTerms(
+    operation: 'CreateConversionRule' | 'UpdateConversionRule',
+    body: CreateConversionRule | UpdateConversionRule,
+  ) {
     const priced = priceUsage(
       {
         chargeOnError: body.chargeOnError ?? 'NEVER',
@@ -372,17 +376,23 @@ export class AiAppModel {
       {},
     );
     if (!priced.ok) {
-      const field =
-        priced.error === 'INVALID_MINIMUM'
-          ? 'minimumCreditsPerRequest'
-          : priced.error === 'INVALID_MAXIMUM'
-            ? 'maximumCreditsPerRequest'
-            : 'rates';
+      const refusal =
+        priced.error === 'INVALID_RATE'
+          ? { field: 'rates', reason: 'InvalidRates' }
+          : priced.error === 'INVALID_MINIMUM'
+            ? { field: 'minimumCreditsPerRequest', reason: 'InvalidBounds' }
+            : priced.error === 'INVALID_MAXIMUM'
+              ? { field: 'maximumCreditsPerRequest', reason: 'InvalidBounds' }
+              : { field: 'rates', reason: 'InvalidPricing' };
       throw new BillingProblem(
         422,
-        `ConversionRule.${field}`,
-        `invalid ${field}`,
-        { errors: [{ location: `body.${field}`, message: priced.error }] },
+        `${operation}.${refusal.reason}`,
+        `invalid ${refusal.field}`,
+        {
+          errors: [
+            { location: `body.${refusal.field}`, message: priced.error },
+          ],
+        },
       );
     }
   }
@@ -423,7 +433,7 @@ export class AiAppModel {
           'archived models take no new rules',
         );
     }
-    this.assertTerms(body);
+    this.assertTerms('CreateConversionRule', body);
     const modelSlug = body.modelSlug ?? null;
     const requestType = body.requestType ?? null;
     if (
@@ -509,7 +519,7 @@ export class AiAppModel {
         'UpdateConversionRule.ImmutableRequestType',
         'requestType is immutable',
       );
-    this.assertTerms(body);
+    this.assertTerms('UpdateConversionRule', body);
     const updated: ConversionRule = {
       ...current,
       chargeOnError: body.chargeOnError ?? current.chargeOnError,

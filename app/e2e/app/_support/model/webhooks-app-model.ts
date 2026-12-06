@@ -117,7 +117,7 @@ export const WEBHOOK_REFUSALS: Record<WebhookRefusal, ArmedBillingProblem> = {
   },
   // The history's own code is not one the console reads: only the status.
   historyLookupFailed: {
-    code: 'GetWebhookHistory.LookupFailed',
+    code: 'GetHistory.EventTypeLookupFailed',
     detail: 'The delivery history could not be read.',
     status: 500,
   },

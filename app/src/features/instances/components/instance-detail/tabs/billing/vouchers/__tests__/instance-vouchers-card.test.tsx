@@ -157,7 +157,7 @@ describe('what an instance redeemed', () => {
 
   it('says why they could not be read, in the API words, with a way to ask again', async () => {
     server.use(
-      handleListInstanceVouchers(() => refusal(503, { code: 'Billing.Down', detail: 'Billing is being moved.' })),
+      handleListInstanceVouchers(() => refusal(503, { code: 'Billing.EntitlementCheckUnavailable', detail: 'Billing is being moved.' })),
     );
     renderCard();
 

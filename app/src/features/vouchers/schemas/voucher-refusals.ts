@@ -1,4 +1,5 @@
 import { getProblemCode, handleBillingProblem } from '@/domains/billing';
+import { problemReasonOf, type ProblemReasonOf } from '@/lib/errors';
 import type { AskingStep } from './voucher-steps.schema';
 import type { VoucherFormValues } from './voucher.schema';
 
@@ -11,12 +12,14 @@ export type RefusalTarget = {
 
 type Placement = { field: string; step: AskingStep };
 
+/** The reasons of the two operations, as the API answers them. */
+type VoucherReason = ProblemReasonOf<'CreateVoucher' | 'UpdateVoucher'>;
+
 // The refusals of a create or an update that are about one field of the form, by their
 // code without the operation (`CreateVoucher.`, `UpdateVoucher.`): the API names the
 // field in prose, in `detail`, and does not locate it. Each is shown on its field, in
 // the API's own words, where the person is looking.
-const PLACEMENTS: Readonly<Record<string, Placement>> = {
-  BoostUnsupportedEntitlementType: { field: 'grants', step: 'offer' },
+const PLACEMENTS: Readonly<Partial<Record<VoucherReason, Placement>>> = {
   FlagNotFound: { field: 'flagGrants', step: 'offer' },
   FlagGrantsRequired: { field: 'flagGrants', step: 'offer' },
   DuplicateFlagGrant: { field: 'flagGrants', step: 'offer' },
@@ -51,7 +54,7 @@ export function getVoucherRefusalTarget(
 ): RefusalTarget | null {
   const code = getProblemCode(error);
   const problem = handleBillingProblem(error);
-  const name = code?.split('.')[1];
+  const name = problemReasonOf<VoucherReason>(code);
 
   if (!name || !problem.detail) {
     return null;
@@ -75,7 +78,7 @@ export function getVoucherRefusalTarget(
       step: 'offer',
     };
   }
-  const placement = PLACEMENTS[name];
+  const placement = (PLACEMENTS as Readonly<Record<string, Placement>>)[name];
 
   return placement ? { ...placement, message: problem.detail } : null;
 }

@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import type { InstanceBilling, SubscriptionCancellation } from '@/api-client';
 import { zSubscriptionCancellation } from '@/api-client/zod.gen';
-import { isCheckoutAwaitingPayment } from '@/domains/billing';
+import {
+  isCheckoutAwaitingPayment,
+  type RefusalFields,
+} from '@/domains/billing';
 import { dateTimeInputToInstant } from '@/lib/date-time-input';
 
 /** The longest reason the API keeps with a cancellation, in characters. */
@@ -69,4 +72,4 @@ export function cancelValuesToBody(
 /** Where a refusal of the API is shown on the form: the reason it is about. */
 export const CANCEL_REFUSAL_FIELDS = {
   byCode: { 'CancelSubscription.InvalidReason': 'reason' },
-} as const;
+} as const satisfies RefusalFields;

@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { expectInVerticalOrder } from '../assertions/layout';
 
 export class FeatureFlagDetailDriver {
   constructor(private readonly page: Page) {}
@@ -43,6 +44,22 @@ export class FeatureFlagDetailDriver {
     await expect(
       this.page.getByText(ruleName, { exact: true }).first(),
     ).toBeVisible();
+  }
+
+  /** The Targeting tab lists exactly these rules, in the order they are evaluated. */
+  async expectTargetingRulesInOrder(ruleNames: string[]) {
+    const main = this.page.locator('main');
+
+    // Each rule carries its position (`#1`, `#2`, ...): counting them catches a
+    // rule that the names given do not mention.
+    await expect(main.getByText(/^#\d+$/)).toHaveCount(ruleNames.length);
+    await expectInVerticalOrder(main, ruleNames);
+  }
+
+  async expectTargetingRuleAbsent(ruleName: string) {
+    await expect(
+      this.page.locator('main').getByText(ruleName, { exact: true }),
+    ).toHaveCount(0);
   }
 
   async expectEvaluationSampleVisible(variantName: string) {

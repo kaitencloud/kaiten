@@ -4,6 +4,7 @@ import {
   isForbiddenError,
   isNotFoundError,
   isProblem,
+  type ProblemCode,
 } from '@/lib/errors';
 import { getWebhookMessage } from '../webhooks.api';
 
@@ -14,7 +15,8 @@ export const webhookMessageBaseQueryKey = ['webhooks', 'messages'] as const;
  * webhook. Right after an event is published, a message the list already
  * shows can be in that state for a few seconds, before its first attempt.
  */
-export const WEBHOOK_MESSAGE_NOT_DELIVERED = 'GetWebhookMessage.NotDelivered';
+export const WEBHOOK_MESSAGE_NOT_DELIVERED =
+  'GetWebhookMessage.NotDelivered' satisfies ProblemCode;
 
 /**
  * The `code` of the problem saas-api refused with. `getProblemCode` of

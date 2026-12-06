@@ -79,8 +79,11 @@ Regenerate them instead; the hooks in `.claude/settings.json` and
   dev server or a build runs.
 - `app/src/lib/api/scopes.gen.ts` and `app/src/lib/api/operation-scopes.gen.ts`:
   written by `pnpm run generate`.
-- `app/openapi.yaml`, `app/platform-openapi.yaml`: `task generate:oas`, from the
-  Go source.
+- `app/openapi.yaml`, `app/platform-openapi.yaml`, `app/error-codes.json`:
+  `task generate:oas`, from the Go source. The last one lists the problem codes
+  the API answers; `app/error-codes.saas-api.json` and
+  `app/error-codes.exceptions.json` beside it are kept by hand (see
+  [the problem codes](app/docs/06-testing/problem-codes.md)).
 - Go files headed `Code generated ... DO NOT EDIT` (sqlc output under
   `infrastructure/db`, gqlgen's `generated` package): `task generate:sqlc` and
   `task generate:gqlgen`.

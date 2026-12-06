@@ -90,3 +90,25 @@ export async function expectReachable(page: Page, control: Locator) {
   await expect(control).toBeInViewport({ ratio: 1 });
   await expectOnScreen(page, control);
 }
+
+/**
+ * The names appear once each in the scope, top to bottom in the order given: each
+ * one is below the one before it. For a list whose order is the point, such as the
+ * targeting rules of a flag, which are evaluated from the first to the last.
+ */
+export async function expectInVerticalOrder(scope: Locator, names: string[]) {
+  await expect
+    .poll(async () => {
+      const tops: number[] = [];
+
+      for (const name of names) {
+        const matches = scope.getByText(name, { exact: true });
+        const box =
+          (await matches.count()) === 1 ? await matches.boundingBox() : null;
+        tops.push(box?.y ?? Number.NaN);
+      }
+
+      return tops.every((top, index) => index === 0 || top > tops[index - 1]);
+    })
+    .toBe(true);
+}

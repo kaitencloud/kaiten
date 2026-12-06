@@ -306,7 +306,7 @@ test.describe('a refusal of the API', () => {
     const resources = new InstanceResourcesDriver(page);
     const model = createResourcesInstancesModel();
     model.resources.armProblem('listEntitlementResources', {
-      code: 'ListEntitlementResources.Unavailable',
+      code: 'UNAVAILABLE',
       detail: 'The usage store is not answering',
       status: 503,
     });

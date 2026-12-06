@@ -181,7 +181,7 @@ import { VariantList } from '../../variants';
   - `TargetingBaseFields` wires the lint as an async field validator, debounced by 400 ms, on change and on submit, so the verdict that draws the editor's markers is the one that disables Save.
   - A lint that cannot be reached does not block a save. The feature has no CEL validator of its own; the editor also runs a local syntax check, which its README describes.
   - The issues are shown in English, as the server words them.
-- **Test.** The editor toolbar has a Test button, disabled while the rule is empty. It opens `CelTestDialog`, which runs the draft rule through `POST /feature-flags/targeting/test` for an optional instance, a targeting key and a JSON context. It reports whether the rule matched, was invalid or failed to evaluate, and shows the facts the server computed.
+- **Test.** The editor toolbar has a Test button, disabled while the rule is empty. It opens `CelTestDialog`, which runs the draft rule through `POST /feature-flags/targeting/test` for an optional instance, a targeting key and a JSON context. It reports whether the rule matched, was invalid or failed to evaluate, and shows the facts the server computed. When the request itself fails, it shows the API's message in an alert and no outcome.
 
 ## Rollout
 
@@ -201,7 +201,7 @@ Run from `app/`.
   - `components/__tests__/feature-flag-form.test.tsx`: the stepper in create mode, Next disabled until the step is valid, the tabs in edit mode, the blockers tooltip.
   - `hooks/use-feature-flag-form.test.tsx`: create and update submissions, cancel, the type change dialog.
   - `schemas/__tests__/feature-flag.schema.test.ts`, `variants/schemas/__tests__/variant.schema.test.ts`: the form and variant schemas.
-  - `rollout/__tests__/`: `RolloutDateConfig` and `RolloutPercentageConfig`.
+  - `rollout/__tests__/`: `RolloutDateConfig` and `RolloutPercentageConfig` through their sliders and buttons, and the arithmetic on distributions (`rollout-percentage-config-helpers.test.ts`: every result adds up to 100, with no `NaN`).
   - `targeting/` has no unit test.
 - **Stories** (`pnpm run storybook`; `pnpm run test:stories` runs them as tests):
   - `components/feature-flag-form/stories/feature-flag-form.stories.tsx`
@@ -212,7 +212,7 @@ Run from `app/`.
   - `rollout/stories/rollout-percentage-config.stories.tsx`
 - **E2E** (`pnpm run test:e2e:app`), in `app/e2e/app/feature-flags/`:
   - `feature-flags.read.spec.ts`: list, filter, detail tabs. `feature-flags.read.number.spec.ts` and `feature-flags.read.object.spec.ts` read a `number` flag and an `object` flag (the second also evaluates it).
-  - `feature-flags.create.spec.ts` and `feature-flags.create.string.spec.ts`: creating a flag.
+  - `feature-flags.create.spec.ts`: creating a flag.
   - `feature-flags.update.spec.ts`: edit mode, a slug change and a new targeting rule.
   - `feature-flags.toggle.spec.ts`: the switch of a card.
   - `feature-flags.evaluation.spec.ts`: Try it and the recorded sample.

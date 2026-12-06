@@ -367,7 +367,7 @@ test.describe('a refusal of the Stripe connector', () => {
       code: 'UpdateConnectorSettings.InvalidPayloadSchema',
       detail:
         "Connector settings payload does not match schema for connector \"kaiten.integration.billing.stripe\": at '/taxBehavior': value must be one of 'EXCLUSIVE', 'INCLUSIVE'",
-      status: 422,
+      status: 400,
     });
     await install(page, models);
 

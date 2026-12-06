@@ -18,6 +18,7 @@ import {
   type RouteHistory,
 } from '@/test-fixtures/route-history-test-support';
 import { InstanceDetailEntitlementsTab } from '../instance-detail-entitlements-tab';
+import { TEST_ZONES, useTimeZone } from '@/test-fixtures/time-zone';
 vi.mock('../../../../../entitlement-exceptions/exceptions-card', () => ({ ExceptionsCard: () => null }));
 const {
   drawer,
@@ -306,15 +307,19 @@ describe('InstanceDetailEntitlementsTab', () => {
   // The two bars on this instance do not share a window -- one resets monthly,
   // the other never does -- which is why the card annotates each bar instead of
   // captioning the whole card with a single window.
-  it('gives every usage bar its own window, pinned to UTC', () => {
-    render(<InstanceDetailEntitlementsTab />);
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    expect(
-      screen.getByText(
-        'Current window: Mar 1, 2026, 12:00 AM UTC → Apr 1, 2026, 12:00 AM UTC',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Lifetime')).toBeInTheDocument();
+    it('gives every usage bar its own window, pinned to UTC', () => {
+      render(<InstanceDetailEntitlementsTab />);
+
+      expect(
+        screen.getByText(
+          'Current window: Mar 1, 2026, 12:00 AM UTC → Apr 1, 2026, 12:00 AM UTC',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Lifetime')).toBeInTheDocument();
+    });
   });
 
   // The percentage measures what the grant permits, so the granted figure
@@ -1139,7 +1144,7 @@ it('keeps the ordinary page and its URL while an unknown journal is being checke
 
 it('does not open an unknown journal after a failed financial read', async () => {
   missingTarget();
-  const read = vi.fn(() => HttpResponse.json({ code: 'Unauthorized' }, { status: 403 }));
+  const read = vi.fn(() => HttpResponse.json({ code: 'FORBIDDEN' }, { status: 403 }));
   server.use(handleListUsageReports(read));
   render(<InstanceDetailEntitlementsTab historyParam="deleted-ai-pool" />);
   await waitFor(() => expect(navigateTo).toHaveBeenCalled());

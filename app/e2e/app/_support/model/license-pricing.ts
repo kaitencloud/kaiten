@@ -291,7 +291,7 @@ export class LicensePricing {
     if (index < 0) {
       throw new LicenseProblem(
         404,
-        'DeleteLicenseEntitlement.NotFound',
+        'DeleteLicenseEntitlement.LicenseEntitlementNotFound',
         `entitlement "${entitlementSlug}" is not granted by this license`,
       );
     }

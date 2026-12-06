@@ -1,5 +1,6 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { notFound } from '@tanstack/react-router';
+import { isProblemCode } from '@/lib/errors';
 import { aiCreditsFlagQueryOptions } from '@/lib/feature-flags';
 import { getSessionIdentity } from '@/lib/session-identity';
 import { readAiCapability } from './ai-capabilities.api';
@@ -121,8 +122,8 @@ export function isExplicitAiDenial(error: unknown) {
   return (
     status === 401 ||
     status === 403 ||
-    failure?.code === 'AIUsage.Disabled' ||
-    failure?.data?.code === 'AIUsage.Disabled'
+    isProblemCode(failure?.code, 'AIUsage.Disabled') ||
+    isProblemCode(failure?.data?.code, 'AIUsage.Disabled')
   );
 }
 

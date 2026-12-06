@@ -511,7 +511,7 @@ describe('the cancel dialog', () => {
           detached.push(String(params.addonSlug));
 
           return params.addonSlug === 'connector-v2' && locked
-            ? refusal(409, { code: 'DetachInstanceAddon.Locked', detail: 'the subscription is being closed' })
+            ? refusal(409, { code: 'DetachInstanceAddon.SubscriptionIncomplete', detail: 'the subscription is not complete yet' })
             : new HttpResponse(null, { status: 204 });
         }),
         handleUpdateInstance(() =>
@@ -529,7 +529,7 @@ describe('the cancel dialog', () => {
       const report = await screen.findByTestId('cancel-follow-ups');
       expect(screen.getByTestId('canceled')).toHaveTextContent('Cancellation scheduled');
       expect(report).toHaveTextContent('Add-ons removed: extra-seats-v1.');
-      expect(report).toHaveTextContent('connector-v2 could not be removed. the subscription is being closed');
+      expect(report).toHaveTextContent('connector-v2 could not be removed. the subscription is not complete yet');
       expect(report).toHaveTextContent('The end of the license could not be set.');
 
       server.use(handleUpdateInstance(() => HttpResponse.json(INSTANCE)));

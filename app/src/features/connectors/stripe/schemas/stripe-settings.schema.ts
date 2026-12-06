@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { STRIPE_TAX_BEHAVIORS } from '../constants';
 import type { StripeSettings } from '../utils/stripe-settings';
+import type { RefusalFields } from '@/domains/billing';
 
 /** The shape of a restricted key: the connector refuses any other. */
 export const STRIPE_KEY_PATTERN = /^rk_(live|test)_[A-Za-z0-9]+$/;
@@ -104,4 +105,4 @@ export const STRIPE_SETTINGS_REFUSAL_FIELDS = {
     'settings.stripeSecretKey': 'stripeSecretKey',
     'settings.taxBehavior': 'taxBehavior',
   },
-} as const;
+} as const satisfies RefusalFields;

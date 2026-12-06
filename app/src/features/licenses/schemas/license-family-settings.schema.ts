@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { LicenseFamilyUpdate, LicenseFamilyView } from '@/api-client';
 import { zLicenseFamilyUpdate, zLicenseFamilyView } from '@/api-client/zod.gen';
+import { type ProblemCodeTable } from '@/lib/errors';
 
 /**
  * The select of the fallback cannot hold an empty value, so "no fallback" travels
@@ -111,7 +112,7 @@ export const LICENSE_FAMILY_REFUSALS = {
     field: 'trialReminderDays',
     messageKey: TRIAL_REMINDER_DAYS_ERROR_KEY,
   },
-} as const satisfies Record<
-  string,
-  { field: keyof LicenseFamilySettingsFormValues; messageKey: string }
->;
+} as const satisfies ProblemCodeTable<{
+  field: keyof LicenseFamilySettingsFormValues;
+  messageKey: string;
+}>;

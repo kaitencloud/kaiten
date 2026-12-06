@@ -130,7 +130,7 @@ describe('the form that edits a customer', () => {
     server.use(
       handleGetCustomer(() =>
         refusal(404, {
-          code: 'GetCustomer.NotFound',
+          code: 'Customer.NotFound',
           detail: 'The customer does not exist',
         }),
       ),

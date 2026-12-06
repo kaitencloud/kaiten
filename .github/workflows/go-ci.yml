@@ -57,9 +57,10 @@ jobs:
               # The console's GraphQL documents: the API holds a copy of each
               # and pins what it costs, and a test fails when the two part ways.
               app/src/*.queries.ts) api=true ;;
-              # The committed OpenAPI documents, generated from api/: a hand edit
-              # to either one has to meet the codegen job, which regenerates both.
-              app/openapi.yaml | app/platform-openapi.yaml) api=true ;;
+              # The committed OpenAPI documents and the list of problem codes,
+              # generated from api/: a hand edit to any of them has to meet the
+              # codegen job, which regenerates them all.
+              app/openapi.yaml | app/platform-openapi.yaml | app/error-codes.json) api=true ;;
               # This workflow: a change to how the API is built, linted or tested
               # (the Go version, the linter's) has to be proved by a run of it.
               .github/workflows/go-ci.yml) api=true ;;
@@ -283,17 +284,22 @@ jobs:
       # the handlers would publish an API the server does not serve. The
       # generator starts the server with a fixed config and reads no
       # environment, so this output is the output every developer gets.
-      - name: Regenerate the OpenAPI documents
+      #
+      # app/error-codes.json comes with them: the problem codes the Go source can
+      # answer, which the console's tests check their mocked refusals against.
+      # It is read from the source alone, so it too is the same everywhere.
+      - name: Regenerate the OpenAPI documents and the list of problem codes
         run: |
           set -eu
           go run cmd/docs/main.go openapi > ../app/openapi.yaml
           go run cmd/docs/main.go platform-openapi > ../app/platform-openapi.yaml
+          go run ./cmd/errorcodes > ../app/error-codes.json
 
       - name: Fail if the generated tree is stale
         run: |
           git add --intent-to-add --all
           if ! git diff --exit-code; then
-            echo "::error::Generated code is out of date — run 'task generate:sqlc', 'task generate:gqlgen' and 'task generate:oas', then commit the result."
+            echo "::error::Generated code is out of date — run 'task generate:sqlc', 'task generate:gqlgen' and 'task generate:oas' (which writes the OpenAPI documents and app/error-codes.json), then commit the result."
             exit 1
           fi
 

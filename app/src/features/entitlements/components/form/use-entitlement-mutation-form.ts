@@ -6,7 +6,7 @@ import type { EntitlementWritable, Entitlement } from '@/api-client';
 import { handleBillingProblem, setProblemFieldError } from '@/domains/billing';
 import type { FormRecovery } from '@/functionals/form-recovery';
 import { useAppForm } from '@/hooks/form';
-import { getApiErrorMessage } from '@/lib/errors';
+import { type ProblemReasonOf, getApiErrorMessage } from '@/lib/errors';
 import { useEntitlementFormMutations } from '../../hooks';
 import {
   conditionUnitFields,
@@ -31,7 +31,9 @@ const FORM = 'Pages.Entitlements.Mutation.Form';
 // What the API refuses in the sources of a combined entitlement, by the end of its code:
 // a create and an update refuse the same things, in the same words. They are about what
 // the person chose, so they are shown on the sources, which they can change.
-const SOURCE_REFUSALS: Record<string, string> = {
+const SOURCE_REFUSALS: Partial<
+  Record<ProblemReasonOf<'CreateEntitlement' | 'UpdateEntitlement'>, string>
+> = {
   CombinedSourceDuplicate: `${FORM}.Errors.sourceDuplicate`,
   CombinedSourceWeightInvalid: `${FORM}.Errors.sourceWeight`,
   CombinedSourcesRequired: `${FORM}.Errors.sourcesMin`,

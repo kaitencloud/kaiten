@@ -7,6 +7,7 @@ import {
   getSubscriptionStartBounds,
   isValidDaysUntilDue,
   isValidTrialDays,
+  type RefusalFields,
 } from '@/domains/billing';
 import { dateTimeInputToInstant } from '@/lib/date-time-input';
 import { getQuantityProblem } from '../utils/instance-addons.utils';
@@ -244,4 +245,4 @@ export const SUBSCRIBE_REFUSAL_FIELDS = {
     // on the code: no such code, not in force, not for this customer, already redeemed.
     voucherCode: 'voucherCode',
   },
-} as const;
+} as const satisfies RefusalFields;

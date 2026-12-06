@@ -287,7 +287,7 @@ describe('the redemptions of a subject, in a card', () => {
   it('says why they could not be read, in the API words, with a way to ask again', async () => {
     const refetch = vi.fn();
     const error = Object.assign(new Error('refused'), {
-      data: { code: 'Billing.Down', detail: 'Billing is being moved.', status: 503 },
+      data: { code: 'Billing.EntitlementCheckUnavailable', detail: 'Billing is being moved.', status: 503 },
       status: 503,
     });
     renderWithClient(card(query({ error, isError: true, refetch })));

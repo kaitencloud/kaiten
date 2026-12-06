@@ -7,6 +7,7 @@ import { server } from '@/__tests__/msw-server';
 import type { License, LicenseFamilyView } from '@/api-client';
 import {
   handleGetBillingCapabilities,
+  handleGetFeatureFlags,
   handleGetLicenseEntitlements,
   handleGetLicenses,
   handleListAddons,
@@ -56,6 +57,8 @@ beforeEach(() => {
     handleGetBillingCapabilities({
       body: billingCapabilitiesProfiles.stackWithVouchers(),
     }),
+    // The scopes read the feature flags too, which these tests are not about.
+    handleGetFeatureFlags(() => HttpResponse.json(pageOf([]))),
     handleListCustomers(() => HttpResponse.json(pageOf([]))),
     handleListAddons(() => HttpResponse.json(pageOf([]))),
     handleListEntitlements(() => HttpResponse.json(pageOf([TOKENS]))),

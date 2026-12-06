@@ -111,6 +111,7 @@ import {
   createFeatureFlagsListModel,
   createNumberFeatureFlagModel,
   createObjectFeatureFlagModel,
+  createTargetingRulesFeatureFlagModel,
 } from '../feature-flags/feature-flags.scenarios';
 import {
   createBilledInstancesModel,
@@ -416,6 +417,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   ],
   ['feature-flags/createNumberFeatureFlagModel', createNumberFeatureFlagModel],
   ['feature-flags/createObjectFeatureFlagModel', createObjectFeatureFlagModel],
+  [
+    'feature-flags/createTargetingRulesFeatureFlagModel',
+    createTargetingRulesFeatureFlagModel,
+  ],
   ['instances/createInstancesListModel', createInstancesListModel],
   ['instances/createEmptyInstancesModel', createEmptyInstancesModel],
   ['instances/createEditableInstanceModel', createEditableInstanceModel],

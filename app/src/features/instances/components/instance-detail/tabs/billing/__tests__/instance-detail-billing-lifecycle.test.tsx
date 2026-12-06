@@ -34,6 +34,7 @@ import {
   servePlans,
   subscription,
 } from './lifecycle-fixtures';
+import { TEST_ZONES, useTimeZone } from '@/test-fixtures/time-zone';
 
 const getAuthToken = vi.hoisted(() => vi.fn());
 const detail = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
@@ -196,15 +197,19 @@ describe('what the tab says of a subscription that just runs', () => {
 });
 
 describe('a trial', () => {
-  it('says when it ends, how long is left, that nothing is billed, and when the first invoice is issued', async () => {
-    serve(TRIAL());
-    renderTab();
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    const notice = await screen.findByTestId('trial-notice');
-    expect(notice).toHaveTextContent('Trial until Oct 17, 2026 (UTC)');
-    expect(notice).toHaveTextContent('10 days left. Nothing is billed during the trial');
-    expect(notice).toHaveTextContent('its usage is never billed');
-    expect(notice).toHaveTextContent('The first invoice is issued on Oct 17, 2026 (UTC).');
+    it('says when it ends, how long is left, that nothing is billed, and when the first invoice is issued', async () => {
+      serve(TRIAL());
+      renderTab();
+
+      const notice = await screen.findByTestId('trial-notice');
+      expect(notice).toHaveTextContent('Trial until Oct 17, 2026 (UTC)');
+      expect(notice).toHaveTextContent('10 days left. Nothing is billed during the trial');
+      expect(notice).toHaveTextContent('its usage is never billed');
+      expect(notice).toHaveTextContent('The first invoice is issued on Oct 17, 2026 (UTC).');
+    });
   });
 
   it('shows the trial on the card where the next boundary would be', async () => {
@@ -218,16 +223,20 @@ describe('a trial', () => {
     expect(within(card).queryByText('Next boundary')).toBeNull();
   });
 
-  it('puts the first invoice a period later for a price billed in arrears', async () => {
-    serve({
-      ...TRIAL(),
-      basePrice: { ...TRIAL().basePrice, billingTiming: 'ARREARS' },
-    });
-    renderTab();
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    expect(await screen.findByTestId('trial-notice')).toHaveTextContent(
-      'The first invoice is issued on Nov 17, 2026 (UTC).',
-    );
+    it('puts the first invoice a period later for a price billed in arrears', async () => {
+      serve({
+        ...TRIAL(),
+        basePrice: { ...TRIAL().basePrice, billingTiming: 'ARREARS' },
+      });
+      renderTab();
+
+      expect(await screen.findByTestId('trial-notice')).toHaveTextContent(
+        'The first invoice is issued on Nov 17, 2026 (UTC).',
+      );
+    });
   });
 
   it('greys the plan change out with its reason, on a button the keyboard still reaches, and leaves the rest', async () => {
@@ -254,18 +263,22 @@ describe('a subscription past due', () => {
       status: 'MANUAL',
     });
 
-  it('says since when and for how many days, which invoice is overdue and with a way to it', async () => {
-    serve(subscription({ pastDueSince: '2026-10-02T00:00:00.000Z', status: 'PAST_DUE' }));
-    server.use(handleListInstanceInvoices({ body: pageOf([overdue()]) }));
-    renderTab();
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    const notice = await screen.findByTestId('past-due-notice');
-    expect(notice).toHaveTextContent('Past due since Oct 2, 2026 (UTC) (5 days)');
-    await waitFor(() => expect(notice).toHaveTextContent('The Renewal invoice for'));
-    expect(notice).toHaveTextContent('has been unpaid since it fell due on Oct 2, 2026 (UTC).');
-    const link = within(notice).getByRole('link', { name: 'View the invoice' });
-    expect(link).toHaveAttribute('href', '/invoices/$invoiceId');
-    expect(link).toHaveAttribute('data-params', '{"invoiceId":"inv-late"}');
+    it('says since when and for how many days, which invoice is overdue and with a way to it', async () => {
+      serve(subscription({ pastDueSince: '2026-10-02T00:00:00.000Z', status: 'PAST_DUE' }));
+      server.use(handleListInstanceInvoices({ body: pageOf([overdue()]) }));
+      renderTab();
+
+      const notice = await screen.findByTestId('past-due-notice');
+      expect(notice).toHaveTextContent('Past due since Oct 2, 2026 (UTC) (5 days)');
+      await waitFor(() => expect(notice).toHaveTextContent('The Renewal invoice for'));
+      expect(notice).toHaveTextContent('has been unpaid since it fell due on Oct 2, 2026 (UTC).');
+      const link = within(notice).getByRole('link', { name: 'View the invoice' });
+      expect(link).toHaveAttribute('href', '/invoices/$invoiceId');
+      expect(link).toHaveAttribute('data-params', '{"invoiceId":"inv-late"}');
+    });
   });
 
   it('says access is unchanged, and counts down to nothing', async () => {
@@ -309,15 +322,19 @@ describe('a subscription past due', () => {
 });
 
 describe('a cancellation scheduled for the end of the period', () => {
-  it('says when the subscription ends, why, and what is still true', async () => {
-    serve(SCHEDULED_TO_CANCEL());
-    renderTab();
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    const notice = await screen.findByTestId('cancellation-notice');
-    expect(notice).toHaveTextContent('Cancels on Oct 27, 2026 (UTC)');
-    expect(notice).toHaveTextContent('The period is paid for, so nothing changes until then');
-    expect(notice).toHaveTextContent('a final invoice bills what was used in arrears, which may be nothing');
-    expect(notice).toHaveTextContent('Reason: Moving to another vendor');
+    it('says when the subscription ends, why, and what is still true', async () => {
+      serve(SCHEDULED_TO_CANCEL());
+      renderTab();
+
+      const notice = await screen.findByTestId('cancellation-notice');
+      expect(notice).toHaveTextContent('Cancels on Oct 27, 2026 (UTC)');
+      expect(notice).toHaveTextContent('The period is paid for, so nothing changes until then');
+      expect(notice).toHaveTextContent('a final invoice bills what was used in arrears, which may be nothing');
+      expect(notice).toHaveTextContent('Reason: Moving to another vendor');
+    });
   });
 
   it('says a reason Kaiten wrote itself in words, and a reason a person wrote as it was written', async () => {
@@ -523,27 +540,35 @@ describe('a cancellation scheduled for the end of the period', () => {
 });
 
 describe('a plan change waiting for the boundary', () => {
-  it('says to which plan, for how much and when, nothing prorated', async () => {
-    serve(WITH_CHANGE());
-    renderTab();
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    const notice = await screen.findByTestId('scheduled-change-notice');
-    await waitFor(() =>
-      expect(notice).toHaveTextContent(
-        'Changes to Business v3 ($149.00/month) on Oct 27, 2026 (UTC)',
-      ),
-    );
-    expect(notice).toHaveTextContent('Nothing is prorated');
+    it('says to which plan, for how much and when, nothing prorated', async () => {
+      serve(WITH_CHANGE());
+      renderTab();
+
+      const notice = await screen.findByTestId('scheduled-change-notice');
+      await waitFor(() =>
+        expect(notice).toHaveTextContent(
+          'Changes to Business v3 ($149.00/month) on Oct 27, 2026 (UTC)',
+        ),
+      );
+      expect(notice).toHaveTextContent('Nothing is prorated');
+    });
   });
 
-  it('names the price alone when no version on sale holds it, and is no less true', async () => {
-    serve(WITH_CHANGE());
-    server.use(servePlans({ prices: {} }).handler);
-    renderTab();
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    expect(await screen.findByTestId('scheduled-change-notice')).toHaveTextContent(
-      'Changes to Business, monthly ($149.00/month) on Oct 27, 2026 (UTC)',
-    );
+    it('names the price alone when no version on sale holds it, and is no less true', async () => {
+      serve(WITH_CHANGE());
+      server.use(servePlans({ prices: {} }).handler);
+      renderTab();
+
+      expect(await screen.findByTestId('scheduled-change-notice')).toHaveTextContent(
+        'Changes to Business, monthly ($149.00/month) on Oct 27, 2026 (UTC)',
+      );
+    });
   });
 
   it('keeps naming the price when the licenses cannot be read', async () => {
@@ -625,15 +650,19 @@ describe('a subscription that ended', () => {
     expect(screen.queryByRole('link', { name: 'Cancel subscription' })).toBeNull();
   });
 
-  it('says when and why it ended, and has no upcoming invoice', async () => {
-    serve(ended());
-    renderTab();
+  describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
 
-    const card = (await screen.findByText('Subscription')).closest('[data-slot="card"]') as HTMLElement;
-    expect(within(card).getByText('Canceled on')).toBeInTheDocument();
-    expect(within(card).getByText('Oct 6, 2026 (UTC)')).toBeInTheDocument();
-    expect(within(card).getByText('Contract ended')).toBeInTheDocument();
-    expect(screen.queryByText('Upcoming invoice')).toBeNull();
+    it('says when and why it ended, and has no upcoming invoice', async () => {
+      serve(ended());
+      renderTab();
+
+      const card = (await screen.findByText('Subscription')).closest('[data-slot="card"]') as HTMLElement;
+      expect(within(card).getByText('Canceled on')).toBeInTheDocument();
+      expect(within(card).getByText('Oct 6, 2026 (UTC)')).toBeInTheDocument();
+      expect(within(card).getByText('Contract ended')).toBeInTheDocument();
+      expect(screen.queryByText('Upcoming invoice')).toBeNull();
+    });
   });
 
   it('shows no notice of a cancellation that was scheduled before it ended', async () => {

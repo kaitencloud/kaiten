@@ -1,0 +1,35 @@
+{
+  "name": "voucher-validate",
+  "doc": "What the console reads when a code is applied: the verdict of POST /vouchers/validate, which answers 200 either way. The order of its decisions: code, status and limits before any eligibility rule, the rules in order (the restricted customer before annual only), and a second redemption. Then three refusals of the redemption itself.",
+  "setup": [
+    {"call":"POST /customers","body":{"name":"acme","billingEmail":"billing@acme.test"},"save":{"acme.slug":"slug","acme.id":"id"}},
+    {"call":"POST /customers","body":{"name":"gamma","billingEmail":"billing@gamma.test"},"save":{"gamma.slug":"slug","gamma.id":"id"}},
+    {"call":"POST /licenses","body":{"name":"Pro","description":"d","type":"PAID","isDefault":false,"lifecycleState":"PUBLISHED"},"save":{"pro.slug":"slug","pro.id":"id"}},
+    {"call":"POST /licenses/{pro.slug}/prices","body":{"billingModel":"FLAT_FEE","billingPeriod":"MONTHLY","currency":"EUR","unitAmountDecimal":"2900"},"save":{"monthly.id":"id"}},
+    {"call":"POST /instances","body":{"name":"Acme prod","description":"d","customerId":"{acme.id}","licenseId":"{pro.id}","startLicenseDate":"2020-01-01T00:00:00Z","endLicenseDate":"2099-01-01T00:00:00Z","metadata":{}},"save":{"prod.slug":"slug","prod.id":"id"}},
+    {"call":"POST /instances","body":{"name":"Gamma prod","description":"d","customerId":"{gamma.id}","licenseId":"{pro.id}","startLicenseDate":"2020-01-01T00:00:00Z","endLicenseDate":"2099-01-01T00:00:00Z","metadata":{}},"save":{"gprod.slug":"slug","gprod.id":"id"}}
+  ],
+  "steps": [
+    {"call":"POST /vouchers","body":{"name":"Launch","duration":"FOREVER","voucherType":"PRICE","priceDiscountType":"PERCENTAGE","priceDiscountValue":"30","priceAppliesTo":"LICENSE_BASE","code":"SPRING-LAUNCH-2027","maxRedemptions":1},"save":{"one":"id"},"expect":{"status":201}},
+    {"call":"POST /vouchers/validate","body":{"code":"SPRING-LAUNCH-2027","instanceSlug":"{prod.slug}"},"expect":{"status":200,"body":{"valid":false,"reason":"NOT_ACTIVE"}}},
+    {"call":"POST /vouchers/validate","body":{"code":"UNKNOWN-CODE-1","instanceSlug":"{prod.slug}"},"expect":{"status":200,"body":{"valid":false,"reason":"NOT_FOUND"}}},
+    {"call":"POST /vouchers/{one}/publish","expect":{"status":200}},
+    {"call":"POST /vouchers/validate","body":{"code":"SPRING-LAUNCH-2027","instanceSlug":"{prod.slug}"},"expect":{"status":200,"body":{"valid":true}}},
+    {"call":"POST /instances/{prod.slug}/vouchers/redeem","body":{"code":"SPRING-LAUNCH-2027"},"expect":{"status":201}},
+    {"call":"POST /vouchers/validate","body":{"code":"SPRING-LAUNCH-2027","instanceSlug":"{prod.slug}"},"expect":{"status":200,"body":{"valid":false,"reason":"EXHAUSTED"}}},
+    {"call":"POST /vouchers","body":{"name":"R","duration":"FOREVER","voucherType":"PRICE","priceDiscountType":"PERCENTAGE","priceDiscountValue":"10","priceAppliesTo":"LICENSE_BASE","code":"RESTRICTED-2027-XY","restrictedCustomerSlug":"{gamma.slug}","redemptionRules":{"annualOnly":true}},"save":{"two":"id"},"expect":{"status":201}},
+    {"call":"POST /vouchers/{two}/publish","expect":{"status":200}},
+    {"call":"POST /vouchers/validate","body":{"code":"RESTRICTED-2027-XY","instanceSlug":"{prod.slug}"},"expect":{"status":200,"body":{"valid":false,"reason":"NOT_ELIGIBLE","rule":"RESTRICTED_CUSTOMER"}}},
+    {"call":"POST /vouchers","body":{"name":"A","duration":"FOREVER","voucherType":"PRICE","priceDiscountType":"PERCENTAGE","priceDiscountValue":"10","priceAppliesTo":"LICENSE_BASE","code":"ANNUAL-ONLY-2027-X","redemptionRules":{"annualOnly":true}},"save":{"three":"id"},"expect":{"status":201}},
+    {"call":"POST /vouchers/validate","note":"a draft is not active, whatever its rules say","body":{"code":"ANNUAL-ONLY-2027-X","instanceSlug":"{prod.slug}"},"expect":{"status":200,"body":{"valid":false,"reason":"NOT_ACTIVE"}}},
+    {"call":"POST /vouchers/{three}/publish","expect":{"status":200}},
+    {"call":"POST /vouchers/validate","body":{"code":"ANNUAL-ONLY-2027-X","instanceSlug":"{prod.slug}"},"expect":{"status":200,"body":{"valid":false,"reason":"NOT_ELIGIBLE","rule":"ANNUAL_ONLY"}}},
+    {"call":"POST /vouchers","body":{"name":"U","duration":"FOREVER","voucherType":"PRICE","priceDiscountType":"PERCENTAGE","priceDiscountValue":"5","priceAppliesTo":"LICENSE_BASE","code":"UNBOUNDED-5-2027-X"},"save":{"four":"id"},"expect":{"status":201}},
+    {"call":"POST /vouchers/{four}/publish","expect":{"status":200}},
+    {"call":"POST /instances/{prod.slug}/vouchers/redeem","body":{"code":"UNBOUNDED-5-2027-X"},"expect":{"status":201}},
+    {"call":"POST /vouchers/validate","body":{"code":"UNBOUNDED-5-2027-X","instanceSlug":"{prod.slug}"},"expect":{"status":200,"body":{"valid":false,"reason":"ALREADY_REDEEMED"}}},
+    {"call":"POST /instances/{prod.slug}/vouchers/redeem","note":"the redemption refuses what the verdict says: the restricted customer first","body":{"code":"RESTRICTED-2027-XY"},"expect":{"status":422,"code":"RedeemVoucher.NotEligible","errors":[{"value":{"rule":"RESTRICTED_CUSTOMER"}}]}},
+    {"call":"POST /instances/{prod.slug}/vouchers/redeem","note":"exhausted wins over already redeemed","body":{"code":"SPRING-LAUNCH-2027"},"expect":{"status":422,"code":"RedeemVoucher.Exhausted"}},
+    {"call":"POST /instances/{prod.slug}/vouchers/redeem","body":{"code":"UNBOUNDED-5-2027-X"},"expect":{"status":409,"code":"RedeemVoucher.AlreadyRedeemed"}}
+  ]
+}

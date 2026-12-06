@@ -465,9 +465,9 @@ describe('what the mocks save', () => {
     model.setNextError('getFeature', 503);
     model.setNextProblem('listFeatureHistory', {
       after: 1,
-      code: 'X.Y',
+      code: 'UNAVAILABLE',
       detail: 'down',
-      status: 409,
+      status: 503,
     });
     install(model, (_, state) => saved.push(state));
 
@@ -480,7 +480,7 @@ describe('what the mocks save', () => {
     // A call that goes through before the one refused moves the countdown.
     await send('GET', '/features/csv-export/history');
     expect(saved).toHaveLength(2);
-    expect((await send('GET', '/features/csv-export/history')).status).toBe(409);
+    expect((await send('GET', '/features/csv-export/history')).status).toBe(503);
     expect(saved).toHaveLength(3);
   });
 

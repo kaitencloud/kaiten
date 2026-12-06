@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { getProblemCode } from '@/domains/billing';
 import { useLifecycleAction } from './use-lifecycle-action';
 import { useSubscriptionLifecycle } from './use-subscription-lifecycle';
+import { isProblemCode } from '@/lib/errors';
 
 /**
  * Takes a cancellation scheduled for the end of the period back. A subscription that
@@ -23,7 +24,7 @@ export function useReactivateAction(instanceSlug: string) {
       ),
     {
       refusalAction: (error) =>
-        getProblemCode(error) === 'ReactivateSubscription.Canceled'
+        isProblemCode(getProblemCode(error), 'ReactivateSubscription.Canceled')
           ? {
               label: t(
                 'Pages.Customers.Instances.Detail.Billing.Reactivate.subscribeAgain',

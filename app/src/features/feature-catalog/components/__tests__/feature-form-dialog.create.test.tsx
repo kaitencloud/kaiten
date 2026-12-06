@@ -537,7 +537,7 @@ describe('what the API refuses a new Feature with', () => {
     serveApi();
     server.use(
       handleCreateFeature(() =>
-        refusal(500, { code: 'Internal', detail: 'the database is unreachable' }),
+        refusal(500, { code: 'INTERNAL', detail: 'the database is unreachable' }),
       ),
     );
     const { onOpenChange } = renderDialog();

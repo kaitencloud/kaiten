@@ -4,6 +4,7 @@ import {
   handleBillingProblem,
   isMeteredModel,
   placeRefusalOnFields,
+  type RefusalFields,
 } from '@/domains/billing';
 import { useAppForm } from '@/hooks/form';
 import {
@@ -45,7 +46,7 @@ const REFUSAL_FIELDS = {
     meteredEntitlementSlug: 'meteredEntitlementSlug',
     unitAmountDecimal: 'amount',
   },
-} as const;
+} as const satisfies RefusalFields;
 
 type UseAddonPriceFormOptions = {
   addonSlug: string;

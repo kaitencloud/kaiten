@@ -1,0 +1,43 @@
+{
+  "name": "invoice-actions",
+  "doc": "What a MANUAL activation invoice answers to mark-paid, write-off, void and recompose, and the order in which it refuses: five instances, five invoices, one chain each, the last one on a free invoice that nobody marked paid. What an unknown invoice answers is in invoice-unknown-order.",
+  "setup": [
+    {"call":"POST /customers","body":{"name":"acme","billingEmail":"billing@acme.test"},"save":{"acme.slug":"slug","acme.id":"id"}},
+    {"call":"POST /licenses","body":{"name":"Pro","description":"d","type":"PAID","isDefault":false,"lifecycleState":"PUBLISHED"},"save":{"pro.slug":"slug","pro.id":"id"}},
+    {"call":"POST /licenses/{pro.slug}/prices","body":{"billingModel":"FLAT_FEE","billingPeriod":"MONTHLY","currency":"EUR","unitAmountDecimal":"2900"},"save":{"monthly.id":"id"}},
+    {"call":"POST /instances","body":{"name":"Acme prod","description":"d","customerId":"{acme.id}","licenseId":"{pro.id}","startLicenseDate":"2020-01-01T00:00:00Z","endLicenseDate":"2099-01-01T00:00:00Z","metadata":{}},"save":{"prod.slug":"slug","prod.id":"id"}},
+    {"call":"POST /instances","body":{"name":"Acme staging","description":"d","customerId":"{acme.id}","licenseId":"{pro.id}","startLicenseDate":"2020-01-01T00:00:00Z","endLicenseDate":"2099-01-01T00:00:00Z","metadata":{}},"save":{"staging.slug":"slug","staging.id":"id"}},
+    {"call":"POST /instances","body":{"name":"Acme dev","description":"d","customerId":"{acme.id}","licenseId":"{pro.id}","startLicenseDate":"2020-01-01T00:00:00Z","endLicenseDate":"2099-01-01T00:00:00Z","metadata":{}},"save":{"dev.slug":"slug","dev.id":"id"}},
+    {"call":"POST /instances","body":{"name":"Acme qa","description":"d","customerId":"{acme.id}","licenseId":"{pro.id}","startLicenseDate":"2020-01-01T00:00:00Z","endLicenseDate":"2099-01-01T00:00:00Z","metadata":{}},"save":{"qa.slug":"slug","qa.id":"id"}},
+    {"call":"POST /licenses","body":{"name":"Free","description":"d","type":"PAID","isDefault":false,"lifecycleState":"PUBLISHED","pricingType":"FREE"},"save":{"free.slug":"slug","free.id":"id"}},
+    {"call":"POST /licenses/{free.slug}/prices","body":{"billingModel":"FLAT_FEE","billingPeriod":"MONTHLY","currency":"EUR","unitAmountDecimal":"0"},"save":{"zero.id":"id"}},
+    {"call":"POST /instances","body":{"name":"Acme free","description":"d","customerId":"{acme.id}","licenseId":"{free.id}","startLicenseDate":"2020-01-01T00:00:00Z","endLicenseDate":"2099-01-01T00:00:00Z","metadata":{}},"save":{"free.instance":"slug"}}
+  ],
+  "steps": [
+    {"call":"POST /instances/{prod.slug}/billing","note":"prod: a manual activation invoice","body":{"basePriceId":"{monthly.id}"},"save":{"paid":"activationInvoice.id"},"expect":{"status":201,"body":{"status":"ACTIVE","activationInvoice.status":"MANUAL","activationInvoice.kind":"ACTIVATION","activationInvoice.total":2900}}},
+    {"call":"POST /instances/{staging.slug}/billing","note":"staging: a second one, to give up on","body":{"basePriceId":"{monthly.id}"},"save":{"off":"activationInvoice.id"},"expect":{"status":201}},
+    {"call":"POST /invoices/{paid}/mark-paid","note":"a malformed reference is refused first","body":{"externalReference":""},"expect":{"status":422,"code":"MarkInvoicePaid.InvalidExternalReference"}},
+    {"call":"POST /invoices/{paid}/mark-paid","body":{"paidAt":"2999-01-01T00:00:00Z"},"expect":{"status":422,"code":"MarkInvoicePaid.PaidAtInFuture"}},
+    {"call":"POST /invoices/{paid}/recompose","note":"only a held DRAFT or a VOID invoice is recomposed","expect":{"status":409,"code":"RecomposeInvoice.InvalidStatus"}},
+    {"call":"POST /invoices/{paid}/mark-paid","body":{"externalReference":"INV-2027-001","paidAt":"2026-01-01T00:00:00Z","note":"wire 42"},"expect":{"status":200,"body":{"status":"PAID","handoff.status":"ACKNOWLEDGED","handoff.externalReference":"INV-2027-001"}}},
+    {"call":"POST /invoices/{paid}/mark-paid","note":"the same reference again answers the invoice unchanged","body":{"externalReference":"INV-2027-001"},"expect":{"status":200,"body":{"status":"PAID"}}},
+    {"call":"POST /invoices/{paid}/mark-paid","note":"another reference on a paid invoice is a status refusal","body":{"externalReference":"OTHER"},"expect":{"status":409,"code":"MarkInvoicePaid.InvalidStatus"}},
+    {"call":"POST /invoices/{paid}/void","body":{"reason":"late"},"expect":{"status":409,"code":"VoidInvoice.InvalidStatus"}},
+    {"call":"POST /invoices/{paid}/write-off","body":{"reason":"late"},"expect":{"status":409,"code":"WriteOffInvoice.InvalidStatus"}},
+    {"call":"POST /invoices/{off}/write-off","body":{"reason":""},"expect":{"status":422,"code":"WriteOffInvoice.ReasonRequired"}},
+    {"call":"POST /invoices/{off}/write-off","body":{"reason":"customer gone"},"expect":{"status":200,"body":{"status":"UNCOLLECTIBLE"}}},
+    {"call":"POST /invoices/{off}/write-off","note":"written off twice answers unchanged","body":{"reason":"again"},"expect":{"status":200,"body":{"status":"UNCOLLECTIBLE"}}},
+    {"call":"POST /invoices/{off}/void","body":{"reason":"too late"},"expect":{"status":409,"code":"VoidInvoice.InvalidStatus"}},
+    {"call":"POST /invoices/{off}/mark-paid","note":"the status is checked before the date","body":{"paidAt":"2999-01-01T00:00:00Z"},"expect":{"status":409,"code":"MarkInvoicePaid.InvalidStatus"}},
+    {"call":"POST /instances/{dev.slug}/billing","body":{"basePriceId":"{monthly.id}"},"save":{"a":"activationInvoice.id"},"expect":{"status":201}},
+    {"call":"POST /invoices/{a}/mark-paid","body":{},"expect":{"status":200,"body":{"status":"PAID"}}},
+    {"call":"POST /invoices/{a}/mark-paid","note":"a replay without reference is unchanged","body":{},"expect":{"status":200,"body":{"status":"PAID"}}},
+    {"call":"POST /instances/{qa.slug}/billing","body":{"basePriceId":"{monthly.id}"},"save":{"b":"activationInvoice.id"},"expect":{"status":201}},
+    {"call":"POST /invoices/{b}/void","body":{"reason":""},"expect":{"status":422,"code":"VoidInvoice.ReasonRequired"}},
+    {"call":"POST /invoices/{b}/void","body":{"reason":"wrong price"},"expect":{"status":200,"body":{"status":"VOID","voidReason":"wrong price"}}},
+    {"call":"POST /invoices/{b}/void","note":"voided twice answers unchanged","body":{"reason":"again"},"expect":{"status":200,"body":{"status":"VOID"}}},
+    {"call":"POST /invoices/{b}/mark-paid","body":{},"expect":{"status":409,"code":"MarkInvoicePaid.InvalidStatus"}},
+    {"call":"POST /instances/{free.instance}/billing","note":"free: nothing is owed, the invoice is born PAID","body":{"basePriceId":"{zero.id}"},"save":{"zero":"activationInvoice.id"},"expect":{"status":201,"body":{"activationInvoice.status":"PAID","activationInvoice.total":0}}},
+    {"call":"POST /invoices/{zero}/mark-paid","note":"an invoice nobody marked paid is not replayed, even without a reference","body":{},"expect":{"status":409,"code":"MarkInvoicePaid.InvalidStatus"}}
+  ]
+}

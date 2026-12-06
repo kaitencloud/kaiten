@@ -256,7 +256,7 @@ export const ReleasesNotRead: Story = {
       handlers: [
         handleListReleases(() =>
           HttpResponse.json(
-            { code: 'ListReleases.Unavailable', detail: 'down', status: 503 },
+            { code: 'UNAVAILABLE', detail: 'down', status: 503 },
             { status: 503 },
           ),
         ),

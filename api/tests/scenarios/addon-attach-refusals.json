@@ -1,0 +1,29 @@
+{
+  "name": "addon-attach-refusals",
+  "doc": "The order in which an add-on is refused on an instance: unknown, archived, quantity, family fit; then what a live subscription could not bill. One add-on version per family.",
+  "setup": [
+    {"call":"POST /customers","body":{"name":"acme","billingEmail":"billing@acme.test"},"save":{"acme.slug":"slug","acme.id":"id"}},
+    {"call":"POST /licenses","body":{"name":"Pro","description":"d","type":"PAID","isDefault":false,"lifecycleState":"PUBLISHED"},"save":{"pro.slug":"slug","pro.id":"id"}},
+    {"call":"POST /licenses/{pro.slug}/prices","body":{"billingModel":"FLAT_FEE","billingPeriod":"MONTHLY","currency":"EUR","unitAmountDecimal":"2900"},"save":{"monthly.id":"id"}},
+    {"call":"POST /instances","body":{"name":"Acme prod","description":"d","customerId":"{acme.id}","licenseId":"{pro.id}","startLicenseDate":"2020-01-01T00:00:00Z","endLicenseDate":"2099-01-01T00:00:00Z","metadata":{}},"save":{"prod.slug":"slug","prod.id":"id"}}
+  ],
+  "steps": [
+    {"call":"POST /addons","body":{"name":"Extra seats","slug":"extra-seats","description":"per unit","pricingType":"FREE","maxQuantity":5},"expect":{"status":201}},
+    {"call":"POST /instances/{prod.slug}/addons","body":{"addonSlug":"nope","quantity":1},"expect":{"status":404,"code":"AttachInstanceAddon.AddonNotFound"}},
+    {"call":"POST /instances/{prod.slug}/addons","note":"the quantity is read before the family fit","body":{"addonSlug":"extra-seats","quantity":6},"expect":{"status":422,"code":"AttachInstanceAddon.QuantityExceedsMax"}},
+    {"call":"POST /instances/{prod.slug}/addons","body":{"addonSlug":"extra-seats","quantity":1},"expect":{"status":422,"code":"AttachInstanceAddon.Incompatible"}},
+    {"call":"PUT /addons/extra-seats/compatible-license-families/{pro.slug}","expect":{"status":204}},
+    {"call":"POST /instances/{prod.slug}/addons","body":{"addonSlug":"extra-seats","quantity":3},"expect":{"status":201,"body":{"quantity":3}}},
+    {"call":"POST /instances/{prod.slug}/addons","body":{"addonSlug":"extra-seats","quantity":1},"expect":{"status":409,"code":"AttachInstanceAddon.FamilyAlreadyAttached"}},
+    {"call":"PATCH /instances/{prod.slug}/addons/extra-seats","body":{"quantity":6},"expect":{"status":422,"code":"SetInstanceAddonQuantity.QuantityExceedsMax"}},
+    {"call":"PATCH /instances/{prod.slug}/addons/extra-seats","body":{"quantity":4},"expect":{"status":200,"body":{"quantity":4}}},
+    {"call":"DELETE /instances/{prod.slug}/addons/extra-seats","expect":{"status":204}},
+    {"call":"DELETE /instances/{prod.slug}/addons/extra-seats","expect":{"status":404,"code":"DetachInstanceAddon.NotAttached"}},
+    {"call":"POST /addons/extra-seats/archive","expect":{"status":200,"body":{"lifecycleState":"ARCHIVED"}}},
+    {"call":"POST /instances/{prod.slug}/addons","note":"archived is read before the quantity","body":{"addonSlug":"extra-seats","quantity":6},"expect":{"status":422,"code":"AttachInstanceAddon.AddonArchived"}},
+    {"call":"POST /addons","body":{"name":"Draft","slug":"draft","description":"d","pricingType":"FREE","lifecycleState":"DRAFT"},"expect":{"status":201}},
+    {"call":"PUT /addons/draft/compatible-license-families/{pro.slug}","expect":{"status":204}},
+    {"call":"POST /instances/{prod.slug}/billing","body":{"basePriceId":"{monthly.id}"},"expect":{"status":201}},
+    {"call":"POST /instances/{prod.slug}/addons","note":"a billed instance takes only a published version","body":{"addonSlug":"draft","quantity":1},"expect":{"status":422,"code":"AttachInstanceAddon.AddonNotPublished"}}
+  ]
+}

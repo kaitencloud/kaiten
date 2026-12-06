@@ -134,7 +134,7 @@ describe('the list of usage reports, as the mocks serve it', () => {
   it('refuses once with the problem a spec armed, then answers again', async () => {
     const model = createBilledInstancesModel();
     model.usageHistory.armProblem('listUsageReports', {
-      code: 'ListUsageReports.Unavailable',
+      code: 'UNAVAILABLE',
       detail: 'the usage journal is not available right now',
       status: 503,
     });

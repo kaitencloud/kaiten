@@ -124,7 +124,7 @@ export const Refused: Story = {
           data: undefined,
           error: new ApiError({
             data: {
-              code: 'ListUsageReports.Unavailable',
+              code: 'UNAVAILABLE',
               detail: 'the usage journal is not available right now',
               status: 503,
             },
