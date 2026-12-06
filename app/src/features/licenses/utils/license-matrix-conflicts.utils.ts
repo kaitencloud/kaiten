@@ -33,11 +33,16 @@ const editableCell = (
 /**
  * A cell whose saved value is no longer the one the matrix had loaded, or the
  * review showed. "Reload" drops `drops`, the buffer's edits behind it, or
- * `edit` itself when it is one.
+ * `edit` itself when it is one, and `marks`.
  */
 export type MatrixConflict = {
   drops?: readonly MatrixEdit[];
   edit: MatrixEdit;
+  /**
+   * The "to decide" marks behind the cell, when saving removes its grant for
+   * one: the saved grant is only kept once they go too.
+   */
+  marks?: readonly MatrixNoteEdit[];
   now: MatrixEditValue;
 };
 
@@ -202,7 +207,21 @@ function movedOnVersion(
       familyKey: plan.familyKey,
       versionSlug,
     };
-    return [{ drops: behind(plan.edits, entitlementSlug), edit, now }];
+    // A grant removed for a mark: no grant edit may stand behind it.
+    const marks = plan.notes.target.get(entitlementSlug)?.toDecide
+      ? behind(
+          plan.notes.moved.filter((note) => note.after.toDecide),
+          entitlementSlug,
+        )
+      : undefined;
+    return [
+      {
+        drops: behind(plan.edits, entitlementSlug),
+        edit,
+        ...(marks ? { marks } : {}),
+        now,
+      },
+    ];
   });
 }
 

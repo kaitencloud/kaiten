@@ -254,6 +254,58 @@ describe('findPlanConflicts', () => {
   });
 });
 
+describe('findPlanConflicts, a mark on the continued draft', () => {
+  const markSeatsOnPro: MatrixNoteEdit = {
+    after: note('', true),
+    before: note(''),
+    entitlementSlug: 'seats',
+    familyKey: 'pro',
+    versionSlug: 'pro',
+  };
+  const draftWithout = {
+    ...version('pro-v2', '2', 'DRAFT', []),
+    notes: new Map<string, MatrixNote>(),
+  };
+
+  it('lists a grant someone saved where the mark goes, with the mark for Reload to drop', () => {
+    // v2 grants no Seats: the review lists the mark only.
+    const review = planOf([pro, draftWithout], [markSeatsOnPro], 'pro-v2', []);
+    expect(review[0]?.ops).toEqual([]);
+
+    // Another session grants Seats 70 on v2: saving would remove it.
+    const click = planOf([pro, proDraft(70)], [markSeatsOnPro], 'pro-v2', []);
+    expect(click[0]?.ops).toEqual([
+      { entitlementSlug: 'seats', kind: 'remove' },
+    ]);
+    const found = findPlanConflicts(
+      review,
+      click,
+      freshOf(pro, proDraft(70)),
+      catalogue,
+    );
+
+    expect(found.conflicts).toEqual([
+      {
+        edit: expect.objectContaining({
+          entitlementSlug: 'seats',
+          versionSlug: 'pro-v2',
+        }),
+        marks: [markSeatsOnPro],
+        now: limit(70),
+      },
+    ]);
+    expect(found.conflicts[0]?.drops).toBeUndefined();
+  });
+
+  it('names no mark when a value wins the cell', () => {
+    const { plans } = reviewed([pro, proDraft(60)]);
+
+    const found = atClick(plans, [pro, proDraft(70)]);
+
+    expect(found.conflicts[0]?.marks).toBeUndefined();
+  });
+});
+
 describe('findMovedColumns', () => {
   it('finds a published column whose continued draft was published since the review', () => {
     const { plans } = reviewed([pro, proDraft(60)]);

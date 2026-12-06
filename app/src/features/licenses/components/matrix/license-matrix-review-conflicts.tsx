@@ -45,7 +45,10 @@ export function LicenseMatrixReviewConflicts({
     return (
       <li key={matrixConflictKey(conflict)}>
         {t(`${CONFLICTS}.item`, {
-          after: cellLabel(conflict.edit.after),
+          // A grant removed for a mark: the cell is to decide.
+          after: cellLabel(
+            conflict.marks ? { kind: 'toDecide' } : conflict.edit.after,
+          ),
           license: license?.name ?? conflict.edit.versionSlug,
           name: nameOf(conflict.edit.entitlementSlug),
           now: cellLabel(conflict.now),

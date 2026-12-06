@@ -78,17 +78,19 @@ export function useLicenseMatrixReview(
   /** Takes the saved values of the cells changed since the matrix read them. */
   async function reload() {
     if (state.status !== 'ready') return;
-    // A conflict found on the version a plan writes drops the edits behind it.
+    // A conflict found on the version a plan writes drops the edits behind
+    // it, and the marks that would remove the grant saved there.
     for (const { drops, edit } of state.snapshot.conflicts) {
       for (const cell of drops ?? [edit]) {
         buffer.actions.revert(cell.versionSlug, cell.entitlementSlug);
       }
     }
-    buffer.actions.discardNotes(
-      state.snapshot.noteConflicts.flatMap(
+    buffer.actions.discardNotes([
+      ...state.snapshot.conflicts.flatMap(({ marks }) => marks ?? []),
+      ...state.snapshot.noteConflicts.flatMap(
         ({ drops, edit }) => drops ?? [edit],
       ),
-    );
+    ]);
     await invalidateLicenseLists(queryClient);
     if (isEmpty()) close();
     else await load();

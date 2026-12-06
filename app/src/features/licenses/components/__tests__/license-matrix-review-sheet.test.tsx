@@ -236,6 +236,33 @@ describe('LicenseMatrixReviewSheet', () => {
     expect(review.reload).toHaveBeenCalled();
   });
 
+  it('says a grant saved where a mark goes is to decide on the person\'s side', () => {
+    const changed = edit('pro-v2', 'seats', notIncluded, notIncluded);
+    renderSheet(
+      snapshotOf([], undefined, new Map([['pro-v2', proDraft]]), [
+        {
+          edit: changed,
+          marks: [
+            {
+              after: { note: '', toDecide: true },
+              before: { note: '', toDecide: false },
+              entitlementSlug: 'seats',
+              familyKey: 'pro',
+              versionSlug: 'pro',
+            },
+          ],
+          now: limit(70),
+        },
+      ]),
+    );
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(
+      '"after":"Pages.Licenses.Matrix.Cell.toDecide"',
+    );
+    expect(alert).toHaveTextContent('"now":"70"');
+  });
+
   it('says why an archived column is not saved, and offers no save when nothing can be', () => {
     renderSheet(
       snapshotOf(
