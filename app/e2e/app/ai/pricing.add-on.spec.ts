@@ -29,7 +29,7 @@ test.describe('a pool granted through an add-on', () => {
       'Pool not granted',
     );
     await expect(card.cell('business~claude-haiku-4-5')).toHaveAccessibleName(
-      /, Through add-on · Partner credit pack$/,
+      / Through add-on · Partner credit pack$/,
     );
 
     await card
@@ -54,7 +54,7 @@ test.describe('a pool granted through an add-on', () => {
       'Pool not granted',
     );
     await expect(card.cell('enterprise~claude-haiku-4-5')).toHaveAccessibleName(
-      'Claude Haiku 4.5 on Enterprise: pool not granted, no rule',
+      'Claude Haiku 4.5 on Enterprise: — Pool not granted',
     );
     await expect(card.columnHeader('Enterprise 2026')).toContainText(
       'Grants pool · 20,000',

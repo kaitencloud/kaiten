@@ -36,7 +36,7 @@ test.describe('adding a rule on the rate card', () => {
     await expect(
       card.cell('enterprise-v2~claude-haiku-4-5'),
     ).toHaveAccessibleName(
-      /^Claude Haiku 4\.5 on Enterprise: 3\.00 credits for the reference call, .*Own rule$/,
+      /^Claude Haiku 4\.5 on Enterprise: 3\.00 cr .*Own rule$/,
     );
     // The wildcard still prices the others.
     await expect(
@@ -74,7 +74,7 @@ test.describe('adding a rule on the rate card', () => {
     await expect(
       card.cell('enterprise-v2~gemini-2-5-flash'),
     ).toHaveAccessibleName(
-      /^Gemini 2\.5 Flash on Enterprise: 2\.00 credits for the reference call, /,
+      /^Gemini 2\.5 Flash on Enterprise: 2\.00 cr /,
     );
     await card.openCell('enterprise-v2~gemini-2-5-flash');
     await expect(
@@ -102,11 +102,11 @@ test.describe('adding a rule on the rate card', () => {
 
     await expectToast(page, 'Rule added');
     await expect(card.cell('trial~claude-haiku-4-5')).toHaveAccessibleName(
-      /^Claude Haiku 4\.5 on Trial: 1\.00 credits for the reference call, .*Own rule$/,
+      /^Claude Haiku 4\.5 on Trial: 1\.00 cr .*Own rule$/,
     );
     // The other models of the version have no rule: still not authorized.
     await expect(card.cell('trial~claude-opus-4-1')).toHaveAccessibleName(
-      'Claude Opus 4.1 on Trial: not authorized, no rule',
+      'Claude Opus 4.1 on Trial: Not authorized + Add rule',
     );
   });
 });

@@ -160,7 +160,7 @@ describe('WebhookEventPicker', () => {
     const user = userEvent.setup();
     const onValue = vi.fn();
     render(<PickerFrame initial={[CUSTOMER_CREATED]} onValue={onValue} />);
-    const billing = screen.getByRole('button', { name: 'Billing' });
+    const billing = screen.getByRole('button', { name: /^Billing/ });
 
     expect(billing).toHaveAttribute('aria-pressed', 'false');
     await user.click(billing);

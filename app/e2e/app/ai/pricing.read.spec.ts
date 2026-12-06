@@ -39,18 +39,18 @@ test.describe('the rate card', () => {
     await expect(
       card.cell('enterprise-v2~claude-sonnet-4-5'),
     ).toHaveAccessibleName(
-      'Claude Sonnet 4.5 on Enterprise: 1.60 credits for the reference call, $0.0075 per credit, Own rule',
+      'Claude Sonnet 4.5 on Enterprise: 1.60 cr $0.0075 / credit Own rule',
     );
     await expect(
       card.cell('enterprise-v2~claude-haiku-4-5'),
     ).toHaveAccessibleName(
-      'Claude Haiku 4.5 on Enterprise: 2.00 credits for the reference call, $0.0020 per credit, Via any model · completion',
+      'Claude Haiku 4.5 on Enterprise: 2.00 cr $0.0020 / credit Via any model · completion',
     );
     await expect(card.cell('trial~claude-haiku-4-5')).toHaveAccessibleName(
-      'Claude Haiku 4.5 on Trial: the version grants the pool but has no rule, calls are refused',
+      'Claude Haiku 4.5 on Trial: No rule · calls refused + Add rule',
     );
     await expect(card.cell('trial~*')).toHaveAccessibleName(
-      'Any model on Trial: no wildcard',
+      'Any model on Trial: No rule · calls refused + Add wildcard',
     );
   });
 

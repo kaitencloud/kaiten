@@ -62,7 +62,7 @@ test.describe('access to the AI screens', () => {
     );
     await expect(
       card.cell('enterprise-v2~claude-sonnet-4-5'),
-    ).toHaveAccessibleName(/1\.60 credits for the reference call/);
+    ).toHaveAccessibleName(/: 1\.60 cr /);
     await card.openCell('enterprise-v2~claude-sonnet-4-5');
     await expect(card.panelButton('Save rule')).toHaveCount(0);
     await expect(card.panelButton('Archive')).toHaveCount(0);

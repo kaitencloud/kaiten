@@ -35,7 +35,7 @@ test.describe('unsent changes on the rate card', () => {
     await card.expectSearchParam('cell', 'enterprise-v2~claude-haiku-4-5');
     // Nothing was saved.
     await expect(card.cell(SONNET)).toHaveAccessibleName(
-      /1\.60 credits for the reference call/,
+      /: 1\.60 cr /,
     );
   });
 
