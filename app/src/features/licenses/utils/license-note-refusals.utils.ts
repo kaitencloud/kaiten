@@ -1,4 +1,9 @@
-import { isApiError, isProblem } from '@/lib/errors';
+import {
+  isApiError,
+  isProblem,
+  lookupProblemCode,
+  type ProblemCodeTable,
+} from '@/lib/errors';
 
 /**
  * The refusals of the notes beside a version's grants, and of a publication
@@ -20,7 +25,7 @@ export type NoteRefusal =
   | 'entitlementIsCombined'
   | 'toDecideOnDraftOnly';
 
-const NOTE_REFUSAL_BY_CODE: Record<string, NoteRefusal> = {
+const NOTE_REFUSAL_BY_CODE: ProblemCodeTable<NoteRefusal> = {
   'PublishLicense.CellsToDecide': 'cellsToDecide',
   'UpdateLicenseEntitlementNotes.EntitlementGranted': 'entitlementGranted',
   'UpdateLicenseEntitlementNotes.EntitlementIsCombined':
@@ -30,9 +35,8 @@ const NOTE_REFUSAL_BY_CODE: Record<string, NoteRefusal> = {
 
 /** Which refusal of the notes the API answered, when it was one. */
 export const getNoteRefusal = (
-  code: string | undefined,
-): NoteRefusal | undefined =>
-  code === undefined ? undefined : NOTE_REFUSAL_BY_CODE[code];
+  code: string | null | undefined,
+): NoteRefusal | undefined => lookupProblemCode(NOTE_REFUSAL_BY_CODE, code);
 
 // Typed against the refusals, since no check reads a key built from a value at
 // run time. cellsToDecide and entitlementGranted take the entitlements' names
