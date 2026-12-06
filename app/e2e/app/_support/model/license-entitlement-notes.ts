@@ -23,16 +23,63 @@ export type SerializedEntitlementNotes = Record<
 /** What the notes read of the licence model around them. */
 export type NoteBookHost = {
   entitlements: () => Entitlement[];
-  findLicense: (slug: string) => License;
+  /** A version, or the 404 of the operation `code` names for an unknown one. */
+  findLicense: (slug: string, code: string) => License;
   hasGrant: (slug: string, entitlementSlug: string) => boolean;
   nextTimestamp: () => string;
 };
 
+/** The most entries one write lists: the contract's `maxItems`. */
+const MAX_ENTRIES = 500;
+/** The longest note, in characters as sent: the contract's `maxLength`. */
+const MAX_NOTE_LENGTH = 500;
+
 /** Who writes in the mocks: one session, always the same person. */
 const AUTHOR = { id: 'user-1', name: 'Ada Admin' };
 
+const NOT_FOUND_ON_UPDATE = 'UpdateLicenseEntitlementNotes.LicenseNotFound';
+
 const entryAt = (index: number, field: string) =>
   `body.entries[${index}].${field}`;
+
+/**
+ * What the contract refuses before the operation runs, as the API's request
+ * validation answers it: 422, the generic code, every failing member listed,
+ * in the validator's words. A note longer than 500 characters as sent (the API
+ * trims it only afterwards), and a write of more than 500 entries.
+ */
+function refuseOffContract(entries: LicenseEntitlementNoteChanges['entries']) {
+  const failing: ErrorDetail[] = [
+    ...(entries.length > MAX_ENTRIES
+      ? [
+          {
+            location: 'body.entries',
+            message: `expected array length <= ${MAX_ENTRIES}`,
+            value: entries,
+          },
+        ]
+      : []),
+    ...entries.flatMap((entry, index) =>
+      [...entry.note].length > MAX_NOTE_LENGTH
+        ? [
+            {
+              location: entryAt(index, 'note'),
+              message: `expected length <= ${MAX_NOTE_LENGTH}`,
+              value: entry.note,
+            },
+          ]
+        : [],
+    ),
+  ];
+  if (failing.length > 0) {
+    throw new LicenseProblem(
+      422,
+      'UNPROCESSABLE',
+      'validation failed',
+      failing,
+    );
+  }
+}
 
 /** Every repeat of an entitlement already listed, in one refusal, first of all. */
 function refuseRepeated(entries: LicenseEntitlementNoteChanges['entries']) {
@@ -119,8 +166,11 @@ export class LicenseNoteBook {
   }
 
   /** GET /licenses/{slug}/entitlement-notes, by entitlement slug. */
-  list(slug: string): LicenseEntitlementNote[] {
-    this.host.findLicense(slug);
+  list(
+    slug: string,
+    notFoundCode = 'GetLicenseEntitlementNotes.LicenseNotFound',
+  ): LicenseEntitlementNote[] {
+    this.host.findLicense(slug, notFoundCode);
     return structuredClone(
       [...(this.notes.get(slug) ?? [])].sort((a, b) =>
         a.entitlementSlug.localeCompare(b.entitlementSlug),
@@ -137,6 +187,7 @@ export class LicenseNoteBook {
 
   /** PUT /licenses/{slug}/entitlement-notes: all of it, or nothing. */
   update(slug: string, changes: LicenseEntitlementNoteChanges) {
+    refuseOffContract(changes.entries);
     refuseRepeated(changes.entries);
     refuseNulCharacters(changes.entries);
     // Stored trimmed, as String.prototype.trim trims.
@@ -144,7 +195,7 @@ export class LicenseNoteBook {
       ...entry,
       note: entry.note.trim(),
     }));
-    const license = this.host.findLicense(slug);
+    const license = this.host.findLicense(slug, NOT_FOUND_ON_UPDATE);
     this.refuseUnknown(entries);
     const marks = entries.flatMap((entry, index) =>
       entry.toDecide ? [{ entry, index }] : [],
@@ -202,7 +253,7 @@ export class LicenseNoteBook {
       );
     }
     for (const entry of entries) this.write(slug, entry);
-    return this.list(slug);
+    return this.list(slug, NOT_FOUND_ON_UPDATE);
   }
 
   /** A grant made decides its cell: its mark goes, and a mark alone with it. */

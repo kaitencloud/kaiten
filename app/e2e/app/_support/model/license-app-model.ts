@@ -313,7 +313,8 @@ export class LicenseAppModel {
   private noteHost() {
     return {
       entitlements: () => this.entitlements,
-      findLicense: (slug: string) => this.findOrRefuse(slug),
+      findLicense: (slug: string, code: string) =>
+        this.findOrRefuse(slug, code),
       hasGrant: (slug: string, entitlementSlug: string) =>
         this.pricing
           .listGrants(slug)
@@ -322,13 +323,13 @@ export class LicenseAppModel {
     };
   }
 
-  /** A version, or the 404 the notes' operations answer for an unknown one. */
-  private findOrRefuse(slug: string): LicenseRecord {
+  /** A version, or the 404 of the notes' operation `code` names for an unknown one. */
+  private findOrRefuse(slug: string, code: string): LicenseRecord {
     const license = this.licenses.find((candidate) => candidate.slug === slug);
     if (!license) {
       throw new LicenseProblem(
         404,
-        'GetLicenseEntitlementNotes.LicenseNotFound',
+        code,
         `License with slug "${slug}" not found`,
       );
     }

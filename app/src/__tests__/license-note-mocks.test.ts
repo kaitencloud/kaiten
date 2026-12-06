@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vite-plus/test';
+import type { ErrorDetail } from '@/api-client';
+import { createMockHandlers, undeclaredApiRequest } from '@/e2e/msw/handlers';
+import type { E2EMswConfig } from '../../e2e/app/_support/contracts/msw-slots';
+import type { LicenseAppModel } from '../../e2e/app/_support/model/license-app-model';
+import {
+  createLicenseMatrixNotesModel,
+} from '../../e2e/app/licenses/licenses.scenarios';
+import { server } from './msw-server';
+
+// What the mocks standing in for the notes of a licence's cells answer, read
+// off the wire: the refusals of a write in the order and shape the API has. The matrix
+// reaches few of these refusals, so they are checked here.
+
+const API = 'http://api.test/api';
+
+const install = (model: LicenseAppModel) => {
+  const config: E2EMswConfig = { licenses: model.serializeForMsw() };
+  server.use(
+    ...createMockHandlers(config, 'off', undefined, true),
+    undeclaredApiRequest,
+  );
+};
+
+const send = async (method: string, path: string, body?: unknown) => {
+  const response = await fetch(`${API}${path}`, {
+    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { 'Content-Type': 'application/json' },
+    method,
+  });
+  return {
+    body: (await response.json().catch(() => undefined)) as {
+      code?: string;
+      errors?: ErrorDetail[];
+    },
+    status: response.status,
+  };
+};
+
+const entry = (entitlementSlug: string, note = '', toDecide = false) => ({
+  entitlementSlug,
+  note,
+  toDecide,
+});
+
+const writeNotes = (slug: string, entries: ReturnType<typeof entry>[]) =>
+  send('PUT', `/licenses/${slug}/entitlement-notes`, { entries });
+
+const refusal = ({ body, status }: Awaited<ReturnType<typeof send>>) => ({
+  code: body.code,
+  locations: body.errors?.map((error) => error.location),
+  status,
+});
+
+describe('the notes of a licence, as the mocks serve them', () => {
+  it('answers an unknown version with the code of the operation called', async () => {
+    install(createLicenseMatrixNotesModel());
+
+    expect(
+      refusal(await send('GET', '/licenses/nowhere/entitlement-notes')),
+    ).toMatchObject({
+      code: 'GetLicenseEntitlementNotes.LicenseNotFound',
+      status: 404,
+    });
+    expect(
+      refusal(await writeNotes('nowhere', [entry('seats', 'x')])),
+    ).toMatchObject({
+      code: 'UpdateLicenseEntitlementNotes.LicenseNotFound',
+      status: 404,
+    });
+  });
+
+  it('refuses a note longer than the contract allows, as sent, before anything else', async () => {
+    install(createLicenseMatrixNotesModel());
+    const long = 'x'.repeat(501);
+
+    // On an unknown version too: the request's validation comes first.
+    expect(
+      refusal(
+        await writeNotes('nowhere', [
+          entry('seats', long),
+          entry('seats', 'x'.repeat(500)),
+          entry('sso', ` ${'x'.repeat(500)}`),
+        ]),
+      ),
+    ).toEqual({
+      code: 'UNPROCESSABLE',
+      locations: ['body.entries[0].note', 'body.entries[2].note'],
+      status: 422,
+    });
+  });
+
+  it('refuses repeated entries first, listing every repeat', async () => {
+    install(createLicenseMatrixNotesModel());
+
+    expect(
+      refusal(
+        await writeNotes('nowhere', [
+          entry('seats'),
+          entry('unknown'),
+          entry('seats'),
+          entry('seats'),
+        ]),
+      ),
+    ).toEqual({
+      code: 'UpdateLicenseEntitlementNotes.DuplicateEntitlement',
+      locations: [
+        'body.entries[2].entitlementSlug',
+        'body.entries[3].entitlementSlug',
+      ],
+      status: 422,
+    });
+  });
+
+  it('lists every unknown entitlement in one refusal', async () => {
+    install(createLicenseMatrixNotesModel());
+
+    expect(
+      refusal(
+        await writeNotes('starter', [
+          entry('nope', 'a'),
+          entry('seats', 'b'),
+          entry('nada', 'c'),
+        ]),
+      ),
+    ).toEqual({
+      code: 'UpdateLicenseEntitlementNotes.EntitlementNotFound',
+      locations: [
+        'body.entries[0].entitlementSlug',
+        'body.entries[2].entitlementSlug',
+      ],
+      status: 404,
+    });
+  });
+});
