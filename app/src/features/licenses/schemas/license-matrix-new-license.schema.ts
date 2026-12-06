@@ -1,13 +1,15 @@
 import { z } from 'zod';
 import type { LicenseWritable } from '@/api-client';
 import { zLicenseWritable } from '@/api-client/zod.gen';
+import { checkLicenseName } from './license-name.schema';
 
 /** The choice of starting empty, in the "start from" select. */
 export const START_EMPTY = '-';
 
 // A new licence, opened from the matrix as a column: a new family, made a
-// draft. Its name and type come from the contract; where it starts from (empty,
-// or the grants of a version shown) is the form's own.
+// draft. Its name and type come from the contract (the name trimmed, then held
+// to the contract's length); where it starts from (empty, or the grants of a
+// version shown) is the form's own.
 export const matrixNewLicenseSchema = zLicenseWritable
   .pick({ type: true })
   .extend({
@@ -15,7 +17,12 @@ export const matrixNewLicenseSchema = zLicenseWritable
     name: z
       .string()
       .trim()
-      .min(1, 'Pages.Licenses.Matrix.NewLicense.Errors.name'),
+      .superRefine(
+        checkLicenseName({
+          empty: 'Pages.Licenses.Matrix.NewLicense.Errors.name',
+          tooLong: 'Pages.Licenses.Matrix.NewLicense.Errors.nameTooLong',
+        }),
+      ),
   });
 
 export type MatrixNewLicenseValues = z.infer<typeof matrixNewLicenseSchema>;

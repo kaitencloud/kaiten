@@ -2641,6 +2641,7 @@ export default {
           created: '{{name}} a été créée en brouillon.',
           Errors: {
             name: 'Saisissez un nom',
+            nameTooLong: 'Ce nom est trop long',
           },
         },
         Refusals: {

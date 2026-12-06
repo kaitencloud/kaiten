@@ -2593,6 +2593,7 @@ export default {
           created: '{{name}} was created as a draft.',
           Errors: {
             name: 'Enter a name',
+            nameTooLong: 'That name is too long',
           },
         },
         Refusals: {
