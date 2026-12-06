@@ -130,6 +130,12 @@ export function useLicenseMatrixSearch(
     });
   };
 
+  // Stable, as the grid it is handed to draws again when its props change.
+  const openNewLicense = useCallback(
+    () => setSearch({ newLicense: true }),
+    [setSearch],
+  );
+
   function toggleFamily(familyKey: string) {
     const next = toggled(shownFamilies, familyKey);
     // The last licence shown stays: a matrix of no column compares nothing.
@@ -146,7 +152,7 @@ export function useLicenseMatrixSearch(
     setDiff: (diff: boolean) => setSearch({ diff: diff || undefined }),
     // Typing replaces the entry: the back button leaves the search, not each letter.
     setQuery: (q: string) => setSearch({ q: q || undefined }, true),
-    openNewLicense: () => setSearch({ newLicense: true }),
+    openNewLicense,
     closeNewLicense,
     showNewFamily,
     showVersions,

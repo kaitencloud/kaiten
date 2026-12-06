@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import {
@@ -61,8 +61,14 @@ function NewLicenseCell({ onNewLicense }: { onNewLicense: () => void }) {
  * The matrix: one column per licence version shown, one row per entitlement,
  * grouped by entitlement group. A group folds, and its heading says how many
  * of its rows each column includes.
+ *
+ * Drawn again only when what it is given changes: an edit draws the cell that
+ * reads it from the buffer, not the grid (`LicenseMatrix` hands it stable
+ * props, and reads no count of the buffer).
  */
-export function LicenseMatrixGrid(props: LicenseMatrixGridProps) {
+export const LicenseMatrixGrid = memo(function LicenseMatrixGrid(
+  props: LicenseMatrixGridProps,
+) {
   const { t } = useTranslation();
   const { addons, columns, context } = props;
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
@@ -137,4 +143,4 @@ export function LicenseMatrixGrid(props: LicenseMatrixGridProps) {
       </MatrixGrid.Body>
     </MatrixGrid>
   );
-}
+});
