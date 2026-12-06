@@ -234,7 +234,7 @@ describe('"differences only" on what the cells show now', () => {
     expect(kept(SAME, undefined)).toEqual([]);
   });
 
-  it('gives the saved total of a combined cell an unsaved edit of a source moved, and of no other', () => {
+  it('gives the saved cell of a combined entitlement an unsaved edit of a source moved, its total or its parts, and of no other', () => {
     const context = contextOf([{ entitlements: [number('seats', 10)], slug: 'a' }]);
     const saved = readMatrixCell(context, row('capacity'), 'a');
     const seven = unsavedOf([['a', 'seats', { kind: 'limit', limit: 7, overagePercent: 0, perResource: false }]]);
@@ -242,9 +242,17 @@ describe('"differences only" on what the cells show now', () => {
     // Back to what is saved: the same total, nothing behind it.
     const ten = unsavedOf([['a', 'seats', { kind: 'limit', limit: 10, overagePercent: 0, perResource: false }]]);
     expect(savedTotalBehind(readMatrixCell(context, row('capacity'), 'a', ten), saved)).toBeUndefined();
-    // A source granted at 0 adds a part, not a total: no difference.
+    // A source granted at 0 adds a part, not a total: its name lists an unsaved value.
     const storage = unsavedOf([['a', 'storage', { kind: 'limit', limit: 0, overagePercent: 0, perResource: false }]]);
-    expect(savedTotalBehind(readMatrixCell(context, row('capacity'), 'a', storage), saved)).toBeUndefined();
+    expect(savedTotalBehind(readMatrixCell(context, row('capacity'), 'a', storage), saved)).toBe(saved);
+    // Parts that move and leave the total as saved (0.6 × 6 + 0.4 × 6 = 6): the same.
+    const sameTotal = unsavedOf([
+      ['a', 'seats', { kind: 'limit', limit: 6, overagePercent: 0, perResource: false }],
+      ['a', 'storage', { kind: 'limit', limit: 6, overagePercent: 0, perResource: false }],
+    ]);
+    const shown = readMatrixCell(context, row('capacity'), 'a', sameTotal);
+    expect(matrixCellKey(shown)).toBe(matrixCellKey(saved));
+    expect(savedTotalBehind(shown, saved)).toBe(saved);
     // A cell that is no combined one has none.
     const seats = readMatrixCell(context, row('seats'), 'a', seven);
     expect(savedTotalBehind(seats, readMatrixCell(context, row('seats'), 'a'))).toBeUndefined();

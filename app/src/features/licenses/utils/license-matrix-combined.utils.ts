@@ -2,10 +2,7 @@ import type { Entitlement } from '@/api-client';
 import { isAiEntitlement } from '@/domains/ai-credits';
 import { UNLIMITED_THRESHOLD } from '@/domains/entitlement-usage';
 import type { MatrixGrant } from '../queries/license-matrix-query-options';
-import {
-  matrixCellKey,
-  type MatrixCellValue,
-} from './license-matrix-cells.utils';
+import type { MatrixCellValue } from './license-matrix-cells.utils';
 import { computeCombinedSum } from './license-computed-entitlements.utils';
 
 /**
@@ -82,10 +79,17 @@ export function combinedCellOf(
   };
 }
 
+/** Whether two cells read the same, a combined one's parts included: what its tooltip lists. */
+export const sameShownCell = (
+  a: MatrixCellValue | undefined,
+  b: MatrixCellValue | undefined,
+) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
 /**
- * The saved total of a combined cell whose total, as shown, is another: an
- * unsaved edit of a source in that column moved it. Its parts alone moving is
- * no difference. `undefined` for any other cell, or a total as saved.
+ * The saved cell of a combined entitlement that, as shown, reads otherwise: an
+ * unsaved edit of a source in that column moved its total or one of its parts,
+ * which its name and tooltip list. `undefined` for any other cell, or one that
+ * reads as saved. Whatever its total, it is no difference.
  */
 export function savedTotalBehind(
   shown: MatrixCellValue | undefined,
@@ -93,13 +97,7 @@ export function savedTotalBehind(
 ): MatrixCellValue | undefined {
   return shown?.kind === 'combined' &&
     saved.kind === 'combined' &&
-    matrixCellKey(shown) !== matrixCellKey(saved)
+    !sameShownCell(shown, saved)
     ? saved
     : undefined;
 }
-
-/** Whether two cells read the same, a combined one's parts included: what its tooltip lists. */
-export const sameShownCell = (
-  a: MatrixCellValue | undefined,
-  b: MatrixCellValue | undefined,
-) => a === b || JSON.stringify(a) === JSON.stringify(b);
