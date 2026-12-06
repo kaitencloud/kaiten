@@ -95,6 +95,9 @@ export function useLicenseMatrixReview(
    */
   async function confirm() {
     if (state.status !== 'ready') return;
+    // The sheet cannot be closed while the save runs; were it closed and
+    // opened again by some other way, the save's end leaves that one alone.
+    const id = request.current;
     setSaving(true);
     try {
       const result = await save.save(
@@ -105,6 +108,7 @@ export function useLicenseMatrixReview(
         ]),
         save.plan(state.snapshot, choices),
       );
+      if (id !== request.current) return;
       if (result.kind === 'conflicts') {
         setState({ snapshot: result.snapshot, status: 'ready' });
       } else {

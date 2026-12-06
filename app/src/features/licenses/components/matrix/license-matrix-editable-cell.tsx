@@ -267,13 +267,17 @@ export function LicenseMatrixEditableCell(
     mayCreateVersion: editing.mayCreateVersion,
     mayUpdate: editing.mayUpdate,
   };
+  // While a save runs, no cell edits: an edit made then could be written
+  // under the person's eyes or not, and the save reads the buffer.
   const editsValue =
-    !matrixEditRefusal(input) && props.loaded.kind !== 'combined';
-  const editsNote = !matrixNoteRefusal(input);
+    !editing.locked &&
+    !matrixEditRefusal(input) &&
+    props.loaded.kind !== 'combined';
+  const editsNote = !editing.locked && !matrixNoteRefusal(input);
 
   if (!editsValue && !editsNote) {
     // An edit made before the cell became read-only (the version was
-    // archived meanwhile) stays shown: the review says what becomes of it.
+    // archived meanwhile, or a save runs) stays shown.
     return <LicenseMatrixCell {...model.view} />;
   }
   const cellProps = { ...props, editsValue, model };

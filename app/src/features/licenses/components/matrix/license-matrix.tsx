@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCanPerform } from '@/domains/billing';
 import { saveBlob } from '@/lib/download-blob';
@@ -146,6 +146,26 @@ function useMatrixSaving(
 }
 
 /**
+ * While a save runs, the matrix is read-only: what the grid hands its cells
+ * says so, and a navigation that would drop the buffer is held without a
+ * question, since the answer could discard edits the save is writing.
+ */
+function useSaveLock(
+  buffer: ReturnType<typeof useLicenseMatrixBuffer>,
+  locked: boolean,
+) {
+  const { asking, cancel } = buffer.guard;
+  useEffect(() => {
+    if (locked && asking) cancel();
+  }, [asking, cancel, locked]);
+
+  return useMemo(
+    () => ({ ...buffer.editing, locked }),
+    [buffer.editing, locked],
+  );
+}
+
+/**
  * The Matrix tab of the Licenses page: every licence side by side, entitlement
  * by entitlement. What it shows is in the URL, so that a link gives the same
  * comparison to whoever opens it.
@@ -176,6 +196,8 @@ export function LicenseMatrix({ search }: { search: LicensesPageSearch }) {
     search.newLicense === true,
   );
   const saving = useMatrixSaving(view, buffer, write.showVersions);
+  const locked = saving.review.saving;
+  const editing = useSaveLock(buffer, locked);
   const mayCreate = useCanPerform('license.create');
   const shownRows = new Set(
     view.groups.flatMap((group) => group.rows.map((row) => row.slug)),
@@ -186,7 +208,7 @@ export function LicenseMatrix({ search }: { search: LicensesPageSearch }) {
   }
 
   return (
-    <LicenseMatrixEditingProvider value={buffer.editing}>
+    <LicenseMatrixEditingProvider value={editing}>
       <div className="flex h-full min-h-0 flex-col gap-4 pt-6">
         <LicenseMatrixToolbar
           columnCount={view.columns.length}
@@ -203,6 +225,7 @@ export function LicenseMatrix({ search }: { search: LicensesPageSearch }) {
         <LicenseMatrixChangesBar
           copyCount={buffer.copyCount}
           count={buffer.count}
+          locked={locked}
           onDiscard={discardAll}
           onReview={saving.review.open}
           versionCount={buffer.versionCount}
@@ -236,7 +259,7 @@ export function LicenseMatrix({ search }: { search: LicensesPageSearch }) {
         count={buffer.count + buffer.copyCount}
         onCancel={guard.cancel}
         onConfirm={guard.confirm}
-        open={guard.asking}
+        open={guard.asking && !locked}
       />
     </LicenseMatrixEditingProvider>
   );

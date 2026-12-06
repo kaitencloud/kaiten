@@ -45,6 +45,23 @@ export const selectMatrixVersionUnsaved = (
   state.notes.has(versionSlug) ||
   state.copies.has(versionSlug);
 
+/**
+ * Whether one of `publishedSlugs`, the published versions of a family, has a
+ * change that a save puts on the family's draft by default: a value, or a
+ * mark. Their note texts are written on them in place, and are not counted.
+ */
+export const selectMatrixDraftContinued = (
+  state: LicenseMatrixBufferStoreState,
+  publishedSlugs: readonly string[],
+) =>
+  publishedSlugs.some(
+    (slug) =>
+      state.edits.has(slug) ||
+      [...(state.notes.get(slug)?.values() ?? [])].some(
+        (edit) => edit.after.toDecide,
+      ),
+  );
+
 /** How many versions have a cell changed, its grant or its note. */
 export const selectMatrixEditedVersionCount = (
   state: LicenseMatrixBufferStoreState,

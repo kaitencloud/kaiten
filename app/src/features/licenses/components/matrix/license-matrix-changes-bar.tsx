@@ -6,6 +6,8 @@ type LicenseMatrixChangesBarProps = {
   copyCount?: number;
   /** Cells changed and not saved. */
   count: number;
+  /** A save is running: nothing is discarded or reviewed meanwhile. */
+  locked?: boolean;
   onDiscard: () => void;
   /** Opens the review of the changes; the button is absent until it is given. */
   onReview?: () => void;
@@ -20,6 +22,7 @@ type LicenseMatrixChangesBarProps = {
 export function LicenseMatrixChangesBar({
   copyCount = 0,
   count,
+  locked = false,
   onDiscard,
   onReview,
   versionCount,
@@ -54,11 +57,17 @@ export function LicenseMatrixChangesBar({
           : null}
       </p>
       <div className="flex items-center gap-2 sm:ml-auto">
-        <Button onClick={onDiscard} size="sm" type="button" variant="ghost">
+        <Button
+          disabled={locked}
+          onClick={onDiscard}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
           {t('Pages.Licenses.Matrix.Changes.discard')}
         </Button>
         {onReview ? (
-          <Button onClick={onReview} size="sm" type="button">
+          <Button disabled={locked} onClick={onReview} size="sm" type="button">
             {t('Pages.Licenses.Matrix.Changes.review')}
           </Button>
         ) : null}

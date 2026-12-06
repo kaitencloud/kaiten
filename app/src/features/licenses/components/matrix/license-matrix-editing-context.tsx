@@ -1,8 +1,14 @@
 import { createContext, type ReactNode, useContext } from 'react';
 import type { LicenseMatrixBuffer } from '../../hooks/use-license-matrix-buffer';
 
-/** What a cell needs to edit itself: the buffer and what the session may do. */
-export type LicenseMatrixEditing = LicenseMatrixBuffer['editing'];
+/**
+ * What a cell needs to edit itself: the buffer and what the session may do,
+ * and whether a save is running, during which nothing of the grid edits the
+ * buffer or publishes.
+ */
+export type LicenseMatrixEditing = LicenseMatrixBuffer['editing'] & {
+  locked: boolean;
+};
 
 const Context = createContext<LicenseMatrixEditing | null>(null);
 

@@ -2399,6 +2399,10 @@ export default {
             'Save or discard the changes of this version before you publish it',
           publishToDecide:
             'Decide the cells of this version marked to decide before you publish it',
+          publishContinued:
+            'Save or discard the changes of a published version of this license first: saving puts them on this draft',
+          publishSaving:
+            'Wait for the save to end before you publish this version',
           toDecide_one: '{{count}} to decide',
           toDecide_other: '{{count}} to decide',
           noInstance: 'No instance',
@@ -2496,6 +2500,7 @@ export default {
           retry: 'Try again',
           keepEditing: 'Keep editing',
           save: 'Save as drafts',
+          saving: 'Saving…',
           overwrite: 'Overwrite and save',
           routeNew: 'v{{from}}, published → v{{to}}, draft',
           routeNewUnknown: 'v{{from}}, published → new draft',

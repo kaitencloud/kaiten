@@ -2441,6 +2441,10 @@ export default {
             'Enregistrez ou abandonnez les modifications de cette version avant de la publier',
           publishToDecide:
             'Décidez les cellules de cette version marquées « À décider » avant de la publier',
+          publishContinued:
+            'Enregistrez ou abandonnez d’abord les modifications d’une version publiée de cette licence : les enregistrer les met sur ce brouillon',
+          publishSaving:
+            'Attendez la fin de l’enregistrement avant de publier cette version',
           toDecide_one: '{{count}} à décider',
           toDecide_other: '{{count}} à décider',
           noInstance: 'Aucune instance',
@@ -2542,6 +2546,7 @@ export default {
           retry: 'Réessayer',
           keepEditing: 'Continuer à modifier',
           save: 'Enregistrer en brouillons',
+          saving: 'Enregistrement…',
           overwrite: 'Écraser et enregistrer',
           routeNew: 'v{{from}}, publiée → v{{to}}, brouillon',
           routeNewUnknown: 'v{{from}}, publiée → nouveau brouillon',

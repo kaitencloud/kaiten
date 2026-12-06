@@ -35,6 +35,7 @@ export type {
 } from './license-matrix-buffer-store';
 export { createLicenseMatrixBufferStore } from './license-matrix-buffer-store';
 export {
+  selectMatrixDraftContinued,
   selectMatrixEdit,
   selectMatrixEditCount,
   selectMatrixEditedVersionCount,

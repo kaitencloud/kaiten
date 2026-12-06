@@ -280,6 +280,7 @@ describe('LicenseMatrixEditableCell', () => {
     const editing: LicenseMatrixEditing = {
       ...buffer,
       aiAvailable: true,
+      locked: false,
       mayCreateVersion: true,
       mayUpdate: true,
       ...rights,
@@ -360,6 +361,11 @@ describe('LicenseMatrixEditableCell', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('offers no editor, nor the note’s, while a save runs', () => {
+    renderCell({ locked: true }, 'DRAFT');
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
   it('offers the note alone on an archived version', async () => {
     const user = userEvent.setup();
     const { store } = renderCell({}, 'ARCHIVED');
@@ -416,7 +422,13 @@ describe('LicenseMatrixEditableCell', () => {
     const buffer = createLicenseMatrixBufferStore();
     render(
       <LicenseMatrixEditingProvider
-        value={{ ...buffer, aiAvailable: true, mayCreateVersion: true, mayUpdate: true }}
+        value={{
+          ...buffer,
+          aiAvailable: true,
+          locked: false,
+          mayCreateVersion: true,
+          mayUpdate: true,
+        }}
       >
         <LicenseMatrixEditableCell
           addons={undefined}

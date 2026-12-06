@@ -15,6 +15,7 @@ import type {
 } from '../../utils/license-matrix-rows.utils';
 import { countToDecide } from '../../utils/license-matrix-notes.utils';
 import { LicenseMatrixColumnHead } from './license-matrix-column-head';
+import { useLicenseMatrixEditing } from './license-matrix-editing-context';
 import { LicenseMatrixGroup, matrixColumnKey } from './license-matrix-group';
 
 type LicenseMatrixGridProps = {
@@ -34,6 +35,8 @@ type LicenseMatrixGridProps = {
 /** "+" at the right of the head: a new licence, as a new column. */
 function NewLicenseCell({ onNewLicense }: { onNewLicense: () => void }) {
   const { t } = useTranslation();
+  // Held while a save runs, as the rest of the grid is.
+  const { locked } = useLicenseMatrixEditing();
   const label = t('Pages.Licenses.Matrix.NewLicense.open');
 
   return (
@@ -41,6 +44,7 @@ function NewLicenseCell({ onNewLicense }: { onNewLicense: () => void }) {
       <Button
         aria-label={label}
         className="size-7"
+        disabled={locked}
         onClick={onNewLicense}
         size="icon"
         title={label}

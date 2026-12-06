@@ -15,9 +15,16 @@ import {
   LicensePriceSummaryText,
   type LicenseWithPrices,
 } from '@/domains/billing';
-import { selectMatrixVersionUnsaved } from '../../store';
+import {
+  selectMatrixDraftContinued,
+  selectMatrixVersionUnsaved,
+} from '../../store';
 import type { LicenseWithInstances } from '../../types';
-import type { MatrixColumn } from '../../utils/license-matrix-columns.utils';
+import {
+  type MatrixColumn,
+  type MatrixFamily,
+  newestDraftSlug,
+} from '../../utils/license-matrix-columns.utils';
 import { LIFECYCLE_LABEL_KEYS } from '../../utils/license-lifecycle-keys';
 import { getLicenseLifecycleState } from '../../utils/license-lifecycle.utils';
 import { LicenseLifecycleAction } from '../license-lifecycle-action';
@@ -81,29 +88,56 @@ function renderVersion(item: { label: string; value: string }) {
 }
 
 /** Why a draft cannot be published from its head, as the key that says it. */
-function publishHeldKey(unsaved: boolean, toDecide: number) {
-  if (unsaved) return 'Pages.Licenses.Matrix.Head.publishUnsaved';
-  if (toDecide > 0) return 'Pages.Licenses.Matrix.Head.publishToDecide';
+function publishHeldKey(held: {
+  continued: boolean;
+  locked: boolean;
+  toDecide: number;
+  unsaved: boolean;
+}) {
+  if (held.locked) return 'Pages.Licenses.Matrix.Head.publishSaving';
+  if (held.unsaved) return 'Pages.Licenses.Matrix.Head.publishUnsaved';
+  if (held.continued) return 'Pages.Licenses.Matrix.Head.publishContinued';
+  if (held.toDecide > 0) return 'Pages.Licenses.Matrix.Head.publishToDecide';
   return undefined;
 }
 
 /**
+ * The published versions of a family whose changes a save puts on this
+ * draft by default: those of its family, when it is the family's newest.
+ */
+const continuedFrom = (family: MatrixFamily, license: LicenseWithInstances) =>
+  newestDraftSlug(family) === license.slug
+    ? family.versions.flatMap((version) =>
+        getLicenseLifecycleState(version) === 'PUBLISHED' && version.slug
+          ? [version.slug]
+          : [],
+      )
+    : [];
+
+/**
  * Publishes a draft from its head, with the confirmation and the
- * `license.publish` permission of the License page. Not while the matrix
- * holds changes of the version not saved: it would be published without
- * them, and they would then go to a new draft. Not while cells are to
- * decide either: the server refuses it (`PublishLicense.CellsToDecide`).
+ * `license.publish` permission of the License page. Not while a save runs,
+ * nor while the matrix holds changes not saved that go to this draft, its
+ * own or those of a published version of its family that a save continues
+ * it with: it would be published without them, and they would then go to a
+ * new draft. Not while cells are to decide either: the server refuses it
+ * (`PublishLicense.CellsToDecide`).
  */
 function PublishDraft({
+  family,
   license,
   toDecide,
 }: {
+  family: MatrixFamily;
   license: LicenseWithInstances;
   toDecide: number;
 }) {
-  const { store } = useLicenseMatrixEditing();
+  const { locked, store } = useLicenseMatrixEditing();
   const unsaved = useStore(store, (state) =>
     selectMatrixVersionUnsaved(state, license.slug ?? ''),
+  );
+  const continued = useStore(store, (state) =>
+    selectMatrixDraftContinued(state, continuedFrom(family, license)),
   );
 
   return (
@@ -111,7 +145,12 @@ function PublishDraft({
       <LicenseLifecycleAction
         appearance="row"
         license={license}
-        unavailableKey={publishHeldKey(unsaved, toDecide)}
+        unavailableKey={publishHeldKey({
+          continued,
+          locked,
+          toDecide,
+          unsaved,
+        })}
       />
     </div>
   );
@@ -214,7 +253,7 @@ export function LicenseMatrixColumnHead({
       <InstanceCount license={license} />
       <ToDecideCount count={toDecide} />
       {getLicenseLifecycleState(license) === 'DRAFT' ? (
-        <PublishDraft license={license} toDecide={toDecide} />
+        <PublishDraft family={family} license={license} toDecide={toDecide} />
       ) : null}
       {draft ? (
         <Button

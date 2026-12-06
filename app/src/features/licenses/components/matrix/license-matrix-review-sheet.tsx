@@ -81,6 +81,10 @@ function ReviewColumns({
  * What saving writes, licence by licence, read again from the server when the
  * sheet opens: where each column's changes go, each value before and after,
  * and the cells someone else saved meanwhile. Saving writes drafts only.
+ *
+ * While the save runs the sheet stays open and still: no Escape, no click
+ * outside, no close button and none of its controls, so that nothing changes
+ * the buffer the save is writing from.
  */
 export function LicenseMatrixReviewSheet(props: LicenseMatrixReviewSheetProps) {
   const { t } = useTranslation();
@@ -89,6 +93,14 @@ export function LicenseMatrixReviewSheet(props: LicenseMatrixReviewSheetProps) {
   const conflicts = state.status === 'ready' ? state.snapshot.conflicts : [];
   const canSave =
     state.status === 'ready' && review.plans.some((plan) => !plan.blocked);
+  const { saving } = review;
+
+  function saveLabel() {
+    if (saving) return t(`${REVIEW}.saving`);
+    return conflicts.length > 0
+      ? t(`${REVIEW}.overwrite`)
+      : t(`${REVIEW}.save`);
+  }
 
   function renderBody() {
     switch (state.status) {
@@ -123,29 +135,40 @@ export function LicenseMatrixReviewSheet(props: LicenseMatrixReviewSheetProps) {
 
   return (
     <Sheet
-      onOpenChange={(open) => !open && review.close()}
+      onOpenChange={(open) => !open && !saving && review.close()}
       open={state.status !== 'closed'}
     >
-      <SheetContent className="w-full gap-0 sm:max-w-xl">
+      <SheetContent
+        aria-busy={saving}
+        className="w-full gap-0 sm:max-w-xl"
+        showCloseButton={!saving}
+      >
         <SheetHeader className="border-b">
           <SheetTitle>{t(`${REVIEW}.title`)}</SheetTitle>
           <SheetDescription>{t(`${REVIEW}.description`)}</SheetDescription>
         </SheetHeader>
-        <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-4">
+        {/* Disabled as a whole while the save runs, and still read. */}
+        <fieldset
+          className="m-0 flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto border-0 p-4"
+          disabled={saving}
+        >
           {renderBody()}
-        </div>
+        </fieldset>
         <SheetFooter className="flex-row justify-end border-t">
-          <Button onClick={review.close} type="button" variant="outline">
+          <Button
+            disabled={saving}
+            onClick={review.close}
+            type="button"
+            variant="outline"
+          >
             {t(`${REVIEW}.keepEditing`)}
           </Button>
           <Button
-            disabled={!canSave || review.saving}
+            disabled={!canSave || saving}
             onClick={() => void review.confirm()}
             type="button"
           >
-            {conflicts.length > 0
-              ? t(`${REVIEW}.overwrite`)
-              : t(`${REVIEW}.save`)}
+            {saveLabel()}
           </Button>
         </SheetFooter>
       </SheetContent>

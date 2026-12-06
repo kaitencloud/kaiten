@@ -5,6 +5,7 @@ import {
   type SetMatrixEditInput,
 } from '../license-matrix-buffer-store';
 import {
+  selectMatrixDraftContinued,
   selectMatrixEdit,
   selectMatrixEditCount,
   selectMatrixEditedVersionCount,
@@ -239,6 +240,27 @@ describe('createLicenseMatrixBufferStore', () => {
     expect(selectMatrixEdit(store.state, 'pro-v2', 'seats')?.after).toEqual(
       hundred,
     );
+  });
+
+  it('holds the family draft while a published version has a value or a mark that goes to it', () => {
+    const { actions, store } = createLicenseMatrixBufferStore();
+    const note = (toDecide: boolean) => ({
+      entitlementSlug: 'sso',
+      familyKey: 'family-pro',
+      loaded: { note: '', toDecide: false },
+      value: { note: 'Ask', toDecide },
+      versionSlug: 'pro',
+    });
+
+    // A note's text is written on the published version itself.
+    actions.setNote(note(false));
+    expect(selectMatrixDraftContinued(store.state, ['pro'])).toBe(false);
+    actions.setNote(note(true));
+    expect(selectMatrixDraftContinued(store.state, ['pro'])).toBe(true);
+    actions.discardAll();
+    actions.setEdit(seatsOnPro(eighty));
+    expect(selectMatrixDraftContinued(store.state, ['pro'])).toBe(true);
+    expect(selectMatrixDraftContinued(store.state, ['starter'])).toBe(false);
   });
 
   it('remembers an unfinished draft until it is finished, and forgets it on Discard', () => {

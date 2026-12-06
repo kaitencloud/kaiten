@@ -46,7 +46,10 @@ function snapshotOf(
   };
 }
 
-function renderSheet(snapshot: MatrixSaveSnapshot | 'reading') {
+function renderSheet(
+  snapshot: MatrixSaveSnapshot | 'reading',
+  saving = false,
+) {
   const review: LicenseMatrixReview = {
     choices: new Map(),
     choose: vi.fn(),
@@ -63,7 +66,7 @@ function renderSheet(snapshot: MatrixSaveSnapshot | 'reading') {
             catalogue,
           }),
     reload: vi.fn(async () => undefined),
-    saving: false,
+    saving,
     state:
       snapshot === 'reading'
         ? { status: 'reading' }
@@ -221,5 +224,36 @@ describe('LicenseMatrixReviewSheet', () => {
       `${REVIEW}.Blocked.archived`,
     );
     expect(saveButton()).toBeDisabled();
+  });
+
+  it('stays open and still while the save runs: no Escape, no close button, no control', async () => {
+    const user = userEvent.setup();
+    const review = renderSheet(
+      snapshotOf(
+        [edit('pro', 'seats', limit(50), limit(80))],
+        'pro-v2',
+        new Map([
+          ['pro', pro],
+          ['pro-v2', proDraft],
+        ]),
+      ),
+      true,
+    );
+
+    expect(
+      screen.getByRole('button', { name: `${REVIEW}.saving` }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: `${REVIEW}.keepEditing` }),
+    ).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Common.close' })).toBeNull();
+    // The choice of the draft is held too, and the review still reads.
+    const section = screen.getByRole('region', { name: 'Pro' });
+    for (const choice of within(section).getAllByRole('button')) {
+      expect(choice).toBeDisabled();
+    }
+    await user.keyboard('{Escape}');
+    expect(review.close).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeVisible();
   });
 });
