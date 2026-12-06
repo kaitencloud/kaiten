@@ -60,7 +60,7 @@ function emptyMessage(
 /**
  * Saves the columns shown as a CSV, each cell in words, as saved: with
  * "differences only", its rows are those that differ as saved, not those an
- * unsaved edit keeps on screen.
+ * unsaved edit keeps on screen. The toolbar says so while edits are pending.
  */
 function exportCsv(
   t: TFunction,
@@ -72,7 +72,7 @@ function exportCsv(
       name: column.family.name,
       number: column.license.version,
     });
-  const csv = buildMatrixCsv(view.columns, view.savedGroups, view.context, {
+  const csv = buildMatrixCsv(view, {
     cell: cellLabel,
     column: columnName,
     entitlement: t('Pages.Licenses.Matrix.Csv.entitlement'),
@@ -233,6 +233,7 @@ export function LicenseMatrix({ search }: { search: LicensesPageSearch }) {
         <LicenseMatrixToolbar
           columnCount={view.columns.length}
           diff={matrix.diff}
+          exportsSaved={buffer.count > 0}
           families={view.families}
           onDiffChange={write.setDiff}
           onExport={() => exportCsv(t, view, cellLabel)}

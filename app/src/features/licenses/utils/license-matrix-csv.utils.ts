@@ -23,16 +23,26 @@ type MatrixCsvLabels = {
 };
 
 /**
- * The matrix as shown, as saved: the rows and the columns on screen, the
- * groups folded or not, each cell in the words it is read in, a combined
- * entitlement as the total its saved sources make. Each version has three
- * columns: the value ("to decide" for a cell to decide), the note's text, and
- * whether the cell is to decide, so that a sheet can filter on it.
+ * What the CSV is written from: the columns shown, the saved grants and notes,
+ * and the rows chosen from the saved values (`savedGroups`). It has no rows
+ * chosen with the unsaved edits, so that none can reach the file.
+ */
+export type MatrixCsvSource = {
+  columns: readonly MatrixColumn[];
+  context: MatrixCellContext;
+  savedGroups: readonly MatrixRowGroup[];
+};
+
+/**
+ * The matrix as saved: the columns on screen, the rows "differences only"
+ * keeps as saved (never those an unsaved edit keeps on screen or makes read
+ * alike), the groups folded or not, each cell in the words it is read in, a
+ * combined entitlement as the total its saved sources make. Each version has
+ * three columns: the value ("to decide" for a cell to decide), the note's
+ * text, and whether the cell is to decide, so that a sheet can filter on it.
  */
 export function buildMatrixCsv(
-  columns: readonly MatrixColumn[],
-  groups: readonly MatrixRowGroup[],
-  context: MatrixCellContext,
+  { columns, context, savedGroups }: MatrixCsvSource,
   labels: MatrixCsvLabels,
 ): string {
   const header = [
@@ -45,7 +55,7 @@ export function buildMatrixCsv(
       labels.toDecide(column),
     ]),
   ];
-  const rows = groups.flatMap((group) =>
+  const rows = savedGroups.flatMap((group) =>
     group.rows.map((row) => [
       group.name ?? labels.noGroup,
       row.entitlement.name,

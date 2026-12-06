@@ -2429,6 +2429,7 @@ export default {
           columnsLabel: 'Licences affichées',
           archived: 'Archivée',
           export: 'Exporter en CSV',
+          exportSaved: 'Exporte les valeurs enregistrées seulement',
         },
         Head: {
           chooseVersion: 'Version de {{name}} affichée',

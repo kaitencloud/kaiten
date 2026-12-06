@@ -2387,6 +2387,7 @@ export default {
           columnsLabel: 'Licenses shown',
           archived: 'Archived',
           export: 'Export CSV',
+          exportSaved: 'Exports the saved values only',
         },
         Head: {
           chooseVersion: 'Version of {{name}} shown',

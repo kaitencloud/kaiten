@@ -267,7 +267,7 @@ describe('the CSV export', () => {
       toDecide: (column: MatrixColumn) => `${column.family.name} v${column.license.version} to decide`,
       toDecideMark: 'yes',
     };
-    const csv = buildMatrixCsv(columns, groups, context, labels);
+    const csv = buildMatrixCsv({ columns, context, savedGroups: groups }, labels);
 
     expect(Papa.parse(csv).data).toEqual([
       ['Group', 'Entitlement', 'Slug', 'Starter v1', 'Starter v1 note', 'Starter v1 to decide'],
@@ -287,9 +287,7 @@ describe('the CSV export', () => {
     ] as MatrixVersionGrants[];
     const groups = buildMatrixRowGroups([entitlement('seats')], '');
     const csv = buildMatrixCsv(
-      columns,
-      groups,
-      contextOf(versions),
+      { columns, context: contextOf(versions), savedGroups: groups },
       {
         cell: (cell) => cell.kind,
         column: () => 'Starter v1',

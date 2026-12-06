@@ -15,6 +15,11 @@ import { LicenseMatrixColumnPicker } from './license-matrix-column-picker';
 type LicenseMatrixToolbarProps = {
   columnCount: number;
   diff: boolean;
+  /**
+   * The buffer holds unsaved edits: the export says it writes the saved
+   * values, which the grid no longer shows alone.
+   */
+  exportsSaved: boolean;
   families: MatrixFamily[];
   onDiffChange: (diff: boolean) => void;
   onExport: () => void;
@@ -25,10 +30,15 @@ type LicenseMatrixToolbarProps = {
   shownFamilies: ReadonlySet<string>;
 };
 
-/** The search on the rows, "differences only", the licences shown and the export. */
+/**
+ * The search on the rows, "differences only", the licences shown and the
+ * export. While edits are pending, a line beside the export, which describes
+ * its button, says the file holds the saved values only.
+ */
 export function LicenseMatrixToolbar(props: LicenseMatrixToolbarProps) {
   const { t } = useTranslation();
   const diffId = useId();
+  const exportNoteId = useId();
   // Typed text is the field's own: the URL follows it, and never rewrites it
   // under the cursor.
   const [q, setQ] = useState(props.q);
@@ -86,7 +96,13 @@ export function LicenseMatrixToolbar(props: LicenseMatrixToolbarProps) {
           onToggle={props.onToggleFamily}
           shown={props.shownFamilies}
         />
+        {props.exportsSaved ? (
+          <span className="text-xs text-muted-foreground" id={exportNoteId}>
+            {t('Pages.Licenses.Matrix.Toolbar.exportSaved')}
+          </span>
+        ) : null}
         <Button
+          aria-describedby={props.exportsSaved ? exportNoteId : undefined}
           onClick={props.onExport}
           size="sm"
           type="button"
