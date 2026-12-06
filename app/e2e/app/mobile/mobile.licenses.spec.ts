@@ -207,4 +207,36 @@ test.describe('the licence matrix, on the narrowest phone', () => {
     await expectWithinScreen(editor);
     await expectNoHorizontalScroll(page, WIDTH);
   });
+  // A phone with its keyboard open leaves the editor a third of its height:
+  // the tallest editors scroll inside their popover, down to Apply.
+  test('keeps Apply of the soft-limit and configuration editors reachable with the keyboard open', async ({
+    page,
+  }) => {
+    await installLicenseAppMocks(page, createLicenseMatrixSaveModel());
+    const matrix = new LicenseMatrixDriver(page);
+    await matrix.goto(2);
+    await page.setViewportSize({ height: 420, width: WIDTH });
+
+    for (const entitlement of ['Seats', 'Branding']) {
+      const editor = await matrix.openEditor(entitlement, 'Pro');
+      if (entitlement === 'Seats') {
+        // Soft, with its overage: the number editor at its tallest.
+        await expect(
+          editor.getByRole('textbox', { name: /Overage/ }),
+        ).toBeVisible();
+      }
+      const popover = page.locator('[data-slot="popover-content"][data-open]');
+      const box = await popover.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box?.y ?? -1).toBeGreaterThanOrEqual(0);
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(420);
+
+      const apply = editor.getByRole('button', { name: 'Apply' });
+      await apply.scrollIntoViewIfNeeded();
+      await expect(apply).toBeInViewport();
+      await expectWithinScreen(popover);
+      await editor.getByRole('button', { name: 'Cancel' }).click();
+      await expect(editor).toBeHidden();
+    }
+  });
 });

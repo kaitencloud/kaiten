@@ -22,7 +22,8 @@ type LicenseMatrixCellPopoverProps = {
 /**
  * A cell's editor, opened beside it. The focus stays in the editor until it
  * is applied, cancelled or closed with Escape, as in a dialog; the page around
- * it is not locked.
+ * it is not locked. It is never taller than the room the screen leaves it, and
+ * scrolls inside when its editor is taller.
  */
 export function LicenseMatrixCellPopover({
   editor,
@@ -48,9 +49,16 @@ export function LicenseMatrixCellPopover({
       >
         {trigger}
       </PopoverTrigger>
+      {/* No taller than the room beside the cell, and scrolling inside: on a
+          phone with its keyboard open, the soft-limit and configuration
+          editors stay usable to their Apply. */}
       <PopoverContent
         align="start"
-        className={cn(wide ? 'w-96' : 'w-80', 'max-w-[calc(100vw-2rem)]')}
+        className={cn(
+          wide ? 'w-96' : 'w-80',
+          'max-h-(--available-height) max-w-[calc(100vw-2rem)] overflow-y-auto',
+        )}
+        collisionPadding={8}
       >
         {open ? editor(close) : null}
         {/* What lets a touch screen reader leave the editor, whose focus it
