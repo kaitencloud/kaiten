@@ -366,10 +366,6 @@ export const aiPricingSnapshot = (
   specificity: specificityOf(rule),
 });
 
-/** The transaction ids of Acme Production's feed, newest first, for specs. */
-export const ACME_TRANSACTION = (index: number) =>
-  `txn_acme_${String(index + 1).padStart(3, '0')}`;
-
 const NEWEST_REPORT_SEQ = 4_820;
 
 /** A refund's id, a UUID numbered by its place in the journal. */

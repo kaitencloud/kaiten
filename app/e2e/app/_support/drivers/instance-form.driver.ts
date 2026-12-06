@@ -94,12 +94,6 @@ export class InstanceFormDriver {
     return this.page.getByRole('button', { name: 'Next', exact: true }).last();
   }
 
-  previousButton(): Locator {
-    return this.page
-      .getByRole('button', { name: 'Previous', exact: true })
-      .last();
-  }
-
   createButton(): Locator {
     return this.page.getByRole('button', {
       name: 'Create Instance',

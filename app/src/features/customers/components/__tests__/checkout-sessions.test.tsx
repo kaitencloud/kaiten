@@ -15,6 +15,7 @@ import {
   handleListPublishableKeys,
 } from '@/api-client/msw.gen';
 import {
+  createLoadedPageClient,
   refusal,
   renderWithClient,
   sessionToken,
@@ -25,6 +26,7 @@ import {
   buildPublishableKey,
 } from '../../../../../e2e/app/_support/fixtures';
 import { billingCapabilitiesProfiles } from '../../../../../e2e/app/_support/model/billing-capabilities';
+import { checkoutSessionsQueryOptions } from '../../queries';
 import { CheckoutSessionsPageContent } from '..';
 
 const getAuthToken = vi.hoisted(() => vi.fn());
@@ -135,7 +137,12 @@ const onOpen = vi.fn();
 const onClose = vi.fn();
 const onStatusSeedDropped = vi.fn();
 
-function page(search: { session?: string; status?: string } = {}) {
+// The page as its route draws it: the list of sessions is loaded first, so the page never
+// suspends, and never shows a fallback that React keeps for 300 ms before the page.
+async function page(search: { session?: string; status?: string } = {}) {
+  const client = createLoadedPageClient();
+  await client.ensureQueryData(checkoutSessionsQueryOptions());
+
   return renderWithClient(
     <Suspense fallback={null}>
       <CheckoutSessionsPageContent
@@ -145,6 +152,7 @@ function page(search: { session?: string; status?: string } = {}) {
         search={search}
       />
     </Suspense>,
+    client,
   );
 }
 
@@ -162,7 +170,7 @@ beforeEach(() => {
 describe('the list of checkouts', () => {
   it('lists every checkout with who started it, what it asks for and what it created', async () => {
     serve();
-    page();
+    await page();
 
     expect(await screen.findByRole('row', { name: /dana@hooli.test/ })).toBeVisible();
     const completed = row('alice@acme.test');
@@ -182,7 +190,7 @@ describe('the list of checkouts', () => {
 
   it('names the key whose page started a checkout, by its label once the keys are read', async () => {
     serve();
-    page();
+    await page();
 
     await waitFor(() =>
       expect(within(row('dana@hooli.test')).getByText('Checkout page')).toBeVisible(),
@@ -191,7 +199,7 @@ describe('the list of checkouts', () => {
 
   it('says on an expired checkout that its customer and instance stay', async () => {
     serve();
-    page();
+    await page();
 
     expect(
       within(await screen.findByRole('row', { name: /finance@globex.test/ })).getByText(
@@ -203,7 +211,7 @@ describe('the list of checkouts', () => {
 
   it('opens the panel of a checkout from its row, whose e-mail is the link to it, and not from the other links in it', async () => {
     serve();
-    page();
+    await page();
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('row', { name: /alice@acme.test/ }));
@@ -219,7 +227,7 @@ describe('the list of checkouts', () => {
 
   it('narrows in the browser by the search, and says when nothing matches', async () => {
     serve();
-    page();
+    await page();
     const user = userEvent.setup();
 
     await screen.findByRole('row', { name: /dana@hooli.test/ });
@@ -235,7 +243,7 @@ describe('the list of checkouts', () => {
 
   it('opens already narrowed on the status a link names', async () => {
     serve();
-    page({ status: 'expired' });
+    await page({ status: 'expired' });
 
     expect(await screen.findByRole('row', { name: /finance@globex.test/ })).toBeVisible();
     expect(screen.queryByRole('row', { name: /dana@hooli.test/ })).toBeNull();
@@ -243,7 +251,7 @@ describe('the list of checkouts', () => {
 
   it('says there is no checkout when the organization has none', async () => {
     serve({ sessions: [] });
-    page();
+    await page();
 
     expect(await screen.findByTestId('checkout-sessions-empty')).toHaveTextContent(
       'No checkout yet',
@@ -253,7 +261,7 @@ describe('the list of checkouts', () => {
   it('asks the API for no key, and shows the id, for a session that may not read them', async () => {
     getAuthToken.mockResolvedValue(sessionToken(['read:billing']));
     const keyReads = serve();
-    page();
+    await page();
 
     expect(await screen.findByRole('row', { name: /dana@hooli.test/ })).toBeVisible();
     expect(within(row('dana@hooli.test')).getByText('pk-checkout')).toBeVisible();
@@ -262,7 +270,7 @@ describe('the list of checkouts', () => {
 
   it('shows the id of a key the list does not hold', async () => {
     serve({ keys: [] });
-    page();
+    await page();
 
     await screen.findByRole('row', { name: /dana@hooli.test/ });
     await waitFor(() =>
@@ -300,7 +308,7 @@ describe('the names of what a checkout points at', () => {
     getAuthToken.mockResolvedValue(sessionToken(READ_NAMES));
     serve();
     serveNames();
-    page();
+    await page();
 
     const completed = await screen.findByRole('row', { name: /alice@acme.test/ });
     expect(within(completed).getByText('bought-online')).toBeVisible();
@@ -320,7 +328,7 @@ describe('the names of what a checkout points at', () => {
     getAuthToken.mockResolvedValue(sessionToken(READ_NAMES));
     serve();
     serveNames();
-    page();
+    await page();
     const user = userEvent.setup();
 
     await screen.findByRole('row', { name: /dana@hooli.test/ });
@@ -340,7 +348,7 @@ describe('the names of what a checkout points at', () => {
       }),
     );
     serve();
-    page();
+    await page();
 
     const completed = await screen.findByRole('row', { name: /alice@acme.test/ });
     expect(within(completed).getByRole('link', { name: 'bought-online' })).toBeVisible();
@@ -352,7 +360,7 @@ describe('the names of what a checkout points at', () => {
 describe('the columns of the list', () => {
   it('shows when each checkout was made and when it expires, the date apart from the time', async () => {
     serve();
-    page();
+    await page();
 
     const headers = (await screen.findAllByRole('columnheader')).map((header) => header.textContent);
     expect(headers).toEqual([
@@ -374,7 +382,7 @@ describe('the panel of a checkout', () => {
   it('is titled with the e-mail the list holds while the checkout is read', async () => {
     serve();
     server.use(handleGetCheckoutSessionAdmin(() => new Promise<never>(() => {})));
-    page({ session: 'cs-completed' });
+    await page({ session: 'cs-completed' });
 
     expect(await screen.findByRole('heading', { name: 'alice@acme.test' })).toBeVisible();
     expect(screen.getByRole('status', { name: 'Loading the checkout' })).toBeVisible();
@@ -382,7 +390,7 @@ describe('the panel of a checkout', () => {
 
   it('takes the focus itself when it opens, so that no ring is drawn round its body', async () => {
     serve();
-    page({ session: 'cs-completed' });
+    await page({ session: 'cs-completed' });
 
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(dialog).toHaveFocus());
@@ -391,7 +399,7 @@ describe('the panel of a checkout', () => {
 
   it('reads the checkout from the API and shows what it returns', async () => {
     serve();
-    page({ session: 'cs-completed' });
+    await page({ session: 'cs-completed' });
 
     const detail = await screen.findByTestId('checkout-session-detail');
     expect(within(detail).getByText('alice@acme.test')).toBeVisible();
@@ -404,7 +412,7 @@ describe('the panel of a checkout', () => {
 
   it('shows the busy state while the checkout is on its way', async () => {
     serve();
-    page({ session: 'cs-completed' });
+    await page({ session: 'cs-completed' });
 
     expect(await screen.findByRole('status', { name: 'Loading the checkout' })).toBeVisible();
     expect(await screen.findByTestId('checkout-session-detail')).toBeVisible();
@@ -412,7 +420,7 @@ describe('the panel of a checkout', () => {
 
   it('says on an expired checkout that its customer and instance remain, for the vendor to delete', async () => {
     serve();
-    page({ session: 'cs-expired' });
+    await page({ session: 'cs-expired' });
 
     expect(await screen.findByTestId('checkout-session-expired-note')).toHaveTextContent(
       'for you to delete',
@@ -421,7 +429,7 @@ describe('the panel of a checkout', () => {
 
   it('says a checkout is gone, as the API answers 404 for one it deleted', async () => {
     serve();
-    page({ session: 'cs-deleted' });
+    await page({ session: 'cs-deleted' });
 
     expect(await screen.findByTestId('checkout-session-gone')).toHaveTextContent(
       'no longer exists',
@@ -441,7 +449,7 @@ describe('the panel of a checkout', () => {
             ),
       ),
     );
-    page({ session: 'cs-open' });
+    await page({ session: 'cs-open' });
     const user = userEvent.setup();
 
     expect(await screen.findByText('The checkouts are not available right now')).toBeVisible();
@@ -453,7 +461,7 @@ describe('the panel of a checkout', () => {
 
   it('closes by dropping the checkout from the address', async () => {
     serve();
-    page({ session: 'cs-open' });
+    await page({ session: 'cs-open' });
     const user = userEvent.setup();
 
     await screen.findByTestId('checkout-session-detail');
@@ -466,7 +474,7 @@ describe('the panel of a checkout', () => {
 describe('the tabs of the section', () => {
   it('list the checkouts beside the customers and the instances where billing offers them', async () => {
     serve();
-    page();
+    await page();
 
     await screen.findByRole('row', { name: /dana@hooli.test/ });
     await waitFor(() =>

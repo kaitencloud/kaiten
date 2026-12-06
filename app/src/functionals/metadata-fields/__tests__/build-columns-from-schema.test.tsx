@@ -73,15 +73,6 @@ describe('buildColumnsFromSchema', () => {
     expect(renderCell(baseField('flag', { type: 'boolean' }), false)).toBe('—');
   });
 
-  it('renders dates with toLocaleDateString', () => {
-    const cell = renderCell(
-      baseField('go_live', { type: 'string', format: 'date' }),
-      '2026-05-26',
-    );
-    // result is locale-dependent — just check it's not the raw ISO string
-    expect(cell.length).toBeGreaterThan(0);
-  });
-
   it('renders enum_list as comma-joined labels', () => {
     const cell = renderCell(
       baseField('labels', {

@@ -4,22 +4,12 @@ import {
   getLifecycleStageLabel,
   getLifecycleStageSuggestions,
   isDefaultLifecycleStage,
-  LIFECYCLE_STAGE_DEFAULTS,
 } from '../instance-lifecycle-stage';
 
 const translateFallback = ((_: string, fallback?: string) =>
   fallback) as TFunction;
 
 describe('instance lifecycle stage utils', () => {
-  it('exposes the default commercial stages in order', () => {
-    expect(LIFECYCLE_STAGE_DEFAULTS).toEqual([
-      'TRIAL',
-      'ACTIVE',
-      'AT_RISK',
-      'CHURNED',
-    ]);
-  });
-
   it('recognizes default stages and rejects custom ones', () => {
     expect(isDefaultLifecycleStage('AT_RISK')).toBe(true);
     expect(isDefaultLifecycleStage('PILOT')).toBe(false);

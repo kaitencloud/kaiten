@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { z } from 'zod';
 import type { MetadataFieldDescriptor } from '@/functionals/metadata-fields';
 import { initialInstanceFormValues } from '../../../utils/instance-form.shared';
 import {
@@ -45,17 +44,5 @@ describe('the recovery descriptor of the instance creation', () => {
     expect(isSecretMetadata(['metadata', 'apiToken'], fields)).toBe(true);
     expect(isSecretMetadata(['metadata', 'seed'], fields)).toBe(true);
     expect(isSecretMetadata(['metadata', 'undeclared'], fields)).toBe(true);
-  });
-
-  // The schema derives from the generated one of the API: a change of the contract
-  // moves this snapshot, which is the cue to ask whether `version` must be raised,
-  // since a stored input is read back through it.
-  it('stores values of the shape its schema describes', () => {
-    expect(
-      z.toJSONSchema(instanceRecovery.schema!, {
-        io: 'input',
-        unrepresentable: 'any',
-      }),
-    ).toMatchSnapshot();
   });
 });

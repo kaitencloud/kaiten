@@ -60,8 +60,3 @@ export function useFakeLocks() {
 
   return fake;
 }
-
-/** What a tab that crashed leaves behind: its locks are released by the browser. */
-export function releaseAllLocks(fake: ReturnType<typeof createFakeLocks>) {
-  fake.held.clear();
-}

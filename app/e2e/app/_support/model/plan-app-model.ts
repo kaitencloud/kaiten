@@ -199,11 +199,6 @@ export class PlanAppModel {
     this.problems.arm(operation, problem);
   }
 
-  /** How many sessions saas-api has minted for the page. */
-  get sessionsMinted(): number {
-    return this.sessions.length;
-  }
-
   // --- saas-api -------------------------------------------------------------------
 
   /** `POST /plan/session`: a session of 30 minutes, bound to the organization's instance. */

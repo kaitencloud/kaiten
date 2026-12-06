@@ -114,7 +114,7 @@ function serve(answer: WebhookMessageList | { status: number }) {
 
 function renderDialog() {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: false, retryDelay: 0 } },
   });
   const onOpenChange = vi.fn();
   render(

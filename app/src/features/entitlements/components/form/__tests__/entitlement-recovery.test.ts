@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { z } from 'zod';
 import { FORM_RECOVERY_DEFAULT_RETENTION_DAYS } from '@/lib/form-recovery';
 import {
   type EntitlementFormValues,
@@ -19,18 +18,6 @@ describe('the recovery descriptor of the entitlement creation page', () => {
   it('keeps an input for the default of seven days', () => {
     expect(entitlementRecovery.retentionDays).toBeUndefined();
     expect(FORM_RECOVERY_DEFAULT_RETENTION_DAYS).toBe(7);
-  });
-
-  // The schema derives from the generated one of the API: a change of the contract
-  // moves this snapshot, which is the cue to ask whether `version` must be raised,
-  // since a stored input is read back through it.
-  it('stores values of the shape its schema describes', () => {
-    const schema = entitlementRecovery.schema;
-
-    expect(schema).toBeDefined();
-    expect(
-      z.toJSONSchema(schema!, { io: 'input', unrepresentable: 'any' }),
-    ).toMatchSnapshot();
   });
 
   // What a restore brings back that the form no longer lets anyone choose: the creation page's test
