@@ -38,7 +38,9 @@ import { runMatrixSave } from '../license-matrix-save-runner';
 
 /**
  * A server of licences in memory: what the runner creates and writes, with
- * one write armed to fail.
+ * one write armed to fail. Like the API, it takes a grant on a published
+ * version; unlike it, it records that write apart and fails it, so that a
+ * test would see the runner write where the matrix never does.
  */
 function createServer() {
   const licenses = new Map<string, License>([
@@ -56,8 +58,10 @@ function createServer() {
   const created: LicenseWritable[] = [];
   const written: string[] = [];
   const notes = new Map<string, Map<string, MatrixNote>>();
+  const onPublished: string[] = [];
   let failOnWrite: number | undefined;
   let failNotes = false;
+  let beforeWrite: (() => void) | undefined;
   const notesOf = (slug: string) => {
     const held = notes.get(slug) ?? new Map<string, MatrixNote>();
     notes.set(slug, held);
@@ -66,6 +70,12 @@ function createServer() {
 
   return {
     created,
+    /** Writes the runner sent to a version that was not a draft. */
+    onPublished,
+    /** Runs once, as the next grant write arrives: what the person does meanwhile. */
+    meanwhile: (action: () => void) => {
+      beforeWrite = action;
+    },
     /** Puts a version on the server, as another tab would have. */
     seed: (slug: string, state: License, cells: MatrixGrant[]) => {
       licenses.set(slug, state);
@@ -119,6 +129,13 @@ function createServer() {
       return { ...draft, slug };
     },
     writeGrant: async (slug: string, op: MatrixGrantOp) => {
+      const action = beforeWrite;
+      beforeWrite = undefined;
+      action?.();
+      if (licenses.get(slug)?.lifecycleState !== 'DRAFT') {
+        onPublished.push(`${op.kind} ${slug} ${op.entitlementSlug}`);
+        throw new Error(`written on ${slug}, which is not a draft`);
+      }
       if (failOnWrite !== undefined && written.length + 1 === failOnWrite) {
         failOnWrite = undefined;
         throw new Error('refused');
@@ -140,11 +157,15 @@ function createServer() {
 
 type Server = ReturnType<typeof createServer>;
 
-/** What a save does: read the touched versions again, plan, run. */
+/**
+ * What a save does: read the touched versions again, plan, run. `afterRead`
+ * happens between the read and the first write.
+ */
 async function save(
   server: Server,
   buffer: ReturnType<typeof createLicenseMatrixBufferStore>,
   draftOf: (familyKey: string) => string | undefined = () => undefined,
+  afterRead?: () => void,
 ) {
   const touches = touchedColumns(
     selectMatrixEdits(buffer.store.state),
@@ -159,6 +180,7 @@ async function save(
     aiAvailable: true,
     catalogue,
   });
+  afterRead?.();
   return runMatrixSave(plans, {
     actions: buffer.actions,
     catalogue,
@@ -208,9 +230,8 @@ describe('runMatrixSave', () => {
     });
     expect(server.read('pro-v2').grants.has('sso')).toBe(true);
     // The published version is never written.
-    expect(server.written.every((write) => write.includes('pro-v2'))).toBe(
-      true,
-    );
+    expect(server.onPublished).toEqual([]);
+    expect(server.written).toEqual(['add pro-v2 seats', 'add pro-v2 sso']);
     expect(selectMatrixEditCount(buffer.store.state)).toBe(0);
   });
 
@@ -452,6 +473,113 @@ describe('runMatrixSave', () => {
     expect(server.created).toHaveLength(0);
     expect(server.written).toEqual([]);
     expect(buffer.store.state.copies.size).toBe(0);
+  });
+});
+
+describe('runMatrixSave, against what happens meanwhile', () => {
+  const continuing = () => {
+    const server = createServer();
+    server.seed('pro-v2', license('pro-v2', '2', 'DRAFT'), [
+      grant('seats', limit(50)),
+      grant('sso', included),
+    ]);
+    const buffer = createLicenseMatrixBufferStore();
+    editPro(buffer);
+    return { buffer, server };
+  };
+
+  it('removes only the edits its plan carried: one made while it runs stays, on its version', async () => {
+    const { buffer, server } = continuing();
+    server.meanwhile(() => {
+      // Seats set again on Pro v1, SSO set on the draft itself, a note on v1.
+      buffer.actions.setEdit({
+        destination: 'newDraft',
+        entitlementSlug: 'seats',
+        familyKey: 'pro',
+        loaded: limit(50),
+        value: limit(90),
+        versionSlug: 'pro',
+      });
+      buffer.actions.setEdit({
+        destination: 'version',
+        entitlementSlug: 'sso',
+        familyKey: 'pro',
+        loaded: included,
+        value: notIncluded,
+        versionSlug: 'pro-v2',
+      });
+      buffer.actions.setNote({
+        entitlementSlug: 'seats',
+        familyKey: 'pro',
+        loaded: { note: '', toDecide: false },
+        value: { note: 'Per seat', toDecide: false },
+        versionSlug: 'pro',
+      });
+    });
+
+    const outcome = await save(server, buffer, () => 'pro-v2');
+
+    expect(outcome.failure).toBeUndefined();
+    // What was planned went out: Seats at 80 on the draft.
+    expect(server.written).toEqual(['update pro-v2 seats']);
+    expect(server.read('pro-v2').grants.get('seats')).toEqual(
+      grant('seats', limit(80)),
+    );
+    // What came meanwhile is still to save, where it was made.
+    expect(
+      selectMatrixEdits(buffer.store.state).map((item) => [
+        item.versionSlug,
+        item.entitlementSlug,
+        item.after,
+      ]),
+    ).toEqual([
+      ['pro-v2', 'sso', notIncluded],
+      ['pro', 'seats', limit(90)],
+    ]);
+    expect(
+      selectMatrixNoteEdits(buffer.store.state).map((item) => [
+        item.versionSlug,
+        item.after.note,
+      ]),
+    ).toEqual([['pro', 'Per seat']]);
+
+    // The next save writes them.
+    const second = await save(server, buffer, () => 'pro-v2');
+    expect(second.failure).toBeUndefined();
+    expect(server.read('pro-v2').grants.get('seats')).toEqual(
+      grant('seats', limit(90)),
+    );
+    expect(server.read('pro-v2').grants.has('sso')).toBe(false);
+    expect(server.read('pro').notes.get('seats')?.note).toBe('Per seat');
+    expect(selectMatrixEditCount(buffer.store.state)).toBe(0);
+  });
+
+  it('keeps an edit made on a new draft while the save writes it', async () => {
+    const server = createServer();
+    const buffer = createLicenseMatrixBufferStore();
+    editPro(buffer);
+    server.meanwhile(() =>
+      buffer.actions.setEdit({
+        destination: 'version',
+        entitlementSlug: 'seats',
+        familyKey: 'pro',
+        loaded: limit(80),
+        value: limit(120),
+        versionSlug: 'pro-v2',
+      }),
+    );
+
+    const outcome = await save(server, buffer);
+
+    expect(outcome.failure).toBeUndefined();
+    expect(server.written).toEqual(['add pro-v2 seats', 'add pro-v2 sso']);
+    expect(
+      selectMatrixEdits(buffer.store.state).map((item) => [
+        item.versionSlug,
+        item.entitlementSlug,
+        item.after,
+      ]),
+    ).toEqual([['pro-v2', 'seats', limit(120)]]);
   });
 });
 

@@ -105,8 +105,13 @@ describe('the notes of a save', () => {
       { entitlementSlug: 'sso', note: 'Which tier?', toDecide: true },
     ]);
     expect(draft?.notes.copied).toEqual(['seats']);
+    // The mark as the buffer holds it: what leaves the buffer once written.
     expect(draft?.notes.moved).toEqual([
-      { entitlementSlug: 'sso', versionSlug: 'pro' },
+      expect.objectContaining({
+        after: note('Which tier?', true),
+        entitlementSlug: 'sso',
+        versionSlug: 'pro',
+      }),
     ]);
   });
 
@@ -182,6 +187,12 @@ describe('the notes of a save', () => {
         entitlementSlug: 'sso',
       },
     ]);
+    // What leaves the buffer once written is the edit as the person made it,
+    // not as it lands on the draft's text.
+    expect(continued?.notes.moved.map((edit) => edit.after)).toEqual([
+      note('', true),
+      note('Which tier?', true),
+    ]);
     expect(plans.some((item) => item.inPlace)).toBe(false);
   });
 
@@ -230,7 +241,7 @@ describe('the notes of a save', () => {
 
     expect(plans.map((item) => item.blocked)).toEqual(['gone']);
     expect(plans[0]?.notes.moved).toEqual([
-      { entitlementSlug: 'sso', versionSlug: 'pro' },
+      expect.objectContaining({ entitlementSlug: 'sso', versionSlug: 'pro' }),
     ]);
   });
 });

@@ -4,7 +4,8 @@ import type {
   MatrixGrantMap,
   MatrixGrantOp,
 } from './license-matrix-grants.utils';
-import type { MatrixCellRef } from '../store/license-matrix-buffer-notes';
+import type { MatrixNoteEdit } from '../store/license-matrix-buffer-notes';
+import type { MatrixEdit } from '../store/license-matrix-buffer-store';
 import type { MatrixEditValue } from './license-matrix-edit.utils';
 import type {
   MatrixNote,
@@ -78,8 +79,11 @@ export type MatrixNotePlan = {
   /** What the version written holds now: nothing for a new draft. */
   current: MatrixNoteMap;
   entries: MatrixNoteEntry[];
-  /** The note edits of the buffer the plan writes, which go once it is known where. */
-  moved: MatrixCellRef[];
+  /**
+   * The note edits of the buffer the plan writes, as the save read them: they
+   * go once it is known where, each only while its cell still holds it.
+   */
+  moved: MatrixNoteEdit[];
   target: MatrixNoteMap;
 };
 
@@ -101,6 +105,12 @@ export type MatrixColumnPlan = {
   copyFrom: string | undefined;
   /** A new draft is made from `source` before anything is written. */
   create: boolean;
+  /**
+   * The grant edits of the buffer the plan writes, as the save read them: once
+   * the version written is known they go, each only while its cell still
+   * holds it, so an edit made while the save runs is never lost.
+   */
+  edits: MatrixEdit[];
   /** What the version written holds now: nothing for a new draft. */
   current: MatrixGrantMap;
   /** The family's draft, while it is one: a published column may continue it. */

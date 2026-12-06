@@ -146,6 +146,15 @@ function useMatrixSaveRefresh() {
   );
 }
 
+/** Why a save stopped, in the console's words where it has them. */
+function failureReason(
+  error: unknown,
+  t: TFunction,
+  nameOf: (entitlementSlug: string) => string,
+) {
+  return describeNoteRefusal(error, t, nameOf) ?? getApiErrorMessage(error);
+}
+
 /**
  * Says how a save ended: where it stopped, or on how many drafts it wrote, or
  * that it wrote notes only. A save that wrote nothing says nothing, as the
@@ -163,8 +172,7 @@ export function announceMatrixSave(
     toast.error(
       t('Pages.Licenses.Matrix.Save.failed', {
         name: outcome.failure.plan.source.name,
-        reason:
-          describeNoteRefusal(error, t, nameOf) ?? getApiErrorMessage(error),
+        reason: failureReason(error, t, nameOf),
       }),
     );
     return { kind: 'failed' };

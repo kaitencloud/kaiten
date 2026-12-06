@@ -6,14 +6,19 @@ import {
   sameMatrixValue,
 } from '../utils/license-matrix-edit.utils';
 import {
+  restateHeldIn,
+  withoutHeld,
+  withVersionCells,
+} from './license-matrix-buffer-index';
+import {
   type MatrixCellRef,
   type MatrixNoteEdit,
   type MatrixNoteEditIndex,
   restateNotesIn,
   type SetMatrixNoteInput,
   setNoteIn,
+  withoutNoteEdits,
   withoutNotes,
-  withVersionCells,
 } from './license-matrix-buffer-notes';
 
 export type {
@@ -88,47 +93,66 @@ export type SetMatrixEditInput = Omit<MatrixEdit, 'after' | 'before'> & {
 export type LicenseMatrixBufferStoreActions = {
   /** Drops every edit and every unfinished copy: the toolbar's Discard, once confirmed. */
   discardAll: () => void;
-  /** Drops the note edits of some cells: what a save does once their notes are written. */
+  /**
+   * Drops the edits a save carried, each only while its cell still holds it
+   * as the save read it: an edit made since stays, on its version.
+   */
+  discardEdits: (edits: readonly MatrixEdit[]) => void;
+  /** As `discardEdits`, for note edits: what a save does once their notes are written. */
+  discardNoteEdits: (edits: readonly MatrixNoteEdit[]) => void;
+  /** Drops the note edits of some cells, whatever they hold: Reload, Drop and the editor's undo. */
   discardNotes: (cells: readonly MatrixCellRef[]) => void;
   /**
-   * Drops the grant edits of one version: what a save does once the version
-   * reached its target. Its note edits are the notes' write's.
+   * Drops every grant edit of one version, whatever it holds: the review's
+   * "Drop these changes", on a column that cannot be saved.
    */
   discardVersion: (versionSlug: string) => void;
   /** The draft is finished, or no longer one: forget it. */
   finishCopy: (draftSlug: string) => void;
   /**
-   * Moves the edits a save writes on a version there: the edits of every
-   * version in `fromVersionSlugs` go, and `edits`, one per write still to
-   * send, are set on `toVersionSlug` over what it holds. The other edits of
-   * that version stay. Each write that goes through then reverts its own, so
-   * a save that failed half-way leaves what is left on that version, and
-   * saving again completes it instead of opening a second draft.
+   * Moves the edits a save writes on a version there: the edits it carried
+   * go (as `discardEdits` drops them), and `edits`, one per write still to
+   * send, are set on `toVersionSlug` where the cell holds no edit. The other
+   * edits of that version stay, and so does one made since. Each write that
+   * goes through then drops its own (`settleWrite`), so a save that failed
+   * half-way leaves what is left on that version, and saving again completes
+   * it instead of opening a second draft.
    */
   restate: (
-    fromVersionSlugs: readonly string[],
+    carried: readonly MatrixEdit[],
     toVersionSlug: string,
     edits: readonly MatrixEdit[],
   ) => void;
   /**
-   * The note edits a save moves to the version it writes: `moved` go, and
-   * `edits`, one per note still to write there, are set on `toVersionSlug`.
+   * The note edits a save moves to the version it writes: `moved`, as the
+   * save read them, go, and `edits`, one per note still to write there, are
+   * set on `toVersionSlug`, never over a note set since.
    */
   restateNotes: (
-    moved: readonly MatrixCellRef[],
+    moved: readonly MatrixNoteEdit[],
     toVersionSlug: string,
     edits: readonly MatrixNoteEdit[],
   ) => void;
   /**
    * Puts one cell's grant back to what the matrix had loaded: its edit goes,
-   * and so does its grant still to copy on a draft a save left unfinished. A
-   * save calls it for each write that went through. The note is left.
+   * and so does its grant still to copy on a draft a save left unfinished:
+   * the review's Reload. The note is left.
    */
   revert: (versionSlug: string, entitlementSlug: string) => void;
   /** Puts one cell back as a whole, its grant and its note: the editor's undo. */
   revertCell: (versionSlug: string, entitlementSlug: string) => void;
   /** A save made `draftSlug`: remembered until it reaches its target and has its prices. */
   startCopy: (draftSlug: string, copy: MatrixDraftCopy) => void;
+  /**
+   * One write of a save went through: the cell's grant still to copy on an
+   * unfinished draft goes, and so does `written`, the edit that write
+   * stood for, while the cell still holds it.
+   */
+  settleWrite: (
+    versionSlug: string,
+    entitlementSlug: string,
+    written: MatrixEdit | undefined,
+  ) => void;
   /**
    * Sets a cell. A value equal to what was loaded removes the edit. On a draft
    * a save left unfinished, the cell is the person's from then on: its grant
@@ -151,6 +175,10 @@ function withoutUnmarked(
   unmarked.delete(entitlementSlug);
   return new Map(copies).set(draftSlug, { ...copy, unmarked });
 }
+
+/** Two edits of a cell are one: the same value, from the same start. */
+const sameEdit = (a: MatrixEdit, b: MatrixEdit) =>
+  sameMatrixValue(a.after, b.after) && sameMatrixValue(a.before, b.before);
 
 const withVersion = (
   edits: MatrixEditIndex,
@@ -199,6 +227,12 @@ export function createLicenseMatrixBufferStore() {
         notes: new Map(),
       })),
 
+    discardEdits: (carried) =>
+      update((edits) => withoutHeld(edits, carried, sameEdit)),
+
+    discardNoteEdits: (carried) =>
+      updateNotes((notes) => withoutNoteEdits(notes, carried)),
+
     discardNotes: (cells) => updateNotes((notes) => withoutNotes(notes, cells)),
 
     discardVersion: (versionSlug) =>
@@ -213,16 +247,10 @@ export function createLicenseMatrixBufferStore() {
         return { ...state, copies };
       }),
 
-    restate: (fromVersionSlugs, toVersionSlug, restated) =>
-      update((edits) => {
-        let cleared = edits;
-        for (const slug of fromVersionSlugs) {
-          cleared = withVersion(cleared, slug, (cells) => cells.clear());
-        }
-        return withVersion(cleared, toVersionSlug, (cells) => {
-          for (const edit of restated) cells.set(edit.entitlementSlug, edit);
-        });
-      }),
+    restate: (carried, toVersionSlug, restated) =>
+      update((edits) =>
+        restateHeldIn(edits, carried, toVersionSlug, restated, sameEdit),
+      ),
 
     restateNotes: (moved, toVersionSlug, edits) =>
       updateNotes((notes) =>
@@ -245,6 +273,15 @@ export function createLicenseMatrixBufferStore() {
         copies: new Map(state.copies).set(draftSlug, copy),
       })),
 
+    settleWrite: (versionSlug, entitlementSlug, written) =>
+      store.setState((state) => ({
+        ...state,
+        copies: withoutUnmarked(state.copies, versionSlug, entitlementSlug),
+        edits: written
+          ? withoutHeld(state.edits, [written], sameEdit)
+          : state.edits,
+      })),
+
     setEdit: ({ loaded, value, ...cell }) =>
       updateCell(cell.versionSlug, cell.entitlementSlug, (cells) => {
         const before = cells.get(cell.entitlementSlug)?.before ?? loaded;
@@ -264,61 +301,3 @@ export function createLicenseMatrixBufferStore() {
 export type LicenseMatrixBufferStore = ReturnType<
   typeof createLicenseMatrixBufferStore
 >;
-
-// Selectors: what the matrix, and the review after it, read of the buffer.
-
-/** The edit of one cell, if any. */
-export const selectMatrixEdit = (
-  state: LicenseMatrixBufferStoreState,
-  versionSlug: string,
-  entitlementSlug: string,
-) => state.edits.get(versionSlug)?.get(entitlementSlug);
-
-/** The note edit of one cell, if any. */
-export const selectMatrixNoteEdit = (
-  state: LicenseMatrixBufferStoreState,
-  versionSlug: string,
-  entitlementSlug: string,
-) => state.notes.get(versionSlug)?.get(entitlementSlug);
-
-/** How many cells are changed and not saved: their grant, their note, or both. */
-export const selectMatrixEditCount = (state: LicenseMatrixBufferStoreState) => {
-  let count = 0;
-  for (const cells of state.edits.values()) count += cells.size;
-  for (const [versionSlug, notes] of state.notes) {
-    const cells = state.edits.get(versionSlug);
-    for (const slug of notes.keys()) if (!cells?.has(slug)) count += 1;
-  }
-  return count;
-};
-
-/** How many drafts a save made are not finished. */
-export const selectMatrixPendingCopyCount = (
-  state: LicenseMatrixBufferStoreState,
-) => state.copies.size;
-
-/** Whether a version has a change not saved, or is a draft a save left unfinished. */
-export const selectMatrixVersionUnsaved = (
-  state: LicenseMatrixBufferStoreState,
-  versionSlug: string,
-) =>
-  state.edits.has(versionSlug) ||
-  state.notes.has(versionSlug) ||
-  state.copies.has(versionSlug);
-
-/** How many versions have a cell changed, its grant or its note. */
-export const selectMatrixEditedVersionCount = (
-  state: LicenseMatrixBufferStoreState,
-) => new Set([...state.edits.keys(), ...state.notes.keys()]).size;
-
-/** Every edit, version by version, in the order they were first made. */
-export const selectMatrixEdits = (
-  state: LicenseMatrixBufferStoreState,
-): MatrixEdit[] =>
-  [...state.edits.values()].flatMap((cells) => [...cells.values()]);
-
-/** Every note edit, version by version, in the order they were first made. */
-export const selectMatrixNoteEdits = (
-  state: LicenseMatrixBufferStoreState,
-): MatrixNoteEdit[] =>
-  [...state.notes.values()].flatMap((cells) => [...cells.values()]);

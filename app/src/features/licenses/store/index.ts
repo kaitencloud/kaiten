@@ -33,8 +33,8 @@ export type {
   SetMatrixEditInput,
   SetMatrixNoteInput,
 } from './license-matrix-buffer-store';
+export { createLicenseMatrixBufferStore } from './license-matrix-buffer-store';
 export {
-  createLicenseMatrixBufferStore,
   selectMatrixEdit,
   selectMatrixEditCount,
   selectMatrixEditedVersionCount,
@@ -43,4 +43,4 @@ export {
   selectMatrixNoteEdits,
   selectMatrixPendingCopyCount,
   selectMatrixVersionUnsaved,
-} from './license-matrix-buffer-store';
+} from './license-matrix-buffer-selectors';

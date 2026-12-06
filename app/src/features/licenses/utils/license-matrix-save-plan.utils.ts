@@ -103,6 +103,8 @@ function withCopyChecks(
 }
 
 export type Member = {
+  /** The note edits of `notes`, as the buffer holds them: what leaves it once written. */
+  carried: MatrixNoteEdit[];
   choice?: MatrixDraftChoice;
   /** The family's draft, while it is one. */
   draft?: MatrixVersionState;
@@ -163,7 +165,7 @@ function planOnVersion(
     planNotes({
       current: on.notes,
       layers: layers.map((layer) => layer.notes),
-      moved: layers.flatMap((layer) => layer.notes),
+      moved: members.flatMap((member) => member.carried),
       reviewed: on.notes,
       start: on.notes,
     }),
@@ -215,7 +217,7 @@ function planNewDraft(
     planNotes({
       current: EMPTY_NOTES,
       layers: [notes],
-      moved: member.notes,
+      moved: member.carried,
       reviewed: source.notes,
       start: draftStartNotes(source),
     }),
@@ -278,6 +280,7 @@ export function planGroup(
   const common: Common = {
     blocked: group.block,
     draft: first.draft?.license,
+    edits: members.flatMap((member) => member.touch.edits),
     familyKey: first.touch.familyKey,
     forget: members
       .filter((member) => member.touch.copy && !isDraft(member.source))
@@ -321,7 +324,7 @@ export function planGroup(
     notes: planNotes({
       current: first.source.notes,
       layers: [first.notes],
-      moved: first.notes,
+      moved: first.carried,
       reviewed: first.source.notes,
       start: first.source.notes,
     }),

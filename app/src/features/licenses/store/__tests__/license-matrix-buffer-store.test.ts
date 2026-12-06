@@ -3,6 +3,8 @@ import type { MatrixEditValue } from '../../utils/license-matrix-edit.utils';
 import {
   createLicenseMatrixBufferStore,
   type SetMatrixEditInput,
+} from '../license-matrix-buffer-store';
+import {
   selectMatrixEdit,
   selectMatrixEditCount,
   selectMatrixEditedVersionCount,
@@ -11,7 +13,7 @@ import {
   selectMatrixNoteEdits,
   selectMatrixPendingCopyCount,
   selectMatrixVersionUnsaved,
-} from '../license-matrix-buffer-store';
+} from '../license-matrix-buffer-selectors';
 
 const fifty: MatrixEditValue = {
   kind: 'limit',
@@ -128,9 +130,10 @@ describe('createLicenseMatrixBufferStore', () => {
     expect(selectMatrixEditCount(store.state)).toBe(0);
   });
 
-  it('restates the edits of a version on the version a save writes on', () => {
+  it('restates the edits a save carried on the version it writes on', () => {
     const { actions, store } = createLicenseMatrixBufferStore();
     actions.setEdit(seatsOnPro(eighty));
+    const carried = selectMatrixEdits(store.state);
     const restated = {
       after: eighty,
       before: { kind: 'notIncluded' } as const,
@@ -140,13 +143,13 @@ describe('createLicenseMatrixBufferStore', () => {
       versionSlug: 'pro-v2',
     };
 
-    actions.restate(['pro'], 'pro-v2', [restated]);
+    actions.restate(carried, 'pro-v2', [restated]);
 
     expect(selectMatrixEdit(store.state, 'pro', 'seats')).toBeUndefined();
     expect(selectMatrixEdit(store.state, 'pro-v2', 'seats')).toEqual(restated);
 
     // Written: its edit goes.
-    actions.revert('pro-v2', 'seats');
+    actions.settleWrite('pro-v2', 'seats', restated);
     expect(selectMatrixEditCount(store.state)).toBe(0);
   });
 
@@ -154,7 +157,7 @@ describe('createLicenseMatrixBufferStore', () => {
     const { actions, store } = createLicenseMatrixBufferStore();
     actions.setEdit(seatsOnPro(eighty));
 
-    actions.restate(['pro'], 'pro', []);
+    actions.restate(selectMatrixEdits(store.state), 'pro', []);
 
     expect(selectMatrixEditCount(store.state)).toBe(0);
   });
@@ -162,6 +165,7 @@ describe('createLicenseMatrixBufferStore', () => {
   it('restates edits on a version that has its own, and keeps the others', () => {
     const { actions, store } = createLicenseMatrixBufferStore();
     actions.setEdit(seatsOnPro(eighty));
+    const carried = selectMatrixEdits(store.state);
     // The draft has edits of its own, which the save does not write here.
     actions.setEdit({ ...ssoOnStarterDraft, versionSlug: 'pro-v2' });
     const restated = {
@@ -173,11 +177,68 @@ describe('createLicenseMatrixBufferStore', () => {
       versionSlug: 'pro-v2',
     };
 
-    actions.restate(['pro'], 'pro-v2', [restated]);
+    actions.restate(carried, 'pro-v2', [restated]);
 
     expect(selectMatrixEdit(store.state, 'pro', 'seats')).toBeUndefined();
     expect(selectMatrixEdit(store.state, 'pro-v2', 'seats')).toEqual(restated);
     expect(selectMatrixEdit(store.state, 'pro-v2', 'sso')).toBeDefined();
+  });
+
+  it('drops only the edits a save carried, as it read them: one set since stays', () => {
+    const { actions, store } = createLicenseMatrixBufferStore();
+    actions.setEdit(seatsOnPro(eighty));
+    actions.setEdit({
+      ...seatsOnPro({ kind: 'included' }, { kind: 'notIncluded' }),
+      entitlementSlug: 'sso',
+    });
+    const carried = selectMatrixEdits(store.state);
+    // While the save runs: Seats set again, and Branding set for the first time.
+    actions.setEdit(seatsOnPro(hundred));
+    actions.setEdit({
+      ...seatsOnPro({ kind: 'included' }, { kind: 'notIncluded' }),
+      entitlementSlug: 'branding',
+    });
+
+    actions.discardEdits(carried);
+
+    expect(
+      selectMatrixEdits(store.state).map((edit) => [
+        edit.versionSlug,
+        edit.entitlementSlug,
+        edit.after,
+      ]),
+    ).toEqual([
+      ['pro', 'seats', hundred],
+      ['pro', 'branding', { kind: 'included' }],
+    ]);
+  });
+
+  it('never restates over an edit made on the version written since the save read it', () => {
+    const { actions, store } = createLicenseMatrixBufferStore();
+    actions.setEdit(seatsOnPro(eighty));
+    const carried = selectMatrixEdits(store.state);
+    // Set on the draft itself while the save runs.
+    actions.setEdit({
+      ...seatsOnPro(hundred),
+      destination: 'version',
+      versionSlug: 'pro-v2',
+    });
+    const restated = {
+      after: eighty,
+      before: fifty,
+      destination: 'version' as const,
+      entitlementSlug: 'seats',
+      familyKey: 'family-pro',
+      versionSlug: 'pro-v2',
+    };
+
+    actions.restate(carried, 'pro-v2', [restated]);
+    actions.settleWrite('pro-v2', 'seats', restated);
+
+    expect(selectMatrixEdit(store.state, 'pro', 'seats')).toBeUndefined();
+    expect(selectMatrixEdit(store.state, 'pro-v2', 'seats')?.after).toEqual(
+      hundred,
+    );
   });
 
   it('remembers an unfinished draft until it is finished, and forgets it on Discard', () => {
@@ -213,10 +274,11 @@ describe('createLicenseMatrixBufferStore', () => {
 
     actions.setEdit({ ...ssoOnStarterDraft, familyKey: 'family-pro', versionSlug: 'pro-v2' });
     actions.revert('pro-v2', 'audit');
+    actions.settleWrite('pro-v2', 'export', undefined);
 
-    expect([...(store.state.copies.get('pro-v2')?.unmarked.keys() ?? [])]).toEqual([
-      'export',
-    ]);
+    expect([...(store.state.copies.get('pro-v2')?.unmarked.keys() ?? [])]).toEqual(
+      [],
+    );
     expect(selectMatrixEdit(store.state, 'pro-v2', 'sso')).toBeDefined();
   });
 
@@ -283,17 +345,44 @@ describe('the notes of the buffer', () => {
       versionSlug: 'pro-v2',
     };
 
-    actions.restateNotes(
-      [{ entitlementSlug: 'seats', versionSlug: 'pro' }],
-      'pro-v2',
-      [restated],
-    );
+    actions.restateNotes(selectMatrixNoteEdits(store.state), 'pro-v2', [
+      restated,
+    ]);
     expect(selectMatrixNoteEdits(store.state)).toEqual([restated]);
 
-    actions.discardNotes([{ entitlementSlug: 'seats', versionSlug: 'pro-v2' }]);
+    actions.discardNoteEdits([restated]);
     expect(selectMatrixEditCount(store.state)).toBe(0);
     actions.setNote(seatsNote('Again'));
     actions.discardAll();
     expect(selectMatrixNoteEdits(store.state)).toEqual([]);
+  });
+
+  it('keeps a note set while the save runs, on its version, and never restates over it', () => {
+    const { actions, store } = createLicenseMatrixBufferStore();
+    actions.setNote(seatsNote('', true));
+    const moved = selectMatrixNoteEdits(store.state);
+    // The person writes another note on the same cell, and one on the draft.
+    actions.setNote(seatsNote('Ask sales', true));
+    actions.setNote({ ...seatsNote('Mine'), versionSlug: 'pro-v2' });
+    const restated = {
+      after: { note: '', toDecide: true },
+      before: noNote,
+      entitlementSlug: 'seats',
+      familyKey: 'family-pro',
+      versionSlug: 'pro-v2',
+    };
+
+    actions.restateNotes(moved, 'pro-v2', [restated]);
+    actions.discardNoteEdits([restated]);
+
+    expect(
+      selectMatrixNoteEdits(store.state).map((edit) => [
+        edit.versionSlug,
+        edit.after.note,
+      ]),
+    ).toEqual([
+      ['pro', 'Ask sales'],
+      ['pro-v2', 'Mine'],
+    ]);
   });
 });

@@ -17,12 +17,12 @@ import {
 export type MatrixSaveDeps = {
   actions: Pick<
     LicenseMatrixBufferStoreActions,
-    | 'discardNotes'
-    | 'discardVersion'
+    | 'discardEdits'
+    | 'discardNoteEdits'
     | 'finishCopy'
     | 'restate'
     | 'restateNotes'
-    | 'revert'
+    | 'settleWrite'
     | 'startCopy'
   >;
   catalogue: MatrixCatalogue;
@@ -56,22 +56,6 @@ export type MatrixSaveOutcome = {
   failure?: { error: unknown; plan: MatrixColumnPlan };
 };
 
-/** Writes the notes of a plan on the version written, and drops their edits once written. */
-async function writeNotes(
-  plan: MatrixColumnPlan,
-  targetSlug: string,
-  deps: MatrixSaveDeps,
-) {
-  const { entries } = plan.notes;
-  if (entries.length > 0) await deps.writeNotes(targetSlug, entries);
-  deps.actions.discardNotes(
-    entries.map(({ entitlementSlug }) => ({
-      entitlementSlug,
-      versionSlug: targetSlug,
-    })),
-  );
-}
-
 /**
  * The note texts of a published or archived column, written on it in place:
  * nothing else of the column moves, its values and marks being another plan's.
@@ -79,7 +63,7 @@ async function writeNotes(
 async function runInPlace(plan: MatrixColumnPlan, deps: MatrixSaveDeps) {
   const { entries, moved } = plan.notes;
   if (entries.length > 0) await deps.writeNotes(plan.sourceSlug, entries);
-  deps.actions.discardNotes(moved);
+  deps.actions.discardNoteEdits(moved);
 }
 
 /**
@@ -89,6 +73,10 @@ async function runInPlace(plan: MatrixColumnPlan, deps: MatrixSaveDeps) {
  * written, then each grant write, which drops its own edit (or unmarked
  * grant) once it went through, then one write of the notes, then the copy of
  * the base's prices and rules. Nothing is published.
+ *
+ * Only the edits the plan carried leave the buffer, each while its cell still
+ * holds it as the save read it: one made while the save runs stays, on the
+ * version it was made on, and the next save writes it.
  */
 async function runColumn(
   plan: MatrixColumnPlan,
@@ -111,48 +99,47 @@ async function runColumn(
       unmarked: unmarkedGrants(plan, deps.catalogue),
     });
   }
-  const sources = plan.sources.map((source) => source.slug);
   if (!targetSlug) {
     // Nothing to write: the edits read what the version already holds.
-    for (const slug of sources) deps.actions.discardVersion(slug);
-    deps.actions.discardNotes(plan.notes.moved);
+    deps.actions.discardEdits(plan.edits);
+    deps.actions.discardNoteEdits(plan.notes.moved);
     return;
   }
   onWritten(targetSlug);
 
-  deps.actions.restate(
-    sources,
-    targetSlug,
-    restatedEdits(plan, targetSlug, deps.catalogue),
-  );
+  const restated = restatedEdits(plan, targetSlug, deps.catalogue);
+  deps.actions.restate(plan.edits, targetSlug, restated);
   // A new draft's notes, its base's included, are its edits from here on:
   // after a failure they are written there by the next save, not copied again.
-  deps.actions.restateNotes(
-    plan.notes.moved,
-    targetSlug,
-    restatedNoteEdits(plan, targetSlug),
-  );
+  const notes = restatedNoteEdits(plan, targetSlug);
+  deps.actions.restateNotes(plan.notes.moved, targetSlug, notes);
   for (const op of plan.ops) {
     await deps.writeGrant(targetSlug, op);
-    deps.actions.revert(targetSlug, op.entitlementSlug);
+    deps.actions.settleWrite(
+      targetSlug,
+      op.entitlementSlug,
+      restated.find((edit) => edit.entitlementSlug === op.entitlementSlug),
+    );
   }
   // After the grants: a grant removed for a mark must be gone first, and a
   // grant made clears its cell's mark on the server anyway.
-  await writeNotes(plan, targetSlug, deps);
+  if (plan.notes.entries.length > 0) {
+    await deps.writeNotes(targetSlug, plan.notes.entries);
+  }
+  deps.actions.discardNoteEdits(notes);
   if (plan.copyFrom) {
     // The prices come after the grants: a price meters an entitlement the
     // version must grant.
     await deps.copy?.run(plan.copyFrom, targetSlug);
   }
   deps.actions.finishCopy(targetSlug);
-  deps.actions.discardVersion(targetSlug);
 }
 
 /**
  * Runs a save, version after version, and stops at the first failure: what
  * was written stays, and what is left stays in the buffer, on the version it
  * is to be written on, with the other edits of that version. A blocked
- * column is left as it is.
+ * column is left as it is, and so is every edit the plans did not carry.
  */
 export async function runMatrixSave(
   plans: readonly MatrixColumnPlan[],

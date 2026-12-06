@@ -107,9 +107,13 @@ export function planMatrixSave(
     const draft = touch.draftSlug ? fresh.get(touch.draftSlug) : undefined;
     const state = stateOf(source.license);
     const inDraft = !source.gone && state === 'DRAFT';
+    const notes = inDraft || source.gone ? touch.notes : marksOf(touch.notes);
     const member: Member = {
+      // `notes` may be restated on the family's draft (`marksOnDraft`); the
+      // buffer holds them as they are here.
+      carried: notes,
       draft: isDraft(draft) ? draft : undefined,
-      notes: inDraft || source.gone ? touch.notes : marksOf(touch.notes),
+      notes,
       source,
       touch,
     };

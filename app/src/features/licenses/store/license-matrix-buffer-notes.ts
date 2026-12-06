@@ -3,6 +3,11 @@ import {
   normalizeNote,
   sameNote,
 } from '../utils/license-matrix-notes.utils';
+import {
+  restateHeldIn,
+  withoutHeld,
+  withVersionCells,
+} from './license-matrix-buffer-index';
 
 /**
  * One unsaved change of a cell's note: its text, its "to decide" mark, or
@@ -38,20 +43,6 @@ export type SetMatrixNoteInput = Omit<MatrixNoteEdit, 'after' | 'before'> & {
 /** One cell of one version. */
 export type MatrixCellRef = { entitlementSlug: string; versionSlug: string };
 
-/** An index with one version's map changed; a version left empty goes. */
-export function withVersionCells<T>(
-  index: ReadonlyMap<string, ReadonlyMap<string, T>>,
-  versionSlug: string,
-  update: (cells: Map<string, T>) => void,
-): ReadonlyMap<string, ReadonlyMap<string, T>> {
-  const cells = new Map(index.get(versionSlug));
-  update(cells);
-  const next = new Map(index);
-  if (cells.size === 0) next.delete(versionSlug);
-  else next.set(versionSlug, cells);
-  return next;
-}
-
 /** Sets a cell's note; one set back to what was loaded is no edit. */
 export function setNoteIn(
   notes: MatrixNoteEditIndex,
@@ -79,21 +70,28 @@ export function withoutNotes(
   return next;
 }
 
+/** Two note edits of a cell are one: the same note, from the same start. */
+const sameNoteEdit = (a: MatrixNoteEdit, b: MatrixNoteEdit) =>
+  sameNote(a.after, b.after) && sameNote(a.before, b.before);
+
 /**
- * The note edits a save moves to the version it writes: `moved` go, and
- * `edits`, one per note still to write, are set on `toVersionSlug`.
+ * Drops the note edits a save carried, each only while its cell still holds
+ * it: one changed since stays (`withoutHeld`).
  */
-export function restateNotesIn(
+export const withoutNoteEdits = (
   notes: MatrixNoteEditIndex,
-  moved: readonly MatrixCellRef[],
+  edits: readonly MatrixNoteEdit[],
+): MatrixNoteEditIndex => withoutHeld(notes, edits, sameNoteEdit);
+
+/**
+ * The note edits a save moves to the version it writes: `moved`, as the save
+ * read them, go, and `edits`, one per note still to write, are set on
+ * `toVersionSlug`, but never over a note set since (`restateHeldIn`).
+ */
+export const restateNotesIn = (
+  notes: MatrixNoteEditIndex,
+  moved: readonly MatrixNoteEdit[],
   toVersionSlug: string,
   edits: readonly MatrixNoteEdit[],
-): MatrixNoteEditIndex {
-  return withVersionCells(
-    withoutNotes(notes, moved),
-    toVersionSlug,
-    (cells) => {
-      for (const edit of edits) cells.set(edit.entitlementSlug, edit);
-    },
-  );
-}
+): MatrixNoteEditIndex =>
+  restateHeldIn(notes, moved, toVersionSlug, edits, sameNoteEdit);

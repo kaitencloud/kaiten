@@ -1,5 +1,4 @@
 import type {
-  MatrixCellRef,
   MatrixEdit,
   MatrixNoteEdit,
 } from '../store/license-matrix-buffer-store';
@@ -45,11 +44,6 @@ export const EMPTY_NOTE_PLAN: MatrixNotePlan = {
   target: EMPTY,
 };
 
-const refOf = (edit: MatrixNoteEdit): MatrixCellRef => ({
-  entitlementSlug: edit.entitlementSlug,
-  versionSlug: edit.versionSlug,
-});
-
 /** The note edits of a non-draft column that go to its draft: the marks. */
 export const marksOf = (notes: readonly MatrixNoteEdit[]) =>
   notes.filter((edit) => edit.after.toDecide);
@@ -92,7 +86,7 @@ export function planNotes(input: {
   start: MatrixNoteMap;
   /** What the review compares with: for a new draft, its base's notes. */
   reviewed: MatrixNoteMap;
-  /** The edits that leave the buffer's columns for the version written. */
+  /** The edits that leave the buffer's columns for the version written, as the buffer holds them. */
   moved: readonly MatrixNoteEdit[];
 }): MatrixNotePlan {
   const target = input.layers.reduce<MatrixNoteMap>(
@@ -103,7 +97,7 @@ export function planNotes(input: {
     {
       ...EMPTY_NOTE_PLAN,
       current: input.current,
-      moved: input.moved.map(refOf),
+      moved: [...input.moved],
     },
     target,
     input.layers.flat(),
@@ -234,6 +228,7 @@ export function planInPlaceNotes(
     create: false,
     current: source.grants,
     draft: undefined,
+    edits: [],
     familyKey,
     forget: [],
     inPlace: true,
