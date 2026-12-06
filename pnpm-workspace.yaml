@@ -78,6 +78,10 @@ overrides:
   # moves past it.
   dompurify@<3.5.0: ^3.5.0
   lodash-es@<4.18.1: ^4.18.1
+  # The same for the API client generator: @hey-api/shared 0.5 pins cross-spawn
+  # 7.0.6 (command injection on Windows) and js-yaml 4.2.0 (quadratic merge keys).
+  cross-spawn@<7.1.1: ^7.1.1
+  js-yaml@<4.3.2: ^4.3.2
 allowBuilds:
   '@clerk/shared': true
   bufferutil: true
