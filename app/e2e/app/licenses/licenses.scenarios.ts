@@ -774,6 +774,60 @@ export function createLicenseMatrixNotesModel() {
   });
 }
 
+/**
+ * The matrix with AI credits: the catalogue to edit, with an AI credit pool
+ * that Starter v1 grants and notes, and that the Starter v2 draft marks to
+ * decide, its one mark. With `aiDisabled`, AI usage is off for the
+ * organization: the API hides the pool, its grants and its notes, and holds
+ * the draft's publication on that mark.
+ */
+export function createLicenseMatrixAiModel(
+  options: { aiDisabled?: boolean } = {},
+) {
+  const seed = licenseMatrixEditSeed();
+  const aiCredits = buildEntitlement({
+    aggregationMethod: 'SUM',
+    name: 'AI credits',
+    resetPeriod: 'MONTH',
+    slug: 'ai-credits',
+    type: 'NUMBER_AI_CREDIT',
+    unit: { plural: 'AI credits', singular: 'AI credit' },
+  });
+  const starter = seed.licenses.find((license) => license.slug === 'starter')!;
+  return new LicenseAppModel({
+    ...seed,
+    aiDisabled: options.aiDisabled,
+    entitlements: [...seed.entitlements, aiCredits],
+    grants: [
+      ...seed.grants,
+      {
+        ...buildGrant({
+          entitlement: aiCredits,
+          license: starter,
+          value: 1000,
+        }),
+        entitlementType: 'NUMBER_AI_CREDIT',
+      },
+    ],
+    notes: {
+      starter: [
+        {
+          entitlementSlug: 'ai-credits',
+          note: 'Metered monthly',
+          toDecide: false,
+        },
+      ],
+      'starter-v2': [
+        {
+          entitlementSlug: 'ai-credits',
+          note: 'Ask finance',
+          toDecide: true,
+        },
+      ],
+    },
+  });
+}
+
 function licenseMatrixCatalogue() {
   const version = (
     family: string,

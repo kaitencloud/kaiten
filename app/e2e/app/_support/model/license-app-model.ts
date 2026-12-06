@@ -96,6 +96,15 @@ const TRANSITIONS: Record<
 };
 
 export type LicenseAppModelSeed = PricingSeed & {
+  /**
+   * AI usage is off for the organization, as the API's policy decides: AI
+   * credit entitlements, their grants and their notes are hidden from every
+   * read, a write of notes naming one is refused, and so is the publication of
+   * a version that marks one to decide (403 `AIUsage.Disabled`). On by
+   * default; the console reads its own capability from the `aiCapability`
+   * slot, which a spec turns off with it.
+   */
+  aiDisabled?: boolean;
   /** The entitlement catalogue the detail page and the version form read. */
   entitlements?: Entitlement[];
   /**
@@ -114,6 +123,8 @@ export type LicenseAppModelSeed = PricingSeed & {
 };
 
 export type SerializedLicenseAppModel = {
+  /** AI usage off for the organization; a state stored before it was modelled has it on. */
+  aiDisabled?: boolean;
   armedProblems?: Array<[LicenseProblemOperation, ArmedProblem]>;
   clock: number;
   entitlements: Entitlement[];
@@ -216,6 +227,7 @@ function checkCommercialFields(
  */
 export class LicenseAppModel {
   private clock = Date.parse('2026-03-01T08:00:00.000Z');
+  private aiDisabled: boolean;
   private entitlements: Entitlement[];
   private familyLimit: number | undefined;
   private licenses: LicenseRecord[];
@@ -229,6 +241,7 @@ export class LicenseAppModel {
 
   static fromSerialized(state: SerializedLicenseAppModel) {
     const model = new LicenseAppModel({
+      aiDisabled: state.aiDisabled,
       entitlements: state.entitlements,
       familyLimit: state.familyLimit,
       licenses: state.licenses,
@@ -251,6 +264,7 @@ export class LicenseAppModel {
 
   serializeForMsw(): SerializedLicenseAppModel {
     return {
+      aiDisabled: this.aiDisabled,
       armedProblems: [...this.armed.entries()],
       clock: this.clock,
       entitlements: clone(this.entitlements),
@@ -277,6 +291,7 @@ export class LicenseAppModel {
       'LicenseAppModel seed.licenses',
     );
     this.sequence = this.licenses.length + 1;
+    this.aiDisabled = seed.aiDisabled ?? false;
     this.familyLimit = seed.familyLimit;
     this.publicFamilyIds = new Set(seed.publicFamilyIds ?? []);
     this.familySettings = new Map(
@@ -312,6 +327,7 @@ export class LicenseAppModel {
 
   private noteHost() {
     return {
+      aiEnabled: () => !this.aiDisabled,
       entitlements: () => this.entitlements,
       findLicense: (slug: string, code: string) =>
         this.findOrRefuse(slug, code),
@@ -334,6 +350,17 @@ export class LicenseAppModel {
       );
     }
     return license;
+  }
+
+  /** The AI credit entitlements, which AI off hides from every read. */
+  private hiddenByAi(): Set<string> {
+    return this.aiDisabled
+      ? new Set(
+          this.entitlements
+            .filter((item) => item.type === 'NUMBER_AI_CREDIT')
+            .map((item) => item.slug ?? ''),
+        )
+      : new Set();
   }
 
   // The notes beside a version's grants: GET/PUT /licenses/{slug}/entitlement-notes.
@@ -379,7 +406,10 @@ export class LicenseAppModel {
   // What a version sells: GET/POST/PUT/DELETE /licenses/{slug}/entitlements,
   // /prices and /invoice-preview.
   listGrants(slug: string): LicenseEntitlement[] {
-    return this.pricing.listGrants(slug);
+    const hidden = this.hiddenByAi();
+    return this.pricing
+      .listGrants(slug)
+      .filter((grant) => !hidden.has(grant.entitlementSlug ?? ''));
   }
 
   associateGrant(slug: string, body: LicenseEntitlementWritable) {
@@ -538,7 +568,10 @@ export class LicenseAppModel {
   }
 
   listEntitlements(): Entitlement[] {
-    return clone(this.entitlements);
+    const hidden = this.hiddenByAi();
+    return clone(
+      this.entitlements.filter((item) => !hidden.has(item.slug ?? '')),
+    );
   }
 
   /**
@@ -740,6 +773,15 @@ export class LicenseAppModel {
         409,
         transition.code,
         transition.wrongState(slug, current),
+      );
+    }
+    // While AI is off, a mark on an AI credit entitlement, which no read shows
+    // and no write may clear, refuses the publication as AI does.
+    if (op === 'publish' && this.aiDisabled && this.notes.hasAiMark(slug)) {
+      throw new LicenseProblem(
+        403,
+        'AIUsage.Disabled',
+        'AI usage is disabled for this organization',
       );
     }
     const toDecide =

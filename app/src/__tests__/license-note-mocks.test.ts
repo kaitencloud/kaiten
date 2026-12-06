@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vite-plus/test';
-import type { ErrorDetail } from '@/api-client';
+import type { ErrorDetail, LicenseEntitlementNote } from '@/api-client';
 import { createMockHandlers, undeclaredApiRequest } from '@/e2e/msw/handlers';
 import type { E2EMswConfig } from '../../e2e/app/_support/contracts/msw-slots';
 import type { LicenseAppModel } from '../../e2e/app/_support/model/license-app-model';
 import {
+  createLicenseMatrixAiModel,
   createLicenseMatrixNotesModel,
 } from '../../e2e/app/licenses/licenses.scenarios';
 import { server } from './msw-server';
 
 // What the mocks standing in for the notes of a licence's cells answer, read
-// off the wire: the refusals of a write in the order and shape the API has. The matrix
+// off the wire: the refusals of a write in the order and shape the API has,
+// and what AI off hides and holds. The matrix
 // reaches few of these refusals, so they are checked here.
 
 const API = 'http://api.test/api';
@@ -130,6 +132,56 @@ describe('the notes of a licence, as the mocks serve them', () => {
         'body.entries[2].entitlementSlug',
       ],
       status: 404,
+    });
+  });
+});
+
+describe('AI off, as the mocks serve it', () => {
+  const notesOf = async (slug: string) =>
+    (await send('GET', `/licenses/${slug}/entitlement-notes`))
+      .body as unknown as LicenseEntitlementNote[];
+
+  it('hides the notes, the grants and the entitlement of an AI credit pool', async () => {
+    install(createLicenseMatrixAiModel({ aiDisabled: true }));
+
+    expect(await notesOf('starter')).toEqual([]);
+    const grants = (await send('GET', '/licenses/starter/entitlements')).body as {
+      items?: Array<{ entitlementSlug: string }>;
+    };
+    expect(grants.items?.map((grant) => grant.entitlementSlug)).toEqual([
+      'seats',
+    ]);
+    const entitlements = (await send('GET', '/entitlements')).body as {
+      items?: Array<{ slug: string }>;
+    };
+    expect(entitlements.items?.map((item) => item.slug)).not.toContain(
+      'ai-credits',
+    );
+  });
+
+  it('refuses a write naming the pool, and the publication its mark holds, as AI', async () => {
+    install(createLicenseMatrixAiModel({ aiDisabled: true }));
+
+    expect(
+      refusal(await writeNotes('starter-v2', [entry('ai-credits')])),
+    ).toMatchObject({ code: 'AIUsage.Disabled', status: 403 });
+    expect(
+      refusal(await send('POST', '/licenses/starter-v2/publish')),
+    ).toMatchObject({ code: 'AIUsage.Disabled', status: 403 });
+  });
+
+  it('shows them, and holds the publication on the cell to decide, while AI is on', async () => {
+    install(createLicenseMatrixAiModel());
+
+    expect((await notesOf('starter')).map((note) => note.note)).toEqual([
+      'Metered monthly',
+    ]);
+    expect(
+      refusal(await send('POST', '/licenses/starter-v2/publish')),
+    ).toEqual({
+      code: 'PublishLicense.CellsToDecide',
+      locations: ['entitlement'],
+      status: 409,
     });
   });
 });

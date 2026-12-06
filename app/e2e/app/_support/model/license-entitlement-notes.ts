@@ -22,6 +22,9 @@ export type SerializedEntitlementNotes = Record<
 
 /** What the notes read of the licence model around them. */
 export type NoteBookHost = {
+  /** Whether AI usage is on for the organization, as the API's policy says. */
+  aiEnabled: () => boolean;
+  /** Every entitlement of the organization, AI credits included whatever the policy. */
   entitlements: () => Entitlement[];
   /** A version, or the 404 of the operation `code` names for an unknown one. */
   findLicense: (slug: string, code: string) => License;
@@ -165,24 +168,41 @@ export class LicenseNoteBook {
     return structuredClone(Object.fromEntries(this.notes));
   }
 
-  /** GET /licenses/{slug}/entitlement-notes, by entitlement slug. */
+  /**
+   * GET /licenses/{slug}/entitlement-notes, by entitlement slug. While AI is
+   * off for the organization, the notes of an AI credit entitlement are hidden.
+   */
   list(
     slug: string,
     notFoundCode = 'GetLicenseEntitlementNotes.LicenseNotFound',
   ): LicenseEntitlementNote[] {
     this.host.findLicense(slug, notFoundCode);
+    const hidden = this.host.aiEnabled() ? new Set() : this.aiSlugs();
     return structuredClone(
-      [...(this.notes.get(slug) ?? [])].sort((a, b) =>
-        a.entitlementSlug.localeCompare(b.entitlementSlug),
-      ),
+      (this.notes.get(slug) ?? [])
+        .filter((note) => !hidden.has(note.entitlementSlug))
+        .sort((a, b) => a.entitlementSlug.localeCompare(b.entitlementSlug)),
     );
   }
 
-  /** The entitlements of a version still to decide: what holds its publication. */
+  /**
+   * The entitlements of a version still to decide: what holds its
+   * publication. Every mark counts, an AI credit entitlement's too.
+   */
   toDecide(slug: string): string[] {
-    return this.list(slug)
+    return (this.notes.get(slug) ?? [])
       .filter((note) => note.toDecide)
-      .map((note) => note.entitlementSlug);
+      .map((note) => note.entitlementSlug)
+      .sort((a, b) => a.localeCompare(b));
+  }
+
+  /**
+   * Whether the version marks an AI credit entitlement to decide: while AI is
+   * off, its publication is refused as AI is, before the cells to decide.
+   */
+  hasAiMark(slug: string): boolean {
+    const ai = this.aiSlugs();
+    return this.toDecide(slug).some((entitlement) => ai.has(entitlement));
   }
 
   /** PUT /licenses/{slug}/entitlement-notes: all of it, or nothing. */
@@ -197,6 +217,7 @@ export class LicenseNoteBook {
     }));
     const license = this.host.findLicense(slug, NOT_FOUND_ON_UPDATE);
     this.refuseUnknown(entries);
+    this.refuseAi(entries);
     const marks = entries.flatMap((entry, index) =>
       entry.toDecide ? [{ entry, index }] : [],
     );
@@ -290,6 +311,31 @@ export class LicenseNoteBook {
         unknown,
       );
     }
+  }
+
+  /**
+   * While AI is off, an entry naming an AI credit entitlement is refused as the
+   * policy refuses it everywhere else, naming nothing hidden.
+   */
+  private refuseAi(entries: LicenseEntitlementNoteChanges['entries']) {
+    if (this.host.aiEnabled()) return;
+    const ai = this.aiSlugs();
+    if (entries.some((entry) => ai.has(entry.entitlementSlug))) {
+      throw new LicenseProblem(
+        403,
+        'AIUsage.Disabled',
+        'AI usage is disabled for this organization',
+      );
+    }
+  }
+
+  private aiSlugs() {
+    return new Set(
+      this.host
+        .entitlements()
+        .filter((item) => item.type === 'NUMBER_AI_CREDIT')
+        .map((item) => item.slug),
+    );
   }
 
   private find(slug: string, entitlementSlug: string) {
