@@ -53,9 +53,12 @@ export type MatrixPlanSource = {
   slug: string;
 };
 
-/** One cell as the review lists it: what the version written holds, and what it gets. */
+/**
+ * One cell as the review lists it: what the version written holds, and what
+ * it gets, "to decide" where a mark removes its grant.
+ */
 export type MatrixPlannedChange = {
-  after: MatrixEditValue;
+  after: MatrixEditValue | { kind: 'toDecide' };
   before: MatrixEditValue;
   entitlementSlug: string;
 };

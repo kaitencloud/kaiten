@@ -162,6 +162,8 @@ function movedInBase(
   const base = fresh.get(plan.sourceSlug);
   if (!base || base.gone) return [];
   return plan.changes.flatMap(({ after, before, entitlementSlug }) => {
+    // A grant a mark removes is the new draft's, whatever the base holds.
+    if (after.kind === 'toDecide') return [];
     const now = editableCell(
       cellOfGrants(catalogue, base.grants, entitlementSlug),
     );

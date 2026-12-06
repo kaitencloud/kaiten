@@ -48,18 +48,31 @@ export const isDraft = (
 ): version is MatrixVersionState =>
   !!version && !version.gone && stateOf(version.license) === 'DRAFT';
 
-/** Each cell edited, from what the version written holds to what it gets. */
+/**
+ * Each cell edited, from what the version written holds to what it gets, and
+ * each grant it holds that a mark of `notes` removes, as "to decide".
+ */
 function plannedChanges(
   edits: readonly MatrixEdit[],
   current: MatrixGrantMap,
-  target: MatrixGrantMap,
+  { notes, target }: { notes: MatrixNoteMap; target: MatrixGrantMap },
   catalogue: MatrixCatalogue,
 ): MatrixPlannedChange[] {
-  const slugs = [...new Set(edits.map((edit) => edit.entitlementSlug))];
-  return slugs.flatMap((entitlementSlug) => {
+  const removed = (slug: string) =>
+    !!notes.get(slug)?.toDecide && current.has(slug) && !target.has(slug);
+  const slugs = new Set(edits.map((edit) => edit.entitlementSlug));
+  for (const slug of notes.keys()) if (removed(slug)) slugs.add(slug);
+  return [...slugs].flatMap((entitlementSlug): MatrixPlannedChange[] => {
     const before = cellOfGrants(catalogue, current, entitlementSlug);
-    const after = cellOfGrants(catalogue, target, entitlementSlug);
+    const after = removed(entitlementSlug)
+      ? ({ kind: 'toDecide' } as const)
+      : cellOfGrants(catalogue, target, entitlementSlug);
     if (!before || !after) return [];
+    if (after.kind === 'toDecide') {
+      return before.kind === 'combined'
+        ? []
+        : [{ after, before, entitlementSlug }];
+    }
     if (before.kind === 'combined' || after.kind === 'combined') return [];
     return sameMatrixValue(before, after)
       ? []
@@ -179,7 +192,7 @@ function planOnVersion(
       changes: plannedChanges(
         edits.flat(),
         on.grants,
-        target,
+        { notes: settled.notes.target, target },
         context.catalogue,
       ),
       // What it writes as copied: listed, since no edit stands for it.
@@ -228,7 +241,7 @@ function planNewDraft(
   const changes = plannedChanges(
     edits,
     source.grants,
-    target,
+    { notes: settled.notes.target, target },
     context.catalogue,
   );
   // A mark alone makes the draft too: only a draft has cells to decide.
@@ -313,7 +326,7 @@ export function planGroup(
     changes: plannedChanges(
       first.touch.edits,
       first.source.grants,
-      target,
+      { notes: EMPTY_NOTES, target },
       context.catalogue,
     ),
     copied: [],

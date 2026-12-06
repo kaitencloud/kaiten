@@ -297,6 +297,17 @@ describe('findPlanConflicts, a mark on the continued draft', () => {
     expect(found.conflicts[0]?.drops).toBeUndefined();
   });
 
+  it('lists the grant a mark removes from the continued draft, as to decide', () => {
+    const plans = planOf([pro, proDraft(60)], [markSeatsOnPro], 'pro-v2', []);
+
+    expect(plans[0]?.ops).toEqual([
+      { entitlementSlug: 'seats', kind: 'remove' },
+    ]);
+    expect(plans[0]?.changes).toEqual([
+      { after: { kind: 'toDecide' }, before: limit(60), entitlementSlug: 'seats' },
+    ]);
+  });
+
   it('names no mark when a value wins the cell', () => {
     const { plans } = reviewed([pro, proDraft(60)]);
 
