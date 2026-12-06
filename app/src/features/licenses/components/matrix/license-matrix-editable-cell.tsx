@@ -8,7 +8,10 @@ import type {
   MatrixCellValue,
   MatrixGrantCell,
 } from '../../utils/license-matrix-cells.utils';
-import { sameShownCell } from '../../utils/license-matrix-combined.utils';
+import {
+  sameShownCell,
+  savedTotalBehind,
+} from '../../utils/license-matrix-combined.utils';
 import {
   type MatrixEditValue,
   matrixEditDestination,
@@ -66,6 +69,7 @@ type CellModel = {
     cell: ReturnType<typeof shownCell>;
     change: MatrixCellChange | undefined;
     note: MatrixNote;
+    savedTotal: MatrixCellValue | undefined;
   };
   note: MatrixNote;
   revert: (() => void) | undefined;
@@ -139,6 +143,9 @@ function useCellModel(
           }
         : undefined,
       note,
+      // A total that reads an unsaved edit of a source says so, and what is
+      // saved: a mark of its own, never the edit's, and never counted.
+      savedTotal: savedTotalBehind(combined, loaded),
     },
   };
 }

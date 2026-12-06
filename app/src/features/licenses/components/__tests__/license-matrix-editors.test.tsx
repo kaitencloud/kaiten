@@ -7,6 +7,7 @@ import { ThemeProvider } from '@/components/theme-provider';
 import {
   createLicenseMatrixBufferStore,
   selectMatrixEdit,
+  selectMatrixEditCount,
   selectMatrixNoteEdit,
 } from '../../store';
 import type { MatrixEditValue } from '../../utils/license-matrix-edit.utils';
@@ -387,7 +388,7 @@ describe('LicenseMatrixEditableCell', () => {
     });
   });
 
-  it('shows a combined entitlement’s total, follows an unsaved edit of its source, and is no edit itself', () => {
+  it('shows a combined entitlement’s total, follows an unsaved edit of its source with a mark of its own, and is no edit itself', () => {
     const seats = { id: 'ent-seats', name: 'Seats', slug: 'seats', type: 'NUMBER' } as Entitlement;
     const capacity = {
       id: 'ent-capacity',
@@ -446,6 +447,7 @@ describe('LicenseMatrixEditableCell', () => {
     expect(cell).toHaveAccessibleName(
       'Pages.Licenses.Matrix.Cell.computed {"parts":"Pages.Licenses.Entitlements.Computed.part {\\"grant\\":\\"10\\",\\"name\\":\\"Seats\\",\\"weight\\":\\"1.5\\"}","total":"15 units"}',
     );
+    expect(cell.querySelector('[data-slot="follows-unsaved-mark"]')).toBeNull();
 
     act(() =>
       buffer.actions.setEdit({
@@ -457,9 +459,24 @@ describe('LicenseMatrixEditableCell', () => {
         versionSlug: 'starter',
       }),
     );
-    expect(cell).toHaveAccessibleName(/"total":"10.5 units"/);
-    // Its own cell holds no edit: not marked.
+    // It says it reads an unsaved change, and what is saved, in its name and
+    // its tooltip.
+    expect(cell).toHaveAccessibleName(
+      /"total":"10.5 units"}.* Pages\.Licenses\.Matrix\.Cell\.followsUnsaved \{"saved":"15 units"\}$/,
+    );
+    expect(cell.querySelector('[title]')).toHaveAttribute(
+      'title',
+      expect.stringContaining('Cell.followsUnsaved {"saved":"15 units"}'),
+    );
+    // A mark of its own; its cell holds no edit: not the edit's mark, not counted.
+    expect(cell.querySelector('[data-slot="follows-unsaved-mark"]')).not.toBeNull();
     expect(selectMatrixEdit(buffer.store.state, 'starter', 'capacity')).toBeUndefined();
     expect(cell.querySelector('[data-slot="unsaved-mark"]')).toBeNull();
+    expect(selectMatrixEditCount(buffer.store.state)).toBe(1);
+
+    // Seats set back to its saved 10: the total is as saved, and unmarked.
+    act(() => buffer.actions.revertCell('starter', 'seats'));
+    expect(cell).not.toHaveAccessibleName(/followsUnsaved/);
+    expect(cell.querySelector('[data-slot="follows-unsaved-mark"]')).toBeNull();
   });
 });

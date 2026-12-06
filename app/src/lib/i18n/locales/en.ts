@@ -2426,6 +2426,8 @@ export default {
           perResourceShort: 'per resource',
           computed: '{{total}}, computed from its sources: {{parts}}',
           computedNone: 'Not included: this version grants none of its sources',
+          followsUnsaved:
+            'Reads unsaved changes of its sources; saved: {{saved}}.',
           addon: 'Add-on',
           addonNamed: 'Add-on · {{name}}',
           changed: '{{value}}, changed from {{before}}, not saved',

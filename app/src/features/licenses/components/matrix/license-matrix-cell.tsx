@@ -33,6 +33,11 @@ type LicenseMatrixCellProps = {
   change?: MatrixCellChange;
   /** The note shown: the unsaved one when it is changed. */
   note?: MatrixNote;
+  /**
+   * A combined total that reads an unsaved edit of a source: what is saved.
+   * The cell is no edit: a lighter mark than one, and a word in its name.
+   */
+  savedTotal?: MatrixCellValue;
 };
 
 /** The mark of a cell changed and not saved. */
@@ -42,6 +47,20 @@ function UnsavedMark() {
       aria-hidden="true"
       className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-primary"
       data-slot="unsaved-mark"
+    />
+  );
+}
+
+/**
+ * The mark of a combined total that reads unsaved edits of its sources: a
+ * ring where an edited cell has a dot, and no tint, since it is no edit.
+ */
+function FollowsUnsavedMark() {
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute top-1.5 right-1.5 size-1.5 rounded-full border border-primary"
+      data-slot="follows-unsaved-mark"
     />
   );
 }
@@ -203,6 +222,7 @@ function useCellText(
   cell: MatrixCellValue,
   note: MatrixNote | undefined,
   change: MatrixCellChange | undefined,
+  savedTotal: MatrixCellValue | undefined,
 ) {
   const { t } = useTranslation();
   const label = useMatrixCellLabel();
@@ -220,6 +240,13 @@ function useCellText(
   const parts = [
     cell.kind === 'combined' ? combinedText(cell, label, format, t) : value,
   ];
+  if (savedTotal) {
+    parts.push(
+      t('Pages.Licenses.Matrix.Cell.followsUnsaved', {
+        saved: label(savedTotal),
+      }),
+    );
+  }
   if (note?.note) {
     parts.push(t('Pages.Licenses.Matrix.Cell.note', { note: note.note }));
   }
@@ -237,17 +264,20 @@ function useCellText(
  * with the parts. A cell with a
  * note has a discreet mark, and says the note in its name and its tooltip. A
  * cell changed and not saved is marked, and says what it was and, in a
- * published column, that the change goes to a new draft. Spans only, so that
- * an editor's button can hold it.
+ * published column, that the change goes to a new draft. A combined total
+ * that reads an unsaved edit of a source has a lighter mark of its own, and
+ * says so with its saved total; it is no change. Spans only, so that an
+ * editor's button can hold it.
  */
 export const LicenseMatrixCell = memo(function LicenseMatrixCell({
   addons,
   cell,
   change,
   note,
+  savedTotal,
 }: LicenseMatrixCellProps) {
   const sold = cell.kind === 'notIncluded' && addons && addons.length > 0;
-  const text = useCellText(cell, note, change);
+  const text = useCellText(cell, note, change, savedTotal);
 
   return (
     <span
@@ -264,6 +294,7 @@ export const LicenseMatrixCell = memo(function LicenseMatrixCell({
       </span>
       {sold ? <AddonBadge addons={addons} /> : null}
       {change ? <UnsavedMark /> : null}
+      {savedTotal && !change ? <FollowsUnsavedMark /> : null}
       {note?.note ? <NoteMark /> : null}
     </span>
   );

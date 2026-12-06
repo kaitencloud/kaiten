@@ -4,7 +4,7 @@ import type { Entitlement } from '@/api-client';
 import type { MatrixVersionGrants } from '../../queries/license-matrix-query-options';
 import { isIncluded, matrixCellKey, type MatrixCellValue } from '../license-matrix-cells.utils';
 import type { MatrixColumn } from '../license-matrix-columns.utils';
-import { thresholdOfGrant } from '../license-matrix-combined.utils';
+import { savedTotalBehind, thresholdOfGrant } from '../license-matrix-combined.utils';
 import { buildMatrixCsv } from '../license-matrix-csv.utils';
 import type { MatrixNote } from '../license-matrix-notes.utils';
 import { indexMatrixNotes } from '../license-matrix-notes.utils';
@@ -232,6 +232,22 @@ describe('"differences only" on what the cells show now', () => {
     const back = unsavedOf([['a', 'seats', { kind: 'limit', limit: 10, overagePercent: 0, perResource: false }]]);
     expect(kept(SAME, back)).toEqual(['seats']);
     expect(kept(SAME, undefined)).toEqual([]);
+  });
+
+  it('gives the saved total of a combined cell an unsaved edit of a source moved, and of no other', () => {
+    const context = contextOf([{ entitlements: [number('seats', 10)], slug: 'a' }]);
+    const saved = readMatrixCell(context, row('capacity'), 'a');
+    const seven = unsavedOf([['a', 'seats', { kind: 'limit', limit: 7, overagePercent: 0, perResource: false }]]);
+    expect(savedTotalBehind(readMatrixCell(context, row('capacity'), 'a', seven), saved)).toBe(saved);
+    // Back to what is saved: the same total, nothing behind it.
+    const ten = unsavedOf([['a', 'seats', { kind: 'limit', limit: 10, overagePercent: 0, perResource: false }]]);
+    expect(savedTotalBehind(readMatrixCell(context, row('capacity'), 'a', ten), saved)).toBeUndefined();
+    // A source granted at 0 adds a part, not a total: no difference.
+    const storage = unsavedOf([['a', 'storage', { kind: 'limit', limit: 0, overagePercent: 0, perResource: false }]]);
+    expect(savedTotalBehind(readMatrixCell(context, row('capacity'), 'a', storage), saved)).toBeUndefined();
+    // A cell that is no combined one has none.
+    const seats = readMatrixCell(context, row('seats'), 'a', seven);
+    expect(savedTotalBehind(seats, readMatrixCell(context, row('seats'), 'a'))).toBeUndefined();
   });
 
   it('writes the CSV from the saved values, whatever the buffer holds', () => {

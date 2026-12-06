@@ -2469,6 +2469,8 @@ export default {
           computed: '{{total}}, calculé à partir de ses sources : {{parts}}',
           computedNone:
             "Non inclus : cette version n'accorde aucune de ses sources",
+          followsUnsaved:
+            'Lit des modifications non enregistrées de ses sources ; enregistré : {{saved}}.',
           addon: 'Add-on',
           addonNamed: 'Add-on · {{name}}',
           changed: '{{value}}, modifié (avant : {{before}}), non enregistré',
