@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { MatrixNoteEdit } from '../../store/license-matrix-buffer-store';
+import type { MatrixEdit } from '../../store/license-matrix-buffer-store';
 import {
   findMatrixConflicts,
   findPlanConflicts,
@@ -42,29 +43,52 @@ const markOnPro: MatrixNoteEdit = {
   versionSlug: 'pro',
 };
 
+const freshOf = (...versions: MatrixVersionState[]) =>
+  new Map(versions.map((item) => [item.license.slug ?? '', item]));
+
+const grantsOf = (...versions: MatrixVersionState[]) =>
+  new Map(versions.map((item) => [item.license.slug ?? '', item.grants]));
+
+const seatsTo80 = [edit('pro', 'seats', limit(50), limit(80))];
+
+/** The plans of a save from the versions as they are read: at the review, or at the click. */
+function planOf(
+  versions: MatrixVersionState[],
+  notes: MatrixNoteEdit[] = [],
+  draftSlug: string | undefined = 'pro-v2',
+  edits: MatrixEdit[] = seatsTo80,
+) {
+  return planMatrixSave(
+    touchedColumns(edits, new Map(), () => draftSlug, notes),
+    freshOf(...versions),
+    new Map(),
+    { aiAvailable: true, catalogue },
+  );
+}
+
 /** The plans the review shows, from the versions as it read them. */
 function reviewed(
   versions: MatrixVersionState[],
   notes: MatrixNoteEdit[] = [],
   draftSlug: string | undefined = 'pro-v2',
 ) {
-  const edits = [edit('pro', 'seats', limit(50), limit(80))];
-  return {
-    edits,
-    plans: planMatrixSave(
-      touchedColumns(edits, new Map(), () => draftSlug, notes),
-      new Map(versions.map((item) => [item.license.slug ?? '', item])),
-      new Map(),
-      { aiAvailable: true, catalogue },
-    ),
-  };
+  return { edits: seatsTo80, plans: planOf(versions, notes, draftSlug) };
 }
 
-const freshOf = (...versions: MatrixVersionState[]) =>
-  new Map(versions.map((item) => [item.license.slug ?? '', item]));
-
-const grantsOf = (...versions: MatrixVersionState[]) =>
-  new Map(versions.map((item) => [item.license.slug ?? '', item.grants]));
+/** What the click finds, the versions read again and the plans built on them. */
+function atClick(
+  plans: ReturnType<typeof planOf>,
+  versions: MatrixVersionState[],
+  notes: MatrixNoteEdit[] = [],
+  draftSlug: string | undefined = 'pro-v2',
+) {
+  return findPlanConflicts(
+    plans,
+    planOf(versions, notes, draftSlug),
+    freshOf(...versions),
+    catalogue,
+  );
+}
 
 describe('findPlanConflicts', () => {
   it('lists a cell of the continued draft someone saved between the review and the click', () => {
@@ -73,7 +97,7 @@ describe('findPlanConflicts', () => {
       { after: limit(80), before: limit(60), entitlementSlug: 'seats' },
     ]);
 
-    const found = findPlanConflicts(plans, freshOf(pro, proDraft(70)), catalogue);
+    const found = atClick(plans, [pro, proDraft(70)]);
 
     expect(found.conflicts).toEqual([
       {
@@ -96,28 +120,26 @@ describe('findPlanConflicts', () => {
   it('finds nothing when the draft holds what the review showed, or already what saving writes', () => {
     const { plans } = reviewed([pro, proDraft(60)]);
 
-    expect(
-      findPlanConflicts(plans, freshOf(pro, proDraft(60)), catalogue).conflicts,
-    ).toEqual([]);
-    expect(
-      findPlanConflicts(plans, freshOf(pro, proDraft(80)), catalogue).conflicts,
-    ).toEqual([]);
+    expect(atClick(plans, [pro, proDraft(60)]).conflicts).toEqual([]);
+    expect(atClick(plans, [pro, proDraft(80)]).conflicts).toEqual([]);
   });
 
   it('lists a note of the continued draft saved otherwise since the review', () => {
     const { plans } = reviewed([pro, proDraft(60)], [markOnPro]);
 
-    const found = findPlanConflicts(
+    const found = atClick(
       plans,
-      freshOf(pro, proDraft(60, { branding: note('Their wording') })),
-      catalogue,
+      [pro, proDraft(60, { branding: note('Their wording') })],
+      [markOnPro],
     );
 
     expect(found.noteConflicts).toEqual([
       {
         drops: [markOnPro],
+        // What the click writes: the mark, on their text.
         edit: expect.objectContaining({
-          after: note('', true),
+          after: note('Their wording', true),
+          before: note(''),
           entitlementSlug: 'branding',
           versionSlug: 'pro-v2',
         }),
@@ -131,7 +153,7 @@ describe('findPlanConflicts', () => {
     expect(plans[0]?.create).toBe(true);
     const moved = version('pro', '1', 'PUBLISHED', [grant('seats', limit(75))]);
 
-    const byPlan = findPlanConflicts(plans, freshOf(moved), catalogue).conflicts;
+    const byPlan = atClick(plans, [moved], [], undefined).conflicts;
     const byEdit = findMatrixConflicts(edits, grantsOf(moved), catalogue);
 
     expect(byPlan.map(matrixConflictKey)).toEqual(
@@ -146,16 +168,87 @@ describe('findPlanConflicts', () => {
     const { plans } = reviewed([pro, proDraft(60)]);
     const gone = { ...proDraft(70), gone: true };
 
-    expect(findPlanConflicts(plans, freshOf(pro, gone), catalogue)).toEqual({
+    expect(atClick(plans, [pro, gone])).toEqual({
       conflicts: [],
       noteConflicts: [],
     });
+    const blocked = (list: typeof plans) =>
+      list.map((plan) => ({ ...plan, blocked: 'archived' as const }));
+    const fresh = [pro, proDraft(70)];
     expect(
       findPlanConflicts(
-        plans.map((plan) => ({ ...plan, blocked: 'archived' as const })),
-        freshOf(pro, proDraft(70)),
+        blocked(plans),
+        blocked(planOf(fresh)),
+        freshOf(...fresh),
         catalogue,
       ).conflicts,
     ).toEqual([]);
+  });
+
+  it('lists a cell of the continued draft the review showed unchanged, and someone saved before the click', () => {
+    // Pro v1 published at 10, its draft v2 at 50; v1 set to 50: v2 already
+    // holds it, so the review lists no change, and saving writes nothing there.
+    const proAt10 = version('pro', '1', 'PUBLISHED', [grant('seats', limit(10))]);
+    const edits = [edit('pro', 'seats', limit(10), limit(50))];
+    const plansOf = (draft: MatrixVersionState) =>
+      planMatrixSave(
+        touchedColumns(edits, new Map(), () => 'pro-v2', []),
+        freshOf(proAt10, draft),
+        new Map(),
+        { aiAvailable: true, catalogue },
+      );
+    const review = plansOf(proDraft(50));
+    expect(review[0]?.changes).toEqual([]);
+    expect(review[0]?.ops).toEqual([]);
+
+    // Another session sets v2 to 70: the click's plan would write 50 over it.
+    const click = plansOf(proDraft(70));
+    const found = findPlanConflicts(
+      review,
+      click,
+      freshOf(proAt10, proDraft(70)),
+      catalogue,
+    );
+
+    expect(found.conflicts).toEqual([
+      {
+        drops: edits,
+        edit: {
+          after: limit(50),
+          before: limit(50),
+          destination: 'version',
+          entitlementSlug: 'seats',
+          familyKey: 'pro',
+          versionSlug: 'pro-v2',
+        },
+        now: limit(70),
+      },
+    ]);
+    // Neither the edit, made on v1, nor the review's list sees it alone.
+    expect(findMatrixConflicts(edits, grantsOf(proAt10), catalogue)).toEqual(
+      [],
+    );
+  });
+
+  it('lists a note the click writes on the continued draft that moved since the review, though the review listed none', () => {
+    const marked = proDraft(60, { branding: note('', true) });
+    // The mark is already on v2: the review lists no note change.
+    const { plans } = reviewed([pro, marked], [markOnPro]);
+    expect(plans[0]?.notes.changes).toEqual([]);
+
+    const cleared = proDraft(60, { branding: note('Settled') });
+    const found = atClick(plans, [pro, cleared], [markOnPro]);
+
+    expect(found.noteConflicts).toEqual([
+      {
+        drops: [markOnPro],
+        edit: expect.objectContaining({
+          before: note('', true),
+          entitlementSlug: 'branding',
+          versionSlug: 'pro-v2',
+        }),
+        now: note('Settled'),
+      },
+    ]);
   });
 });

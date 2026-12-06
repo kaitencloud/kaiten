@@ -209,9 +209,10 @@ function useMatrixCatalogue(): ReadonlyMap<string, Entitlement> {
 /**
  * The review and the save of the matrix's buffer. `read` reads again every
  * version the save touches and lists what changed on the server since the
- * matrix loaded it; `plan` says what saving writes; `save` reads again, adds
- * what changed since the review on the versions its plans write on (the
- * draft a published column continues included), stops on a change the
+ * matrix loaded it; `plan` says what saving writes; `save` reads again and
+ * plans again, adds every
+ * cell its plans write that changed since the review on a version that exists
+ * (the draft a published column continues included), stops on a change the
  * person has not seen, and otherwise writes each version to its target, then
  * refreshes once.
  */
@@ -262,7 +263,13 @@ export function useLicenseMatrixSave({
       reviewed: readonly MatrixColumnPlan[],
     ): Promise<MatrixSaveResult> => {
       const reread = await read();
-      const moved = findPlanConflicts(reviewed, reread.fresh, catalogue);
+      const plans = plan(reread, choices);
+      const moved = findPlanConflicts(
+        reviewed,
+        plans,
+        reread.fresh,
+        catalogue,
+      );
       const snapshot: MatrixSaveSnapshot = {
         ...reread,
         conflicts: uniqueConflicts(
@@ -284,7 +291,7 @@ export function useLicenseMatrixSave({
       ) {
         return { kind: 'conflicts', snapshot };
       }
-      const outcome = await runMatrixSave(plan(snapshot, choices), {
+      const outcome = await runMatrixSave(plans, {
         actions: buffer.actions,
         catalogue,
         copy: baseCopy(),

@@ -167,6 +167,38 @@ test.describe('saving the licence matrix while things move', () => {
     });
   });
 
+  test('reports a cell of the continued draft the review showed unchanged, saved before the click', async ({
+    page,
+  }) => {
+    await installLicenseAppMocks(page, createLicenseMatrixSaveModel());
+    const matrix = new LicenseMatrixDriver(page);
+    const writes = recordWrites(page, LICENSE_WRITES);
+
+    await matrix.goto(2);
+    // v2 already holds 20: the review has nothing to write there.
+    await matrix.setLimit('Seats', 'Starter', '20');
+    await matrix.openReview();
+    await expect(matrix.reviewed('Starter')).toContainText(
+      'Nothing is left to write.',
+    );
+    await draftSeatsSavedElsewhere(page, 70);
+    writes.length = 0;
+
+    await matrix.saveButton().click();
+
+    await expect(matrix.review().getByRole('alert')).toContainText(
+      'Seats in Starter v2: now 70, yours 20',
+    );
+    await expect(matrix.saveButton()).toHaveText('Overwrite and save');
+    expect(writes).toEqual([]);
+
+    await matrix.saveButton().click();
+    await expectToast(page, 'Saved on 1 draft. Nothing was published.');
+    expect(calls(writes)).toEqual([
+      'PUT /api/licenses/starter-v2/entitlements/seats',
+    ]);
+  });
+
   test('writes nothing on a draft published between the save’s read and its writes, says so, and saves to a new draft next', async ({
     page,
   }) => {

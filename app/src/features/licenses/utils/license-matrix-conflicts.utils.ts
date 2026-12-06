@@ -134,74 +134,144 @@ export function findNoteConflicts(
 export const matrixNoteConflictKey = ({ edit, now }: MatrixNoteConflict) =>
   `note:${edit.versionSlug}:${edit.entitlementSlug}:${now.toDecide}:${now.note}`;
 
-/** The version a plan writes on, as read now: the base of a new draft, which does not exist yet. */
-function writtenOn(
-  plan: MatrixColumnPlan,
-  fresh: ReadonlyMap<string, MatrixVersionState>,
-) {
-  const slug = plan.create ? plan.sourceSlug : plan.targetSlug;
-  const held = slug ? fresh.get(slug) : undefined;
-  return slug && held && !held.gone ? { held, slug } : undefined;
+/** The items behind one cell, or nothing, so that "Reload" drops the cell itself. */
+function behind<T extends { entitlementSlug: string }>(
+  items: readonly T[],
+  entitlementSlug: string,
+): T[] | undefined {
+  const found = items.filter((item) => item.entitlementSlug === entitlementSlug);
+  return found.length > 0 ? found : undefined;
 }
 
 /**
+ * The cells a new draft's plan lists that moved in its base since the review:
+ * the draft is made from the base as it is read at the click.
+ */
+function movedInBase(
+  plan: MatrixColumnPlan,
+  fresh: ReadonlyMap<string, MatrixVersionState>,
+  catalogue: MatrixCatalogue,
+): MatrixConflict[] {
+  const base = fresh.get(plan.sourceSlug);
+  if (!base || base.gone) return [];
+  return plan.changes.flatMap(({ after, before, entitlementSlug }) => {
+    const now = editableCell(
+      cellOfGrants(catalogue, base.grants, entitlementSlug),
+    );
+    if (!now || sameMatrixValue(now, before) || sameMatrixValue(now, after)) {
+      return [];
+    }
+    const edit: MatrixEdit = {
+      after,
+      before,
+      destination: 'version',
+      entitlementSlug,
+      familyKey: plan.familyKey,
+      versionSlug: plan.sourceSlug,
+    };
+    return [{ drops: behind(plan.edits, entitlementSlug), edit, now }];
+  });
+}
+
+/**
+ * The cells the plan built at the click writes on a version that exists, whose
+ * value is no longer the one the review read there: each grant it sends, a
+ * cell the review showed as unchanged included.
+ */
+function movedOnVersion(
+  review: MatrixColumnPlan,
+  plan: MatrixColumnPlan,
+  catalogue: MatrixCatalogue,
+): MatrixConflict[] {
+  const versionSlug = plan.targetSlug ?? '';
+  return plan.ops.flatMap(({ entitlementSlug }) => {
+    const cell = (grants: MatrixGrantMap) =>
+      editableCell(cellOfGrants(catalogue, grants, entitlementSlug));
+    const read = cell(review.current);
+    const now = cell(plan.current);
+    const after = cell(plan.target);
+    if (!read || !now || !after) return [];
+    if (sameMatrixValue(read, now) || sameMatrixValue(now, after)) return [];
+    const edit: MatrixEdit = {
+      after,
+      before: read,
+      destination: 'version',
+      entitlementSlug,
+      familyKey: plan.familyKey,
+      versionSlug,
+    };
+    return [{ drops: behind(plan.edits, entitlementSlug), edit, now }];
+  });
+}
+
+/** The same for the notes the plan built at the click writes on that version. */
+function notesMovedOnVersion(
+  review: MatrixColumnPlan,
+  plan: MatrixColumnPlan,
+): MatrixNoteConflict[] {
+  const versionSlug = plan.targetSlug ?? '';
+  return plan.notes.entries.flatMap(({ entitlementSlug }) => {
+    const read = review.notes.current.get(entitlementSlug) ?? EMPTY_NOTE;
+    const now = plan.notes.current.get(entitlementSlug) ?? EMPTY_NOTE;
+    const after = plan.notes.target.get(entitlementSlug) ?? EMPTY_NOTE;
+    if (sameNote(read, now) || sameNote(now, after)) return [];
+    return [
+      {
+        drops: behind(plan.notes.moved, entitlementSlug),
+        edit: {
+          after,
+          before: read,
+          entitlementSlug,
+          familyKey: plan.familyKey,
+          versionSlug,
+        },
+        now,
+      },
+    ];
+  });
+}
+
+/** The plan of the review that writes on the same existing version as `plan`. */
+const reviewedOn = (
+  reviewed: readonly MatrixColumnPlan[],
+  plan: MatrixColumnPlan,
+) =>
+  reviewed.find(
+    (review) =>
+      !review.create &&
+      !review.blocked &&
+      review.targetSlug === plan.targetSlug &&
+      !!review.inPlace === !!plan.inPlace,
+  );
+
+/**
  * The cells that moved on the server since the review showed what saving
- * writes: each planned change of `reviewed`, the plans the review showed,
- * compared with what the version the plan writes on holds now, the family's
- * draft a published column continues included. The edits are compared with
- * the version they were made on apart (`findMatrixConflicts`); this is what
- * lets "Overwrite and save" write over exactly what the review listed. A
- * cell that now holds what the plan writes is no conflict, and a new draft's
- * notes, taken from its base as it is read when the save starts, write over
- * nobody's.
+ * writes. On a version that exists, the family's draft a published column
+ * continues included, every cell the plans built at the click (`replanned`)
+ * write is compared with what the review read there, even one the review
+ * listed as unchanged: "Overwrite and save" then writes over exactly what the
+ * review listed. A new draft's listed cells are compared with its base. The
+ * edits are compared with the version they were made on apart
+ * (`findMatrixConflicts`). A cell that now holds what the plan writes is no
+ * conflict, and a new draft's notes, taken from its base as it is read when
+ * the save starts, write over nobody's.
  */
 export function findPlanConflicts(
   reviewed: readonly MatrixColumnPlan[],
+  replanned: readonly MatrixColumnPlan[],
   fresh: ReadonlyMap<string, MatrixVersionState>,
   catalogue: MatrixCatalogue,
 ): { conflicts: MatrixConflict[]; noteConflicts: MatrixNoteConflict[] } {
-  const conflicts: MatrixConflict[] = [];
+  const conflicts: MatrixConflict[] = reviewed.flatMap((plan) =>
+    plan.create && !plan.blocked ? movedInBase(plan, fresh, catalogue) : [],
+  );
   const noteConflicts: MatrixNoteConflict[] = [];
-  for (const plan of reviewed) {
-    const on = plan.blocked ? undefined : writtenOn(plan, fresh);
-    if (!on) continue;
-    const cell = {
-      familyKey: plan.familyKey,
-      versionSlug: on.slug,
-    };
-    for (const { after, before, entitlementSlug } of plan.changes) {
-      const now = editableCell(
-        cellOfGrants(catalogue, on.held.grants, entitlementSlug),
-      );
-      if (!now || sameMatrixValue(now, before) || sameMatrixValue(now, after)) {
-        continue;
-      }
-      conflicts.push({
-        drops: plan.edits.filter(
-          (edit) => edit.entitlementSlug === entitlementSlug,
-        ),
-        edit: {
-          ...cell,
-          after,
-          before,
-          destination: 'version',
-          entitlementSlug,
-        },
-        now,
-      });
-    }
-    if (plan.create) continue;
-    for (const { after, before, entitlementSlug } of plan.notes.changes) {
-      const now = on.held.notes.get(entitlementSlug) ?? EMPTY_NOTE;
-      if (sameNote(now, before) || sameNote(now, after)) continue;
-      noteConflicts.push({
-        drops: plan.notes.moved.filter(
-          (edit) => edit.entitlementSlug === entitlementSlug,
-        ),
-        edit: { ...cell, after, before, entitlementSlug },
-        now,
-      });
-    }
+  for (const plan of replanned) {
+    if (plan.create || plan.blocked || !plan.targetSlug) continue;
+    const review = reviewedOn(reviewed, plan);
+    if (!review) continue;
+    conflicts.push(...movedOnVersion(review, plan, catalogue));
+    noteConflicts.push(...notesMovedOnVersion(review, plan));
   }
   return { conflicts, noteConflicts };
 }
