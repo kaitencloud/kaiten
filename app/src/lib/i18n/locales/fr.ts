@@ -2646,7 +2646,7 @@ export default {
           created: '{{name}} a été créée en brouillon.',
           Errors: {
             name: 'Saisissez un nom',
-            nameTooLong: 'Ce nom est trop long',
+            nameTooLong: 'Un nom compte 100 caractères au plus',
           },
         },
         Refusals: {
@@ -3025,7 +3025,7 @@ export default {
           },
           Errors: {
             name: 'Le nom est requis',
-            nameTooLong: 'Ce nom est trop long',
+            nameTooLong: 'Un nom compte 100 caractères au plus',
             savedAsDraft:
               'Enregistrée comme brouillon, sans être publiée : {{reason}}',
           },

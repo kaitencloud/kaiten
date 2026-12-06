@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { zLicenseWritable } from '@/api-client/zod.gen';
+import en from '@/lib/i18n/locales/en';
+import fr from '@/lib/i18n/locales/fr';
 import {
   initialMatrixNewLicenseValues,
   matrixNewLicenseSchema,
@@ -28,5 +30,17 @@ describe('matrixNewLicenseSchema', () => {
       `${ERRORS}.nameTooLong`,
     ]);
     expect(messagesOf(` ${'x'.repeat(longest)} `)).toEqual([]);
+  });
+
+  it('says the bound the contract sets, in both languages, on the matrix and on the License form', () => {
+    // The field shows a key without values: the number is in the words, and
+    // this holds them to the contract.
+    const longest = String(zLicenseWritable.shape.name.maxLength);
+
+    for (const locale of [en, fr]) {
+      const { Licenses } = locale.Pages;
+      expect(Licenses.Matrix.NewLicense.Errors.nameTooLong).toContain(longest);
+      expect(Licenses.Mutation.Form.Errors.nameTooLong).toContain(longest);
+    }
   });
 });

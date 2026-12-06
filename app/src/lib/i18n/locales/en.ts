@@ -2598,7 +2598,7 @@ export default {
           created: '{{name}} was created as a draft.',
           Errors: {
             name: 'Enter a name',
-            nameTooLong: 'That name is too long',
+            nameTooLong: 'A name has at most 100 characters',
           },
         },
         Refusals: {
@@ -2977,7 +2977,7 @@ export default {
           },
           Errors: {
             name: 'Name is required',
-            nameTooLong: 'That name is too long',
+            nameTooLong: 'A name has at most 100 characters',
             savedAsDraft: 'Saved as a draft, not published: {{reason}}',
           },
           createSuccess: 'License created successfully',
