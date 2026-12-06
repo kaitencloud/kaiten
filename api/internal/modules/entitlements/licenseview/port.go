@@ -42,6 +42,9 @@ type GroupRef struct {
 
 type Port interface {
 	GetBySlug(ctx context.Context, organizationID uuid.UUID, slug string) (*Entitlement, error)
+	// GetBySlugs resolves several slugs in one statement, keyed by slug. A
+	// slug no entitlement has is absent from the map, not an error.
+	GetBySlugs(ctx context.Context, organizationID uuid.UUID, slugs []string) (map[string]*Entitlement, error)
 	GetGroupRefsForLicense(ctx context.Context, organizationID, licenseID uuid.UUID) ([]GroupRef, error)
 }
 
@@ -78,6 +81,30 @@ func (p *port) GetBySlug(ctx context.Context, organizationID uuid.UUID, slug str
 		Type:     entitlementType,
 		Combined: row.UsageSource == db.EntitlementUsageSourceCOMBINEDUSAGE,
 	}, nil
+}
+
+func (p *port) GetBySlugs(ctx context.Context, organizationID uuid.UUID, slugs []string) (map[string]*Entitlement, error) {
+	rows, err := p.queries.GetEntitlementIdentitiesBySlugs(ctx, db.GetEntitlementIdentitiesBySlugsParams{
+		OrganizationID: organizationID,
+		Slugs:          slugs,
+	})
+	if err != nil {
+		return nil, err
+	}
+	bySlug := make(map[string]*Entitlement, len(rows))
+	for _, row := range rows {
+		entitlementType, err := dbmap.ToEntitlementType(row.Type)
+		if err != nil {
+			return nil, err
+		}
+		bySlug[row.Slug] = &Entitlement{
+			ID:       row.ID,
+			Slug:     row.Slug,
+			Type:     entitlementType,
+			Combined: row.UsageSource == db.EntitlementUsageSourceCOMBINEDUSAGE,
+		}
+	}
+	return bySlug, nil
 }
 
 func (p *port) GetGroupRefsForLicense(ctx context.Context, organizationID, licenseID uuid.UUID) ([]GroupRef, error) {
