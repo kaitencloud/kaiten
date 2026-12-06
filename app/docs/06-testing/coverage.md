@@ -1,8 +1,8 @@
 # Coverage
 
-Coverage is informational. App CI collects V8 unit coverage, uploads a SHA-named
-artifact and publishes lines/branches of sensitive files in the job summary
-(`scripts/test-report.mjs`). No arbitrary global percentage gate is configured:
+Coverage is informational. App CI collects V8 unit coverage in four shards, merges
+it in the `Unit Tests` job, uploads a SHA-named artifact and publishes
+lines/branches of sensitive files in the job summary (`scripts/test-report.mjs`). No arbitrary global percentage gate is configured:
 use the post-MSW [baseline](./baseline.md) and the same source perimeter when
 reviewing a regression. Browser retries remain separate in Playwright JSON reports.
 
@@ -40,6 +40,20 @@ Vitest measures with V8 and writes a text summary to the terminal and JSON and H
 - `e2e/`, `__tests__/` and `*.stories.tsx`;
 - `src/components/ui/`, the wrappers over third-party primitives;
 - `routes/`, which the Storybook and Playwright suites exercise.
+
+### Sharded run
+
+App CI runs the `unit` project in four shards and merges them, which gives the figures of one run. To do the same locally, from `app/`:
+
+```bash
+rm -rf .vitest/blob      # a blob left by an earlier run would be merged too
+for n in 1 2 3 4; do
+  pnpm run test:coverage --reporter=default --reporter=blob --coverage.reporter=json-summary --shard=$n/4
+done
+pnpm run test:coverage --merge-reports
+```
+
+Each shard writes a blob report to `app/.vitest/blob/` (git-ignored) with its raw V8 coverage. The last command runs no test: it reads the four blobs and writes the same text summary and `app/coverage/` reports as `pnpm run test:coverage`. It exits non-zero when a test failed in any shard. Merging needs the source tree the shards ran on, at the same paths.
 
 ## E2E coverage
 

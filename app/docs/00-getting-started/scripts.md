@@ -80,9 +80,9 @@ Vitest addon).
 
 | Script | What it does |
 | --- | --- |
-| `test` | Runs the `unit` project once. Runs in CI. |
+| `test` | Runs the `unit` project once. |
 | `test:watch` | Runs the `unit` project in watch mode. |
-| `test:coverage` | Runs the `unit` project with V8 coverage. |
+| `test:coverage` | Runs the `unit` project with V8 coverage. Runs in CI, in four shards (`--shard`, `--reporter=blob`) merged with `--merge-reports`. |
 | `test:stories` | Runs the `storybook` project once. Needs Chromium. Runs in CI. |
 | `test:stories:watch` | Runs the `storybook` project in watch mode. |
 | `test:all` | Runs both projects once. |
