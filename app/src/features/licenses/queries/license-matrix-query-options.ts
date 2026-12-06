@@ -83,22 +83,29 @@ const codesOf = (error: unknown): string[] => {
     : [];
 };
 
+/** A family of the matrix, by its key, and the version its add-on grants are read through. */
+export type MatrixAddonFamily = { key: string; versionSlug: string };
+
 /**
- * What add-on versions can grant on the family of `licenseSlug`: the same for
- * every version of the family, since an add-on is compatible with a family.
+ * What add-on versions can grant on a family: the same for every version of
+ * it, since an add-on is compatible with a family. Keyed by the family, so
+ * that another version picked, or every version shown, reads nothing again;
+ * the API reads the family through one of its versions.
  */
-export const licenseMatrixAddonGrantsQueryOptions = (licenseSlug: string) =>
+export const licenseMatrixAddonGrantsQueryOptions = (
+  family: MatrixAddonFamily,
+) =>
   queryOptions({
     queryKey: [
       ...licenseMatrixBaseQueryKey,
       'addon-grants',
-      licenseSlug,
+      family.key,
     ] as const,
     queryFn: async ({ signal }): Promise<MatrixAddonGrantsAnswer> => {
       try {
         const data = await graphqlClient.request<LicenseMatrixAddonGrantsQuery>(
           LICENSE_MATRIX_ADDON_GRANTS.toString(),
-          { licenseSlug },
+          { licenseSlug: family.versionSlug },
           signal,
         );
 

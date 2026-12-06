@@ -21,7 +21,7 @@ const refuse = (error: Error) =>
   });
 
 const read = () =>
-  new QueryClient().fetchQuery(licenseMatrixAddonGrantsQueryOptions('pro'));
+  new QueryClient().fetchQuery(licenseMatrixAddonGrantsQueryOptions({ key: 'pro', versionSlug: 'pro' }));
 
 describe('licenseMatrixAddonGrantsQueryOptions', () => {
   beforeEach(() => {

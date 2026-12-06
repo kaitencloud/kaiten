@@ -1,6 +1,10 @@
-import { useQueries, useSuspenseQuery } from '@tanstack/react-query';
+import {
+  type UseQueryResult,
+  useQueries,
+  useSuspenseQuery,
+} from '@tanstack/react-query';
 import { useStore } from '@tanstack/react-store';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useBillingCapabilities } from '@/domains/billing';
 import {
   entitlementsQueryOptions,
@@ -8,6 +12,7 @@ import {
   licenseMatrixAddonGrantsQueryOptions,
   licenseMatrixQueryOptions,
   licensesWithInstancesQueryOptions,
+  type MatrixAddonGrantsAnswer,
 } from '../queries';
 import type { MatrixSearch } from '../schemas/license-matrix-search.schema';
 import {
@@ -101,6 +106,72 @@ function useShownGroups(
   );
 }
 
+/** The families of the columns shown, each once, in the order of the columns. */
+function familiesShown(columns: readonly MatrixColumn[]) {
+  const byKey = new Map<string, MatrixFamily>();
+  for (const column of columns) {
+    if (!byKey.has(column.family.key))
+      byKey.set(column.family.key, column.family);
+  }
+  return [...byKey.values()];
+}
+
+type MatrixAddons = {
+  failures: LicenseMatrixView['addonFailures'];
+  index: MatrixAddonIndex | undefined;
+};
+
+const NO_ADDONS: MatrixAddons = {
+  failures: { families: [], retry: () => {} },
+  index: undefined,
+};
+
+/**
+ * What add-ons grant on the families shown, where billing is on: one read per
+ * family, keyed by the family and made through its first version, so that
+ * another version picked, or every version shown, reads nothing again. The
+ * index is rebuilt only when a read answers or the families shown change,
+ * never on an edit.
+ */
+function useMatrixAddons(
+  columns: readonly MatrixColumn[],
+  hasBilling: boolean,
+): MatrixAddons {
+  const shown = useMemo(() => familiesShown(columns), [columns]);
+  const combine = useCallback(
+    (reads: UseQueryResult<MatrixAddonGrantsAnswer>[]) => {
+      const { failed, index } = indexMatrixAddons(
+        shown.map((family) => family.key),
+        reads,
+      );
+      const failedKeys = new Set(failed);
+      return {
+        failures: {
+          families: shown
+            .filter((family) => failedKeys.has(family.key))
+            .map((family) => family.name),
+          retry: () => {
+            for (const read of reads) if (read.isError) void read.refetch();
+          },
+        },
+        index,
+      };
+    },
+    [shown],
+  );
+  const addons = useQueries({
+    queries: shown.map((family) => ({
+      ...licenseMatrixAddonGrantsQueryOptions({
+        key: family.key,
+        versionSlug: family.versions[0]?.slug ?? '',
+      }),
+      enabled: hasBilling,
+    })),
+    combine,
+  });
+  return hasBilling ? addons : NO_ADDONS;
+}
+
 /**
  * The matrix of the catalogue: the reads the list already has (versions with
  * their instances, families, entitlements), what every version grants, and,
@@ -156,34 +227,9 @@ export function useLicenseMatrix(
     [allGroups, columns, context, search.diff],
   );
 
-  // One read per family shown, of the version its first column shows: an add-on
-  // is compatible with a family, so every version of it reads the same.
-  const shown = [...new Map(columns.map((c) => [c.family.key, c])).values()];
-  const addonAnswers = useQueries({
-    queries: shown.map((column) => ({
-      ...licenseMatrixAddonGrantsQueryOptions(column.license.slug ?? ''),
-      enabled: hasBilling,
-    })),
-  });
-  const addons = hasBilling
-    ? indexMatrixAddons(
-        shown.map((column) => column.family.key),
-        addonAnswers,
-      )
-    : { failed: [], index: undefined };
-  const failedFamilies = new Set(addons.failed);
-
+  const addons = useMatrixAddons(columns, hasBilling);
   return {
-    addonFailures: {
-      families: shown
-        .filter((column) => failedFamilies.has(column.family.key))
-        .map((column) => column.family.name),
-      retry: () => {
-        for (const answer of addonAnswers) {
-          if (answer.isError) void answer.refetch();
-        }
-      },
-    },
+    addonFailures: addons.failures,
     addons: addons.index,
     columns,
     context,
