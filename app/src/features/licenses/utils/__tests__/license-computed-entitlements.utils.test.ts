@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { Entitlement } from '@/api-client';
 import { buildComputedEntitlements } from '../license-computed-entitlements.utils';
-import type { EditableLicenseEntitlement } from '../license-entitlements.utils';
+import {
+  type EditableLicenseEntitlement,
+  resolveLicenseEntitlements,
+} from '../license-entitlements.utils';
 
 // A combined entitlement is granted by no license: it is the weighted sum of the sources a version
 // grants, which the API computes for an instance. The version page says what it comes to.
@@ -95,6 +98,34 @@ describe('buildComputedEntitlements', () => {
         ],
       ),
     ).toEqual([]);
+  });
+
+  // The API sums every source grant whose value is a number, an AI credit pool's included
+  // (`ListPublicPlanCombinedGrants`): the grants as the version page reads them fold
+  // NUMBER_AI_CREDIT into NUMBER, so the pool is summed here too.
+  it('sums an AI credit pool, read from the version’s grants', () => {
+    const rows = resolveLicenseEntitlements(
+      [
+        {
+          entitlementName: 'AI Credits',
+          entitlementSlug: 'ai-credits',
+          entitlementType: 'NUMBER_AI_CREDIT',
+          value: { type: 'number', value: 1000 },
+        },
+        {
+          entitlementName: 'Firecrawl Credits',
+          entitlementSlug: 'firecrawl-credits',
+          entitlementType: 'NUMBER',
+          limitCapExceededOveragePercent: 50,
+          value: { type: 'number', value: 500 },
+        },
+      ] as Parameters<typeof resolveLicenseEntitlements>[0],
+      [{ ...ai, type: 'NUMBER_AI_CREDIT' }, firecrawl, credits],
+    );
+    const [computed] = buildComputedEntitlements([{ ...ai, type: 'NUMBER_AI_CREDIT' }, firecrawl, credits], rows);
+
+    // 0.6 × 1,000 + 0.4 × 500: a soft limit counts its threshold.
+    expect(computed.limit).toEqual({ limit: '800', unlimited: false });
   });
 
   it('lists each combined entitlement, in the order of the catalogue', () => {
