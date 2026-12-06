@@ -14,9 +14,9 @@ catalog:
   '@tailwindcss/vite': ^4.3.3
   tailwindcss: ^4.3.3
   tailwindcss-animate: ^1.0.7
-  '@tanstack/react-router': ^1.170.36
-  '@tanstack/react-router-devtools': ^1.167.2
-  '@tanstack/router-plugin': ^1.168.38
+  '@tanstack/react-router': ^1.170.46
+  '@tanstack/react-router-devtools': ^1.167.4
+  '@tanstack/router-plugin': ^1.170.0
   '@types/node': ^26.5.1
   '@types/react': ^19.3.0
   '@types/react-dom': ^19.3.0
@@ -72,6 +72,12 @@ catalogMode: prefer
 overrides:
   vite@*: 'catalog:'
   vitest@*: 'catalog:'
+  # Security floors for transitive packages the console ships, whose parents pin
+  # a vulnerable exact version: monaco-editor 0.58 pins dompurify 3.4.17, and
+  # cel-js's chevrotain 11 pins lodash-es 4.17.21. Drop each once its parent
+  # moves past it.
+  dompurify@<3.5.0: ^3.5.0
+  lodash-es@<4.18.1: ^4.18.1
 allowBuilds:
   '@clerk/shared': true
   bufferutil: true

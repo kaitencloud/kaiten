@@ -25,7 +25,7 @@ if (typeof window !== 'undefined') {
       if (label === 'json') {
         return new Worker(
           new URL(
-            'monaco-editor/esm/vs/language/json/json.worker.js',
+            'monaco-editor/languages/features/json/json.worker.js',
             import.meta.url,
           ),
           { type: 'module' },
@@ -33,10 +33,7 @@ if (typeof window !== 'undefined') {
       }
 
       return new Worker(
-        new URL(
-          'monaco-editor/esm/vs/editor/editor.worker.js',
-          import.meta.url,
-        ),
+        new URL('monaco-editor/editor/editor.worker.js', import.meta.url),
         { type: 'module' },
       );
     },
