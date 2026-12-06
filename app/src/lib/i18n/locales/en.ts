@@ -2549,6 +2549,8 @@ export default {
           saved_one: 'Saved on {{count}} draft. Nothing was published.',
           saved_other: 'Saved on {{count}} drafts. Nothing was published.',
           notesSaved: 'Notes saved. Nothing else changed.',
+          notDraft:
+            'v{{number}} was published meanwhile, so nothing was written on it; saving again puts these changes on a new draft',
           failed:
             'The save of {{name}} stopped: {{reason}}. What was written stays; what is left is still marked in the matrix, and saving again completes it.',
         },

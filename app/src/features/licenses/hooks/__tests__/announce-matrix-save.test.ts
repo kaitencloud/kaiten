@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { MatrixColumnPlan } from '../../utils/license-matrix-save.utils';
+import { MatrixVersionNotDraftError } from '../license-matrix-save-runner';
 import { announceMatrixSave } from '../use-license-matrix-save';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
@@ -49,5 +50,19 @@ describe('announceMatrixSave', () => {
       expect.stringContaining('Pages.Licenses.Matrix.Save.failed'),
     );
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('says a draft was published meanwhile, and that saving again makes a new one', () => {
+    const plan = { source: { name: 'Pro' } } as MatrixColumnPlan;
+    announceMatrixSave(
+      {
+        failure: { error: new MatrixVersionNotDraftError('2'), plan },
+        written: [],
+      },
+      t,
+    );
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining('Pages.Licenses.Matrix.Save.notDraft {\\"number\\":\\"2\\"}'),
+    );
   });
 });

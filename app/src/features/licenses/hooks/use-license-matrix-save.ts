@@ -23,6 +23,7 @@ import {
 } from '../queries/license-matrix-snapshot';
 import {
   createMatrixLicense,
+  isMatrixDraft,
   writeMatrixGrant,
   writeMatrixNotes,
 } from '../queries/license-matrix-writes';
@@ -48,6 +49,7 @@ import { copyConversionRules } from './copy-conversion-rules';
 import {
   type MatrixSaveDeps,
   type MatrixSaveOutcome,
+  MatrixVersionNotDraftError,
   runMatrixSave,
 } from './license-matrix-save-runner';
 import { useLicensePriceCopy } from './use-license-price-copy';
@@ -152,6 +154,9 @@ function failureReason(
   t: TFunction,
   nameOf: (entitlementSlug: string) => string,
 ) {
+  if (error instanceof MatrixVersionNotDraftError) {
+    return t('Pages.Licenses.Matrix.Save.notDraft', { number: error.version });
+  }
   return describeNoteRefusal(error, t, nameOf) ?? getApiErrorMessage(error);
 }
 
@@ -266,6 +271,7 @@ export function useLicenseMatrixSave({
         catalogue,
         copy: await baseCopy(),
         createLicense: createMatrixLicense,
+        isDraft: isMatrixDraft,
         writeGrant: writeMatrixGrant,
         writeNotes: writeMatrixNotes,
       });

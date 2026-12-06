@@ -39,6 +39,11 @@ export type MatrixSaveDeps = {
     run: (baseSlug: string, draftSlug: string) => Promise<void>;
   };
   createLicense: (body: LicenseWritable) => Promise<License & { slug: string }>;
+  /**
+   * Whether a version is still a draft, read from the server just before the
+   * save writes on it: the API takes a grant on a published version too.
+   */
+  isDraft: (licenseSlug: string) => Promise<boolean>;
   writeGrant: (licenseSlug: string, op: MatrixGrantOp) => Promise<void>;
   /** One write of a version's notes: each entry replaces its cell's. */
   writeNotes: (
@@ -57,6 +62,18 @@ export type MatrixSaveOutcome = {
 };
 
 /**
+ * The version a save was to continue is no longer a draft: published (or
+ * archived) by someone else between the save's read and its first write.
+ * Nothing is written on it, and the edits stay where they were.
+ */
+export class MatrixVersionNotDraftError extends Error {
+  constructor(readonly version: string | undefined) {
+    super(`License version ${version ?? ''} is no longer a draft`);
+    this.name = 'MatrixVersionNotDraftError';
+  }
+}
+
+/**
  * The note texts of a published or archived column, written on it in place:
  * nothing else of the column moves, its values and marks being another plan's.
  */
@@ -67,12 +84,30 @@ async function runInPlace(plan: MatrixColumnPlan, deps: MatrixSaveDeps) {
 }
 
 /**
+ * Stops before anything is written on an existing version that is no longer
+ * a draft. The check and the first write are two requests: this narrows the
+ * race with a publication elsewhere, it does not close it.
+ */
+async function assertStillDraft(
+  plan: MatrixColumnPlan,
+  targetSlug: string,
+  deps: MatrixSaveDeps,
+) {
+  if (await deps.isDraft(targetSlug)) return;
+  const target =
+    plan.sources.find((source) => source.slug === targetSlug)?.license ??
+    plan.draft;
+  throw new MatrixVersionNotDraftError(target?.version);
+}
+
+/**
  * Brings one version to its target: the new draft first when there is one,
- * remembered as unfinished with the grants it is to get that no cell marks,
- * the edits of the plan's columns, and their notes, restated on the version
- * written, then each grant write, which drops its own edit (or unmarked
- * grant) once it went through, then one write of the notes, then the copy of
- * the base's prices and rules. Nothing is published.
+ * remembered as unfinished with the grants it is to get that no cell marks
+ * (an existing version is read again first, and left alone if it is no
+ * longer a draft), the edits of the plan's columns, and their notes, restated
+ * on the version written, then each grant write, which drops its own edit (or
+ * unmarked grant) once it went through, then one write of the notes, then
+ * the copy of the base's prices and rules. Nothing is published.
  *
  * Only the edits the plan carried leave the buffer, each while its cell still
  * holds it as the save read it: one made while the save runs stays, on the
@@ -105,6 +140,7 @@ async function runColumn(
     deps.actions.discardNoteEdits(plan.notes.moved);
     return;
   }
+  if (!plan.create) await assertStillDraft(plan, targetSlug, deps);
   onWritten(targetSlug);
 
   const restated = restatedEdits(plan, targetSlug, deps.catalogue);

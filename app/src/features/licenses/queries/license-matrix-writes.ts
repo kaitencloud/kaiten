@@ -66,6 +66,19 @@ export async function readMatrixVersion(
   };
 }
 
+/**
+ * Whether a version is a draft now, read fresh just before a save writes on
+ * it: what the save read at its start may have been published since.
+ */
+export async function isMatrixDraft(licenseSlug: string): Promise<boolean> {
+  const { data } = await getLicense({
+    ...FRESH_READ_OPTIONS,
+    path: { licenseSlug },
+    throwOnError: true,
+  });
+  return data.lifecycleState === 'DRAFT';
+}
+
 /** The most entries one write of notes lists: the contract's `maxItems`. */
 export const MAX_NOTE_ENTRIES_PER_WRITE = 500;
 

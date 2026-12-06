@@ -34,7 +34,10 @@ import {
   findCopyConflicts,
   findNoteConflicts,
 } from '../../utils/license-matrix-conflicts.utils';
-import { runMatrixSave } from '../license-matrix-save-runner';
+import {
+  MatrixVersionNotDraftError,
+  runMatrixSave,
+} from '../license-matrix-save-runner';
 
 /**
  * A server of licences in memory: what the runner creates and writes, with
@@ -72,10 +75,16 @@ function createServer() {
     created,
     /** Writes the runner sent to a version that was not a draft. */
     onPublished,
+    /** Publishes a version, as its licence page in another tab would. */
+    publish: (slug: string) => {
+      licenses.set(slug, { ...licenses.get(slug)!, lifecycleState: 'PUBLISHED' });
+    },
     /** Runs once, as the next grant write arrives: what the person does meanwhile. */
     meanwhile: (action: () => void) => {
       beforeWrite = action;
     },
+    isDraft: async (slug: string) =>
+      licenses.get(slug)?.lifecycleState === 'DRAFT',
     /** Puts a version on the server, as another tab would have. */
     seed: (slug: string, state: License, cells: MatrixGrant[]) => {
       licenses.set(slug, state);
@@ -185,6 +194,7 @@ async function save(
     actions: buffer.actions,
     catalogue,
     createLicense: server.createLicense,
+    isDraft: server.isDraft,
     writeGrant: server.writeGrant,
     writeNotes: server.writeNotes,
   });
@@ -286,6 +296,7 @@ describe('runMatrixSave', () => {
         catalogue,
         copy,
         createLicense: server.createLicense,
+        isDraft: server.isDraft,
         writeGrant: server.writeGrant,
         writeNotes: server.writeNotes,
       });
@@ -487,6 +498,32 @@ describe('runMatrixSave, against what happens meanwhile', () => {
     editPro(buffer);
     return { buffer, server };
   };
+
+  it('writes nothing on a draft published between the read and the writes, and keeps every edit', async () => {
+    const { buffer, server } = continuing();
+    const before = selectMatrixEdits(buffer.store.state);
+
+    const outcome = await save(server, buffer, () => 'pro-v2', () =>
+      server.publish('pro-v2'),
+    );
+
+    expect(outcome.failure?.error).toBeInstanceOf(MatrixVersionNotDraftError);
+    expect((outcome.failure?.error as MatrixVersionNotDraftError).version).toBe(
+      '2',
+    );
+    expect(outcome.written).toEqual([]);
+    expect(server.onPublished).toEqual([]);
+    expect(server.written).toEqual([]);
+    expect(selectMatrixEdits(buffer.store.state)).toEqual(before);
+
+    // The next save reads v2 as published, and makes a new draft instead.
+    const second = await save(server, buffer, () => undefined);
+
+    expect(second.failure).toBeUndefined();
+    expect(server.created).toHaveLength(1);
+    expect(server.onPublished).toEqual([]);
+    expect(selectMatrixEditCount(buffer.store.state)).toBe(0);
+  });
 
   it('removes only the edits its plan carried: one made while it runs stays, on its version', async () => {
     const { buffer, server } = continuing();

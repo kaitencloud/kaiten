@@ -2596,6 +2596,8 @@ export default {
           saved_other:
             'Enregistré sur {{count}} brouillons. Rien n’a été publié.',
           notesSaved: 'Notes enregistrées. Rien d’autre n’a changé.',
+          notDraft:
+            'la v{{number}} a été publiée entre-temps, donc rien n’y a été écrit ; enregistrer à nouveau met ces modifications sur un nouveau brouillon',
           failed:
             'L’enregistrement de {{name}} s’est arrêté : {{reason}}. Ce qui a été écrit reste ; le reste est toujours marqué dans la matrice, et enregistrer à nouveau le termine.',
         },
