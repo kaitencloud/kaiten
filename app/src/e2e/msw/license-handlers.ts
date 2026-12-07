@@ -10,6 +10,7 @@ import {
   handleDeprecateLicensePrice,
   handleGetInstances,
   handleGetLicense,
+  handleGetLicenseEntitlementNotes,
   handleGetLicenseEntitlements,
   handleGetLicensePrice,
   handleGetLicenses,
@@ -21,6 +22,7 @@ import {
   handleUnarchiveLicense,
   handleUpdateLicense,
   handleUpdateLicenseEntitlement,
+  handleUpdateLicenseEntitlementNotes,
   handleUpdateLicenseFamily,
   handleUpdateLicensePrice,
 } from '@/api-client/msw.gen';
@@ -30,8 +32,10 @@ import {
   LicenseProblem,
   type LicenseTransition,
 } from '../../../e2e/app/_support/model/license-app-model';
+import { licenseMatrixAnswer } from '../../../e2e/app/_support/model/license-matrix-graphql';
 import {
   asFallback,
+  graphqlOperationHandler,
   messageForError,
   problemJson,
   statusForError,
@@ -107,6 +111,19 @@ const sellingHandlers = (model: LicenseAppModel, persist: PersistMswState) => [
       model.deleteGrant(params.licenseSlug, params.entitlementSlug);
       persist();
       return new HttpResponse(null, { status: 204 });
+    }),
+  ),
+  // The notes beside the grants, and their "to decide" mark.
+  handleGetLicenseEntitlementNotes(
+    withProblems(({ params }) =>
+      HttpResponse.json(model.listNotes(params.licenseSlug)),
+    ),
+  ),
+  handleUpdateLicenseEntitlementNotes(
+    withProblems(async ({ params, request }) => {
+      const notes = model.updateNotes(params.licenseSlug, await request.json());
+      persist();
+      return HttpResponse.json(notes);
     }),
   ),
   handleListLicensePrices(
@@ -236,5 +253,18 @@ export const licenseHandlers = (
       ),
     ),
     asFallback(handleGetInstances({ body: { hasMore: false, items: [] } })),
+    // The matrix's grants and notes, read from the versions this model holds.
+    graphqlOperationHandler({
+      LicenseMatrix: (variables) => licenseMatrixAnswer(model, variables),
+    }),
+    // What add-ons grant on a family, read by the matrix where billing is on:
+    // the AI slot answers it from its add-ons when it is installed; this
+    // catalogue answers it from its seed otherwise (none by default).
+    asFallback(
+      graphqlOperationHandler({
+        LicenseMatrixAddonGrants: (variables) =>
+          model.listAddonGrants(variables),
+      }),
+    ),
   ];
 };

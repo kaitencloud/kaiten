@@ -461,9 +461,13 @@ type LockLicenseLifecycleStateBySlugParams struct {
 // follows in the same transaction moves the state it checked. The lock also
 // serializes an archive with an instance assignment, whose trigger locks the
 // same row FOR SHARE. FOR NO KEY UPDATE is the mode the transition's UPDATE
-// takes anyway: it changes no key column, so it has no reason to block the
-// foreign-key checks of rows inserted against the version meanwhile (an
-// entitlement grant, for one).
+// takes anyway: it changes no key column, so it does not block the
+// foreign-key checks of rows inserted against the version meanwhile. A new
+// entitlement grant waits for it all the same, and it for the grant: the grant
+// takes the version FOR SHARE before anything else (LockLicenseForGrantBySlug),
+// so that it runs before or after a write of notes on the version, which
+// takes this same lock, and never puts its grant beside a mark that write
+// checked against the grants.
 func (q *Queries) LockLicenseLifecycleStateBySlug(ctx context.Context, arg LockLicenseLifecycleStateBySlugParams) (LicenseLifecycleState, error) {
 	row := q.db.QueryRow(ctx, lockLicenseLifecycleStateBySlug, arg.OrganizationID, arg.Slug)
 	var lifecycle_state LicenseLifecycleState

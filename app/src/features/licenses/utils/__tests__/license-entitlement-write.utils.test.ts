@@ -167,6 +167,11 @@ describe('resolveInlineEditSave', () => {
       errorKey: 'Pages.Licenses.Entitlements.overagePercentError',
       kind: 'invalid',
     });
+    // Above what the API stores.
+    expect(resolveInlineEditSave('overagePercent', '32768', cappedRow)).toEqual({
+      errorKey: 'Pages.Licenses.Entitlements.overagePercentError',
+      kind: 'invalid',
+    });
   });
 
   it('does nothing when the row turned unlimited under an open overage edit', () => {

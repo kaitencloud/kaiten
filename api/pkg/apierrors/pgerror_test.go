@@ -38,6 +38,29 @@ func TestIsForeignKeyViolation(t *testing.T) {
 	}
 }
 
+func TestIsForeignKeyViolationOnConstraint(t *testing.T) {
+	const name = "license_entitlement_note_entitlement_id_fkey"
+	cases := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"TheNamedConstraint", &pgconn.PgError{Code: pgForeignKeyViolation, ConstraintName: name}, true},
+		{"Wrapped", fmt.Errorf("upsert: %w", &pgconn.PgError{Code: pgForeignKeyViolation, ConstraintName: name}), true},
+		{"AnotherForeignKey", &pgconn.PgError{Code: pgForeignKeyViolation, ConstraintName: "license_entitlement_note_updated_by_id_fkey"}, false},
+		{"AnotherCodeOnTheSameName", &pgconn.PgError{Code: pgCheckViolation, ConstraintName: name}, false},
+		{"NotAPostgresError", errors.New("boom"), false},
+		{"Nil", nil, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := IsForeignKeyViolationOnConstraint(c.err, name); got != c.want {
+				t.Errorf("IsForeignKeyViolationOnConstraint(%v) = %t, want %t", c.err, got, c.want)
+			}
+		})
+	}
+}
+
 // A foreign key violation reaches the client as 409, not the 500 an unmapped
 // pgconn error falls through to.
 func TestForeignKeyViolationMapsToConflict(t *testing.T) {

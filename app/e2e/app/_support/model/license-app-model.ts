@@ -3,6 +3,7 @@ import type {
   Entitlement,
   License,
   LicenseEntitlement,
+  LicenseEntitlementNoteChanges,
   LicenseEntitlementWritable,
   LicenseFamilyView,
   LicenseFamilyUpdate,
@@ -13,6 +14,7 @@ import type {
   InvoicePreviewScenario,
 } from '@/api-client';
 import { zEntitlement, zLicense } from '@/api-client/zod.gen';
+import type { GraphQLVariables } from '../contracts/mock-http';
 import { parseContract } from '../contracts/openapi-contract';
 import { ErrorInjector } from './error-injector';
 import {
@@ -28,6 +30,15 @@ import {
   type PricingSeed,
   type SerializedPricing,
 } from './license-pricing';
+import {
+  LicenseNoteBook,
+  type SeedEntitlementNote,
+  type SerializedEntitlementNotes,
+} from './license-entitlement-notes';
+import {
+  licenseAddonGrantsAnswer,
+  type LicenseAddonGrantsSeed,
+} from './license-addon-grants';
 import { LicenseProblem } from './license-problem';
 export { LicenseProblem } from './license-problem';
 
@@ -90,20 +101,46 @@ const TRANSITIONS: Record<
 };
 
 export type LicenseAppModelSeed = PricingSeed & {
+  /**
+   * AI usage is off for the organization, as the API's policy decides: AI
+   * credit entitlements, their grants and their notes are hidden from every
+   * read, a write of notes naming one is refused, and so is the publication of
+   * a version that marks one to decide (403 `AIUsage.Disabled`). On by
+   * default; the console reads its own capability from the `aiCapability`
+   * slot, which a spec turns off with it.
+   */
+  aiDisabled?: boolean;
+  /** What add-ons grant on the families, read by the matrix where billing is on; none by default. */
+  addonGrants?: LicenseAddonGrantsSeed;
   /** The entitlement catalogue the detail page and the version form read. */
   entitlements?: Entitlement[];
+  /**
+   * How many license families the organisation may have, where its plan
+   * limits them: a create that opens one more is refused. A new version of a
+   * family never counts.
+   */
+  familyLimit?: number;
   licenses?: License[];
   /** The families listed in the public catalog, by id; the others are private. */
   publicFamilyIds?: string[];
   /** The settings of the families that changed them, by id; the others have the API's defaults. */
   familySettings?: Record<string, Partial<FamilySettings>>;
+  /** The notes of the versions' cells, by version slug. */
+  notes?: Record<string, SeedEntitlementNote[]>;
 };
 
 export type SerializedLicenseAppModel = {
+  /** AI usage off for the organization; a state stored before it was modelled has it on. */
+  aiDisabled?: boolean;
+  addonGrants?: LicenseAddonGrantsSeed;
   armedProblems?: Array<[LicenseProblemOperation, ArmedProblem]>;
   clock: number;
   entitlements: Entitlement[];
+  /** The organisation's allowance of families; a state stored before it existed has none. */
+  familyLimit?: number;
   licenses: License[];
+  /** The notes of the versions' cells; a state stored before they existed has none. */
+  notes?: SerializedEntitlementNotes;
   pendingErrors: Array<[LicenseErrorOp, number]>;
   pricing: SerializedPricing;
   /** The settings of the families that changed them; a state stored before they could be has none. */
@@ -198,9 +235,13 @@ function checkCommercialFields(
  */
 export class LicenseAppModel {
   private clock = Date.parse('2026-03-01T08:00:00.000Z');
+  private aiDisabled: boolean;
+  private addonGrants: LicenseAddonGrantsSeed;
   private entitlements: Entitlement[];
+  private familyLimit: number | undefined;
   private licenses: LicenseRecord[];
   private pricing: LicensePricing;
+  private notes: LicenseNoteBook;
   private familySettings: Map<string, FamilySettings>;
   private publicFamilyIds: Set<string>;
   private sequence: number;
@@ -209,7 +250,10 @@ export class LicenseAppModel {
 
   static fromSerialized(state: SerializedLicenseAppModel) {
     const model = new LicenseAppModel({
+      addonGrants: state.addonGrants,
+      aiDisabled: state.aiDisabled,
       entitlements: state.entitlements,
+      familyLimit: state.familyLimit,
       licenses: state.licenses,
       familySettings: state.familySettings,
       publicFamilyIds: state.publicFamilyIds,
@@ -224,15 +268,20 @@ export class LicenseAppModel {
       model.pricingHost(),
       state.pricing,
     );
+    model.notes = new LicenseNoteBook(model.noteHost(), state.notes ?? {});
     return model;
   }
 
   serializeForMsw(): SerializedLicenseAppModel {
     return {
+      addonGrants: clone(this.addonGrants),
+      aiDisabled: this.aiDisabled,
       armedProblems: [...this.armed.entries()],
       clock: this.clock,
       entitlements: clone(this.entitlements),
+      familyLimit: this.familyLimit,
       licenses: clone(this.licenses),
+      notes: this.notes.serialize(),
       pendingErrors: this.errors.snapshot(),
       familySettings: Object.fromEntries(this.familySettings),
       pricing: this.pricing.serialize(),
@@ -253,6 +302,9 @@ export class LicenseAppModel {
       'LicenseAppModel seed.licenses',
     );
     this.sequence = this.licenses.length + 1;
+    this.aiDisabled = seed.aiDisabled ?? false;
+    this.addonGrants = clone(seed.addonGrants ?? {});
+    this.familyLimit = seed.familyLimit;
     this.publicFamilyIds = new Set(seed.publicFamilyIds ?? []);
     this.familySettings = new Map(
       Object.entries(seed.familySettings ?? {}).map(([familyId, settings]) => [
@@ -265,6 +317,7 @@ export class LicenseAppModel {
       grants: seed.grants,
       prices: seed.prices,
     });
+    this.notes = new LicenseNoteBook(this.noteHost(), seed.notes);
 
     const timestamps = this.licenses.flatMap((license) => [
       Date.parse(license.createdAt),
@@ -282,6 +335,53 @@ export class LicenseAppModel {
       nextTimestamp: () => this.nextTimestamp(),
       now: () => new Date(this.clock),
     };
+  }
+
+  private noteHost() {
+    return {
+      aiEnabled: () => !this.aiDisabled,
+      entitlements: () => this.entitlements,
+      findLicense: (slug: string, code: string) =>
+        this.findOrRefuse(slug, code),
+      hasGrant: (slug: string, entitlementSlug: string) =>
+        this.pricing
+          .listGrants(slug)
+          .some((grant) => grant.entitlementSlug === entitlementSlug),
+      nextTimestamp: () => this.nextTimestamp(),
+    };
+  }
+
+  /** A version, or the 404 of the notes' operation `code` names for an unknown one. */
+  private findOrRefuse(slug: string, code: string): LicenseRecord {
+    const license = this.licenses.find((candidate) => candidate.slug === slug);
+    if (!license) {
+      throw new LicenseProblem(
+        404,
+        code,
+        `License with slug "${slug}" not found`,
+      );
+    }
+    return license;
+  }
+
+  /** The AI credit entitlements, which AI off hides from every read. */
+  private hiddenByAi(): Set<string> {
+    return this.aiDisabled
+      ? new Set(
+          this.entitlements
+            .filter((item) => item.type === 'NUMBER_AI_CREDIT')
+            .map((item) => item.slug ?? ''),
+        )
+      : new Set();
+  }
+
+  // The notes beside a version's grants: GET/PUT /licenses/{slug}/entitlement-notes.
+  listNotes(slug: string) {
+    return this.notes.list(slug);
+  }
+
+  updateNotes(slug: string, body: LicenseEntitlementNoteChanges) {
+    return this.notes.update(slug, body);
   }
 
   /** Arm the next call to `op` to fail with the given HTTP status. One-shot. */
@@ -318,11 +418,16 @@ export class LicenseAppModel {
   // What a version sells: GET/POST/PUT/DELETE /licenses/{slug}/entitlements,
   // /prices and /invoice-preview.
   listGrants(slug: string): LicenseEntitlement[] {
-    return this.pricing.listGrants(slug);
+    const hidden = this.hiddenByAi();
+    return this.pricing
+      .listGrants(slug)
+      .filter((grant) => !hidden.has(grant.entitlementSlug ?? ''));
   }
 
   associateGrant(slug: string, body: LicenseEntitlementWritable) {
     this.pricing.associateGrant(slug, body);
+    // A grant decides its cell: the API clears its mark in the same write.
+    this.notes.clearMark(slug, body.entitlementSlug ?? '');
   }
 
   updateGrant(
@@ -474,8 +579,16 @@ export class LicenseAppModel {
     );
   }
 
+  /** `LicenseMatrixAddonGrants`: what add-ons grant on a version's family. */
+  listAddonGrants(variables: GraphQLVariables) {
+    return licenseAddonGrantsAnswer(this.licenses, this.addonGrants, variables);
+  }
+
   listEntitlements(): Entitlement[] {
-    return clone(this.entitlements);
+    const hidden = this.hiddenByAi();
+    return clone(
+      this.entitlements.filter((item) => !hidden.has(item.slug ?? '')),
+    );
   }
 
   /**
@@ -512,6 +625,20 @@ export class LicenseAppModel {
         404,
         'CreateLicense.FamilyNotFound',
         `License family with id ${body.familyId} not found`,
+      );
+    }
+    // Only a new family counts against the organisation's allowance, as in
+    // the API's use case.
+    const families = new Set(this.licenses.map((license) => license.familyId));
+    if (
+      !body.familyId &&
+      this.familyLimit !== undefined &&
+      families.size >= this.familyLimit
+    ) {
+      throw new LicenseProblem(
+        409,
+        'CreateLicense.EntitlementLimitReached',
+        'License creation limit reached for this organization: the limit counts license families, not their versions',
       );
     }
 
@@ -648,6 +775,7 @@ export class LicenseAppModel {
     }
     this.licenses.splice(index, 1);
     this.pricing.forgetVersion(slug);
+    this.notes.forget(slug);
   }
 
   /** POST /licenses/{slug}/publish, /archive or /unarchive. */
@@ -662,6 +790,29 @@ export class LicenseAppModel {
         409,
         transition.code,
         transition.wrongState(slug, current),
+      );
+    }
+    // While AI is off, a mark on an AI credit entitlement, which no read shows
+    // and no write may clear, refuses the publication as AI does.
+    if (op === 'publish' && this.aiDisabled && this.notes.hasAiMark(slug)) {
+      throw new LicenseProblem(
+        403,
+        'AIUsage.Disabled',
+        'AI usage is disabled for this organization',
+      );
+    }
+    const toDecide =
+      op === 'publish' && current === 'DRAFT' ? this.notes.toDecide(slug) : [];
+    if (toDecide.length > 0) {
+      throw new LicenseProblem(
+        409,
+        'PublishLicense.CellsToDecide',
+        `License "${slug}" still has entitlements to decide: decide them, or clear their mark, before publishing it`,
+        toDecide.map((value) => ({
+          location: 'entitlement',
+          message: 'this entitlement is still to decide',
+          value,
+        })),
       );
     }
     if (op === 'archive' && license.isDefault) {

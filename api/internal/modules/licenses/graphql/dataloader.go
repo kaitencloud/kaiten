@@ -38,6 +38,11 @@ func RegisterDataloaders(loaders *dataloader.Loaders, queries *db.Queries, polic
 	// License.prices -- part of the licence read, as GET /licenses/{slug}/prices
 	// is of the licence it lists.
 	loaders.Register(LicensePricesLoaderName, dataloaderLib.NewBatchedLoader(newLicensePricesBatchFn(queries, policy)))
+	// License.entitlementNotes -- what GET /licenses/{slug}/entitlement-notes
+	// returns.
+	loaders.Register(LicenseEntitlementNotesLoaderName, dataloaderLib.NewBatchedLoader(
+		newLicenseEntitlementNotesBatchFn(queries, policy),
+	))
 	// License.entitlements -- what GET /licenses/{slug}/entitlements returns.
 	loaders.Register(LicenseEntitlementsLoaderName, dataloaderLib.NewBatchedLoader(
 		newLicenseEntitlementsBatchFn(queries, policy),

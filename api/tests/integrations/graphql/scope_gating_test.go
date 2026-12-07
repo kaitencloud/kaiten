@@ -384,6 +384,7 @@ func TestGraphQL_EveryReadScopeReadsEverything(t *testing.T) {
 					instances { slug }
 					prices { id }
 					addonGrants { addonSlug value }
+					entitlementNotes { entitlementSlug note toDecide updatedBy { name } }
 					entitlements {
 						entitlementSlug value unlimited
 						entitlement { slug entitlementGroups { slug } }

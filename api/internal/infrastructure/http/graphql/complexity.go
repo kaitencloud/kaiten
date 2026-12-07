@@ -111,6 +111,9 @@ func newComplexityRoot() generated.ComplexityRoot {
 	root.Customer.Instances = unbounded
 	root.License.Instances = unbounded
 	root.License.Entitlements = unbounded
+	// At most one note per entitlement of the organization, which is the
+	// relation License.entitlements is charged for.
+	root.License.EntitlementNotes = unbounded
 	root.License.ConversionRules = func(childComplexity int, _ *licenseschema.ConversionRuleStatus) int {
 		return unbounded(childComplexity)
 	}

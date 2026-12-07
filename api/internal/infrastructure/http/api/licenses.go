@@ -16,6 +16,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getconversionrule"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicense"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicenseentitlement"
+	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicenseentitlementnotes"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicenseentitlements"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicensefamily"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicenseprice"
@@ -29,17 +30,19 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updateconversionrule"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicense"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicenseentitlement"
+	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicenseentitlementnotes"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicensefamily"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicenseprice"
 )
 
-// registerLicenses publishes the licenses module's twenty-one operations and the
+// registerLicenses publishes the licenses module's twenty-three operations and the
 // fifteen webhook contracts its writes emit -- six for the license itself (three of
 // them lifecycle moves), three for the family it belongs to, three for the
 // entitlement values attached to it, and three for its prices, since a subscriber
-// cares which of them moved.
+// cares which of them moved. The notes beside the grants emit none: a note grants
+// nothing.
 //
-// All twenty-one receive the same value -- the facade's licenses surface -- and each
+// All twenty-three receive the same value -- the facade's licenses surface -- and each
 // takes it as its own one-method interface, so what an operation can reach is what
 // it named.
 func registerLicenses(core huma.API, app kaiten.Licenses) {
@@ -77,6 +80,8 @@ func registerLicenses(core huma.API, app kaiten.Licenses) {
 	deletelicenseentitlement.RegisterWebhook(core)
 	updatelicenseentitlement.RegisterEndpoint(core, app)
 	updatelicenseentitlement.RegisterWebhook(core)
+	getlicenseentitlementnotes.RegisterEndpoint(core, app)
+	updatelicenseentitlementnotes.RegisterEndpoint(core, app)
 	listlicenseprices.RegisterEndpoint(core, app)
 	getlicenseprice.RegisterEndpoint(core, app)
 	createlicenseprice.RegisterEndpoint(core, app)

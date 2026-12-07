@@ -9,11 +9,18 @@ import {
 } from '@tanstack/react-router';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vite-plus/test';
-import { dropsRuleForm, useDirtyGuard } from '../use-dirty-guard';
+import {
+  type DropsGuardedState,
+  leavesPage,
+  useDirtyGuard,
+} from '../use-dirty-guard';
+
+/** Which navigations drop the probe's changes; `leavesPage` unless a test says otherwise. */
+let drops: DropsGuardedState = leavesPage;
 
 /** The guard on a page of a real router, with what it says and its three verbs. */
 function Probe() {
-  const guard = useDirtyGuard();
+  const guard = useDirtyGuard({ drops });
 
   return (
     <div>
@@ -37,31 +44,31 @@ function Probe() {
  */
 function renderGuard(kind: 'browser' | 'memory' = 'memory') {
   const root = createRootRoute({ component: () => <Outlet /> });
-  const pricing = createRoute({
+  const page = createRoute({
     component: Probe,
     getParentRoute: () => root,
-    path: '/ai/pricing',
+    path: '/page',
     validateSearch: (search: Record<string, unknown>) => search,
   });
-  const models = createRoute({
-    component: () => <p>models page</p>,
+  const other = createRoute({
+    component: () => <p>other page</p>,
     getParentRoute: () => root,
-    path: '/ai/models',
+    path: '/other',
   });
   if (kind === 'browser') {
-    window.history.replaceState(null, '', '/ai/models');
-    window.history.pushState(null, '', '/ai/pricing?cell=pro~gpt-5');
+    window.history.replaceState(null, '', '/other');
+    window.history.pushState(null, '', '/page?item=a');
   }
   const history =
     kind === 'browser'
       ? createBrowserHistory()
       : createMemoryHistory({
-          initialEntries: ['/ai/models', '/ai/pricing?cell=pro~gpt-5'],
+          initialEntries: ['/other', '/page?item=a'],
           initialIndex: 1,
         });
   const router = createRouter({
     history,
-    routeTree: root.addChildren([pricing, models]),
+    routeTree: root.addChildren([page, other]),
   });
   render(<RouterProvider router={router} />);
 
@@ -71,30 +78,19 @@ function renderGuard(kind: 'browser' | 'memory' = 'memory') {
 const asking = () => screen.getByTestId('asking').textContent;
 const click = (name: string) => act(() => screen.getByRole('button', { name }).click());
 
-describe('dropsRuleForm', () => {
-  const at = (search: Record<string, unknown>, pathname = '/ai/pricing') => ({ pathname, search });
+describe('leavesPage', () => {
+  it('drops the changes on another page only', () => {
+    const here = { pathname: '/page', search: { item: 'a' } };
 
-  it('is true for another page, cell, pool, request type or family', () => {
-    const open = at({ cell: 'pro~gpt-5', pool: 'credits' });
-
-    expect(dropsRuleForm(open, at({}, '/ai/models'))).toBe(true);
-    expect(dropsRuleForm(open, at({ cell: 'pro~*', pool: 'credits' }))).toBe(true);
-    expect(dropsRuleForm(open, at({ pool: 'credits' }))).toBe(true);
-    expect(dropsRuleForm(open, at({ cell: 'pro~gpt-5', pool: 'other' }))).toBe(true);
-    expect(dropsRuleForm(open, at({ cell: 'pro~gpt-5', pool: 'credits', type: 'EMBEDDING' }))).toBe(true);
-    expect(dropsRuleForm(open, at({ cell: 'pro~gpt-5', pool: 'credits', family: 'pro' }))).toBe(true);
-  });
-
-  it('is false for what keeps the form: the search box and the status filter', () => {
-    const open = at({ cell: 'pro~gpt-5', pool: 'credits' });
-
-    expect(dropsRuleForm(open, at({ cell: 'pro~gpt-5', pool: 'credits', q: 'gpt', status: 'all' }))).toBe(false);
+    expect(leavesPage(here, { pathname: '/other', search: {} })).toBe(true);
+    expect(leavesPage(here, { pathname: '/page', search: { item: 'b' } })).toBe(false);
   });
 });
 
 describe('useDirtyGuard on a router', () => {
   afterEach(() => {
     cleanup();
+    drops = leavesPage;
     window.history.replaceState(null, '', '/');
   });
 
@@ -102,9 +98,9 @@ describe('useDirtyGuard on a router', () => {
     const { router } = renderGuard();
     await screen.findByTestId('asking');
 
-    await act(() => router.navigate({ to: '/ai/models' }));
+    await act(() => router.navigate({ href: '/other' }));
 
-    expect(await screen.findByText('models page')).toBeInTheDocument();
+    expect(await screen.findByText('other page')).toBeInTheDocument();
   });
 
   it('stops a link to another page while changes are unsent, and asks', async () => {
@@ -113,16 +109,16 @@ describe('useDirtyGuard on a router', () => {
     await click('dirty');
 
     void act(() => {
-      void router.navigate({ to: '/ai/models' });
+      void router.navigate({ href: '/other' });
     });
 
     await waitFor(() => expect(asking()).toBe('true'));
-    expect(router.state.location.pathname).toBe('/ai/pricing');
+    expect(router.state.location.pathname).toBe('/page');
 
     // Keep editing: the navigation is dropped, the page stays.
     await click('cancel');
     await waitFor(() => expect(asking()).toBe('false'));
-    expect(router.state.location.pathname).toBe('/ai/pricing');
+    expect(router.state.location.pathname).toBe('/page');
   });
 
   it('stops the browser’s Back, and leaves once the person confirms', async () => {
@@ -133,9 +129,9 @@ describe('useDirtyGuard on a router', () => {
     act(() => window.history.back());
 
     await waitFor(() => expect(asking()).toBe('true'));
-    expect(router.state.location.pathname).toBe('/ai/pricing');
+    expect(router.state.location.pathname).toBe('/page');
     await click('confirm');
-    expect(await screen.findByText('models page')).toBeInTheDocument();
+    expect(await screen.findByText('other page')).toBeInTheDocument();
   });
 
   it('does not stop a change of the search box', async () => {
@@ -144,11 +140,28 @@ describe('useDirtyGuard on a router', () => {
     await click('dirty');
 
     await act(() =>
-      router.navigate({ search: { cell: 'pro~gpt-5', q: 'gpt' }, to: '/ai/pricing' }),
+      router.navigate({ href: '/page?item=a&q=text' }),
     );
 
     expect(asking()).toBe('false');
-    expect(router.state.location.search).toMatchObject({ q: 'gpt' });
+    expect(router.state.location.search).toMatchObject({ q: 'text' });
+  });
+
+  it('stops a change of the search that its owner says drops the changes', async () => {
+    drops = (current, next) =>
+      current.pathname !== next.pathname ||
+      (current.search as { item?: string }).item !==
+        (next.search as { item?: string }).item;
+    const { router } = renderGuard();
+    await screen.findByTestId('asking');
+    await click('dirty');
+
+    void act(() => {
+      void router.navigate({ href: '/page?item=b' });
+    });
+
+    await waitFor(() => expect(asking()).toBe('true'));
+    expect(router.state.location.search).toMatchObject({ item: 'a' });
   });
 
   it('asks the browser’s own question on tab close only while changes are unsent', async () => {

@@ -300,6 +300,13 @@ describe('license-entitlements utils', () => {
       expect(parseOveragePercentInput('2.5')).toBeNull();
       expect(parseOveragePercentInput('abc')).toBeNull();
     });
+
+    it('takes up to the 32767% the API stores, and nothing above', () => {
+      expect(parseOveragePercentInput('32767')).toBe(32_767);
+      expect(parseOveragePercentInput('32767%')).toBe(32_767);
+      expect(parseOveragePercentInput('32768')).toBeNull();
+      expect(parseOveragePercentInput('40000')).toBeNull();
+    });
   });
 
   describe('formatEntitlementOveragePercent', () => {

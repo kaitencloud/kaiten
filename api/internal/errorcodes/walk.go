@@ -22,6 +22,7 @@ var codeArgs = map[string]struct {
 }{
 	"NotFound":                      {0, http.StatusNotFound},
 	"NotFoundf":                     {0, http.StatusNotFound},
+	"NotFoundWithErrors":            {0, http.StatusNotFound},
 	"Unauthorized":                  {0, http.StatusUnauthorized},
 	"Forbidden":                     {0, http.StatusForbidden},
 	"Conflict":                      {0, http.StatusConflict},

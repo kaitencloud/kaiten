@@ -19,6 +19,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getconversionrule"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicense"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicenseentitlement"
+	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicenseentitlementnotes"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicenseentitlements"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicensefamily"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicenseprice"
@@ -34,15 +35,16 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updateconversionrule"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicense"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicenseentitlement"
+	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicenseentitlementnotes"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicensefamily"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicenseprice"
 	"github.com/kaitencloud/kaiten/api/internal/platform/caller"
 	"github.com/kaitencloud/kaiten/api/internal/shared/pagination"
 )
 
-// Licenses is the licenses module's twenty-one operations: ten on the license and
-// its family, five on the grants it carries, five on its prices, and the preview of
-// what those prices would invoice.
+// Licenses is the licenses module's twenty-three operations: ten on the license and
+// its family, five on the grants it carries, two on the notes beside them, five on
+// its prices, and the preview of what those prices would invoice.
 //
 // A license entitlement is a grant -- this license gives this entitlement, with this
 // value -- so the five that manage one keep Entitlement in the name, the way
@@ -229,6 +231,31 @@ func (l Licenses) DeleteEntitlement(
 
 	return l.uc.DeleteLicenseEntitlement.Execute(
 		bindOrganization(ctx, cl), licenseSlug, entitlementSlug)
+}
+
+// ListEntitlementNotes reads the working notes on a version's cells: a text, and
+// whether the cell is to decide. A note sits beside a grant and grants nothing.
+func (l Licenses) ListEntitlementNotes(
+	ctx context.Context, cl caller.OrganizationCaller, licenseSlug string,
+) ([]licenseschema.LicenseEntitlementNote, error) {
+	if err := cl.Require(getlicenseentitlementnotes.RequiredScope); err != nil {
+		return nil, err
+	}
+
+	return l.uc.GetLicenseEntitlementNotes.Execute(bindOrganization(ctx, cl), licenseSlug)
+}
+
+// UpdateEntitlementNotes replaces the notes of the entitlements it lists on a
+// version, in one transaction.
+func (l Licenses) UpdateEntitlementNotes(
+	ctx context.Context, cl caller.OrganizationCaller,
+	licenseSlug string, cmd *updatelicenseentitlementnotes.Command,
+) ([]licenseschema.LicenseEntitlementNote, error) {
+	if err := cl.Require(updatelicenseentitlementnotes.RequiredScope); err != nil {
+		return nil, err
+	}
+
+	return l.uc.UpdateLicenseEntitlementNotes.Execute(bindOrganization(ctx, cl), licenseSlug, cmd)
 }
 
 func (l Licenses) ListPrices(
