@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { playwright } from 'vite-plus/test/browser-playwright';
 import { visualizer } from 'rollup-plugin-visualizer';
+import { assertCommunityModule, consoleInputs } from './console-edition.mts';
 import { storybookTestExclude } from './scripts/storybook-test-exclude';
 
 // Base UI is private to `src/components/ui`: every other file consumes the
@@ -50,6 +51,8 @@ const dirname =
   typeof __dirname !== 'undefined'
     ? __dirname
     : path.dirname(fileURLToPath(import.meta.url));
+
+const consoleEdition = consoleInputs(dirname);
 
 const staticCheckIgnorePatterns = [
   'out/**',
@@ -209,6 +212,13 @@ export default defineConfig({
     },
   },
   plugins: [
+    !consoleEdition.cloud && {
+      name: 'kaiten-ce-source-boundary',
+      enforce: 'pre',
+      load(id: string) {
+        assertCommunityModule(dirname, id);
+      },
+    },
     devTokensPlugin(),
     tailwindThemePlugin(),
     // Serves /mockServiceWorker.js from the installed msw, to the dev server,
@@ -216,10 +226,7 @@ export default defineConfig({
     // copy committed under public/ was: msw 3 no longer refreshes such a copy
     // on install. Worker only: the code that mocks starts its worker itself.
     msw({ mode: 'worker-only' }),
-    tanstackRouter({
-      target: 'react',
-      autoCodeSplitting: true,
-    }),
+    tanstackRouter(consoleEdition.router),
     viteReact(),
     tailwindcss(),
     // Only run visualizer when explicitly requested: `ANALYZE=true vp build`
@@ -229,7 +236,9 @@ export default defineConfig({
             open: true,
             gzipSize: true,
             brotliSize: true,
-            filename: 'dist/stats.html',
+            filename: consoleEdition.cloud
+              ? resolve(consoleEdition.outDir, 'stats.html')
+              : 'dist/stats.html',
           }),
         ]
       : []),
@@ -246,6 +255,8 @@ export default defineConfig({
     exclude: [
       '**/node_modules/**',
       '**/dist/**',
+      '**/.kaiten-cloud/**',
+      ...(consoleEdition.cloud ? [] : ['ee/**']),
       '**/api-client/**',
       '**/routeTree.gen.ts',
       '**/e2e/**', // Exclude E2E tests from unit tests
@@ -348,8 +359,35 @@ export default defineConfig({
       },
     ],
   },
+  ...(consoleEdition.cloud
+    ? {
+        cacheDir: consoleEdition.cacheDir,
+      }
+    : {}),
+  ...(!consoleEdition.cloud
+    ? {
+        // These files are not build inputs and must not be served by CE dev
+        // from a mixed checkout, either by direct URL or through /@fs/.
+        server: {
+          fs: {
+            deny: [
+              // Keep Vite's default sensitive-file exclusions as well.
+              '.env',
+              '.env.*',
+              '*.{crt,pem,key,p12,pfx,cer,der}',
+              '.npmrc',
+              '.yarnrc.yml',
+              '**/.git/**',
+              '**/ee/**',
+              '**/.kaiten-cloud/**',
+            ],
+          },
+        },
+      }
+    : {}),
   resolve: {
     alias: {
+      '@route-tree': consoleEdition.routeTree,
       '@': resolve(dirname, './src'),
     },
   },
@@ -381,6 +419,7 @@ export default defineConfig({
     ],
   },
   build: {
+    ...(consoleEdition.cloud ? { outDir: consoleEdition.outDir } : {}),
     rollupOptions: {
       output: {
         // Manual chunk splitting for better caching

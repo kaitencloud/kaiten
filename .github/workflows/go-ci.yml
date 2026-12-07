@@ -54,6 +54,8 @@ jobs:
             case "$file" in
               # The API itself.
               api/*) api=true ;;
+              # The Community source export and edition checks run in this workflow.
+              scripts/export-ce-source.sh | scripts/tests/test-go-edition-composition.sh | .github/actions/ce-source/*) api=true ;;
               # The console's GraphQL documents: the API holds a copy of each
               # and pins what it costs, and a test fails when the two part ways.
               app/src/*.queries.ts) api=true ;;
@@ -145,8 +147,21 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: api/go.sum
 
-      - name: Build
-        run: go build -v ./...
+      - uses: ./.github/actions/ce-source
+        id: ce
+      - name: Build Community Go packages
+        working-directory: ${{ steps.ce.outputs.path }}/api
+        env:
+          GOWORK: 'off'
+        run: go build -mod=readonly -v ./...
+      - name: Verify the Community API and admin dependency boundary
+        working-directory: ${{ steps.ce.outputs.path }}/api
+        env:
+          GOWORK: 'off'
+        run: go test -mod=readonly ./tests/architecture -run '^TestMigrationDriverIsSeparateFromAPI$'
+      - name: Verify Core-backed nested edition entrypoints
+        working-directory: ${{ steps.ce.outputs.path }}
+        run: sh scripts/tests/test-go-edition-composition.sh
 
       # Whole-tree, every operation — the pre-commit hook runs the same command,
       # this is the copy a --no-verify commit cannot skip.

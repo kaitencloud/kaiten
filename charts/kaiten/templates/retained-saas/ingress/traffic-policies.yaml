@@ -1,0 +1,155 @@
+{{- if or .Values.cloud.retainedSaaS.enabled .Values.cloud.unifiedSaaS.enabled }}
+{{- with (include "kaiten.retainedSaaS.values" . | fromYaml) }}
+{{/*
+Rate limits and body limits for this service's own routes.
+
+Same one-policy-per-target rule as SecurityPolicy applies to
+BackendTrafficPolicy -- rateLimit and requestBuffer are combined into a single
+object per route rather than two separate ones.
+
+Numbers are the ones kaiten's chart carried for these same routes (100rps on the
+credential route, 40rps on the webhook routes, 4 MiB body limit), which in turn
+mirror docker/traefik/kaiten.yml's rate-limit-public, rate-limit-webhooks and
+body-limit. Envoy Gateway's local rate limiter is a fixed-window counter, not a
+token bucket -- there is no separate "burst" concept -- so these permit a higher
+sustained rate than Traefik's token bucket did.
+
+Not values, deliberately: they were not values in kaiten's chart either, and a
+limit an operator can raise without noticing is not much of a limit. Change them
+here, in a commit, with the reason.
+*/}}
+{{- if .Values.ingress.enabled }}
+# ---- Kaiten credentials (ksh_) — rate-limit-public + body limit ----
+#
+# Every request on this route costs one bcrypt (cost 10, ~50-100 ms of CPU) at
+# kaiten's /api/tokens/validate, whether or not the credential turns out to be
+# real: this service asks Core's /api/authorization about each one, through
+# kaiten's own ksh_ route, which runs the exchange. That makes the limit here a
+# CPU control on KAITEN's api and not only an abuse control on this one --
+# splitting these routes off from kaiten's chart must not split that control
+# off, or these prefixes become an unmetered door to the same hashing work.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ include "saas-api.fullname" . }}-pat
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ include "saas-api.fullname" . }}-pat
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        # No ksm_ selector, and nothing for one to select: the route matches ksh_
+        # only, so a platform credential never reaches this policy or the bcrypt
+        # behind it. Platform credentials are authenticated on kaiten's internal
+        # listener, which no gateway fronts.
+        - limit:
+            requests: 100
+            unit: Second
+  requestBuffer:
+    limit: 4Mi
+---
+# ---- Clerk JWT-authenticated routes — body limit only ----
+# Same as kaiten's own JWT route: JWT-authenticated traffic is not rate-limited
+# at the proxy layer today (Traefik's `api` router never carried a rate-limit
+# middleware either).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ include "saas-api.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ include "saas-api.fullname" . }}
+  requestBuffer:
+    limit: 4Mi
+{{- if include "saas-api.onboardingRouteEnabled" . }}
+---
+# ---- onboarding webhook — rate-limit-webhooks + body limit ----
+# Same shape as the Svix-signed webhook routes below: an unauthenticated-at-the-
+# edge, signature-verified-in-app endpoint that a stranger can reach.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ include "saas-api.fullname" . }}-onboarding
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ include "saas-api.fullname" . }}-onboarding
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - limit:
+            requests: 40
+            unit: Second
+  requestBuffer:
+    limit: 4Mi
+{{- end }}
+{{- if include "saas-api.clerkWebhooksRouteEnabled" . }}
+---
+# ---- Webhooks: Clerk-signed events — rate-limit-webhooks + body limit ----
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ include "saas-api.fullname" . }}-clerk-webhooks
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ include "saas-api.fullname" . }}-clerk-webhooks
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - limit:
+            requests: 40
+            unit: Second
+  requestBuffer:
+    limit: 4Mi
+{{- end }}
+{{- if include "saas-api.webhooksRouteEnabled" . }}
+---
+# ---- Webhooks: generic Svix-signed events — rate-limit-webhooks + body limit ----
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ include "saas-api.fullname" . }}-webhooks
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ include "saas-api.fullname" . }}-webhooks
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - limit:
+            requests: 40
+            unit: Second
+  requestBuffer:
+    limit: 4Mi
+{{- end }}
+{{- end }}
+
+{{- end }}
+{{- end }}

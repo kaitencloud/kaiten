@@ -1,0 +1,12 @@
+# Render infrastructure resources without connecting CDC to an unmigrated DB.
+# The RabbitMQ and other control planes/CRDs must already be installed.
+# Activation of the connector is a separate reconcile of this same release.
+migrate:
+  enabled: false
+debeziumServer:
+  enabled: false
+rabbitmq:
+  topology:
+    enabled: true
+    queues:
+      - name: kaiten-api-kaiten.events

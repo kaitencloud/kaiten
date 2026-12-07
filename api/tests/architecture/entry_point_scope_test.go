@@ -628,8 +628,9 @@ var publicFiberRoutes = map[string]string{
 	// internal/infrastructure/http/server/server.go — mounted on the raw
 	// router rather than the /api group, so they never enter the auth
 	// pipeline. Liveness and readiness must answer before an identity exists.
-	"GET /api/healthz": "liveness probe, no identity by definition",
-	"GET /api/readyz":  "readiness probe, no identity by definition",
+	"GET /api/healthz":  "liveness probe, no identity by definition",
+	"GET /dapr/healthz": "app-channel health probe; bound only to pod loopback, not registered on Core HTTP",
+	"GET /api/readyz":   "readiness probe, no identity by definition",
 
 	// The API reference page. Public on the same terms as the two OpenAPI
 	// documents it links to: a reference behind a credential documents nothing to

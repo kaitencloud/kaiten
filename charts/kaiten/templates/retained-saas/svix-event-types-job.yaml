@@ -1,0 +1,107 @@
+{{- if and .Values.cloud.retainedSaaS.enabled .Values.cloud.retainedSaaS.runHooks }}
+{{- with (include "kaiten.retainedSaaS.values" . | fromYaml) }}
+{{- /*
+Imports kaiten's event types into this deployment's own Svix environment, on a
+deployment that has a Svix key but runs no bootstrap -- a fleet.
+
+A Svix subscription may only name event types its environment knows; anything
+else is refused with a 422. The vendor deployment's bootstrap Job imports its
+environment's catalogue on every upgrade, but a fleet runs no bootstrap: its
+environment and key come from Terraform (platform-infra, shared-services), which
+deliberately leaves what lives inside an environment to the deployment. Before
+this Job, nothing imported a fleet's catalogue at all, and every webhook a
+fleet's customer tried to create was refused.
+
+On by default wherever it applies, because forgetting it is invisible until a
+customer tries to subscribe.
+
+POST-install/upgrade rather than pre-, unlike the other hooks here. On a fleet
+the key's Secret is an ordinary resource of the GitOps config (an ExternalSecret
+beside the HelmRelease), which a pre-install hook could run before. The spec is
+this fleet's own kaiten's, which the GitOps dependsOn has already upgraded, and
+the init container waits for it to answer either way.
+*/}}
+{{- $key := include "saas-api.svixApiKeySecret" . | fromYaml }}
+{{- if and .Values.svixEventTypes.enabled $key (not .Values.bootstrap.enabled) }}
+{{- $e := .Values.svixEventTypes }}
+{{- $base := trimSuffix "/" .Values.kaitenAPIURL }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "saas-api.fullname" . }}-svix-event-types
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation
+    "helm.sh/hook-weight": "0"
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  # Every run is an idempotent replace-all, and the usual failure is Svix or the
+  # spec briefly unreachable.
+  backoffLimit: 2
+  activeDeadlineSeconds: {{ $e.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "saas-api.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 30
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: wait-for-kaiten
+          image: {{ .Values.unifiedAdminImage | quote }}
+          imagePullPolicy: {{ .Values.migrate.image.pullPolicy }}
+          args:
+            - wait-for-api
+            - --url={{ $base }}
+            - --path=/openapi.json
+            - --timeout={{ $e.readinessTimeout }}
+          resources:
+            {{- toYaml .Values.migrate.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        # The admin-tools image the migration already pins: same binary, one
+        # tag to move.
+        - name: import
+          image: {{ .Values.unifiedAdminImage | quote }}
+          imagePullPolicy: {{ .Values.migrate.image.pullPolicy }}
+          args: ["svix-reconcile-event-types"]
+          resources:
+            {{- toYaml .Values.migrate.resources | nindent 12 }}
+          env:
+            - name: SVIX_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  {{- toYaml $key | nindent 18 }}
+            - name: SVIX_OPENAPI_SPEC_URL
+              value: {{ $e.openapiSpecURL | default (printf "%s/openapi.json" $base) | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+{{- end }}
+
+{{- end }}
+{{- end }}

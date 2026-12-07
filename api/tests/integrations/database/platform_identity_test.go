@@ -24,6 +24,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database/migrate"
 )
 
 // platformIdentityID is the row the migration pins. Application code never uses
@@ -397,7 +398,7 @@ func TestMigrationConvergesAPreExistingDatabase(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(terminate)
 
-	require.NoError(t, database.RunMigrations(connString))
+	require.NoError(t, migrate.Up(connString))
 
 	pool, err := database.ConnectDB(connString)
 	require.NoError(t, err)
@@ -406,7 +407,7 @@ func TestMigrationConvergesAPreExistingDatabase(t *testing.T) {
 	// Down restores the row to the shape the seeder left it in -- type 'human',
 	// no slug -- and restores the buggy INSERT-only trigger with it, which is
 	// what makes the rest of this test a faithful "upgrade an existing database".
-	require.NoError(t, database.DownTo(ctx, connString, platformMigrationVersion-1))
+	require.NoError(t, migrate.DownTo(ctx, connString, platformMigrationVersion-1))
 
 	var userType string
 	require.NoError(t, pool.QueryRow(ctx,
@@ -428,7 +429,7 @@ func TestMigrationConvergesAPreExistingDatabase(t *testing.T) {
 		`INSERT INTO organization (id, external_id, name) VALUES ($1, 'stripped', 'Stripped')`, strippedID)
 	mustExecPool(ctx, t, pool, `DELETE FROM user_on_organization WHERE organization_id = $1`, strippedID)
 
-	require.NoError(t, database.RunMigrations(connString))
+	require.NoError(t, migrate.Up(connString))
 
 	t.Run("converts the human row without losing its identity", func(t *testing.T) {
 		var (
@@ -596,7 +597,7 @@ func migratedPool(t *testing.T) *pgxpool.Pool {
 		if sharedErr != nil {
 			return
 		}
-		if sharedErr = database.RunMigrations(connString); sharedErr != nil {
+		if sharedErr = migrate.Up(connString); sharedErr != nil {
 			return
 		}
 		sharedPool, sharedErr = database.ConnectDB(connString)

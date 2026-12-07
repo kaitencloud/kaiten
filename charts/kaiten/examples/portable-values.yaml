@@ -1,0 +1,9 @@
+# PostgreSQL-only CE profile: no gateway, sidecar, controllers, or CDC.
+# The example Secret contains a runtime DSN, not the database owner's DSN.
+# The database owner schedules partition preparation separately.
+api:
+  env:
+    KAITEN_USAGE_LEDGER_EXTERNAL_PARTITIONS: "true"
+  secret:
+    existingSecret: kaiten-runtime-db
+    existingSecretKey: postgres-dsn

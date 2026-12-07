@@ -85,6 +85,9 @@ jobs:
             exit 1
           fi
 
+      - name: Community source export fixture
+        run: sh scripts/tests/test-ce-source.sh
+
       - name: Build-artifact guard fixtures
         run: sh scripts/tests/test-oss-hygiene.sh
 

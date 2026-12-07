@@ -220,15 +220,16 @@ func NewUseCases(svc services.Container) *UseCases {
 		Reporter:     useCases.ReportEntitlementUsageMetric,
 	})
 
-	// Built with a pool so every replica can ensure partitions before it serves;
+	// Built with a pool so every replica can check partitions before it serves;
 	// the daily pass only runs where background work does, like the other sweeps.
 	if svc.Pool != nil {
 		cfg := svc.Config.UsageLedger
 		useCases.UsageLedger = usageledger.New(svc.Pool, svc.EntitlementConfig, usageledger.Config{
-			Interval:       cfg.Maintenance.Interval,
-			InitialDelay:   svc.Config.Retention.InitialDelay,
-			PurgeBatchSize: cfg.PurgeBatchSize,
-			Settings:       ledgerSettings,
+			ExternalPartitions: cfg.ExternalPartitions,
+			Interval:           cfg.Maintenance.Interval,
+			InitialDelay:       svc.Config.Retention.InitialDelay,
+			PurgeBatchSize:     cfg.PurgeBatchSize,
+			Settings:           ledgerSettings,
 		})
 		if svc.BackgroundWorkers {
 			useCases.UsageLedger.Start(context.Background())

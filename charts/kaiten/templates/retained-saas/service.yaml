@@ -1,0 +1,24 @@
+{{- if or .Values.cloud.retainedSaaS.enabled .Values.cloud.unifiedSaaS.enabled }}
+{{- $coreSelector := include "kaiten.apiSelectorLabels" . }}
+{{- with (include "kaiten.retainedSaaS.values" . | fromYaml) }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "saas-api.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- if .UnifiedListener }}
+    {{- $coreSelector | nindent 4 }}
+    {{- else }}
+    {{- include "saas-api.selectorLabels" . | nindent 4 }}
+    {{- end }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: {{ ternary "saas-http" "http" .UnifiedListener }}
+
+{{- end }}
+{{- end }}

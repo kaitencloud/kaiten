@@ -1,0 +1,73 @@
+Kaiten Enterprise Edition License
+Version 1.0
+Copyright 2026 KAITEN INC
+
+1. Scope
+
+This license applies to the software and documentation in the ee/ directory
+that contains this file (the EE Material), including portions of copies and
+builds derived from that material. It does not apply to the rest of Kaiten,
+including Community Edition. The EE Material is source-available under the
+permissions below; it is not offered under an open-source license by this
+notice.
+
+Materials covered by a separate license, including third-party material and
+material previously made available under the Apache License, Version 2.0,
+remain available under their applicable terms. Nothing in this license takes
+away those rights or applies additional restrictions to their exercise. Keep
+all applicable copyright, attribution, and license notices intact.
+
+2. Development, evaluation, and testing
+
+KAITEN INC grants you a worldwide, nonexclusive, royalty-free license to
+inspect, copy, modify, build, and run the EE Material for development, evaluation,
+and testing, including in CI and in non-production environments. You may share
+source and builds within your organization for those purposes. No commercial
+agreement is required for that use.
+
+Use is production use if the software is relied on to carry out actual
+operations for you or others, regardless of the environment's name. A test
+on real infrastructure that is not used to carry out those operations is not
+production use.
+
+3. Source forks and distribution
+
+You may publish and distribute source copies, patches, and modified source
+forks under this license, provided you include this license and applicable
+notices, identify your changes, and do not represent them as official Kaiten
+releases. If you distribute your own changes under this license, you grant
+recipients the same permissions for those changes. This license does not
+transfer ownership or change the terms on which any contribution was
+submitted.
+
+KAITEN INC may distribute official builds, including through public registries.
+Public access to an official build does not grant production-use rights. You
+may serve EE browser assets to users as needed for a use permitted by this
+license or a separate agreement, keeping the applicable notices available to
+them. Except for the rights stated here, you may not redistribute builds or
+containers containing the EE Material, sublicense it, or sell copies without
+separate written permission from KAITEN INC.
+
+4. Production use
+
+Running the EE Material in production, including offering it as a hosted or
+managed service for third parties, requires a current written agreement with
+KAITEN INC that expressly authorizes that use. The scope, term, and any usage
+limits are those of that agreement. An agreement applicable to your EE use
+controls where it expressly provides different terms.
+
+5. Reserved rights and termination
+
+Except for the rights expressly granted, all rights are reserved. Nothing here
+grants rights to Kaiten trademarks. The permissions under this license end if
+you materially breach its conditions. This does not terminate the permissions
+of recipients who remain in compliance or affect rights under another license.
+
+6. Warranty and liability
+
+To the extent permitted by law, the EE Material is provided as is and without
+warranties, express or implied, including merchantability, fitness for a
+particular purpose, and non-infringement. To the extent permitted by law, the
+copyright holders and contributors are not liable for any damages arising from
+the EE Material or its use. This does not limit obligations expressly accepted
+in a separate written agreement.

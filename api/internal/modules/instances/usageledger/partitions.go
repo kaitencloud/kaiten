@@ -3,10 +3,9 @@
 //
 // The journal is written by every accepted usage report, so a month with no
 // partition is a month in which every report fails with 503 LedgerUnavailable.
-// Partitions are therefore created a year ahead: by the migration, by every
-// replica before it reports ready, and by a daily pass. The same pass applies
-// retention, by dropping whole old partitions and deleting the older rows of
-// organizations that keep less history than that.
+// Partitions are created a year ahead by the migration. In legacy mode the
+// API keeps them ahead as well; in external mode only the admin tool extends
+// the runway, and the API applies retention without dropping partitions.
 package usageledger
 
 import (
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements/period"
 	"github.com/kaitencloud/kaiten/api/internal/modules/instances/infrastructure/db"
@@ -105,6 +105,48 @@ func monthsAheadOf(now time.Time, attached []time.Time) int {
 		ahead++
 	}
 	return ahead
+}
+
+// EnsurePartitions provisions the complete runway with the database clock and
+// the same advisory lock as legacy maintenance. The operator command checks
+// schema readiness before calling it. This operation never removes partitions.
+func EnsurePartitions(ctx context.Context, pool *pgxpool.Pool) error {
+	now, err := databaseNow(ctx, pool)
+	if err != nil {
+		return err
+	}
+	if _, err := ensurePartitions(ctx, pool, now, ddlLockID); err != nil {
+		return err
+	}
+
+	// IF NOT EXISTS also succeeds if an unattached table has the intended
+	// name. Confirm every planned partition is actually attached.
+	attached, err := attachedMonths(ctx, pool)
+	if err != nil {
+		return err
+	}
+	for _, month := range plannedMonths(now) {
+		if !slices.ContainsFunc(attached, month.Equal) {
+			return fmt.Errorf("usage_ledger partition %s is not attached", partitionName(month))
+		}
+	}
+	return nil
+}
+
+// checkPartitionsReady requires the current month and, in the last 24 hours
+// of the month, the next. A hole further out is an alert, not a traffic gate.
+func checkPartitionsReady(now time.Time, attached []time.Time) error {
+	current := monthStart(now)
+	required := []time.Time{current}
+	if next := period.AddMonths(current, 1); next.Sub(now) <= 24*time.Hour {
+		required = append(required, next)
+	}
+	for _, month := range required {
+		if !slices.ContainsFunc(attached, month.Equal) {
+			return fmt.Errorf("usage_ledger has no partition %s: every usage report dated in it would fail", partitionName(month))
+		}
+	}
+	return nil
 }
 
 // ensurePartitions creates every planned month that has no partition and

@@ -21,11 +21,13 @@ import (
 // driver is used as given.
 func (s *Server) setupPlatformFlags(ctx context.Context) error {
 	if s.deps.PlatformFlags != nil {
+		s.platformFlagSource = s.deps.PlatformFlags
 		return nil
 	}
 	if err := s.selectPlatformFlags(ctx); err != nil {
 		return err
 	}
+	s.platformFlagSource = s.deps.PlatformFlags
 	if s.deps.PlatformFlags != nil {
 		s.deps.PlatformFlags = aiusage.NewCachedFlags(s.deps.PlatformFlags, s.cfg.AIUsage.FlagCacheTTL)
 	}

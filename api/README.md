@@ -33,6 +33,7 @@ it performs no domain operation and is not the human-only `/me` profile API.
 | `cmd/server` | The API server. The container image builds it. |
 | `cmd/docs` | Prints the OpenAPI documents (see [Generate](#generate)). |
 | `cmd/admin-tools` | The operational CLI (`kaiten-admin-tools`): database migrations (`migrate up`, `status`, `version`, `down-to`) and the administration of organizations, users, platform tokens and service tokens. It runs as a Helm job or a one-shot compose service. |
+| `internal/serve`, `internal/admin` | Core serving startup and administrative command assembly, reused by edition entrypoints. The API does not link the admin package. |
 | `cmd/seeder` | Seeds a database with test data and writes development tokens. |
 | `cmd/errorcodes` | Prints the problem codes the API can answer, with their HTTP status, as `app/error-codes.json` (see [Generate](#generate)). |
 | `cmd/checkapierrors` | Checks that every operation declares the error statuses it returns. CI runs it with `go run ./cmd/checkapierrors`. |

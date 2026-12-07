@@ -1,0 +1,28 @@
+name: Community Edition build context
+description: Stage only committed Community Edition source for the release builder
+outputs:
+  path:
+    description: Absolute path to the extracted Community source
+    value: ${{ steps.source.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - name: Export Community source
+      id: source
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        stage=$(mktemp -d "$RUNNER_TEMP/kaiten-ce.XXXXXX")
+        mkdir "$stage/source"
+        sh scripts/export-ce-source.sh HEAD > "$stage/source.tar"
+        tar -xf "$stage/source.tar" -C "$stage/source"
+        rm "$stage/source.tar"
+        # Helm and other tools can follow links while reading a context. Build
+        # inputs have no symlinks; documentation links outside them are fine.
+        linked=$(cd "$stage/source" && find api app charts packages .github/contracts scripts/contract -type l -print -quit)
+        if [[ -n "$linked" ]]; then
+          echo '::error::Community build inputs must be regular files, not symlinks.'
+          exit 1
+        fi
+        printf 'path=%s\n' "$stage/source" >> "$GITHUB_OUTPUT"

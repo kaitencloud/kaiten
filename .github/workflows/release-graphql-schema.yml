@@ -64,11 +64,13 @@ on:
     branches: [main]
     paths:
       - 'api/internal/infrastructure/http/graphql/gqlgen.yml'
-      - 'api/internal/infrastructure/http/graphql/schema.graphqls'
-      - 'api/internal/modules/*/schema/*.graphqls'
+      - 'api/internal/**/*.graphqls'
       - '.github/contracts/LICENSE'
       - '.github/contracts/NOTICE'
       - '.github/contracts/graphql-schema/**'
+      - 'scripts/export-ce-source.sh'
+      - 'scripts/contract/assemble-graphql-schema.sh'
+      - '.github/actions/ce-source/**'
       - '.github/workflows/release-graphql-schema.yml'
   workflow_dispatch: {}
 
@@ -87,40 +89,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
+      - uses: ./.github/actions/ce-source
+        id: ce
+
       - uses: actions/setup-node@v7.0.0
         with:
           node-version: '24'
 
       - name: Assemble the schema from gqlgen's fragment list
         id: assemble
-        working-directory: api/internal/infrastructure/http/graphql
+        env:
+          CE_SOURCE: ${{ steps.ce.outputs.path }}
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          export LC_ALL=C
-          STAGE="$RUNNER_TEMP/graphql-schema"
-          mkdir -p "$STAGE"
-          : > "$STAGE/schema.graphqls"
-          # yq ships on the GitHub-hosted runners. Each entry is a path or a glob
-          # relative to gqlgen.yml. One that matches nothing fails the job rather
-          # than publishing a schema with a hole in it.
-          count=0
-          while IFS= read -r pattern; do
-            matches=( $pattern )
-            if (( ${#matches[@]} == 0 )); then
-              echo "::error::gqlgen.yml lists '$pattern', which matches no file"
-              exit 1
-            fi
-            for file in "${matches[@]}"; do
-              cat "$file" >> "$STAGE/schema.graphqls"
-              printf '\n' >> "$STAGE/schema.graphqls"
-              count=$((count + 1))
-            done
-          done < <(yq -r '.schema[]' gqlgen.yml)
-          echo "Concatenated ${count} fragments."
-          cp "$GITHUB_WORKSPACE/.github/contracts/LICENSE" "$STAGE/LICENSE"
-          cp "$GITHUB_WORKSPACE/.github/contracts/NOTICE" "$STAGE/NOTICE"
-          cp "$GITHUB_WORKSPACE/.github/contracts/graphql-schema/README.md" "$STAGE/README.md"
+          STAGE=$(mktemp -d "$RUNNER_TEMP/graphql-schema.XXXXXX")
+          bash "$CE_SOURCE/scripts/contract/assemble-graphql-schema.sh" "$CE_SOURCE" > "$STAGE/schema.graphqls"
+          cp "$CE_SOURCE/.github/contracts/LICENSE" "$STAGE/LICENSE"
+          cp "$CE_SOURCE/.github/contracts/NOTICE" "$STAGE/NOTICE"
+          cp "$CE_SOURCE/.github/contracts/graphql-schema/README.md" "$STAGE/README.md"
           echo "stage=$STAGE" >> "$GITHUB_OUTPUT"
 
       - name: Decide the next schema version

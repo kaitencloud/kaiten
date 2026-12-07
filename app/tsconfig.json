@@ -6,9 +6,11 @@
   "include": [
     "**/*.ts",
     "**/*.tsx",
+    "**/*.mts",
     ".storybook/**/*.ts",
     ".storybook/**/*.tsx",
   ],
+  "exclude": ["**/node_modules", "ee", ".kaiten-cloud"],
   "compilerOptions": {
     "target": "ES2022",
     "jsx": "react-jsx",
@@ -31,6 +33,7 @@
     "noUncheckedSideEffectImports": true,
     "paths": {
       "@/*": ["./src/*"],
+      "@route-tree": ["./src/routeTree.gen.ts"],
     },
     "plugins": [
       {

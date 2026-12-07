@@ -1,6 +1,6 @@
 apiVersion: v2
 name: kaiten-infra
-description: Kaiten infrastructure — RabbitMQ cluster and Debezium CDC server. Install once; changes rarely.
+description: Kaiten prerequisites — reference PostgreSQL, Dapr, RabbitMQ and Debezium, or legacy externally controlled workloads.
 type: application
 version: 0.1.0
 appVersion: "latest"

@@ -3,7 +3,16 @@ name: Release api
 on:
   push:
     branches: [main]
-    paths: ['api/**']
+    paths:
+      - 'api/**'
+      - 'LICENSE'
+      - 'NOTICE'
+      - 'THIRD_PARTY_NOTICES.md'
+      - 'TRADEMARKS.md'
+      - 'scripts/package-license-notices.sh'
+      - 'scripts/export-ce-source.sh'
+      - '.github/actions/ce-source/**'
+      - '.dockerignore'
     tags:
       - '[0-9][0-9].[0-9][0-9].[0-9]*'
 
@@ -17,19 +26,25 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
+      - uses: ./.github/actions/ce-source
+        id: ce
+
       - name: Docker meta
         id: meta
         uses: ./.github/actions/docker-meta
         with:
           image-name: api
-          source-paths: api
+          source-paths: >-
+            api
+            LICENSE NOTICE THIRD_PARTY_NOTICES.md TRADEMARKS.md
+            scripts/package-license-notices.sh scripts/export-ce-source.sh .github/actions/ce-source .dockerignore
 
       - name: Build and push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: .
+          context: ${{ steps.ce.outputs.path }}
           platforms: linux/amd64,linux/arm64
-          file: ./api/Containerfile
+          file: ${{ steps.ce.outputs.path }}/api/Containerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

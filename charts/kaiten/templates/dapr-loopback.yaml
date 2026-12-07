@@ -1,0 +1,15 @@
+{{- if and .Values.api.enabled (int .Values.api.daprCallbackPort) }}
+apiVersion: dapr.io/v1alpha1
+kind: Configuration
+metadata:
+  name: {{ include "kaiten.daprLoopbackConfig" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kaiten.labels" . | nindent 4 }}
+spec:
+  # sidecar-listen-addresses does NOT cover daprd's internal gRPC server.
+  # Deny all incoming app invocation there (including the transparent proxy).
+  # Pubsub callbacks are local to daprd and do not use service invocation ACLs.
+  accessControl:
+    defaultAction: deny
+{{- end }}

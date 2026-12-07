@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database/migrate"
 )
 
 const dbName = "kaiten"
@@ -55,7 +55,7 @@ func ResetDatabase(connString string) error {
 
 	// Run migrations on the newly created database
 	slog.Info("   Running migrations...")
-	if err := database.RunMigrations(connString); err != nil {
+	if err := migrate.Up(connString); err != nil {
 		return fmt.Errorf("failed to run migrations: %w", err)
 	}
 

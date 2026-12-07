@@ -40,8 +40,15 @@
       "auto_delete": false,
       "internal": false,
       "arguments": {}
-    }
+    },
+    {"name": "kaiten.events.dlq", "vhost": "/", "type": "fanout", "durable": true, "auto_delete": false, "internal": false, "arguments": {}}
   ],
-  "queues": [],
-  "bindings": []
+  "queues": [
+    {"name": "kaiten-api-kaiten.events", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "classic"}},
+    {"name": "kaiten-api-kaiten.events.dlq", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "classic"}}
+  ],
+  "bindings": [
+    {"source": "kaiten.events", "vhost": "/", "destination": "kaiten-api-kaiten.events", "destination_type": "queue", "routing_key": "", "arguments": {}},
+    {"source": "kaiten.events.dlq", "vhost": "/", "destination": "kaiten-api-kaiten.events.dlq", "destination_type": "queue", "routing_key": "", "arguments": {}}
+  ]
 }

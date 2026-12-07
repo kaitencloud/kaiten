@@ -6,6 +6,17 @@ there is no implicit `.env` loading or default database. It refuses an outdated
 schema. Build from `api/` with `go build -o bin/kaiten-admin-tools ./cmd/admin-tools`.
 Use only a database you are authorized to administer.
 
+Core schema operations can be addressed explicitly as `migrate core up`,
+`migrate core status`, and `migrate core version`. The unqualified spellings
+remain compatible for existing jobs. CE has no SaaS migration target. The
+explicit `migrate core down-to` spelling preserves the existing destructive
+operation's two opt-ins; it is not a rollout rollback step.
+
+For an API with external usage-ledger partitions, run `usage-ledger
+ensure-partitions` daily with the schema-owner DSN. It checks the schema and
+creates the previous month through twelve months ahead using the database
+clock. It neither executes migrations nor drops partitions.
+
 Every user-management and role-management command requires:
 
 - Exactly one of `--organization-external-id` or `--organization-id` (UUID).

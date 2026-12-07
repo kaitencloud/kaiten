@@ -157,6 +157,17 @@ static_resources:
                             envoy.filters.http.ext_authz.pat:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
                               disabled: true
+                        # The loopback development gate needs actual schema
+                        # readiness, not just a responding HTTP process.
+                        - match: { path: "/api/readyz" }
+                          route: { cluster: api }
+                          typed_per_filter_config:
+                            envoy.filters.http.jwt_authn:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.jwt_authn.v3.PerRouteConfig
+                              disabled: true
+                            envoy.filters.http.ext_authz.pat:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                              disabled: true
                         # ---- /api/v1/notifications/stream — SSE ----
                         #
                         # Two things this route needs that no other one does,

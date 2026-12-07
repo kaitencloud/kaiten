@@ -1,0 +1,10 @@
+# Optional schema-only platform stage. Run it after infrastructure is ready.
+# Do not also enable the migration hook of the legacy infrastructure profile.
+api:
+  enabled: false
+app:
+  enabled: false
+migrate:
+  enabled: true
+  database:
+    existingSecret: kaiten-migration-db

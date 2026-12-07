@@ -1,0 +1,39 @@
+# Fresh, isolated preview only. Use render.sh to select a single stage.
+# No in-place changes or values inherited from an existing NPD release.
+global:
+  imagePullSecrets:
+    - name: kaiten-merge-pull
+api:
+  enabled: false
+  podAnnotations:
+    dapr.io/enabled: "false"
+  secret:
+    existingSecret: kaiten-merge-core-reader
+    existingSecretKey: dsn
+  env:
+    KAITEN_BILLING_ENABLED: "false"
+    KAITEN_METERED_ENABLED: "false"
+    KAITEN_USAGE_LEDGER_EXTERNAL_PARTITIONS: "true"
+app:
+  enabled: false
+  podAnnotations:
+    dapr.io/enabled: "false"
+cloud:
+  enabled: true
+  demoStatusEnabled: false
+  runtimeDatabase:
+    existingSecret: kaiten-merge-saas-reader
+    existingSecretKey: dsn
+  migrate:
+    serviceAccountName: kaiten-merge-saas-migrate
+    database:
+      existingSecret: kaiten-merge-saas-owner
+      existingSecretKey: dsn
+migrate:
+  database:
+    existingSecret: kaiten-merge-core-owner
+    existingSecretKey: dsn
+usageLedgerPartitions:
+  database:
+    existingSecret: kaiten-merge-core-owner
+    existingSecretKey: dsn

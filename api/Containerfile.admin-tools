@@ -3,6 +3,7 @@ FROM --platform=$BUILDPLATFORM golang:1.27.0-alpine AS builder
 
 RUN apk add --no-cache git tzdata
 WORKDIR /go/kaiten
+ENV GOTOOLCHAIN=local GOWORK=off
 
 COPY api/go.mod api/go.sum ./api/
 WORKDIR /go/kaiten/api
@@ -14,13 +15,23 @@ COPY api ./api
 WORKDIR /go/kaiten/api
 ARG TARGETOS
 ARG TARGETARCH
+# Community release jobs must still build from the clean CE export.
+ARG KAITEN_BUILD_EDITION=community
 RUN --mount=type=cache,target=/root/.cache/go-build \
     --mount=type=cache,target=/go/pkg/mod \
-    # ./cmd/admin-tools, not cmd/admin-tools/main.go: the credential commands live
-    # in sibling files of the same package, and a single-file build silently omits
-    # them -- it fails on the undefined builders rather than shipping a partial
-    # binary, but only at image-build time, long after `go build ./...` passed.
-    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /go/bin/kaiten-admin-tools ./cmd/admin-tools
+    case "$KAITEN_BUILD_EDITION" in \
+        community) ;; \
+        cloud) cd ee || exit 1 ;; \
+        *) echo "expected KAITEN_BUILD_EDITION=community or cloud" >&2; exit 1 ;; \
+    esac; \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -ldflags="-s -w" -o /go/bin/kaiten-admin-tools ./cmd/admin-tools
+
+# Stage the notices for the selected edition.
+WORKDIR /go/kaiten
+COPY LICENSE NOTICE THIRD_PARTY_NOTICES.md TRADEMARKS.md ./
+COPY scripts/package-license-notices.sh ./scripts/
+RUN sh scripts/package-license-notices.sh "$KAITEN_BUILD_EDITION" api /usr/share/licenses/kaiten
+WORKDIR /go/kaiten/api
 
 # The shell target, for the local stack only. It exists because composing the
 # primitive commands into "the credentials a development machine needs" is a policy
@@ -35,13 +46,13 @@ FROM alpine:3.22 AS shell
 RUN apk add --no-cache ca-certificates tzdata
 
 COPY --from=builder /go/bin/kaiten-admin-tools /usr/local/bin/kaiten-admin-tools
+COPY --from=builder /usr/share/licenses/kaiten /usr/share/licenses/kaiten
 
 USER 65532
 
 ENTRYPOINT ["/bin/sh"]
 
-# The shipped image: the binary, the certificates it needs to reach a TLS Postgres,
-# and nothing else.
+# The shipped image contains the binary, trust roots, time zones and notices.
 FROM scratch AS runtime
 
 WORKDIR /go/bin
@@ -49,6 +60,7 @@ WORKDIR /go/bin
 COPY --from=builder /go/bin/kaiten-admin-tools kaiten-admin-tools
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
+COPY --from=builder /usr/share/licenses/kaiten /usr/share/licenses/kaiten
 
 # scratch has no /etc/passwd - a numeric UID needs no user-database entry,
 # unlike a username. Charts set runAsNonRoot: true with no runAsUser

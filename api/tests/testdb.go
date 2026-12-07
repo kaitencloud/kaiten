@@ -12,6 +12,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database/migrate"
 	"github.com/kaitencloud/kaiten/api/internal/modules/metadatafields/validator"
 )
 
@@ -54,7 +55,7 @@ func NewTestDatabase() (*TestDatabase, error) {
 		dbConnectionString = strings.Replace(dbConnectionString, "localhost", host, 1)
 	}
 
-	if err := database.RunMigrations(dbConnectionString); err != nil {
+	if err := migrate.Up(dbConnectionString); err != nil {
 		return nil, fmt.Errorf("failed to run migrations: %w", err)
 	}
 

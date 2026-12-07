@@ -4,6 +4,7 @@ FROM --platform=$BUILDPLATFORM golang:1.27.0-alpine AS builder
 # Used for JWT validation using timezone
 RUN apk add --no-cache git tzdata
 WORKDIR /go/kaiten
+ENV GOTOOLCHAIN=local GOWORK=off
 
 COPY api/go.mod api/go.sum ./api/
 WORKDIR /go/kaiten/api
@@ -15,19 +16,34 @@ COPY api ./api
 WORKDIR /go/kaiten/api
 ARG TARGETOS
 ARG TARGETARCH
+# Community release jobs must still build from the clean CE export.
+ARG KAITEN_BUILD_EDITION=community
 RUN --mount=type=cache,target=/root/.cache/go-build \
     --mount=type=cache,target=/go/pkg/mod \
-    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /go/bin/kaiten-api cmd/server/main.go
+    case "$KAITEN_BUILD_EDITION" in \
+        community) ;; \
+        cloud) cd ee || exit 1 ;; \
+        *) echo "expected KAITEN_BUILD_EDITION=community or cloud" >&2; exit 1 ;; \
+    esac; \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -ldflags="-s -w" -o /go/bin/kaiten-api ./cmd/server
 
-# Explicit development-only target. Release scratch runtime below is unchanged.
+# Stage the notices for the selected edition.
+WORKDIR /go/kaiten
+COPY LICENSE NOTICE THIRD_PARTY_NOTICES.md TRADEMARKS.md ./
+COPY scripts/package-license-notices.sh ./scripts/
+RUN sh scripts/package-license-notices.sh "$KAITEN_BUILD_EDITION" api /usr/share/licenses/kaiten
+WORKDIR /go/kaiten/api
+
+# Explicit development-only target.
 FROM builder AS debug-builder
 ARG DELVE_VERSION=v1.27.2
 RUN --mount=type=cache,target=/go/pkg/mod \
     go install github.com/go-delve/delve/cmd/dlv@${DELVE_VERSION}
 RUN --mount=type=cache,target=/root/.cache/go-build \
     --mount=type=cache,target=/go/pkg/mod \
+    if [ "$KAITEN_BUILD_EDITION" = cloud ]; then cd ee || exit 1; fi; \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -gcflags="all=-N -l" -o /go/bin/kaiten-api-debug ./cmd/server
+    go build -mod=readonly -gcflags="all=-N -l" -o /go/bin/kaiten-api-debug ./cmd/server
 
 FROM alpine:3.22 AS debug
 WORKDIR /go/bin
@@ -35,6 +51,7 @@ COPY --from=debug-builder /go/bin/dlv /go/bin/dlv
 COPY --from=debug-builder /go/bin/kaiten-api-debug /go/bin/kaiten-api
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
+COPY --from=builder /usr/share/licenses/kaiten /usr/share/licenses/kaiten
 USER 65532
 ENTRYPOINT ["/go/bin/dlv", "exec", "/go/bin/kaiten-api", "--headless", "--listen=0.0.0.0:40000", "--api-version=2", "--accept-multiclient", "--continue", "--"]
 
@@ -47,6 +64,7 @@ WORKDIR /go/bin
 COPY --from=builder /go/bin/kaiten-api kaiten-api
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
+COPY --from=builder /usr/share/licenses/kaiten /usr/share/licenses/kaiten
 
 EXPOSE ${KAITEN_API_PORT}
 

@@ -22,23 +22,29 @@ type TokenAuthorizationResolver interface {
 func ResolveAuthorization(users UserAuthorizationResolver, tokens TokenAuthorizationResolver) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		p, ok := principal.FromContext(c.Context())
-		if !ok || p.Kind != principal.KindOrganization || p.Provisioning.Subject == "" {
-			return c.Next()
-		}
-		p.Scopes = nil
-		if p.OrganizationTokenID != uuid.Nil {
-			userID, orgID, grants, err := tokens.Resolve(c.Context(), p.OrganizationTokenID, p.Provisioning.Subject, p.Provisioning.ExternalOrganizationID)
-			if err != nil {
+		if ok && p.Kind == principal.KindOrganization && p.Provisioning.Subject != "" {
+			if err := resolveOrganizationGrants(c.Context(), p, users, tokens); err != nil {
 				return err
 			}
-			p.UserID, p.OrganizationID, p.Scopes = userID, orgID, grants
-		} else {
-			grants, err := users.Resolve(c.Context(), p.OrganizationID, p.UserID)
-			if err != nil {
-				return err
-			}
-			p.Scopes = grants
 		}
 		return c.Next()
 	}
+}
+
+func resolveOrganizationGrants(ctx context.Context, p *principal.Principal, users UserAuthorizationResolver, tokens TokenAuthorizationResolver) error {
+	p.Scopes = nil
+	if p.OrganizationTokenID != uuid.Nil {
+		userID, orgID, grants, err := tokens.Resolve(ctx, p.OrganizationTokenID, p.Provisioning.Subject, p.Provisioning.ExternalOrganizationID)
+		if err != nil {
+			return err
+		}
+		p.UserID, p.OrganizationID, p.Scopes = userID, orgID, grants
+	} else {
+		grants, err := users.Resolve(ctx, p.OrganizationID, p.UserID)
+		if err != nil {
+			return err
+		}
+		p.Scopes = grants
+	}
+	return nil
 }

@@ -10,7 +10,7 @@ import { subscribeAiAccess } from '@/domains/ai-credits';
 
 // Import the generated route tree after API setup so route-level query
 // options capture the configured REST base URL.
-import { routeTree } from './routeTree.gen';
+import { routeTree } from '@route-tree';
 
 import './styles.css';
 import { useAuth } from '@clerk/react';
