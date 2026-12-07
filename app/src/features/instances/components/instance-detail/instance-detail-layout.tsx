@@ -1,19 +1,23 @@
 import { Button } from '@/components/ui/button';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Pencil } from 'lucide-react';
+import { Pencil, Trash } from 'lucide-react';
 import type { PropsWithChildren } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DestructiveActionButton } from '@/components/destructive-action-button';
 import { useCanPerform, useDeletionRefusal } from '@/domains/billing';
 import { DetailEntityLayout } from '@/functionals/detail-entity-layout';
-import { EditableTitle, Page } from '@/functionals/page';
+import {
+  EditableTitle,
+  Page,
+  PageActionsMenu,
+  type PageMenuAction,
+} from '@/functionals/page';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import {
   instanceDetailsFormValuesToInstanceInput,
   instanceToDetailsFormValues,
 } from '../../utils/instance-form.shared';
 import { InstanceStatusEditor } from '../instance-status-editor';
-import { InstanceDetailActionsMenu } from './instance-detail-actions-menu';
 import { useInstanceDetail } from './instance-detail-context';
 import { InstanceDetailQuickStats } from './instance-detail-quick-stats';
 import { useInstanceDetailTabs } from './use-instance-detail-tabs';
@@ -78,15 +82,56 @@ export const InstanceDetailLayout = ({
     await forgetDeletedInstance();
   };
 
+  // On a phone, Edit and Delete sit in a menu at the end of the status's
+  // line instead of a line of buttons of their own under the title.
+  const phoneActions: PageMenuAction[] = [
+    ...(mayUpdate
+      ? [
+          {
+            id: 'edit',
+            label: t('Common.edit'),
+            icon: Pencil,
+            onSelect: () =>
+              void navigate({
+                to: '/customers/instances/$instanceSlug',
+                params: { instanceSlug: instanceId },
+                search: { mode: 'configure' },
+              }),
+          },
+        ]
+      : []),
+    ...(mayDelete
+      ? [
+          {
+            id: 'delete',
+            label: t('Common.delete'),
+            icon: Trash,
+            destructive: true,
+            disabled: isDeleting,
+            confirm: {
+              title: t('Pages.Customers.Instances.confirmDeleteTitle'),
+              description: t(
+                'Pages.Customers.Instances.confirmDeleteDescription',
+                { name: instance.name },
+              ),
+              cancelLabel: t('Common.cancel'),
+              confirmLabel: t('Common.confirm'),
+            },
+            onSelect: () => void handleDelete(),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <DetailEntityLayout>
       <DetailEntityLayout.Top>
         <Page.Header>
-          <Page.Leading className="max-md:w-full">
+          <Page.Leading>
             <Page.Icon>
               <InstanceIcon className="size-8 text-primary-subtle-foreground" />
             </Page.Icon>
-            <Page.Heading className="max-md:flex-1">
+            <Page.Heading>
               <Page.TitleRow>
                 <Page.Title
                   className={
@@ -113,18 +158,7 @@ export const InstanceDetailLayout = ({
                   }
                   isUpdating={isUpdatingStatus}
                 />
-                {/* On a phone, Edit and Delete sit in a menu at the end of
-                    the status's line instead of a line of buttons of their
-                    own under the title. */}
-                <InstanceDetailActionsMenu
-                  className="ml-auto -my-2 md:hidden"
-                  instanceId={instanceId}
-                  instanceName={instance.name}
-                  mayUpdate={mayUpdate}
-                  mayDelete={mayDelete}
-                  isDeleting={isDeleting}
-                  onDelete={handleDelete}
-                />
+                <PageActionsMenu actions={phoneActions} />
               </Page.TitleRow>
               <Page.Subtitle>
                 {customer?.name ??

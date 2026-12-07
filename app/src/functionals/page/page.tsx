@@ -97,7 +97,11 @@ const Leading = ({
   className,
   children,
 }: PropsWithChildren<{ className?: string }>) => (
-  <div className={cn('flex items-start gap-3 min-w-0', className)}>
+  // The whole width below `md`, as is the heading in it, so that the end of
+  // the title's row is the end of the header, where `PageActionsMenu` sits.
+  <div
+    className={cn('flex items-start gap-3 min-w-0 max-md:w-full', className)}
+  >
     {children}
   </div>
 );
@@ -113,7 +117,9 @@ const Heading = ({
   className,
   children,
 }: PropsWithChildren<{ className?: string }>) => (
-  <div className={cn('space-y-1 min-w-0', className)}>{children}</div>
+  <div className={cn('space-y-1 min-w-0 max-md:flex-1', className)}>
+    {children}
+  </div>
 );
 
 const TitleRow = ({

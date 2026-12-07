@@ -1,11 +1,16 @@
 import { Button } from '@/components/ui/button';
-import { Link } from '@tanstack/react-router';
-import { Pencil } from 'lucide-react';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { Pencil, Trash } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Customer } from '@/api-client';
 import { DestructiveActionButton } from '@/components/destructive-action-button';
 import { useCanPerform } from '@/domains/billing';
-import { EditableTitle, Page } from '@/functionals/page';
+import {
+  EditableTitle,
+  Page,
+  PageActionsMenu,
+  type PageMenuAction,
+} from '@/functionals/page';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import { getCustomerDetailTarget } from '../../utils/customer-path';
 import { useCustomerFormMutations } from '../customer-form.mutations';
@@ -33,6 +38,51 @@ export const CustomerDetailHeader = ({
   const { updateMutation } = useCustomerFormMutations(customer);
   const mayUpdate = useCanPerform('customers.update');
   const mayDelete = useCanPerform('customers.delete');
+  const navigate = useNavigate();
+  const deleteDisabled = isDeleting || isInstancesLoading || hasActiveInstances;
+  // The same explanation as the customers list's delete action.
+  const deleteDisabledReason = hasActiveInstances
+    ? t('Pages.Customers.Table.warningDelete')
+    : undefined;
+  // On a phone, Edit and Delete sit in a menu beside the title instead of a
+  // line of buttons of their own under it.
+  const phoneActions: PageMenuAction[] = [
+    ...(mayUpdate
+      ? [
+          {
+            id: 'edit',
+            label: t('Common.edit'),
+            icon: Pencil,
+            onSelect: () =>
+              void navigate({
+                ...getCustomerDetailTarget(customer.slug!),
+                search: { mode: 'configure' },
+              }),
+          },
+        ]
+      : []),
+    ...(mayDelete
+      ? [
+          {
+            id: 'delete',
+            label: t('Common.delete'),
+            icon: Trash,
+            destructive: true,
+            disabled: deleteDisabled,
+            hint: deleteDisabledReason,
+            confirm: {
+              title: t('Common.confirmDeleteTitle'),
+              description: t('Common.confirmDeleteDescription', {
+                name: customer.name,
+              }),
+              cancelLabel: t('Common.cancel'),
+              confirmLabel: t('Common.confirm'),
+            },
+            onSelect: onDelete,
+          },
+        ]
+      : []),
+  ];
 
   const handleRename = async (name: string) => {
     const values = customerToFormValues(customer);
@@ -45,20 +95,24 @@ export const CustomerDetailHeader = ({
 
   return (
     <Page.Header>
-      <Page.IconHeading
-        icon={dataModelIcons.customer}
-        title={
-          <EditableTitle
-            value={customer.name}
-            onSave={handleRename}
-            label={t('Pages.Customers.Detail.editName', 'Edit name')}
-            disabled={!mayUpdate}
-          />
-        }
-        size="xl"
-      />
+      <div className="flex min-w-0 items-center gap-2 max-md:w-full">
+        <Page.IconHeading
+          className="min-w-0"
+          icon={dataModelIcons.customer}
+          title={
+            <EditableTitle
+              value={customer.name}
+              onSave={handleRename}
+              label={t('Pages.Customers.Detail.editName', 'Edit name')}
+              disabled={!mayUpdate}
+            />
+          }
+          size="xl"
+        />
+        <PageActionsMenu actions={phoneActions} />
+      </div>
 
-      <Page.Actions>
+      <Page.Actions className="max-md:hidden">
         <div className="flex items-center gap-2">
           {mayUpdate ? (
             <Button
@@ -87,13 +141,8 @@ export const CustomerDetailHeader = ({
               cancelLabel={t('Common.cancel')}
               confirmLabel={t('Common.confirm')}
               onConfirm={onDelete}
-              disabled={isDeleting || isInstancesLoading || hasActiveInstances}
-              // The same explanation as the customers list's delete action.
-              disabledReason={
-                hasActiveInstances
-                  ? t('Pages.Customers.Table.warningDelete')
-                  : undefined
-              }
+              disabled={deleteDisabled}
+              disabledReason={deleteDisabledReason}
             />
           ) : null}
         </div>

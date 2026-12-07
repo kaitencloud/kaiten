@@ -1,10 +1,10 @@
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { FlaskConical, Settings } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { FeatureFlag } from '@/api-client';
-import { EditableTitle, Page } from '@/functionals/page';
+import { EditableTitle, Page, PageActionsMenu } from '@/functionals/page';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import { useFeatureFlagRename } from '../../hooks';
 
@@ -22,6 +22,7 @@ export function FeatureFlagDetailHeader({
   const { t } = useTranslation();
   const FeatureFlagIcon = dataModelIcons.featureFlag;
   const handleRename = useFeatureFlagRename(featureFlag);
+  const navigate = useNavigate();
 
   return (
     <Page.Header>
@@ -46,6 +47,27 @@ export function FeatureFlagDetailHeader({
             <Badge variant="outline" className="capitalize">
               {t(`Pages.FeatureFlags.Types.${featureFlag.type}`)}
             </Badge>
+            <PageActionsMenu
+              actions={[
+                {
+                  id: 'try-it',
+                  label: t('Pages.FeatureFlags.Detail.buttons.tryIt'),
+                  icon: FlaskConical,
+                  onSelect: onOpenTryIt,
+                },
+                {
+                  id: 'configure',
+                  label: t('Pages.FeatureFlags.Detail.buttons.configure'),
+                  icon: Settings,
+                  onSelect: () =>
+                    void navigate({
+                      to: '/feature-flags/$featureFlagSlug',
+                      params: { featureFlagSlug },
+                      search: { mode: 'configure' },
+                    }),
+                },
+              ]}
+            />
           </Page.TitleRow>
           <Page.Subtitle>
             {featureFlag.description ??
@@ -54,7 +76,7 @@ export function FeatureFlagDetailHeader({
         </Page.Heading>
       </Page.Leading>
 
-      <Page.Actions>
+      <Page.Actions className="max-md:hidden">
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" className="gap-2" onClick={onOpenTryIt}>
             <FlaskConical className="size-4" />

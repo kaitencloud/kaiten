@@ -64,6 +64,31 @@ A header with an editable title, from a detail page:
 </Page.Header>
 ```
 
+## `PageActionsMenu`
+
+On a screen narrower than `md` (768 px), the actions of a detail page's header
+sit behind one "⋯" button at the end of `Page.TitleRow`, instead of a line of
+buttons of their own under the title. The page keeps its buttons in
+`Page.Actions` and hides them there (`className="max-md:hidden"`); from `md`
+the menu is gone. Below `md`, `Page.Leading` and `Page.Heading` take the whole
+width, so the end of the title's row is the end of the header.
+
+Each action is `{ id, label, icon?, destructive?, disabled?, hint?, confirm?,
+onSelect }`, built from the same guards and words as the page's buttons.
+`onSelect` runs once the menu has closed and given the focus back to its
+button, so a dialog it opens keeps the focus. With `confirm` (title,
+description, cancel and confirm labels) the menu asks first, in a dialog of
+its own: drawn as `DeleteConfirmationDialog` for a destructive action, in the
+default tone otherwise (Publish). `hint` is a line under the label, for the
+reason an action is disabled. An action whose dialog is more than a
+confirmation (Stripe's disconnect, which stays open on a refusal) is opened
+from `onSelect`, controlled by the page. With no action it renders nothing.
+
+The instance, release, deployment zone, feature flag, customer, voucher,
+invoice line and Stripe and Attio connector pages use it. The invoice page keeps
+its own "Actions" menu below `sm`; the license, add-on and entitlement pages
+have no header actions.
+
 ## `EditableTitle`
 
 A title that turns into an input when clicked. It saves on Enter or blur and
