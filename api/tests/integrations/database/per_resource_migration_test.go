@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database/migrate"
 )
 
 // perResourcePrevious is the migration right before
@@ -27,8 +28,8 @@ func TestPerResourceMigration_ExistingRowsReadInstance(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 	connString := startPostgres(ctx, t)
-	require.NoError(t, database.RunMigrations(connString))
-	require.NoError(t, database.DownTo(ctx, connString, perResourcePrevious))
+	require.NoError(t, migrate.Up(connString))
+	require.NoError(t, migrate.DownTo(ctx, connString, perResourcePrevious))
 
 	pool, err := database.ConnectDB(connString)
 	require.NoError(t, err)
@@ -68,7 +69,7 @@ func TestPerResourceMigration_ExistingRowsReadInstance(t *testing.T) {
 		VALUES ($1, $2, $3, $4, 1, date_trunc('milliseconds', now()::timestamp),
 		        'append', 'SUM', 1, 0, 1, 1, 0, 10)`, organizationID, uuid.New(), uuid.New(), uuid.New())
 
-	require.NoError(t, database.RunMigrations(connString))
+	require.NoError(t, migrate.Up(connString))
 	require.Equal(t, []string{"entitlement_limit_scope_combined_check", "entitlement_limit_scope_resource_check"}, scopeChecks(),
 		"Up adds the check that keeps RESOURCE to a NUMBER and the one that keeps it from a combined entitlement")
 
