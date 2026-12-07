@@ -1,5 +1,15 @@
 # Local NPD EE candidate package
 
+Every release tag (`YY.MM.N`, `YY.MM.N-rc.N`) now publishes the Cloud edition
+too. `.github/workflows/release-cloud.yml` runs `package.py` on the tag and
+publishes `ghcr.io/kaitencloud/cloud/{api,console,admin-tools}:<version>` and
+`oci://ghcr.io/kaitencloud/cloud/charts/kaiten:<version>`; `release-charts.yml`
+publishes `kaiten-infra`, which is the same chart for both editions. A Cloud
+install pins that version by tag (`cloud.images.registry` and `cloud.images.tag`,
+`migrate.image.repository` and `migrate.image.tag`), so a deploy moves it like
+any release. The `npd-ee-v*` candidates below predate this and are kept for the
+record.
+
 Run from the Kaiten checkout with Python 3.12+, Git supporting
 `--no-lazy-fetch`, and Helm. Use an **existing local tag** on the approved
 Cloud-capable snapshot. The example below is not a tag to create as part of

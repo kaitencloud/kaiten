@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare the local-only NPD EE chart and optional OCI build plan."""
+"""Prepare the Cloud chart and OCI build plan of a Kaiten release tag or an NPD candidate."""
 
 import argparse
 import gzip
@@ -14,6 +14,9 @@ import tarfile
 import tempfile
 
 TAG = re.compile(r"npd-ee-v([1-9][0-9]\.(?:[1-9]|1[0-2])\.(?:0|[1-9][0-9]*)-rc\.[1-9][0-9]*)")
+# A Kaiten release tag, as the release workflows accept one. The Community
+# chart takes the tag as its version, and so does the Cloud chart.
+RELEASE = re.compile(r"[0-9]{2}\.[0-9]{2}\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?")
 GIT = ("git", "--no-replace-objects", "--no-lazy-fetch")
 OSS_NOTICES = ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "TRADEMARKS.md")
 EE_LICENSES = ("api/ee/LICENSE", "app/ee/LICENSE")
@@ -105,12 +108,15 @@ def package(repo, revision, tag, version, out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("tag", help="existing local tag, e.g. npd-ee-v26.12.0-rc.1")
+    parser.add_argument("tag", help="existing local tag, e.g. 26.12.0-rc.1 or npd-ee-v26.12.0-rc.1")
     parser.add_argument("output", type=Path, help="new output directory outside this checkout")
     args = parser.parse_args()
     match = TAG.fullmatch(args.tag)
-    if not match or len(args.tag) > 128:  # Also used as the OCI image tag.
-        parser.error("expected npd-ee-vYY.M.P-rc.N (month 1–12, no leading zeroes)")
+    release = RELEASE.fullmatch(args.tag)
+    if not (match or release) or len(args.tag) > 128:  # Also used as the OCI image tag.
+        parser.error("expected a Kaiten release tag YY.MM.N or YY.MM.N-rc.N, "
+                     "or npd-ee-vYY.M.P-rc.N (month 1–12, no leading zeroes)")
+    version = match[1] if match else args.tag
 
     os.umask(0o077)
     repo = Path(subprocess.check_output((*GIT, "rev-parse", "--show-toplevel"), text=True).rstrip("\n")).resolve()
@@ -130,7 +136,7 @@ def main():
     try:
         out.mkdir(mode=0o700)
         try:
-            package(repo, result.stdout.strip(), args.tag, match[1], out)
+            package(repo, result.stdout.strip(), args.tag, version, out)
         except BaseException:
             shutil.rmtree(out)
             raise

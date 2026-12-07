@@ -13,7 +13,7 @@ ownership are unchanged; do not convert an existing release to this profile.
 
 ## Managed Cloud install and upgrade
 
-The [Cloud infra values](examples/cloud-infra.yaml) opt in to chart-owned ESO and broker bindings. Install in the same namespace as the `kaiten` release. The platform supplies storage, ESO and its scoped store, RabbitMQ and Topology operators, Debezium and Dapr. Use the same digest-pinned Cloud admin-tools as the app. The chart owns no provider accounts or database server.
+The [Cloud infra values](examples/cloud-infra.yaml) opt in to chart-owned ESO and broker bindings. Install in the same namespace as the `kaiten` release. The platform supplies storage, ESO and its scoped store, RabbitMQ and Topology operators, Debezium and Dapr. Use the same Cloud admin-tools as the app: `migrate.image.repository` `ghcr.io/kaitencloud/cloud/admin-tools` at the release's `migrate.image.tag`, or `migrate.image.reference` pinned by digest. The Community admin-tools and `latest` are refused. The chart owns no provider accounts or database server.
 
 Prepare distinct Core and EE databases (empty on a new installation), migration owners, DML-only runtime logins, and a scoped Core replication login. Use PostgreSQL with logical WAL and an endpoint with session affinity. Configure database ownership/DDL privileges, `public` schema access and scoped runtime default grants on objects created by the migrators. The CDC login needs CONNECT, schema USAGE and permission to execute `pg_logical_emit_message` for heartbeats; only the migrator grants it table SELECT. Place the separate DSNs and CDC hostname, database name, password and SSL mode in the provider store. ESO creates the Kubernetes Secrets.
 

@@ -26,8 +26,15 @@ name the value that would have fixed it.
 {{- if not (and (has .Values.cloud.storeRef.kind (list "SecretStore" "ClusterSecretStore")) .Values.cloud.storeRef.name) }}
 {{- fail "managed Cloud requires cloud.storeRef kind and name" }}
 {{- end }}
-{{- if not (regexMatch "^[^[:space:]@]+@sha256:[0-9a-f]{64}$" .Values.migrate.image.reference) }}
+{{- /* The Cloud admin-tools image, by digest or by one release's tag. The
+Community admin-tools image has no Cloud migration command. */}}
+{{- $migrateImage := .Values.migrate.image }}
+{{- if $migrateImage.reference }}
+{{- if not (regexMatch "^[^[:space:]@]+@sha256:[0-9a-f]{64}$" $migrateImage.reference) }}
 {{- fail "managed Cloud requires migrate.image.reference pinned to the matched Cloud admin-tools digest" }}
+{{- end }}
+{{- else if or (eq (toString $migrateImage.repository) "ghcr.io/kaitencloud/admin-tools") (eq (toString $migrateImage.tag) "latest") (not (regexMatch "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$" (toString $migrateImage.tag))) }}
+{{- fail "managed Cloud requires the Cloud admin-tools image: migrate.image.reference pinned to its digest, or migrate.image.repository (such as ghcr.io/kaitencloud/cloud/admin-tools) and a release migrate.image.tag" }}
 {{- end }}
 {{- if le (int $cloud.migrationDeadlineSeconds) 0 }}
 {{- fail "Cloud requires a positive migration deadline" }}

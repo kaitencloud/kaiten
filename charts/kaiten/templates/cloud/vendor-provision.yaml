@@ -68,7 +68,7 @@ spec:
       securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: provision
-          image: {{ .Values.cloud.images.adminTools | quote }}
+          image: {{ include "kaiten.cloudImage" (list . "adminTools") | quote }}
           args: [kbk-bootstrap, --ensure-local]
           env:
             - name: KAITEN_DATABASE_CONNECTION_STRING

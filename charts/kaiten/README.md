@@ -39,9 +39,13 @@ Preserve the provider destinations, tokens, databases, broker queues, storage an
 
 ## Cloud preview with externally owned bindings
 
-Cloud is opt-in and requires a matched, digest-pinned API, Console and
-admin-tools in `cloud.images.{api,console,adminTools}`. Core and SaaS admin
-commands use the same pinned Cloud admin-tools image. The chart checks
+Cloud is opt-in and requires a matched API, Console and admin-tools. Pin them
+to one release with `cloud.images.registry` and `cloud.images.tag`, as each
+release tag publishes them: `ghcr.io/kaitencloud/cloud/{api,console,admin-tools}:<version>`.
+A deploy moves that tag as it moves a Community image tag. Or pin each image
+by digest in `cloud.images.{api,console,adminTools}`, which wins over the
+release tag. `latest` is refused. Core and SaaS admin commands use the same
+Cloud admin-tools image. The chart checks
 references, not whether the images represent the edition or can safely be
 published. The application chart still creates no database or credentials.
 

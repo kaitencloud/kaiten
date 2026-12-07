@@ -101,7 +101,7 @@ spec:
       {{- end }}
       containers:
         - name: api
-          image: {{ ternary .Values.cloud.images.api (printf "%v:%v" .Values.api.image.repository .Values.api.image.tag) .Values.cloud.enabled | quote }}
+          image: {{ ternary (include "kaiten.cloudImage" (list . "api")) (printf "%v:%v" .Values.api.image.repository .Values.api.image.tag) .Values.cloud.enabled | quote }}
           imagePullPolicy: {{ .Values.api.image.pullPolicy }}
           resources:
             {{- toYaml .Values.api.resources | nindent 12 }}

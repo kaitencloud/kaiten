@@ -113,6 +113,8 @@ func TestCloudExistingBindingRefusals(t *testing.T) {
 		{"kaiten-infra", "cloud-infra.yaml", "cloud-existing-databases.yaml", "cloud.coreBaseline=20261201094500", "without cloud.coreBaseline"},
 		{"kaiten-infra", "cloud-infra.yaml", "cloud-existing-databases.yaml", "cloud.database.cdc.username.key=", "cdc.username.key is required"},
 		{"kaiten-infra", "cloud-infra.yaml", "cloud-existing-databases.yaml", "cloud.existingDatabases=false", "managed Cloud requires a reviewed"},
+		// Without a digest, the default is the Community admin-tools at latest.
+		{"kaiten-infra", "cloud-infra.yaml", "cloud-existing-databases.yaml", "migrate.image.reference=", "requires the Cloud admin-tools image"},
 		{"kaiten", "cloud-vendor.yaml", "cloud-existing-vendor.yaml", "cloud.managed.enabled=true", "without managed provisioning"},
 		{"kaiten", "cloud-vendor.yaml", "cloud-existing-vendor.yaml", "cloud.existingCredentials.secrets.kaiten-issued-tokens.token.key=unsafe", "must not replace infra bindings or durable"},
 		{"kaiten", "cloud-vendor.yaml", "cloud-existing-vendor.yaml", "api.secret.existingSecret=orphan", "release-native infra runtime"},
@@ -128,6 +130,51 @@ func TestCloudExistingBindingRefusals(t *testing.T) {
 			output, err := exec.CommandContext(t.Context(), helm, "template", test.release, chart, "-f", filepath.Join(chart, "examples", test.base), "-f", filepath.Join(chart, "examples", test.overlay), flag, test.setting).CombinedOutput()
 			require.Error(t, err)
 			require.Contains(t, string(output), test.message)
+		})
+	}
+}
+
+// A deploy pins a Cloud install to one release by its tag, the way it pins a
+// Community install: the images each Kaiten release tag publishes under
+// ghcr.io/kaitencloud/cloud.
+func TestCloudReleaseTagImages(t *testing.T) {
+	helm, err := exec.LookPath("helm")
+	if err != nil {
+		t.Skip("helm is required")
+	}
+	for _, test := range []struct {
+		release, base, overlay, settings string
+		images                           []string
+	}{
+		{
+			"kaiten-infra", "cloud-infra.yaml", "cloud-existing-databases.yaml",
+			"migrate.image.reference=,migrate.image.repository=ghcr.io/kaitencloud/cloud/admin-tools,migrate.image.tag=26.12.0-rc.1",
+			[]string{"ghcr.io/kaitencloud/cloud/admin-tools:26.12.0-rc.1"},
+		},
+		{
+			"kaiten", "cloud-vendor.yaml", "",
+			"cloud.images.api=,cloud.images.console=,cloud.images.adminTools=,cloud.images.registry=ghcr.io/kaitencloud/cloud,cloud.images.tag=26.12.0-rc.1",
+			[]string{
+				"ghcr.io/kaitencloud/cloud/api:26.12.0-rc.1",
+				"ghcr.io/kaitencloud/cloud/console:26.12.0-rc.1",
+				"ghcr.io/kaitencloud/cloud/admin-tools:26.12.0-rc.1",
+			},
+		},
+	} {
+		t.Run(test.release, func(t *testing.T) {
+			chart := filepath.Join("../../charts", test.release)
+			args := []string{"template", test.release, chart, "--namespace", "fixture", "-f", filepath.Join(chart, "examples", test.base)}
+			if test.overlay != "" {
+				args = append(args, "-f", filepath.Join(chart, "examples", test.overlay))
+			}
+			args = append(args, "--set-string", test.settings)
+			// #nosec G204 -- helm template runs without a shell; all arguments are fixed test fixtures.
+			output, err := exec.CommandContext(t.Context(), helm, args...).CombinedOutput()
+			require.NoError(t, err, "%s", output)
+			for _, image := range test.images {
+				require.Contains(t, string(output), "image: \""+image+"\"")
+			}
+			require.NotContains(t, string(output), "@sha256:")
 		})
 	}
 }
