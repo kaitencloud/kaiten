@@ -99,6 +99,22 @@ export const DenseBelowLg: Story = {
   ),
 };
 
+// The instance page's row: on a phone, one line that slides sideways, the
+// next card showing in part; two abreast no more. Opens at a phone's width;
+// from 768 px it is the grid again.
+export const StripBelowMd: Story = {
+  globals: { viewport: { value: 'mobile2', isRotated: false } },
+  render: () => (
+    <StatCard.Row
+      dense="below-lg"
+      strip="below-md"
+      columnsClassName="md:grid-cols-3"
+    >
+      <InstanceCards />
+    </StatCard.Row>
+  ),
+};
+
 // A card stands on its own too, anywhere a single figure is wanted.
 export const Standalone: Story = {
   render: () => (

@@ -463,6 +463,9 @@ export default {
         replaced: 'Current entries replaced',
       },
     },
+    StatCard: {
+      stripLabel: 'Key figures',
+    },
     TableColumns: {
       button: 'Columns',
       buttonWithHidden_one: 'Columns, {{count}} hidden',

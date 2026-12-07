@@ -51,6 +51,10 @@ An icon that stands for an entity is that entity's icon from `dataModelIcons` (`
 
 `dense="below-lg"` on the row makes it dense on a screen narrower than `lg` (1024 px) only, where the strip costs the most height, and keeps the regular size above. The instance page uses it.
 
+## One sliding line on a phone
+
+`strip="below-md"` on the row lays the cards on one line that scrolls sideways on a screen narrower than `md` (768 px), instead of two abreast on several lines: the row then costs the height of one card. Each card takes a little under half the width, so the next one shows in part and says the line goes on; there is no scrollbar. The line runs through the page's gutter to the edge of the screen and snaps each card to the margin, so it belongs in a page with `Page`'s gutter (`px-4 sm:px-6`). On the instance page, whose header and figures stay fixed above the tabs, it gives the tab's content about 100 px more on a phone. The instance page is the only one that uses it.
+
 ## Colour when the number is a state
 
 An alert, an expiry, an overrun: colour under a condition, as the dashboard does (`app/src/features/dashboard/components/customers-view.tsx` sets a `tone` on a figure only while something is at its limit, ending or overdue). A count stays neutral: a "0" is not a success.

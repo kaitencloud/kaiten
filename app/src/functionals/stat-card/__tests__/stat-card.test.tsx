@@ -130,6 +130,36 @@ describe('StatCard.Row', () => {
     }
   });
 
+  it('lays the cards on one sliding line below md only when asked', () => {
+    const { container, rerender } = render(
+      <StatCard.Row columnsClassName="md:grid-cols-3">
+        <StatCard>
+          <StatCard.Value>1</StatCard.Value>
+        </StatCard>
+      </StatCard.Row>,
+    );
+    const row = () =>
+      container.querySelector('[data-slot="stat-card-row"]') as HTMLElement;
+
+    expect(row()).not.toHaveClass('max-md:grid-flow-col');
+
+    rerender(
+      <StatCard.Row columnsClassName="md:grid-cols-3" strip="below-md">
+        <StatCard>
+          <StatCard.Value>1</StatCard.Value>
+        </StatCard>
+      </StatCard.Row>,
+    );
+
+    expect(row()).toHaveClass(
+      'grid-cols-2',
+      'md:grid-cols-3',
+      'max-md:grid-cols-none',
+      'max-md:grid-flow-col',
+      'max-md:overflow-x-auto',
+    );
+  });
+
   describe('dense below lg', () => {
     const originalMatchMedia = window.matchMedia;
 

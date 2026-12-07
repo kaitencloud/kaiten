@@ -483,6 +483,9 @@ export default {
         replaced: 'Saisie en cours remplacée',
       },
     },
+    StatCard: {
+      stripLabel: 'Chiffres clés',
+    },
     TableColumns: {
       button: 'Colonnes',
       buttonWithHidden_one: 'Colonnes, {{count}} masquée',
