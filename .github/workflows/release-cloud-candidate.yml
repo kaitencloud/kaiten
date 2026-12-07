@@ -92,6 +92,21 @@ jobs:
               migration_baseline=2da820608681def593f26289510730c05ae614e7
               migration_paths+=(api/ee/internal/database/history/migrations)
               ;;
+            npd-ee-v26.12.0-rc.10)
+              # The first candidate from main, after #141. The tag commit sits
+              # directly above a main commit and may only change this publisher
+              # and its runbook. Core is RC.8's tree plus
+              # 20261202110000_per_resource_entitlement.sql (#132) and
+              # 20261204100000_license_entitlement_note.sql (#146), as reviewed
+              # on main at 8b62d2a3; the EE tree is byte-for-byte RC.8's.
+              git merge-base --is-ancestor HEAD^ refs/remotes/origin/main
+              git diff --exit-code HEAD^ HEAD -- . \
+                ':(exclude).github/workflows/release-cloud-candidate.yml' \
+                ':(exclude)api/ee/rehearsal/release/README.md'
+              git diff --exit-code 2da820608681def593f26289510730c05ae614e7 HEAD -- \
+                api/ee/internal/database/history/migrations
+              migration_baseline=8b62d2a3c66d0db7c1a6bc3217a46bd4556ee61e
+              ;;
           esac
           git diff --exit-code "$migration_baseline" HEAD -- "${migration_paths[@]}"
           test "$(git rev-parse "refs/tags/$CANDIDATE_TAG^{commit}")" = "$(git rev-parse HEAD)"
@@ -104,10 +119,10 @@ jobs:
             --app-version "$revision" --destination "$out"
           sh scripts/tests/test-chart-reference.sh "$out/kaiten-infra-$version+npd.tgz" \
             "$out/$(jq -er '.chart' "$out/release.json")"
-          if [[ "$CANDIDATE_TAG" == npd-ee-v26.12.0-rc.8 || "$CANDIDATE_TAG" == npd-ee-v26.12.0-rc.9 ]]; then
+          if [[ "$CANDIDATE_TAG" =~ ^npd-ee-v26\.12\.0-rc\.(8|9|10)$ ]]; then
             (cd api && go test ./config/cloud_chart_test.go -count=1)
           fi
-          if [[ "$CANDIDATE_TAG" == npd-ee-v26.12.0-rc.9 ]]; then
+          if [[ "$CANDIDATE_TAG" =~ ^npd-ee-v26\.12\.0-rc\.(9|10)$ ]]; then
             sh scripts/tests/test-chart-install-profiles.sh
             (cd api/ee && go test ./cmd/admin-tools ./internal/commands/saasadmin/...)
           fi

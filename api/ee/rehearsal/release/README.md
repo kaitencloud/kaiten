@@ -82,6 +82,16 @@ after confirming each RC.8 deployment already uses keyed webhook billing.
 Keep the existing database identities, credentials, two-release dependency,
 and broker topology. A serving upgrade does not run split SaaS operator hooks.
 
+RC.10 is the first candidate cut from `main`, after #141 merged. Its tag
+commit must sit directly above a `main` commit and change only the publisher
+and this runbook. The EE migration tree must match RC.8. The Core tree is
+RC.8's plus two migrations merged to `main` before #141:
+`20261202110000_per_resource_entitlement.sql` (#132) and
+`20261204100000_license_entitlement_note.sql` (#146), as reviewed at
+`8b62d2a3c66d0db7c1a6bc3217a46bd4556ee61e`. Promote by changing the pins and
+adding both versions to each target's `migrate.allowCorePending`; the migration
+Job refuses any pending Core version that is not listed there.
+
 The workflow publishes the three images under `ghcr.io/kaitencloud/cloud/`,
 `oci://ghcr.io/kaitencloud/cloud/charts/kaiten` and the matching
 `oci://ghcr.io/kaitencloud/charts/kaiten-infra`. Use the infra chart digest
