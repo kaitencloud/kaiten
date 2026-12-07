@@ -92,7 +92,10 @@ function RootLayout() {
               )}
             </div>
           </header>
-          <main className="flex-1 overflow-auto">
+          {/* Below md the bar above is opaque and ends on a line: the page
+              keeps the distance of its gutter from it. From md the bar is
+              transparent, and its own height is that distance. */}
+          <main className="flex-1 overflow-auto pt-4 sm:pt-6 md:pt-0">
             <Outlet />
           </main>
         </div>

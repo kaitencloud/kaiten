@@ -54,7 +54,9 @@ Three pages use `layout="scroll"`: the notifications feed and the notification p
 
 Use `layout="scroll"` for a new page with a scrolling body that is not a table.
 
-The `<main className="flex-1 overflow-auto">` of `app/src/routes/__root.tsx` scrolls a page that does not structure its own scrolling, such as a plain `<Page>` root.
+The `<main>` of `app/src/routes/__root.tsx` (`flex-1 overflow-auto`) scrolls a page that does not structure its own scrolling, such as a plain `<Page>` root.
+
+It also sets the distance between the top bar and the page. Below `md` the bar is opaque and ends on a line, so `<main>` keeps the page the distance of its gutter under it (`pt-4 sm:pt-6`, the vertical match of `px-4 sm:px-6`). From `md` the bar is transparent and its own height is that distance (`md:pt-0`). A page adds no top padding of its own for the bar.
 
 ## Tables
 
