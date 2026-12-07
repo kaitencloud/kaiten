@@ -1,4 +1,3 @@
-import { BOTTOM_SHEET_SURFACE_BELOW_MD } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { XIcon } from 'lucide-react';
 import { type ReactNode, Suspense } from 'react';
@@ -53,9 +52,6 @@ export function StackedFormDialogCard({
         // clip. The active step has no definite height, where this resolves
         // to auto.
         'group/dialog-content relative flex h-full max-h-[85vh] w-full flex-col overflow-hidden rounded-lg border bg-background shadow-lg',
-        // On a phone the dialog is a sheet at the bottom edge; the card is
-        // its surface.
-        BOTTOM_SHEET_SURFACE_BELOW_MD,
         className,
       )}
     >
