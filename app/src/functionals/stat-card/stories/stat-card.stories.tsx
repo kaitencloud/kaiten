@@ -89,27 +89,13 @@ export const DenseComparison: Story = {
   ),
 };
 
-// Dense on a screen narrower than `lg` (1024 px), regular above: resize the
-// viewport across 1024 px to see it switch. The instance page uses it.
-export const DenseBelowLg: Story = {
-  render: () => (
-    <StatCard.Row dense="below-lg" columnsClassName="md:grid-cols-3">
-      <InstanceCards />
-    </StatCard.Row>
-  ),
-};
-
-// The instance page's row: on a phone, one line that slides sideways, the
-// next card showing in part; two abreast no more. Opens at a phone's width;
-// from 768 px it is the grid again.
-export const StripBelowMd: Story = {
+// Every row, on a phone: dense, on one line that slides sideways, the next
+// card showing in part. From 768 px it wraps into the grid again, and from
+// 1024 px it takes the regular size.
+export const OnAPhone: Story = {
   globals: { viewport: { value: 'mobile2', isRotated: false } },
   render: () => (
-    <StatCard.Row
-      dense="below-lg"
-      strip="below-md"
-      columnsClassName="md:grid-cols-3"
-    >
+    <StatCard.Row columnsClassName="md:grid-cols-3">
       <InstanceCards />
     </StatCard.Row>
   ),

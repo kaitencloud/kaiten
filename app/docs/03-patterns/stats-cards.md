@@ -47,13 +47,11 @@ An icon that stands for an entity is that entity's icon from `dataModelIcons` (`
 
 ## Dense
 
-`dense` makes a card smaller: tighter padding, smaller label and value. Set it on the row, and every card in it follows; set it on a card only when the card stands alone. A row mixes no dense and regular cards.
-
-`dense="below-lg"` on the row makes it dense on a screen narrower than `lg` (1024 px) only, where the strip costs the most height, and keeps the regular size above. The instance page uses it.
+`dense` makes a card smaller: tighter padding, smaller label and value. A row is dense on a screen narrower than `lg` (1024 px) by default (`dense="below-lg"`), where its height costs the most, and regular above. `dense` (`true`) makes it dense at every width, as the tiles of the health of billing are, and `dense={false}` regular at every width. A card outside a row takes its own `dense` prop. A row mixes no dense and regular cards.
 
 ## One sliding line on a phone
 
-`strip="below-md"` on the row lays the cards on one line that scrolls sideways on a screen narrower than `md` (768 px), instead of two abreast on several lines: the row then costs the height of one card. Each card takes a little under half the width, so the next one shows in part and says the line goes on; there is no scrollbar. The line runs through the page's gutter to the edge of the screen and snaps each card to the margin, so it belongs in a page with `Page`'s gutter (`px-4 sm:px-6`). On the instance page, whose header and figures stay fixed above the tabs, it gives the tab's content about 100 px more on a phone. The instance page is the only one that uses it.
+On a screen narrower than `md` (768 px) a row lays its cards on one line that scrolls sideways (`strip="below-md"`, the default), instead of two abreast on several lines: the row then costs the height of one card. Each card takes a little under half the width, so the next one shows in part and says the line goes on; there is no scrollbar, and each card snaps to the start. A card that spans two columns (the period of an invoice) spans two there too. The line stays inside its box, so it fits a page, a card or a tab that scrolls. While it slides it is a group named "Key figures" that the keyboard can focus and scroll with the arrows; from `md` it is the grid, with no stop of its own. `strip={false}` keeps the wrapped grid on a phone.
 
 ## Colour when the number is a state
 
@@ -71,4 +69,4 @@ A count computed over one page of results, such as the 200 events the instance a
 
 ## Review it
 
-Look at the row at a width of 820 px, just above the `md` breakpoint. The stories are under `Functionals/StatCard`.
+Look at the row at a width of 820 px, just above the `md` breakpoint, and at 375 px, where it slides. The stories are under `Functionals/StatCard`.

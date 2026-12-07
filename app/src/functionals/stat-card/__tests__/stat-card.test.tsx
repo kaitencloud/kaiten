@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { Activity } from 'lucide-react';
+import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { StatCard } from '../stat-card';
 
@@ -130,7 +131,7 @@ describe('StatCard.Row', () => {
     }
   });
 
-  it('lays the cards on one sliding line below md only when asked', () => {
+  it('lays the cards on one sliding line below md unless told not to', () => {
     const { container, rerender } = render(
       <StatCard.Row columnsClassName="md:grid-cols-3">
         <StatCard>
@@ -141,16 +142,6 @@ describe('StatCard.Row', () => {
     const row = () =>
       container.querySelector('[data-slot="stat-card-row"]') as HTMLElement;
 
-    expect(row()).not.toHaveClass('max-md:grid-flow-col');
-
-    rerender(
-      <StatCard.Row columnsClassName="md:grid-cols-3" strip="below-md">
-        <StatCard>
-          <StatCard.Value>1</StatCard.Value>
-        </StatCard>
-      </StatCard.Row>,
-    );
-
     expect(row()).toHaveClass(
       'grid-cols-2',
       'md:grid-cols-3',
@@ -158,33 +149,46 @@ describe('StatCard.Row', () => {
       'max-md:grid-flow-col',
       'max-md:overflow-x-auto',
     );
+
+    rerender(
+      <StatCard.Row columnsClassName="md:grid-cols-3" strip={false}>
+        <StatCard>
+          <StatCard.Value>1</StatCard.Value>
+        </StatCard>
+      </StatCard.Row>,
+    );
+
+    expect(row()).not.toHaveClass('max-md:grid-flow-col');
   });
 
-  describe('dense below lg', () => {
+  describe('on the width of the screen', () => {
     const originalMatchMedia = window.matchMedia;
 
     afterEach(() => {
       window.matchMedia = originalMatchMedia;
     });
 
-    // A viewport whose width the media query compares with 1024 px.
+    // A viewport the row's `(max-width: …)` queries are compared with.
     const viewportOf = (width: number) => {
-      window.matchMedia = vi.fn((query: string) => ({
-        matches:
-          query === '(max-width: 1023px)' ? width < 1024 : false,
-        media: query,
-        onchange: null,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-        addListener: () => {},
-        removeListener: () => {},
-        dispatchEvent: () => false,
-      })) as typeof window.matchMedia;
+      window.matchMedia = vi.fn((query: string) => {
+        const maxWidth = Number(/max-width: (\d+)px/.exec(query)?.[1]);
+
+        return {
+          matches: width <= maxWidth,
+          media: query,
+          onchange: null,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          addListener: () => {},
+          removeListener: () => {},
+          dispatchEvent: () => false,
+        };
+      }) as typeof window.matchMedia;
     };
 
-    const renderRow = () =>
+    const renderRow = (props: ComponentProps<typeof StatCard.Row> = {}) =>
       render(
-        <StatCard.Row dense="below-lg">
+        <StatCard.Row {...props}>
           <StatCard>
             <StatCard.Value>1</StatCard.Value>
           </StatCard>
@@ -194,22 +198,55 @@ describe('StatCard.Row', () => {
         </StatCard.Row>,
       );
 
+    const denseCards = (container: HTMLElement) =>
+      [...cards(container)].filter((card) => card.hasAttribute('data-dense'));
+
     it('is dense on a screen narrower than lg', () => {
       viewportOf(820);
       const { container } = renderRow();
 
-      for (const card of cards(container)) {
-        expect(card).toHaveAttribute('data-dense');
-      }
+      expect(denseCards(container)).toHaveLength(2);
     });
 
     it('keeps the regular size from lg', () => {
       viewportOf(1024);
       const { container } = renderRow();
 
-      for (const card of cards(container)) {
-        expect(card).not.toHaveAttribute('data-dense');
-      }
+      expect(denseCards(container)).toHaveLength(0);
+    });
+
+    it('keeps its own density when it states one', () => {
+      viewportOf(820);
+      expect(denseCards(renderRow({ dense: false }).container)).toHaveLength(0);
+      viewportOf(1280);
+      expect(denseCards(renderRow({ dense: true }).container)).toHaveLength(2);
+    });
+
+    it('is a named group the keyboard can scroll while it slides', () => {
+      viewportOf(375);
+      renderRow();
+
+      expect(
+        screen.getByRole('group', { name: 'Functionals.StatCard.stripLabel' }),
+      ).toHaveAttribute('tabindex', '0');
+    });
+
+    it('takes no stop of its own once it is a grid again', () => {
+      viewportOf(768);
+      const { container } = renderRow();
+      const row = container.querySelector('[data-slot="stat-card-row"]');
+
+      expect(row).not.toHaveAttribute('tabindex');
+      expect(row).not.toHaveAttribute('role');
+    });
+
+    it('takes no stop either when told not to slide', () => {
+      viewportOf(375);
+      const { container } = renderRow({ strip: false });
+
+      expect(
+        container.querySelector('[data-slot="stat-card-row"]'),
+      ).not.toHaveAttribute('tabindex');
     });
   });
 });

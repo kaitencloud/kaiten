@@ -24,30 +24,29 @@ type StatCardRowProps = PropsWithChildren<{
   className?: string;
   columnsClassName?: string;
   /**
-   * `true` for a dense row at every width; `'below-lg'` for a row that turns
-   * dense on a screen narrower than `lg` (1024 px), where its height costs the
-   * most, and keeps the regular size above.
+   * By default (`'below-lg'`) the row turns dense on a screen narrower than
+   * `lg` (1024 px), where its height costs the most, and keeps the regular
+   * size above. `true` makes it dense at every width, `false` regular at every
+   * width.
    */
   dense?: boolean | 'below-lg';
   /**
-   * `'below-md'` lays the cards on one line that scrolls sideways on a screen
-   * narrower than `md` (768 px), instead of wrapping them two abreast: on a
-   * phone the row then costs the height of one card. The next card shows in
-   * part, which says the line goes on.
+   * By default (`'below-md'`) the cards sit on one line that scrolls sideways
+   * on a screen narrower than `md` (768 px), instead of wrapping them two
+   * abreast: on a phone the row then costs the height of one card, and the
+   * next card, showing in part, says the line goes on. `false` keeps the
+   * wrapped grid there.
    */
-  strip?: 'below-md';
+  strip?: 'below-md' | false;
 }>;
 
 // One line of cards, each a little under half the width, snapping to its
 // start. The tracks stay five rows, so the subgrid still lines the parts up.
-// The line runs through the page's gutter (`Page`: `px-4 sm:px-6`) to the
-// edge of the screen, so a card slides out of view rather than being cut at
-// the margin; at rest the first card still sits on the margin. No scrollbar:
-// the next card, showing in part, says the line goes on.
+// It stays inside its box, whatever holds it (a page, a card, a tab that
+// scrolls): no scrollbar, and a focus ring drawn inside.
 const STRIP_BELOW_MD = cn(
   'max-md:grid-cols-none max-md:grid-flow-col max-md:auto-cols-[minmax(9.5rem,46%)]',
   'max-md:overflow-x-auto max-md:overscroll-x-contain max-md:snap-x max-md:snap-mandatory max-md:*:snap-start',
-  'max-md:-mx-4 max-md:px-4 max-md:scroll-px-4 sm:max-md:-mx-6 sm:max-md:px-6 sm:max-md:scroll-px-6',
   'max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden',
   'max-md:outline-none max-md:focus-visible:ring-[3px] max-md:focus-visible:ring-inset max-md:focus-visible:ring-ring/50',
 );
@@ -60,13 +59,14 @@ const STRIP_BELOW_MD = cn(
  *
  * Two columns from `md`, four from `xl`: a label needs room to stay on one
  * line, and a page has four figures at most. A row with more, or fewer,
- * passes its own `columnsClassName`.
+ * passes its own `columnsClassName`. Below `md` the cards slide on one line,
+ * and below `lg` they are dense: see `strip` and `dense`.
  */
 const Row = ({
   className,
   columnsClassName = 'md:grid-cols-2 xl:grid-cols-4',
-  dense: denseProp = false,
-  strip,
+  dense: denseProp = 'below-lg',
+  strip = 'below-md',
   children,
 }: StatCardRowProps) => {
   const { t } = useTranslation();
@@ -74,8 +74,10 @@ const Row = ({
   const belowMd = useViewportBelow(MD_BREAKPOINT);
   const dense = denseProp === 'below-lg' ? belowLg : denseProp;
   // A line that scrolls takes the keyboard's focus, so arrow keys can scroll
-  // it; it is named for what it holds. Only while it scrolls: above `md` the
-  // grid needs no stop of its own.
+  // it; it is named for what it holds, as a group rather than a landmark, so
+  // two rows on one page (an instance and its audit tab) are not two
+  // landmarks of one name. Only while it scrolls: above `md` the grid needs
+  // no stop of its own.
   const scrolls = strip === 'below-md' && belowMd;
 
   return (
@@ -87,7 +89,7 @@ const Row = ({
         <div
           data-slot="stat-card-row"
           {...(scrolls && {
-            role: 'region',
+            role: 'group',
             'aria-label': t('Functionals.StatCard.stripLabel'),
             tabIndex: 0,
           })}
