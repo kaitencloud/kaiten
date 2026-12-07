@@ -124,7 +124,8 @@ func TestCloudExistingBindingRefusals(t *testing.T) {
 			if strings.HasSuffix(test.setting, "=true") || strings.HasSuffix(test.setting, "=false") {
 				flag = "--set"
 			}
-			output, err := exec.Command(helm, "template", test.release, chart, "-f", filepath.Join(chart, "examples", test.base), "-f", filepath.Join(chart, "examples", test.overlay), flag, test.setting).CombinedOutput()
+			// #nosec G204 -- helm template runs without a shell; all arguments are fixed test fixtures.
+			output, err := exec.CommandContext(t.Context(), helm, "template", test.release, chart, "-f", filepath.Join(chart, "examples", test.base), "-f", filepath.Join(chart, "examples", test.overlay), flag, test.setting).CombinedOutput()
 			require.Error(t, err)
 			require.Contains(t, string(output), test.message)
 		})
