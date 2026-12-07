@@ -1,11 +1,12 @@
-import { Link } from '@tanstack/react-router';
-import { ArrowLeft } from 'lucide-react';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { ArrowLeft, Download } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Invoice, InvoiceLine } from '@/api-client';
 import { Button } from '@/components/ui/button';
 import { InvoiceLineTypeBadge } from '@/domains/billing';
-import { Page } from '@/functionals/page';
+import { Page, PageActionsMenu, type PageMenuAction } from '@/functionals/page';
 import { dataModelIcons } from '@/lib/data-model-icons';
+import { useExportLineReports } from '../../hooks';
 import { getInvoiceTitle } from '../../utils/invoice-title';
 import { ExportLineReportsButton } from './export-line-reports-button';
 
@@ -29,6 +30,39 @@ export function LineDrilldownHeader({
 }: LineDrilldownHeaderProps) {
   const { i18n, t } = useTranslation();
   const EntitlementIcon = dataModelIcons.entitlement;
+  const navigate = useNavigate();
+  const exportReports = useExportLineReports();
+  const lineId = canExport ? line.id : undefined;
+  // On a phone, the way back and the export sit in the top bar's menu instead
+  // of a line of buttons of their own under the title.
+  const phoneActions: PageMenuAction[] = [
+    {
+      id: 'back',
+      label: t('Pages.Billing.Invoices.Drilldown.backToInvoice'),
+      icon: ArrowLeft,
+      onSelect: () =>
+        void navigate({
+          to: '/invoices/$invoiceId',
+          params: { invoiceId: invoice.id },
+        }),
+    },
+    ...(lineId
+      ? [
+          {
+            id: 'export',
+            label: t('Pages.Billing.Invoices.Drilldown.export'),
+            icon: Download,
+            disabled: exportReports.isPending,
+            onSelect: () =>
+              exportReports.mutate({
+                invoiceId: invoice.id,
+                lineId,
+                lineSeq: line.seq,
+              }),
+          },
+        ]
+      : []),
+  ];
 
   return (
     <Page.Header>
@@ -40,6 +74,7 @@ export function LineDrilldownHeader({
           <Page.TitleRow>
             <Page.Title>{line.label}</Page.Title>
             <InvoiceLineTypeBadge type={line.type} />
+            <PageActionsMenu actions={phoneActions} />
           </Page.TitleRow>
           <Page.Subtitle>
             {t('Pages.Billing.Invoices.Drilldown.subtitle', {
@@ -48,7 +83,7 @@ export function LineDrilldownHeader({
           </Page.Subtitle>
         </Page.Heading>
       </Page.Leading>
-      <Page.Actions>
+      <Page.Actions className="max-md:hidden">
         <div className="flex flex-wrap items-center gap-2">
           <Button
             nativeButton={false}

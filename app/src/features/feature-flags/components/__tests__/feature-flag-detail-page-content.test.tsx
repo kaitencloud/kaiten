@@ -30,6 +30,8 @@ vi.mock('@tanstack/react-router', () => ({
       {children}
     </a>
   ),
+  // The header's menu on a phone navigates to Configure.
+  useNavigate: () => vi.fn(),
   useRouteContext: () => ({ queryClient: new QueryClient() }),
   useRouterState: ({
     select,

@@ -1,17 +1,18 @@
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { ProviderStanding } from '@/domains/billing';
-import { Page } from '@/functionals/page';
+import { Page, PageActionsMenu, type PageMenuAction } from '@/functionals/page';
 import { cn } from '@/lib/utils';
 import { ConnectorTile, StatusBadge } from '../../components/connector-tile';
 import { STRIPE_CONNECTOR, stripeDashboardUrl } from '../constants';
-import type { ReactNode } from 'react';
+import { StripeDisconnectDialog } from './stripe-disconnect-dialog';
 
 type StripeHeaderProps = {
-  /** The button that disconnects it, once it is connected and the session may. */
-  actions?: ReactNode;
+  /** Whether the session may disconnect it, once it is connected. */
+  mayDisconnect?: boolean;
   /** Where Stripe stands; none while that is not known yet. */
   standing: ProviderStanding | undefined;
 };
@@ -48,11 +49,41 @@ function ModeBadge({ livemode }: { livemode: boolean | undefined }) {
  * account, what Kaiten and Stripe each do, and the actions of the session (a
  * link to the dashboard of that account, and the button that disconnects).
  */
-export function StripeHeader({ actions, standing }: StripeHeaderProps) {
+export function StripeHeader({ mayDisconnect, standing }: StripeHeaderProps) {
   const { t } = useTranslation();
   const connected = standing?.state === 'connected';
   const livemode =
     standing?.state === 'connected' ? standing.livemode : undefined;
+  const [disconnecting, setDisconnecting] = useState(false);
+  // On a phone the actions sit in the top bar's menu instead of a line of
+  // buttons of their own under the title.
+  const menuActions: PageMenuAction[] = connected
+    ? [
+        {
+          id: 'open-in-stripe',
+          label: t('Pages.Integrations.Connectors.Stripe.openInStripe'),
+          icon: ExternalLink,
+          onSelect: () => {
+            window.open(
+              stripeDashboardUrl(livemode),
+              '_blank',
+              'noopener,noreferrer',
+            );
+          },
+        },
+        ...(mayDisconnect
+          ? [
+              {
+                id: 'disconnect',
+                label: t('Pages.Integrations.Connectors.Stripe.disconnect'),
+                icon: Trash2,
+                destructive: true,
+                onSelect: () => setDisconnecting(true),
+              },
+            ]
+          : []),
+      ]
+    : [];
 
   return (
     <Page.Header>
@@ -75,6 +106,7 @@ export function StripeHeader({ actions, standing }: StripeHeaderProps) {
               />
             ) : null}
             {connected ? <ModeBadge livemode={livemode} /> : null}
+            <PageActionsMenu actions={menuActions} />
           </Page.TitleRow>
           <Page.Subtitle>
             {t('Pages.Integrations.Connectors.Stripe.subtitle')}
@@ -82,7 +114,7 @@ export function StripeHeader({ actions, standing }: StripeHeaderProps) {
         </Page.Heading>
       </Page.Leading>
       {connected ? (
-        <Page.Actions>
+        <Page.Actions className="max-md:hidden">
           <div className="flex items-center gap-2">
             <Button
               nativeButton={false}
@@ -100,9 +132,15 @@ export function StripeHeader({ actions, standing }: StripeHeaderProps) {
               size="sm"
               variant="outline"
             />
-            {actions}
+            {mayDisconnect ? <StripeDisconnectDialog /> : null}
           </div>
         </Page.Actions>
+      ) : null}
+      {connected && mayDisconnect ? (
+        <StripeDisconnectDialog
+          open={disconnecting}
+          onOpenChange={setDisconnecting}
+        />
       ) : null}
     </Page.Header>
   );

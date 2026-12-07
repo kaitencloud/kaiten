@@ -89,6 +89,18 @@ export const DenseComparison: Story = {
   ),
 };
 
+// Every row, on a phone: dense, on one line that slides sideways, the next
+// card showing in part. From 768 px it wraps into the grid again, and from
+// 1024 px it takes the regular size.
+export const OnAPhone: Story = {
+  globals: { viewport: { value: 'mobile2', isRotated: false } },
+  render: () => (
+    <StatCard.Row columnsClassName="md:grid-cols-3">
+      <InstanceCards />
+    </StatCard.Row>
+  ),
+};
+
 // A card stands on its own too, anywhere a single figure is wanted.
 export const Standalone: Story = {
   render: () => (

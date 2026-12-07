@@ -182,7 +182,13 @@ test.describe('the licence matrix, on the narrowest phone', () => {
       .toBeLessThanOrEqual(WIDTH);
     await expectWithinScreen(matrix.review());
     await expectNoHorizontalScroll(page, WIDTH);
-    await matrix.review().getByRole('button', { name: 'Keep editing' }).click();
+    // From the keyboard: a click leaves the pointer where the button was, and
+    // once the review is gone a row's link of the grid lies under it, which
+    // the router preloads on hover: a page this spec does not mock.
+    await matrix
+      .review()
+      .getByRole('button', { name: 'Keep editing' })
+      .press('Enter');
     await expect(matrix.review()).toBeHidden();
 
     await matrix.matrix().getByRole('button', { name: 'New license' }).click();

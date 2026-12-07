@@ -87,7 +87,14 @@ export function BillingHealthCard() {
 
     return (
       <div data-testid="billing-health-tiles">
-        <StatCard.Row columnsClassName="md:grid-cols-2 xl:grid-cols-4" dense>
+        {/* Every tile stays on screen on a phone, wrapped two abreast: each
+            says whether something needs a hand, and none may slide out of
+            sight. */}
+        <StatCard.Row
+          columnsClassName="md:grid-cols-2 xl:grid-cols-4"
+          dense
+          strip={false}
+        >
           {items.map((item) => (
             <BillingHealthTile item={item} key={item.id} />
           ))}

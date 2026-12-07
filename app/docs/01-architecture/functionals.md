@@ -103,7 +103,7 @@ no route or page.
 | `markdown` | `SafeMarkdown`, the renderer of user-written markdown: no raw HTML, no images, links to `http:`, `https:` and `mailto:` only. A deliberately generic primitive shared before its second consumer, as "Extract late" allows: user-written markdown goes through it and no other renderer | [README](../../src/functionals/markdown/README.md) |
 | `matrix-grid` | Rows against columns with a pinned head and first column, groups that fold, a cell brought into view; the AI rate card and the licence matrix are drawn on it | [README](../../src/functionals/matrix-grid/README.md) |
 | `metadata-fields` | Turns JSON Schema metadata field descriptors into columns, filters and form inputs, with `DynamicForm` | [README](../../src/functionals/metadata-fields/README.md) |
-| `page` | `Page` compound component for headers and layouts, and `EditableTitle` | [README](../../src/functionals/page/README.md) |
+| `page` | `Page` compound component for headers and layouts, `EditableTitle`, and `PageActionsMenu`, a detail page's header actions in a "⋯" menu on a phone | [README](../../src/functionals/page/README.md) |
 | `progress-stepper` | Numbered step strip and progress bar for full-page create wizards | |
 | `risk-ranking-list-card` | Card that ranks items by a ratio with proportional bars, with loading and empty states | |
 | `route-tabs` | Tab strip whose active tab follows the current route: by path prefix, and by search for tabs that share a path. It marks that tab, and only that one, with `aria-current` | |

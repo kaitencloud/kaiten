@@ -17,6 +17,7 @@ import { createStripeBillingModel } from '../billing/billing.scenarios';
 import { createLifecycleStripeModels } from '../billing/lifecycle-world';
 import { createStripeConnectorModels } from '../connectors/connectors.scenarios';
 import { createStripeCustomersModels } from '../customers/customers.scenarios';
+import { PageActionsMenuDriver } from '../_support/drivers/page-actions-menu.driver';
 
 // The narrowest phone the screens of Stripe are checked at, as for the rest of billing:
 // the page keeps the width of the screen, a card is wholly on it, a button that does not
@@ -91,7 +92,9 @@ test.describe('the Stripe connector, on the narrowest phone', () => {
     await install(page, createStripeConnectorModels({ standing: 'connected' }));
 
     await stripe.goto();
-    await stripe.openDisconnect();
+    // On a phone the header's actions sit in its "⋯" menu.
+    await new PageActionsMenuDriver(page).choose('Disconnect');
+    await expect(stripe.disconnectDialog()).toBeVisible();
     await stripe.confirmDisconnect().click();
     await expect(stripe.disconnectRefusal()).toBeVisible();
     await settle(page);

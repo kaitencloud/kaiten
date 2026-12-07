@@ -17,7 +17,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { Page } from '@/functionals/page';
+import { Page, PageActionsMenu } from '@/functionals/page';
 import { ConnectorTile, StatusBadge } from '../../components/connector-tile';
 import { ATTIO_CONNECTOR } from '../../constants';
 import { ATTIO_API_URL_DEFAULT } from '../constants';
@@ -81,6 +81,40 @@ function DetailPageHeader({
           <Page.TitleRow>
             <Page.Title>{ATTIO_CONNECTOR.name}</Page.Title>
             <StatusBadge status="connected" />
+            {/* On a phone the actions sit in the top bar's menu instead of a
+                line of buttons of their own under the title. */}
+            <PageActionsMenu
+              actions={[
+                {
+                  id: 'open-in-attio',
+                  label: t('Pages.Integrations.Connectors.Detail.openInAttio'),
+                  icon: ExternalLink,
+                  onSelect: () => {
+                    window.open(ATTIO_APP_URL, '_blank', 'noreferrer');
+                  },
+                },
+                {
+                  id: 'disconnect',
+                  label: t('Pages.Integrations.Connectors.Detail.disconnect'),
+                  icon: Trash2,
+                  destructive: true,
+                  disabled: isDisconnecting,
+                  confirm: {
+                    title: t(
+                      'Pages.Integrations.Connectors.Detail.DisconnectDialog.title',
+                    ),
+                    description: t(
+                      'Pages.Integrations.Connectors.Detail.DisconnectDialog.description',
+                    ),
+                    cancelLabel: t('Common.cancel'),
+                    confirmLabel: t(
+                      'Pages.Integrations.Connectors.Detail.DisconnectDialog.confirmButton',
+                    ),
+                  },
+                  onSelect: onDisconnect,
+                },
+              ]}
+            />
           </Page.TitleRow>
           <Page.Subtitle>
             {t('Pages.Integrations.Connectors.Detail.subtitle')}
@@ -88,7 +122,7 @@ function DetailPageHeader({
         </Page.Heading>
       </Page.Leading>
 
-      <Page.Actions>
+      <Page.Actions className="max-md:hidden">
         <div className="flex items-center gap-2">
           <Button
             variant="outline"

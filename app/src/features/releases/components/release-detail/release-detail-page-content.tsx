@@ -1,7 +1,7 @@
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
-import { CalendarClock, Rocket } from 'lucide-react';
+import { CalendarClock, Rocket, Trash } from 'lucide-react';
 import type { PropsWithChildren } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Release } from '@/api-client';
@@ -11,7 +11,7 @@ import {
   getReleaseStatusBadgeVariant,
 } from '@/domains/release-management';
 import { DetailEntityLayout } from '@/functionals/detail-entity-layout';
-import { Page } from '@/functionals/page';
+import { Page, PageActionsMenu } from '@/functionals/page';
 import { StatCard } from '@/functionals/stat-card';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import { formatDetailDateTime, getActiveTabFromPathname } from '@/lib/detail';
@@ -49,6 +49,12 @@ function ReleaseDetailLayout({ children }: PropsWithChildren) {
     status,
   } = useReleaseDetailContext();
   const deleteMutation = useDeleteReleaseMutation(release);
+  const deleteRelease = async () => {
+    await deleteMutation.mutateAsync({
+      path: { releaseSlug },
+    });
+    navigate({ to: '/releases/deployments' });
+  };
 
   return (
     <DetailEntityLayout>
@@ -64,6 +70,39 @@ function ReleaseDetailLayout({ children }: PropsWithChildren) {
                 <Badge variant={getReleaseStatusBadgeVariant(status)}>
                   {formatReleaseStatus(status, t)}
                 </Badge>
+                <PageActionsMenu
+                  actions={[
+                    {
+                      id: 'deploy',
+                      label: t(
+                        'Pages.Releases.Detail.actions.deploy',
+                        'Deploy',
+                      ),
+                      icon: Rocket,
+                      onSelect: () =>
+                        void navigate({
+                          to: '/releases/$releaseSlug/deploy',
+                          params: { releaseSlug },
+                        }),
+                    },
+                    {
+                      id: 'delete',
+                      label: t('Common.delete'),
+                      icon: Trash,
+                      destructive: true,
+                      disabled: deleteMutation.isPending,
+                      confirm: {
+                        title: t('Common.confirmDeleteTitle'),
+                        description: t('Common.confirmDeleteDescription', {
+                          name: release.version,
+                        }),
+                        cancelLabel: t('Common.cancel'),
+                        confirmLabel: t('Common.confirm'),
+                      },
+                      onSelect: () => void deleteRelease(),
+                    },
+                  ]}
+                />
               </Page.TitleRow>
               <Page.Subtitle>
                 {release.description ??
@@ -75,7 +114,7 @@ function ReleaseDetailLayout({ children }: PropsWithChildren) {
             </Page.Heading>
           </Page.Leading>
 
-          <Page.Actions>
+          <Page.Actions className="max-md:hidden">
             <div className="flex items-center gap-2">
               {/* The page's main action: solid, like Deploy on the instance page. */}
               <Button
@@ -100,12 +139,7 @@ function ReleaseDetailLayout({ children }: PropsWithChildren) {
                 })}
                 cancelLabel={t('Common.cancel')}
                 confirmLabel={t('Common.confirm')}
-                onConfirm={async () => {
-                  await deleteMutation.mutateAsync({
-                    path: { releaseSlug },
-                  });
-                  navigate({ to: '/releases/deployments' });
-                }}
+                onConfirm={deleteRelease}
                 disabled={deleteMutation.isPending}
               />
             </div>
