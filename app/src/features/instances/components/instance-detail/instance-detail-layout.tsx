@@ -13,6 +13,7 @@ import {
   instanceToDetailsFormValues,
 } from '../../utils/instance-form.shared';
 import { InstanceStatusEditor } from '../instance-status-editor';
+import { InstanceDetailActionsMenu } from './instance-detail-actions-menu';
 import { useInstanceDetail } from './instance-detail-context';
 import { InstanceDetailQuickStats } from './instance-detail-quick-stats';
 import { useInstanceDetailTabs } from './use-instance-detail-tabs';
@@ -57,15 +58,35 @@ export const InstanceDetailLayout = ({
     );
   };
 
+  const handleDelete = async () => {
+    try {
+      await deleteInstance();
+    } catch (error) {
+      // A refusal that says what stands in the way is explained in a
+      // dialog, and the instance stays; any other failure was
+      // already shown, and is raised as it was.
+      if (deletion.showRefusal(error)) {
+        return;
+      }
+      throw error;
+    }
+    // Leave before reconciling the cache. This route observes the
+    // instance through useSuspenseQuery, so dropping or
+    // revalidating its detail query while still mounted fetches a
+    // row DELETE has just removed.
+    await navigate({ to: '/customers/instances' });
+    await forgetDeletedInstance();
+  };
+
   return (
     <DetailEntityLayout>
       <DetailEntityLayout.Top>
         <Page.Header>
-          <Page.Leading>
+          <Page.Leading className="max-md:w-full">
             <Page.Icon>
               <InstanceIcon className="size-8 text-primary-subtle-foreground" />
             </Page.Icon>
-            <Page.Heading>
+            <Page.Heading className="max-md:flex-1">
               <Page.TitleRow>
                 <Page.Title
                   className={
@@ -92,6 +113,18 @@ export const InstanceDetailLayout = ({
                   }
                   isUpdating={isUpdatingStatus}
                 />
+                {/* On a phone, Edit and Delete sit in a menu at the end of
+                    the status's line instead of a line of buttons of their
+                    own under the title. */}
+                <InstanceDetailActionsMenu
+                  className="ml-auto -my-2 md:hidden"
+                  instanceId={instanceId}
+                  instanceName={instance.name}
+                  mayUpdate={mayUpdate}
+                  mayDelete={mayDelete}
+                  isDeleting={isDeleting}
+                  onDelete={handleDelete}
+                />
               </Page.TitleRow>
               <Page.Subtitle>
                 {customer?.name ??
@@ -105,7 +138,7 @@ export const InstanceDetailLayout = ({
             </Page.Heading>
           </Page.Leading>
 
-          <Page.Actions>
+          <Page.Actions className="max-md:hidden">
             <div className="flex items-center gap-2">
               {mayUpdate ? (
                 <Button
@@ -137,25 +170,7 @@ export const InstanceDetailLayout = ({
                   )}
                   cancelLabel={t('Common.cancel')}
                   confirmLabel={t('Common.confirm')}
-                  onConfirm={async () => {
-                    try {
-                      await deleteInstance();
-                    } catch (error) {
-                      // A refusal that says what stands in the way is explained in a
-                      // dialog, and the instance stays; any other failure was
-                      // already shown, and is raised as it was.
-                      if (deletion.showRefusal(error)) {
-                        return;
-                      }
-                      throw error;
-                    }
-                    // Leave before reconciling the cache. This route observes the
-                    // instance through useSuspenseQuery, so dropping or
-                    // revalidating its detail query while still mounted fetches a
-                    // row DELETE has just removed.
-                    await navigate({ to: '/customers/instances' });
-                    await forgetDeletedInstance();
-                  }}
+                  onConfirm={handleDelete}
                   disabled={isDeleting}
                 />
               ) : null}

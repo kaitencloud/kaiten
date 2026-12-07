@@ -9,6 +9,7 @@ import { XIcon } from "lucide-react"
 import { useTranslation } from 'react-i18next';
 import { useDialogFinalFocus } from './use-dialog-final-focus';
 import { useDialogInitialFocus } from './use-dialog-initial-focus';
+import { BOTTOM_SHEET_BELOW_MD } from './bottom-sheet';
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
@@ -76,6 +77,7 @@ function DialogContent({
         className={cn(
           "group/dialog-content bg-background data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 fixed top-[50%] left-[50%] z-50 flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] flex-col overflow-hidden rounded-lg border shadow-lg duration-200 sm:max-w-lg",
           variant === 'form' ? 'gap-0 p-0' : 'gap-4 p-6',
+          BOTTOM_SHEET_BELOW_MD,
           className
         )}
         {...props}

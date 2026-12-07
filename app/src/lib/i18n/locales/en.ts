@@ -2010,6 +2010,7 @@ export default {
             unknownCustomer: 'Unknown customer',
             unknownLicense: 'Unknown license',
           },
+          actionsMenu: 'Instance actions',
           quickStats: {
             licenseExpires: 'License Expires',
             instanceStatus: 'Instance Status',

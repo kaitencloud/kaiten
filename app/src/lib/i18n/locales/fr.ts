@@ -2049,6 +2049,7 @@ export default {
             unknownCustomer: 'Client inconnu',
             unknownLicense: 'Licence inconnue',
           },
+          actionsMenu: "Actions de l'instance",
           quickStats: {
             licenseExpires: 'Expiration licence',
             instanceStatus: "Statut de l'instance",
