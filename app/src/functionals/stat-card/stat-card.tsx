@@ -6,6 +6,7 @@ import {
   use,
 } from 'react';
 import { cn } from '@/lib/utils';
+import { useBelowLg } from './use-below-lg';
 
 // Density is a property of a whole row: a `dense` row makes every card in it
 // dense, so a page never passes the flag card by card. A card outside a row
@@ -17,7 +18,12 @@ const useDense = () => use(DenseContext);
 type StatCardRowProps = PropsWithChildren<{
   className?: string;
   columnsClassName?: string;
-  dense?: boolean;
+  /**
+   * `true` for a dense row at every width; `'below-lg'` for a row that turns
+   * dense on a screen narrower than `lg` (1024 px), where its height costs the
+   * most, and keeps the regular size above.
+   */
+  dense?: boolean | 'below-lg';
 }>;
 
 /**
@@ -33,36 +39,41 @@ type StatCardRowProps = PropsWithChildren<{
 const Row = ({
   className,
   columnsClassName = 'md:grid-cols-2 xl:grid-cols-4',
-  dense = false,
+  dense: denseProp = false,
   children,
-}: StatCardRowProps) => (
-  <DenseContext value={dense}>
-    {/* A block formatting context of its own: the grid's negative bottom
+}: StatCardRowProps) => {
+  const belowLg = useBelowLg();
+  const dense = denseProp === 'below-lg' ? belowLg : denseProp;
+
+  return (
+    <DenseContext value={dense}>
+      {/* A block formatting context of its own: the grid's negative bottom
         margin shortens this box instead of collapsing through it, so the
         row's outer spacing stays the page's (a `space-y-*`, a `mt-*`). */}
-    <div className="flow-root">
-      <div
-        data-slot="stat-card-row"
-        className={cn(
-          // Two abreast on a phone: six full-width cards pushed every list
-          // under the fold.
-          'grid grid-cols-2 *:row-span-5 *:grid-rows-subgrid',
-          // No row gap: the cards' subgrids share the row's tracks, so a row
-          // gap would open between a card's own parts too. Each card keeps
-          // its distance to the line below with a bottom margin instead,
-          // which the grid takes back under its last line.
-          dense
-            ? 'gap-x-2 -mb-2 *:mb-2 md:gap-x-3 md:-mb-3 md:*:mb-3'
-            : 'gap-x-3 -mb-3 *:mb-3 md:gap-x-4 md:-mb-4 md:*:mb-4 lg:gap-x-6 lg:-mb-6 lg:*:mb-6',
-          columnsClassName,
-          className,
-        )}
-      >
-        {children}
+      <div className="flow-root">
+        <div
+          data-slot="stat-card-row"
+          className={cn(
+            // Two abreast on a phone: six full-width cards pushed every list
+            // under the fold.
+            'grid grid-cols-2 *:row-span-5 *:grid-rows-subgrid',
+            // No row gap: the cards' subgrids share the row's tracks, so a row
+            // gap would open between a card's own parts too. Each card keeps
+            // its distance to the line below with a bottom margin instead,
+            // which the grid takes back under its last line.
+            dense
+              ? 'gap-x-2 -mb-2 *:mb-2 md:gap-x-3 md:-mb-3 md:*:mb-3'
+              : 'gap-x-3 -mb-3 *:mb-3 md:gap-x-4 md:-mb-4 md:*:mb-4 lg:gap-x-6 lg:-mb-6 lg:*:mb-6',
+            columnsClassName,
+            className,
+          )}
+        >
+          {children}
+        </div>
       </div>
-    </div>
-  </DenseContext>
-);
+    </DenseContext>
+  );
+};
 
 type StatCardRootProps = Omit<ComponentProps<typeof Card>, 'children'> &
   PropsWithChildren<{

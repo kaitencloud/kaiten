@@ -58,7 +58,7 @@ export function InstanceDetailQuickStats({
   const usageAlertsValueClassName = 'text-xl md:text-2xl';
 
   return (
-    <StatCard.Row columnsClassName="md:grid-cols-3">
+    <StatCard.Row columnsClassName="md:grid-cols-3" dense="below-lg">
       <StatCard>
         <StatCard.Label>
           {t('Pages.Customers.Instances.Detail.quickStats.licenseExpires')}

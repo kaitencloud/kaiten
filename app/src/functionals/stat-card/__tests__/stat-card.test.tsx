@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { Activity } from 'lucide-react';
-import { describe, expect, it } from 'vite-plus/test';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { StatCard } from '../stat-card';
 
 const cards = (container: HTMLElement) =>
@@ -128,5 +128,58 @@ describe('StatCard.Row', () => {
     for (const card of cards(container)) {
       expect(card).toHaveAttribute('data-dense');
     }
+  });
+
+  describe('dense below lg', () => {
+    const originalMatchMedia = window.matchMedia;
+
+    afterEach(() => {
+      window.matchMedia = originalMatchMedia;
+    });
+
+    // A viewport whose width the media query compares with 1024 px.
+    const viewportOf = (width: number) => {
+      window.matchMedia = vi.fn((query: string) => ({
+        matches:
+          query === '(max-width: 1023px)' ? width < 1024 : false,
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      })) as typeof window.matchMedia;
+    };
+
+    const renderRow = () =>
+      render(
+        <StatCard.Row dense="below-lg">
+          <StatCard>
+            <StatCard.Value>1</StatCard.Value>
+          </StatCard>
+          <StatCard>
+            <StatCard.Value>2</StatCard.Value>
+          </StatCard>
+        </StatCard.Row>,
+      );
+
+    it('is dense on a screen narrower than lg', () => {
+      viewportOf(820);
+      const { container } = renderRow();
+
+      for (const card of cards(container)) {
+        expect(card).toHaveAttribute('data-dense');
+      }
+    });
+
+    it('keeps the regular size from lg', () => {
+      viewportOf(1024);
+      const { container } = renderRow();
+
+      for (const card of cards(container)) {
+        expect(card).not.toHaveAttribute('data-dense');
+      }
+    });
   });
 });

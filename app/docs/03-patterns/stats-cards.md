@@ -49,6 +49,8 @@ An icon that stands for an entity is that entity's icon from `dataModelIcons` (`
 
 `dense` makes a card smaller: tighter padding, smaller label and value. Set it on the row, and every card in it follows; set it on a card only when the card stands alone. A row mixes no dense and regular cards.
 
+`dense="below-lg"` on the row makes it dense on a screen narrower than `lg` (1024 px) only, where the strip costs the most height, and keeps the regular size above. The instance page uses it.
+
 ## Colour when the number is a state
 
 An alert, an expiry, an overrun: colour under a condition, as the dashboard does (`app/src/features/dashboard/components/customers-view.tsx` sets a `tone` on a figure only while something is at its limit, ending or overdue). A count stays neutral: a "0" is not a success.

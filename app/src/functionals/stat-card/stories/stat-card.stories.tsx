@@ -89,6 +89,16 @@ export const DenseComparison: Story = {
   ),
 };
 
+// Dense on a screen narrower than `lg` (1024 px), regular above: resize the
+// viewport across 1024 px to see it switch. The instance page uses it.
+export const DenseBelowLg: Story = {
+  render: () => (
+    <StatCard.Row dense="below-lg" columnsClassName="md:grid-cols-3">
+      <InstanceCards />
+    </StatCard.Row>
+  ),
+};
+
 // A card stands on its own too, anywhere a single figure is wanted.
 export const Standalone: Story = {
   render: () => (
