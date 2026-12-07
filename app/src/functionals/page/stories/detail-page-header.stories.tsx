@@ -49,8 +49,8 @@ export const Default: Story = {
   ),
 };
 
-// On a phone, the header's actions sit in a "⋯" menu at the end of the
-// title's row; from 768 px the buttons are back and the menu is gone. Delete
+// On a phone, the header's actions sit in a "⋯" menu (in the app, at the
+// right of the top bar; here, without the shell, where it is put); from 768 px the buttons are back and the menu is gone. Delete
 // asks first, in the menu's own confirmation.
 export const ActionsInAMenuOnAPhone: Story = {
   globals: { viewport: { value: 'mobile2', isRotated: false } },

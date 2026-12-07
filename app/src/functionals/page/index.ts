@@ -6,3 +6,4 @@ export type {
   PageMenuActionConfirm,
 } from './page-actions-menu';
 export { PageActionsMenu } from './page-actions-menu';
+export { PageActionsSlot, PageActionsSlotProvider } from './page-actions-slot';

@@ -82,8 +82,8 @@ export const InstanceDetailLayout = ({
     await forgetDeletedInstance();
   };
 
-  // On a phone, Edit and Delete sit in a menu at the end of the status's
-  // line instead of a line of buttons of their own under the title.
+  // On a phone, Edit and Delete sit in the top bar's menu instead of a line
+  // of buttons of their own under the title.
   const phoneActions: PageMenuAction[] = [
     ...(mayUpdate
       ? [

@@ -81,8 +81,8 @@ function DetailPageHeader({
           <Page.TitleRow>
             <Page.Title>{ATTIO_CONNECTOR.name}</Page.Title>
             <StatusBadge status="connected" />
-            {/* On a phone the actions sit in a menu at the end of the title's
-                line instead of a line of buttons of their own under it. */}
+            {/* On a phone the actions sit in the top bar's menu instead of a
+                line of buttons of their own under the title. */}
             <PageActionsMenu
               actions={[
                 {

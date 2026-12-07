@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
 import { useAppSettings } from '@/hooks/use-app-settings';
+import { PageActionsSlot, PageActionsSlotProvider } from '@/functionals/page';
 import { useDemoSandboxEnabled } from '@/hooks/use-feature-flag';
 import { useIsSideNavLocked } from './-components/side-nav/use-sidenav-lock';
 import { PathBreadcrumbs } from './-components/path-breadcrumbs';
@@ -62,43 +63,47 @@ function RootLayout() {
     >
       <SideNav />
       <SidebarInset className="bg-transparent! min-w-0">
-        <div className="mx-auto flex h-full w-full min-w-0 max-w-screen-2xl flex-col pb-4">
-          {demoSandboxEnabled && (
-            <Suspense fallback={null}>
-              <DemoBanner />
-            </Suspense>
-          )}
-          <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-4 md:border-0 md:bg-transparent sm:px-6">
-            {!isSideNavLocked && (
-              <SidebarTrigger className="-ml-1 cursor-pointer" />
+        <PageActionsSlotProvider>
+          <div className="mx-auto flex h-full w-full min-w-0 max-w-screen-2xl flex-col pb-4">
+            {demoSandboxEnabled && (
+              <Suspense fallback={null}>
+                <DemoBanner />
+              </Suspense>
             )}
-            <PathBreadcrumbs />
-            <div className="ml-auto flex items-center gap-2 sm:gap-3">
-              <NotificationBell />
-              <AnimatedThemeToggler className="cursor-pointer inline-flex items-center justify-center size-9 rounded-md hover:bg-accent hover:text-foreground" />
-              {showClerkControls && (
-                <>
-                  <div className="hidden sm:block">
-                    <OrganizationSwitcher hidePersonal />
-                  </div>
-                  <UserButton />
-                </>
+            <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-4 md:border-0 md:bg-transparent sm:px-6">
+              {!isSideNavLocked && (
+                <SidebarTrigger className="-ml-1 cursor-pointer" />
               )}
-              {isLocalAuth && (
-                <>
-                  {' '}
-                  <DevAccessBadge /> <DevAuthSwitcher />{' '}
-                </>
-              )}
-            </div>
-          </header>
-          {/* Below md the bar above is opaque and ends on a line: the page
+              <PathBreadcrumbs />
+              <div className="ml-auto flex items-center gap-2 sm:gap-3">
+                {/* A detail page's actions on a phone, in its "⋯" menu. */}
+                <PageActionsSlot />
+                <NotificationBell />
+                <AnimatedThemeToggler className="cursor-pointer inline-flex items-center justify-center size-9 rounded-md hover:bg-accent hover:text-foreground" />
+                {showClerkControls && (
+                  <>
+                    <div className="hidden sm:block">
+                      <OrganizationSwitcher hidePersonal />
+                    </div>
+                    <UserButton />
+                  </>
+                )}
+                {isLocalAuth && (
+                  <>
+                    {' '}
+                    <DevAccessBadge /> <DevAuthSwitcher />{' '}
+                  </>
+                )}
+              </div>
+            </header>
+            {/* Below md the bar above is opaque and ends on a line: the page
               keeps the distance of its gutter from it. From md the bar is
               transparent, and its own height is that distance. */}
-          <main className="flex-1 overflow-auto pt-4 sm:pt-6 md:pt-0">
-            <Outlet />
-          </main>
-        </div>
+            <main className="flex-1 overflow-auto pt-4 sm:pt-6 md:pt-0">
+              <Outlet />
+            </main>
+          </div>
+        </PageActionsSlotProvider>
       </SidebarInset>
       {/*       <TanStackRouterDevtools />
       <ReactQueryDevtools /> */}

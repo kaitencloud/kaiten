@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { Pencil, Trash } from 'lucide-react';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { PageActionsMenu, type PageMenuAction } from '../page-actions-menu';
+import { PageActionsSlot, PageActionsSlotProvider } from '../page-actions-slot';
 
 // The test i18n returns the keys.
 const openMenu = async (user: ReturnType<typeof userEvent.setup>) => {
@@ -117,5 +118,47 @@ describe('PageActionsMenu', () => {
 
     expect(item).toHaveAttribute('aria-disabled', 'true');
     expect(item).toHaveTextContent('It still has active instances.');
+  });
+
+  it("goes to the top bar's slot when the shell has one", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    render(
+      <PageActionsSlotProvider>
+        <header data-testid="top-bar">
+          <PageActionsSlot />
+        </header>
+        <main data-testid="page">
+          <PageActionsMenu actions={[edit(onSelect)]} />
+        </main>
+      </PageActionsSlotProvider>,
+    );
+
+    const button = await screen.findByRole('button', {
+      name: 'Functionals.Page.actionsMenu',
+    });
+    expect(screen.getByTestId('top-bar')).toContainElement(button);
+    expect(screen.getByTestId('page')).not.toContainElement(button);
+
+    await openMenu(user);
+    await user.click(screen.getByRole('menuitem', { name: 'Edit' }));
+    await waitFor(() => expect(onSelect).toHaveBeenCalledOnce());
+  });
+
+  it('leaves the slot empty, so it takes no room, without an action', () => {
+    render(
+      <PageActionsSlotProvider>
+        <header data-testid="top-bar">
+          <PageActionsSlot />
+        </header>
+        <PageActionsMenu actions={[]} />
+      </PageActionsSlotProvider>,
+    );
+
+    const slot = screen
+      .getByTestId('top-bar')
+      .querySelector('[data-slot="page-actions-slot"]');
+    expect(slot).toBeEmptyDOMElement();
+    expect(slot).toHaveClass('empty:hidden');
   });
 });

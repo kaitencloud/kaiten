@@ -33,8 +33,8 @@ export function LineDrilldownHeader({
   const navigate = useNavigate();
   const exportReports = useExportLineReports();
   const lineId = canExport ? line.id : undefined;
-  // On a phone, the way back and the export sit in a menu at the end of the
-  // title's line instead of a line of buttons of their own under it.
+  // On a phone, the way back and the export sit in the top bar's menu instead
+  // of a line of buttons of their own under the title.
   const phoneActions: PageMenuAction[] = [
     {
       id: 'back',

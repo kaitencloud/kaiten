@@ -44,8 +44,8 @@ export const CustomerDetailHeader = ({
   const deleteDisabledReason = hasActiveInstances
     ? t('Pages.Customers.Table.warningDelete')
     : undefined;
-  // On a phone, Edit and Delete sit in a menu beside the title instead of a
-  // line of buttons of their own under it.
+  // On a phone, Edit and Delete sit in the top bar's menu instead of a line
+  // of buttons of their own under the title.
   const phoneActions: PageMenuAction[] = [
     ...(mayUpdate
       ? [
@@ -95,22 +95,19 @@ export const CustomerDetailHeader = ({
 
   return (
     <Page.Header>
-      <div className="flex min-w-0 items-center gap-2 max-md:w-full">
-        <Page.IconHeading
-          className="min-w-0"
-          icon={dataModelIcons.customer}
-          title={
-            <EditableTitle
-              value={customer.name}
-              onSave={handleRename}
-              label={t('Pages.Customers.Detail.editName', 'Edit name')}
-              disabled={!mayUpdate}
-            />
-          }
-          size="xl"
-        />
-        <PageActionsMenu actions={phoneActions} />
-      </div>
+      <Page.IconHeading
+        icon={dataModelIcons.customer}
+        title={
+          <EditableTitle
+            value={customer.name}
+            onSave={handleRename}
+            label={t('Pages.Customers.Detail.editName', 'Edit name')}
+            disabled={!mayUpdate}
+          />
+        }
+        size="xl"
+      />
+      <PageActionsMenu actions={phoneActions} />
 
       <Page.Actions className="max-md:hidden">
         <div className="flex items-center gap-2">

@@ -1,5 +1,6 @@
 import { Ellipsis, type LucideIcon, Trash2 } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
   AlertDialog,
@@ -21,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import { usePageActionsSlot } from './page-actions-slot';
 
 /**
  * What an action asks before it runs, in the words its button's own
@@ -61,9 +63,11 @@ type PageActionsMenuProps = {
 /**
  * The actions of a page's header behind one "⋯" button, on a screen narrower
  * than `md` (768 px), where the buttons took a line of their own under the
- * title. It sits at the end of `Page.TitleRow`; the page hides its
- * `Page.Actions` there (`className="max-md:hidden"`). From `md` it is gone
- * and the buttons are back.
+ * title. The button goes to the right of the app's top bar, in the slot the
+ * shell keeps there (`PageActionsSlot`), so it is always in the same place,
+ * whatever the title and its badges take; the page hides its `Page.Actions`
+ * below `md` (`className="max-md:hidden"`). From `md` it is gone and the
+ * buttons are back. Without a slot (a story, a test) it renders where it is.
  *
  * Renders nothing when there is no action.
  */
@@ -78,6 +82,8 @@ export function PageActionsMenu({ actions, className }: PageActionsMenuProps) {
   // dialog plays its exit and gives the focus back to the menu's button.
   const [confirming, setConfirming] = useState<PageMenuAction | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const slot = usePageActionsSlot();
+  const inSlot = (node: ReactNode) => (slot ? createPortal(node, slot) : node);
 
   if (actions.length === 0) {
     return null;
@@ -87,83 +93,82 @@ export function PageActionsMenu({ actions, className }: PageActionsMenuProps) {
 
   return (
     <>
-      <DropdownMenu
-        onOpenChangeComplete={(open) => {
-          const action = chosen.current;
-          if (open || !action) return;
-          chosen.current = null;
-          if (action.confirm) {
-            setConfirming(action);
-            setConfirmOpen(true);
-            return;
-          }
-          action.onSelect();
-        }}
-      >
-        <DropdownMenuTrigger
-          render={
-            <Button
-              ref={triggerRef}
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={label}
-              title={label}
-              data-slot="page-actions-menu"
-              className={cn(
-                '-my-2 ml-auto text-muted-foreground md:hidden',
-                className,
-              )}
-            >
-              <Ellipsis className="size-5" aria-hidden />
-            </Button>
-          }
-        />
-        <DropdownMenuContent align="end" className="w-56">
-          {actions.map(
-            ({
-              id,
-              label,
-              icon: Icon,
-              destructive,
-              disabled,
-              hint,
-              ...action
-            }) => (
-              <DropdownMenuItem
-                key={id}
-                variant={destructive ? 'destructive' : 'default'}
-                disabled={disabled}
-                onClick={() => {
-                  chosen.current = {
-                    id,
-                    label,
-                    destructive,
-                    disabled,
-                    hint,
-                    ...action,
-                  };
-                }}
-                className={hint ? 'items-start' : undefined}
+      {inSlot(
+        <DropdownMenu
+          onOpenChangeComplete={(open) => {
+            const action = chosen.current;
+            if (open || !action) return;
+            chosen.current = null;
+            if (action.confirm) {
+              setConfirming(action);
+              setConfirmOpen(true);
+              return;
+            }
+            action.onSelect();
+          }}
+        >
+          <DropdownMenuTrigger
+            render={
+              <Button
+                ref={triggerRef}
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={label}
+                title={label}
+                data-slot="page-actions-menu"
+                className={cn('text-muted-foreground md:hidden', className)}
               >
-                {Icon ? (
-                  <Icon aria-hidden className={hint ? 'mt-0.5' : undefined} />
-                ) : null}
-                {hint ? (
-                  <span className="flex min-w-0 flex-col">
-                    <span>{label}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {hint}
+                <Ellipsis className="size-5" aria-hidden />
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="end" className="w-56">
+            {actions.map(
+              ({
+                id,
+                label,
+                icon: Icon,
+                destructive,
+                disabled,
+                hint,
+                ...action
+              }) => (
+                <DropdownMenuItem
+                  key={id}
+                  variant={destructive ? 'destructive' : 'default'}
+                  disabled={disabled}
+                  onClick={() => {
+                    chosen.current = {
+                      id,
+                      label,
+                      destructive,
+                      disabled,
+                      hint,
+                      ...action,
+                    };
+                  }}
+                  className={hint ? 'items-start' : undefined}
+                >
+                  {Icon ? (
+                    <Icon aria-hidden className={hint ? 'mt-0.5' : undefined} />
+                  ) : null}
+                  {hint ? (
+                    <span className="flex min-w-0 flex-col">
+                      <span>{label}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {hint}
+                      </span>
                     </span>
-                  </span>
-                ) : (
-                  label
-                )}
-              </DropdownMenuItem>
-            ),
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+                  ) : (
+                    label
+                  )}
+                </DropdownMenuItem>
+              ),
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>,
+      )}
       {confirming?.confirm ? (
         <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
           <AlertDialogContent size="sm" finalFocus={triggerRef}>
