@@ -33,27 +33,28 @@ type CellButtonProps = {
   children: ReactNode;
   /** Hatched: the version grants the pool and nothing prices the call. */
   flagged?: boolean;
-  label: string;
+  /** Where the cell sits, "GPT-5 on Starter:", which only the grid shows. */
+  position: string;
   onSelect: (cell: CellRef) => void;
   selected: boolean;
 };
 
 /**
- * One cell of the grid: a button that opens the panel beside it. Its accessible
- * name says the model, the version and the price, since the grid is read cell
- * by cell.
+ * One cell of the grid: a button that opens the panel beside it. It is named
+ * by where it sits, which the grid's headers show and a screen reader reading
+ * cell by cell does not hear, then by all it shows, so that it can be called
+ * by any of the words on it ("label in name").
  */
 export function RateCardCellButton({
   cell,
   children,
   flagged = false,
-  label,
+  position,
   onSelect,
   selected,
 }: CellButtonProps) {
   return (
     <Button
-      aria-label={label}
       aria-pressed={selected}
       className={cn(
         'h-full min-h-16 w-full flex-col items-start justify-start gap-1 rounded-none px-3 py-2 text-left font-normal whitespace-normal',
@@ -66,6 +67,7 @@ export function RateCardCellButton({
       type="button"
       variant="ghost"
     >
+      <span className="sr-only">{position}</span>
       {children}
     </Button>
   );
@@ -108,9 +110,11 @@ export function CellAction({ children }: { children: ReactNode }) {
   );
 }
 
-/** A margin: the sign and an icon say it is negative, not the colour alone. */
+/**
+ * A margin: the sign and an icon say it is negative, not the colour alone. The
+ * sign is read out; the icon only repeats it to the eye.
+ */
 export function MarginValue({ margin }: { margin: string }) {
-  const { t } = useTranslation();
   const negative = isNegativeDecimal(margin);
 
   return (
@@ -121,11 +125,7 @@ export function MarginValue({ margin }: { margin: string }) {
       )}
     >
       {negative ? (
-        <TrendingDown
-          aria-label={t('AI.Pricing.cell.negativeMargin')}
-          className="size-3"
-          role="img"
-        />
+        <TrendingDown aria-hidden className="size-3" />
       ) : null}
       {formatMargin(margin)}
     </span>
@@ -186,46 +186,6 @@ function PricedContent({ cell, labels, type, throughAddon }: PricedProps) {
   );
 }
 
-function pricedLabel(
-  cell: RateCardCell,
-  names: { model: string; version: string },
-  type: AiRequestType,
-  labels: PricingLabels,
-  t: ReturnType<typeof useTranslation>['t'],
-  throughAddon: string | null,
-): string {
-  if (!cell.price?.ok || cell.specificity === null) {
-    return t('AI.Pricing.cell.label.invalid', names);
-  }
-  const parts = [
-    t('AI.Pricing.cell.label.priced', {
-      ...names,
-      credits: formatCredits(cell.price.charged),
-    }),
-  ];
-  if (cell.costPartial) {
-    parts.push(t('AI.Pricing.cell.label.costPartial'));
-  }
-  if (cell.costPerCredit !== null) {
-    parts.push(
-      t('AI.Pricing.cell.label.perCredit', {
-        cost: formatUsd(cell.costPerCredit),
-      }),
-    );
-  }
-  if (cell.margin !== null) {
-    parts.push(
-      t('AI.Pricing.cell.label.margin', { margin: formatMargin(cell.margin) }),
-    );
-  }
-  parts.push(labels.provenance(cell.specificity, type));
-  if (cell.state === 'POOL_NOT_GRANTED') {
-    parts.push(throughAddon ?? t('AI.Pricing.cell.notGrantedChip'));
-  }
-
-  return parts.join(', ');
-}
-
 type ModelCellProps = {
   creditValue: string | null;
   model: Model;
@@ -261,19 +221,19 @@ export const ModelCell = memo(function ModelCell({
     poolGranted: version.grant.granted,
     creditValue,
   });
-  const names = { model: model.name, version: version.name };
+  const position = t('AI.Pricing.cell.position', {
+    model: model.name,
+    version: version.name,
+  });
   const throughAddon = version.addonGranted
     ? addonGrantLabel(version.addons, t)
     : null;
   const ref = { licenseSlug: version.slug, modelSlug: model.slug };
-  const button = { cell: ref, onSelect, selected };
+  const button = { cell: ref, onSelect, position, selected };
 
   if (cell.state === 'NOT_AUTHORIZED') {
     return (
-      <RateCardCellButton
-        {...button}
-        label={t('AI.Pricing.cell.label.archived', names)}
-      >
+      <RateCardCellButton {...button}>
         <CellNote className="text-sm line-through">
           {t('AI.Pricing.cell.archived')}
         </CellNote>
@@ -283,10 +243,7 @@ export const ModelCell = memo(function ModelCell({
   }
   if (cell.rule !== null) {
     return (
-      <RateCardCellButton
-        {...button}
-        label={pricedLabel(cell, names, type, labels, t, throughAddon)}
-      >
+      <RateCardCellButton {...button}>
         <PricedContent
           cell={cell}
           labels={labels}
@@ -298,15 +255,7 @@ export const ModelCell = memo(function ModelCell({
   }
   if (cell.state === 'POOL_NOT_GRANTED') {
     return (
-      <RateCardCellButton
-        {...button}
-        label={t(
-          throughAddon
-            ? 'AI.Pricing.cell.label.throughAddon'
-            : 'AI.Pricing.cell.label.notGranted',
-          names,
-        )}
-      >
+      <RateCardCellButton {...button}>
         <CellNote className="text-sm">—</CellNote>
         <CellNote>
           {throughAddon ?? t('AI.Pricing.cell.poolNotGranted')}
@@ -319,16 +268,7 @@ export const ModelCell = memo(function ModelCell({
   }
 
   return (
-    <RateCardCellButton
-      {...button}
-      flagged={version.flagged}
-      label={t(
-        version.flagged
-          ? 'AI.Pricing.cell.label.flagged'
-          : 'AI.Pricing.cell.label.notAuthorized',
-        names,
-      )}
-    >
+    <RateCardCellButton {...button} flagged={version.flagged}>
       <CellNote
         className={cn(
           'text-sm',

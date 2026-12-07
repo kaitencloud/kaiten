@@ -33,7 +33,7 @@ test.describe('editing a rule on the rate card', () => {
     await expect(
       card.cell('enterprise-v2~claude-sonnet-4-5'),
     ).toHaveAccessibleName(
-      /^Claude Sonnet 4\.5 on Enterprise: 1\.90 credits for the reference call, .*Own rule$/,
+      /^Claude Sonnet 4\.5 on Enterprise: 1\.90 cr .*Own rule$/,
     );
     expect(writes).toHaveLength(1);
     expect(writes[0]).toMatchObject({
@@ -66,7 +66,7 @@ test.describe('editing a rule on the rate card', () => {
     await expect(card.panelButton('Save rule')).toBeDisabled();
     await expect(
       card.cell('enterprise-v2~claude-sonnet-4-5'),
-    ).toHaveAccessibleName(/1\.60 credits for the reference call/);
+    ).toHaveAccessibleName(/: 1\.60 cr /);
     expect(writes).toEqual([]);
   });
 });
