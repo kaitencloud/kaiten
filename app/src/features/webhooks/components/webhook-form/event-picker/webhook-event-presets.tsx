@@ -32,23 +32,20 @@ function WebhookEventPresetPill({
   onToggle: (presetId: WebhookEventPresetId) => void;
 }) {
   const { t } = useTranslation();
-  const id = useId();
   const Indicator = applied ? CircleCheck : Circle;
 
   function handleClick() {
     onToggle(presetId);
   }
 
-  // Named by its label, so it reads "Billing, toggle button, pressed", and
-  // described by its event count.
+  // Named by all it shows, its label then its event count: "Billing 4 events,
+  // toggle button, pressed".
   return (
     <Button
       type="button"
       variant="outline"
       size="sm"
       aria-pressed={applied}
-      aria-labelledby={`${id}-label`}
-      aria-describedby={`${id}-count`}
       onClick={handleClick}
       className={cn(
         'rounded-full',
@@ -61,8 +58,8 @@ function WebhookEventPresetPill({
           applied ? 'text-primary-subtle-foreground' : 'text-muted-foreground',
         )}
       />
-      <span id={`${id}-label`}>{t(PRESET_LABEL_KEYS[presetId])}</span>
-      <span id={`${id}-count`} className="text-xs text-muted-foreground">
+      <span>{t(PRESET_LABEL_KEYS[presetId])}</span>
+      <span className="text-xs text-muted-foreground">
         {t('Pages.Integrations.Webhooks.Form.picker.presetCount', {
           count: WEBHOOK_EVENT_PRESETS[presetId].length,
         })}

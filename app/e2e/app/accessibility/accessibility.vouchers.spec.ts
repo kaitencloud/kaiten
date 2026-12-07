@@ -95,8 +95,8 @@ test.describe('accessibility of the wizard that makes a voucher', () => {
       'aria-disabled',
       'true',
     );
-    await expect(wizard.kind('Feature grant')).toHaveAccessibleDescription(
-      'Grants a feature flag variant for the redemption window.',
+    await expect(wizard.kind('Feature grant')).toHaveAccessibleName(
+      'Feature grant Grants a feature flag variant for the redemption window.',
     );
     await page.keyboard.press('Enter');
     await expect(wizard.kind('Feature grant')).toHaveAttribute(
@@ -111,8 +111,8 @@ test.describe('accessibility of the wizard that makes a voucher', () => {
       'aria-disabled',
       'true',
     );
-    await expect(wizard.kind('Bundle')).toHaveAccessibleDescription(
-      'Combines at least two of discount, boost and feature grants.',
+    await expect(wizard.kind('Bundle')).toHaveAccessibleName(
+      'Bundle Combines at least two of discount, boost and feature grants.',
     );
     await page.keyboard.press('Space');
     await expect(wizard.kind('Bundle')).toHaveAttribute('aria-pressed', 'true');

@@ -133,24 +133,7 @@ export default {
     poolNotGranted: 'Réserve non accordée',
     invalid: 'Tarification impossible',
     invalidHint: 'La règle n’a aucun tarif utilisable',
-    negativeMargin: 'Marge négative',
-    label: {
-      priced:
-        '{{model}} sur {{version}} : {{credits}} crédits pour l’appel de référence',
-      perCredit: '{{cost}} par crédit',
-      costPartial: 'coût fournisseur partiel',
-      margin: 'marge {{margin}}',
-      invalid:
-        '{{model}} sur {{version}} : la règle ne peut pas tarifer l’appel',
-      archived: '{{model}} sur {{version}} : modèle archivé, non autorisé',
-      flagged:
-        '{{model}} sur {{version}} : la version accorde la réserve mais n’a aucune règle, les appels sont refusés',
-      notGranted:
-        '{{model}} sur {{version}} : réserve non accordée, aucune règle',
-      throughAddon:
-        '{{model}} sur {{version}} : un add-on peut accorder la réserve, aucune règle',
-      notAuthorized: '{{model}} sur {{version}} : non autorisé, aucune règle',
-    },
+    position: '{{model}} sur {{version}} :',
   },
   wildcard: {
     anyTyped: 'Tout modèle · {{type}}',
@@ -161,12 +144,7 @@ export default {
     noneHint: 'Les modèles sans règle propre sont refusés',
     add: '+ Ajouter un joker',
     noRate: 'aucun tarif',
-    label: {
-      none: 'Tout modèle sur {{version}} : aucun joker',
-      priced:
-        'Tout modèle sur {{version}} : {{credits}} crédits pour l’appel de référence, {{rates}}',
-      rates: 'Tout modèle sur {{version}} : {{rates}}',
-    },
+    position: 'Tout modèle sur {{version}} :',
   },
   rateUnits: {
     perRequest: '/ requête',

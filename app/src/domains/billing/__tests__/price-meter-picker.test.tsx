@@ -107,10 +107,10 @@ describe('PriceMeterPicker', () => {
     expect(within(optionOf('Traces')).getByText('Summed, resets every month')).toBeInTheDocument();
     expect(within(optionOf('Requests')).getByText('Counted, resets every day')).toBeInTheDocument();
     // A choice that cannot be made is disabled for what it does and not for what
-    // it says: it stays reachable, named by its label and described by its reason.
+    // it says: it stays reachable, named by its label and its reason.
     expect(optionOf('Seats')).toHaveAttribute('aria-disabled', 'true');
-    expect(optionOf('Seats')).toHaveAccessibleDescription(
-      'A stock: it never resets, so it cannot be metered.',
+    expect(optionOf('Seats')).toHaveAccessibleName(
+      expect.stringContaining('A stock: it never resets, so it cannot be metered.'),
     );
     expect(
       within(optionOf('Seats')).getByText(
@@ -137,8 +137,8 @@ describe('PriceMeterPicker', () => {
       ),
     ).toBeInTheDocument();
     expect(optionOf('Requests')).toHaveAttribute('aria-disabled', 'true');
-    expect(optionOf('Requests')).toHaveAccessibleDescription(
-      /^Overage cannot occur on this grant/,
+    expect(optionOf('Requests')).toHaveAccessibleName(
+      expect.stringContaining('Overage cannot occur on this grant'),
     );
     expect(
       within(optionOf('Requests')).getByText(

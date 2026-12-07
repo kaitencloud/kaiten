@@ -67,10 +67,10 @@ describe('TokenCreateForm', () => {
       await screen.findByRole('textbox', { name: /^Name/ }),
       '  Production SDK ',
     );
-    await user.click(screen.getByRole('button', { name: 'Data plane' }));
+    await user.click(screen.getByRole('button', { name: /^Data plane/ }));
 
     expect(
-      screen.getByRole('button', { name: 'Data plane' }),
+      screen.getByRole('button', { name: /^Data plane/ }),
     ).toHaveAttribute('aria-pressed', 'true');
     expect(levelOf('Instances')).toBe('Read & write');
     expect(levelOf('Feature Flags')).toBe('Read');
@@ -98,17 +98,17 @@ describe('TokenCreateForm', () => {
     const { user } = renderForm();
 
     await user.click(
-      await screen.findByRole('button', { name: 'Control plane' }),
+      await screen.findByRole('button', { name: /^Control plane/ }),
     );
     await user.click(
       within(accessOf('Webhooks')).getByRole('button', { name: 'Read' }),
     );
     expect(screen.getByText('17 scopes')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Control plane' }));
+    await user.click(screen.getByRole('button', { name: /^Control plane/ }));
 
     expect(
-      screen.getByRole('button', { name: 'Control plane' }),
+      screen.getByRole('button', { name: /^Control plane/ }),
     ).toHaveAttribute('aria-pressed', 'false');
     expect(levelOf('Releases')).toBe('No access');
     expect(levelOf('Webhooks')).toBe('Read');
