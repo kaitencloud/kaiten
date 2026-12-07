@@ -36,8 +36,8 @@ annotations:
 {{- $overrides = .Values.cloud.unifiedSaaS.settings -}}
 {{- end -}}
 {{- $settings := mergeOverwrite $defaults (deepCopy $overrides) -}}
-{{- $_ := set $settings "unifiedImage" .Values.cloud.images.api -}}
-{{- $_ := set $settings "unifiedAdminImage" .Values.cloud.images.adminTools -}}
+{{- $_ := set $settings "unifiedImage" (include "kaiten.cloudImage" (list . "api")) -}}
+{{- $_ := set $settings "unifiedAdminImage" (include "kaiten.cloudImage" (list . "adminTools")) -}}
 {{- $vendor := dict -}}
 {{- if and $unified (eq .Values.cloud.unifiedSaaS.profile "vendor") -}}
 {{- $vendor = .Values.cloud.unifiedSaaS.vendorSecrets -}}

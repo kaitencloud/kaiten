@@ -231,7 +231,9 @@ debeziumServer:
 migrate:
   enabled: true
   image:
-    reference: "" # managed Cloud requires the matched admin-tools digest
+    # Cloud needs the Cloud admin-tools image: this digest-pinned reference, or
+    # repository ghcr.io/kaitencloud/cloud/admin-tools at a release tag.
+    reference: ""
     repository: ghcr.io/kaitencloud/admin-tools
     tag: latest
     pullPolicy: IfNotPresent

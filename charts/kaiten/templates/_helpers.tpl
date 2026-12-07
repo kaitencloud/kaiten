@@ -1,5 +1,24 @@
 {{- define "kaiten.migrationImage" -}}
-{{- ternary .Values.cloud.images.adminTools (printf "%v:%v" .Values.migrate.image.repository (.Values.migrate.image.tag | default .Values.api.image.tag)) .Values.cloud.enabled -}}
+{{- ternary (include "kaiten.cloudImage" (list . "adminTools")) (printf "%v:%v" .Values.migrate.image.repository (.Values.migrate.image.tag | default .Values.api.image.tag)) .Values.cloud.enabled -}}
+{{- end -}}
+
+{{/*
+A Cloud image, called as (list $ "api"|"console"|"adminTools"): the role's
+digest-pinned reference when one is set, otherwise <registry>/<repository>:<tag>
+from cloud.images.registry and cloud.images.tag. Empty when neither is set;
+templates/validation.yaml refuses that before anything renders it.
+*/}}
+{{- define "kaiten.cloudImage" -}}
+{{- $root := index . 0 -}}
+{{- $role := index . 1 -}}
+{{- $images := $root.Values.cloud.images -}}
+{{- $repository := get (dict "api" "api" "console" "console" "adminTools" "admin-tools") $role -}}
+{{- $reference := index $images $role | default "" -}}
+{{- if $reference -}}
+{{- $reference -}}
+{{- else if and $images.registry $images.tag -}}
+{{- printf "%s/%s:%s" (trimSuffix "/" (toString $images.registry)) $repository (toString $images.tag) -}}
+{{- end -}}
 {{- end -}}
 
 {{- define "kaiten.apiFullname" -}}

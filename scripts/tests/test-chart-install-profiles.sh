@@ -175,7 +175,22 @@ grep -Fq 'automountServiceAccountToken: false' "$render/saas-prepare"
 
 must_fail 'require cloud.enabled=true' --set cloud.migrate.enabled=true
 must_fail 'must be a digest-pinned Cloud image reference' -f "$render/cloud-values.yaml" --set-string cloud.images.api=example.invalid/api:latest
-must_fail 'three distinct API, console and admin image digests' -f "$render/cloud-values.yaml" --set-string cloud.images.api="$app_image"
+must_fail 'three distinct API, console and admin images' -f "$render/cloud-values.yaml" --set-string cloud.images.api="$app_image"
+# Or one Cloud release by its tag, which a deploy moves like any image tag.
+release_images='cloud.images.api=,cloud.images.console=,cloud.images.adminTools=,cloud.images.registry=registry.invalid/cloud,cloud.images.tag=26.12.0-rc.1'
+helm template kaiten charts/kaiten -f charts/kaiten/examples/portable-values.yaml \
+    -f "$render/cloud-values.yaml" --set-string "$release_images" > "$render/cloud-release"
+grep -Fq 'image: "registry.invalid/cloud/api:26.12.0-rc.1"' "$render/cloud-release"
+grep -Fq 'image: "registry.invalid/cloud/console:26.12.0-rc.1"' "$render/cloud-release"
+helm template kaiten charts/kaiten -f charts/kaiten/examples/prepare-core-values.yaml \
+    -f "$render/cloud-values.yaml" --set cloud.migrate.enabled=true --set-string "$release_images" > "$render/cloud-release-prepare"
+[ "$(grep -Fc 'image: "registry.invalid/cloud/admin-tools:26.12.0-rc.1"' "$render/cloud-release-prepare")" -eq 2 ]
+must_fail 'cloud.images.tag must name one Cloud release' -f "$render/cloud-values.yaml" \
+    --set-string "$release_images" --set-string cloud.images.tag=latest
+must_fail 'cloud.images.registry and cloud.images.tag are set together' -f "$render/cloud-values.yaml" \
+    --set-string "$release_images" --set-string cloud.images.registry=
+must_fail 'cloud.images.api must be a digest-pinned Cloud image reference, or set cloud.images.registry' \
+    -f "$render/cloud-values.yaml" --set-string cloud.images.api=
 must_fail 'Cloud API requires a dedicated runtime database Secret and key' -f "$render/cloud-values.yaml" \
     --set cloud.demoStatusEnabled=true --set-string cloud.runtimeDatabase.existingSecret=
 helm template kaiten charts/kaiten -f "$render/cloud-values.yaml" \

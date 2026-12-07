@@ -6,7 +6,13 @@ global:
 cloud:
   enabled: false
   images:
-    api: ""        # full digest-pinned image reference
+    # One Cloud release for all three images: <registry>/api, <registry>/console
+    # and <registry>/admin-tools at <tag>, as each Kaiten release tag publishes
+    # them (registry ghcr.io/kaitencloud/cloud). A version, never latest.
+    registry: ""
+    tag: ""
+    # Or a full digest-pinned reference per image, which wins over registry/tag.
+    api: ""
     console: ""
     adminTools: "" # the same image for Core and SaaS admin commands
   runtimeDatabase:

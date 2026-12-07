@@ -79,14 +79,15 @@ class PackageTest(unittest.TestCase):
             status = run("git", "status", "--porcelain").stdout
 
             for invalid, expected in (
-                ("26.12.0", "expected npd-ee-v"),
-                ("26.12.0-rc.1", "expected npd-ee-v"),
-                (TAG + "^{commit}", "expected npd-ee-v"),
-                (TAG + "; touch INJECTED", "expected npd-ee-v"),
-                (TAG + "\n", "expected npd-ee-v"),
-                ("npd-ee-v26.01.0-rc.1", "expected npd-ee-v"),
-                ("npd-ee-v26_12_0-rc_1", "expected npd-ee-v"),
-                ("npd-ee-v26/12.0-rc.1", "expected npd-ee-v"),
+                ("26.12", "expected a Kaiten release tag"),
+                ("2026.12.0", "expected a Kaiten release tag"),
+                ("26.12.0-rc.1", "exact local tag"),
+                (TAG + "^{commit}", "expected a Kaiten release tag"),
+                (TAG + "; touch INJECTED", "expected a Kaiten release tag"),
+                (TAG + "\n", "expected a Kaiten release tag"),
+                ("npd-ee-v26.01.0-rc.1", "expected a Kaiten release tag"),
+                ("npd-ee-v26_12_0-rc_1", "expected a Kaiten release tag"),
+                ("npd-ee-v26/12.0-rc.1", "expected a Kaiten release tag"),
                 ("npd-ee-v26.12.0-rc.2", "exact local tag"),
                 ("npd-ee-v26.12.0-rc.3", "exact local tag"),
                 ("npd-ee-v26.12.0-rc.4", "must be identical and nonempty"),
@@ -130,6 +131,14 @@ class PackageTest(unittest.TestCase):
             for excluded in (".git", ".github", "charts", "docker", "api/ee/rehearsal", "packages/other",
                              "app/.env", "app/ee/.env.local", "app/dirty.env"):
                 self.assertFalse((source / excluded).exists(), excluded)
+
+            # A Kaiten release tag packages the same commit, under its own version.
+            release_out = root / "release"
+            run(sys.executable, str(PACKAGE), "26.12.0", str(release_out))
+            self.assertIn("version: 26.12.0\n", run("helm", "show", "chart", str(release_out / "kaiten-26.12.0.tgz")).stdout)
+            self.assertEqual(json.loads((release_out / "release.json").read_text()),
+                             {"tag": "26.12.0", "revision": tagged_revision,
+                              "chart": "kaiten-26.12.0.tgz", "chartVersion": "26.12.0"})
 
             plan = json.loads((out / "bake.json").read_text())
             self.assertEqual(set(plan["target"]), {"api", "admin-tools", "console"})

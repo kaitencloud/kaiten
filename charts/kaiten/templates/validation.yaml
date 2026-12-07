@@ -79,16 +79,33 @@ code, and code nobody calls is exactly the failure this file fixes.
 {{- fail "SaaS database, migration, demo-status, dead-letter retention, catalogue and retained-role bindings require cloud.enabled=true" }}
 {{- end }}
 {{- else }}
-{{- $digests := list }}
+{{- /* Each Cloud image is a digest-pinned reference, or comes from one release:
+cloud.images.registry and cloud.images.tag, set together, never latest. */}}
+{{- $release := and $cloud.images.registry $cloud.images.tag }}
+{{- if and (or $cloud.images.registry $cloud.images.tag) (not $release) }}
+{{- fail "cloud.images.registry and cloud.images.tag are set together" }}
+{{- end }}
+{{- if $release }}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9]+([._-][a-z0-9]+)*)+/?$" (toString $cloud.images.registry)) }}
+{{- fail "cloud.images.registry must be a registry path such as ghcr.io/kaitencloud/cloud" }}
+{{- end }}
+{{- if or (eq (toString $cloud.images.tag) "latest") (not (regexMatch "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$" (toString $cloud.images.tag))) }}
+{{- fail "cloud.images.tag must name one Cloud release, such as 26.12.0, not latest" }}
+{{- end }}
+{{- end }}
+{{- $selected := list }}
 {{- range $role := list "api" "console" "adminTools" }}
 {{- $image := index $cloud.images $role | default "" }}
-{{- if not (regexMatch "^[^[:space:]@]+@sha256:[0-9a-f]{64}$" $image) }}
+{{- if and $image (not (regexMatch "^[^[:space:]@]+@sha256:[0-9a-f]{64}$" $image)) }}
 {{- fail (printf "cloud.images.%s must be a digest-pinned Cloud image reference" $role) }}
 {{- end }}
-{{- $digests = append $digests (last (splitList "@" $image)) }}
+{{- if not (or $image $release) }}
+{{- fail (printf "cloud.images.%s must be a digest-pinned Cloud image reference, or set cloud.images.registry and cloud.images.tag" $role) }}
 {{- end }}
-{{- if ne (len (uniq $digests)) 3 }}
-{{- fail "cloud.images must select three distinct API, console and admin image digests" }}
+{{- $selected = append $selected (include "kaiten.cloudImage" (list $ $role)) }}
+{{- end }}
+{{- if ne (len (uniq $selected)) 3 }}
+{{- fail "cloud.images must select three distinct API, console and admin images" }}
 {{- end }}
 {{- if and $cloud.retainedSaaS.runHooks (not $cloud.retainedSaaS.enabled) }}
 {{- fail "retained SaaS hooks require the retained SaaS role" }}
