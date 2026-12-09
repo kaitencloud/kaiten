@@ -134,7 +134,7 @@ describe('the icons of the billing events', () => {
         !DESTRUCTIVE.includes(name) && !WARNING.includes(name),
     );
 
-    expect(others).toHaveLength(36 - DESTRUCTIVE.length - WARNING.length);
+    expect(others).toHaveLength(37 - DESTRUCTIVE.length - WARNING.length);
     for (const name of others) {
       expect(getNotificationEventMeta(name).tone, name).toBe('default');
     }
