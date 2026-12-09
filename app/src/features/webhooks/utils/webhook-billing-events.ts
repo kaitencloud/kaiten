@@ -54,6 +54,10 @@ export const BILLING_WEBHOOK_EVENTS = {
     type: 'com.kaiten.billing_provider.v1.connected',
     group: 'payment',
   },
+  BILLING_PROVIDER_CONNECTION_LOST: {
+    type: 'com.kaiten.billing_provider.v1.connection_lost',
+    group: 'payment',
+  },
   BILLING_PROVIDER_DISCONNECTED: {
     type: 'com.kaiten.billing_provider.v1.disconnected',
     group: 'payment',

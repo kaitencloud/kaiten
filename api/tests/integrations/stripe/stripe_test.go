@@ -61,7 +61,7 @@ func TestConnect(t *testing.T) {
 		}
 		require.NotContains(t, string(event.Data), testKey, "%s carries the key", event.EventName)
 	}
-	require.Equal(t, map[string]any{"providerKind": "STRIPE", "connectorName": connector, "livemode": false}, payload)
+	require.Equal(t, map[string]any{"providerKind": "STRIPE", "connectorName": connector, "livemode": false, "connectionKind": "KEY"}, payload)
 }
 
 // S09-003, S09-004: malformed settings never reach Stripe; a key Stripe

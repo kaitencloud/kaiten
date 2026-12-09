@@ -26,8 +26,8 @@ const (
 type ConnectionKind string
 
 const (
-	ConnectionKey   ConnectionKind = "KEY"
-	ConnectionOAuth ConnectionKind = "OAUTH"
+	ConnectionKey   ConnectionKind = provider.ConnectionKey
+	ConnectionOAuth ConnectionKind = provider.ConnectionOAuth
 )
 
 // Settings keys, as the connector stores them (connectors/stripe declares the
@@ -149,6 +149,7 @@ func Parse(stored map[string]any) (provider.ParsedSettings, error) {
 	return provider.ParsedSettings{
 		Settings: &settings, AutoFinalize: settings.AutoFinalize,
 		InclusiveTax: settings.TaxBehavior == TaxInclusive, Livemode: settings.Livemode(),
+		ConnectionKind: string(settings.Kind),
 	}, nil
 }
 

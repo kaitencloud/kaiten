@@ -22,6 +22,7 @@ const BILLING_EVENTS = [
   'CUSTOMER_PAYMENT_METHOD_EXPIRING',
   'BILLING_PROVIDER_SYNC_FAILED',
   'VOUCHER_EXHAUSTED',
+  'BILLING_PROVIDER_CONNECTION_LOST',
   'BILLING_PROVIDER_DISCONNECTED',
   'INSTANCE_BILLING_CANCELLATION_SCHEDULED',
   'INSTANCE_BILLING_CANCELLATION_REVERTED',
@@ -51,6 +52,7 @@ const BILLING_EVENTS = [
 ] as const satisfies readonly KaitenEventName[];
 
 const DESTRUCTIVE: readonly KaitenEventName[] = [
+  'BILLING_PROVIDER_CONNECTION_LOST',
   'BILLING_PROVIDER_DISCONNECTED',
   'INSTANCE_INVOICE_PAYMENT_FAILED',
   'INSTANCE_INVOICE_PUSH_FAILED',
@@ -95,8 +97,8 @@ function contractEventNames(): string[] {
 }
 
 describe('the icons of the billing events', () => {
-  it('lists the 36 events of the billing group of the catalogue', () => {
-    expect(new Set(BILLING_EVENTS).size).toBe(36);
+  it('lists the 37 events of the billing group of the catalogue', () => {
+    expect(new Set(BILLING_EVENTS).size).toBe(37);
   });
 
   it.each(BILLING_EVENTS)('gives %s an icon of its own, not the bell', (name) => {

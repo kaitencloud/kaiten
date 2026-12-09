@@ -8299,6 +8299,8 @@ export default {
         ADDON_UNARCHIVED: "Version d'add-on désarchivée",
         ADDON_UPDATED: 'Add-on mis à jour',
         BILLING_PROVIDER_CONNECTED: 'Fournisseur de paiement connecté',
+        BILLING_PROVIDER_CONNECTION_LOST:
+          'Connexion au fournisseur de paiement perdue',
         BILLING_PROVIDER_DISCONNECTED: 'Fournisseur de paiement déconnecté',
         BILLING_PROVIDER_SYNC_FAILED:
           'Échec de synchronisation du fournisseur de paiement',

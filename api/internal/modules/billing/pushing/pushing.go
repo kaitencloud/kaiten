@@ -113,7 +113,25 @@ func (p *Pusher) Pass(ctx context.Context) (pushed int, err error) {
 		return 0, err
 	}
 	for _, id := range ids {
-		if err := telemetry.Unit(ctx, telemetry.JobInvoicePush, func() error { return p.Push(ctx, id, false) }); err != nil {
+		lost := false
+		err := telemetry.Unit(ctx, telemetry.JobInvoicePush, func() error {
+			err := p.Push(ctx, id, false)
+			if provider.IsConnectionLost(err) {
+				lost = true // a state of the organization, not a failed unit
+				return nil
+			}
+			return err
+		})
+		if lost {
+			// Due again at once: each pass looks again, without calling the
+			// provider, and the first one after a new connection pushes it.
+			if err := q.ReleasePushLease(ctx, db.ReleasePushLeaseParams{Now: invoices.Timestamp(now), ID: id}); err != nil {
+				slog.WarnContext(ctx, "invoice push lease could not be released", "invoice_id", id, "error", err)
+			}
+			slog.InfoContext(ctx, "invoice push waits for the organization to connect its provider again", "invoice_id", id)
+			continue
+		}
+		if err != nil {
 			slog.WarnContext(ctx, "invoice push failed", "invoice_id", id, "error", err)
 			continue
 		}
@@ -166,6 +184,12 @@ func (p *Pusher) Push(ctx context.Context, invoiceID uuid.UUID, finalize bool) (
 		return nil
 	}
 	conn, err := providers.Connect(ctx, p.deps.Providers, row.OrganizationID, row.ProviderKind)
+	if provider.IsConnectionLost(err) {
+		// A state of the organization, not a failure of this invoice: no
+		// attempt is counted and no backoff grows (CR-003 §5). The pass
+		// puts the invoice back in the queue.
+		return err
+	}
 	if err != nil {
 		return p.failed(ctx, row, err)
 	}

@@ -328,11 +328,17 @@ func billingProviders(opts Options, svc services.Container) (provider.Registry, 
 	}
 
 	registry := provider.NewStatic(noop.New())
+	oauthRecords := connectors.NewOAuthConnectionReader(svc)
 	deps := provider.ConnectorDeps{
 		Activations:     connectors.NewActivationReader(svc),
 		Settings:        connectors.NewSettingsReader(svc),
 		Entitlements:    svc.ConnectorEntitlements,
 		VaultConfigured: vault.Configured,
+		OAuthConnections: provider.OAuthConnectionReaderFunc(
+			func(ctx context.Context, organizationID uuid.UUID, connectorName string) (provider.OAuthConnection, bool, error) {
+				record, found, err := oauthRecords.OAuthConnection(ctx, organizationID, connectorName)
+				return provider.OAuthConnection{AccountID: record.AccountID, Livemode: record.Livemode, Lost: record.Lost}, found, err
+			}),
 	}
 	registry.RegisterConnector(stripeBinding, deps)
 

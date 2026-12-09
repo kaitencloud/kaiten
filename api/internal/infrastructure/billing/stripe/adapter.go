@@ -80,12 +80,18 @@ var (
 // Kind implements provider.Adapter.
 func (*Adapter) Kind() provider.Kind { return provider.KindStripe }
 
-// Capabilities implements provider.Adapter.
-func (*Adapter) Capabilities() provider.Capabilities {
+// Capabilities implements provider.Adapter. OAuth is offered in the modes
+// the token source is configured for, and in none without one.
+func (a *Adapter) Capabilities() provider.Capabilities {
+	var oauth provider.OAuthModes
+	if a.opts.OAuth != nil {
+		oauth = a.opts.OAuth.Modes()
+	}
 	return provider.Capabilities{
 		PushesInvoices: true, EventFeed: true,
 		ChargeAutomatically: true, PaymentMethodCapture: true, BillingPortal: true,
 		Currencies: Currencies, RefusedCurrencies: nil, MaxInvoiceItems: MaxInvoiceItems,
+		OAuth: oauth,
 	}
 }
 

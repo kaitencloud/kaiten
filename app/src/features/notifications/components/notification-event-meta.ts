@@ -149,6 +149,7 @@ const eventMeta: EventNameMap<NotificationEventMeta> = {
   // No entity of its own for a payment provider: it is billing's, whose icon is
   // the area's.
   BILLING_PROVIDER_CONNECTED: { Icon: dataModelIcons.billing, tone: 'default' },
+  BILLING_PROVIDER_CONNECTION_LOST: { Icon: XCircle, tone: 'destructive' },
   BILLING_PROVIDER_DISCONNECTED: { Icon: XCircle, tone: 'destructive' },
   BILLING_PROVIDER_SYNC_FAILED: { Icon: AlertTriangle, tone: 'warning' },
   INSTANCE_ADDON_ADDED: { Icon: dataModelIcons.addon, tone: 'default' },

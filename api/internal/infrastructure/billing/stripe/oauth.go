@@ -31,6 +31,9 @@ type OAuthTokens interface {
 	// a 401. When rejected was already replaced, the replacement is answered
 	// without a refresh.
 	Renew(ctx context.Context, organizationID uuid.UUID, rejected string) (string, error)
+	// Modes are the modes this deployment offers the connection in: the
+	// ones its Stripe App is configured for.
+	Modes() provider.OAuthModes
 }
 
 // defaultHTTPTimeout is stripe-go's own default, kept for the client the
