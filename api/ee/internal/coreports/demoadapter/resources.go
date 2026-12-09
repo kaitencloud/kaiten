@@ -161,7 +161,7 @@ func (a adapter) reportResourceUsage(ctx context.Context, instance, entitlement,
 // resource route checks before the use case sees it: so does this.
 func resourceUsageCommand(resource string, in sdk.UsageReportInput) (*reportentitlementusagemetric.Command, error) {
 	if !usage.ValidResourceKey(resource) {
-		return nil, apierrors.Validation("ReportEntitlementUsageMetric.InvalidResourceKey",
+		return nil, apierrors.UnprocessableEntity("ReportEntitlementUsageMetric.InvalidResourceKey",
 			"resourceKey must be 1 to 128 characters of letters, digits, '.', '_', ':' and '-', and neither '.' nor '..'")
 	}
 	cmd := usageCommand(in)

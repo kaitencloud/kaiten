@@ -50,7 +50,7 @@ type Snapshot struct {
 // entitlement that counts per instance is refused the same way.
 func WriteSnapshot(ctx context.Context, uof *uow.UnitOfWork, s Snapshot) error {
 	if s.ResourceKey != nil && !usage.ValidResourceKey(*s.ResourceKey) {
-		return kaitenerrors.Validation("ReportEntitlementUsageMetric.InvalidResourceKey",
+		return kaitenerrors.UnprocessableEntity("ReportEntitlementUsageMetric.InvalidResourceKey",
 			"resourceKey must be 1 to 128 characters of letters, digits, '.', '_', ':' and '-', and neither '.' nor '..'")
 	}
 	queryRepo := NewQueryRepository(uof)
