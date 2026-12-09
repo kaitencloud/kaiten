@@ -238,6 +238,132 @@ func TestEnsureTokenMintsWhenTheStoreIsEmpty(t *testing.T) {
 	assert.Nil(t, minter.gotInput.TTL, "a fleet reports for as long as it runs")
 }
 
+// A healthy credential minted before slugs were recorded gets its slug
+// recorded, so the next rotation can retire it.
+func TestEnsureTokenRecordsTheSlugOfAHealthyCredential(t *testing.T) {
+	store := newFakeStore(map[string]string{"zone-kaiten": "ksh_existing"})
+	minter := &fakeMinter{token: "ksh_new"}
+	revoker := &fakeRevoker{}
+
+	minted, err := kbkprovisioning.EnsureToken(t.Context(),
+		listing(store, minter, revoker, held("zone-kaiten", "system-kaiten-aaa", kbkprovisioning.ZoneTokenScopes)),
+		kbkprovisioning.ZoneToken("kaiten", false))
+
+	require.NoError(t, err)
+	assert.False(t, minted)
+	assert.Zero(t, minter.calls)
+	assert.Zero(t, revoker.calls)
+	assert.Equal(t, "ksh_existing", store.values["zone-kaiten"])
+	assert.Equal(t, "system-kaiten-aaa", store.values[kbkprovisioning.SlugKey("zone-kaiten")])
+}
+
+// What the npd rehearsal of 2026-12-09 hit. RotateToken mints the replacement
+// under a name of its own and retires the original; looked up by name alone,
+// the rotated credential read as "stored + not listed", and the bootstrap
+// re-minted the key and left the rotated credential alive beside it. Looked up
+// by the recorded slug, it is the healthy credential it is.
+func TestEnsureTokenKeepsARotatedCredential(t *testing.T) {
+	store := newFakeStore(map[string]string{
+		"zone-kaiten":                          "ksh_rotated",
+		kbkprovisioning.SlugKey("zone-kaiten"): "system-kaiten-88a9af",
+	})
+	minter := &fakeMinter{token: "ksh_new"}
+	revoker := &fakeRevoker{}
+
+	minted, err := kbkprovisioning.EnsureToken(t.Context(),
+		listing(store, minter, revoker,
+			held("zone-kaiten-rotated-20261209t061730z", "system-kaiten-88a9af", kbkprovisioning.ZoneTokenScopes)),
+		kbkprovisioning.ZoneToken("kaiten", false))
+
+	require.NoError(t, err)
+	assert.False(t, minted)
+	assert.Zero(t, minter.calls, "a rotated credential is the stored one, not a lost one")
+	assert.Zero(t, revoker.calls)
+	assert.Equal(t, "ksh_rotated", store.values["zone-kaiten"])
+}
+
+// Mid-rotation: the replacement is stored and its predecessor, still named
+// after the key, was left alive with --skip-revoke for revoke-token to retire.
+// Nothing for the bootstrap to do.
+func TestEnsureTokenLeavesARotationsLivePredecessorToRevokeToken(t *testing.T) {
+	store := newFakeStore(map[string]string{
+		"zone-kaiten":                          "ksh_rotated",
+		kbkprovisioning.SlugKey("zone-kaiten"): "system-kaiten-88a9af",
+	})
+	minter := &fakeMinter{token: "ksh_new"}
+	revoker := &fakeRevoker{}
+
+	minted, err := kbkprovisioning.EnsureToken(t.Context(),
+		listing(store, minter, revoker,
+			held("zone-kaiten", "system-kaiten-e13997", kbkprovisioning.ZoneTokenScopes),
+			held("zone-kaiten-rotated-20261209t061730z", "system-kaiten-88a9af", kbkprovisioning.ZoneTokenScopes)),
+		kbkprovisioning.ZoneToken("kaiten", false))
+
+	require.NoError(t, err)
+	assert.False(t, minted)
+	assert.Zero(t, minter.calls)
+	assert.Zero(t, revoker.calls)
+}
+
+// Replacing a rotated credential has to free the key's name too, when a
+// rotation's predecessor still holds it: minting beside it is a 409.
+func TestEnsureTokenReplacingARotatedCredentialAlsoFreesTheName(t *testing.T) {
+	store := newFakeStore(map[string]string{
+		"zone-kaiten":                          "ksh_rotated",
+		kbkprovisioning.SlugKey("zone-kaiten"): "system-kaiten-88a9af",
+	})
+	minter := &fakeMinter{token: "ksh_new"}
+	revoker := &fakeRevoker{}
+
+	minted, err := kbkprovisioning.EnsureToken(t.Context(),
+		listing(store, minter, revoker,
+			held("zone-kaiten", "system-kaiten-e13997", kbkprovisioning.ZoneTokenScopes),
+			held("zone-kaiten-rotated-20261209t061730z", "system-kaiten-88a9af", []string{"read:feature_flags"})),
+		kbkprovisioning.ZoneToken("kaiten", false))
+
+	require.NoError(t, err)
+	assert.True(t, minted)
+	assert.Equal(t, []string{"system-kaiten-88a9af", "system-kaiten-e13997"}, revoker.gotSlugs,
+		"the stored credential first, then whatever still holds the name")
+	assert.Equal(t, "zone-kaiten", minter.gotInput.Name)
+	assert.Equal(t, "ksh_new", store.values["zone-kaiten"])
+	assert.Equal(t, "zone-kaiten", store.values[kbkprovisioning.SlugKey("zone-kaiten")])
+}
+
+// A recorded slug whose credential has since been retired falls back to the
+// name, and the record is corrected.
+func TestEnsureTokenCorrectsAStaleSlug(t *testing.T) {
+	store := newFakeStore(map[string]string{
+		"zone-kaiten":                          "ksh_existing",
+		kbkprovisioning.SlugKey("zone-kaiten"): "system-kaiten-gone",
+	})
+	minter := &fakeMinter{token: "ksh_new"}
+	revoker := &fakeRevoker{}
+
+	minted, err := kbkprovisioning.EnsureToken(t.Context(),
+		listing(store, minter, revoker, held("zone-kaiten", "system-kaiten-2c5497", kbkprovisioning.ZoneTokenScopes)),
+		kbkprovisioning.ZoneToken("kaiten", false))
+
+	require.NoError(t, err)
+	assert.False(t, minted)
+	assert.Zero(t, minter.calls)
+	assert.Equal(t, "system-kaiten-2c5497", store.values[kbkprovisioning.SlugKey("zone-kaiten")])
+}
+
+func TestEnsureTokenRecordsTheSlugOfWhatItMints(t *testing.T) {
+	store := newFakeStore(map[string]string{kbkprovisioning.SlugKey("zone-demo"): "system-kaiten-retired"})
+	minter := &fakeMinter{token: "ksh_new"}
+	revoker := &fakeRevoker{}
+
+	minted, err := kbkprovisioning.EnsureToken(t.Context(), listing(store, minter, revoker),
+		kbkprovisioning.ZoneToken("demo", false))
+
+	require.NoError(t, err)
+	assert.True(t, minted)
+	// The fake minter reports the name as the slug.
+	assert.Equal(t, "zone-demo", store.values[kbkprovisioning.SlugKey("zone-demo")])
+}
+
 // A credential kaiten no longer lists has been retired out of band -- most
 // often by the platform credential's own revocation cascade. Its name is free,
 // so this mints without revoking anything.

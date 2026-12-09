@@ -307,6 +307,16 @@ func reportRotation(ctx context.Context, spec kbkprovisioning.TokenSpec, rotatio
 		"remoteVerified", rotation.RemoteVerified,
 	)
 
+	// Also on stdout, whatever the log level: the admin tools log at warn
+	// unless LOG_LEVEL says otherwise, so the line above is usually not
+	// written, and these slugs are an operator's only handle on the two
+	// credentials -- including one minted by a run that then failed.
+	fmt.Printf("\nRotation of %s: new credential %s (slug %s)", spec.Key, rotation.NewName, rotation.NewSlug)
+	if rotation.SupersededSlug != "" {
+		fmt.Printf(", superseded slug %s, revoked: %t", rotation.SupersededSlug, rotation.Revoked)
+	}
+	fmt.Println()
+
 	if rotation.Revoked || rotation.SupersededSlug == "" {
 		return
 	}
