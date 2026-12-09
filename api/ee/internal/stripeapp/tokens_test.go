@@ -1,0 +1,358 @@
+package stripeapp
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/provider"
+)
+
+// memLedger is a ledger in memory whose lock serializes like the advisory
+// lock does.
+type memLedger struct {
+	mu      sync.Mutex
+	locks   sync.Map // organization -> *sync.Mutex
+	records map[uuid.UUID]record
+	losses  map[uuid.UUID][]string // the reasons announced, once per loss
+	fail    error
+}
+
+func newLedger() *memLedger {
+	return &memLedger{records: map[uuid.UUID]record{}, losses: map[uuid.UUID][]string{}}
+}
+
+func (l *memLedger) Record(_ context.Context, org uuid.UUID) (record, bool, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	rec, found := l.records[org]
+	return rec, found, l.fail
+}
+
+func (l *memLedger) Locked(ctx context.Context, org uuid.UUID, fn func(context.Context) error) error {
+	lock, _ := l.locks.LoadOrStore(org, &sync.Mutex{})
+	lock.(*sync.Mutex).Lock()
+	defer lock.(*sync.Mutex).Unlock()
+	return fn(ctx)
+}
+
+func (l *memLedger) MarkLost(_ context.Context, org uuid.UUID, reason string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	rec := l.records[org]
+	if rec.Lost {
+		return nil
+	}
+	rec.Lost = true
+	l.records[org] = rec
+	l.losses[org] = append(l.losses[org], reason)
+	return nil
+}
+
+// memVault is a token vault in memory that can refuse its writes and reads.
+type memVault struct {
+	mu        sync.Mutex
+	sets      map[uuid.UUID]tokenSet
+	writes    int
+	failWrite bool
+	failRead  bool
+}
+
+func (v *memVault) Read(_ context.Context, org uuid.UUID) (tokenSet, bool, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.failRead {
+		return tokenSet{}, false, errors.New("vault: connection refused")
+	}
+	set, found := v.sets[org]
+	return set, found, nil
+}
+
+func (v *memVault) Write(_ context.Context, org uuid.UUID, set tokenSet) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.writes++
+	if v.failWrite {
+		return errors.New("vault: connection refused")
+	}
+	v.sets[org] = set
+	return nil
+}
+
+// tokenServer is Stripe's POST /v1/oauth/token for one connection: it rotates
+// the refresh token at each refresh, and refuses one it already replaced.
+type tokenServer struct {
+	mu        sync.Mutex
+	valid     string // the one refresh token that works
+	refreshes int
+	keys      []string
+	status    int // when set, every answer has this status
+	issued    int
+}
+
+func (s *tokenServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key, _, _ := r.BasicAuth()
+	s.keys = append(s.keys, key)
+	if s.status != 0 {
+		w.WriteHeader(s.status)
+		_, _ = w.Write([]byte(`{"error":{"type":"invalid_request_error","message":"no"}}`))
+		return
+	}
+	if r.URL.Path != "/v1/oauth/token" || r.PostFormValue("grant_type") != "refresh_token" {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	s.refreshes++
+	if r.PostFormValue("refresh_token") != s.valid {
+		w.Header().Set("Request-Id", "req_refused")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"invalid_grant","error_description":"the refresh token rt_x was revoked"}`))
+		return
+	}
+	s.issued++
+	s.valid = fmt.Sprintf("rt_%d", s.issued)
+	_, _ = fmt.Fprintf(w, `{"access_token":"ek_test_%d","refresh_token":%q,"livemode":false,"stripe_user_id":"acct_1","token_type":"bearer"}`, s.issued, s.valid)
+}
+
+type fixture struct {
+	tokens *Tokens
+	ledger *memLedger
+	vault  *memVault
+	stripe *tokenServer
+	org    uuid.UUID
+	now    time.Time
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	dir := t.TempDir()
+	for name, key := range map[string]string{"live": "rk_live_App", "test": "rk_test_App"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(key+"\n"), 0o600))
+	}
+	stripeServer := &tokenServer{valid: "rt_0"}
+	server := httptest.NewServer(stripeServer)
+	t.Cleanup(server.Close)
+	f := &fixture{
+		ledger: newLedger(), vault: &memVault{sets: map[uuid.UUID]tokenSet{}}, stripe: stripeServer,
+		org: uuid.New(), now: time.Date(2027, 1, 4, 10, 0, 0, 0, time.UTC),
+	}
+	f.tokens = &Tokens{
+		cfg: Config{
+			Live: Mode{InstallURL: "https://marketplace.stripe.com/oauth/v2/authorize?client_id=ca_1", KeyFile: filepath.Join(dir, "live")},
+			Test: Mode{InstallURL: "https://marketplace.stripe.com/oauth/v2/test/authorize?client_id=ca_1", KeyFile: filepath.Join(dir, "test")},
+		},
+		ledger: f.ledger, vault: f.vault, api: oauthAPI{base: server.URL, client: server.Client()},
+		now: func() time.Time { return f.now }, sleep: func(time.Duration) {},
+	}
+	f.ledger.records[f.org] = record{Livemode: false}
+	f.vault.sets[f.org] = tokenSet{AccessToken: "ek_test_0", RefreshToken: "rt_0", AccessTokenExpiresAt: f.now.Add(time.Hour)}
+	return f
+}
+
+func (f *fixture) expire() {
+	set := f.vault.sets[f.org]
+	set.AccessTokenExpiresAt = f.now.Add(refreshMargin - time.Second)
+	f.vault.sets[f.org] = set
+}
+
+func code(t *testing.T, err error) (provider.Class, string) {
+	t.Helper()
+	var providerErr *provider.Error
+	require.ErrorAs(t, err, &providerErr)
+	return providerErr.Class, providerErr.Code
+}
+
+func TestAFreshTokenIsUsedAsItIs(t *testing.T) {
+	f := newFixture(t)
+
+	token, err := f.tokens.AccessToken(t.Context(), f.org)
+
+	require.NoError(t, err)
+	require.Equal(t, "ek_test_0", token)
+	require.Zero(t, f.stripe.refreshes)
+}
+
+func TestATokenAboutToExpireIsRefreshedAndSavedFirst(t *testing.T) {
+	f := newFixture(t)
+	f.expire()
+
+	token, err := f.tokens.AccessToken(t.Context(), f.org)
+
+	require.NoError(t, err)
+	require.Equal(t, "ek_test_1", token)
+	require.Equal(t, tokenSet{AccessToken: "ek_test_1", RefreshToken: "rt_1", AccessTokenExpiresAt: f.now.Add(time.Hour)}, f.vault.sets[f.org])
+	require.Equal(t, []string{"rk_test_App"}, f.stripe.keys, "the key of the connection's mode")
+}
+
+func TestALiveConnectionRefreshesWithTheLiveKey(t *testing.T) {
+	f := newFixture(t)
+	f.ledger.records[f.org] = record{Livemode: true}
+	f.expire()
+
+	_, err := f.tokens.AccessToken(t.Context(), f.org)
+
+	require.NoError(t, err)
+	require.Equal(t, []string{"rk_live_App"}, f.stripe.keys)
+}
+
+// One token, shared: callers that all find it about to expire refresh it
+// once, and all use the new one. A refresh each would kill the others'.
+func TestConcurrentCallersRefreshOnce(t *testing.T) {
+	f := newFixture(t)
+	f.expire()
+
+	var wg sync.WaitGroup
+	got := make([]string, 20)
+	errs := make([]error, 20)
+	for i := range got {
+		wg.Go(func() { got[i], errs[i] = f.tokens.AccessToken(t.Context(), f.org) })
+	}
+	wg.Wait()
+
+	for i := range got {
+		require.NoError(t, errs[i])
+		require.Equal(t, "ek_test_1", got[i])
+	}
+	require.Equal(t, 1, f.stripe.refreshes)
+	require.Empty(t, f.ledger.losses[f.org])
+}
+
+func TestRenew(t *testing.T) {
+	t.Run("the rejected token is refreshed even before its expiry", func(t *testing.T) {
+		f := newFixture(t)
+		token, err := f.tokens.Renew(t.Context(), f.org, "ek_test_0")
+		require.NoError(t, err)
+		require.Equal(t, "ek_test_1", token)
+		require.Equal(t, 1, f.stripe.refreshes)
+	})
+
+	t.Run("a token another caller already replaced is answered as it is", func(t *testing.T) {
+		f := newFixture(t)
+		_, err := f.tokens.Renew(t.Context(), f.org, "ek_test_0")
+		require.NoError(t, err)
+
+		token, err := f.tokens.Renew(t.Context(), f.org, "ek_test_0")
+
+		require.NoError(t, err)
+		require.Equal(t, "ek_test_1", token)
+		require.Equal(t, 1, f.stripe.refreshes)
+	})
+}
+
+func TestARefusedRefreshLosesTheConnectionOnce(t *testing.T) {
+	f := newFixture(t)
+	f.stripe.valid = "rt_elsewhere" // revoked, or the app uninstalled
+	f.expire()
+
+	_, err := f.tokens.AccessToken(t.Context(), f.org)
+
+	class, c := code(t, err)
+	require.Equal(t, provider.ClassNotConnected, class)
+	require.Equal(t, provider.CodeConnectionLost, c)
+	require.NotContains(t, err.Error(), "rt_", "a token Stripe echoes never leaves")
+	require.Equal(t, []string{reasonRefreshRefused}, f.ledger.losses[f.org])
+
+	_, err = f.tokens.AccessToken(t.Context(), f.org)
+	_, c = code(t, err)
+	require.Equal(t, provider.CodeConnectionLost, c)
+	require.Equal(t, 1, f.stripe.refreshes, "a lost connection never reaches Stripe again")
+	require.Len(t, f.ledger.losses[f.org], 1, "announced once")
+}
+
+// A refreshed pair that cannot be saved: the old refresh token is dead and
+// the new one dies with this call. The token still serves this call.
+func TestARefreshedPairThatCannotBeSavedLosesTheConnection(t *testing.T) {
+	f := newFixture(t)
+	f.expire()
+	f.vault.failWrite = true
+
+	token, err := f.tokens.AccessToken(t.Context(), f.org)
+
+	require.NoError(t, err)
+	require.Equal(t, "ek_test_1", token, "usable for this call")
+	require.Equal(t, saveAttempts, f.vault.writes)
+	require.Equal(t, []string{reasonTokenNotSaved}, f.ledger.losses[f.org])
+}
+
+func TestFailuresThatDecideNothing(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status int
+		code   string
+	}{
+		"stripe down":            {http.StatusServiceUnavailable, "refresh_unavailable"},
+		"rate limited":           {http.StatusTooManyRequests, "refresh_unavailable"},
+		"the app's key refused":  {http.StatusUnauthorized, "app_key_refused"},
+		"the app's key too weak": {http.StatusForbidden, "app_key_refused"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.expire()
+			f.stripe.status = tc.status
+			before := f.vault.sets[f.org]
+
+			_, err := f.tokens.AccessToken(t.Context(), f.org)
+
+			class, c := code(t, err)
+			require.Equal(t, provider.ClassUnavailable, class)
+			require.Equal(t, tc.code, c)
+			require.Empty(t, f.ledger.losses[f.org], "no verdict on the connection")
+			require.Equal(t, before, f.vault.sets[f.org])
+		})
+	}
+
+	t.Run("vault unreadable", func(t *testing.T) {
+		f := newFixture(t)
+		f.vault.failRead = true
+		_, err := f.tokens.AccessToken(t.Context(), f.org)
+		class, _ := code(t, err)
+		require.Equal(t, provider.ClassUnavailable, class)
+		require.Empty(t, f.ledger.losses[f.org])
+	})
+
+	t.Run("record unreadable", func(t *testing.T) {
+		f := newFixture(t)
+		f.ledger.fail = errors.New("database unavailable")
+		_, err := f.tokens.AccessToken(t.Context(), f.org)
+		class, _ := code(t, err)
+		require.Equal(t, provider.ClassUnavailable, class)
+	})
+}
+
+func TestAConnectionWithoutAUsableRecordOrTokens(t *testing.T) {
+	t.Run("no record", func(t *testing.T) {
+		f := newFixture(t)
+		delete(f.ledger.records, f.org)
+		_, err := f.tokens.AccessToken(t.Context(), f.org)
+		_, c := code(t, err)
+		require.Equal(t, provider.CodeConnectionLost, c)
+		require.Zero(t, f.stripe.refreshes)
+	})
+
+	t.Run("a record without its tokens", func(t *testing.T) {
+		f := newFixture(t)
+		delete(f.vault.sets, f.org)
+		_, err := f.tokens.AccessToken(t.Context(), f.org)
+		_, c := code(t, err)
+		require.Equal(t, provider.CodeConnectionLost, c)
+		require.Equal(t, []string{reasonTokenNotSaved}, f.ledger.losses[f.org])
+	})
+}
+
+func TestModesAreTheConfiguredOnes(t *testing.T) {
+	f := newFixture(t)
+	require.Equal(t, provider.OAuthModes{Live: true, Test: true}, f.tokens.Modes())
+	f.tokens.cfg.Live = Mode{}
+	require.Equal(t, provider.OAuthModes{Live: false, Test: true}, f.tokens.Modes())
+}

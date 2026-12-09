@@ -1,0 +1,145 @@
+// Package stripeapp is Kaiten's Stripe App on Kaiten Cloud: the OAuth
+// connection of the Stripe connector (CR-003, kaitencloud/brain#130).
+//
+// Core knows the connection's kind, reads its record and asks for its access
+// token through stripe.Options.OAuth. This package holds what only the Cloud
+// edition may: the app's install links and the publishing account's keys,
+// the token store that refreshes the access token under a lock, and, later,
+// the authorization and the exchange.
+package stripeapp
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"strings"
+
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/provider"
+	"github.com/kaitencloud/kaiten/api/pkg/secretfile"
+)
+
+// The deployment's configuration (CR-003 §10). Unset, the connection is not
+// offered and nothing here runs.
+const (
+	envInstallURLLive = "KAITEN_EE_STRIPE_APP_INSTALL_URL_LIVE"
+	envInstallURLTest = "KAITEN_EE_STRIPE_APP_INSTALL_URL_TEST"
+	envRedirectURI    = "KAITEN_EE_STRIPE_APP_REDIRECT_URI"
+	envKeyFileLive    = "KAITEN_EE_STRIPE_APP_KEY_LIVE_FILE"
+	envKeyFileTest    = "KAITEN_EE_STRIPE_APP_KEY_TEST_FILE"
+)
+
+// stripeAPI is where the token exchange and the refresh are sent.
+const stripeAPI = "https://api.stripe.com"
+
+// Mode is one of the app's two install links and keys.
+type Mode struct {
+	// InstallURL is the link from the app's page in the Stripe Dashboard
+	// (Settings for live, External test for test mode), to which the
+	// authorization adds redirect_uri and state.
+	InstallURL string
+	// KeyFile holds the publishing account's restricted key of this mode,
+	// with only "Connect OAuth: write". Read at each use, so a rotated
+	// mounted secret is picked up.
+	KeyFile string
+}
+
+func (m Mode) offered() bool { return m.InstallURL != "" && m.KeyFile != "" }
+
+// Config is the app's configuration on this deployment.
+type Config struct {
+	Live, Test Mode
+	// RedirectURI is the console's callback, one of the manifest's
+	// allowed_redirect_uris.
+	RedirectURI string
+	// APIBase replaces Stripe's API URL; tests point it at a fake.
+	APIBase string
+}
+
+// Modes are the modes the connection is offered in.
+func (c Config) Modes() provider.OAuthModes {
+	return provider.OAuthModes{Live: c.Live.offered(), Test: c.Test.offered()}
+}
+
+// mode is the configuration of one mode.
+func (c Config) mode(livemode bool) Mode {
+	if livemode {
+		return c.Live
+	}
+	return c.Test
+}
+
+// key reads the publishing account's key for a mode.
+func (c Config) key(livemode bool) (string, error) {
+	m := c.mode(livemode)
+	if m.KeyFile == "" {
+		return "", errors.New("stripeapp: no key is configured for this mode")
+	}
+	key, err := secretfile.Read(m.KeyFile)
+	if err != nil {
+		return "", fmt.Errorf("stripeapp: read the key file: %w", err)
+	}
+	if key == "" {
+		return "", errors.New("stripeapp: the key file is empty")
+	}
+	return key, nil
+}
+
+func (c Config) apiBase() string {
+	if c.APIBase != "" {
+		return strings.TrimRight(c.APIBase, "/")
+	}
+	return stripeAPI
+}
+
+// ConfigFromEnv reads the configuration. configured is false when nothing is
+// set: the deployment does not offer the connection. A configuration set in
+// part is an error, for startup to fail on rather than offer a connection
+// that cannot be completed.
+func ConfigFromEnv() (cfg Config, configured bool, err error) {
+	cfg = Config{
+		Live:        Mode{InstallURL: strings.TrimSpace(os.Getenv(envInstallURLLive)), KeyFile: strings.TrimSpace(os.Getenv(envKeyFileLive))},
+		Test:        Mode{InstallURL: strings.TrimSpace(os.Getenv(envInstallURLTest)), KeyFile: strings.TrimSpace(os.Getenv(envKeyFileTest))},
+		RedirectURI: strings.TrimSpace(os.Getenv(envRedirectURI)),
+	}
+	if cfg == (Config{}) {
+		return Config{}, false, nil
+	}
+	if err := cfg.validate(); err != nil {
+		return Config{}, false, err
+	}
+	return cfg, true, nil
+}
+
+func (c Config) validate() error {
+	var problems []string
+	for _, mode := range []struct {
+		name string
+		m    Mode
+	}{{"LIVE", c.Live}, {"TEST", c.Test}} {
+		name, m := mode.name, mode.m
+		switch {
+		case m.InstallURL != "" && m.KeyFile == "":
+			problems = append(problems, fmt.Sprintf("KAITEN_EE_STRIPE_APP_INSTALL_URL_%s is set without KAITEN_EE_STRIPE_APP_KEY_%s_FILE", name, name))
+		case m.InstallURL == "" && m.KeyFile != "":
+			problems = append(problems, fmt.Sprintf("KAITEN_EE_STRIPE_APP_KEY_%s_FILE is set without KAITEN_EE_STRIPE_APP_INSTALL_URL_%s", name, name))
+		case m.InstallURL != "" && !isHTTPS(m.InstallURL):
+			problems = append(problems, fmt.Sprintf("KAITEN_EE_STRIPE_APP_INSTALL_URL_%s is not an https URL", name))
+		}
+	}
+	if !c.Live.offered() && !c.Test.offered() {
+		problems = append(problems, "no mode is configured: set an install link and its key file for live or test")
+	}
+	if !isHTTPS(c.RedirectURI) {
+		problems = append(problems, "KAITEN_EE_STRIPE_APP_REDIRECT_URI must be the console's callback, an https URL")
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("stripe app configuration: %s", strings.Join(problems, "; "))
+	}
+	return nil
+}
+
+func isHTTPS(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.Host != ""
+}
