@@ -76,10 +76,13 @@ func (h *Hooks) queries(ctx context.Context) *db.Queries { return db.New(h.uof.D
 
 func (h *Hooks) kind() db.BillingProviderKind { return db.BillingProviderKind(h.binding.Kind()) }
 
-// PrepareSettings leaves the settings as written: no provider connector owns
-// a settings member yet.
-func (h *Hooks) PrepareSettings(_ context.Context, _ uuid.UUID, merged, _ map[string]any) (map[string]any, error) {
-	return merged, nil
+// PrepareSettings lets the provider derive the settings members it owns
+// (CR-003: the Stripe connection's kind).
+func (h *Hooks) PrepareSettings(_ context.Context, _ uuid.UUID, merged, stored map[string]any) (map[string]any, error) {
+	if h.binding.Prepare == nil {
+		return merged, nil
+	}
+	return h.binding.Prepare(merged, stored), nil
 }
 
 // ValidateSettings refuses settings the provider does not accept, and a key
@@ -91,7 +94,7 @@ func (h *Hooks) ValidateSettings(ctx context.Context, organizationID uuid.UUID, 
 	}
 	if checker, ok := h.binding.Adapter.(provider.CredentialChecker); ok {
 		callCtx, cancel := providers.Bound(ctx, h.timeout)
-		_, err := checker.CheckCredentials(callCtx, parsed.Settings)
+		_, err := checker.CheckCredentials(callCtx, provider.Ref{OrganizationID: organizationID, Settings: parsed.Settings})
 		cancel()
 		if err != nil {
 			return h.refusal(err)
@@ -114,7 +117,7 @@ func (h *Hooks) ValidateSettings(ctx context.Context, organizationID uuid.UUID, 
 		return err
 	}
 	callCtx, cancel := providers.Bound(ctx, h.timeout)
-	same, err := verifier.SameAccount(callCtx, parsed.Settings, mapped)
+	same, err := verifier.SameAccount(callCtx, provider.Ref{OrganizationID: organizationID, Settings: parsed.Settings}, mapped)
 	cancel()
 	if err != nil {
 		return h.refusal(err)

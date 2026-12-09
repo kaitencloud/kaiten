@@ -11,10 +11,12 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/provider"
 )
 
-// keyPattern matches Stripe keys, which Stripe echoes in some messages
+// keyPattern matches Stripe credentials, which Stripe echoes in some messages
 // ("Invalid API Key provided: rk_test_****abcd", masked but for its last
-// characters): a message never carries any part of one out.
-var keyPattern = regexp.MustCompile(`\b(sk|rk|pk)_(live|test)_[A-Za-z0-9*]+`)
+// characters): a message never carries any part of one out. Any prefix with a
+// mode segment, so that an OAuth access token is covered whatever its prefix;
+// object ids (cus_, in_, acct_) carry no mode and are kept.
+var keyPattern = regexp.MustCompile(`\b[a-z]{2,4}_(live|test)_[A-Za-z0-9*]+`)
 
 func scrub(message string) string { return keyPattern.ReplaceAllString(message, "[redacted]") }
 
@@ -32,6 +34,12 @@ const (
 func classify(err error, about object) error {
 	if err == nil {
 		return nil
+	}
+	// A provider error already classified: the OAuth token source's answer,
+	// which reaches here through the renewing transport (oauth.go).
+	var providerErr *provider.Error
+	if errors.As(err, &providerErr) {
+		return providerErr
 	}
 	var stripeErr *stripego.Error
 	if !errors.As(err, &stripeErr) {

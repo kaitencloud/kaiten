@@ -324,6 +324,7 @@ func billingProviders(opts Options, svc services.Container) (provider.Registry, 
 		EntitlementSlug: deref(manifest.EntitlementSlug),
 		Adapter:         billingstripe.New(stripeOptions),
 		Parse:           billingstripe.Parse,
+		Prepare:         billingstripe.Prepare,
 	}
 
 	registry := provider.NewStatic(noop.New())

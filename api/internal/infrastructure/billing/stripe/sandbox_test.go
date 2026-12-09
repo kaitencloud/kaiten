@@ -60,7 +60,7 @@ func newSpike(t *testing.T) *spike {
 		t.Skip("KAITEN_STRIPE_TEST_KEY (an rk_test_ key) is not set")
 	}
 	adapter := New(Options{})
-	return &spike{t: t, key: key, adapter: adapter, sc: adapter.client(&Settings{SecretKey: key})}
+	return &spike{t: t, key: key, adapter: adapter, sc: adapter.client(key, nil)}
 }
 
 // finding records what Stripe answered to a spike question.

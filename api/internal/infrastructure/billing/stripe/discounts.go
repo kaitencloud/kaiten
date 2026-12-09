@@ -46,7 +46,7 @@ func (a *Adapter) AddDiscount(ctx context.Context, ref provider.Ref, _ string, i
 	if d.AmountMinor <= 0 {
 		return "", errors.New("stripe: refusing a discount that is not positive")
 	}
-	sc, _, err := a.connect(ref)
+	sc, _, err := a.connect(ctx, ref)
 	if err != nil {
 		return "", err
 	}
@@ -92,7 +92,7 @@ func (a *Adapter) AddDiscount(ctx context.Context, ref provider.Ref, _ string, i
 // discounts already applied to a finalized invoice as they are; one already
 // deleted is a success.
 func (a *Adapter) DeleteDiscount(ctx context.Context, ref provider.Ref, externalDiscountID string) error {
-	sc, _, err := a.connect(ref)
+	sc, _, err := a.connect(ctx, ref)
 	if err != nil {
 		return err
 	}
@@ -105,7 +105,7 @@ func (a *Adapter) DeleteDiscount(ctx context.Context, ref provider.Ref, external
 // DeleteLine implements provider.Adapter: the invoice item is deleted from
 // the draft; one already gone is a success.
 func (a *Adapter) DeleteLine(ctx context.Context, ref provider.Ref, _, externalLineID string) error {
-	sc, _, err := a.connect(ref)
+	sc, _, err := a.connect(ctx, ref)
 	if err != nil {
 		return err
 	}
