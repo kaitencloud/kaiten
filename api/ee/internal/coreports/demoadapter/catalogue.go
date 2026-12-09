@@ -65,6 +65,50 @@ func (a adapter) updateEntitlement(ctx context.Context, slug string, in sdk.Enti
 	})
 }
 
+// shapedFields is what an EntitlementShape adds to an entitlement's fields:
+// combined with its sources, or counting per resource.
+func shapedFields(shape seed.EntitlementShape) (*entitlementschema.UsageSource, []entitlementschema.EntitlementSource, *entitlementschema.LimitScope) {
+	var usageSource *entitlementschema.UsageSource
+	var sources []entitlementschema.EntitlementSource
+	if len(shape.Sources) > 0 {
+		usageSource = new(entitlementschema.CombinedUsage)
+		sources = make([]entitlementschema.EntitlementSource, len(shape.Sources))
+		for i, source := range shape.Sources {
+			sources[i] = entitlementschema.EntitlementSource{EntitlementSlug: source.EntitlementSlug, Weight: source.Weight}
+		}
+	}
+	var limitScope *entitlementschema.LimitScope
+	if shape.PerResource {
+		limitScope = new(entitlementschema.LimitScopeResource)
+	}
+	return usageSource, sources, limitScope
+}
+
+func (a adapter) createShapedEntitlement(ctx context.Context, in sdk.EntitlementInput, shape seed.EntitlementShape) error {
+	return execute(a, ctx, func(ctx context.Context, k *kaiten.Kaiten, cl caller.OrganizationCaller) error {
+		fields := entitlementFields(in)
+		usageSource, sources, limitScope := shapedFields(shape)
+		_, err := k.Entitlements().Create(ctx, cl, &createentitlement.Command{
+			Name: fields.Name, Description: fields.Description, Slug: in.Slug,
+			Type: deref(fields.Type), AggregationMethod: fields.AggregationMethod,
+			UsageSource: usageSource, Sources: sources, LimitScope: limitScope,
+			ResetPeriod: fields.ResetPeriod, ResetAnchor: fields.ResetAnchor,
+			GroupSlugs: fields.GroupSlugs, Icon: fields.Icon, UnitSingular: fields.UnitSingular, UnitPlural: fields.UnitPlural,
+			SaleUnitSingular: fields.SaleUnitSingular, SaleUnitPlural: fields.SaleUnitPlural, SaleUnitFactor: fields.SaleUnitFactor,
+			UserFacing: fields.UserFacing, DisplayOrder: fields.DisplayOrder, WarningThresholdPercent: fields.WarningThresholdPercent,
+		})
+		return err
+	})
+}
+
+func (a adapter) updateShapedEntitlement(ctx context.Context, slug string, in sdk.EntitlementInput, shape seed.EntitlementShape) error {
+	return execute(a, ctx, func(ctx context.Context, k *kaiten.Kaiten, cl caller.OrganizationCaller) error {
+		cmd := entitlementFields(in)
+		cmd.UsageSource, cmd.Sources, cmd.LimitScope = shapedFields(shape)
+		return k.Entitlements().Update(ctx, cl, slug, &cmd)
+	})
+}
+
 func (a adapter) createLicense(ctx context.Context, in sdk.LicenseInput) (sdk.License, error) {
 	return invoke(a, ctx, func(ctx context.Context, k *kaiten.Kaiten, cl caller.OrganizationCaller) (sdk.License, error) {
 		familyID, err := parseOptionalID(in.FamilyID)

@@ -78,6 +78,9 @@ func New(facade func() *kaiten.Kaiten, resolve func(context.Context, string) (ca
 		DeleteFeatureFlag:           a.deleteFeatureFlag,
 
 		UpdateLicenseEntitlementNotes: a.updateLicenseEntitlementNotes,
+		CreateShapedEntitlement:       a.createShapedEntitlement,
+		UpdateShapedEntitlement:       a.updateShapedEntitlement,
+		ReportResourceUsage:           a.reportResourceUsage,
 	}
 }
 

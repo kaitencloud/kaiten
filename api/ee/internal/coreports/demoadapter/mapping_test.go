@@ -149,3 +149,39 @@ func TestNoteMappingKeepsEachCellItsTextAndMark(t *testing.T) {
 		{EntitlementSlug: "delivery-drivers", Note: "To decide.", ToDecide: true},
 	}, cmd.Entries)
 }
+
+func TestShapeMappingMakesCombinedAndPerResourceEntitlements(t *testing.T) {
+	usageSource, sources, limitScope := shapedFields(seed.EntitlementShape{Sources: []seed.EntitlementSource{
+		{EntitlementSlug: "monthly-orders", Weight: "1"},
+		{EntitlementSlug: "monthly-reservations", Weight: "0.5"},
+	}})
+	assert.Equal(t, entitlementschema.CombinedUsage, *usageSource)
+	assert.Equal(t, []entitlementschema.EntitlementSource{
+		{EntitlementSlug: "monthly-orders", Weight: "1"},
+		{EntitlementSlug: "monthly-reservations", Weight: "0.5"},
+	}, sources)
+	assert.Nil(t, limitScope, "a combined entitlement counts per instance")
+
+	usageSource, sources, limitScope = shapedFields(seed.EntitlementShape{PerResource: true})
+	assert.Nil(t, usageSource, "calculated, the default")
+	assert.Nil(t, sources)
+	assert.Equal(t, entitlementschema.LimitScopeResource, *limitScope)
+
+	usageSource, sources, limitScope = shapedFields(seed.EntitlementShape{})
+	assert.Nil(t, usageSource)
+	assert.Nil(t, sources)
+	assert.Nil(t, limitScope)
+}
+
+func TestResourceUsageMappingNamesTheResource(t *testing.T) {
+	cmd, err := resourceUsageCommand("shibuya", sdk.UsageReportInput{Value: 120, Behavior: sdk.Append})
+	require.NoError(t, err)
+	assert.Equal(t, new("shibuya"), cmd.ResourceKey)
+	assert.Equal(t, float64(120), cmd.Value)
+	assert.Equal(t, reportentitlementusagemetric.BehaviorAppend, cmd.Behavior)
+
+	for _, key := range []string{"", ".", "..", "two words", "slash/key"} {
+		_, err := resourceUsageCommand(key, sdk.UsageReportInput{Value: 1, Behavior: sdk.Append})
+		require.Errorf(t, err, "%q", key)
+	}
+}

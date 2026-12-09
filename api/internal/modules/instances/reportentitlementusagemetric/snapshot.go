@@ -9,15 +9,21 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/uow"
 	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements/period"
 	entitlementvalue "github.com/kaitencloud/kaiten/api/internal/modules/entitlements/value"
+	"github.com/kaitencloud/kaiten/api/internal/modules/instances/usage"
 	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
 )
 
 // Snapshot is an absolute usage counter written outside the report endpoint,
 // by the seeders.
+//
+// ResourceKey names the resource the counter is for, on an entitlement that
+// counts per resource (limitScope RESOURCE), and is nil for every other: the
+// two routes' rule, kept by the same check.
 type Snapshot struct {
 	OrganizationID  uuid.UUID
 	InstanceSlug    string
 	EntitlementSlug string
+	ResourceKey     *string
 	Value           float64
 	EventCount      int32
 }
@@ -34,16 +40,24 @@ type Snapshot struct {
 // it starts the current one without emitting the rollover events a report
 // would: a seeder states the counter outright.
 //
-// It refuses an entitlement that counts per resource, as a report to its own
-// route does: a snapshot names no resource, and writing the pair's row would
-// overwrite the summary of the resources behind it and journal a report that
-// counted for none of them.
+// An entitlement that counts per resource takes a snapshot of one resource,
+// and only that: one that names no resource is refused, as a report to the
+// entitlement's own route is, since writing the pair's row would overwrite the
+// summary of the resources behind it and journal a report that counted for none
+// of them. A resource's snapshot writes that resource's counter, rewrites the
+// pair's row as its highest counter, and journals the report under the
+// resource's key, as the resource route does. One that names a resource of an
+// entitlement that counts per instance is refused the same way.
 func WriteSnapshot(ctx context.Context, uof *uow.UnitOfWork, s Snapshot) error {
+	if s.ResourceKey != nil && !usage.ValidResourceKey(*s.ResourceKey) {
+		return kaitenerrors.Validation("ReportEntitlementUsageMetric.InvalidResourceKey",
+			"resourceKey must be 1 to 128 characters of letters, digits, '.', '_', ':' and '-', and neither '.' nor '..'")
+	}
 	queryRepo := NewQueryRepository(uof)
 	commandRepo := NewCommandRepository(uof)
 
 	return uof.Transact(ctx, func(ctx context.Context) error {
-		usageCtx, err := queryRepo.LockPair(ctx, s.InstanceSlug, s.EntitlementSlug, nil, s.OrganizationID)
+		usageCtx, err := queryRepo.LockPair(ctx, s.InstanceSlug, s.EntitlementSlug, s.ResourceKey, s.OrganizationID)
 		if err != nil {
 			return err
 		}
@@ -89,7 +103,12 @@ func WriteSnapshot(ctx context.Context, uof *uow.UnitOfWork, s Snapshot) error {
 			return err
 		}
 
-		reportSeq, err := commandRepo.AcceptEntitlementUsage(ctx, usageCtx.InstanceID, usageCtx.EntitlementID, value, s.OrganizationID, windowStart)
+		var reportSeq int64
+		if s.ResourceKey != nil {
+			reportSeq, err = commandRepo.AcceptResourceUsage(ctx, usageCtx.InstanceID, usageCtx.EntitlementID, *s.ResourceKey, value, s.OrganizationID, windowStart)
+		} else {
+			reportSeq, err = commandRepo.AcceptEntitlementUsage(ctx, usageCtx.InstanceID, usageCtx.EntitlementID, value, s.OrganizationID, windowStart)
+		}
 		if err != nil {
 			return err
 		}
@@ -111,6 +130,7 @@ func WriteSnapshot(ctx context.Context, uof *uow.UnitOfWork, s Snapshot) error {
 			EventCountAfter:   s.EventCount,
 			Threshold:         threshold,
 			OveragePercent:    usageCtx.LimitCapExceededOveragePercent,
+			ResourceKey:       s.ResourceKey,
 		})
 	})
 }

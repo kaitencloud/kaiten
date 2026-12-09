@@ -19,6 +19,7 @@ import (
 	entitlementschema "github.com/kaitencloud/kaiten/api/internal/modules/entitlements/schema"
 	"github.com/kaitencloud/kaiten/api/internal/modules/featureflags/schema"
 	flagvalidator "github.com/kaitencloud/kaiten/api/internal/modules/featureflags/validator"
+	"github.com/kaitencloud/kaiten/api/internal/modules/instances/usage"
 	licensesdb "github.com/kaitencloud/kaiten/api/internal/modules/licenses/infrastructure/db"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/prices"
 	licenseschema "github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema"
@@ -604,6 +605,195 @@ func TestLicenseNotesFollowTheMatrixRules(t *testing.T) {
 	require.GreaterOrEqual(t, len(texts), 3, "the matrix shows a few notes")
 	require.LessOrEqual(t, len(texts), 5, "the matrix shows a few notes")
 	require.GreaterOrEqual(t, len(onPublished), 2, "a note's text may sit on a published version too")
+}
+
+// TestTheCombinedEntitlementSumsSummableSourcesOnOneWindow checks Monthly
+// Activity against the rules create-entitlement keeps (combined.Resolve,
+// resolveUsageSource), so a change to the dataset that breaks one fails here
+// rather than halfway through a seed: two or more distinct sources, each a
+// NUMBER that is not combined and counts per instance, aggregated by SUM or
+// COUNT, all on one window, which the combined entitlement names as its own. It
+// is a figure to show: no License grants it and no instance reports on it.
+func TestTheCombinedEntitlementSumsSummableSourcesOnOneWindow(t *testing.T) {
+	var combined []string
+	for _, ent := range entitlements {
+		if ent.UsageSource == nil || *ent.UsageSource != entitlementschema.CombinedUsage {
+			require.Emptyf(t, ent.Sources, "%q names sources and is not combined", ent.Slug)
+			continue
+		}
+		combined = append(combined, ent.Slug)
+
+		require.Equal(t, entitlementschema.Number, ent.Type, ent.Slug)
+		require.NoError(t, entitlementschema.ValidateUsageSourceConfiguration(ent.Type, ent.UsageSource), ent.Slug)
+		require.NoError(t, entitlementschema.ValidateLimitScope(ent.Type, ent.UsageSource, ent.LimitScope), ent.Slug)
+		require.Equalf(t, entitlementschema.Sum, *ent.AggregationMethod, "%q: a combined entitlement is a SUM", ent.Slug)
+		_, err := entitlementschema.ValidateCombinedSources(ent.Sources)
+		require.NoError(t, err, ent.Slug)
+
+		for _, source := range ent.Sources {
+			src, ok := entitlementBySlug(source.EntitlementSlug)
+			require.Truef(t, ok, "%q sums unknown entitlement %q", ent.Slug, source.EntitlementSlug)
+			require.Truef(t, entitlementschema.IsNumberFamily(src.Type), "%q sums %q, a %s", ent.Slug, src.Slug, src.Type)
+			require.Nilf(t, src.UsageSource, "%q sums %q, which is combined itself", ent.Slug, src.Slug)
+			require.Nilf(t, src.LimitScope, "%q sums %q, which counts per resource", ent.Slug, src.Slug)
+			require.Containsf(t, []entitlementschema.AggregationMethod{entitlementschema.Sum, entitlementschema.Count}, *src.AggregationMethod,
+				"%q sums %q, aggregated by %s", ent.Slug, src.Slug, *src.AggregationMethod)
+			require.Equalf(t, ent.ResetPeriod, src.ResetPeriod, "%q and its source %q are on two windows", ent.Slug, src.Slug)
+			require.Equalf(t, ent.ResetAnchor, src.ResetAnchor, "%q and its source %q are on two windows", ent.Slug, src.Slug)
+		}
+
+		for _, lic := range licenses {
+			for vi := range lic.Versions {
+				require.NotContainsf(t, versionGrants(lic, vi), ent.Slug, "%s grants %q, which is computed", versionSlug(lic, vi), ent.Slug)
+			}
+		}
+		for _, cust := range customers {
+			for _, inst := range cust.Instances {
+				require.NotContainsf(t, inst.UsageValues, ent.Slug, "%q reports on %q, which is computed", inst.Slug, ent.Slug)
+				require.NotContainsf(t, inst.ResourceUsageValues, ent.Slug, "%q reports on %q, which is computed", inst.Slug, ent.Slug)
+			}
+		}
+		require.NotContains(t, usageEntitlementOrder, ent.Slug)
+	}
+	require.Equal(t, []string{"monthly-activity"}, combined)
+
+	activity, _ := entitlementBySlug("monthly-activity")
+	require.Equal(t, []entitlementschema.EntitlementSource{
+		{EntitlementSlug: "monthly-orders", Weight: "1"},
+		{EntitlementSlug: "monthly-reservations", Weight: "0.5"},
+	}, activity.Sources)
+}
+
+// TestPerResourceUsageStaysWithinWhatEachLicenseGrants checks Tables per
+// Location and its counters: a NUMBER counting per resource is no source of a
+// combined entitlement and is metered by no price, its usage is written per
+// resource only, each instance has one counter per location it has, under a key
+// the API accepts, and each counter is within what the instance's License
+// grants -- one of them at the limit, which is what "each measured against the
+// same limit" looks like in the console.
+func TestPerResourceUsageStaysWithinWhatEachLicenseGrants(t *testing.T) {
+	var perResource []string
+	for _, ent := range entitlements {
+		if ent.LimitScope == nil || *ent.LimitScope != entitlementschema.LimitScopeResource {
+			continue
+		}
+		perResource = append(perResource, ent.Slug)
+		require.Equal(t, entitlementschema.Number, ent.Type, ent.Slug)
+		require.NoError(t, entitlementschema.ValidateLimitScope(ent.Type, ent.UsageSource, ent.LimitScope), ent.Slug)
+		require.Contains(t, resourceUsageEntitlementOrder, ent.Slug)
+		require.NotContains(t, usageEntitlementOrder, ent.Slug, "a per-resource counter is written per resource")
+		for _, other := range entitlements {
+			for _, source := range other.Sources {
+				require.NotEqualf(t, ent.Slug, source.EntitlementSlug, "%q sums %q, which counts per resource", other.Slug, ent.Slug)
+			}
+		}
+		for _, lic := range licenses {
+			for _, version := range lic.Versions {
+				for _, price := range version.Prices {
+					require.NotEqualf(t, ent.Slug, price.MeteredEntitlementSlug, "a price of %q meters %q", lic.Name, ent.Slug)
+				}
+			}
+		}
+	}
+	require.Equal(t, []string{"tables-per-location"}, perResource)
+
+	atLimit := 0
+	for _, cust := range customers {
+		for _, inst := range cust.Instances {
+			grants := instanceGrants(t, inst)
+			for _, slug := range resourceUsageEntitlementOrder {
+				resources := inst.ResourceUsageValues[slug]
+				require.Lenf(t, resources, int(inst.UsageValues["locations"].Value),
+					"%q has a %s counter for each of its locations", inst.Slug, slug)
+				limit, _ := numberGrant(t, grants[slug])
+				seen := map[string]bool{}
+				for _, resource := range resources {
+					require.Truef(t, usage.ValidResourceKey(resource.Key), "%q: resource key %q", inst.Slug, resource.Key)
+					require.Equalf(t, strings.ToLower(resource.Key), resource.Key, "%q: resource key %q", inst.Slug, resource.Key)
+					require.Falsef(t, seen[resource.Key], "%q has two counters for %q", inst.Slug, resource.Key)
+					seen[resource.Key] = true
+					require.Positivef(t, resource.EventCount, "%q %s", inst.Slug, resource.Key)
+					require.LessOrEqualf(t, float64(resource.Value), limit,
+						"%q %s: %d, above the %v its License grants", inst.Slug, resource.Key, resource.Value, limit)
+					if float64(resource.Value) == limit {
+						atLimit++
+					}
+				}
+			}
+			for slug := range inst.ResourceUsageValues {
+				require.Containsf(t, resourceUsageEntitlementOrder, slug, "%q has resource counters for %q, which seedUsageMetrics never reads", inst.Slug, slug)
+			}
+		}
+	}
+	require.Positive(t, atLimit, "one resource sits at its limit")
+}
+
+// TestMonthlyReservationsAreReportedBesideOrders keeps the combined figure
+// meaningful: every instance that reports orders reports reservations too,
+// within what its License accepts, so that Monthly Activity sums two counters
+// everywhere it is read.
+func TestMonthlyReservationsAreReportedBesideOrders(t *testing.T) {
+	for _, cust := range customers {
+		for _, inst := range cust.Instances {
+			orders, hasOrders := inst.UsageValues["monthly-orders"]
+			reservations, hasReservations := inst.UsageValues["monthly-reservations"]
+			require.Equalf(t, hasOrders, hasReservations, "%q reports orders without reservations, or the reverse", inst.Slug)
+			if !hasOrders {
+				continue
+			}
+			require.Positivef(t, orders.Value, inst.Slug)
+			limit, overage := numberGrant(t, instanceGrants(t, inst)["monthly-reservations"])
+			require.LessOrEqualf(t, float64(reservations.Value), limit*(1+float64(overage)/100), "%q reservations", inst.Slug)
+			require.Positivef(t, reservations.EventCount, inst.Slug)
+		}
+	}
+}
+
+// instanceGrants is what the version inst runs on grants: the one it names, or
+// the one its family resolves to -- its default, else its highest published.
+func instanceGrants(t *testing.T, inst instanceDef) map[string]entitlementGrant {
+	t.Helper()
+	for _, lic := range licenses {
+		if lic.Name != inst.LicenseName {
+			continue
+		}
+		if inst.LicenseVersion > 0 {
+			return versionGrants(lic, inst.LicenseVersion-1)
+		}
+		resolved := -1
+		for vi, version := range lic.Versions {
+			if version.IsDefault {
+				return versionGrants(lic, vi)
+			}
+			if version.LifecycleState == licenseschema.Published {
+				resolved = vi
+			}
+		}
+		require.GreaterOrEqualf(t, resolved, 0, "license %q serves no version", lic.Name)
+		return versionGrants(lic, resolved)
+	}
+	t.Fatalf("instance %q names unknown license %q", inst.Slug, inst.LicenseName)
+	return nil
+}
+
+// numberGrant is a NUMBER grant's limit and overage allowance.
+func numberGrant(t *testing.T, grant entitlementGrant) (float64, int32) {
+	t.Helper()
+	require.Equal(t, "number", grant.Value["type"])
+	require.NotNil(t, grant.LimitCapExceededOveragePercent)
+	var limit float64
+	switch v := grant.Value["value"].(type) {
+	case int32:
+		limit = float64(v)
+	case int:
+		limit = float64(v)
+	case float64:
+		limit = v
+	default:
+		t.Fatalf("grant value %v is no number", v)
+	}
+	require.Positive(t, limit, "a limited grant")
+	return limit, *grant.LimitCapExceededOveragePercent
 }
 
 // The billing tests below pin the catalogue to the one brain's console captures

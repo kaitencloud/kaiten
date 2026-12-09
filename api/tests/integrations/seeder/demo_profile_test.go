@@ -54,7 +54,8 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 		SELECT id FROM organization WHERE external_id = 'seed-kaiten-sushi-shop'
 	`).Scan(&orgID))
 
-	require.Equal(t, 7, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM entitlement WHERE organization_id = $1`, orgID))
+	// Nine catalogue entitlements and the AI credit pool.
+	require.Equal(t, 10, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM entitlement WHERE organization_id = $1`, orgID))
 	require.Equal(t, 1, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM model WHERE organization_id = $1`, orgID))
 	require.Equal(t, 18, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM ai_inference WHERE organization_id = $1 AND status='COMMITTED'`, orgID))
 	var invalidCharges int
@@ -75,15 +76,18 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 	require.Equal(t, 5, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM deployment d JOIN deployment_zone z ON z.id = d.deployment_zone_id WHERE z.organization_id = $1`, orgID))
 	// The seed writes no audit entries of its own: the trail is what the use
 	// cases publish, recorded by the event pipeline, which this test does not
-	// run. A hundred and sixty-one events is the trail a running stack ends
-	// up with: ninety-seven for the catalogue, fleet and flags, thirty-four for
+	// run. A hundred and seventy-six events is the trail a running stack ends
+	// up with: a hundred and twelve for the catalogue, fleet and flags (nine
+	// entitlements, and the two new grantable ones assigned to the six
+	// versions), thirty-four for
 	// the billing catalogue (twelve license prices; two add-ons with four
 	// prices, two grants, three compatibilities and one listing; five
 	// vouchers, each created and published), and thirty for the AI
 	// model/pool/grants/rules and eighteen reports. The License matrix's notes
-	// add none: a note publishes no event.
+	// add none: a note publishes no event, and neither does a usage snapshot,
+	// per resource or not.
 	require.Zero(t, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM audit_trail WHERE organization_id = $1`, orgID))
-	require.Equal(t, 161, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM outbox_events WHERE organization_id = $1`, orgID))
+	require.Equal(t, 176, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM outbox_events WHERE organization_id = $1`, orgID))
 
 	// The billing catalogue brain's console captures show: how each version is
 	// sold and its number of prices, every family listed with Standard and
@@ -158,29 +162,34 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 		WHERE c.organization_id = $1 AND c.slug = 'sakura-tokyo'
 	`, orgID))
 
-	// monthly-orders resets MONTH/CALENDAR, so its usage row needs a
-	// non-null period_start; the other (lifetime) entitlements need a null
-	// one.
-	require.Equal(t, 6, countRows(t, ctx, testDB, `
-		SELECT COUNT(*)
-		FROM entitlement_usage eu
-		JOIN entitlement e ON e.id = eu.entitlement_id
-		WHERE eu.organization_id = $1 AND e.slug = 'monthly-orders' AND eu.period_start IS NOT NULL
-	`, orgID))
+	// monthly-orders and monthly-reservations reset MONTH/CALENDAR, so their
+	// usage rows need a non-null period_start; the other (lifetime)
+	// entitlements need a null one.
+	for _, slug := range []string{"monthly-orders", "monthly-reservations"} {
+		require.Equal(t, 6, countRows(t, ctx, testDB, `
+			SELECT COUNT(*)
+			FROM entitlement_usage eu
+			JOIN entitlement e ON e.id = eu.entitlement_id
+			WHERE eu.organization_id = $1 AND e.slug = $2 AND eu.period_start IS NOT NULL
+		`, orgID, slug), slug)
+	}
 	require.Zero(t, countRows(t, ctx, testDB, `
 		SELECT COUNT(*)
 		FROM entitlement_usage eu
 		JOIN entitlement e ON e.id = eu.entitlement_id
-		WHERE eu.organization_id = $1 AND e.slug NOT IN ('monthly-orders','ai-credits') AND eu.period_start IS NOT NULL
+		WHERE eu.organization_id = $1 AND e.slug NOT IN ('monthly-orders','monthly-reservations','ai-credits') AND eu.period_start IS NOT NULL
 	`, orgID))
 	// The entitlement says so too. Its rows were once dated to the month while
 	// the entitlement itself was created without a reset period, which made
 	// "monthly" orders a lifetime counter: a row is dated to a window exactly
 	// when its entitlement has one.
-	require.Equal(t, []string{"ai-credits MONTH CALENDAR", "monthly-orders MONTH CALENDAR"}, stringColumn(t, ctx, testDB, `
+	require.Equal(t, []string{
+		"ai-credits MONTH CALENDAR", "monthly-activity MONTH CALENDAR", "monthly-orders MONTH CALENDAR", "monthly-reservations MONTH CALENDAR",
+	}, stringColumn(t, ctx, testDB, `
 		SELECT slug || ' ' || reset_period::text || ' ' || reset_anchor::text
 		FROM entitlement
 		WHERE organization_id = $1 AND reset_period IS NOT NULL
+		ORDER BY slug
 	`, orgID))
 	require.Zero(t, countRows(t, ctx, testDB, `
 		SELECT COUNT(*)
@@ -198,6 +207,9 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 		"4 locations lucide:map-pin location/locations",
 		"5 delivery-tracking lucide:navigation -",
 		"6 support-tier lucide:life-buoy -",
+		"7 monthly-reservations lucide:calendar-check reservation/reservations",
+		"8 monthly-activity lucide:activity order/orders",
+		"9 tables-per-location lucide:armchair table/tables",
 	}, stringColumn(t, ctx, testDB, `
 		SELECT display_order || ' ' || slug || ' ' || icon || ' ' || COALESCE(unit_singular || '/' || unit_plural, '-')
 		FROM entitlement
@@ -254,9 +266,76 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 		 AND ul.report_seq = eu.report_seq
 		 AND ul.window_start IS NOT DISTINCT FROM eu.period_start
 		 AND ul.value_after = (eu.value->>'value')::numeric
-		WHERE eu.organization_id = $1
+		WHERE eu.organization_id = $1 AND e.limit_scope = 'INSTANCE'
 		  AND (eu.report_seq <> CASE WHEN e.type = 'NUMBER_AI_CREDIT' THEN 3 ELSE 1 END OR ul.report_seq IS NULL)
 	`, orgID), "a seeded counter has no matching journal row")
+
+	// The combined entitlement and the per-resource one, as the API stores
+	// them: Monthly Activity sums orders and half the reservations and has
+	// no grant and no counter of its own, and Tables per Location counts per
+	// resource and is no source.
+	require.Equal(t, []string{"monthly-activity COMBINED_USAGE INSTANCE", "tables-per-location CALCULATED_USAGE RESOURCE"}, stringColumn(t, ctx, testDB, `
+		SELECT slug || ' ' || usage_source::text || ' ' || limit_scope::text
+		FROM entitlement
+		WHERE organization_id = $1 AND (usage_source <> 'CALCULATED_USAGE' OR limit_scope <> 'INSTANCE')
+		ORDER BY slug
+	`, orgID))
+	require.Equal(t, []string{"monthly-orders 1", "monthly-reservations 0.5"}, stringColumn(t, ctx, testDB, `
+		SELECT s.slug || ' ' || trim_scale(es.weight)::text
+		FROM entitlement_source es
+		       JOIN entitlement c ON c.id = es.combined_entitlement_id
+		       JOIN entitlement s ON s.id = es.source_entitlement_id
+		WHERE es.organization_id = $1 AND c.slug = 'monthly-activity'
+		ORDER BY s.slug
+	`, orgID))
+	require.Zero(t, countRows(t, ctx, testDB, `
+		SELECT (SELECT COUNT(*) FROM license_entitlement le JOIN entitlement e ON e.id = le.entitlement_id
+		        WHERE le.organization_id = $1 AND e.slug = 'monthly-activity')
+		     + (SELECT COUNT(*) FROM entitlement_usage eu JOIN entitlement e ON e.id = eu.entitlement_id
+		        WHERE eu.organization_id = $1 AND e.slug = 'monthly-activity')
+	`, orgID), "a combined entitlement has no grant and no counter")
+	// Every version grants the two new grantable ones.
+	require.Equal(t, 6, countRows(t, ctx, testDB, `
+		SELECT COUNT(*) FROM license_entitlement le JOIN entitlement e ON e.id = le.entitlement_id
+		WHERE le.organization_id = $1 AND e.slug = 'monthly-reservations'
+	`, orgID))
+	require.Equal(t, 6, countRows(t, ctx, testDB, `
+		SELECT COUNT(*) FROM license_entitlement le JOIN entitlement e ON e.id = le.entitlement_id
+		WHERE le.organization_id = $1 AND e.slug = 'tables-per-location'
+	`, orgID))
+
+	// One table counter per location, each journalled under its key, and the
+	// pair's row is the highest of them, at the count of reports it took:
+	// what the entitlement's own usage reads. Sakura Tokyo's Shibuya flagship
+	// sits at Premium's 120.
+	require.Equal(t, []string{
+		"demo-restaurant-prod downtown 38", "demo-restaurant-prod riverside 22",
+		"kappa-kyoto-prod arashiyama 24", "kappa-kyoto-prod gion 56",
+		"ninja-osaka-delivery umeda 18", "ninja-osaka-prod namba 14",
+		"sakura-tokyo-demo shibuya 8",
+		"sakura-tokyo-prod ginza 46", "sakura-tokyo-prod shibuya 120", "sakura-tokyo-prod shinjuku 32",
+	}, stringColumn(t, ctx, testDB, `
+		SELECT i.slug || ' ' || ru.resource_key || ' ' || (ru.value->>'value')
+		FROM entitlement_resource_usage ru
+		       JOIN instance i ON i.id = ru.instance_id
+		       JOIN entitlement e ON e.id = ru.entitlement_id
+		       JOIN usage_ledger ul
+		         ON ul.instance_id = ru.instance_id AND ul.entitlement_id = ru.entitlement_id
+		        AND ul.resource_key = ru.resource_key AND ul.value_after = (ru.value->>'value')::numeric
+		WHERE ru.organization_id = $1 AND e.slug = 'tables-per-location'
+		ORDER BY i.slug, ru.resource_key
+	`, orgID))
+	require.Equal(t, []string{
+		"demo-restaurant-prod 38 2", "kappa-kyoto-prod 56 2", "ninja-osaka-delivery 18 1",
+		"ninja-osaka-prod 14 1", "sakura-tokyo-demo 8 1", "sakura-tokyo-prod 120 3",
+	}, stringColumn(t, ctx, testDB, `
+		SELECT i.slug || ' ' || (eu.value->>'value') || ' ' || eu.report_seq
+		FROM entitlement_usage eu
+		       JOIN instance i ON i.id = eu.instance_id
+		       JOIN entitlement e ON e.id = eu.entitlement_id
+		WHERE eu.organization_id = $1 AND e.slug = 'tables-per-location'
+		ORDER BY i.slug
+	`, orgID))
 	// seedAI commits three synthetic calls for each of the six instances. Each
 	// call goes through the shared writer, so all eighteen need journal entries.
 	require.Equal(t, 18, countRows(t, ctx, testDB, `
@@ -654,7 +733,12 @@ func TestDemoNotificationsOpenWhatTheyAreAbout(t *testing.T) {
 	for title, link := range expectedLinks {
 		expected[title] = []string{link}
 	}
-	for _, entitlement := range []string{"Delivery Drivers", "Delivery Tracking", "Locations", "Menu Items", "Monthly Orders", "Support Tier"} {
+	// A combined entitlement is assigned to no version: Monthly Activity has
+	// no notification of its own.
+	for _, entitlement := range []string{"Monthly Reservations", "Tables per Location"} {
+		expected[entitlement+" was assigned to Starter"] = []string{"/catalog/licenses/starter"}
+	}
+	for _, entitlement := range []string{"Delivery Drivers", "Delivery Tracking", "Locations", "Menu Items", "Monthly Orders", "Support Tier", "Monthly Reservations", "Tables per Location"} {
 		expected[entitlement+" was assigned to Premium"] = []string{"/catalog/licenses/premium", "/catalog/licenses/premium-v2", "/catalog/licenses/premium-v3"}
 		expected[entitlement+" was assigned to Standard"] = []string{"/catalog/licenses/standard", "/catalog/licenses/standard-v2"}
 	}

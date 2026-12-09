@@ -185,6 +185,15 @@ func TestEveryDemoOperationUsesCoreScopeChecks(t *testing.T) {
 		"update license notes": func() error {
 			return port.UpdateLicenseEntitlementNotes(ctx, "license", []seed.CellNote{{EntitlementSlug: "entitlement", Note: "why"}})
 		},
+		"create shaped entitlement": func() error {
+			return port.CreateShapedEntitlement(ctx, sdk.EntitlementInput{}, seed.EntitlementShape{PerResource: true})
+		},
+		"update shaped entitlement": func() error {
+			return port.UpdateShapedEntitlement(ctx, "entitlement", sdk.EntitlementInput{}, seed.EntitlementShape{PerResource: true})
+		},
+		"report resource usage": func() error {
+			return port.ReportResourceUsage(ctx, "instance", "entitlement", "resource", sdk.UsageReportInput{})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			before := resolved

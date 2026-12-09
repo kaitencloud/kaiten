@@ -16,6 +16,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/instances/patchinstance"
 	"github.com/kaitencloud/kaiten/api/internal/modules/instances/reportentitlementusagemetric"
 	instanceschema "github.com/kaitencloud/kaiten/api/internal/modules/instances/schema"
+	"github.com/kaitencloud/kaiten/api/internal/modules/instances/usage"
 	"github.com/kaitencloud/kaiten/api/internal/modules/metadatafields/archivemetadatafield"
 	"github.com/kaitencloud/kaiten/api/internal/modules/metadatafields/createmetadatafield"
 	"github.com/kaitencloud/kaiten/api/internal/modules/metadatafields/getmetadatafields"
@@ -143,6 +144,29 @@ func (a adapter) reportUsage(ctx context.Context, instance, entitlement string, 
 		_, err := k.Instances().ReportEntitlementUsage(ctx, cl, instance, entitlement, usageCommand(in))
 		return err
 	})
+}
+
+func (a adapter) reportResourceUsage(ctx context.Context, instance, entitlement, resource string, in sdk.UsageReportInput) error {
+	return execute(a, ctx, func(ctx context.Context, k *kaiten.Kaiten, cl caller.OrganizationCaller) error {
+		cmd, err := resourceUsageCommand(resource, in)
+		if err != nil {
+			return err
+		}
+		_, err = k.Instances().ReportEntitlementUsage(ctx, cl, instance, entitlement, cmd)
+		return err
+	})
+}
+
+// resourceUsageCommand is usageCommand for one resource, whose key the
+// resource route checks before the use case sees it: so does this.
+func resourceUsageCommand(resource string, in sdk.UsageReportInput) (*reportentitlementusagemetric.Command, error) {
+	if !usage.ValidResourceKey(resource) {
+		return nil, apierrors.Validation("ReportEntitlementUsageMetric.InvalidResourceKey",
+			"resourceKey must be 1 to 128 characters of letters, digits, '.', '_', ':' and '-', and neither '.' nor '..'")
+	}
+	cmd := usageCommand(in)
+	cmd.ResourceKey = &resource
+	return cmd, nil
 }
 
 func metadataResult(f *metadataschema.MetadataField) sdk.MetadataField {

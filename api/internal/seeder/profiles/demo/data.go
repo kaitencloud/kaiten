@@ -166,6 +166,16 @@ const (
 //
 // The sale unit is what a metered price bills per: its labels, and the factor
 // of units in one sale unit. All three or none, on top of the unit labels.
+//
+// UsageSource and Sources make a NUMBER entitlement combined (COMBINED_USAGE):
+// its usage is the weighted sum of its sources' usage, computed when it is
+// read, so it is granted by no License and reported on by no instance. Its
+// sources must be summable and share one window, which it takes; the seed
+// spells that window out, and the API accepts it only when it is theirs.
+//
+// LimitScope RESOURCE makes a NUMBER entitlement count per resource: one
+// counter per resource of the instance, each against the same limit, seeded
+// from an instance's ResourceUsageValues. Nil is the default, INSTANCE.
 type entitlementDef struct {
 	Name              string
 	Slug              string
@@ -173,6 +183,9 @@ type entitlementDef struct {
 	GroupSlugs        []string
 	Type              entitlementschema.Type
 	AggregationMethod *entitlementschema.AggregationMethod
+	UsageSource       *entitlementschema.UsageSource
+	Sources           []entitlementschema.EntitlementSource
+	LimitScope        *entitlementschema.LimitScope
 	ResetPeriod       *period.ResetPeriod
 	ResetAnchor       *period.ResetAnchor
 	Icon              string
@@ -211,9 +224,9 @@ var entitlements = []entitlementDef{
 		GroupSlugs:        []string{"restaurant-operations"},
 		Type:              entitlementschema.Number,
 		AggregationMethod: ptr.To(entitlementschema.Sum),
-		// The one periodic entitlement: orders count per calendar month, as
-		// its name says. Menu items, delivery drivers and locations are
-		// lifetime counters.
+		// Periodic: orders count per calendar month, as its name says, and
+		// so do reservations and the activity that sums both. Menu items,
+		// delivery drivers, locations and tables are lifetime counters.
 		ResetPeriod:  ptr.To(period.Month),
 		ResetAnchor:  ptr.To(period.Calendar),
 		Icon:         "lucide:shopping-cart",
@@ -274,6 +287,70 @@ var entitlements = []entitlementDef{
 		Icon:         "lucide:life-buoy",
 		UserFacing:   true,
 		DisplayOrder: 6,
+	},
+	// The three below show a combined entitlement and a per-resource one. A
+	// combined entitlement sums counters aggregated by SUM or COUNT on one
+	// window, and monthly-orders was the only such counter, so Monthly
+	// Reservations is the second source Monthly Activity sums. They come after
+	// the first six in display order, which keeps those six where they are.
+	{
+		Name:              "Monthly Reservations",
+		Slug:              "monthly-reservations",
+		Description:       "Table reservations a restaurant can take per month.",
+		GroupSlugs:        []string{"restaurant-operations"},
+		Type:              entitlementschema.Number,
+		AggregationMethod: ptr.To(entitlementschema.Sum),
+		// On monthly-orders' window, so that the two can be summed.
+		ResetPeriod:  ptr.To(period.Month),
+		ResetAnchor:  ptr.To(period.Calendar),
+		Icon:         "lucide:calendar-check",
+		UnitSingular: ptr.To("reservation"),
+		UnitPlural:   ptr.To("reservations"),
+		UserFacing:   true,
+		DisplayOrder: 7,
+	},
+	{
+		// Shown, not enforced: no License grants it and nothing is reported
+		// on it. The console and the customer portal show a combined
+		// entitlement's total only where it is user facing, and the pricing
+		// table lists it with the weighted sum of what each plan grants of
+		// its sources, so it is user facing like the rest.
+		Name:              "Monthly Activity",
+		Slug:              "monthly-activity",
+		Description:       "Orders and reservations as one figure: a reservation counts for half an order. Shown, not enforced.",
+		GroupSlugs:        []string{"restaurant-operations"},
+		Type:              entitlementschema.Number,
+		AggregationMethod: ptr.To(entitlementschema.Sum),
+		UsageSource:       ptr.To(entitlementschema.CombinedUsage),
+		Sources: []entitlementschema.EntitlementSource{
+			{EntitlementSlug: "monthly-orders", Weight: "1"},
+			{EntitlementSlug: "monthly-reservations", Weight: "0.5"},
+		},
+		// Its sources' window, which it would take anyway.
+		ResetPeriod:  ptr.To(period.Month),
+		ResetAnchor:  ptr.To(period.Calendar),
+		Icon:         "lucide:activity",
+		UnitSingular: ptr.To("order"),
+		UnitPlural:   ptr.To("orders"),
+		UserFacing:   true,
+		DisplayOrder: 8,
+	},
+	{
+		// One counter per location of the instance, each against the same
+		// limit: a lifetime count of things, aggregated by LATEST like the
+		// dataset's other counts.
+		Name:              "Tables per Location",
+		Slug:              "tables-per-location",
+		Description:       "Tables each restaurant location can seat and manage.",
+		GroupSlugs:        []string{"restaurant-operations"},
+		Type:              entitlementschema.Number,
+		AggregationMethod: ptr.To(entitlementschema.Latest),
+		LimitScope:        ptr.To(entitlementschema.LimitScopeResource),
+		Icon:              "lucide:armchair",
+		UnitSingular:      ptr.To("table"),
+		UnitPlural:        ptr.To("tables"),
+		UserFacing:        true,
+		DisplayOrder:      9,
 	},
 }
 
@@ -541,6 +618,8 @@ var licenseEntitlementValues = map[string]map[string]entitlementGrant{
 		"delivery-tracking": {
 			Value: map[string]any{"type": "boolean", "value": false},
 		},
+		"monthly-reservations": {Value: map[string]any{"type": "number", "value": int32(50)}, LimitCapExceededOveragePercent: ptr.To(int32(0))},
+		"tables-per-location":  {Value: map[string]any{"type": "number", "value": int32(15)}, LimitCapExceededOveragePercent: ptr.To(int32(0))},
 		"support-tier": {
 			Value: map[string]any{"type": "object", "value": map[string]any{
 				"tier": "community", "channels": []string{"community-forum"}, "response_sla_hours": nil,
@@ -548,10 +627,12 @@ var licenseEntitlementValues = map[string]map[string]entitlementGrant{
 		},
 	},
 	"Standard": {
-		"menu-items":       {Value: map[string]any{"type": "number", "value": int32(10)}, LimitCapExceededOveragePercent: ptr.To(int32(10))},
-		"monthly-orders":   {Value: map[string]any{"type": "number", "value": int32(100)}, LimitCapExceededOveragePercent: ptr.To(int32(10))},
-		"delivery-drivers": {Value: map[string]any{"type": "number", "value": int32(5)}, LimitCapExceededOveragePercent: ptr.To(int32(10))},
-		"locations":        {Value: map[string]any{"type": "number", "value": int32(3)}, LimitCapExceededOveragePercent: ptr.To(int32(10))},
+		"menu-items":           {Value: map[string]any{"type": "number", "value": int32(10)}, LimitCapExceededOveragePercent: ptr.To(int32(10))},
+		"monthly-orders":       {Value: map[string]any{"type": "number", "value": int32(100)}, LimitCapExceededOveragePercent: ptr.To(int32(10))},
+		"delivery-drivers":     {Value: map[string]any{"type": "number", "value": int32(5)}, LimitCapExceededOveragePercent: ptr.To(int32(10))},
+		"locations":            {Value: map[string]any{"type": "number", "value": int32(3)}, LimitCapExceededOveragePercent: ptr.To(int32(10))},
+		"monthly-reservations": {Value: map[string]any{"type": "number", "value": int32(300)}, LimitCapExceededOveragePercent: ptr.To(int32(10))},
+		"tables-per-location":  {Value: map[string]any{"type": "number", "value": int32(40)}, LimitCapExceededOveragePercent: ptr.To(int32(10))},
 		"delivery-tracking": {
 			Value: map[string]any{"type": "boolean", "value": true},
 		},
@@ -569,6 +650,8 @@ var licenseEntitlementValues = map[string]map[string]entitlementGrant{
 			Value:                          map[string]any{"type": "number", "value": entitlementvalue.UnlimitedThreshold},
 			LimitCapExceededOveragePercent: ptr.To(entitlementvalue.UnlimitedOveragePercent),
 		},
+		"monthly-reservations": {Value: map[string]any{"type": "number", "value": int32(3000)}, LimitCapExceededOveragePercent: ptr.To(int32(20))},
+		"tables-per-location":  {Value: map[string]any{"type": "number", "value": int32(120)}, LimitCapExceededOveragePercent: ptr.To(int32(20))},
 		"delivery-tracking": {
 			Value: map[string]any{"type": "boolean", "value": true},
 		},
@@ -668,6 +751,15 @@ type usageEntry struct {
 	EventCount int32
 }
 
+// resourceUsage is one resource's counter under an entitlement that counts
+// per resource: the resource's key, as the vendor's code names it, and its
+// usage.
+type resourceUsage struct {
+	Key        string
+	Value      int32
+	EventCount int32
+}
+
 type instanceDef struct {
 	Slug        string
 	NameSuffix  string
@@ -696,8 +788,12 @@ type instanceDef struct {
 	// instance.
 	CreatedAt time.Time
 	// UsageValues maps entitlement slug → usage value/event-count for this
-	// instance. Only NUMBER-type entitlements need usage values.
+	// instance. Only NUMBER-type entitlements that count per instance need
+	// usage values, and never a combined one, which is computed.
 	UsageValues map[string]usageEntry
+	// ResourceUsageValues maps the slug of an entitlement that counts per
+	// resource → each resource's counter, in the order they are written.
+	ResourceUsageValues map[string][]resourceUsage
 }
 
 // MetadataPayload is the metadata the instance is created with.
@@ -728,10 +824,18 @@ var customers = []customerDef{
 				CreatedAt: time.Date(2026, 7, 2, 9, 0, 0, 0, time.UTC),
 				Metadata:  map[string]any{"betaAccess": []string{betaFlagSlug}},
 				UsageValues: map[string]usageEntry{
-					"menu-items":       {Value: 42, EventCount: 12},
-					"monthly-orders":   {Value: 730, EventCount: 730},
-					"delivery-drivers": {Value: 8, EventCount: 5},
-					"locations":        {Value: 3, EventCount: 3},
+					"menu-items":           {Value: 42, EventCount: 12},
+					"monthly-orders":       {Value: 730, EventCount: 730},
+					"delivery-drivers":     {Value: 8, EventCount: 5},
+					"locations":            {Value: 3, EventCount: 3},
+					"monthly-reservations": {Value: 1180, EventCount: 8},
+				},
+				ResourceUsageValues: map[string][]resourceUsage{
+					"tables-per-location": {
+						{Key: "shibuya", Value: 120, EventCount: 6},
+						{Key: "ginza", Value: 46, EventCount: 4},
+						{Key: "shinjuku", Value: 32, EventCount: 3},
+					},
 				},
 			},
 			{
@@ -741,10 +845,16 @@ var customers = []customerDef{
 				Status:    instanceschema.InstanceStatusMaintenance,
 				CreatedAt: time.Date(2026, 7, 2, 9, 20, 0, 0, time.UTC),
 				UsageValues: map[string]usageEntry{
-					"menu-items":       {Value: 3, EventCount: 3},
-					"monthly-orders":   {Value: 7, EventCount: 7},
-					"delivery-drivers": {Value: 1, EventCount: 1},
-					"locations":        {Value: 1, EventCount: 1},
+					"menu-items":           {Value: 3, EventCount: 3},
+					"monthly-orders":       {Value: 7, EventCount: 7},
+					"delivery-drivers":     {Value: 1, EventCount: 1},
+					"locations":            {Value: 1, EventCount: 1},
+					"monthly-reservations": {Value: 12, EventCount: 4},
+				},
+				ResourceUsageValues: map[string][]resourceUsage{
+					"tables-per-location": {
+						{Key: "shibuya", Value: 8, EventCount: 2},
+					},
 				},
 			},
 		},
@@ -762,10 +872,16 @@ var customers = []customerDef{
 				CreatedAt: time.Date(2026, 7, 2, 9, 10, 0, 0, time.UTC),
 				Metadata:  map[string]any{"betaOptIn": []string{betaFlagSlug}},
 				UsageValues: map[string]usageEntry{
-					"menu-items":       {Value: 5, EventCount: 4},
-					"monthly-orders":   {Value: 18, EventCount: 18},
-					"delivery-drivers": {Value: 1, EventCount: 1},
-					"locations":        {Value: 1, EventCount: 1},
+					"menu-items":           {Value: 5, EventCount: 4},
+					"monthly-orders":       {Value: 18, EventCount: 18},
+					"delivery-drivers":     {Value: 1, EventCount: 1},
+					"locations":            {Value: 1, EventCount: 1},
+					"monthly-reservations": {Value: 46, EventCount: 8},
+				},
+				ResourceUsageValues: map[string][]resourceUsage{
+					"tables-per-location": {
+						{Key: "namba", Value: 14, EventCount: 3},
+					},
 				},
 			},
 			{
@@ -779,10 +895,16 @@ var customers = []customerDef{
 				Status:    instanceschema.InstanceStatusHealthy,
 				CreatedAt: time.Date(2026, 8, 18, 10, 0, 0, 0, time.UTC),
 				UsageValues: map[string]usageEntry{
-					"menu-items":       {Value: 4, EventCount: 4},
-					"monthly-orders":   {Value: 26, EventCount: 26},
-					"delivery-drivers": {Value: 3, EventCount: 3},
-					"locations":        {Value: 1, EventCount: 1},
+					"menu-items":           {Value: 4, EventCount: 4},
+					"monthly-orders":       {Value: 26, EventCount: 26},
+					"delivery-drivers":     {Value: 3, EventCount: 3},
+					"locations":            {Value: 1, EventCount: 1},
+					"monthly-reservations": {Value: 34, EventCount: 8},
+				},
+				ResourceUsageValues: map[string][]resourceUsage{
+					"tables-per-location": {
+						{Key: "umeda", Value: 18, EventCount: 2},
+					},
 				},
 			},
 		},
@@ -806,10 +928,17 @@ var customers = []customerDef{
 					"betaOptOut": []string{betaFlagSlug},
 				},
 				UsageValues: map[string]usageEntry{
-					"menu-items":       {Value: 6, EventCount: 3},
-					"monthly-orders":   {Value: 41, EventCount: 41},
-					"delivery-drivers": {Value: 2, EventCount: 2},
-					"locations":        {Value: 2, EventCount: 2},
+					"menu-items":           {Value: 6, EventCount: 3},
+					"monthly-orders":       {Value: 41, EventCount: 41},
+					"delivery-drivers":     {Value: 2, EventCount: 2},
+					"locations":            {Value: 2, EventCount: 2},
+					"monthly-reservations": {Value: 96, EventCount: 8},
+				},
+				ResourceUsageValues: map[string][]resourceUsage{
+					"tables-per-location": {
+						{Key: "downtown", Value: 38, EventCount: 5},
+						{Key: "riverside", Value: 22, EventCount: 3},
+					},
 				},
 			},
 		},
@@ -830,10 +959,17 @@ var customers = []customerDef{
 				Status:    instanceschema.InstanceStatusHealthy,
 				CreatedAt: time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC),
 				UsageValues: map[string]usageEntry{
-					"menu-items":       {Value: 31, EventCount: 9},
-					"monthly-orders":   {Value: 412, EventCount: 412},
-					"delivery-drivers": {Value: 5, EventCount: 5},
-					"locations":        {Value: 2, EventCount: 2},
+					"menu-items":           {Value: 31, EventCount: 9},
+					"monthly-orders":       {Value: 412, EventCount: 412},
+					"delivery-drivers":     {Value: 5, EventCount: 5},
+					"locations":            {Value: 2, EventCount: 2},
+					"monthly-reservations": {Value: 654, EventCount: 8},
+				},
+				ResourceUsageValues: map[string][]resourceUsage{
+					"tables-per-location": {
+						{Key: "gion", Value: 56, EventCount: 4},
+						{Key: "arashiyama", Value: 24, EventCount: 2},
+					},
 				},
 			},
 		},
@@ -841,8 +977,21 @@ var customers = []customerDef{
 }
 
 // usageEntitlementOrder defines the deterministic iteration order for usage
-// values, avoiding map iteration non-determinism.
-var usageEntitlementOrder = []string{"menu-items", "monthly-orders", "delivery-drivers", "locations"}
+// values, avoiding map iteration non-determinism. monthly-activity is not in
+// it: a combined entitlement is computed from its sources, never reported on.
+//
+// Every instance with usage has its monthly reservations too, beside its
+// orders: a booking system reports them once a day, in batches, hence eight
+// reports for most of a month's count. Each instance has a table counter for
+// each of its locations, as many as its locations usage says, and three sit
+// at or near their License's limit: Sakura Tokyo's Shibuya flagship at
+// Premium's 120, Ninja Osaka's Namba at 14 of Starter's hard 15, and the demo
+// restaurant's downtown site at 38 of Standard's 40.
+var usageEntitlementOrder = []string{"menu-items", "monthly-orders", "delivery-drivers", "locations", "monthly-reservations"}
+
+// resourceUsageEntitlementOrder is usageEntitlementOrder for the entitlements
+// that count per resource.
+var resourceUsageEntitlementOrder = []string{"tables-per-location"}
 
 // ── Deployment Zones ───────────────────────────────────────────────────────
 

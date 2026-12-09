@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -1174,7 +1175,9 @@ func TestSeed_GrantsEveryVersionWithItsAllowance(t *testing.T) {
 		grants[license+" "+fake.bodies[i]["entitlementSlug"].(string)] = fake.bodies[i]
 		total++
 	}
-	assert.Equal(t, 35, total, "six versions, six grants each, but Premium v3, which withholds its drivers")
+	// Through this port: Tables per Location is left out, the SDK unable to
+	// say it counts per resource (TestSeed_LeavesOutWhatThePublicSDKCannotExpress).
+	assert.Equal(t, 41, total, "six versions, seven grants each, but Premium v3, which withholds its drivers")
 	assert.NotContains(t, grants, "premium-v3 delivery-drivers", "Premium v3's drivers are its cell to decide")
 
 	numeric := func(value float64) map[string]any { return map[string]any{"type": "number", "value": value} }
@@ -1182,13 +1185,16 @@ func TestSeed_GrantsEveryVersionWithItsAllowance(t *testing.T) {
 		value   map[string]any
 		percent float64
 	}{
-		"starter menu-items":           {numeric(5), 0},
-		"standard monthly-orders":      {numeric(100), 10},
-		"standard-v2 delivery-drivers": {numeric(5), 10},
-		"premium delivery-drivers":     {numeric(5), 20},
-		"premium-v2 delivery-drivers":  {numeric(10), 20},
-		"premium-v3 menu-items":        {numeric(100), 20},
-		"premium-v2 locations":         {numeric(-1), -1},
+		"starter menu-items":               {numeric(5), 0},
+		"standard monthly-orders":          {numeric(100), 10},
+		"standard-v2 delivery-drivers":     {numeric(5), 10},
+		"premium delivery-drivers":         {numeric(5), 20},
+		"premium-v2 delivery-drivers":      {numeric(10), 20},
+		"premium-v3 menu-items":            {numeric(100), 20},
+		"premium-v2 locations":             {numeric(-1), -1},
+		"starter monthly-reservations":     {numeric(50), 0},
+		"standard-v2 monthly-reservations": {numeric(300), 10},
+		"premium-v3 monthly-reservations":  {numeric(3000), 20},
 	} {
 		require.Containsf(t, grants, grant, "grant %s", grant)
 		assert.Equalf(t, want.value, grants[grant]["value"], "%s value", grant)
@@ -1306,7 +1312,289 @@ func TestLicenseNotesFollowTheMatrixRules(t *testing.T) {
 	assert.Equal(t, 3, onPublished)
 }
 
-// TestSeed_CountsMonthlyOrdersPerCalendarMonth pins the one periodic entitlement.
+// shapedWrite is one write of the in-process port's shaped operations, as a
+// test records it.
+type shapedWrite struct {
+	Slug  string
+	Input sdk.EntitlementInput
+	Shape EntitlementShape
+}
+
+// withInProcessShapes gives an SDK-backed port the operations only the
+// in-process one has, recording each call among the fake's own -- "SHAPED
+// {slug}" and "RESOURCE {instance}/{entitlement}/{key} {value}" -- with the
+// bearer it was made with, so that order and author read as for any other.
+func withInProcessShapes(t *testing.T, fake *fakeKaiten, core Core) (Core, *[]shapedWrite) {
+	t.Helper()
+	var shaped []shapedWrite
+	note := func(ctx context.Context, call string) {
+		p, _ := principal.FromContext(ctx)
+		fake.calls = append(fake.calls, call)
+		fake.bearers = append(fake.bearers, "Bearer "+p.Token)
+		fake.bodies = append(fake.bodies, nil)
+	}
+	core.CreateShapedEntitlement = func(ctx context.Context, in sdk.EntitlementInput, shape EntitlementShape) error {
+		note(ctx, "SHAPED "+*in.Slug)
+		fake.entitlements[*in.Slug] = true
+		shaped = append(shaped, shapedWrite{Slug: *in.Slug, Input: in, Shape: shape})
+		return nil
+	}
+	core.UpdateShapedEntitlement = func(_ context.Context, slug string, _ sdk.EntitlementInput, _ EntitlementShape) error {
+		t.Fatalf("nothing to take over: %s", slug)
+		return nil
+	}
+	core.ReportResourceUsage = func(ctx context.Context, instance, entitlement, resource string, in sdk.UsageReportInput) error {
+		assert.Equal(t, sdk.Append, in.Behavior)
+		note(ctx, fmt.Sprintf("RESOURCE %s/%s/%s %v", instance, entitlement, resource, in.Value))
+		return nil
+	}
+	return core, &shaped
+}
+
+// TestSeed_CreatesTheCombinedAndPerResourceEntitlementsInProcess pins what a
+// port that reaches Core in process writes: Monthly Activity combined, summing
+// orders and half the reservations, created after both; Tables per Location
+// counting per resource, granted by every version, its usage replayed resource
+// by resource once the instances exist; all as Ops Team. Nothing grants the
+// combined one or reports on it.
+func TestSeed_CreatesTheCombinedAndPerResourceEntitlementsInProcess(t *testing.T) {
+	fake := newFakeKaiten(t)
+	server := fake.server()
+	t.Cleanup(server.Close)
+	core, shaped := withInProcessShapes(t, fake, newSDKClient(t, server.URL))
+
+	_, err := Seed(callerContext(), core)
+	require.NoError(t, err)
+
+	require.Len(t, *shaped, 2)
+	activity, tables := (*shaped)[0], (*shaped)[1]
+	assert.Equal(t, "monthly-activity", activity.Slug)
+	assert.Equal(t, EntitlementShape{Sources: []EntitlementSource{
+		{EntitlementSlug: "monthly-orders", Weight: "1"},
+		{EntitlementSlug: "monthly-reservations", Weight: "0.5"},
+	}}, activity.Shape)
+	assert.Equal(t, aggregationSum, *activity.Input.AggregationMethod)
+	assert.Equal(t, resetMonthly, *activity.Input.ResetPeriod)
+	assert.Equal(t, resetCalendar, *activity.Input.ResetAnchor)
+	assert.True(t, *activity.Input.UserFacing)
+	assert.Nil(t, activity.Input.WarningThresholdPercent, "a combined entitlement has no warning threshold")
+	assert.Equal(t, "tables-per-location", tables.Slug)
+	assert.Equal(t, EntitlementShape{PerResource: true}, tables.Shape)
+	assert.Equal(t, aggregationLatest, *tables.Input.AggregationMethod)
+	assert.Nil(t, tables.Input.ResetPeriod, "a lifetime counter")
+	assert.Zero(t, fake.count("POST /entitlements monthly-activity"), "never a plain NUMBER in its place")
+	assert.Zero(t, fake.count("POST /entitlements tables-per-location"), "never a plain NUMBER in its place")
+	requireBefore(t, fake.calls, "POST /entitlements monthly-orders", "SHAPED monthly-activity")
+	requireBefore(t, fake.calls, "POST /entitlements monthly-reservations", "SHAPED monthly-activity")
+
+	granted := map[string]int{}
+	for i, call := range fake.calls {
+		if strings.HasPrefix(call, "POST /licenses/") && strings.HasSuffix(call, "/entitlements") {
+			granted[fake.bodies[i]["entitlementSlug"].(string)]++
+		}
+	}
+	assert.Equal(t, 6, granted["tables-per-location"], "every version grants it")
+	assert.Equal(t, 6, granted["monthly-reservations"], "every version grants it")
+	assert.Zero(t, granted["monthly-activity"], "a combined entitlement is granted by no License")
+	assert.Empty(t, fake.callsWith("monthly-activity/usage"), "nor reported on")
+
+	opsTeam := fake.active("ops-team")
+	require.Len(t, opsTeam, 1)
+	reports := 0
+	for _, c := range customerDefs {
+		for _, inst := range c.Instances {
+			for _, resource := range inst.ResourceUsageValues["tables-per-location"] {
+				prefix := "RESOURCE " + inst.Slug + "/tables-per-location/" + resource.Key + " "
+				calls := fake.callsWith(prefix)
+				require.Lenf(t, calls, int(resource.EventCount), "%s reports", prefix)
+				assert.Equalf(t, prefix+fmt.Sprint(resource.Value), calls[len(calls)-1], "%s ends at its value", prefix)
+				requireBefore(t, fake.calls, "POST /instances "+inst.Slug, calls[0])
+				reports += int(resource.EventCount)
+			}
+		}
+	}
+	assert.Equal(t, 34, reports)
+	for i, call := range fake.calls {
+		if strings.HasPrefix(call, "SHAPED ") || strings.HasPrefix(call, "RESOURCE ") {
+			assert.Equalf(t, "Bearer "+opsTeam[0].Secret, fake.bearers[i], "%s is made as Ops Team", call)
+		}
+	}
+}
+
+// TestSeed_LeavesOutWhatThePublicSDKCannotExpress keeps the SDK-backed port
+// honest: the pinned SDK can say neither a combined entitlement nor one that
+// counts per resource, so that port creates neither -- no plain NUMBER in their
+// place -- grants and reports nothing on them, and seeds the rest, Monthly
+// Reservations included.
+func TestSeed_LeavesOutWhatThePublicSDKCannotExpress(t *testing.T) {
+	fake := newFakeKaiten(t)
+	server := fake.server()
+	t.Cleanup(server.Close)
+
+	core := newSDKClient(t, server.URL)
+	require.Nil(t, core.CreateShapedEntitlement)
+	require.Nil(t, core.UpdateShapedEntitlement)
+	require.Nil(t, core.ReportResourceUsage)
+	_, err := Seed(callerContext(), core)
+	require.NoError(t, err)
+
+	assert.Empty(t, fake.callsWith("monthly-activity"))
+	assert.Empty(t, fake.callsWith("tables-per-location"))
+	for i, call := range fake.calls {
+		if strings.HasSuffix(call, "/entitlements") && fake.bodies[i] != nil {
+			assert.NotEqualf(t, "tables-per-location", fake.bodies[i]["entitlementSlug"], "%s grants what this port did not create", call)
+		}
+	}
+	reservations := fake.body("POST /entitlements monthly-reservations")
+	assert.Equal(t, "MONTH", reservations["resetPeriod"])
+	assert.Equal(t, "CALENDAR", reservations["resetAnchor"])
+	assert.Equal(t, "SUM", reservations["aggregationMethod"])
+}
+
+// TestCombinedAndPerResourceEntitlementsFollowTheAPIRules checks the dataset
+// against the rules create-entitlement and the resource route keep, as the OSS
+// profile's data tests do, so a change that breaks one fails here rather than
+// in a hosted seed: the combined entitlement sums two or more summable NUMBER
+// sources on its own window, none of them combined or per resource, and is
+// granted and reported on nowhere; the per-resource one is metered by no price;
+// every instance has one table counter per location, under a key the API
+// takes, within what its License grants and one at the limit; and every
+// instance that reports orders reports reservations within its allowance.
+func TestCombinedAndPerResourceEntitlementsFollowTheAPIRules(t *testing.T) {
+	bySlug := map[string]entitlementDef{}
+	for _, e := range entitlementDefs {
+		bySlug[e.Slug] = e
+	}
+
+	var combined, perResource []string
+	for _, e := range entitlementDefs {
+		if e.Shape.PerResource {
+			perResource = append(perResource, e.Slug)
+			assert.Equal(t, numberEntitlementType, e.Type, e.Slug)
+			assert.Empty(t, e.Shape.Sources, "%s: a combined entitlement counts per instance", e.Slug)
+			for _, l := range licenseDefs {
+				for _, version := range l.Versions {
+					for _, price := range version.Prices {
+						assert.NotEqualf(t, e.Slug, deref(price.MeteredEntitlementSlug), "a price of %s meters %s", l.Name, e.Slug)
+					}
+				}
+			}
+		}
+		if len(e.Shape.Sources) == 0 {
+			continue
+		}
+		combined = append(combined, e.Slug)
+		assert.Equal(t, numberEntitlementType, e.Type, e.Slug)
+		assert.Equal(t, aggregationSum, *e.AggregationMethod, e.Slug)
+		assert.GreaterOrEqual(t, len(e.Shape.Sources), 2, e.Slug)
+		seen := map[string]bool{}
+		for _, source := range e.Shape.Sources {
+			assert.Falsef(t, seen[source.EntitlementSlug], "%s names %s twice", e.Slug, source.EntitlementSlug)
+			seen[source.EntitlementSlug] = true
+			assert.Regexp(t, `^[0-9]{1,8}(\.[0-9]{1,10})?$`, source.Weight)
+			src, ok := bySlug[source.EntitlementSlug]
+			require.Truef(t, ok, "%s sums unknown %s", e.Slug, source.EntitlementSlug)
+			assert.Equalf(t, numberEntitlementType, src.Type, "%s sums %s", e.Slug, src.Slug)
+			assert.Truef(t, src.Shape.Plain(), "%s sums %s, combined or per resource", e.Slug, src.Slug)
+			assert.Containsf(t, []sdk.EntitlementAggregationMethod{aggregationSum, "COUNT"}, *src.AggregationMethod, "%s sums %s", e.Slug, src.Slug)
+			assert.Equalf(t, e.ResetPeriod, src.ResetPeriod, "%s and %s are on two windows", e.Slug, src.Slug)
+			assert.Equalf(t, e.ResetAnchor, src.ResetAnchor, "%s and %s are on two windows", e.Slug, src.Slug)
+		}
+		for _, l := range licenseDefs {
+			for vi := range l.Versions {
+				assert.NotContainsf(t, versionGrants(l, vi), e.Slug, "%s grants %s", l.versionSlug(vi), e.Slug)
+			}
+		}
+		assert.NotContains(t, usageEntitlementOrder, e.Slug)
+		assert.NotContains(t, resourceUsageEntitlementOrder, e.Slug)
+	}
+	assert.Equal(t, []string{"monthly-activity"}, combined)
+	assert.Equal(t, []string{"tables-per-location"}, perResource)
+	assert.Equal(t, perResource, resourceUsageEntitlementOrder)
+
+	keyPattern := regexp.MustCompile(`^[a-z0-9-]{1,128}$`)
+	atLimit := 0
+	for _, c := range customerDefs {
+		for _, inst := range c.Instances {
+			grants := instanceGrants(t, inst)
+			for entSlug := range inst.UsageValues {
+				assert.Truef(t, bySlug[entSlug].Shape.Plain(), "%s reports %s on its own route", inst.Slug, entSlug)
+			}
+			_, orders := inst.UsageValues["monthly-orders"]
+			reservations, hasReservations := inst.UsageValues["monthly-reservations"]
+			assert.Equalf(t, orders, hasReservations, "%s reports orders without reservations, or the reverse", inst.Slug)
+			if hasReservations {
+				grant := grants["monthly-reservations"]
+				assert.LessOrEqualf(t, float64(reservations.Value), *grant.Value.Number*(1+float64(*grant.OveragePercent)/100), "%s reservations", inst.Slug)
+			}
+
+			resources := inst.ResourceUsageValues["tables-per-location"]
+			assert.Lenf(t, resources, int(inst.UsageValues["locations"].Value), "%s: one table counter per location", inst.Slug)
+			limit := *grants["tables-per-location"].Value.Number
+			keys := map[string]bool{}
+			for _, resource := range resources {
+				assert.Regexpf(t, keyPattern, resource.Key, "%s: resource key", inst.Slug)
+				assert.Falsef(t, keys[resource.Key], "%s has two counters for %s", inst.Slug, resource.Key)
+				keys[resource.Key] = true
+				assert.Positive(t, resource.EventCount)
+				assert.LessOrEqualf(t, float64(resource.Value), limit, "%s %s", inst.Slug, resource.Key)
+				if float64(resource.Value) == limit {
+					atLimit++
+				}
+			}
+		}
+	}
+	assert.Positive(t, atLimit, "one resource sits at its limit")
+}
+
+// instanceGrants is what the version inst runs on grants: the one it names, or
+// the one its family resolves to -- its default, else its highest published.
+func instanceGrants(t *testing.T, inst instanceDef) map[string]grantDef {
+	t.Helper()
+	for _, l := range licenseDefs {
+		if l.Name != inst.LicenseName {
+			continue
+		}
+		if inst.LicenseVersion > 0 {
+			return versionGrants(l, inst.LicenseVersion-1)
+		}
+		resolved := -1
+		for vi, version := range l.Versions {
+			if version.IsDefault {
+				return versionGrants(l, vi)
+			}
+			if version.LifecycleState == sdk.LicenseLifecyclePublished {
+				resolved = vi
+			}
+		}
+		require.GreaterOrEqualf(t, resolved, 0, "license %q serves no version", l.Name)
+		return versionGrants(l, resolved)
+	}
+	t.Fatalf("instance %q names unknown license %q", inst.Slug, inst.LicenseName)
+	return nil
+}
+
+// TestReset_DeletesTheCombinedEntitlementBeforeItsSources keeps a reset from
+// stopping on an entitlement a combined one still sums, which kaiten refuses
+// to delete: entitlements go newest first.
+func TestReset_DeletesTheCombinedEntitlementBeforeItsSources(t *testing.T) {
+	fake := newFakeKaiten(t)
+	server := fake.server()
+	t.Cleanup(server.Close)
+	core, _ := withInProcessShapes(t, fake, newSDKClient(t, server.URL))
+
+	entities, err := Seed(callerContext(), core)
+	require.NoError(t, err)
+	fake.calls, fake.bearers, fake.bodies = nil, nil, nil
+
+	require.NoError(t, Reset(callerContext(), core, entities))
+	requireBefore(t, fake.calls, "DELETE /entitlements/monthly-activity", "DELETE /entitlements/monthly-reservations")
+	requireBefore(t, fake.calls, "DELETE /entitlements/monthly-activity", "DELETE /entitlements/monthly-orders")
+	assert.Empty(t, fake.entitlements)
+}
+
+// TestSeed_CountsMonthlyOrdersPerCalendarMonth pins the periodic entitlements:
+// monthly orders, and monthly reservations on the same window.
 func TestSeed_CountsMonthlyOrdersPerCalendarMonth(t *testing.T) {
 	fake := newFakeKaiten(t)
 	server := fake.server()
@@ -1315,9 +1603,11 @@ func TestSeed_CountsMonthlyOrdersPerCalendarMonth(t *testing.T) {
 	_, err := Seed(callerContext(), newSDKClient(t, server.URL))
 	require.NoError(t, err)
 
-	monthly := fake.body("POST /entitlements monthly-orders")
-	assert.Equal(t, "MONTH", monthly["resetPeriod"])
-	assert.Equal(t, "CALENDAR", monthly["resetAnchor"])
+	for _, slug := range []string{"monthly-orders", "monthly-reservations"} {
+		monthly := fake.body("POST /entitlements " + slug)
+		assert.Equal(t, "MONTH", monthly["resetPeriod"], slug)
+		assert.Equal(t, "CALENDAR", monthly["resetAnchor"], slug)
+	}
 	for _, slug := range []string{"menu-items", "delivery-drivers", "locations"} {
 		assert.NotContainsf(t, fake.body("POST /entitlements "+slug), "resetPeriod", "%s is a lifetime counter", slug)
 	}
@@ -1344,7 +1634,7 @@ func TestSeed_ReplaysEachCounterReportByReport(t *testing.T) {
 			}
 		}
 	}
-	assert.Equal(t, 1296, reports)
+	assert.Equal(t, 1340, reports, "1,296, and 44 for the reservations, reported in daily batches")
 
 	for i, call := range fake.calls {
 		if strings.HasSuffix(call, "/usage") {
