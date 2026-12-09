@@ -22,6 +22,7 @@ type fakeRevoker struct {
 	calls     int
 	gotOrgID  string
 	gotSlug   string
+	gotSlugs  []string
 	whenCalls *[]string
 }
 
@@ -29,6 +30,7 @@ func (r *fakeRevoker) Revoke(_ context.Context, organizationID, tokenSlug string
 	r.calls++
 	r.gotOrgID = organizationID
 	r.gotSlug = tokenSlug
+	r.gotSlugs = append(r.gotSlugs, tokenSlug)
 	if r.whenCalls != nil {
 		*r.whenCalls = append(*r.whenCalls, "revoke")
 	}
@@ -142,8 +144,8 @@ func TestRotateTokenLeavesTheStoreAloneWhenTheNewTokenIsRefused(t *testing.T) {
 }
 
 func TestRotateTokenDoesNotRevokeWhatItCannotName(t *testing.T) {
-	// A credential minted before slugs were recorded. Revoke takes a slug,
-	// PlatformTokens has no List, and the database keeps only a hash -- so this
+	// A credential with no slug recorded, which the listing does not name
+	// either. Revoke takes a slug and the database keeps only a hash -- so this
 	// one is retirable from the console and nowhere else.
 	store := newFakeStore(map[string]string{"zone-kaiten": "ksh_previous"})
 	minter := &fakeMinter{token: "ksh_rotated"}
@@ -157,6 +159,28 @@ func TestRotateTokenDoesNotRevokeWhatItCannotName(t *testing.T) {
 	assert.Contains(t, rotation.NotRevokedBecause, "console")
 	assert.Zero(t, revoker.calls)
 	assert.Equal(t, "ksh_rotated", store.values["zone-kaiten"], "the rotation still publishes")
+}
+
+// A credential the bootstrap minted before it recorded slugs: no slug in the
+// store, but minted under the key's own name, so the listing names it and the
+// rotation can retire it rather than leave it for the console.
+func TestRotateTokenFindsAnUnrecordedPredecessorByName(t *testing.T) {
+	store := newFakeStore(map[string]string{"zone-kaiten": "ksh_previous"})
+	minter := &fakeMinter{token: "ksh_rotated"}
+	revoker := &fakeRevoker{}
+
+	rotate := rotateParams(store, minter, revoker)
+	rotate.Lister = &fakeLister{tokens: []kbkprovisioning.IssuedToken{
+		held("zone-kaiten", "system-kaiten-e13997", kbkprovisioning.ZoneTokenScopes),
+	}}
+
+	rotation, err := kbkprovisioning.RotateToken(t.Context(), rotate, kbkprovisioning.ZoneToken("kaiten", false))
+
+	require.NoError(t, err)
+	assert.Equal(t, "system-kaiten-e13997", rotation.SupersededSlug)
+	assert.True(t, rotation.Revoked)
+	assert.Equal(t, []string{"system-kaiten-e13997"}, revoker.gotSlugs)
+	assert.Equal(t, rotation.NewSlug, store.values[kbkprovisioning.SlugKey("zone-kaiten")])
 }
 
 func TestRotateTokenOnAnEmptyStoreIsAMintNotARotation(t *testing.T) {
