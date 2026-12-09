@@ -174,14 +174,8 @@ func TestShapeMappingMakesCombinedAndPerResourceEntitlements(t *testing.T) {
 }
 
 func TestResourceUsageMappingNamesTheResource(t *testing.T) {
-	cmd, err := resourceUsageCommand("shibuya", sdk.UsageReportInput{Value: 120, Behavior: sdk.Append})
-	require.NoError(t, err)
+	cmd := resourceUsageCommand("shibuya", sdk.UsageReportInput{Value: 120, Behavior: sdk.Append})
 	assert.Equal(t, new("shibuya"), cmd.ResourceKey)
 	assert.Equal(t, float64(120), cmd.Value)
 	assert.Equal(t, reportentitlementusagemetric.BehaviorAppend, cmd.Behavior)
-
-	for _, key := range []string{"", ".", "..", "two words", "slash/key"} {
-		_, err := resourceUsageCommand(key, sdk.UsageReportInput{Value: 1, Behavior: sdk.Append})
-		require.Errorf(t, err, "%q", key)
-	}
 }

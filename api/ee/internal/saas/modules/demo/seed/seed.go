@@ -517,12 +517,11 @@ func seedEntitlementGroups(ctx context.Context, client Core) error {
 	return nil
 }
 
-// seedEntitlements creates the entitlements, with their sale unit when billing
-// is on. One a Reset kept, a redeemed voucher's grant holding it, is taken over
-// as defined here, its groups included.
 // seedEntitlements creates the catalogue's entitlements, in order, so that a
-// combined one comes after its sources, and answers the slugs of the ones this
-// port could not create: a combined or per-resource entitlement, through a port
+// combined one comes after its sources, with their sale unit when billing is
+// on. One a Reset kept, a redeemed voucher's grant holding it, is taken over as
+// defined here, its groups included. It answers the slugs of the ones this port
+// could not create: a combined or per-resource entitlement, through a port
 // without CreateShapedEntitlement. Those are logged and left out, never created
 // as a plain NUMBER instead.
 func seedEntitlements(ctx context.Context, client Core, billing bool) (map[string]bool, error) {

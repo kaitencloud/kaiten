@@ -42,27 +42,14 @@ func entitlementFields(in sdk.EntitlementInput) updateentitlement.Command {
 	}
 }
 
+// createEntitlement and updateEntitlement write a plain entitlement: the
+// shaped writers below with the zero shape, which adds no field.
 func (a adapter) createEntitlement(ctx context.Context, in sdk.EntitlementInput) error {
-	return execute(a, ctx, func(ctx context.Context, k *kaiten.Kaiten, cl caller.OrganizationCaller) error {
-		fields := entitlementFields(in)
-		_, err := k.Entitlements().Create(ctx, cl, &createentitlement.Command{
-			Name: fields.Name, Description: fields.Description, Slug: in.Slug,
-			Type: deref(fields.Type), AggregationMethod: fields.AggregationMethod,
-			ResetPeriod: fields.ResetPeriod, ResetAnchor: fields.ResetAnchor,
-			GroupSlugs: fields.GroupSlugs, Icon: fields.Icon, UnitSingular: fields.UnitSingular, UnitPlural: fields.UnitPlural,
-			SaleUnitSingular: fields.SaleUnitSingular, SaleUnitPlural: fields.SaleUnitPlural, SaleUnitFactor: fields.SaleUnitFactor,
-			UserFacing: fields.UserFacing, DisplayOrder: fields.DisplayOrder, WarningThresholdPercent: fields.WarningThresholdPercent,
-		})
-		return err
-	})
+	return a.createShapedEntitlement(ctx, in, seed.EntitlementShape{})
 }
 
 func (a adapter) updateEntitlement(ctx context.Context, slug string, in sdk.EntitlementInput) error {
-	return execute(a, ctx, func(ctx context.Context, k *kaiten.Kaiten, cl caller.OrganizationCaller) error {
-		// The demo only updates a taken-over resource in place; its slug is not a command field.
-		cmd := entitlementFields(in)
-		return k.Entitlements().Update(ctx, cl, slug, &cmd)
-	})
+	return a.updateShapedEntitlement(ctx, slug, in, seed.EntitlementShape{})
 }
 
 // shapedFields is what an EntitlementShape adds to an entitlement's fields:
@@ -103,6 +90,7 @@ func (a adapter) createShapedEntitlement(ctx context.Context, in sdk.Entitlement
 
 func (a adapter) updateShapedEntitlement(ctx context.Context, slug string, in sdk.EntitlementInput, shape seed.EntitlementShape) error {
 	return execute(a, ctx, func(ctx context.Context, k *kaiten.Kaiten, cl caller.OrganizationCaller) error {
+		// The demo only updates a taken-over resource in place; its slug is not a command field.
 		cmd := entitlementFields(in)
 		cmd.UsageSource, cmd.Sources, cmd.LimitScope = shapedFields(shape)
 		return k.Entitlements().Update(ctx, cl, slug, &cmd)

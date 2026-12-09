@@ -9,7 +9,6 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/uow"
 	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements/period"
 	entitlementvalue "github.com/kaitencloud/kaiten/api/internal/modules/entitlements/value"
-	"github.com/kaitencloud/kaiten/api/internal/modules/instances/usage"
 	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
 )
 
@@ -47,12 +46,9 @@ type Snapshot struct {
 // of them. A resource's snapshot writes that resource's counter, rewrites the
 // pair's row as its highest counter, and journals the report under the
 // resource's key, as the resource route does. One that names a resource of an
-// entitlement that counts per instance is refused the same way.
+// entitlement that counts per instance is refused the same way, and a key the
+// API would refuse is refused by LockPair, as a report's is.
 func WriteSnapshot(ctx context.Context, uof *uow.UnitOfWork, s Snapshot) error {
-	if s.ResourceKey != nil && !usage.ValidResourceKey(*s.ResourceKey) {
-		return kaitenerrors.UnprocessableEntity("ReportEntitlementUsageMetric.InvalidResourceKey",
-			"resourceKey must be 1 to 128 characters of letters, digits, '.', '_', ':' and '-', and neither '.' nor '..'")
-	}
 	queryRepo := NewQueryRepository(uof)
 	commandRepo := NewCommandRepository(uof)
 
