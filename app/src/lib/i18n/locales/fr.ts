@@ -7671,6 +7671,21 @@ export default {
             'Un rapport renvoyé avec le même identifiant de transaction est ignoré pendant {{count}} jours.',
         },
       },
+      Mcp: {
+        title: 'Serveur MCP',
+        description:
+          'Connectez un agent IA, comme Claude, Cursor ou VS Code, à cette organisation par le serveur MCP de Kaiten. L’agent agit avec le jeton qu’on lui donne, et ne peut rien faire que ce jeton ne permette pas.',
+        docs: 'Lire la documentation',
+        urlLabel: 'URL du serveur MCP',
+        copy: 'Copier l’URL du serveur MCP',
+        copied: 'URL du serveur MCP copiée',
+        copyFailed: 'L’URL n’a pas pu être copiée',
+        auth:
+          'Chaque requête porte un jeton de compte de service dans son en-tête :',
+        serviceAccounts: 'Créer un jeton dans Comptes de service',
+        notHosted:
+          'Ce déploiement n’héberge pas le serveur MCP. Le serveur est open source : faites-le tourner à côté de Kaiten, pointé sur l’API de ce déploiement.',
+      },
       DataExport: {
         title: 'Exportez vos données',
         description:
