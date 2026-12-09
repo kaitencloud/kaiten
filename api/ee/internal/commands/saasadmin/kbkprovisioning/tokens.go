@@ -281,14 +281,28 @@ func WriterToken(name string, checkout bool) TokenSpec {
 //
 // # Two inputs, one decision
 //
-// What the store holds, and what kaiten reports for this name -- present or not,
-// and with which scopes:
+// What the store holds, and what kaiten reports for the credential it holds --
+// present or not, and with which scopes:
 //
 //	stored + listed + scopes match   nothing to do
 //	stored + listed + scopes differ  retire it, mint the successor
 //	stored + not listed              already retired: mint, the name is free
 //	no stored + listed               the plaintext is lost: retire it, mint
 //	no stored + not listed           first run: mint
+//
+// # Which listed credential is the stored one
+//
+// The one whose slug the store recorded under SlugKey, when it is still
+// active; otherwise the one named after the key. The slug comes first because
+// RotateToken mints the replacement under a name of its own
+// (<key>-rotated-<time>) and retires the original: looked up by name alone, a
+// rotated credential reads as "stored + not listed", and the next bootstrap
+// re-minted the key and left the rotated credential alive beside it (npd,
+// 2026-12-09). The name stays the fallback for credentials minted before slugs
+// were recorded, and for a slug whose credential has since been retired.
+//
+// Every path records the slug of the credential the store ends up holding, so
+// the next RotateToken can name its predecessor.
 //
 // Skip-if-healthy rather than mint-every-run, because these credentials do not
 // expire: a run that minted unconditionally would leave one live credential per
@@ -327,6 +341,10 @@ func EnsureToken(ctx context.Context, params TokenParams, spec TokenSpec) (bool,
 	if err != nil {
 		return false, fmt.Errorf("read stored token %q: %w", spec.Key, err)
 	}
+	storedSlug, err := params.Store.Get(ctx, SlugKey(spec.Key))
+	if err != nil {
+		return false, fmt.Errorf("read stored token slug for %q: %w", spec.Key, err)
+	}
 
 	issued, err := params.Lister.List(ctx, params.OrganizationID)
 	if err != nil {
@@ -336,24 +354,35 @@ func EnsureToken(ctx context.Context, params TokenParams, spec TokenSpec) (bool,
 		return false, fmt.Errorf("list issued tokens while servicing %q: %w", spec.Key, err)
 	}
 
-	existing := findIssuedToken(issued, spec.Key)
+	existing := findStoredToken(issued, spec.Key, storedSlug)
 
 	if stored != "" && existing != nil && sameScopes(existing.Scopes, spec.Scopes) {
+		// Healthy. Record its slug when the store does not hold it yet -- a
+		// credential minted before slugs were recorded -- or holds a stale one,
+		// so the next rotation can retire it.
+		if storedSlug != existing.Slug {
+			if err := params.Store.Put(ctx, SlugKey(spec.Key), existing.Slug); err != nil {
+				return false, fmt.Errorf("record the slug of token %q: %w", spec.Key, err)
+			}
+		}
 		slog.InfoContext(ctx, "token is present and correctly scoped, leaving it alone", "token", spec.Key)
 
 		return false, nil
 	}
 
-	if existing != nil {
+	for _, superseded := range retiredBeforeMint(issued, spec.Key, existing) {
+		reason := replacementReason(stored, &superseded, spec)
+		if existing != nil && superseded.Slug != existing.Slug {
+			reason = "it still holds the name its successor needs: a rotation's predecessor left alive"
+		}
 		// Both scope sets in the line, because this is what explains a
 		// credential changing underneath a running consumer.
 		slog.WarnContext(ctx, "retiring a credential before minting its successor",
-			"token", spec.Key, "slug", existing.Slug,
-			"reason", replacementReason(stored, existing, spec),
-			"held", existing.Scopes, "wanted", spec.Scopes)
+			"token", spec.Key, "name", superseded.Name, "slug", superseded.Slug,
+			"reason", reason, "held", superseded.Scopes, "wanted", spec.Scopes)
 
-		if err := params.Revoker.Revoke(ctx, params.OrganizationID, existing.Slug); err != nil {
-			return false, fmt.Errorf("revoke superseded token %q (slug %q): %w", spec.Key, existing.Slug, err)
+		if err := params.Revoker.Revoke(ctx, params.OrganizationID, superseded.Slug); err != nil {
+			return false, fmt.Errorf("revoke superseded token %q (slug %q): %w", spec.Key, superseded.Slug, err)
 		}
 	}
 
@@ -376,9 +405,48 @@ func EnsureToken(ctx context.Context, params TokenParams, spec TokenSpec) (bool,
 	if err := params.Store.Put(ctx, spec.Key, *minted.Token); err != nil {
 		return false, fmt.Errorf("store minted token %q: %w", spec.Key, err)
 	}
-	slog.InfoContext(ctx, "token minted and stored", "token", spec.Key, "scopes", spec.Scopes)
+	// Then its slug, or nothing when the API reported none: a slug left over
+	// from the credential just retired must not survive beside its successor.
+	mintedSlug := ""
+	if minted.Slug != nil {
+		mintedSlug = *minted.Slug
+	}
+	if err := params.Store.Put(ctx, SlugKey(spec.Key), mintedSlug); err != nil {
+		return false, fmt.Errorf("store minted token slug for %q: %w", spec.Key, err)
+	}
+	slog.InfoContext(ctx, "token minted and stored", "token", spec.Key, "slug", mintedSlug, "scopes", spec.Scopes)
 
 	return true, nil
+}
+
+// findStoredToken picks, out of a listing, the active credential the store
+// holds for key: the one with the recorded slug when it is still active, else
+// the one named key. Nil when the platform identity holds neither.
+func findStoredToken(issued []IssuedToken, key, storedSlug string) *IssuedToken {
+	if storedSlug != "" {
+		if token := findIssuedTokenBySlug(issued, storedSlug); token != nil {
+			return token
+		}
+	}
+
+	return findIssuedToken(issued, key)
+}
+
+// retiredBeforeMint lists what must be revoked before a credential named key
+// can be minted: the credential the store holds, and whatever still answers to
+// the name. They differ after a rotation whose predecessor was left alive
+// (--skip-revoke): both are then replaced, because the name has to be free and
+// the stored one is the one being repaired.
+func retiredBeforeMint(issued []IssuedToken, key string, existing *IssuedToken) []IssuedToken {
+	var retired []IssuedToken
+	if existing != nil {
+		retired = append(retired, *existing)
+	}
+	if named := findIssuedToken(issued, key); named != nil && (existing == nil || named.Slug != existing.Slug) {
+		retired = append(retired, *named)
+	}
+
+	return retired
 }
 
 // findIssuedToken picks the credential answering to name out of a listing, or
@@ -391,6 +459,17 @@ func EnsureToken(ctx context.Context, params TokenParams, spec TokenSpec) (bool,
 func findIssuedToken(issued []IssuedToken, name string) *IssuedToken {
 	for i := range issued {
 		if issued[i].Name == name {
+			return &issued[i]
+		}
+	}
+
+	return nil
+}
+
+// findIssuedTokenBySlug picks the active credential with this slug, or nil.
+func findIssuedTokenBySlug(issued []IssuedToken, slug string) *IssuedToken {
+	for i := range issued {
+		if issued[i].Slug == slug {
 			return &issued[i]
 		}
 	}
