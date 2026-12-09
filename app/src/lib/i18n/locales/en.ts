@@ -7541,6 +7541,20 @@ export default {
             'A report sent again with the same transaction id is ignored for {{count}} days.',
         },
       },
+      Mcp: {
+        title: 'MCP server',
+        description:
+          'Connect an AI agent, such as Claude, Cursor or VS Code, to this organization through the Kaiten MCP server. The agent acts with the token it is given, and can do nothing that token cannot.',
+        docs: 'Read the documentation',
+        urlLabel: 'MCP server URL',
+        copy: 'Copy the MCP server URL',
+        copied: 'MCP server URL copied',
+        copyFailed: 'The URL could not be copied',
+        auth: 'Each request carries a service account token in its header:',
+        serviceAccounts: 'Create a token in Service accounts',
+        notHosted:
+          'This deployment does not host the MCP server. The server is open source: run it next to Kaiten, pointed at this deployment’s API.',
+      },
       DataExport: {
         title: 'Export your data',
         description:

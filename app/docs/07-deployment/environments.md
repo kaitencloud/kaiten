@@ -26,7 +26,7 @@ in the shell when Vite starts takes precedence over the files, which is how
 ## Build time and start time
 
 Vite replaces `import.meta.env.VITE_*` with its value when it builds the bundle
-or starts the dev server. Four variables have a second path so that one image
+or starts the dev server. Six variables have a second path so that one image
 serves any deployment: `app/src/env.ts` holds a placeholder for each (for
 example `${VITE_API_URL}`), the build isolates them in a `runtime-config` chunk,
 and the container's entrypoint replaces the placeholders at start with
@@ -35,10 +35,10 @@ file name does not depend on the values, so nginx serves it with
 `Cache-Control: no-cache` and browsers revalidate it (see
 [Docker](./docker.md#what-the-container-serves)).
 
-`env.ts` resolves each of the four in this order: the value the container
+`env.ts` resolves each of the six in this order: the value the container
 substituted, then the value present at build time, then empty. An unsubstituted
 placeholder counts as empty. An empty `VITE_API_URL` makes a production build
-throw when the page loads; for the other three, empty means "not configured".
+throw when the page loads; for the other five, empty means "not configured".
 Every other `VITE_*` variable is fixed at build time and has no effect on a
 container.
 
@@ -53,8 +53,9 @@ container.
 | `VITE_KAITEN_PLATFORM_API_URL` | No | With the token below, points the app at a Kaiten API (URL ending in `/api`) from which it reads the flags that gate some of the console's own features (`demo-sandbox`, `plan-billing`, `beta-features`), over OFREP. |
 | `VITE_KAITEN_PLATFORM_FLAGS_TOKEN` | No | Token with the `read:feature_flags` scope for that API. Set both or neither. It is sent to every browser that loads the page, so it must carry that scope only. |
 | `VITE_KAITEN_PLATFORM_PUBLISHABLE_KEY` | No | A publishable key (`pk_`) of that same deployment, whose allowed origins include the console's. The Plan & usage page (`/settings/plan`, behind the `plan-billing` flag) reads from its public catalogue the plans the organization can move to. Public by design. Without it the page shows the organization's plan and offers no other. |
+| `VITE_MCP_URL` | No | Where this deployment serves the Kaiten MCP server, for example `https://kaiten.example.com/mcp` (trailing slashes are removed). The settings page shows it, with a Copy button, for AI clients to connect to. Never derived from `VITE_API_URL`: the gateway has no `/mcp` of its own, and the Kaiten chart does not deploy the server. Without it the page says the deployment does not host one and links to the documentation. |
 
-When the last two are not both set, the dev server and the `VITE_LOCAL_AUTH` and
+When the platform URL and its token are not both set, the dev server and the `VITE_LOCAL_AUTH` and
 E2E builds read the flags from `VITE_API_URL`; any other build evaluates
 nothing, so every such flag is off and the console hides the demo banner. The
 logic is in `app/src/lib/feature-flags.ts`. A build whose whole API is mocked
@@ -70,7 +71,7 @@ a build that names `VITE_KAITEN_PLATFORM_API_URL` (Kaiten Cloud's), or a dev or
 e2e build started with `VITE_KAITEN_WEBHOOKS=true`. A self-hosted build never
 sends the request.
 
-All four values reach the browser. None of them is a secret.
+All six values reach the browser. None of them is a secret.
 
 ### Fixed when Vite starts
 
