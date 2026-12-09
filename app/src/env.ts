@@ -10,6 +10,8 @@ const runtimeEnv = {
   // oxlint-disable-next-line no-template-curly-in-string -- intentional envsubst placeholder replaced at container startup
   VITE_KAITEN_PLATFORM_PUBLISHABLE_KEY:
     '${VITE_KAITEN_PLATFORM_PUBLISHABLE_KEY}',
+  // oxlint-disable-next-line no-template-curly-in-string -- intentional envsubst placeholder replaced at container startup
+  VITE_MCP_URL: '${VITE_MCP_URL}',
 };
 
 // Only reached by a bare `pnpm dev`: the repo's `task app` derives VITE_API_URL
@@ -90,4 +92,13 @@ export default {
     runtimeEnv.VITE_KAITEN_PLATFORM_PUBLISHABLE_KEY,
     import.meta.env.VITE_KAITEN_PLATFORM_PUBLISHABLE_KEY,
   ),
+  // Where this deployment serves the Kaiten MCP server to AI agents, such as
+  // `https://app.kaiten.sh/mcp`: the settings page shows it, to copy into a
+  // client. Never derived from API_URL: the API's gateway has no /mcp of its
+  // own, and only a deployment that runs the server next to it has one to
+  // give. Unset, the page says this deployment does not host it.
+  MCP_URL: resolveRuntimeValue(
+    runtimeEnv.VITE_MCP_URL,
+    import.meta.env.VITE_MCP_URL,
+  ).replace(/\/+$/, ''),
 };
