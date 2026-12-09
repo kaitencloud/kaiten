@@ -3,6 +3,9 @@ package updatesettings
 import (
 	"context"
 	"errors"
+	"maps"
+
+	"github.com/google/uuid"
 
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/connectorhooks"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/services"
@@ -171,7 +174,7 @@ func (h *UseCase) Execute(ctx context.Context, connectorName string, body schema
 		return nil, err
 	}
 
-	if err := h.store.Upsert(ctx, user.OrganizationID, normalizedName, settings); err != nil {
+	if err := h.write(ctx, user.OrganizationID, normalizedName, settings, stored, readOnlyFields); err != nil {
 		return nil, err
 	}
 
@@ -185,4 +188,29 @@ func (h *UseCase) Execute(ctx context.Context, connectorName string, body schema
 		Settings:      common.RedactSecrets(updatedSettings, secretFields),
 		Configured:    true,
 	}, nil
+}
+
+// write stores the settings. The store merges a write into what it holds,
+// which keeps a member a client leaves out. A readOnly member the connector
+// dropped while preparing the write must go, though: the write then holds
+// what is stored, the settings over it, minus those members, and replaces.
+func (h *UseCase) write(ctx context.Context, organizationID uuid.UUID, connectorName string, settings, stored map[string]any, readOnlyFields []string) error {
+	var dropped []string
+	for _, field := range readOnlyFields {
+		_, wasStored := stored[field]
+		_, kept := settings[field]
+		if wasStored && !kept {
+			dropped = append(dropped, field)
+		}
+	}
+	if len(dropped) == 0 {
+		return h.store.Upsert(ctx, organizationID, connectorName, settings)
+	}
+	full := make(map[string]any, len(stored)+len(settings))
+	maps.Copy(full, stored)
+	maps.Copy(full, settings)
+	for _, field := range dropped {
+		delete(full, field)
+	}
+	return h.store.Replace(ctx, organizationID, connectorName, full)
 }
