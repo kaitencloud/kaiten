@@ -529,6 +529,83 @@ func TestRevisedFamiliesChangeWhatTheyGrant(t *testing.T) {
 	}
 }
 
+// TestOnlyADraftWithholdsAGrant keeps what runs untouched by the matrix's
+// story: a version may leave out one of its family's grants only while it is a
+// draft no instance is pinned to, and only one its family grants and it does
+// not override.
+func TestOnlyADraftWithholdsAGrant(t *testing.T) {
+	withheld := 0
+	for _, lic := range licenses {
+		for vi, version := range lic.Versions {
+			if len(version.Withholds) == 0 {
+				continue
+			}
+			require.Equalf(t, licenseschema.Draft, version.LifecycleState,
+				"license %q v%d withholds a grant while %s", lic.Name, vi+1, version.LifecycleState)
+			require.Falsef(t, pinnedToVersion(lic.Name, vi), "license %q v%d withholds a grant an instance runs on", lic.Name, vi+1)
+			for _, slug := range version.Withholds {
+				require.Containsf(t, licenseEntitlementValues[lic.Name], slug,
+					"license %q v%d withholds %q, which its family does not grant", lic.Name, vi+1, slug)
+				require.NotContainsf(t, version.Grants, slug, "license %q v%d both overrides and withholds %q", lic.Name, vi+1, slug)
+				require.NotContainsf(t, versionGrants(lic, vi), slug, "license %q v%d still grants %q", lic.Name, vi+1, slug)
+				withheld++
+			}
+		}
+	}
+	require.Equal(t, 1, withheld, "one cell is left empty, the one to decide")
+}
+
+// TestLicenseNotesFollowTheMatrixRules checks the notes against the rules the
+// API enforces (updatelicenseentitlementnotes, entitlementnotes), so a change
+// to the dataset that breaks one fails here rather than halfway through a seed:
+// a note names a known entitlement once per version, holds a text within the
+// bound, and "to decide" sits on a draft, beside no grant. A draft holding one
+// cannot be published, so the dataset's drafts must stay drafts.
+func TestLicenseNotesFollowTheMatrixRules(t *testing.T) {
+	type cell struct{ license, entitlement string }
+	var texts, onPublished []cell
+	var toDecide []cell
+
+	for _, lic := range licenses {
+		for vi, version := range lic.Versions {
+			slug := versionSlug(lic, vi)
+			grants := versionGrants(lic, vi)
+			seen := map[string]bool{}
+			for _, note := range version.Notes {
+				ent, ok := entitlementBySlug(note.EntitlementSlug)
+				require.Truef(t, ok, "%s has a note on unknown entitlement %q", slug, note.EntitlementSlug)
+				require.Falsef(t, seen[note.EntitlementSlug], "%s has two notes on %q", slug, note.EntitlementSlug)
+				seen[note.EntitlementSlug] = true
+
+				require.NotEqualf(t, entitlementschema.NumberAICredit, ent.Type,
+					"%s %s: an AI credit cell is hidden while AI credits are off", slug, note.EntitlementSlug)
+				require.Equalf(t, strings.TrimSpace(note.Note), note.Note, "%s %s: the API stores the note trimmed", slug, note.EntitlementSlug)
+				require.NotEmptyf(t, note.Note, "%s %s: every seeded note says something", slug, note.EntitlementSlug)
+				require.LessOrEqualf(t, len([]rune(note.Note)), licenseschema.EntitlementNoteMaxLength, "%s %s", slug, note.EntitlementSlug)
+				require.NotContainsf(t, note.Note, "\x00", "%s %s", slug, note.EntitlementSlug)
+
+				if note.ToDecide {
+					require.Equalf(t, licenseschema.Draft, version.LifecycleState,
+						"%s %s: only a draft has cells to decide", slug, note.EntitlementSlug)
+					require.NotContainsf(t, grants, note.EntitlementSlug,
+						"%s %s: the version grants it, and a grant decides its cell", slug, note.EntitlementSlug)
+					toDecide = append(toDecide, cell{slug, note.EntitlementSlug})
+					continue
+				}
+				texts = append(texts, cell{slug, note.EntitlementSlug})
+				if version.LifecycleState == licenseschema.Published {
+					onPublished = append(onPublished, cell{slug, note.EntitlementSlug})
+				}
+			}
+		}
+	}
+
+	require.Equal(t, []cell{{"premium-v3", "delivery-drivers"}}, toDecide, "exactly one cell to decide, on Premium's draft")
+	require.GreaterOrEqual(t, len(texts), 3, "the matrix shows a few notes")
+	require.LessOrEqual(t, len(texts), 5, "the matrix shows a few notes")
+	require.GreaterOrEqual(t, len(onPublished), 2, "a note's text may sit on a published version too")
+}
+
 // The billing tests below pin the catalogue to the one brain's console captures
 // show (screenshots/specs/screenshots.billing.ts), so the seeder, the captures
 // and the docs tell one story: a change here that the captures do not make is

@@ -14,6 +14,7 @@ import (
 	entitlementschema "github.com/kaitencloud/kaiten/api/internal/modules/entitlements/schema"
 	flagschema "github.com/kaitencloud/kaiten/api/internal/modules/featureflags/schema"
 	"github.com/kaitencloud/kaiten/api/internal/modules/instances/reportentitlementusagemetric"
+	licenseschema "github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema"
 )
 
 func TestUsageMappingPreservesAppendWithoutInventingIdempotency(t *testing.T) {
@@ -136,4 +137,15 @@ func TestVoucherMappingPreservesIDsGrantsAndRules(t *testing.T) {
 	in.ApplicableLicenseIds = &[]string{"not-a-UUID"}
 	_, err = voucherDraft(in)
 	require.Error(t, err)
+}
+
+func TestNoteMappingKeepsEachCellItsTextAndMark(t *testing.T) {
+	cmd := noteCommand([]seed.CellNote{
+		{EntitlementSlug: "menu-items", Note: "Doubled."},
+		{EntitlementSlug: "delivery-drivers", Note: "To decide.", ToDecide: true},
+	})
+	assert.Equal(t, []licenseschema.LicenseEntitlementNoteEntry{
+		{EntitlementSlug: "menu-items", Note: "Doubled."},
+		{EntitlementSlug: "delivery-drivers", Note: "To decide.", ToDecide: true},
+	}, cmd.Entries)
 }

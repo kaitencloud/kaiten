@@ -28,6 +28,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/createlicense"
 	licensesdb "github.com/kaitencloud/kaiten/api/internal/modules/licenses/infrastructure/db"
 	licenseschema "github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema"
+	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicenseentitlementnotes"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicensefamily"
 	organizationdb "github.com/kaitencloud/kaiten/api/internal/modules/organization/infrastructure/db"
 	organizationschema "github.com/kaitencloud/kaiten/api/internal/modules/organization/schema"
@@ -51,7 +52,7 @@ func NewProfile() *Profile { return &Profile{} }
 func (p *Profile) Name() string { return "demo" }
 
 func (p *Profile) Description() string {
-	return "[DEMO] Seeds one org with a realistic B2B SaaS dataset (Kaiten Sushi Shop): entitlements, licenses and their prices, add-ons, vouchers, customers, instances, deployment zones/releases, usage metrics, and feature flags. The default local development and demo dataset."
+	return "[DEMO] Seeds one org with a realistic B2B SaaS dataset (Kaiten Sushi Shop): entitlements, licenses with their prices and License matrix notes, add-ons, vouchers, customers, instances, deployment zones/releases, usage metrics, and feature flags. The default local development and demo dataset."
 }
 
 // ── Seed entry point ───────────────────────────────────────────────────────
@@ -134,6 +135,13 @@ func (p *Profile) seedOrganization(ctx context.Context, sc *seeder.SeederContext
 
 	// Step 4: associate entitlements → all license versions
 	if err := p.seedLicenseEntitlements(ctx, orgCtx, entitlementSlugs, catalogue.slugs); err != nil {
+		return err
+	}
+
+	// Step 4a: the License matrix's notes, once the grants exist: a grant
+	// decides its cell, so a cell marked to decide must already be one no
+	// grant will fill. Nothing later publishes the draft that holds it.
+	if err := p.seedLicenseNotes(ctx, orgCtx, catalogue.slugs); err != nil {
 		return err
 	}
 
@@ -482,6 +490,31 @@ func (p *Profile) seedLicenseEntitlements(
 				}
 			}
 			slog.Info("   ✓ Associated entitlements", "license", lic.Name, "slug", licSlug)
+		}
+	}
+	return nil
+}
+
+// seedLicenseNotes writes each version's notes through the use case behind
+// PUT /licenses/{slug}/entitlement-notes, as Ops Team, which the note's
+// author columns record. The write replaces the cells it names and publishes
+// no event, so the trail is unchanged and writing the same notes again leaves
+// the same rows.
+func (p *Profile) seedLicenseNotes(ctx context.Context, sc *seeder.SeederContext, allLicenseSlugs map[string][]string) error {
+	slog.Info("📝 Writing the License matrix's notes...")
+
+	for _, lic := range licenses {
+		for vi, licSlug := range allLicenseSlugs[lic.Name] {
+			notes := lic.Versions[vi].Notes
+			if len(notes) == 0 {
+				continue
+			}
+			if _, err := sc.Licenses.UpdateLicenseEntitlementNotes.Execute(ctx, licSlug, &updatelicenseentitlementnotes.Command{
+				Entries: notes,
+			}); err != nil {
+				return fmt.Errorf("notes of license %q: %w", licSlug, err)
+			}
+			slog.Info("   ✓ Wrote notes", "license", licSlug, "notes", len(notes))
 		}
 	}
 	return nil

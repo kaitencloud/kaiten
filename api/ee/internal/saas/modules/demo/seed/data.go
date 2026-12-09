@@ -173,15 +173,25 @@ var entitlementDefs = []entitlementDef{
 // versions exist, or, when an instance is pinned to it, once that instance
 // exists, since no instance can be given an archived version.
 //
+// Withholds names entitlements the family grants that this version does not.
+// Only a draft withholds one: nothing runs on a draft, and an empty cell is
+// what a cell to decide needs, since a grant decides its cell.
+//
 // Prices are what the version sells for, created in this order. An archived
 // version takes no new price, so a priced version that ends archived must be
 // one an instance holds back until the prices exist (withdrawnLater).
+//
+// Notes are the License matrix's working notes on the version's cells, written
+// once its grants exist: a text explaining a packaging choice, or, on a draft
+// only, a cell marked to decide beside no grant.
 type licenseVersionDef struct {
 	Description    string
 	LifecycleState sdk.LicenseLifecycleState
 	IsDefault      bool
 	Grants         map[string]grantDef
+	Withholds      []string
 	Prices         []sdk.NewLicensePrice
+	Notes          []CellNote
 }
 
 // licenseDef is one product. Slug is its family's slug, which is also its
@@ -215,6 +225,10 @@ func (l licenseDef) versionSlug(vi int) string {
 // sold the way the OSS profile sells them: Starter is the free plan and the
 // fallback of the two others, Standard is sold online, Premium on request.
 // Amounts are in euro cents.
+//
+// The License matrix shows their notes beside the grants: four that explain a
+// packaging choice, three of them on published versions, and one cell to
+// decide, Premium v3's delivery drivers.
 var licenseDefs = []licenseDef{
 	{
 		// The simple case: one version, which is its family's default.
@@ -229,6 +243,10 @@ var licenseDefs = []licenseDef{
 				LifecycleState: sdk.LicenseLifecyclePublished,
 				IsDefault:      true,
 				Prices:         []sdk.NewLicensePrice{flatFee("Starter", 1, monthly, "0")},
+				Notes: []CellNote{{
+					EntitlementSlug: "locations",
+					Note:            "One location only: Starter is for a single restaurant. A second location is what Standard sells, with up to three.",
+				}},
 			},
 		},
 	},
@@ -251,6 +269,10 @@ var licenseDefs = []licenseDef{
 					"delivery-tracking": {Value: booleanValue(false)},
 				},
 				Prices: standardPrices(),
+				Notes: []CellNote{{
+					EntitlementSlug: "delivery-tracking",
+					Note:            "Off in v1: courier tracking came with release 2026.8.0. v2 grants it, and v1 stays the family's default for now.",
+				}},
 			},
 			{
 				Description:    "Growing restaurants with delivery operations, now including courier tracking.",
@@ -291,13 +313,31 @@ var licenseDefs = []licenseDef{
 					flatFee("Premium, monthly", 2, monthly, "29000"),
 					ordersAboveAllowance(3, "15"),
 				},
+				Notes: []CellNote{{
+					EntitlementSlug: "delivery-drivers",
+					Note:            "Ten drivers, up from five in v1: groups on v1 were reaching the five-driver cap. Larger fleets add Extra delivery drivers packs.",
+				}},
 			},
 			{
-				// Being prepared, so not priced yet.
+				// Being prepared, so not priced yet, and not settled either: its
+				// fleet size is still open, so it withholds the family's driver
+				// grant and that cell is the dataset's one cell to decide.
 				Description:    "Multi-location groups with fleet analytics, and AI menu forecasting for menus twice the size.",
 				LifecycleState: sdk.LicenseLifecycleDraft,
 				Grants: map[string]grantDef{
 					"menu-items": {Value: numberValue(100), OveragePercent: percent(20)},
+				},
+				Withholds: []string{"delivery-drivers"},
+				Notes: []CellNote{
+					{
+						EntitlementSlug: "menu-items",
+						Note:            "Doubled from v2's 50, for groups with menus twice the size. Same 20 % allowance as the other Premium limits.",
+					},
+					{
+						EntitlementSlug: "delivery-drivers",
+						Note:            "To decide: keep v2's ten drivers, or raise the cap for v3. Fleets above ten buy Extra delivery drivers packs today, five drivers a pack.",
+						ToDecide:        true,
+					},
 				},
 			},
 		},
@@ -395,13 +435,16 @@ var licenseEntitlementValues = map[string]map[string]grantDef{
 }
 
 // versionGrants is what the version at index vi of l grants: the family's
-// grants, with that version's overrides on top.
+// grants, with that version's overrides on top, less what it withholds.
 func versionGrants(l licenseDef, vi int) map[string]grantDef {
 	grants := maps.Clone(licenseEntitlementValues[l.Name])
 	if grants == nil {
 		grants = make(map[string]grantDef, len(l.Versions[vi].Grants))
 	}
 	maps.Copy(grants, l.Versions[vi].Grants)
+	for _, slug := range l.Versions[vi].Withholds {
+		delete(grants, slug)
+	}
 	return grants
 }
 

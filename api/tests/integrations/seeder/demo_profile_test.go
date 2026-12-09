@@ -17,6 +17,7 @@ import (
 	customertargetingfacts "github.com/kaitencloud/kaiten/api/internal/modules/customers/targetingfacts"
 	deploymentzoneevents "github.com/kaitencloud/kaiten/api/internal/modules/deploymentzones/events"
 	instanceevents "github.com/kaitencloud/kaiten/api/internal/modules/instances/events"
+	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/entitlementnotes"
 	licenseevents "github.com/kaitencloud/kaiten/api/internal/modules/licenses/events"
 	licensesdb "github.com/kaitencloud/kaiten/api/internal/modules/licenses/infrastructure/db"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/prices"
@@ -28,6 +29,7 @@ import (
 	demoprofile "github.com/kaitencloud/kaiten/api/internal/seeder/profiles/demo"
 	"github.com/kaitencloud/kaiten/api/internal/shared/aiusage"
 	"github.com/kaitencloud/kaiten/api/internal/shared/ptr"
+	"github.com/kaitencloud/kaiten/api/pkg/apierrors"
 	"github.com/kaitencloud/kaiten/api/pkg/debezium"
 	"github.com/kaitencloud/kaiten/api/tests"
 )
@@ -73,14 +75,15 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 	require.Equal(t, 5, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM deployment d JOIN deployment_zone z ON z.id = d.deployment_zone_id WHERE z.organization_id = $1`, orgID))
 	// The seed writes no audit entries of its own: the trail is what the use
 	// cases publish, recorded by the event pipeline, which this test does not
-	// run. A hundred and sixty-two events is the trail a running stack ends
-	// up with: ninety-eight for the catalogue, fleet and flags, thirty-four for
+	// run. A hundred and sixty-one events is the trail a running stack ends
+	// up with: ninety-seven for the catalogue, fleet and flags, thirty-four for
 	// the billing catalogue (twelve license prices; two add-ons with four
 	// prices, two grants, three compatibilities and one listing; five
 	// vouchers, each created and published), and thirty for the AI
-	// model/pool/grants/rules and eighteen reports.
+	// model/pool/grants/rules and eighteen reports. The License matrix's notes
+	// add none: a note publishes no event.
 	require.Zero(t, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM audit_trail WHERE organization_id = $1`, orgID))
-	require.Equal(t, 162, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM outbox_events WHERE organization_id = $1`, orgID))
+	require.Equal(t, 161, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM outbox_events WHERE organization_id = $1`, orgID))
 
 	// The billing catalogue brain's console captures show: how each version is
 	// sold and its number of prices, every family listed with Standard and
@@ -331,6 +334,36 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 	require.Equal(t, "10", grantedValue(t, ctx, testDB, orgID, "premium-v2", "delivery-drivers"))
 	require.Equal(t, "50", grantedValue(t, ctx, testDB, orgID, "premium-v2", "menu-items"))
 	require.Equal(t, "100", grantedValue(t, ctx, testDB, orgID, "premium-v3", "menu-items"))
+
+	// The License matrix's notes: four texts, three of them on published
+	// versions, and one cell to decide on Premium's draft, beside no grant.
+	// A version with a cell to decide cannot be published, and v3 ends the
+	// seed a draft.
+	require.Equal(t, []string{
+		"premium-v2 delivery-drivers text",
+		"premium-v3 delivery-drivers to decide",
+		"premium-v3 menu-items text",
+		"standard delivery-tracking text",
+		"starter locations text",
+	}, stringColumn(t, ctx, testDB, `
+		SELECT l.slug || ' ' || e.slug || CASE WHEN n.to_decide THEN ' to decide' ELSE ' text' END
+		FROM license_entitlement_note n
+		       JOIN "license" l ON l.id = n.license_id
+		       JOIN entitlement e ON e.id = n.entitlement_id
+		WHERE n.organization_id = $1 AND n.note <> ''
+		ORDER BY l.slug, e.slug
+	`, orgID))
+	require.Zero(t, countRows(t, ctx, testDB, `
+		SELECT COUNT(*)
+		FROM license_entitlement_note n
+		       JOIN license_entitlement le ON le.license_id = n.license_id AND le.entitlement_id = n.entitlement_id
+		WHERE n.organization_id = $1 AND n.to_decide
+	`, orgID), "a cell to decide has no grant")
+	require.Equal(t, "DRAFT", stringColumn(t, ctx, testDB, `
+		SELECT lifecycle_state::text FROM "license" WHERE organization_id = $1 AND slug = 'premium-v3'
+	`, orgID)[0])
+	publication := entitlementnotes.RefuseCellsToDecide(ctx, licensesdb.New(testDB.DbPool), orgUUID, "premium-v3")
+	require.Equal(t, entitlementnotes.CellsToDecideCode, apierrors.GetCode(publication), "premium-v3 cannot be published")
 
 	// Instances sit where a catalogue with history puts them (S3). Two are not
 	// on the version their family serves: Kappa Kyoto stayed on Premium v1,
@@ -625,6 +658,8 @@ func TestDemoNotificationsOpenWhatTheyAreAbout(t *testing.T) {
 		expected[entitlement+" was assigned to Premium"] = []string{"/catalog/licenses/premium", "/catalog/licenses/premium-v2", "/catalog/licenses/premium-v3"}
 		expected[entitlement+" was assigned to Standard"] = []string{"/catalog/licenses/standard", "/catalog/licenses/standard-v2"}
 	}
+	// Premium v3's drivers are its cell to decide, so v3 grants none.
+	expected["Delivery Drivers was assigned to Premium"] = []string{"/catalog/licenses/premium", "/catalog/licenses/premium-v2"}
 	expected["AI credits was assigned to Premium"] = []string{"/catalog/licenses/premium", "/catalog/licenses/premium-v2"}
 	expected["AI credits was assigned to Standard"] = []string{"/catalog/licenses/standard", "/catalog/licenses/standard-v2"}
 	for _, links := range opens {

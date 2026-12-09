@@ -65,6 +65,20 @@ type Core struct {
 	CreateFeatureFlag           func(context.Context, Flag) error
 	UpdateFeatureFlag           func(context.Context, string, Flag) error
 	DeleteFeatureFlag           func(context.Context, string) error
+
+	// UpdateLicenseEntitlementNotes writes the License matrix's notes on one
+	// version. No SDK maps it (the matrix is the console's), so the SDK-backed
+	// port leaves it nil and Seed writes no note through that port.
+	UpdateLicenseEntitlementNotes func(context.Context, string, []CellNote) error
+}
+
+// CellNote is one entry of a License matrix note write: the text on one
+// cell of a version, and whether the cell is still to decide. No SDK type
+// carries it, the operation being the console's.
+type CellNote struct {
+	EntitlementSlug string
+	Note            string
+	ToDecide        bool
 }
 
 // GrantValue is one of Number, Boolean or Config, before SDK union encoding.

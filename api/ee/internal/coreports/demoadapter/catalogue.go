@@ -18,6 +18,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/getlicensefamily"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/prices"
 	licenseschema "github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema"
+	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicenseentitlementnotes"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicensefamily"
 	"github.com/kaitencloud/kaiten/api/internal/platform/caller"
 	"github.com/kaitencloud/kaiten/api/pkg/apierrors"
@@ -137,6 +138,21 @@ func (a adapter) unassignLicenseEntitlement(ctx context.Context, license, entitl
 	return execute(a, ctx, func(ctx context.Context, k *kaiten.Kaiten, cl caller.OrganizationCaller) error {
 		return k.Licenses().DeleteEntitlement(ctx, cl, license, entitlement)
 	})
+}
+
+func (a adapter) updateLicenseEntitlementNotes(ctx context.Context, license string, notes []seed.CellNote) error {
+	return execute(a, ctx, func(ctx context.Context, k *kaiten.Kaiten, cl caller.OrganizationCaller) error {
+		_, err := k.Licenses().UpdateEntitlementNotes(ctx, cl, license, noteCommand(notes))
+		return err
+	})
+}
+
+func noteCommand(notes []seed.CellNote) *updatelicenseentitlementnotes.Command {
+	entries := make([]licenseschema.LicenseEntitlementNoteEntry, len(notes))
+	for i, n := range notes {
+		entries[i] = licenseschema.LicenseEntitlementNoteEntry{EntitlementSlug: n.EntitlementSlug, Note: n.Note, ToDecide: n.ToDecide}
+	}
+	return &updatelicenseentitlementnotes.Command{Entries: entries}
 }
 
 func (a adapter) createLicensePrice(ctx context.Context, license string, in sdk.NewLicensePrice) error {

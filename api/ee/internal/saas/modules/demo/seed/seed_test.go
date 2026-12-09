@@ -1174,7 +1174,8 @@ func TestSeed_GrantsEveryVersionWithItsAllowance(t *testing.T) {
 		grants[license+" "+fake.bodies[i]["entitlementSlug"].(string)] = fake.bodies[i]
 		total++
 	}
-	assert.Equal(t, 36, total, "six versions, six grants each")
+	assert.Equal(t, 35, total, "six versions, six grants each, but Premium v3, which withholds its drivers")
+	assert.NotContains(t, grants, "premium-v3 delivery-drivers", "Premium v3's drivers are its cell to decide")
 
 	numeric := func(value float64) map[string]any { return map[string]any{"type": "number", "value": value} }
 	for grant, want := range map[string]struct {
@@ -1199,6 +1200,110 @@ func TestSeed_GrantsEveryVersionWithItsAllowance(t *testing.T) {
 	for _, grant := range []string{"starter delivery-tracking", "premium-v2 support-tier"} {
 		assert.NotContainsf(t, grants[grant], "limitCapExceededOveragePercent", "%s has no allowance", grant)
 	}
+}
+
+// TestSeed_WritesTheLicenseMatrixNotesAfterTheGrants pins the notes the
+// License matrix shows: written as Ops Team, version by version, once every
+// grant exists -- a grant decides its cell, so the one cell to decide must be
+// one no grant fills -- and with Premium v3 left a draft, since a version with a
+// cell to decide cannot be published.
+func TestSeed_WritesTheLicenseMatrixNotesAfterTheGrants(t *testing.T) {
+	fake := newFakeKaiten(t)
+	server := fake.server()
+	t.Cleanup(server.Close)
+
+	core := newSDKClient(t, server.URL)
+	written := map[string][]CellNote{}
+	core.UpdateLicenseEntitlementNotes = func(ctx context.Context, license string, notes []CellNote) error {
+		p, _ := principal.FromContext(ctx)
+		opsTeam := fake.active("ops-team")
+		require.Len(t, opsTeam, 1)
+		assert.Equal(t, opsTeam[0].Secret, p.Token, "notes are written as Ops Team")
+		fake.calls = append(fake.calls, "NOTES "+license)
+		written[license] = notes
+		return nil
+	}
+
+	_, err := Seed(callerContext(), core)
+	require.NoError(t, err)
+
+	assert.Equal(t, map[string][]CellNote{
+		"starter":    {{EntitlementSlug: "locations", Note: licenseDefs[0].Versions[0].Notes[0].Note}},
+		"standard":   {{EntitlementSlug: "delivery-tracking", Note: licenseDefs[1].Versions[0].Notes[0].Note}},
+		"premium-v2": {{EntitlementSlug: "delivery-drivers", Note: licenseDefs[2].Versions[1].Notes[0].Note}},
+		"premium-v3": {
+			{EntitlementSlug: "menu-items", Note: licenseDefs[2].Versions[2].Notes[0].Note},
+			{EntitlementSlug: "delivery-drivers", Note: licenseDefs[2].Versions[2].Notes[1].Note, ToDecide: true},
+		},
+	}, written)
+	for _, license := range []string{"starter", "standard", "premium-v2", "premium-v3"} {
+		requireBefore(t, fake.calls, "POST /licenses/premium-v3/entitlements", "NOTES "+license)
+	}
+	assert.Empty(t, fake.callsWith("premium-v3/publish"), "Premium v3 stays a draft")
+}
+
+// TestSeed_WritesNoNoteThroughThePublicSDK keeps the SDK-backed port honest: no
+// SDK maps the note operation, so that port has none, and the rest of the
+// dataset is seeded without the notes rather than failing.
+func TestSeed_WritesNoNoteThroughThePublicSDK(t *testing.T) {
+	fake := newFakeKaiten(t)
+	server := fake.server()
+	t.Cleanup(server.Close)
+
+	core := newSDKClient(t, server.URL)
+	require.Nil(t, core.UpdateLicenseEntitlementNotes)
+	_, err := Seed(callerContext(), core)
+	require.NoError(t, err)
+	assert.Empty(t, fake.callsWith("entitlement-notes"))
+}
+
+// TestLicenseNotesFollowTheMatrixRules checks the notes against the rules the
+// API enforces, as the OSS profile's data test does, so a change that breaks
+// one fails here rather than in a hosted seed: a note names a known
+// entitlement once per version with a trimmed text within the bound, and "to
+// decide" sits on a draft beside no grant -- the dataset's only one, on Premium
+// v3. A version withholds a grant only as a draft no instance runs on.
+func TestLicenseNotesFollowTheMatrixRules(t *testing.T) {
+	known := map[string]bool{}
+	for _, e := range entitlementDefs {
+		known[e.Slug] = true
+	}
+
+	var toDecide []string
+	texts, onPublished := 0, 0
+	for _, l := range licenseDefs {
+		for vi, version := range l.Versions {
+			slug := l.versionSlug(vi)
+			grants := versionGrants(l, vi)
+			if len(version.Withholds) > 0 {
+				assert.Equalf(t, sdk.LicenseLifecycleDraft, version.LifecycleState, "%s withholds a grant", slug)
+				assert.Falsef(t, pinnedToVersion(l.Name, vi), "%s withholds a grant an instance runs on", slug)
+			}
+			seen := map[string]bool{}
+			for _, note := range version.Notes {
+				require.Truef(t, known[note.EntitlementSlug], "%s has a note on unknown entitlement %q", slug, note.EntitlementSlug)
+				require.Falsef(t, seen[note.EntitlementSlug], "%s has two notes on %q", slug, note.EntitlementSlug)
+				seen[note.EntitlementSlug] = true
+				require.NotEmptyf(t, note.Note, "%s %s", slug, note.EntitlementSlug)
+				require.Equalf(t, strings.TrimSpace(note.Note), note.Note, "%s %s is stored trimmed", slug, note.EntitlementSlug)
+				require.LessOrEqualf(t, len([]rune(note.Note)), 500, "%s %s", slug, note.EntitlementSlug)
+
+				if note.ToDecide {
+					require.Equalf(t, sdk.LicenseLifecycleDraft, version.LifecycleState, "%s %s: only a draft has cells to decide", slug, note.EntitlementSlug)
+					require.NotContainsf(t, grants, note.EntitlementSlug, "%s %s: a grant decides its cell", slug, note.EntitlementSlug)
+					toDecide = append(toDecide, slug+" "+note.EntitlementSlug)
+					continue
+				}
+				texts++
+				if version.LifecycleState == sdk.LicenseLifecyclePublished {
+					onPublished++
+				}
+			}
+		}
+	}
+	assert.Equal(t, []string{"premium-v3 delivery-drivers"}, toDecide)
+	assert.Equal(t, 4, texts)
+	assert.Equal(t, 3, onPublished)
 }
 
 // TestSeed_CountsMonthlyOrdersPerCalendarMonth pins the one periodic entitlement.

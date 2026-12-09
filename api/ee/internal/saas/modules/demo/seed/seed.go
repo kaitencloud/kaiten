@@ -39,6 +39,10 @@
 //     for the organization (billingOn), and Ops Team's token names the add-on
 //     and voucher modules only then. Otherwise the rest is seeded exactly as
 //     before the catalogue existed. The OSS profile always writes it.
+//   - The License matrix's notes are written through a console operation no
+//     SDK maps, so only a port that reaches Core in process writes them
+//     (Core.UpdateLicenseEntitlementNotes); the SDK-backed port seeds the rest
+//     without them.
 package seed
 
 import (
@@ -124,6 +128,12 @@ func Seed(ctx context.Context, client Core) (Entities, error) {
 		return Entities{}, err
 	}
 	if err := seedLicenseEntitlements(ctx, client); err != nil {
+		return Entities{}, err
+	}
+	// The License matrix's notes, once the grants exist: a grant decides its
+	// cell, so a cell marked to decide must be one no grant will fill. Nothing
+	// later publishes the draft that holds it.
+	if err := seedLicenseNotes(ctx, client); err != nil {
 		return Entities{}, err
 	}
 
@@ -697,6 +707,29 @@ func seedLicenseEntitlements(ctx context.Context, client Core) error {
 				if err := client.AssociateLicenseEntitlement(ctx, slug, e.Slug, grant.Value, grant.OveragePercent); err != nil {
 					return fmt.Errorf("associate %q with license %q: %w", e.Slug, slug, err)
 				}
+			}
+		}
+	}
+	return nil
+}
+
+// seedLicenseNotes writes each version's notes on the License matrix, as Ops
+// Team. The write replaces the cells it names and publishes no event; Reset
+// needs no step for it, a note going with its version. A port that cannot
+// write notes -- the SDK-backed one, no SDK mapping the operation -- seeds the
+// rest without them, the cell to decide then showing as an empty cell.
+func seedLicenseNotes(ctx context.Context, client Core) error {
+	if client.UpdateLicenseEntitlementNotes == nil {
+		slog.InfoContext(ctx, "demo seed: no License matrix notes, this port cannot write them")
+		return nil
+	}
+	for _, l := range licenseDefs {
+		for vi, version := range l.Versions {
+			if len(version.Notes) == 0 {
+				continue
+			}
+			if err := client.UpdateLicenseEntitlementNotes(ctx, l.versionSlug(vi), version.Notes); err != nil {
+				return fmt.Errorf("notes of license %q: %w", l.versionSlug(vi), err)
 			}
 		}
 	}

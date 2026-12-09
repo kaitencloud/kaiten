@@ -182,6 +182,9 @@ func TestEveryDemoOperationUsesCoreScopeChecks(t *testing.T) {
 		"create flag":                  func() error { return port.CreateFeatureFlag(ctx, seed.Flag{}) },
 		"update flag":                  func() error { return port.UpdateFeatureFlag(ctx, "flag", seed.Flag{}) },
 		"delete flag":                  func() error { return port.DeleteFeatureFlag(ctx, "flag") },
+		"update license notes": func() error {
+			return port.UpdateLicenseEntitlementNotes(ctx, "license", []seed.CellNote{{EntitlementSlug: "entitlement", Note: "why"}})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			before := resolved
