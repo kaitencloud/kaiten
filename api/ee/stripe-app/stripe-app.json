@@ -1,0 +1,49 @@
+{
+  "id": "sh.kaiten.billing-connector",
+  "version": "0.1.0",
+  "name": "Kaiten",
+  "icon": "./icon.png",
+  "distribution_type": "public",
+  "stripe_api_access_type": "oauth",
+  "sandbox_install_compatible": false,
+  "allowed_redirect_uris": [
+    "https://app.kaiten.sh/integrations/connectors/stripe/callback"
+  ],
+  "permissions": [
+    {
+      "permission": "customer_write",
+      "purpose": "Create the Stripe customer each invoice is addressed to, keep its billing e-mail up to date, and set its default payment method."
+    },
+    {
+      "permission": "invoice_write",
+      "purpose": "Create, finalize, send and void the invoices Kaiten composes, with their line items, and charge them when the vendor collects automatically."
+    },
+    {
+      "permission": "coupon_write",
+      "purpose": "Apply the discounts of Kaiten's vouchers to invoice lines, as one-off coupons deleted once the invoice is finalized."
+    },
+    {
+      "permission": "payment_method_write",
+      "purpose": "Show the label of a customer's saved payment method, and detach one the customer removes."
+    },
+    {
+      "permission": "checkout_session_write",
+      "purpose": "Open the hosted page where a customer saves a payment method."
+    },
+    {
+      "permission": "setup_intent_read",
+      "purpose": "Confirm that a payment method saved on the hosted page was set up."
+    },
+    {
+      "permission": "customer_portal_write",
+      "purpose": "Open the Stripe customer portal for a customer who manages their payment methods and invoices."
+    },
+    {
+      "permission": "event_read",
+      "purpose": "Read the account's invoice and payment events every few minutes, to keep Kaiten's invoices in step with Stripe."
+    }
+  ],
+  "ui_extension": {
+    "views": []
+  }
+}
