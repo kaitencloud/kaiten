@@ -19,6 +19,10 @@ type validatingHooks struct {
 	err            error
 }
 
+func (*validatingHooks) PrepareSettings(_ context.Context, _ uuid.UUID, merged, _ map[string]any) (map[string]any, error) {
+	return merged, nil
+}
+
 func (h *validatingHooks) ValidateSettings(_ context.Context, _ uuid.UUID, merged, stored map[string]any) error {
 	h.merged = append(h.merged, merged)
 	h.stored = append(h.stored, stored)

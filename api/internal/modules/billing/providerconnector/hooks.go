@@ -76,6 +76,12 @@ func (h *Hooks) queries(ctx context.Context) *db.Queries { return db.New(h.uof.D
 
 func (h *Hooks) kind() db.BillingProviderKind { return db.BillingProviderKind(h.binding.Kind()) }
 
+// PrepareSettings leaves the settings as written: no provider connector owns
+// a settings member yet.
+func (h *Hooks) PrepareSettings(_ context.Context, _ uuid.UUID, merged, _ map[string]any) (map[string]any, error) {
+	return merged, nil
+}
+
 // ValidateSettings refuses settings the provider does not accept, and a key
 // of another account while customers are mapped in this one.
 func (h *Hooks) ValidateSettings(ctx context.Context, organizationID uuid.UUID, merged, stored map[string]any) error {

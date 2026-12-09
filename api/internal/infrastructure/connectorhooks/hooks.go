@@ -20,6 +20,13 @@ import (
 // Hooks are one connector's lifecycle rules. Errors are returned to the caller
 // as they are, so a hook answers with the calling use case's own code.
 type Hooks interface {
+	// PrepareSettings runs on PUT …/settings once the write-only fields are
+	// merged and the readOnly members reset to their stored values, before
+	// the schema check. It answers the settings to check and store: a
+	// connector whose schema has readOnly members derives them here from the
+	// write. It must not write anything. stored is nil on a first
+	// configuration.
+	PrepareSettings(ctx context.Context, organizationID uuid.UUID, merged, stored map[string]any) (map[string]any, error)
 	// ValidateSettings runs on PUT …/settings once the write-only fields are
 	// merged and the schema validated, before the connector is activated and
 	// before anything is stored. stored is nil on a first configuration.
@@ -56,6 +63,10 @@ func (r Registry) Has(connectorName string) bool {
 }
 
 type none struct{}
+
+func (none) PrepareSettings(_ context.Context, _ uuid.UUID, merged, _ map[string]any) (map[string]any, error) {
+	return merged, nil
+}
 
 func (none) ValidateSettings(context.Context, uuid.UUID, map[string]any, map[string]any) error {
 	return nil
