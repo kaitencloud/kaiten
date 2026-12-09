@@ -20,6 +20,20 @@ WHERE i.id IN (SELECT q.id
 RETURNING i.id;
 
 
+-- name: ReleasePushLease :exec
+-- A push that waits for the organization to connect its provider again
+-- (CR-003): the pass gives the invoice back to the queue, due at once, so
+-- that the first pass after the connection is back pushes it. No attempt is
+-- counted and nothing else changes. Only an invoice still in the queue.
+UPDATE instance_invoice
+SET next_push_at = sqlc.arg(now),
+    updated_at   = sqlc.arg(now)
+WHERE id = sqlc.arg(id)
+  AND next_push_at IS NOT NULL
+  AND (status IN ('DRAFT', 'PUSH_FAILED')
+    OR (status = 'PUSHED' AND collection_method = 'CHARGE_AUTOMATICALLY'));
+
+
 -- name: GetInvoiceByID :one
 SELECT *
 FROM instance_invoice

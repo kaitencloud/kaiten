@@ -143,15 +143,31 @@ func (c *Client) WriteSecretAnyAtPath(ctx context.Context, secretPath string, da
 		merged[key] = value
 	}
 
+	return c.replaceAtPath(ctx, normalizedPath, merged)
+}
+
+// ReplaceSecretAny writes the configured secret path as data exactly: a key
+// stored before and absent from data is gone, which a merging write can
+// never do.
+func (c *Client) ReplaceSecretAny(ctx context.Context, data map[string]any) error {
+	normalizedPath, err := normalizeSecretPath(c.secretPath)
+	if err != nil {
+		return err
+	}
+	return c.replaceAtPath(ctx, normalizedPath, data)
+}
+
+// replaceAtPath is a KV v1 write, which replaces the whole secret.
+func (c *Client) replaceAtPath(ctx context.Context, normalizedPath string, data map[string]any) error {
 	if c.fakePath != "" {
-		return c.writeFakeSecret(normalizedPath, merged)
+		return c.writeFakeSecret(normalizedPath, data)
 	}
 
 	if err := c.ensureToken(ctx); err != nil {
 		return err
 	}
 
-	if _, err := c.client.Secrets.KvV1Write(ctx, normalizedPath, merged, vault.WithMountPath(kvV1MountPath)); err != nil {
+	if _, err := c.client.Secrets.KvV1Write(ctx, normalizedPath, data, vault.WithMountPath(kvV1MountPath)); err != nil {
 		return fmt.Errorf("vault: write secret: %w", err)
 	}
 

@@ -1851,6 +1851,30 @@ func (q *Queries) OpenInvoicesOfSubscription(ctx context.Context, instanceBillin
 	return items, nil
 }
 
+const releasePushLease = `-- name: ReleasePushLease :exec
+UPDATE instance_invoice
+SET next_push_at = $1,
+    updated_at   = $1
+WHERE id = $2
+  AND next_push_at IS NOT NULL
+  AND (status IN ('DRAFT', 'PUSH_FAILED')
+    OR (status = 'PUSHED' AND collection_method = 'CHARGE_AUTOMATICALLY'))
+`
+
+type ReleasePushLeaseParams struct {
+	Now pgtype.Timestamp `json:"now"`
+	ID  uuid.UUID        `json:"id"`
+}
+
+// A push that waits for the organization to connect its provider again
+// (CR-003): the pass gives the invoice back to the queue, due at once, so
+// that the first pass after the connection is back pushes it. No attempt is
+// counted and nothing else changes. Only an invoice still in the queue.
+func (q *Queries) ReleasePushLease(ctx context.Context, arg ReleasePushLeaseParams) error {
+	_, err := q.db.Exec(ctx, releasePushLease, arg.Now, arg.ID)
+	return err
+}
+
 const requeuePush = `-- name: RequeuePush :one
 UPDATE instance_invoice
 SET finalize_requested = true,

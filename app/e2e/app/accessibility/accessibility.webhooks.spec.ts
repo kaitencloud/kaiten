@@ -78,7 +78,7 @@ test.describe('accessibility of the webhook form', () => {
     await expect(form.url()).toHaveAccessibleName(/^Webhook URL/);
     await expect(form.searchField()).toHaveAccessibleName('Search events');
     await expect(form.preset('Billing')).toHaveAccessibleName(
-      'Billing 30 events',
+      'Billing 31 events',
     );
     await expect(form.groupCheckbox('Customers')).toHaveAccessibleName(
       'Select all Customers events',

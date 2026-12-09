@@ -2,6 +2,7 @@ package getbillingcapabilities
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -38,7 +39,16 @@ type BillingProvider struct {
 	UnavailableReason *string              `json:"unavailableReason" enum:"NOT_ENTITLED,VAULT_NOT_CONFIGURED" doc:"Why it is not available; null when it is, and when the licensing authority cannot answer"`
 	Connected         bool                 `json:"connected" doc:"Whether it is set up for the organization; NOOP always is"`
 	Livemode          *bool                `json:"livemode" doc:"Whether the connection reaches the provider's live account rather than a test one; null when not connected, and for NOOP"`
+	ConnectionKind    *string              `json:"connectionKind,omitempty" enum:"KEY,OAUTH" doc:"How the connection was made: a key the organization pasted, or OAuth (Kaiten's Stripe App, Kaiten Cloud only). Absent when not connected, and for NOOP; OAUTH while connectionLost"`
+	ConnectionLost    bool                 `json:"connectionLost,omitempty" doc:"True when the OAuth connection was lost (a refresh refused, the app uninstalled): connected is false, and the organization must connect again. Absent otherwise"`
+	OAuth             *ProviderOAuth       `json:"oauth,omitempty" doc:"The modes in which this deployment offers to connect the provider through OAuth. Absent when it offers none, as on Community and self-hosted"`
 	Capabilities      ProviderCapabilities `json:"capabilities"`
+}
+
+// ProviderOAuth is the modes an OAuth connection is offered in.
+type ProviderOAuth struct {
+	Live bool `json:"live"`
+	Test bool `json:"test"`
 }
 
 // ProviderCapabilities is what a provider can do beyond issuing invoices.
@@ -88,6 +98,7 @@ func (u *UseCase) providers(ctx context.Context, organizationID uuid.UUID) ([]Bi
 		}
 		entry := BillingProvider{
 			Kind: string(kind), Available: availability.Available, UnavailableReason: nil, Connected: false, Livemode: nil,
+			ConnectionKind: nil, ConnectionLost: false, OAuth: nil,
 			Capabilities: ProviderCapabilities{
 				PaymentMethodCapture: capabilities.PaymentMethodCapture, BillingPortal: capabilities.BillingPortal,
 				AutomaticCollection: capabilities.ChargeAutomatically,
@@ -97,12 +108,25 @@ func (u *UseCase) providers(ctx context.Context, organizationID uuid.UUID) ([]Bi
 			reason := availability.Reason
 			entry.UnavailableReason = &reason
 		}
-		if conn, err := u.deps.Providers.Resolve(ctx, organizationID, kind); err == nil {
+		if capabilities.OAuth.Live || capabilities.OAuth.Test {
+			entry.OAuth = &ProviderOAuth{Live: capabilities.OAuth.Live, Test: capabilities.OAuth.Test}
+		}
+		conn, err := u.deps.Providers.Resolve(ctx, organizationID, kind)
+		switch {
+		case err == nil:
 			entry.Connected = true
 			if kind != provider.KindNoop {
 				livemode := conn.Livemode
 				entry.Livemode = &livemode
 			}
+			if conn.ConnectionKind != "" {
+				connectionKind := conn.ConnectionKind
+				entry.ConnectionKind = &connectionKind
+			}
+		case errors.Is(err, provider.ErrConnectionLost):
+			// Only an OAUTH connection is ever lost.
+			connectionKind := provider.ConnectionOAuth
+			entry.ConnectionKind, entry.ConnectionLost = &connectionKind, true
 		}
 		out = append(out, entry)
 	}

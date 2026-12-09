@@ -38,12 +38,24 @@ import (
 )
 
 // Connection is the payload of billing_provider.v1.connected and
-// .disconnected. It names the provider and whether it is its live account;
-// never a credential.
+// .disconnected. It names the provider, whether it is its live account and
+// how it was connected; never a credential.
 type Connection struct {
-	ProviderKind  string `json:"providerKind" enum:"STRIPE" doc:"The payment provider"`
-	ConnectorName string `json:"connectorName" doc:"The connector that configures it" example:"kaiten.integration.billing.stripe"`
-	Livemode      bool   `json:"livemode" doc:"Whether the connection reaches the provider's live account rather than a test one"`
+	ProviderKind   string  `json:"providerKind" enum:"STRIPE" doc:"The payment provider"`
+	ConnectorName  string  `json:"connectorName" doc:"The connector that configures it" example:"kaiten.integration.billing.stripe"`
+	Livemode       bool    `json:"livemode" doc:"Whether the connection reaches the provider's live account rather than a test one"`
+	ConnectionKind *string `json:"connectionKind,omitempty" enum:"KEY,OAUTH" doc:"How it was connected: a key the organization pasted, or OAuth (Kaiten's Stripe App, Kaiten Cloud only). Absent when the settings do not tell"`
+}
+
+// ConnectionLost is the payload of billing_provider.v1.connection_lost
+// (CR-003): an OAUTH connection whose credential Kaiten lost. The Cloud
+// edition's token store emits it, once per loss.
+type ConnectionLost struct {
+	ProviderKind   string `json:"providerKind" enum:"STRIPE" doc:"The payment provider"`
+	ConnectorName  string `json:"connectorName" doc:"The connector that configures it" example:"kaiten.integration.billing.stripe"`
+	Livemode       bool   `json:"livemode" doc:"Whether the connection reached the provider's live account rather than a test one"`
+	ConnectionKind string `json:"connectionKind" enum:"OAUTH" doc:"Only an OAuth connection is lost"`
+	Reason         string `json:"reason" enum:"REFRESH_REFUSED,TOKEN_NOT_SAVED,APP_UNINSTALLED" doc:"Why: the provider refused a token refresh (a revoked authorization), a refreshed token could not be saved, or the app was uninstalled"`
 }
 
 // Routing is what still routes to the provider, as a refused disconnect
@@ -85,6 +97,17 @@ func (h *Hooks) PrepareSettings(_ context.Context, _ uuid.UUID, merged, stored m
 	return h.binding.Prepare(merged, stored), nil
 }
 
+// check is who runs the credential checks, which decides the codes and the
+// wording of their refusals.
+type check struct {
+	// operation is the calling use case, the prefix of its codes.
+	operation string
+	// location is where a refused credential sits in its request.
+	location string
+	// accountChanged is the AccountChanged message.
+	accountChanged string
+}
+
 // ValidateSettings refuses settings the provider does not accept, and a key
 // of another account while customers are mapped in this one.
 func (h *Hooks) ValidateSettings(ctx context.Context, organizationID uuid.UUID, merged, stored map[string]any) error {
@@ -92,15 +115,42 @@ func (h *Hooks) ValidateSettings(ctx context.Context, organizationID uuid.UUID, 
 	if err != nil {
 		return kaitenerrors.Validation("UpdateConnectorSettings.InvalidPayloadSchema", "the connector settings are not usable")
 	}
+	location := "body.settings"
+	if len(h.secrets) > 0 {
+		location += "." + h.secrets[0]
+	}
+	return h.verify(ctx, check{
+		operation: "UpdateConnectorSettings", location: location,
+		accountChanged: "the new key reaches another account than the one this organization's customers live in",
+	}, organizationID, parsed.Settings, stored != nil && h.secretsChanged(merged, stored))
+}
+
+// VerifyCredential runs, for the Cloud edition's OAuth exchange, the checks
+// a new key passes in ValidateSettings (§12.3 rules 2 and 3, CR-003 §4): one
+// read-only call with the new credential, then, while customers are mapped in
+// the provider, proof that it reaches the account and the mode they live in.
+// An exchange always brings a new credential, so the account is always
+// checked. settings are the adapter's, carrying the new access token.
+func (h *Hooks) VerifyCredential(ctx context.Context, organizationID uuid.UUID, settings any) error {
+	return h.verify(ctx, check{
+		operation: "ExchangeConnectorAuthorization", location: "body.code",
+		accountChanged: "the account just connected is not the one, in the same mode, this organization's customers live in",
+	}, organizationID, settings, true)
+}
+
+// verify checks the credential settings carry, then the account when it
+// changed.
+func (h *Hooks) verify(ctx context.Context, c check, organizationID uuid.UUID, settings any, credentialChanged bool) error {
+	ref := provider.Ref{OrganizationID: organizationID, Settings: settings}
 	if checker, ok := h.binding.Adapter.(provider.CredentialChecker); ok {
 		callCtx, cancel := providers.Bound(ctx, h.timeout)
-		_, err := checker.CheckCredentials(callCtx, provider.Ref{OrganizationID: organizationID, Settings: parsed.Settings})
+		_, err := checker.CheckCredentials(callCtx, ref)
 		cancel()
 		if err != nil {
-			return h.refusal(err)
+			return refusal(c, err)
 		}
 	}
-	if stored == nil || !h.secretsChanged(merged, stored) {
+	if !credentialChanged {
 		return nil
 	}
 	verifier, ok := h.binding.Adapter.(provider.AccountVerifier)
@@ -117,34 +167,29 @@ func (h *Hooks) ValidateSettings(ctx context.Context, organizationID uuid.UUID, 
 		return err
 	}
 	callCtx, cancel := providers.Bound(ctx, h.timeout)
-	same, err := verifier.SameAccount(callCtx, provider.Ref{OrganizationID: organizationID, Settings: parsed.Settings}, mapped)
+	same, err := verifier.SameAccount(callCtx, ref, mapped)
 	cancel()
 	if err != nil {
-		return h.refusal(err)
+		return refusal(c, err)
 	}
 	if !same {
-		return kaitenerrors.Conflict("UpdateConnectorSettings.AccountChanged",
-			"the new key reaches another account than the one this organization's customers live in")
+		return kaitenerrors.Conflict(c.operation+".AccountChanged", c.accountChanged)
 	}
 	return nil
 }
 
-// refusal answers a provider failure during a settings check: credentials
+// refusal answers a provider failure during a credential check: credentials
 // the provider refuses, or a provider that cannot be reached.
-func (h *Hooks) refusal(err error) error {
+func refusal(c check, err error) error {
 	var providerErr *provider.Error
 	if errors.As(err, &providerErr) && (providerErr.Class == provider.ClassNotConnected || providerErr.Class == provider.ClassRejected) {
-		location := "body.settings"
-		if len(h.secrets) > 0 {
-			location += "." + h.secrets[0]
-		}
-		return kaitenerrors.UnprocessableEntityWithErrors("UpdateConnectorSettings.CredentialsRejected",
+		return kaitenerrors.UnprocessableEntityWithErrors(c.operation+".CredentialsRejected",
 			"the payment provider refused the credentials: "+providerErr.Message,
-			&kaitenerrors.ErrorDetail{Message: "provider error", Location: location, Value: map[string]string{
+			&kaitenerrors.ErrorDetail{Message: "provider error", Location: c.location, Value: map[string]string{
 				"providerCode": providerErr.Code, "providerRequestId": providerErr.RequestID,
 			}})
 	}
-	return kaitenerrors.Unavailable("UpdateConnectorSettings.ProviderUnavailable",
+	return kaitenerrors.Unavailable(c.operation+".ProviderUnavailable",
 		"the payment provider could not be reached to check the credentials; retry in a moment").WithRetryAfter(providers.UnavailableRetryAfter)
 }
 
@@ -188,13 +233,18 @@ func (h *Hooks) Deactivated(ctx context.Context, organizationID uuid.UUID, setti
 
 func (h *Hooks) announce(ctx context.Context, organizationID uuid.UUID, event kaitenevents.Metadata, settings map[string]any) error {
 	livemode := false
+	var connectionKind *string
 	if settings != nil {
 		if parsed, err := h.binding.Parse(settings); err == nil {
 			livemode = parsed.Livemode
+			if parsed.ConnectionKind != "" {
+				connectionKind = &parsed.ConnectionKind
+			}
 		}
 	}
 	return h.outbox.CreateOutboxEvent(ctx, outbox.NewOutboxMessage(organizationID, event.Name, event.Type, Connection{
 		ProviderKind: string(h.binding.Kind()), ConnectorName: h.binding.ConnectorName, Livemode: livemode,
+		ConnectionKind: connectionKind,
 	}, nil))
 }
 
@@ -215,6 +265,14 @@ func RegisterWebhooks(api huma.API) {
 			OperationID: "onBillingProviderDisconnected",
 			Summary:     "Billing Provider Disconnected Webhook",
 			Description: "Triggered when an organization disconnects a payment provider (deactivates its connector).",
+			Tags:        []string{"webhooks", "billing"},
+		},
+		webhook.Declaration{
+			Event:       events.BillingProviderConnectionLost,
+			Data:        (*ConnectionLost)(nil),
+			OperationID: "onBillingProviderConnectionLost",
+			Summary:     "Billing Provider Connection Lost Webhook",
+			Description: "Triggered when an organization's OAuth connection to a payment provider stops working (Kaiten Cloud): nothing is pushed to the provider or read from it until the organization connects it again. The connector stays activated.",
 			Tags:        []string{"webhooks", "billing"},
 		},
 	)

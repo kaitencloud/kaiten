@@ -41,6 +41,9 @@ func owningRegistry() *stubConnectorRegistry {
 type preparingHooks struct {
 	validatingHooks
 	seen []map[string]any
+	// drop makes the hook remove kind, as the Stripe connector removes the
+	// OAuth account when a key replaces it.
+	drop bool
 }
 
 func (h *preparingHooks) PrepareSettings(_ context.Context, _ uuid.UUID, merged, _ map[string]any) (map[string]any, error) {
@@ -48,6 +51,9 @@ func (h *preparingHooks) PrepareSettings(_ context.Context, _ uuid.UUID, merged,
 	out := maps.Clone(merged)
 	if _, ok := out["apiKey"]; ok {
 		out["kind"] = "KEY"
+	}
+	if h.drop {
+		delete(out, "kind")
 	}
 	return out, nil
 }
@@ -91,4 +97,26 @@ func TestHandler_Handle_ReadOnlyMembersAreTheServers(t *testing.T) {
 		require.Equal(t, "KEY", stored["kind"])
 		require.Equal(t, "options only", stored["note"])
 	})
+}
+
+// The store merges a write into what it holds, so a member left out
+// survives; one the connector dropped is removed all the same, and nothing
+// else is.
+func TestHandler_Handle_AReadOnlyMemberTheConnectorDropsLeavesTheStore(t *testing.T) {
+	h := newTestHandler(t, defaultUserProvider(), owningRegistry())
+	connectorHooks := &preparingHooks{}
+	h.deps.Hooks = connectorhooks.Registry{owning: connectorHooks}
+	ctx := context.Background()
+	_, err := h.Execute(ctx, owning, schema.ConnectorSettings{Settings: map[string]any{"apiKey": "secret", "note": "first"}})
+	require.NoError(t, err)
+	require.Equal(t, "KEY", storedSettings(t, owning)["kind"])
+
+	connectorHooks.drop = true
+	_, err = h.Execute(ctx, owning, schema.ConnectorSettings{Settings: map[string]any{"note": "second"}})
+	require.NoError(t, err)
+
+	stored := storedSettings(t, owning)
+	require.NotContains(t, stored, "kind")
+	require.Equal(t, "secret", stored["apiKey"], "the stored secret stays")
+	require.Equal(t, "second", stored["note"])
 }

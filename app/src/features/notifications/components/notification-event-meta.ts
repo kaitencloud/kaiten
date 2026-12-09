@@ -77,7 +77,7 @@ const eventMeta: EventNameMap<NotificationEventMeta> = {
     Icon: dataModelIcons.license,
     tone: 'default',
   },
-  // The billing group of the catalogue (36 events). A subscription is the
+  // The billing group of the catalogue (37 events). A subscription is the
   // billing of an instance, and the notification is about that instance. An
   // invoice, a customer's payment method, an add-on, a voucher and a publishable
   // key each have their entity's icon while the news is routine. What needs
@@ -149,6 +149,7 @@ const eventMeta: EventNameMap<NotificationEventMeta> = {
   // No entity of its own for a payment provider: it is billing's, whose icon is
   // the area's.
   BILLING_PROVIDER_CONNECTED: { Icon: dataModelIcons.billing, tone: 'default' },
+  BILLING_PROVIDER_CONNECTION_LOST: { Icon: XCircle, tone: 'destructive' },
   BILLING_PROVIDER_DISCONNECTED: { Icon: XCircle, tone: 'destructive' },
   BILLING_PROVIDER_SYNC_FAILED: { Icon: AlertTriangle, tone: 'warning' },
   INSTANCE_ADDON_ADDED: { Icon: dataModelIcons.addon, tone: 'default' },

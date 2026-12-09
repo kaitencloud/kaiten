@@ -8159,6 +8159,7 @@ export default {
         ADDON_UNARCHIVED: 'Add-on version unarchived',
         ADDON_UPDATED: 'Add-on updated',
         BILLING_PROVIDER_CONNECTED: 'Payment provider connected',
+        BILLING_PROVIDER_CONNECTION_LOST: 'Payment provider connection lost',
         BILLING_PROVIDER_DISCONNECTED: 'Payment provider disconnected',
         BILLING_PROVIDER_SYNC_FAILED: 'Payment provider sync failed',
         CHECKOUT_SESSION_ABANDONED: 'Checkout abandoned',

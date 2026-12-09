@@ -54,6 +54,40 @@ type ParsedSettings struct {
 	AutoFinalize bool
 	InclusiveTax bool
 	Livemode     bool
+	// ConnectionKind is ConnectionKey or ConnectionOAuth for a connector
+	// that knows both ways in (CR-003), empty for one that does not.
+	ConnectionKind string
+}
+
+// The ways a connection is made, for a connector that knows more than one.
+// An OAUTH connection is connected only while its record in
+// organization_connector_oauth says it is not lost.
+const (
+	ConnectionKey   = "KEY"
+	ConnectionOAuth = "OAUTH"
+)
+
+// OAuthConnection is the record of an organization's OAuth connection to a
+// connector: the provider account, its mode, and whether it is lost.
+type OAuthConnection struct {
+	AccountID string
+	Livemode  bool
+	Lost      bool
+}
+
+// OAuthConnectionReader reads an organization's OAuth connection record;
+// found is false when there is none.
+type OAuthConnectionReader interface {
+	OAuthConnection(ctx context.Context, organizationID uuid.UUID, connectorName string) (record OAuthConnection, found bool, err error)
+}
+
+// OAuthConnectionReaderFunc is a function used as an OAuthConnectionReader:
+// the module that owns the record need not import this package.
+type OAuthConnectionReaderFunc func(ctx context.Context, organizationID uuid.UUID, connectorName string) (OAuthConnection, bool, error)
+
+// OAuthConnection implements OAuthConnectionReader.
+func (f OAuthConnectionReaderFunc) OAuthConnection(ctx context.Context, organizationID uuid.UUID, connectorName string) (OAuthConnection, bool, error) {
+	return f(ctx, organizationID, connectorName)
 }
 
 // ConnectorBinding ties a provider to the connector that configures it.
@@ -102,6 +136,9 @@ type ConnectorDeps struct {
 	// VaultConfigured reports whether connector settings can be stored on
 	// this deployment at all.
 	VaultConfigured func() bool
+	// OAuthConnections reads the record of an OAUTH connection. Without it,
+	// an OAUTH connection is not connected.
+	OAuthConnections OAuthConnectionReader
 }
 
 // RegisterConnector adds a provider configured through a connector. The
@@ -139,12 +176,18 @@ func (s *Static) RegisterConnector(binding ConnectorBinding, deps ConnectorDeps)
 				"connector", binding.ConnectorName, "organization_id", organizationID, "error", err)
 			return nil, ErrNotConnected
 		}
+		if parsed.ConnectionKind == ConnectionOAuth {
+			if err := oauthConnected(ctx, deps.OAuthConnections, organizationID, binding.ConnectorName); err != nil {
+				return nil, err
+			}
+		}
 		return &Connection{
-			Adapter:      binding.Adapter,
-			Ref:          Ref{OrganizationID: organizationID, Settings: parsed.Settings},
-			AutoFinalize: parsed.AutoFinalize,
-			InclusiveTax: parsed.InclusiveTax,
-			Livemode:     parsed.Livemode,
+			Adapter:        binding.Adapter,
+			Ref:            Ref{OrganizationID: organizationID, Settings: parsed.Settings},
+			AutoFinalize:   parsed.AutoFinalize,
+			InclusiveTax:   parsed.InclusiveTax,
+			Livemode:       parsed.Livemode,
+			ConnectionKind: parsed.ConnectionKind,
 		}, nil
 	})
 	s.availability[binding.Kind()] = func(ctx context.Context, organizationID uuid.UUID) (Availability, error) {
@@ -163,4 +206,22 @@ func (s *Static) RegisterConnector(binding ConnectorBinding, deps ConnectorDeps)
 		}
 		return Availability{Available: true, Reason: ""}, nil
 	}
+}
+
+// oauthConnected answers nil when an OAUTH connection's record says it
+// works, ErrConnectionLost when it is lost or missing (settings written
+// without their record are a connection to make again), and ErrNotConnected
+// when nothing can read the record.
+func oauthConnected(ctx context.Context, reader OAuthConnectionReader, organizationID uuid.UUID, connectorName string) error {
+	if reader == nil {
+		return ErrNotConnected
+	}
+	record, found, err := reader.OAuthConnection(ctx, organizationID, connectorName)
+	if err != nil {
+		return err
+	}
+	if !found || record.Lost {
+		return ErrConnectionLost
+	}
+	return nil
 }

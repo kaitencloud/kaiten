@@ -29,9 +29,9 @@ const LEFT_OUT_OF_USAGE_ALERTS = typesOf(
 );
 
 describe('webhook event presets', () => {
-  it('holds 7, 30 and 6 offered events, in the canonical order', () => {
+  it('holds 7, 31 and 6 offered events, in the canonical order', () => {
     expect(WEBHOOK_EVENT_PRESETS.instanceLifecycle).toHaveLength(7);
-    expect(WEBHOOK_EVENT_PRESETS.billing).toHaveLength(30);
+    expect(WEBHOOK_EVENT_PRESETS.billing).toHaveLength(31);
     expect(WEBHOOK_EVENT_PRESETS.usageAlerts).toHaveLength(6);
 
     for (const id of WEBHOOK_EVENT_PRESET_IDS) {

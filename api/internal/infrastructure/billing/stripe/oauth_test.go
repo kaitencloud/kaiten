@@ -24,7 +24,10 @@ type tokens struct {
 	renewErr   error
 	asked      []uuid.UUID
 	rejections []string
+	modes      provider.OAuthModes
 }
+
+func (s *tokens) Modes() provider.OAuthModes { return s.modes }
 
 func (s *tokens) AccessToken(_ context.Context, organizationID uuid.UUID) (string, error) {
 	s.mu.Lock()
@@ -179,4 +182,19 @@ func TestOAuthAccessTokenGivenInTheSettings(t *testing.T) {
 	_, err = f.adapter.CheckCredentials(f.ctx, f.with(stripe.Settings{Kind: stripe.ConnectionOAuth, AccountID: "acct_1", AccessToken: "ek_live_Bad1"}))
 	require.Equal(t, provider.ClassNotConnected, provider.ClassOf(err))
 	require.NotContains(t, err.Error(), "ek_live_Bad1")
+}
+
+func TestOAuthIsOfferedInTheTokenSourcesModes(t *testing.T) {
+	require.Equal(t, provider.OAuthModes{}, stripe.New(stripe.Options{}).Capabilities().OAuth, "Community offers none")
+	offered := stripe.New(stripe.Options{OAuth: &tokens{modes: provider.OAuthModes{Test: true}}})
+	require.Equal(t, provider.OAuthModes{Test: true}, offered.Capabilities().OAuth)
+}
+
+func TestParseTellsTheConnectionKind(t *testing.T) {
+	legacy, err := stripe.Parse(map[string]any{"stripeSecretKey": "rk_test_A1"})
+	require.NoError(t, err)
+	require.Equal(t, provider.ConnectionKey, legacy.ConnectionKind)
+	oauth, err := stripe.Parse(map[string]any{"connectionKind": "OAUTH", "livemode": true, "stripeAccountId": "acct_1"})
+	require.NoError(t, err)
+	require.Equal(t, provider.ConnectionOAuth, oauth.ConnectionKind)
 }

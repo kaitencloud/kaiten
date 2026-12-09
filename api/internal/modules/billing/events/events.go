@@ -38,4 +38,7 @@ var (
 	BillingProviderSyncFailed   = events.New("BILLING_PROVIDER_SYNC_FAILED", "com.kaiten.billing_provider.v1.sync_failed")
 	BillingProviderConnected    = events.New("BILLING_PROVIDER_CONNECTED", "com.kaiten.billing_provider.v1.connected")
 	BillingProviderDisconnected = events.New("BILLING_PROVIDER_DISCONNECTED", "com.kaiten.billing_provider.v1.disconnected")
+	// An OAUTH connection lost its credential (CR-003): the organization must
+	// connect again. Declared here, emitted by the Cloud edition's token store.
+	BillingProviderConnectionLost = events.New("BILLING_PROVIDER_CONNECTION_LOST", "com.kaiten.billing_provider.v1.connection_lost")
 )
