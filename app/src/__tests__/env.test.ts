@@ -33,8 +33,8 @@ describe('env', () => {
     });
   });
 
-  it('should export exactly 6 environment variables', () => {
-    expect(Object.keys(env)).toHaveLength(6);
+  it('should export exactly 7 environment variables', () => {
+    expect(Object.keys(env)).toHaveLength(7);
   });
 
   it('never reports an unsubstituted placeholder as a platform flag source', () => {
@@ -55,6 +55,15 @@ describe('env', () => {
       expect(typeof value).toBe('string');
       expect(value).not.toContain('VITE_');
     }
+  });
+
+  it('never reports an unsubstituted placeholder as the MCP endpoint', () => {
+    // A deployment that runs no MCP server leaves VITE_MCP_URL unset, and the
+    // settings page must then say so rather than offer `${VITE_MCP_URL}` to
+    // copy. Asserted as "not a placeholder" for the reason given above.
+    expect(typeof env.MCP_URL).toBe('string');
+    expect(env.MCP_URL).not.toContain('VITE_');
+    expect(env.MCP_URL).not.toMatch(/\/$/);
   });
 
   it('should be an object', () => {

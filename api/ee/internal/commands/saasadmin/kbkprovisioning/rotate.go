@@ -159,6 +159,19 @@ func RotateToken(ctx context.Context, params RotateParams, spec TokenSpec) (Rota
 	if err != nil {
 		return Rotation{}, fmt.Errorf("read stored token slug for %q: %w", spec.Key, err)
 	}
+	if previous != "" && previousSlug == "" && params.Lister != nil {
+		// No slug recorded: a credential the bootstrap minted before it
+		// recorded slugs. It was minted under the key's own name, so the
+		// listing names it -- without this, the first rotation of every such
+		// credential could only be finished from the console.
+		issued, err := params.Lister.List(ctx, params.OrganizationID)
+		if err != nil {
+			return Rotation{}, fmt.Errorf("list issued tokens to find the predecessor of %q: %w", spec.Key, err)
+		}
+		if named := findIssuedToken(issued, spec.Key); named != nil {
+			previousSlug = named.Slug
+		}
+	}
 
 	// A rotation mints under a fresh name: MintTokenInput.Name must be unique
 	// among an organization's ACTIVE tokens, and for the length of a rotation
