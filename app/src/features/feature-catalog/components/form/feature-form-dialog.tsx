@@ -7,8 +7,6 @@ import { useFeatureWriteAccess } from '../../hooks/use-feature-write-access';
 import { FeatureForm } from './feature-form';
 
 type FeatureFormDialogProps = {
-  /** The Feature to change; without one the dialog creates a new one. */
-  feature?: Feature;
   onOpenChange: (open: boolean) => void;
   /** Called with the Feature the API answered; the dialog closes when it is left out. */
   onSuccess?: (feature: Feature) => void;
@@ -16,14 +14,14 @@ type FeatureFormDialogProps = {
 };
 
 /**
- * The dialog a Feature is created or changed in, which a route opens over a page. The
+ * The dialog a Feature is created in, which a route opens over the list. A Feature is
+ * changed on its page, field by field, never here. The
  * buttons that lead to it are not drawn for a session that may not write a Feature, but
  * its address can be opened by hand: such a session is told so and the dialog closes,
  * which takes the address back to the page behind it. It draws nothing meanwhile, and
  * while the token is still being read.
  */
 export function FeatureFormDialog({
-  feature,
   onOpenChange,
   onSuccess,
   open,
@@ -37,8 +35,6 @@ export function FeatureFormDialog({
 
   return (
     <WritingDialog
-      key={feature?.slug}
-      feature={feature}
       onOpenChange={onOpenChange}
       onSuccess={onSuccess}
       open={open}
@@ -54,14 +50,12 @@ export function FeatureFormDialog({
  * that opens the dialog acts on the answer only while it is still at the dialog's address.
  */
 function WritingDialog({
-  feature,
   onOpenChange,
   onSuccess,
   open,
 }: FeatureFormDialogProps) {
   const { t } = useTranslation();
   const writing = useFeatureForm({
-    feature,
     onSaved: onSuccess ?? (() => onOpenChange(false)),
   });
 
@@ -77,17 +71,9 @@ function WritingDialog({
       confirmOnClose={false}
       onOpenChange={handleOpenChange}
       open={open}
-      title={
-        feature
-          ? t('Pages.Features.Mutation.titleUpdate')
-          : t('Pages.Features.Mutation.titleNew')
-      }
+      title={t('Pages.Features.Mutation.titleNew')}
     >
-      <FeatureForm
-        {...writing}
-        feature={feature}
-        onCancel={() => handleOpenChange(false)}
-      />
+      <FeatureForm {...writing} onCancel={() => handleOpenChange(false)} />
     </StackedFormDialog>
   );
 }

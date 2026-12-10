@@ -163,7 +163,7 @@ describe('the page of a Feature', () => {
     );
   });
 
-  it('draws a Feature with nothing optional as dashes, no tags and no target', async () => {
+  it('draws a Feature with nothing optional as an offer to add a description, no tags and no target', async () => {
     const sparse = buildFeature({ name: 'Scheduled reports', slug: 'scheduled-reports' });
     await renderPage(sparse, [
       buildFeatureHistoryEntry({
@@ -173,7 +173,9 @@ describe('the page of a Feature', () => {
       }),
     ]);
 
-    expect(field(detailsCard(), 'Description')).toHaveTextContent('—');
+    expect(field(detailsCard(), 'Description')).toHaveTextContent(
+      'Add a description',
+    );
     expect(field(detailsCard(), 'Tags')).toHaveTextContent('No tags');
     expect(field(lifecycleCard(), 'Target')).toHaveTextContent('No target');
     // No subtitle, since there is no description to put there.

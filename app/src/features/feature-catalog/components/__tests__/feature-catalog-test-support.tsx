@@ -25,7 +25,7 @@ const resolve = (to: string, params?: Record<string, string>) =>
     to,
   );
 
-// The query a link carries: the `?mode=configure` that opens the edit dialog over a page.
+// The query a link carries, when it carries one.
 const query = (search?: Record<string, string>) =>
   search ? `?${new URLSearchParams(search).toString()}` : '';
 

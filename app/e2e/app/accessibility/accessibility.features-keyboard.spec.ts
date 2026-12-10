@@ -44,7 +44,6 @@ test.describe('the list of Features, from the keyboard alone', () => {
       features.sortButton('Created'),
       features.link(SCHEDULED.name),
       lifecycle.rowChangeStageButton(SCHEDULED.name),
-      features.rowEditLink(SCHEDULED.name),
       lifecycle.rowDeleteButton(SCHEDULED.name),
       features.link(SAVED_VIEWS.name),
     ];
@@ -294,25 +293,27 @@ test.describe('the list of Features, from the keyboard alone', () => {
     ]);
   });
 
-  test('opens the dialog that changes a Feature with Enter on the edit link of its row, and Escape leaves it on that link, in the list', async ({
+  test('opens the editor of a value of the page with Enter, and Escape leaves it on that value, with nothing sent', async ({
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);
-    const form = new FeatureFormDriver(page);
+    const writes = recordWrites(page, /^\/api\/features(\/.*)?$/);
     await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
-    await features.gotoList();
-    await expect(features.rows().first()).toBeVisible();
+    await features.gotoFeature(SAVED_VIEWS.slug, SAVED_VIEWS.name);
 
-    await features.rowEditLink(SAVED_VIEWS.name).focus();
+    await features.descriptionEditor().focus();
     await page.keyboard.press('Enter');
 
-    await form.expectDialogOpen('Edit Feature');
-    await expect(form.nameField()).toBeFocused();
-    await expect(form.nameField()).toHaveValue(SAVED_VIEWS.name);
+    const editor = features.inline().editor('Edit description');
+    await expect(editor).toBeVisible();
+    await expect(editor.getByRole('textbox')).toBeFocused();
+    await page.keyboard.type(' And share it.');
     await page.keyboard.press('Escape');
-    await form.expectDialogClosed();
-    // The dialog goes back to where it was opened from: the list, with the link in its row.
-    await expect(page).toHaveURL('/catalog/features');
-    await expect(features.rowEditLink(SAVED_VIEWS.name)).toBeFocused();
+    await expect(editor).toBeHidden();
+    await expect(features.descriptionEditor()).toBeFocused();
+    await expect(features.descriptionEditor()).toHaveText(
+      'Name a set of filters and come back to it.',
+    );
+    expect(writes).toEqual([]);
   });
 });

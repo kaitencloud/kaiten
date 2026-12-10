@@ -1,17 +1,11 @@
 import { describe, expect, it } from 'vite-plus/test';
-import type { Feature } from '@/api-client';
+import type { Feature, FeatureWritable } from '@/api-client';
 import { mergeChangedFields } from '@/lib/api/fresh-write';
 import {
   featureFormValuesToCreateBody,
-  featureFormValuesToUpdateBody,
   featureToUpdateBody,
 } from '../feature-body';
-import {
-  type FeatureFormValues,
-  featureToFormValues,
-  initialFeatureFormValues,
-} from '../feature-form.schema';
-import { NO_TARGET } from '../feature-target';
+import { initialFeatureFormValues } from '../feature-form.schema';
 
 const NOW = new Date('2026-08-15T10:00:00.000Z');
 
@@ -32,11 +26,6 @@ const stored: Feature = {
   updatedAt: '2026-03-02T09:00:00.000Z',
   updatedBy: AUTHOR,
 };
-
-const values = (overrides: Partial<FeatureFormValues> = {}): FeatureFormValues => ({
-  ...featureToFormValues(stored, NOW),
-  ...overrides,
-});
 
 describe('the body of a new Feature', () => {
   it('is what the form holds, at the stage it chose, with the target the fields stand for', () => {
@@ -93,51 +82,6 @@ describe('the body of a new Feature', () => {
   });
 });
 
-describe('the body of an update', () => {
-  it('has the slug, the name, the description, the tags and the target, and never a stage', () => {
-    const body = featureFormValuesToUpdateBody(values());
-
-    expect(body).toEqual({
-      description: 'Dim the console.',
-      name: 'Dark mode',
-      slug: 'dark-mode',
-      tags: ['appearance', 'ui'],
-      target: { period: '2027-Q1', stage: 'GA' },
-    });
-    expect('stage' in body).toBe(false);
-  });
-
-  it('has no stage even when the values carry another one', () => {
-    expect(
-      'stage' in featureFormValuesToUpdateBody(values({ stage: 'ARCHIVED' })),
-    ).toBe(false);
-  });
-
-  it('sends a description that was emptied as absent, not as an empty text', () => {
-    const body = featureFormValuesToUpdateBody(values({ description: '' }));
-
-    expect(body.description).toBeUndefined();
-    expect('description' in JSON.parse(JSON.stringify(body))).toBe(false);
-  });
-
-  it('has no target once the person chose none', () => {
-    const body = featureFormValuesToUpdateBody(values({ targetStage: NO_TARGET }));
-
-    expect(JSON.parse(JSON.stringify(body))).toEqual({
-      description: 'Dim the console.',
-      name: 'Dark mode',
-      slug: 'dark-mode',
-      tags: ['appearance', 'ui'],
-    });
-  });
-
-  it('is the same body for the values the form opened with and the ones it holds, until the person changes something', () => {
-    expect(featureFormValuesToUpdateBody(values())).toEqual(
-      featureFormValuesToUpdateBody(featureToFormValues(stored, NOW)),
-    );
-  });
-});
-
 describe('the body that restates a Feature as the API holds it', () => {
   it('is everything an update replaces, as it was stored, and nothing else: no stage, no date, no id', () => {
     expect(featureToUpdateBody(stored)).toEqual({
@@ -187,12 +131,13 @@ describe('the body that restates a Feature as the API holds it', () => {
   });
 });
 
-describe('what an edit sends once it is merged onto the Feature as the API holds it now', () => {
-  const merged = (edit: Partial<FeatureFormValues>, now: Feature = stored) =>
+describe('what an edit in place sends once it is merged onto the Feature as the API holds it now', () => {
+  // The page builds both bodies from the Feature it shows, the edited one with the field changed.
+  const merged = (edit: Partial<FeatureWritable>, now: Feature = stored) =>
     mergeChangedFields({
-      edited: featureFormValuesToUpdateBody(values(edit)),
+      edited: { ...featureToUpdateBody(stored), ...edit },
       fresh: featureToUpdateBody(now),
-      opened: featureFormValuesToUpdateBody(values()),
+      opened: featureToUpdateBody(stored),
     });
 
   it('is the Feature as it stands when nothing changed: the untouched target and tags are in the body', () => {
@@ -206,8 +151,8 @@ describe('what an edit sends once it is merged onto the Feature as the API holds
     });
   });
 
-  it('removes the target when the person chose none, and only then', () => {
-    const body = merged({ targetStage: NO_TARGET });
+  it('removes the target when the person took it away, and only then', () => {
+    const body = merged({ target: undefined });
 
     expect(JSON.parse(JSON.stringify(body))).toEqual({
       description: 'Dim the console.',
@@ -218,7 +163,7 @@ describe('what an edit sends once it is merged onto the Feature as the API holds
   });
 
   it('removes the description when it was emptied', () => {
-    expect('description' in merged({ description: '' })).toBe(false);
+    expect('description' in merged({ description: undefined })).toBe(false);
   });
 
   it('keeps what another tab changed in what the person did not touch', () => {
@@ -238,10 +183,10 @@ describe('what an edit sends once it is merged onto the Feature as the API holds
     });
   });
 
-  it('does not count tags typed in another order as a change', () => {
+  it('does not count tags saved as they were as a change', () => {
     const elsewhere: Feature = { ...stored, tags: ['appearance', 'theme', 'ui'] };
 
-    expect(merged({ tags: ['ui', 'appearance'] }, elsewhere).tags).toEqual([
+    expect(merged({ tags: ['appearance', 'ui'] }, elsewhere).tags).toEqual([
       'appearance',
       'theme',
       'ui',

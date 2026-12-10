@@ -1,20 +1,15 @@
 import { describe, expect, it } from 'vite-plus/test';
-import type { Feature } from '@/api-client';
 import en from '@/lib/i18n/locales/en';
 import fr from '@/lib/i18n/locales/fr';
 import {
   createFeatureFormSchema,
-  featureFormSchema,
   type FeatureFormValues,
-  featureToFormValues,
   initialFeatureFormValues,
   isReservedFeatureSlug,
 } from '../feature-form.schema';
 import { NO_TARGET } from '../feature-target';
 
 const NOW = new Date('2026-08-15T10:00:00.000Z');
-
-const AUTHOR = { id: 'user-ada', name: 'Ada Lovelace' };
 
 const ERRORS = 'Pages.Features.Mutation.Form.Errors';
 
@@ -25,11 +20,8 @@ const valid: FeatureFormValues = {
 };
 
 /** What the schema refuses `values` with: the field of each refusal, and its message. */
-const refusals = (
-  values: Partial<FeatureFormValues>,
-  schema: typeof featureFormSchema = createFeatureFormSchema,
-) =>
-  (schema.safeParse({ ...valid, ...values }).error?.issues ?? []).map(
+const refusals = (values: Partial<FeatureFormValues>) =>
+  (createFeatureFormSchema.safeParse({ ...valid, ...values }).error?.issues ?? []).map(
     (issue) => [issue.path.join('.'), issue.message],
   );
 
@@ -61,83 +53,6 @@ describe('the values a Feature opens with', () => {
       targetYear: '2026',
     });
     expect(createFeatureFormSchema.safeParse(valid).success).toBe(true);
-  });
-
-  it('are what a stored Feature holds, its target as flat fields and its tags copied', () => {
-    const feature: Feature = {
-      createdAt: '2026-03-01T09:00:00.000Z',
-      createdBy: AUTHOR,
-      deletable: false,
-      description: 'Dim the console.',
-      id: 'feature-1',
-      name: 'Dark mode',
-      slug: 'dark-mode',
-      stage: 'BETA',
-      stageSince: '2026-03-02T09:00:00.000Z',
-      tags: ['appearance', 'ui'],
-      target: { period: '2027-Q1', stage: 'GA' },
-      updatedAt: '2026-03-02T09:00:00.000Z',
-      updatedBy: AUTHOR,
-    };
-
-    const values = featureToFormValues(feature, NOW);
-
-    expect(values).toEqual({
-      description: 'Dim the console.',
-      name: 'Dark mode',
-      slug: 'dark-mode',
-      stage: 'BETA',
-      tags: ['appearance', 'ui'],
-      tagsDraft: '',
-      targetIndex: '1',
-      targetStage: 'GA',
-      targetUnit: 'quarter',
-      targetYear: '2027',
-    });
-    expect(values.tags).not.toBe(feature.tags);
-  });
-
-  it('are a Feature with nothing optional: no description, no tag, no target', () => {
-    const values = featureToFormValues(
-      {
-        createdAt: '2026-03-01T09:00:00.000Z',
-        createdBy: AUTHOR,
-        deletable: true,
-        id: 'feature-2',
-        name: 'Scheduled reports',
-        slug: 'scheduled-reports',
-        stageSince: '2026-03-01T09:00:00.000Z',
-        updatedAt: '2026-03-01T09:00:00.000Z',
-        updatedBy: AUTHOR,
-      },
-      NOW,
-    );
-
-    expect(values.description).toBe('');
-    expect(values.tags).toEqual([]);
-    expect(values.targetStage).toBe(NO_TARGET);
-  });
-
-  it('carry the stage of a stored Feature as it is, and none for a Feature that has none', () => {
-    const stored = {
-      createdAt: '2026-03-01T09:00:00.000Z',
-      createdBy: AUTHOR,
-      deletable: true,
-      id: 'feature-3',
-      name: 'Exports',
-      slug: 'exports',
-      stageSince: '2026-03-01T09:00:00.000Z',
-      updatedAt: '2026-03-01T09:00:00.000Z',
-      updatedBy: AUTHOR,
-    } satisfies Feature;
-
-    expect(featureToFormValues(stored, NOW)).not.toHaveProperty(
-      'stage',
-      'PLANNED',
-    );
-    expect(featureToFormValues({ ...stored, stage: 'ALPHA' }, NOW).stage).toBe(
-      'ALPHA',
-    );
   });
 });
 
@@ -190,10 +105,6 @@ describe('the slug', () => {
     ]);
     expect(refusals({ slug: 'newest' })).toEqual([]);
   });
-
-  it('may be "new" on an edit, where it is locked, so that a Feature an API client made with it stays editable', () => {
-    expect(refusals({ slug: 'new' }, featureFormSchema)).toEqual([]);
-  });
 });
 
 describe('the description', () => {
@@ -244,9 +155,6 @@ describe('a tag typed and left in the tags field', () => {
       expect(refusals({ tags: ['alpha'], tagsDraft })).toEqual([
         ['tagsDraft', `${ERRORS}.tagDraft`],
       ]);
-      expect(
-        refusals({ tags: ['alpha'], tagsDraft }, featureFormSchema),
-      ).toEqual([['tagsDraft', `${ERRORS}.tagDraft`]]);
     },
   );
 
@@ -275,11 +183,7 @@ describe('the stage', () => {
     expect(refusals({ stage: 'RETIRED' as never })).toHaveLength(1);
   });
 
-  it('is not part of an edit, which stays valid for a Feature at a stage this build does not know', () => {
-    expect(
-      refusals({ stage: 'FUTURE_STAGE' as never }, featureFormSchema),
-    ).toEqual([]);
-    expect(refusals({ stage: undefined }, featureFormSchema)).toEqual([]);
+  it('is required at creation', () => {
     expect(refusals({ stage: undefined })).toHaveLength(1);
   });
 });

@@ -486,7 +486,7 @@ test.describe('the page of a Feature', () => {
     );
   });
 
-  test('shows a Feature with nothing optional as dashes, no tags and no target', async ({
+  test('shows a Feature with nothing optional: a description to add, no tags and no target', async ({
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);
@@ -499,7 +499,10 @@ test.describe('the page of a Feature', () => {
       'Planned',
     );
     const details = features.detailsCard();
-    await expect(features.field(details, 'Description')).toContainText('—');
+    // A session that may write is offered to add the description the Feature has none of.
+    await expect(features.field(details, 'Description')).toContainText(
+      'Add a description',
+    );
     await expect(features.field(details, 'Tags')).toContainText('No tags');
     await expect(
       features.field(features.lifecycleCard(), 'Target'),

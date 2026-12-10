@@ -1,15 +1,73 @@
-import { expect, type Locator } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { FilterToolbarDriver } from './filter-toolbar.driver';
+import { InlineEditDriver } from './inline-edit.driver';
 import { showRowsPerPage } from './rows-per-page.driver';
+
+/** The words of the editors of the page of a Feature, in the language it is read in. */
+export type FeatureEditorWords = {
+  editName: string;
+  editDescription: string;
+  editTags: string;
+  editTarget: string;
+  save: string;
+  targetStage: string;
+  unit: string;
+  year: string;
+  /** The name of the button that takes a tag back. */
+  removeTag: (tag: string) => string;
+};
+
+export const FEATURE_EDITOR_WORDS: Record<'en' | 'fr', FeatureEditorWords> = {
+  en: {
+    editDescription: 'Edit description',
+    editName: 'Edit name',
+    editTags: 'Edit tags',
+    editTarget: 'Edit target',
+    removeTag: (tag) => `Remove ${tag}`,
+    save: 'Save',
+    targetStage: 'Target stage',
+    unit: 'Unit',
+    year: 'Year',
+  },
+  fr: {
+    editDescription: 'Modifier la description',
+    editName: 'Modifier le nom',
+    editTags: 'Modifier les tags',
+    editTarget: 'Modifier la cible',
+    removeTag: (tag) => `Retirer ${tag}`,
+    save: 'Enregistrer',
+    targetStage: 'Étape visée',
+    unit: 'Unité',
+    year: 'Année',
+  },
+};
+
+/** A change of the target of a Feature, as its editor is filled. */
+export type FeatureTargetChange = {
+  /** The label of the choice: `Q2`, `H1` or `March`. */
+  index?: string;
+  stage: string;
+  unit?: 'Half-year' | 'Month' | 'Quarter' | 'Year';
+  year?: string;
+};
 
 /**
  * The Features of the product: the list at `/catalog/features`, with its search, its Filter
  * menu, its sort and its pager, and the page of one Feature at `/catalog/features/<slug>`,
  * with its details, its lifecycle and its timeline. The console holds every Feature and
- * filters them itself, so a filter or a search changes the rows with no request.
+ * filters them itself, so a filter or a search changes the rows with no request. A Feature is
+ * changed on its page, in place: its name in the title, its description, its tags and its
+ * target where each is shown.
  */
 export class FeatureCatalogDriver extends FilterToolbarDriver {
   protected searchPlaceholder = 'Name or slug';
+
+  private readonly words: FeatureEditorWords;
+
+  constructor(page: Page, language: 'en' | 'fr' = 'en') {
+    super(page);
+    this.words = FEATURE_EDITOR_WORDS[language];
+  }
 
   // --- The list ---------------------------------------------------------------------
 
@@ -118,11 +176,6 @@ export class FeatureCatalogDriver extends FilterToolbarDriver {
     return this.page.getByRole('link', { name: 'Create Feature' });
   }
 
-  /** The edit action of a row of the list: an icon, named by the Feature it edits. */
-  rowEditLink(name: string): Locator {
-    return this.row(name).getByRole('link', { name: `Edit ${name}` });
-  }
-
   /** What the pager says it shows: "Showing 1-10 of 230 records". */
   records(): Locator {
     return this.page.getByText(/^Showing \d+-\d+ of \d+ records$/);
@@ -194,14 +247,16 @@ export class FeatureCatalogDriver extends FilterToolbarDriver {
 
   /**
    * What the header offers to do, in the order it is drawn: the name of each of its buttons and
-   * links. A session that may not write a Feature is offered none, and the header is then all
-   * the page names the Feature by.
+   * links, the title apart, which a session that may write renames in place. A session that may
+   * not write a Feature is offered none, and the header is then all the page names the Feature by.
    */
   async headerActions(): Promise<string[]> {
     return this.header()
       .locator('a[href], button')
       .evaluateAll((controls) =>
-        controls.map((control) => (control.textContent ?? '').trim()),
+        controls
+          .filter((control) => !control.closest('h1'))
+          .map((control) => (control.textContent ?? '').trim()),
       );
   }
 
@@ -213,9 +268,133 @@ export class FeatureCatalogDriver extends FilterToolbarDriver {
     await expect.poll(() => this.headerActions()).toEqual(names);
   }
 
-  /** The link, in the header of the page of a Feature, that opens its dialog over the page. */
-  editLink(): Locator {
-    return this.header().getByRole('link', { name: 'Edit' });
+  // --- Editing the page in place ------------------------------------------------------
+
+  /** The values of the page edited in place, by the description of their buttons. */
+  inline(): InlineEditDriver {
+    return new InlineEditDriver(this.page);
+  }
+
+  /** The button of the title, which renames the Feature: absent for a session that may not write. */
+  nameEditor(): Locator {
+    return this.inline().trigger(this.words.editName);
+  }
+
+  descriptionEditor(): Locator {
+    return this.inline().trigger(this.words.editDescription);
+  }
+
+  tagsEditor(): Locator {
+    return this.inline().trigger(this.words.editTags);
+  }
+
+  targetEditor(): Locator {
+    return this.inline().trigger(this.words.editTarget);
+  }
+
+  /** Every editor of the page, which a session that may not write a Feature has none of. */
+  editors(): Locator[] {
+    return [
+      this.nameEditor(),
+      this.descriptionEditor(),
+      this.tagsEditor(),
+      this.targetEditor(),
+    ];
+  }
+
+  /** Renames the Feature from its title, which saves on Enter. */
+  async rename(name: string) {
+    await this.nameEditor().click();
+    const input = this.page.getByRole('textbox', {
+      exact: true,
+      name: this.words.editName,
+    });
+    await input.fill(name);
+    await input.press('Enter');
+    await expect(input).toBeHidden();
+  }
+
+  /** Replaces the description, which saves on ⌘/Ctrl + Enter. An empty one takes it away. */
+  async editDescription(description: string) {
+    await this.inline().editText(this.words.editDescription, description, {
+      multiline: true,
+    });
+  }
+
+  /** Adds and takes back tags in their editor, then saves them. */
+  async editTags({
+    add = [],
+    remove = [],
+  }: {
+    add?: string[];
+    remove?: string[];
+  }) {
+    await this.inline().editAndSave(
+      this.words.editTags,
+      async (editor) => {
+        for (const tag of remove) {
+          await editor
+            .getByRole('button', { name: this.words.removeTag(tag) })
+            .click();
+        }
+        const input = editor.getByRole('combobox');
+        for (const tag of add) {
+          await input.fill(tag);
+          await input.press('Enter');
+        }
+      },
+      this.words.save,
+    );
+  }
+
+  /** The editor of the target, opened. */
+  async openTargetEditor(): Promise<Locator> {
+    return this.inline().open(this.words.editTarget);
+  }
+
+  /** A select of the editor of the target, by its label. */
+  targetSelect(editor: Locator, label: string): Locator {
+    return editor.getByRole('combobox', { exact: true, name: label });
+  }
+
+  /** Picks an option of a select of the editor of the target, whose list opens in a layer of its own. */
+  async chooseInTarget(editor: Locator, label: string, option: string) {
+    await this.targetSelect(editor, label).click();
+    await this.page.getByRole('option', { exact: true, name: option }).click();
+  }
+
+  /**
+   * Fills the editor of the target: the stage aimed at, then the unit, the year and the half,
+   * quarter or month, each only when it is given. "No target" takes the target away.
+   */
+  async fillTarget(
+    editor: Locator,
+    { index, stage, unit, year }: FeatureTargetChange,
+  ) {
+    await this.chooseInTarget(editor, this.words.targetStage, stage);
+    if (unit) {
+      await this.chooseInTarget(editor, this.words.unit, unit);
+    }
+    if (year !== undefined) {
+      await editor.getByLabel(this.words.year, { exact: true }).fill(year);
+    }
+    if (index) {
+      await this.chooseInTarget(
+        editor,
+        unit && unit !== 'Year' ? unit : 'Quarter',
+        index,
+      );
+    }
+  }
+
+  /** Aims the Feature at a stage and a period from the editor of its target, and saves it. */
+  async aimAt(change: FeatureTargetChange) {
+    const editor = await this.openTargetEditor();
+    await this.fillTarget(editor, change);
+    await editor
+      .getByRole('button', { exact: true, name: this.words.save })
+      .click();
+    await expect(editor).toBeHidden();
   }
 
   /** The card of what names the Feature: its slug, description, tags and dates, by its title. */

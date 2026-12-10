@@ -3,16 +3,15 @@ import { expect, expectToast, test } from '../_support/app-test';
 import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
 import { FeatureFormDriver } from '../_support/drivers/feature-form.driver';
 import { startInLanguage } from '../_support/language';
-import { updateMswMocks } from '../_support/mocks/install-app-mocks';
 import { installFeatureCatalogAppMocks } from '../_support/mocks/install-feature-catalog-app-mocks';
 import { expectReadInFrench, writtenByTheApi } from './feature-catalog.french';
 import { createFeatureCatalogModel } from './feature-catalog.scenarios';
 import { FEATURES } from './feature-catalog.world';
 
-// The dialog that creates a Feature and the one that changes it, read in French beyond their first
-// reading (`features.french.spec.ts`): the choices of a target, what is wrong on a field and what is
-// wrong with a tag, a Feature created and the page it lands on, and the two refusals that no field
-// of the form is to blame for. What the API wrote stays as it came.
+// The dialog that creates a Feature, read in French beyond its first reading
+// (`features.french.spec.ts`): the choices of a target, what is wrong on a field and what is
+// wrong with a tag, a Feature created and the page it lands on; and the page, where a Feature is
+// changed in place, its editors named in French. What the API wrote stays as it came.
 
 test.use({ timezoneId: 'UTC' });
 
@@ -262,51 +261,36 @@ test.describe('the dialog that creates a Feature, in French', () => {
   });
 });
 
-test.describe('the dialog that changes a Feature, in French', () => {
-  test('says the two refusals no field is to blame for above its buttons, in French', async ({
+test.describe('the page that changes a Feature, in French', () => {
+  test('names each editor in French, saves in place and says so in French', async ({
     page,
   }) => {
-    const form = new FeatureFormDriver(page);
-    const model = createFeatureCatalogModel();
-    model.setNextProblem('updateFeature', {
-      code: 'UpdateFeature.ImmutableSlug',
-      detail: "a Feature's slug is immutable",
-      status: 422,
-    });
-    await installFeatureCatalogAppMocks(page, model);
-    await page.goto(`/catalog/features/${SCHEDULED.slug}?mode=configure`);
-    const dialog = page.getByRole('dialog', {
-      name: 'Modifier la fonctionnalité',
-    });
-    await expect(dialog).toBeVisible();
+    const features = new FeatureCatalogDriver(page, 'fr');
+    await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
+    await features.gotoFeature(SCHEDULED.slug, SCHEDULED.name);
 
-    await dialog.getByLabel(/^Nom/).fill('Rapports planifiés');
-    await dialog
-      .getByRole('button', { name: 'Mettre à jour la fonctionnalité' })
-      .click();
-    await expect(form.refusal()).toContainText(
-      'La fonctionnalité n’a pas été enregistrée',
+    for (const editor of features.editors()) {
+      await expect(editor).toBeVisible();
+    }
+    await expect(features.descriptionEditor()).toHaveText(
+      'Ajouter une description',
     );
-    await expect(form.refusal()).toContainText(
-      'Le slug d’une fonctionnalité ne peut pas être modifié.',
+    await features.editDescription('Un résumé chaque lundi.');
+    await expectToast(page, 'Modification enregistrée : Description');
+    await expect(features.descriptionEditor()).toHaveText(
+      'Un résumé chaque lundi.',
     );
-    await expectReadInFrench(dialog, WRITTEN);
 
-    // The other refusal, armed for the next send: it takes the place of the first.
-    model.setNextProblem('updateFeature', {
-      code: 'UpdateFeature.StageNotSettable',
-      detail:
-        'Feature "scheduled-reports" is PLANNED: its stage changes only through changeFeatureStage',
-      status: 422,
-    });
-    await updateMswMocks(page, 'featureCatalog', model);
-    await dialog
-      .getByRole('button', { name: 'Mettre à jour la fonctionnalité' })
-      .click();
-    await expect(form.refusal()).toContainText(
-      'L’étape d’une fonctionnalité ne change que par un changement d’étape.',
+    const editor = await features.openTargetEditor();
+    await expect(features.targetSelect(editor, 'Étape visée')).toContainText(
+      'Sans cible',
     );
-    await expect(form.refusal()).not.toContainText('Le slug');
-    await expectReadInFrench(dialog, WRITTEN);
+    await expectReadInFrench(editor, WRITTEN);
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeHidden();
+    await expectReadInFrench(page.locator('main'), [
+      ...WRITTEN,
+      'Un résumé chaque lundi.',
+    ]);
   });
 });

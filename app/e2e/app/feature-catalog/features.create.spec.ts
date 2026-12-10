@@ -551,14 +551,15 @@ test.describe('a session that may not write a Feature', () => {
 
     await features.expectNames(NEWEST_FIRST);
     await expect(features.createLink()).toHaveCount(0);
-    await expect(features.rowEditLink('Dark mode')).toHaveCount(0);
     await expect(
       page.getByRole('columnheader', { name: 'Actions' }),
     ).toHaveCount(0);
 
     await features.open('Dark mode');
     await features.expectPageLoaded('Dark mode');
-    await expect(features.editLink()).toHaveCount(0);
+    for (const editor of features.editors()) {
+      await expect(editor).toHaveCount(0);
+    }
     await expect(features.timeline()).toBeVisible();
   });
 
@@ -578,23 +579,6 @@ test.describe('a session that may not write a Feature', () => {
     await expectErrorToast(page, "You don't have access to this action.");
   });
 
-  test('is told so and sent back to the page from the address of the dialog that changes a Feature', async ({
-    page,
-  }) => {
-    const features = new FeatureCatalogDriver(page);
-    const form = new FeatureFormDriver(page);
-    const { name, slug } = FEATURES.neverLeftPlannedWithTarget;
-    await signInWithScopes(page, ['read:features']);
-    await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
-
-    await page.goto(`/catalog/features/${slug}?mode=configure`);
-
-    await expect(page).toHaveURL(`/catalog/features/${slug}`);
-    await features.expectPageLoaded(name);
-    await form.expectDialogClosed();
-    await expectErrorToast(page, "You don't have access to this action.");
-  });
-
   test('is offered both once the token carries the write scope', async ({
     page,
   }) => {
@@ -603,10 +587,11 @@ test.describe('a session that may not write a Feature', () => {
     await signInWithScopes(page, ['read:features', 'write:features']);
     await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
 
+    await features.gotoFeature('dark-mode', 'Dark mode');
+    await expect(features.nameEditor()).toBeVisible();
     await features.gotoList();
 
     await expect(features.createLink()).toBeVisible();
-    await expect(features.rowEditLink('Dark mode')).toBeVisible();
     await form.openCreateDialog();
   });
 });
