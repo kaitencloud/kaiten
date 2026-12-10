@@ -4331,7 +4331,6 @@ export default {
         moreTags_other: '{{count}} more tags: {{tags}}',
         new: 'Create Feature',
         Actions: {
-          edit: 'Edit {{name}}',
           changeStage: 'Change stage of {{name}}',
           delete: 'Delete {{name}}',
           deleteForbidden:
@@ -4344,6 +4343,13 @@ export default {
         Actions: {
           changeStage: 'Change stage',
           archive: 'Archive',
+        },
+        inlineEdit: {
+          editName: 'Edit name',
+          editDescription: 'Edit description',
+          addDescription: 'Add a description',
+          editTags: 'Edit tags',
+          editTarget: 'Edit target',
         },
         Details: {
           title: 'Details',
@@ -4405,7 +4411,6 @@ export default {
       },
       Mutation: {
         titleNew: 'New Feature',
-        titleUpdate: 'Edit Feature',
         Form: {
           Labels: {
             name: 'Name',
@@ -4427,8 +4432,6 @@ export default {
           },
           Descriptions: {
             slug: 'Lowercase letters, digits and hyphens. It follows the name until you edit it, and it cannot be changed afterwards.',
-            slugLocked:
-              'The slug identifies the feature and cannot be changed.',
             stage:
               'A feature created at a stage other than Planned can never be deleted, only archived.',
             tags: 'Press Enter or a comma to add a tag. Lowercase letters and digits, with single hyphens between words. Up to {{max}} tags.',
@@ -4471,16 +4474,8 @@ export default {
               tooLong: 'A tag has at most {{max}} characters.',
             },
           },
-          Refusals: {
-            title: 'The feature was not saved',
-            immutableSlug: 'The slug of a feature cannot be changed.',
-            stageNotSettable:
-              'The stage of a feature changes only through a change of stage.',
-          },
           createSuccess: 'Feature created successfully',
-          updateSuccess: 'Feature updated successfully',
           createButton: 'Create Feature',
-          updateButton: 'Update Feature',
           invalidHint: 'Complete or correct the fields',
         },
       },

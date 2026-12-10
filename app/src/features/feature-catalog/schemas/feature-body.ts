@@ -8,37 +8,28 @@ const optionalText = (text: string): string | undefined => {
   return trimmed === '' ? undefined : trimmed;
 };
 
-// What the form says of a Feature, once, for both bodies. The tags are sorted as the
-// server sorts them, so that a body is the same whichever order they were typed in; a
-// description of blanks is no description, which the API takes as absent and not as "";
-// the target is the one the fields stand for, or none.
-function detailsOf(values: FeatureFormValues) {
-  return {
-    description: optionalText(values.description),
-    name: values.name.trim(),
-    slug: values.slug,
-    tags: [...values.tags].sort(),
-    target: fieldsToTarget(values),
-  };
-}
-
-/** The body of a new Feature: what the form holds, at the stage it chose. */
+/**
+ * The body of a new Feature: what the form holds, at the stage it chose. The tags are sorted
+ * as the server sorts them, so that a body is the same whichever order they were typed in; a
+ * description of blanks is no description, which the API takes as absent and not as "";
+ * the target is the one the fields stand for, or none.
+ */
 export const featureFormValuesToCreateBody = (
   values: FeatureFormValues,
-): FeatureWritable => ({ ...detailsOf(values), stage: values.stage });
+): FeatureWritable => ({
+  description: optionalText(values.description),
+  name: values.name.trim(),
+  slug: values.slug,
+  stage: values.stage,
+  tags: [...values.tags].sort(),
+  target: fieldsToTarget(values),
+});
 
 /**
- * The body an edit sends for the values of the form. It never has a stage: the update
- * takes the stored one or none, and refuses any other, and a stage changes only by a
- * change of stage. The slug is the stored one, which the API requires unchanged.
- */
-export const featureFormValuesToUpdateBody = (
-  values: FeatureFormValues,
-): FeatureWritable => detailsOf(values);
-
-/**
- * A Feature as the body of its update, as the API stores it: the third body of the
- * three the merge compares (`writeOnFresh`), built from the Feature just read. Nothing
+ * A Feature as the body of its update, as the API stores it, with no stage: the update takes
+ * the stored one or none, and a stage changes only by a change of stage. The page builds the
+ * two bodies an edit in place compares from it, and the merge (`writeOnFresh`) the third, from
+ * the Feature just read. Nothing
  * of it is tidied, so that a member the form did not change goes back as it was stored.
  */
 export const featureToUpdateBody = (feature: Feature): FeatureWritable => ({

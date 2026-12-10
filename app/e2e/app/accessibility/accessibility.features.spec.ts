@@ -217,17 +217,19 @@ test.describe('accessibility of the dialogs of a Feature', () => {
     await expectAccessibleInBothThemes(page);
   });
 
-  test('has none in the dialog that changes a Feature, with its target, in either theme, and holds the focus', async ({
+  test('has none on the page of a Feature with the editor of its tags open, in either theme', async ({
     page,
   }) => {
-    const form = new FeatureFormDriver(page);
+    const features = new FeatureCatalogDriver(page);
     await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
+    await features.gotoFeature('saved-views', 'Saved views');
 
-    await form.gotoEdit('saved-views', 'Saved views');
+    const editor = await features.inline().open('Edit tags');
+    await expect(
+      editor.getByRole('button', { name: 'Remove productivity' }),
+    ).toBeVisible();
+
     await expectAccessibleInBothThemes(page);
-
-    await expectDialogAccessible(page, form.dialog());
-    await expect(page).toHaveURL('/catalog/features/saved-views');
   });
 
   test('names every field of the dialog, and the remove button of each tag', async ({
@@ -236,7 +238,8 @@ test.describe('accessibility of the dialogs of a Feature', () => {
     const form = new FeatureFormDriver(page);
     await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
 
-    await form.gotoEdit('csv-export', 'CSV export');
+    await form.gotoNew();
+    await form.addTags('export');
 
     for (const field of [
       form.nameField(),
@@ -423,14 +426,18 @@ test.describe('accessibility of the change of stage and of the delete', () => {
     for (const control of [
       lifecycle.changeStageButton(),
       lifecycle.archiveButton(),
-      features.editLink(),
+      ...features.editors(),
     ]) {
       await expect(control).toHaveAccessibleName(/./);
     }
+    // Each value edited in place is described by what its button does.
+    await expect(features.descriptionEditor()).toHaveAccessibleDescription(
+      'Edit description',
+    );
     await lifecycle.changeStageButton().click();
     await expect(lifecycle.stageGroup()).toHaveAccessibleName('New stage');
-    await expect(lifecycle.stageChoice('Beta')).toHaveAccessibleDescription(
-      /Current stage/,
+    await expect(lifecycle.stageChoice('Beta')).toHaveAccessibleName(
+      'Beta Current stage',
     );
     await expect(lifecycle.stageNoteField()).toHaveAccessibleName('Note');
   });

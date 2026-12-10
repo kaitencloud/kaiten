@@ -22,6 +22,7 @@ import {
   saveButton,
   serveStageApi,
   stageChoice,
+  stageNamed,
 } from './feature-stage-test-support';
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
@@ -54,7 +55,7 @@ describe('the dialog that changes the stage of a Feature, as it opens', () => {
 
     expect(choices).toHaveLength(6);
     STAGES.forEach((name, index) => {
-      expect(choices[index]).toHaveAccessibleName(name);
+      expect(choices[index]).toHaveAccessibleName(stageNamed(name));
     });
     await releaseField();
   });
@@ -90,9 +91,7 @@ describe('the dialog that changes the stage of a Feature, as it opens', () => {
     renderStageDialog();
 
     expect(stageChoice('Beta')).toHaveAttribute('aria-disabled', 'true');
-    expect(stageChoice('Beta')).toHaveAccessibleDescription(
-      /^Current stage\s*$/,
-    );
+    expect(stageChoice('Beta')).toHaveAccessibleName(/^Beta\s*Current stage$/);
     expect(stageChoice('Alpha')).not.toHaveAttribute('aria-disabled');
 
     await user.click(stageChoice('Beta'));
@@ -838,8 +837,8 @@ describe('in French', () => {
       ).toBeVisible();
       const group = screen.getByRole('group', { name: 'Nouvelle étape' });
       expect(
-        within(group).getByRole('button', { name: 'Bêta' }),
-      ).toHaveAccessibleDescription(/^Étape actuelle\s*$/);
+        within(group).getByRole('button', { name: stageNamed('Bêta') }),
+      ).toHaveAccessibleName(/^Bêta\s*Étape actuelle$/);
 
       expect(
         await screen.findByRole('button', { name: 'Release Aucune' }),

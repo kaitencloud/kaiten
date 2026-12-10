@@ -1,5 +1,4 @@
-import { Link } from '@tanstack/react-router';
-import { Archive, Pencil, Signpost } from 'lucide-react';
+import { Archive, Signpost } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Feature } from '@/api-client';
 import { Button } from '@/components/ui/button';
@@ -15,9 +14,9 @@ type FeatureDetailActionsProps = {
 
 /**
  * What a session that may write a Feature can do to it from its page, at the end of the
- * header: change its stage, edit it (which opens its dialog over the page), and then delete
- * it while the API says it can be, or else archive it, unless it is archived already. Both
- * ways out of a Feature are offered one at a time: one that left Planned is history and is
+ * header: change its stage, and then delete it while the API says it can be, or else archive
+ * it, unless it is archived already. Its fields are edited in place on the page. Both ways
+ * out of a Feature are offered one at a time: one that left Planned is history and is
  * archived, which is a change of stage to Archived chosen in advance. A session that may not
  * write is given none, and nothing while its scopes are being read.
  */
@@ -44,22 +43,6 @@ export function FeatureDetailActions({ feature }: FeatureDetailActionsProps) {
           <Signpost className="size-4" />
           {t('Pages.Features.Detail.Actions.changeStage')}
         </Button>
-        <Button
-          className="gap-2"
-          nativeButton={false}
-          render={
-            <Link
-              params={{ featureSlug: feature.slug }}
-              search={{ mode: 'configure' }}
-              to="/catalog/features/$featureSlug"
-            >
-              <Pencil className="size-4" />
-              {t('Common.edit')}
-            </Link>
-          }
-          role="link"
-          variant="outline"
-        />
         {exit === 'delete' ? (
           <FeatureDeleteAction appearance="page" feature={feature} />
         ) : null}

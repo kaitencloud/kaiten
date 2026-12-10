@@ -56,10 +56,11 @@ test.describe('the dialog of a change of stage, in French', () => {
           .getByRole('button', { name: stage }),
       ).toBeVisible();
     }
-    const current = dialog.getByRole('button', { exact: true, name: 'Bêta' });
+    const current = dialog.getByRole('button', { name: /^Bêta\s/ });
     await expect(current).toHaveAttribute('aria-disabled', 'true');
     await expect(current).toContainText('Étape actuelle');
-    await expect(current).toHaveAccessibleDescription(/Étape actuelle/);
+    // A choice is named by all it shows, its label first.
+    await expect(current).toHaveAccessibleName('Bêta Étape actuelle');
     await expect(
       dialog.getByRole('button', { name: 'Release Aucune' }),
     ).toBeVisible();
@@ -230,6 +231,6 @@ test.describe('the dialog of a change of stage, in French', () => {
     await expect(
       features.header().locator('[data-stage="ARCHIVED"]'),
     ).toHaveText('Archivée');
-    await features.expectHeaderActions(['Changer d’étape', 'Modifier']);
+    await features.expectHeaderActions(['Changer d’étape']);
   });
 });

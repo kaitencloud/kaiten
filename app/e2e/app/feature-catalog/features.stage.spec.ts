@@ -357,7 +357,7 @@ test.describe('archiving a Feature', () => {
     await expect(lifecycle.deleteButton()).toHaveCount(0);
     // Changing the stage and editing are still there: nothing is final.
     await expect(lifecycle.changeStageButton()).toBeVisible();
-    await expect(features.editLink()).toBeVisible();
+    await expect(features.nameEditor()).toBeVisible();
   });
 
   test('can be changed in the dialog before it is sent, and carries a note', async ({

@@ -122,7 +122,18 @@ export function renderStageDialog({
 
 /** One of the six choices of stage, found by the name of the stage. */
 export const stageChoice = (name: string) =>
-  screen.getByRole('button', { name });
+  screen.getByRole('button', { name: stageNamed(name) });
+
+/**
+ * The name of the choice of a stage: a choice is named by all it shows, its stage first and,
+ * for the stage the Feature is at, the words that say so after it ("Beta", "BetaCurrent
+ * stage" where the spans are not spaced). No lowercase letter follows the stage.
+ */
+export const stageNamed = (stage: string) =>
+  new RegExp(
+    `^${stage.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\p{Ll})`,
+    'u',
+  );
 
 /** The button that sends the change. */
 export const saveButton = () =>

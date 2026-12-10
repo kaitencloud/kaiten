@@ -56,17 +56,14 @@ test.describe('the actions of a row, in French', () => {
     ).toBeVisible();
     await features.expectRowActions(SAVED_VIEWS.name, [
       'Changer l’étape de Saved views',
-      'Modifier Saved views',
       'Supprimer Saved views',
     ]);
     await features.expectRowActions(DARK_MODE.name, [
       'Changer l’étape de Dark mode',
-      'Modifier Dark mode',
       'Supprimer Dark mode',
     ]);
     await features.expectRowActions(SLACK_DIGEST.name, [
       'Changer l’étape de Slack digest',
-      'Modifier Slack digest',
       'Supprimer Slack digest',
     ]);
     // The disabled button is named as the delete is and described by the reason, which is also the
@@ -87,25 +84,17 @@ test.describe('the actions of a row, in French', () => {
 });
 
 test.describe('the controls of the page of a Feature, in French', () => {
-  test('are Changer d’étape, Modifier and Supprimer while the Feature can be deleted, then Archiver in the place of Supprimer', async ({
+  test('are Changer d’étape and Supprimer while the Feature can be deleted, then Archiver in the place of Supprimer', async ({
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);
     await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
 
     await features.gotoFeature(SCHEDULED.slug, SCHEDULED.name);
-    await features.expectHeaderActions([
-      'Changer d’étape',
-      'Modifier',
-      'Supprimer',
-    ]);
+    await features.expectHeaderActions(['Changer d’étape', 'Supprimer']);
 
     await features.gotoFeature(DARK_MODE.slug, DARK_MODE.name);
-    await features.expectHeaderActions([
-      'Changer d’étape',
-      'Modifier',
-      'Archiver',
-    ]);
+    await features.expectHeaderActions(['Changer d’étape', 'Archiver']);
     await expect(features.entries().first()).toBeVisible();
     await expectReadInFrench(page.locator('main'), WRITTEN);
   });
@@ -213,11 +202,7 @@ test.describe('deleting a Feature, in French', () => {
     await expect(
       features.header().locator('[data-stage="ALPHA"]'),
     ).toBeVisible();
-    await features.expectHeaderActions([
-      'Changer d’étape',
-      'Modifier',
-      'Archiver',
-    ]);
+    await features.expectHeaderActions(['Changer d’étape', 'Archiver']);
     await expect(features.entries().first()).toBeVisible();
     await expectReadInFrench(page.locator('main'), WRITTEN);
   });

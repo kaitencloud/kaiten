@@ -267,26 +267,25 @@ The body of each entity is built twice, by the same function, from the same obje
 Each entity has one `save<Entity>OnFresh` that wires the helper to its generated `GET` and `PUT`, next to the entity's other queries (`queries/` of the feature or the domain), and a `<entity>ToUpdateBody` that restates an object as a body. A hook then uses it as the `mutationFn`:
 
 ```tsx
-// app/src/features/licenses/components/commercial/use-license-commercial-form.ts (abridged)
-const [opened] = useState(() => ({
-  license,
-  values: licenseToCommercialFormValues(license),
-}));
-const update = useMutation({
+// app/src/features/licenses/hooks/use-save-license-commercial-fields.ts (abridged)
+const { mutateAsync } = useMutation({
   mutationFn: saveLicenseOnFresh,
-  onSuccess: async () => { /* invalidate, as for any write */ },
+  onSuccess: () => invalidateLicenseQueries(queryClient, license.slug),
 });
 
-const form = useAppForm({
-  defaultValues: opened.values,
-  onSubmit: async ({ value }) => {
-    await update.mutateAsync({
-      edited: commercialFormValuesToUpdateBody(value, opened.license),
+return useCallback(
+  async (changes) => {
+    // The version as the card shows it builds both bodies, so they differ by `changes` only.
+    const shown = licenseToCommercialFormValues(license);
+
+    await mutateAsync({
+      edited: commercialFormValuesToUpdateBody({ ...shown, ...changes }, license),
       licenseSlug: license.slug ?? license.id,
-      opened: commercialFormValuesToUpdateBody(opened.values, opened.license),
+      opened: commercialFormValuesToUpdateBody(shown, license),
     });
   },
-});
+  [license, mutateAsync],
+);
 ```
 
 ```ts

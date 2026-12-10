@@ -155,9 +155,16 @@ export class FeatureLifecycleDriver {
     });
   }
 
-  /** One of the six stages of the dialog, by its name. */
+  /**
+   * One of the six stages of the dialog, by its label. A choice is named by all it shows, its
+   * label first: the one the Feature is at goes on with "Current stage".
+   */
   stageChoice(label: string): Locator {
-    return this.stageGroup().getByRole('button', { exact: true, name: label });
+    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    return this.stageGroup().getByRole('button', {
+      name: new RegExp(`^${escaped}(\\s|$)`),
+    });
   }
 
   /** The Release field once the Releases are read: a button named by the field and what it holds. */
