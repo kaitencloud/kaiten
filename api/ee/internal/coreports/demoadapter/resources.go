@@ -145,6 +145,21 @@ func (a adapter) reportUsage(ctx context.Context, instance, entitlement string, 
 	})
 }
 
+func (a adapter) reportResourceUsage(ctx context.Context, instance, entitlement, resource string, in sdk.UsageReportInput) error {
+	return execute(a, ctx, func(ctx context.Context, k *kaiten.Kaiten, cl caller.OrganizationCaller) error {
+		_, err := k.Instances().ReportEntitlementUsage(ctx, cl, instance, entitlement, resourceUsageCommand(resource, in))
+		return err
+	})
+}
+
+// resourceUsageCommand is usageCommand for one resource. The use case refuses
+// a key the API would, as the resource route does.
+func resourceUsageCommand(resource string, in sdk.UsageReportInput) *reportentitlementusagemetric.Command {
+	cmd := usageCommand(in)
+	cmd.ResourceKey = &resource
+	return cmd
+}
+
 func metadataResult(f *metadataschema.MetadataField) sdk.MetadataField {
 	return sdk.MetadataField{Id: new(f.ID.String()), Key: f.Key, ArchivedAt: f.ArchivedAt}
 }

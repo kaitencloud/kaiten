@@ -39,6 +39,18 @@
 //     for the organization (billingOn), and Ops Team's token names the add-on
 //     and voucher modules only then. Otherwise the rest is seeded exactly as
 //     before the catalogue existed. The OSS profile always writes it.
+//   - The License matrix's notes are written through a console operation no
+//     SDK maps, so only a port that reaches Core in process writes them
+//     (Core.UpdateLicenseEntitlementNotes); the SDK-backed port seeds the rest
+//     without them.
+//   - The combined entitlement (monthly-activity) and the per-resource one
+//     (tables-per-location) are fields and a route the pinned SDK does not
+//     carry, so only a port that reaches Core in process creates them and
+//     reports per resource (Core.CreateShapedEntitlement,
+//     Core.ReportResourceUsage). The SDK-backed port creates neither, rather
+//     than a plain NUMBER in their place, and seeds the rest, monthly
+//     reservations included, without them: no grant of the per-resource one,
+//     and none of its usage.
 package seed
 
 import (
@@ -115,7 +127,10 @@ func Seed(ctx context.Context, client Core) (Entities, error) {
 		return Entities{}, err
 	}
 
-	if err := seedEntitlements(ctx, client, billing); err != nil {
+	// missing are the entitlements this port could not create: nothing
+	// below grants them or reports on them.
+	missing, err := seedEntitlements(ctx, client, billing)
+	if err != nil {
 		return Entities{}, err
 	}
 
@@ -123,7 +138,13 @@ func Seed(ctx context.Context, client Core) (Entities, error) {
 	if err != nil {
 		return Entities{}, err
 	}
-	if err := seedLicenseEntitlements(ctx, client); err != nil {
+	if err := seedLicenseEntitlements(ctx, client, missing); err != nil {
+		return Entities{}, err
+	}
+	// The License matrix's notes, once the grants exist: a grant decides its
+	// cell, so a cell marked to decide must be one no grant will fill. Nothing
+	// later publishes the draft that holds it.
+	if err := seedLicenseNotes(ctx, client); err != nil {
 		return Entities{}, err
 	}
 
@@ -166,7 +187,7 @@ func Seed(ctx context.Context, client Core) (Entities, error) {
 		return Entities{}, err
 	}
 
-	if err := seedUsage(ctx, client); err != nil {
+	if err := seedUsage(ctx, client, missing); err != nil {
 		return Entities{}, err
 	}
 
@@ -247,7 +268,9 @@ func Reset(ctx context.Context, client Core, entities Entities) error {
 			return fmt.Errorf("delete license %q: %w", slug, err)
 		}
 	}
-	for _, slug := range entities.EntitlementSlugs {
+	// Newest first: a combined entitlement is created after its sources, and
+	// an entitlement a combined one still sums cannot be deleted.
+	for _, slug := range slices.Backward(entities.EntitlementSlugs) {
 		err := gone(client.DeleteEntitlement(ctx, slug))
 		if isConflict(err, "DeleteEntitlement.InUseConflict") {
 			slog.InfoContext(ctx, "demo reset: entitlement still held, kept for the next seed", "entitlement", slug)
@@ -494,10 +517,15 @@ func seedEntitlementGroups(ctx context.Context, client Core) error {
 	return nil
 }
 
-// seedEntitlements creates the entitlements, with their sale unit when billing
-// is on. One a Reset kept, a redeemed voucher's grant holding it, is taken over
-// as defined here, its groups included.
-func seedEntitlements(ctx context.Context, client Core, billing bool) error {
+// seedEntitlements creates the catalogue's entitlements, in order, so that a
+// combined one comes after its sources, with their sale unit when billing is
+// on. One a Reset kept, a redeemed voucher's grant holding it, is taken over as
+// defined here, its groups included. It answers the slugs of the ones this port
+// could not create: a combined or per-resource entitlement, through a port
+// without CreateShapedEntitlement. Those are logged and left out, never created
+// as a plain NUMBER instead.
+func seedEntitlements(ctx context.Context, client Core, billing bool) (map[string]bool, error) {
+	missing := map[string]bool{}
 	for _, e := range entitlementDefs {
 		desc := e.Description
 		icon := e.Icon
@@ -521,15 +549,30 @@ func seedEntitlements(ctx context.Context, client Core, billing bool) error {
 		if billing {
 			input.SaleUnitSingular, input.SaleUnitPlural, input.SaleUnitFactor = e.SaleUnitSingular, e.SaleUnitPlural, e.SaleUnitFactor
 		}
+		if !e.Shape.Plain() {
+			if client.CreateShapedEntitlement == nil || client.UpdateShapedEntitlement == nil {
+				slog.InfoContext(ctx, "demo seed: entitlement left out, this port cannot create it", "entitlement", e.Slug)
+				missing[e.Slug] = true
+				continue
+			}
+			err := client.CreateShapedEntitlement(ctx, input, e.Shape)
+			if isConflict(err, "CreateEntitlement.SlugConflict") {
+				err = client.UpdateShapedEntitlement(ctx, e.Slug, input, e.Shape)
+			}
+			if err != nil {
+				return nil, fmt.Errorf("create entitlement %q: %w", e.Slug, err)
+			}
+			continue
+		}
 		err := client.CreateEntitlement(ctx, input)
 		if isConflict(err, "CreateEntitlement.SlugConflict") {
 			err = client.UpdateEntitlement(ctx, e.Slug, input)
 		}
 		if err != nil {
-			return fmt.Errorf("create entitlement %q: %w", e.Slug, err)
+			return nil, fmt.Errorf("create entitlement %q: %w", e.Slug, err)
 		}
 	}
-	return nil
+	return missing, nil
 }
 
 // ── Licenses ────────────────────────────────────────────────────────────────
@@ -683,20 +726,44 @@ func archiveLicenses(ctx context.Context, client Core, slugs []string) error {
 }
 
 // seedLicenseEntitlements grants every version of each family what that
-// version grants (versionGrants), with each numeric grant's allowance.
-func seedLicenseEntitlements(ctx context.Context, client Core) error {
+// version grants (versionGrants), with each numeric grant's allowance, but for
+// the entitlements this port could not create (missing).
+func seedLicenseEntitlements(ctx context.Context, client Core, missing map[string]bool) error {
 	for _, l := range licenseDefs {
 		for vi := range l.Versions {
 			slug := l.versionSlug(vi)
 			grants := versionGrants(l, vi)
 			for _, e := range entitlementDefs {
 				grant, ok := grants[e.Slug]
-				if !ok {
+				if !ok || missing[e.Slug] {
 					continue
 				}
 				if err := client.AssociateLicenseEntitlement(ctx, slug, e.Slug, grant.Value, grant.OveragePercent); err != nil {
 					return fmt.Errorf("associate %q with license %q: %w", e.Slug, slug, err)
 				}
+			}
+		}
+	}
+	return nil
+}
+
+// seedLicenseNotes writes each version's notes on the License matrix, as Ops
+// Team. The write replaces the cells it names and publishes no event; Reset
+// needs no step for it, a note going with its version. A port that cannot
+// write notes -- the SDK-backed one, no SDK mapping the operation -- seeds the
+// rest without them, the cell to decide then showing as an empty cell.
+func seedLicenseNotes(ctx context.Context, client Core) error {
+	if client.UpdateLicenseEntitlementNotes == nil {
+		slog.InfoContext(ctx, "demo seed: no License matrix notes, this port cannot write them")
+		return nil
+	}
+	for _, l := range licenseDefs {
+		for vi, version := range l.Versions {
+			if len(version.Notes) == 0 {
+				continue
+			}
+			if err := client.UpdateLicenseEntitlementNotes(ctx, l.versionSlug(vi), version.Notes); err != nil {
+				return fmt.Errorf("notes of license %q: %w", l.versionSlug(vi), err)
 			}
 		}
 	}
@@ -1074,7 +1141,7 @@ func seedCustomersAndInstances(
 // seedUsage replays each instance's usage history: as many reports as the
 // dataset counts, ending on its value, so each counter carries the same
 // value and event count the OSS profile writes directly.
-func seedUsage(ctx context.Context, client Core) error {
+func seedUsage(ctx context.Context, client Core, missing map[string]bool) error {
 	aggregationBySlug := make(map[string]sdk.EntitlementAggregationMethod, len(entitlementDefs))
 	for _, e := range entitlementDefs {
 		if e.AggregationMethod != nil {
@@ -1099,6 +1166,33 @@ func seedUsage(ctx context.Context, client Core) error {
 						Behavior: sdk.Append,
 					}); err != nil {
 						return fmt.Errorf("report usage %q/%q: %w", inst.Slug, entSlug, err)
+					}
+				}
+			}
+
+			// Per resource, the same replay, one resource after the other.
+			// An entitlement this port could not create has none.
+			for _, entSlug := range resourceUsageEntitlementOrder {
+				resources := inst.ResourceUsageValues[entSlug]
+				if len(resources) == 0 || missing[entSlug] {
+					continue
+				}
+				if client.ReportResourceUsage == nil {
+					slog.InfoContext(ctx, "demo seed: no usage per resource, this port cannot report it", "instance", inst.Slug, "entitlement", entSlug)
+					continue
+				}
+				for _, resource := range resources {
+					reports, err := usageReports(aggregationBySlug[entSlug], usageEntry{Value: resource.Value, EventCount: resource.EventCount})
+					if err != nil {
+						return fmt.Errorf("replay usage %q/%q/%q: %w", inst.Slug, entSlug, resource.Key, err)
+					}
+					for _, value := range reports {
+						if err := client.ReportResourceUsage(ctx, inst.Slug, entSlug, resource.Key, sdk.UsageReportInput{
+							Value:    value,
+							Behavior: sdk.Append,
+						}); err != nil {
+							return fmt.Errorf("report usage %q/%q/%q: %w", inst.Slug, entSlug, resource.Key, err)
+						}
 					}
 				}
 			}

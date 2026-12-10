@@ -15,6 +15,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/uow"
 	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements/period"
 	"github.com/kaitencloud/kaiten/api/internal/modules/instances/infrastructure/db"
+	"github.com/kaitencloud/kaiten/api/internal/modules/instances/usage"
 	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
 )
 
@@ -110,6 +111,13 @@ func contextNotFound(instanceSlug, entitlementSlug string) error {
 // instance and entitlement run one after the other, as two reports on one
 // entitlement do.
 func (r *QueryRepository) LockPair(ctx context.Context, instanceSlug, entitlementSlug string, resourceKey *string, organizationID uuid.UUID) (*UsageContext, error) {
+	// The resource route checks the key before the use case. A report made in
+	// process (the hosted demo's adapter) and a seeder's snapshot reach here
+	// with whatever they were given: this is the check they share.
+	if resourceKey != nil && !usage.ValidResourceKey(*resourceKey) {
+		return nil, invalidResourceKey(*resourceKey)
+	}
+
 	queries := r.q(ctx)
 
 	ctx1, err := queries.GetEntitlementContextBySlug(ctx, db.GetEntitlementContextBySlugParams{

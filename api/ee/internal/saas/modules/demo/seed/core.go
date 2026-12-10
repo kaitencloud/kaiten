@@ -65,6 +65,54 @@ type Core struct {
 	CreateFeatureFlag           func(context.Context, Flag) error
 	UpdateFeatureFlag           func(context.Context, string, Flag) error
 	DeleteFeatureFlag           func(context.Context, string) error
+
+	// UpdateLicenseEntitlementNotes writes the License matrix's notes on one
+	// version. No SDK maps it (the matrix is the console's), so the SDK-backed
+	// port leaves it nil and Seed writes no note through that port.
+	UpdateLicenseEntitlementNotes func(context.Context, string, []CellNote) error
+
+	// CreateShapedEntitlement and UpdateShapedEntitlement write an entitlement
+	// sdk.EntitlementInput cannot describe: a combined one, or one that counts
+	// per resource (EntitlementShape). The pinned SDK carries neither, so the
+	// SDK-backed port leaves both nil, and Seed creates no such entitlement
+	// through that port rather than a plain NUMBER in its place.
+	CreateShapedEntitlement func(context.Context, sdk.EntitlementInput, EntitlementShape) error
+	UpdateShapedEntitlement func(context.Context, string, sdk.EntitlementInput, EntitlementShape) error
+
+	// ReportResourceUsage reports usage for one resource of an entitlement
+	// that counts per resource: instance, entitlement, then resource key. Nil
+	// in the SDK-backed port, for the same reason.
+	ReportResourceUsage func(context.Context, string, string, string, sdk.UsageReportInput) error
+}
+
+// EntitlementShape is what an entitlement is beyond sdk.EntitlementInput.
+// Sources makes it combined (usageSource COMBINED_USAGE): its usage is the
+// weighted sum of theirs, computed when read. PerResource makes it count per
+// resource (limitScope RESOURCE). The zero value is a plain entitlement, which
+// CreateEntitlement writes.
+type EntitlementShape struct {
+	Sources     []EntitlementSource
+	PerResource bool
+}
+
+// Plain reports whether the shape is the zero one: an entitlement the SDK
+// types describe on their own.
+func (s EntitlementShape) Plain() bool { return len(s.Sources) == 0 && !s.PerResource }
+
+// EntitlementSource is one source of a combined entitlement and its weight,
+// an exact decimal.
+type EntitlementSource struct {
+	EntitlementSlug string
+	Weight          string
+}
+
+// CellNote is one entry of a License matrix note write: the text on one
+// cell of a version, and whether the cell is still to decide. No SDK type
+// carries it, the operation being the console's.
+type CellNote struct {
+	EntitlementSlug string
+	Note            string
+	ToDecide        bool
 }
 
 // GrantValue is one of Number, Boolean or Config, before SDK union encoding.

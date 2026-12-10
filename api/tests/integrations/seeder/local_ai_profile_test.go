@@ -70,6 +70,7 @@ func TestOrdinaryDemoDoesNotWritePlatformRolloutOrAIData(t *testing.T) {
 	require.NoError(t, testDB.DbPool.QueryRow(ctx, `SELECT id FROM organization WHERE external_id=$1`, demoprofile.OrganizationExternalID).Scan(&tenantID))
 	require.Zero(t, countRows(t, ctx, testDB, `SELECT count(*) FROM feature_flags WHERE slug='ai-credits' AND organization_id=$1`, tenantID.String()))
 	require.Zero(t, countRows(t, ctx, testDB, `SELECT count(*) FROM model WHERE organization_id=$1`, tenantID.String()))
-	require.Equal(t, 6, countRows(t, ctx, testDB, `SELECT count(*) FROM entitlement WHERE organization_id=$1`, tenantID.String()))
+	// The nine catalogue entitlements, and no AI credit pool.
+	require.Equal(t, 9, countRows(t, ctx, testDB, `SELECT count(*) FROM entitlement WHERE organization_id=$1`, tenantID.String()))
 	require.Equal(t, 8, countRows(t, ctx, testDB, `SELECT count(*) FROM feature_flags WHERE organization_id=$1`, tenantID.String()))
 }

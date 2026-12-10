@@ -14,6 +14,7 @@ import (
 	entitlementschema "github.com/kaitencloud/kaiten/api/internal/modules/entitlements/schema"
 	flagschema "github.com/kaitencloud/kaiten/api/internal/modules/featureflags/schema"
 	"github.com/kaitencloud/kaiten/api/internal/modules/instances/reportentitlementusagemetric"
+	licenseschema "github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema"
 )
 
 func TestUsageMappingPreservesAppendWithoutInventingIdempotency(t *testing.T) {
@@ -136,4 +137,45 @@ func TestVoucherMappingPreservesIDsGrantsAndRules(t *testing.T) {
 	in.ApplicableLicenseIds = &[]string{"not-a-UUID"}
 	_, err = voucherDraft(in)
 	require.Error(t, err)
+}
+
+func TestNoteMappingKeepsEachCellItsTextAndMark(t *testing.T) {
+	cmd := noteCommand([]seed.CellNote{
+		{EntitlementSlug: "menu-items", Note: "Doubled."},
+		{EntitlementSlug: "delivery-drivers", Note: "To decide.", ToDecide: true},
+	})
+	assert.Equal(t, []licenseschema.LicenseEntitlementNoteEntry{
+		{EntitlementSlug: "menu-items", Note: "Doubled."},
+		{EntitlementSlug: "delivery-drivers", Note: "To decide.", ToDecide: true},
+	}, cmd.Entries)
+}
+
+func TestShapeMappingMakesCombinedAndPerResourceEntitlements(t *testing.T) {
+	usageSource, sources, limitScope := shapedFields(seed.EntitlementShape{Sources: []seed.EntitlementSource{
+		{EntitlementSlug: "monthly-orders", Weight: "1"},
+		{EntitlementSlug: "monthly-reservations", Weight: "0.5"},
+	}})
+	assert.Equal(t, entitlementschema.CombinedUsage, *usageSource)
+	assert.Equal(t, []entitlementschema.EntitlementSource{
+		{EntitlementSlug: "monthly-orders", Weight: "1"},
+		{EntitlementSlug: "monthly-reservations", Weight: "0.5"},
+	}, sources)
+	assert.Nil(t, limitScope, "a combined entitlement counts per instance")
+
+	usageSource, sources, limitScope = shapedFields(seed.EntitlementShape{PerResource: true})
+	assert.Nil(t, usageSource, "calculated, the default")
+	assert.Nil(t, sources)
+	assert.Equal(t, entitlementschema.LimitScopeResource, *limitScope)
+
+	usageSource, sources, limitScope = shapedFields(seed.EntitlementShape{})
+	assert.Nil(t, usageSource)
+	assert.Nil(t, sources)
+	assert.Nil(t, limitScope)
+}
+
+func TestResourceUsageMappingNamesTheResource(t *testing.T) {
+	cmd := resourceUsageCommand("shibuya", sdk.UsageReportInput{Value: 120, Behavior: sdk.Append})
+	assert.Equal(t, new("shibuya"), cmd.ResourceKey)
+	assert.Equal(t, float64(120), cmd.Value)
+	assert.Equal(t, reportentitlementusagemetric.BehaviorAppend, cmd.Behavior)
 }

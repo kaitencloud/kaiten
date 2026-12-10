@@ -28,6 +28,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/createlicense"
 	licensesdb "github.com/kaitencloud/kaiten/api/internal/modules/licenses/infrastructure/db"
 	licenseschema "github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema"
+	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicenseentitlementnotes"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/updatelicensefamily"
 	organizationdb "github.com/kaitencloud/kaiten/api/internal/modules/organization/infrastructure/db"
 	organizationschema "github.com/kaitencloud/kaiten/api/internal/modules/organization/schema"
@@ -51,7 +52,7 @@ func NewProfile() *Profile { return &Profile{} }
 func (p *Profile) Name() string { return "demo" }
 
 func (p *Profile) Description() string {
-	return "[DEMO] Seeds one org with a realistic B2B SaaS dataset (Kaiten Sushi Shop): entitlements, licenses and their prices, add-ons, vouchers, customers, instances, deployment zones/releases, usage metrics, and feature flags. The default local development and demo dataset."
+	return "[DEMO] Seeds one org with a realistic B2B SaaS dataset (Kaiten Sushi Shop): entitlements (a combined one and a per-resource one among them), licenses with their prices and License matrix notes, add-ons, vouchers, customers, instances, deployment zones/releases, usage metrics (per resource where an entitlement counts per resource), and feature flags. The default local development and demo dataset."
 }
 
 // ── Seed entry point ───────────────────────────────────────────────────────
@@ -134,6 +135,13 @@ func (p *Profile) seedOrganization(ctx context.Context, sc *seeder.SeederContext
 
 	// Step 4: associate entitlements → all license versions
 	if err := p.seedLicenseEntitlements(ctx, orgCtx, entitlementSlugs, catalogue.slugs); err != nil {
+		return err
+	}
+
+	// Step 4a: the License matrix's notes, once the grants exist: a grant
+	// decides its cell, so a cell marked to decide must already be one no
+	// grant will fill. Nothing later publishes the draft that holds it.
+	if err := p.seedLicenseNotes(ctx, orgCtx, catalogue.slugs); err != nil {
 		return err
 	}
 
@@ -277,6 +285,9 @@ func (p *Profile) seedEntitlements(ctx context.Context, sc *seeder.SeederContext
 			GroupSlugs:        ent.GroupSlugs,
 			Type:              ent.Type,
 			AggregationMethod: ent.AggregationMethod,
+			UsageSource:       ent.UsageSource,
+			Sources:           ent.Sources,
+			LimitScope:        ent.LimitScope,
 			ResetPeriod:       ent.ResetPeriod,
 			ResetAnchor:       ent.ResetAnchor,
 			Icon:              ptr.To(ent.Icon),
@@ -482,6 +493,31 @@ func (p *Profile) seedLicenseEntitlements(
 				}
 			}
 			slog.Info("   ✓ Associated entitlements", "license", lic.Name, "slug", licSlug)
+		}
+	}
+	return nil
+}
+
+// seedLicenseNotes writes each version's notes through the use case behind
+// PUT /licenses/{slug}/entitlement-notes, as Ops Team, which the note's
+// author columns record. The write replaces the cells it names and publishes
+// no event, so the trail is unchanged and writing the same notes again leaves
+// the same rows.
+func (p *Profile) seedLicenseNotes(ctx context.Context, sc *seeder.SeederContext, allLicenseSlugs map[string][]string) error {
+	slog.Info("📝 Writing the License matrix's notes...")
+
+	for _, lic := range licenses {
+		for vi, licSlug := range allLicenseSlugs[lic.Name] {
+			notes := lic.Versions[vi].Notes
+			if len(notes) == 0 {
+				continue
+			}
+			if _, err := sc.Licenses.UpdateLicenseEntitlementNotes.Execute(ctx, licSlug, &updatelicenseentitlementnotes.Command{
+				Entries: notes,
+			}); err != nil {
+				return fmt.Errorf("notes of license %q: %w", licSlug, err)
+			}
+			slog.Info("   ✓ Wrote notes", "license", licSlug, "notes", len(notes))
 		}
 	}
 	return nil
@@ -788,8 +824,9 @@ type seededInstance struct {
 	LicenseName string
 	CustomerID  uuid.UUID
 	// StartLicenseDate is what a LICENSE_START reset window is phased off.
-	StartLicenseDate time.Time
-	UsageValues      map[string]usageEntry
+	StartLicenseDate    time.Time
+	UsageValues         map[string]usageEntry
+	ResourceUsageValues map[string][]resourceUsage
 }
 
 func (p *Profile) seedCustomersAndInstances(
@@ -870,12 +907,13 @@ func (p *Profile) seedCustomersAndInstances(
 			}
 
 			allInstances = append(allInstances, seededInstance{
-				ID:               createdInst.ID,
-				Slug:             inst.Slug,
-				LicenseName:      inst.LicenseName,
-				CustomerID:       created.ID,
-				StartLicenseDate: startLicenseDate,
-				UsageValues:      inst.UsageValues,
+				ID:                  createdInst.ID,
+				Slug:                inst.Slug,
+				LicenseName:         inst.LicenseName,
+				CustomerID:          created.ID,
+				StartLicenseDate:    startLicenseDate,
+				UsageValues:         inst.UsageValues,
+				ResourceUsageValues: inst.ResourceUsageValues,
 			})
 			slog.Info("   ✓ Created instance", "name", instanceName)
 		}
@@ -896,10 +934,6 @@ func (p *Profile) seedUsageMetrics(
 	slog.Info("📊 Reporting entitlement usage...")
 
 	for _, inst := range instances {
-		if len(inst.UsageValues) == 0 {
-			continue
-		}
-
 		// Iterate in deterministic order
 		for _, entSlug := range usageEntitlementOrder {
 			usage, ok := inst.UsageValues[entSlug]
@@ -922,6 +956,28 @@ func (p *Profile) seedUsageMetrics(
 				EventCount:      usage.EventCount,
 			}); err != nil {
 				return fmt.Errorf("report usage %q/%q: %w", inst.ID, entSlug, err)
+			}
+		}
+
+		// An entitlement that counts per resource is written one resource at
+		// a time, the same way: each snapshot sets that resource's counter,
+		// journals it under the resource's key, and leaves the pair's row at
+		// the highest counter, which is what the entitlement's usage reads.
+		for _, entSlug := range resourceUsageEntitlementOrder {
+			if _, ok := entitlementIDs[entSlug]; !ok {
+				continue
+			}
+			for _, resource := range inst.ResourceUsageValues[entSlug] {
+				if err := reportentitlementusagemetric.WriteSnapshot(ctx, uow.NewUnitOfWork(orgCtx.Pool()), reportentitlementusagemetric.Snapshot{
+					OrganizationID:  orgID,
+					InstanceSlug:    inst.Slug,
+					EntitlementSlug: entSlug,
+					ResourceKey:     ptr.To(resource.Key),
+					Value:           float64(resource.Value),
+					EventCount:      resource.EventCount,
+				}); err != nil {
+					return fmt.Errorf("report usage %q/%q/%q: %w", inst.ID, entSlug, resource.Key, err)
+				}
 			}
 		}
 	}
