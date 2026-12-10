@@ -151,6 +151,9 @@ spec:
   jwt:
     providers:
       - name: clerk
+        {{- with $mw.jwt.issuer }}
+        issuer: {{ . | quote }}
+        {{- end }}
         remoteJWKS:
           uri: {{ $mw.jwt.jwksUrl | quote }}
         extractFrom:
@@ -164,6 +167,10 @@ spec:
             header: x-auth-request-user
           - claim: kaiten_external_org_id
             header: x-kaiten-external-org-id
+  {{- with $mw.jwt.authorization }}
+  authorization:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   {{- end }}
 ---
 {{- end }}
@@ -197,6 +204,9 @@ spec:
   jwt:
     providers:
       - name: clerk
+        {{- with $mw.jwt.issuer }}
+        issuer: {{ . | quote }}
+        {{- end }}
         remoteJWKS:
           uri: {{ $mw.jwt.jwksUrl | quote }}
         claimToHeaders:
@@ -204,6 +214,10 @@ spec:
             header: x-auth-request-user
           - claim: kaiten_external_org_id
             header: x-kaiten-external-org-id
+  {{- with $mw.jwt.authorization }}
+  authorization:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   {{- end }}
 ---
 {{- end }}

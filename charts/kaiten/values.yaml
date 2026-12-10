@@ -623,6 +623,10 @@ api:
     jwt:
       enabled: false
       jwksUrl: ""   # e.g. https://<clerk-frontend-api>/.well-known/jwks.json
+      # Optional exact issuer and native Envoy SecurityPolicy authorization.
+      # These apply only to the JWT routes, not PAT or the public SDK.
+      issuer: ""
+      authorization: {}
       # The cookie the notification stream's JWT is read from, and only that
       # route -- EventSource cannot send an Authorization header. Clerk's
       # session cookie is __session; another identity provider's is whatever it

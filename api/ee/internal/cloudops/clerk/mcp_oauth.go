@@ -44,7 +44,9 @@ var (
 )
 
 // NewMCPOAuthCheck returns nil when not configured. The caller mounts the
-// check only on the existing private listener; Envoy owns public discovery.
+// check only on the existing private listener; Envoy owns public discovery
+// and the first JWT gate. Other cluster callers can still reach this listener,
+// so the exchange independently verifies the signed token, not claims in headers.
 func NewMCPOAuthCheck(get func(string) string) (fiber.Handler, error) {
 	cfg := mcpOAuthConfig{
 		resource: get("MCP_GATEWAY_RESOURCE"), issuer: get("MCP_CLERK_ISSUER"),
