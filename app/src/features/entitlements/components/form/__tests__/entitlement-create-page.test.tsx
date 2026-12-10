@@ -557,4 +557,3 @@ describe('a refusal of the API that no field can say', () => {
     expect(screen.queryByTestId('entitlement-refusal')).not.toBeInTheDocument();
   });
 });
-
