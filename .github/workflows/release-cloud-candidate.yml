@@ -92,6 +92,18 @@ jobs:
               migration_baseline=2da820608681def593f26289510730c05ae614e7
               migration_paths+=(api/ee/internal/database/history/migrations)
               ;;
+            npd-ee-v26.12.2-rc.2)
+              # Preview #171 on both NPD installations without merging it.
+              # The tag adds only this release guard and its documentation.
+              source=7a19116e8182e9522af6f84d592ac20342243963
+              test "$(git rev-parse HEAD^)" = "$source"
+              git diff --exit-code "$source" HEAD -- . \
+                ':(exclude).github/workflows/release-cloud-candidate.yml' \
+                ':(exclude)api/ee/rehearsal/release/README.md'
+              # The running 26.12.2-rc.1 release; no Core or EE DDL change.
+              migration_baseline=2222843e110fbca6f9d46749ca7d234891217a79
+              migration_paths+=(api/ee/internal/database/history/migrations)
+              ;;
           esac
           git diff --exit-code "$migration_baseline" HEAD -- "${migration_paths[@]}"
           test "$(git rev-parse "refs/tags/$CANDIDATE_TAG^{commit}")" = "$(git rev-parse HEAD)"

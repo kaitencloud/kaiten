@@ -92,6 +92,13 @@ after confirming each RC.8 deployment already uses keyed webhook billing.
 Keep the existing database identities, credentials, two-release dependency,
 and broker topology. A serving upgrade does not run split SaaS operator hooks.
 
+`npd-ee-v26.12.2-rc.2` is the unmerged MCP OAuth PR #171 preview, based
+directly on `7a19116e8182e9522af6f84d592ac20342243963`. Only this publisher
+and runbook may differ from that source. Both Core and EE migration trees
+must match the running `26.12.2-rc.1` release. Use this candidate only on
+`npd` and `npd-kaiten-by`; keep the separate OAuth overlay disabled for
+the runtime and chart smoke tests. The tag does not merge or deploy anything.
+
 The workflow publishes the three images under `ghcr.io/kaitencloud/cloud/`,
 `oci://ghcr.io/kaitencloud/cloud/charts/kaiten` and the matching
 `oci://ghcr.io/kaitencloud/charts/kaiten-infra`. Use the infra chart digest
