@@ -42,6 +42,10 @@ const (
 
 // NewServer supplies the Cloud-only routes, listeners and CDC handlers.
 func NewServer(ctx context.Context, deps server.Dependencies, cfg config.Config) (*server.Server, error) {
+	mcpOAuth, err := clerk.NewMCPOAuthCheck(os.Getenv)
+	if err != nil {
+		return nil, fmt.Errorf("configure MCP OAuth check: %w", err)
+	}
 	profile := os.Getenv(unifiedProfileEnv)
 	var unified bool
 	if raw := os.Getenv(unifiedSaaSEnv); raw != "" {
@@ -146,6 +150,9 @@ func NewServer(ctx context.Context, deps server.Dependencies, cfg config.Config)
 			deps.EditionListener.Close()
 		}
 		return nil, err
+	}
+	if mcpOAuth != nil {
+		s.PlatformRouter().Add([]string{fiber.MethodGet, fiber.MethodPost, fiber.MethodDelete}, clerk.MCPOAuthCheckPath, mcpOAuth)
 	}
 	if file := os.Getenv(clerkGatewaySigningPathEnv); file != "" {
 		var verifier clerk.Verifier

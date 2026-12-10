@@ -1,4 +1,4 @@
-package main
+package clerk
 
 import (
 	"context"
@@ -8,13 +8,17 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/gofiber/fiber/v3"
 )
 
 const (
+	// MCPOAuthCheckPath is served only on the Cloud private platform listener.
+	MCPOAuthCheckPath = "/internal/ext-authz/mcp-oauth"
 	organizationScope = "user:org:read"
 	accessTokenType   = "urn:ietf:params:oauth:token-type:access_token"
 	exchangeGrant     = "urn:ietf:params:oauth:grant-type:token-exchange"
@@ -27,8 +31,75 @@ var (
 	errExchange     = errors.New("OAuth exchange unavailable")
 )
 
-type clerk struct {
-	cfg    config
+type mcpOAuthConfig struct {
+	resource, issuer, organization, exchangeClientID, exchangeSecret string
+	clients                                                          map[string]bool
+}
+
+func (c mcpOAuthConfig) apiAudience() string { return strings.TrimSuffix(c.resource, "/mcp") + "/api" }
+
+var (
+	httpsOrigin     = regexp.MustCompile(`^https://[a-z0-9-]+(?:.[a-z0-9-]+)+$`)
+	clientIDPattern = regexp.MustCompile(`^[A-Za-z0-9_.~-]+$`)
+)
+
+// NewMCPOAuthCheck returns nil when not configured. The caller mounts the
+// check only on the existing private listener; Envoy owns public discovery.
+func NewMCPOAuthCheck(get func(string) string) (fiber.Handler, error) {
+	cfg := mcpOAuthConfig{
+		resource: get("MCP_GATEWAY_RESOURCE"), issuer: get("MCP_CLERK_ISSUER"),
+		organization: get("MCP_CLERK_ORGANIZATION"), exchangeClientID: get("MCP_CLERK_EXCHANGE_CLIENT_ID"),
+		exchangeSecret: get("MCP_CLERK_EXCHANGE_CLIENT_SECRET"), clients: map[string]bool{},
+	}
+	if cfg.resource == "" {
+		return nil, nil
+	}
+	if !strings.HasSuffix(cfg.resource, "/mcp") || !httpsOrigin.MatchString(strings.TrimSuffix(cfg.resource, "/mcp")) ||
+		!httpsOrigin.MatchString(cfg.issuer) || !providerID(cfg.organization, "org_") ||
+		!clientIDPattern.MatchString(cfg.exchangeClientID) || strings.TrimSpace(cfg.exchangeSecret) == "" {
+		return nil, errors.New("configure a canonical MCP resource, Clerk issuer, organization and exchange credentials")
+	}
+	for _, id := range strings.Split(get("MCP_CLERK_CLIENT_IDS"), ",") {
+		id = strings.TrimSpace(id)
+		if !clientIDPattern.MatchString(id) || id == cfg.exchangeClientID {
+			return nil, errors.New("configure a pre-registered MCP client allowlist distinct from the exchange client")
+		}
+		cfg.clients[id] = true
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	client := &http.Client{Transport: transport, Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return newMCPOAuth(cfg, client).check, nil
+}
+
+func (c *mcpOAuth) check(ctx fiber.Ctx) error {
+	ctx.Set(fiber.HeaderCacheControl, "no-store")
+	uri := ctx.Request().URI()
+	if string(uri.PathOriginal()) != MCPOAuthCheckPath || len(uri.QueryString()) != 0 {
+		return ctx.SendStatus(fiber.StatusNotFound)
+	}
+	var token string
+	err := errInvalidToken
+	scheme, raw, ok := strings.Cut(singleHeader(ctx, fiber.HeaderAuthorization), " ")
+	if ok && strings.EqualFold(scheme, "Bearer") && !strings.ContainsAny(raw, " ,\t\r\n") {
+		token, err = c.delegate(ctx.Context(), raw)
+	}
+	if errors.Is(err, errInvalidToken) {
+		metadata := strings.TrimSuffix(c.cfg.resource, "/mcp") + "/.well-known/oauth-protected-resource/mcp"
+		ctx.Set(fiber.HeaderWWWAuthenticate, `Bearer resource_metadata="`+metadata+`", scope="`+organizationScope+`"`)
+		return ctx.SendStatus(fiber.StatusUnauthorized)
+	}
+	if err != nil {
+		return ctx.SendStatus(fiber.StatusServiceUnavailable)
+	}
+	// Envoy copies only this header onto the worker request. The authorization
+	// check itself must never be reachable via a public route.
+	ctx.Set(fiber.HeaderAuthorization, "Bearer "+token)
+	return ctx.SendStatus(fiber.StatusOK)
+}
+
+type mcpOAuth struct {
+	cfg    mcpOAuthConfig
 	http   *http.Client
 	source *oidc.IDTokenVerifier
 	target *oidc.IDTokenVerifier
@@ -48,14 +119,14 @@ type accessClaims struct {
 	} `json:"act"`
 }
 
-func newClerk(cfg config, client *http.Client) *clerk {
+func newMCPOAuth(cfg mcpOAuthConfig, client *http.Client) *mcpOAuth {
 	// The OIDC library handles remote keys, signature/algorithm, issuer, audience
 	// and time validation. Extra access-token constraints are enforced below.
 	keys := oidc.NewRemoteKeySet(oidc.ClientContext(context.Background(), client), cfg.issuer+"/.well-known/jwks.json")
 	verifier := func(audience string) *oidc.IDTokenVerifier {
 		return oidc.NewVerifier(cfg.issuer, keys, &oidc.Config{ClientID: audience, SupportedSigningAlgs: []string{oidc.RS256}})
 	}
-	return &clerk{cfg: cfg, http: client, source: verifier(cfg.resource), target: verifier(cfg.apiAudience())}
+	return &mcpOAuth{cfg: cfg, http: client, source: verifier(cfg.resource), target: verifier(cfg.apiAudience())}
 }
 
 func isAccessJWT(token string) bool {
@@ -74,7 +145,7 @@ func isAccessJWT(token string) bool {
 		(strings.EqualFold(fields.Type, "at+jwt") || strings.EqualFold(fields.Type, "application/at+jwt"))
 }
 
-func (c *clerk) verify(ctx context.Context, verifier *oidc.IDTokenVerifier, raw, audience string) (*oidc.IDToken, accessClaims, error) {
+func (c *mcpOAuth) verify(ctx context.Context, verifier *oidc.IDTokenVerifier, raw, audience string) (*oidc.IDToken, accessClaims, error) {
 	var claims accessClaims
 	// The untrusted header is only an early type rejection. The library later
 	// verifies the signed header and payload before we use any claim.
@@ -98,7 +169,7 @@ func (c *clerk) verify(ctx context.Context, verifier *oidc.IDTokenVerifier, raw,
 	return verified, claims, nil
 }
 
-func (c *clerk) delegate(ctx context.Context, raw string) (string, error) {
+func (c *mcpOAuth) delegate(ctx context.Context, raw string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	source, claims, err := c.verify(ctx, c.source, raw, c.cfg.resource)

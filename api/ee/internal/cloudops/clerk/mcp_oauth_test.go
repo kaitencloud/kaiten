@@ -1,10 +1,9 @@
-package main
+package clerk
 
 import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/require"
 )
@@ -31,15 +31,15 @@ func response(status int, body string) *http.Response {
 	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}
 }
 
-func testConfig() config {
-	return config{resource: site + "/mcp", issuer: issuer, worker: "http://mcp-worker:8000/mcp", organization: "org_pilot",
+func testConfig() mcpOAuthConfig {
+	return mcpOAuthConfig{resource: site + "/mcp", issuer: issuer, organization: "org_pilot",
 		exchangeClientID: "broker", exchangeSecret: "fixture-secret", clients: map[string]bool{"codealta": true}}
 }
 
 type fixture struct {
-	handler          http.Handler
-	key              *rsa.PrivateKey
-	exchanges, calls atomic.Int64
+	app       *fiber.App
+	key       *rsa.PrivateKey
+	exchanges atomic.Int64
 }
 
 func signature(key *rsa.PrivateKey, typ string, extra jwt.MapClaims) (string, error) {
@@ -102,110 +102,83 @@ func newFixture(t *testing.T, behavior string) *fixture {
 				target = source
 			}
 			return response(200, fmt.Sprintf("{\"access_token\":%q,\"token_type\":\"Bearer\"}", target)), nil
-		case cfg.worker:
-			f.calls.Add(1)
-			if req.Host != "npd.example.test" || req.Header.Get("Cookie") != "" || req.Header.Get("X-Auth-Request-User") != "" || req.Header.Get("X-Forwarded-For") != "" {
-				return nil, fmt.Errorf("unexpected worker headers")
-			}
-			result := jwt.MapClaims{}
-			_, err := jwt.ParseWithClaims(strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer "), result,
-				func(*jwt.Token) (any, error) { return &key.PublicKey, nil }, jwt.WithAudience(cfg.apiAudience()), jwt.WithValidMethods([]string{"RS256"}))
-			if err != nil {
-				return nil, fmt.Errorf("worker did not receive an API token")
-			}
-			if behavior == "worker-denied" {
-				return response(401, ""), nil
-			}
-			r := response(200, fmt.Sprintf("event: message\ndata: {\"actor\":%q}\n\n", result["sub"]))
-			r.Header.Set("Content-Type", "text/event-stream")
-			r.Header.Set("Set-Cookie", "private=value")
-			return r, nil
 		default:
 			return nil, fmt.Errorf("unexpected upstream")
 		}
 	})
 	client := &http.Client{Transport: transport, Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	f.handler = newGateway(cfg, newClerk(cfg, client), transport)
+	f.app = fiber.New()
+	f.app.Add([]string{"GET", "POST", "DELETE"}, MCPOAuthCheckPath, newMCPOAuth(cfg, client).check)
 	return f
 }
 
-func (f *fixture) request(method, path, bearer string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, site+path, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("MCP-Protocol-Version", "2025-11-25")
-	req.Header.Set("Cookie", "session=ignored")
-	req.Header.Set("X-Auth-Request-User", "ignored")
-	if bearer != "" {
-		req.Header.Set("Authorization", "Bearer "+bearer)
+func (f *fixture) request(t *testing.T, method, path string, bearer ...string) *http.Response {
+	t.Helper()
+	req := httptest.NewRequest(method, path, nil)
+	for _, value := range bearer {
+		req.Header.Add("Authorization", "Bearer "+value)
 	}
-	resp := httptest.NewRecorder()
-	f.handler.ServeHTTP(resp, req)
-	return resp
+	res, err := f.app.Test(req)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = res.Body.Close() })
+	return res
 }
 
-func TestDiscoveryAndTokenRejections(t *testing.T) {
+func TestMCPAuthorizationCheck(t *testing.T) {
 	f := newFixture(t, "")
-	discovery := f.request("GET", metadataPath, "")
-	require.Equal(t, 200, discovery.Code)
-	require.Equal(t, "application/json", discovery.Header().Get("Content-Type"))
-	var document map[string]any
-	require.NoError(t, json.Unmarshal(discovery.Body.Bytes(), &document))
-	require.Equal(t, site+"/mcp", document["resource"])
-	require.Equal(t, []any{issuer}, document["authorization_servers"])
-	for _, path := range []string{metadataPath + "/", "/%6dcp", "/mcp?alias=1"} {
-		require.Equal(t, 404, f.request("GET", path, "").Code)
-	}
-	for _, change := range []jwt.MapClaims{
+	for _, claims := range []jwt.MapClaims{
 		{"aud": site + "/api"}, {"aud": []string{site + "/mcp", site + "/api"}}, {"exp": 1},
-		{"iss": "https://wrong.example.test"}, {"client_id": "unlisted"}, {"org_id": "org_other"},
-		{"scope": "profile"}, {"kaiten_external_org_id": nil}, {"granted_orgs": []any{"org_pilot", "org_other"}},
+		{"iss": "https://other.example.test"}, {"org_id": "org_other"}, {"client_id": "other"},
+		{"scope": "profile"}, {"kaiten_external_org_id": nil}, {"granted_orgs": []string{"org_pilot", "org_other"}},
 	} {
-		token, err := signature(f.key, "at+jwt", change)
+		token, err := signature(f.key, "at+jwt", claims)
 		require.NoError(t, err)
-		require.Equal(t, 401, f.request("POST", "/mcp", token).Code)
+		r := f.request(t, "POST", MCPOAuthCheckPath, token)
+		require.Equal(t, 401, r.StatusCode)
+		require.Contains(t, r.Header.Get("WWW-Authenticate"), site+"/.well-known/oauth-protected-resource/mcp")
+		require.Empty(t, r.Header.Get("Authorization"))
 	}
 	session, err := signature(f.key, "JWT", nil)
 	require.NoError(t, err)
-	for _, token := range []string{"", "opaque-fixture", session} {
-		r := f.request("POST", "/mcp", token)
-		require.Equal(t, 401, r.Code)
-		require.Contains(t, r.Header().Get("WWW-Authenticate"), site+metadataPath)
+	for _, bearer := range [][]string{nil, {"opaque-fixture"}, {session}, {session, session}} {
+		require.Equal(t, 401, f.request(t, "GET", MCPOAuthCheckPath, bearer...).StatusCode)
 	}
+	require.Equal(t, 404, f.request(t, "GET", MCPOAuthCheckPath+"?alias=1").StatusCode)
 	require.Zero(t, f.exchanges.Load())
-	require.Zero(t, f.calls.Load())
 }
 
-func TestConcurrentDelegationAndStreaming(t *testing.T) {
+func TestMCPConcurrentTokenHandoff(t *testing.T) {
 	f := newFixture(t, "")
 	for _, user := range []string{"viewer_one", "viewer_two"} {
 		t.Run(user, func(t *testing.T) {
 			t.Parallel()
-			token, err := signature(f.key, "at+jwt", jwt.MapClaims{"sub": user})
+			raw, err := signature(f.key, "at+jwt", jwt.MapClaims{"sub": user})
 			require.NoError(t, err)
-			for range 2 {
-				r := f.request("POST", "/mcp", token)
-				require.Equal(t, 200, r.Code)
-				require.Equal(t, "text/event-stream", r.Header().Get("Content-Type"))
-				require.Empty(t, r.Header().Get("Set-Cookie"))
-				require.Contains(t, r.Body.String(), fmt.Sprintf("\"actor\":%q", user))
+			for _, method := range []string{"GET", "POST", "DELETE"} {
+				r := f.request(t, method, MCPOAuthCheckPath, raw)
+				require.Equal(t, 200, r.StatusCode)
+				delegated := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+				require.NotEqual(t, raw, delegated)
+				parsed := jwt.MapClaims{}
+				_, err := jwt.ParseWithClaims(delegated, parsed, func(*jwt.Token) (any, error) { return &f.key.PublicKey, nil }, jwt.WithAudience(site+"/api"), jwt.WithValidMethods([]string{"RS256"}))
+				require.NoError(t, err)
+				require.Equal(t, user, parsed["sub"])
+				require.Equal(t, "org_pilot", parsed["org_id"])
 			}
 		})
 	}
-	t.Cleanup(func() { require.Equal(t, int64(4), f.exchanges.Load()); require.Equal(t, int64(4), f.calls.Load()) })
+	t.Cleanup(func() { require.Equal(t, int64(6), f.exchanges.Load()) })
 }
 
-func TestExchangeFailsClosed(t *testing.T) {
-	for _, behavior := range []string{"wrong-subject", "wrong-actor", "wrong-org", "long-lived", "replay", "outage", "worker-denied"} {
-		t.Run(behavior, func(t *testing.T) {
-			f := newFixture(t, behavior)
-			token, err := signature(f.key, "at+jwt", nil)
+func TestMCPExchangeFailsClosed(t *testing.T) {
+	for _, failure := range []string{"wrong-subject", "wrong-actor", "wrong-org", "long-lived", "replay", "outage"} {
+		t.Run(failure, func(t *testing.T) {
+			f := newFixture(t, failure)
+			raw, err := signature(f.key, "at+jwt", nil)
 			require.NoError(t, err)
-			r := f.request("POST", "/mcp", token)
-			require.Equal(t, 503, r.Code)
-			require.Empty(t, r.Header().Get("WWW-Authenticate"))
-			if behavior != "worker-denied" {
-				require.Zero(t, f.calls.Load())
-			}
+			r := f.request(t, "POST", MCPOAuthCheckPath, raw)
+			require.Equal(t, 503, r.StatusCode)
+			require.Empty(t, r.Header.Get("Authorization"))
 		})
 	}
 }

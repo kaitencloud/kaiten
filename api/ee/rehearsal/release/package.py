@@ -100,21 +100,7 @@ def package(repo, revision, tag, version, out):
         }
     targets["api"]["args"]["KAITEN_API_PORT"] = "3000"  # Containerfile EXPOSE metadata.
     targets["admin-tools"]["target"] = "runtime"
-    npd_targets = list(targets)
-    # Separately deployed Cloud-only service; not part of the candidate fleet's
-    # three-image contract. The Cloud release explicitly builds this target.
-    gateway = "mcp-oauth-gateway"
-    recipe = "api/ee/cmd/mcp-oauth-gateway/Containerfile"
-    if not (source / recipe).is_file():
-        raise ValueError(f"missing build recipe: {recipe}")
-    targets[gateway] = {
-        **targets["api"],
-        "dockerfile": recipe,
-        "args": {},
-        "tags": [f"kaiten-npd-ee-{gateway}:{tag}"],
-        "output": [f"type=oci,dest={gateway}.oci.tar"],
-    }
-    write_json(out / "bake.json", {"group": {"npd-ee": {"targets": npd_targets}},
+    write_json(out / "bake.json", {"group": {"npd-ee": {"targets": list(targets)}},
                                    "target": targets})
     write_json(out / "release.json", {"tag": tag, "revision": revision, "chart": chart_name,
                                       "chartVersion": version})

@@ -98,6 +98,28 @@ func TestCloudClerkGatewayCheck(t *testing.T) {
 	check(private, bare, body, body, rotated, now, false, false, http.StatusOK)
 }
 
+func TestCloudMCPOAuthCheckIsPrivate(t *testing.T) {
+	t.Setenv("MCP_GATEWAY_RESOURCE", "https://kaiten.example.test/mcp")
+	t.Setenv("MCP_CLERK_ISSUER", "https://clerk.example.test")
+	t.Setenv("MCP_CLERK_ORGANIZATION", "org_fixture")
+	t.Setenv("MCP_CLERK_CLIENT_IDS", "public_fixture")
+	t.Setenv("MCP_CLERK_EXCHANGE_CLIENT_ID", "exchange_fixture")
+	t.Setenv("MCP_CLERK_EXCHANGE_CLIENT_SECRET", "fixture-not-a-secret")
+	s, err := NewServer(t.Context(), server.Dependencies{}, config.Config{})
+	require.NoError(t, err)
+	t.Cleanup(s.Close)
+
+	for router, status := range map[*fiber.App]int{s.Router(): http.StatusNotFound, s.PlatformRouter(): http.StatusUnauthorized} {
+		res, err := router.Test(httptest.NewRequest(http.MethodPost, clerk.MCPOAuthCheckPath, nil))
+		require.NoError(t, err)
+		_ = res.Body.Close()
+		require.Equal(t, status, res.StatusCode)
+		if status == http.StatusUnauthorized {
+			require.Contains(t, res.Header.Get("WWW-Authenticate"), "https://kaiten.example.test/.well-known/oauth-protected-resource/mcp")
+		}
+	}
+}
+
 func TestCloudClerkGatewayRejectsInvalidKeyPathWithoutDroppingCore(t *testing.T) {
 	t.Setenv("KAITEN_EE_DEMO_STATUS_ENABLED", "false")
 	t.Setenv(clerkGatewaySigningPathEnv, "relative/path")
