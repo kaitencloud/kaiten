@@ -7,7 +7,6 @@ import { FormDetails } from '@/domains/ai-credits';
 import { useAiAccess } from '@/domains/ai-credits';
 import { IconPicker } from '@/components/ui/icon-picker';
 import { useTranslation } from 'react-i18next';
-import type { Entitlement } from '@/api-client';
 import FormField from '@/components/form/fields/form-field';
 import FormControl from '@/components/form/form-control';
 import { NumberInput } from '@/components/ui/number-input';
@@ -58,13 +57,11 @@ const getSelectOptionValue = (option: unknown) => {
 
 type EntitlementIdentityFieldsProps = {
   className?: string;
-  entitlement?: Entitlement;
   form: any;
 };
 
 export function EntitlementIdentityFields({
   className,
-  entitlement,
   form,
 }: EntitlementIdentityFieldsProps) {
   const { t } = useTranslation();
@@ -85,7 +82,7 @@ export function EntitlementIdentityFields({
           />
         )}
       </form.AppField>
-      <EntitlementSlugField entitlement={entitlement} form={form} />
+      <EntitlementSlugField form={form} />
       <form.AppField name="icon">
         {() => (
           <FormField<string | undefined>
@@ -155,20 +152,16 @@ export function EntitlementIdentityFields({
 
 type EntitlementTypeFieldsProps = {
   className?: string;
-  entitlement?: Entitlement;
   form: any;
 };
 
 export function EntitlementTypeFields({
   className,
-  entitlement,
   form,
 }: EntitlementTypeFieldsProps) {
   const { t } = useTranslation();
   const access = useAiAccess();
-  const aiEnabled = access.allows(
-    entitlement ? 'updateEntitlement' : 'createEntitlement',
-  );
+  const aiEnabled = access.allows('createEntitlement');
   const typeOptions = aiEnabled
     ? [
         ...entitlementTypeOptions,
@@ -178,34 +171,27 @@ export function EntitlementTypeFields({
 
   return (
     <div className={cn(className)}>
-      {aiEnabled && entitlement?.type === 'NUMBER_AI_CREDIT' ? (
-        <p className="text-sm font-medium">
-          {t('AI.credits')} · {t('AI.Minimal.sumFixed')}
-        </p>
-      ) : (
-        <form.AppField name="type">
-          {(field: any) => (
-            <field.SelectField
-              label={t('Pages.Entitlements.Mutation.Form.Labels.type')}
-              required
-              placeholder={t(
-                'Pages.Entitlements.Mutation.Form.Placeholders.type',
-              )}
-              description={t(
-                aiEnabled
-                  ? 'AI.Pool.typeHelp'
-                  : 'Pages.Entitlements.Mutation.Form.Descriptions.type',
-              )}
-              options={typeOptions}
-              getOptionValue={getSelectOptionValue}
-              getOptionLabel={(option: unknown) =>
-                t(getSelectOptionLabel(option))
-              }
-              disabled={Boolean(entitlement)}
-            />
-          )}
-        </form.AppField>
-      )}
+      <form.AppField name="type">
+        {(field: any) => (
+          <field.SelectField
+            label={t('Pages.Entitlements.Mutation.Form.Labels.type')}
+            required
+            placeholder={t(
+              'Pages.Entitlements.Mutation.Form.Placeholders.type',
+            )}
+            description={t(
+              aiEnabled
+                ? 'AI.Pool.typeHelp'
+                : 'Pages.Entitlements.Mutation.Form.Descriptions.type',
+            )}
+            options={typeOptions}
+            getOptionValue={getSelectOptionValue}
+            getOptionLabel={(option: unknown) =>
+              t(getSelectOptionLabel(option))
+            }
+          />
+        )}
+      </form.AppField>
       <form.Subscribe
         selector={(state: any) => [
           state.values.type,
@@ -218,23 +204,17 @@ export function EntitlementTypeFields({
             <>
               {type === 'NUMBER' ? (
                 <EntitlementUsageSourceField
-                  entitlement={entitlement}
                   form={form}
                   perResource={limitScope === 'RESOURCE'}
                 />
               ) : null}
               {type === 'NUMBER' && usageSource === 'COMBINED_USAGE' ? (
-                <EntitlementSourcesFields
-                  entitlement={entitlement}
-                  form={form}
-                />
+                <EntitlementSourcesFields form={form} />
               ) : null}
               {type === 'NUMBER_AI_CREDIT' ? (
-                !entitlement ? (
-                  <p className="text-sm text-muted-foreground">
-                    {t('AI.Minimal.sumFixed')}
-                  </p>
-                ) : null
+                <p className="text-sm text-muted-foreground">
+                  {t('AI.Minimal.sumFixed')}
+                </p>
               ) : (
                 <form.AppField name="aggregationMethod">
                   {(field: any) => (
@@ -254,9 +234,7 @@ export function EntitlementTypeFields({
                         t(getSelectOptionLabel(option))
                       }
                       // A combined entitlement is always summed: shown, and greyed.
-                      disabled={
-                        Boolean(entitlement) || usageSource === 'COMBINED_USAGE'
-                      }
+                      disabled={usageSource === 'COMBINED_USAGE'}
                     />
                   )}
                 </form.AppField>
@@ -264,7 +242,6 @@ export function EntitlementTypeFields({
               {type === 'NUMBER' ? (
                 <EntitlementLimitScopeField
                   combined={usageSource === 'COMBINED_USAGE'}
-                  entitlement={entitlement}
                   form={form}
                 />
               ) : null}
@@ -295,10 +272,7 @@ export function EntitlementTypeFields({
                 </form.AppField>
               ) : null}
               {type === 'NUMBER' && usageSource === 'COMBINED_USAGE' ? null : (
-                <EntitlementResetPeriodFields
-                  entitlement={entitlement}
-                  form={form}
-                />
+                <EntitlementResetPeriodFields form={form} />
               )}
               {type === 'NUMBER_AI_CREDIT' ? (
                 <form.Subscribe

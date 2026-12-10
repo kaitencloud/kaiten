@@ -107,9 +107,12 @@ task lint   # every linter, with --fix
 
 ## License
 
-Kaiten is open source and licensed under the
-[Apache License, Version 2.0](./LICENSE). By contributing, you certify your
-contribution under the [Developer Certificate of Origin 1.1](./DCO.md).
+Kaiten Community Edition and the shared Core code are open source under the
+[Apache License, Version 2.0](./LICENSE). The source-available Enterprise
+Edition terms are in `api/ee/LICENSE` and `app/ee/LICENSE` in the full source
+tree. They do not change existing Apache-2.0 or third-party grants. See
+[contribution licensing](./CONTRIBUTING.md#contribution-licensing) for the
+terms and sign-off for submissions.
 
 The Kaiten name, logos and other brand assets are not licensed under
 Apache-2.0. See [TRADEMARKS.md](./TRADEMARKS.md).

@@ -10211,6 +10211,90 @@ components:
         - value
       type: object
       x-kaiten-payload: "#/components/schemas/LicenseEntitlement"
+    LicenseEntitlementNote:
+      additionalProperties: false
+      properties:
+        createdAt:
+          description: When a note was first written on this cell
+          examples:
+            - "2026-12-01T12:00:00Z"
+          format: date-time
+          type: string
+        createdBy:
+          $ref: "#/components/schemas/User"
+          description: Who first wrote a note on this cell
+        entitlementSlug:
+          description: Slug of the entitlement the note is about
+          examples:
+            - premium-support
+          type: string
+        note:
+          description: The note's text, at most 500 characters; empty when the cell is only marked to decide
+          examples:
+            - Ask sales whether this tier keeps priority support
+          maxLength: 500
+          type: string
+        toDecide:
+          description: "Whether the cell is still to decide: whether the version grants the entitlement, and with which value, is open. Only on a DRAFT version, and never on a cell the version grants."
+          examples:
+            - false
+          type: boolean
+        updatedAt:
+          description: When the note or its mark last changed
+          examples:
+            - "2026-12-02T12:00:00Z"
+          format: date-time
+          type: string
+        updatedBy:
+          $ref: "#/components/schemas/User"
+          description: Who last changed the note or its mark, a new grant clearing the mark included
+      required:
+        - entitlementSlug
+        - note
+        - toDecide
+        - createdBy
+        - createdAt
+        - updatedBy
+        - updatedAt
+      type: object
+    LicenseEntitlementNoteChanges:
+      additionalProperties: false
+      properties:
+        entries:
+          description: The notes to replace, one entry per entitlement, at most 500; an entitlement not listed keeps its note. A client with more splits them into several writes.
+          items:
+            $ref: "#/components/schemas/LicenseEntitlementNoteEntry"
+          maxItems: 500
+          type: array
+      required:
+        - entries
+      type: object
+    LicenseEntitlementNoteEntry:
+      additionalProperties: false
+      properties:
+        entitlementSlug:
+          description: Slug of the entitlement whose note this replaces
+          examples:
+            - premium-support
+          maxLength: 100
+          minLength: 1
+          type: string
+        note:
+          description: The note's text, at most 500 characters as sent; empty for none. Stored without its leading and trailing white space, so white space only is none too. A NUL character is refused.
+          examples:
+            - Ask sales whether this tier keeps priority support
+          maxLength: 500
+          type: string
+        toDecide:
+          description: Mark the cell to decide. Refused on a version that is not a DRAFT (UpdateLicenseEntitlementNotes.ToDecideOnDraftOnly), on a cell the version grants (UpdateLicenseEntitlementNotes.EntitlementGranted) and on a combined entitlement, which is never granted (UpdateLicenseEntitlementNotes.EntitlementIsCombined).
+          examples:
+            - false
+          type: boolean
+      required:
+        - entitlementSlug
+        - note
+        - toDecide
+      type: object
     LicenseFamilyUpdate:
       additionalProperties: false
       properties:
@@ -32677,6 +32761,153 @@ paths:
       summary: Update a conversion rule
       tags:
         - licenses
+  /licenses/{licenseSlug}/entitlement-notes:
+    get:
+      description: "The working notes on the cells of one license version, one per entitlement that has one, ordered by entitlement slug: a text, and whether the cell is still to decide. A note grants nothing and no instance reads it. Notes on AI credit entitlements are left out while AI is off for the organization, as their grants are."
+      operationId: get-license-entitlement-notes
+      parameters:
+        - description: License version slug
+          in: path
+          name: licenseSlug
+          required: true
+          schema:
+            description: License version slug
+            examples:
+              - enterprise-license-v2
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/LicenseEntitlementNote"
+                type: array
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - bearerAuth:
+            - read:licenses
+      summary: Get the entitlement notes of a license version
+      tags:
+        - licenses
+    put:
+      description: "Replaces, in one transaction, the note of each entitlement listed: its text and whether the cell is to decide. An entry with an empty note that is not to decide removes the cell's note; an entitlement not listed keeps its own. Answers with every note of the version afterwards. A note's text may be written on a version in any state. To decide is refused on a version that is not a DRAFT (422 UpdateLicenseEntitlementNotes.ToDecideOnDraftOnly), on a combined entitlement (422 UpdateLicenseEntitlementNotes.EntitlementIsCombined) and on a cell the version grants (409 UpdateLicenseEntitlementNotes.EntitlementGranted), the refused entitlements listed in errors[]. Granting an entitlement clears its mark, and a version with a cell to decide is not published (409 PublishLicense.CellsToDecide). Each note is stored without its leading and trailing white space, so a note of white space only that is not to decide removes the cell's note; a note holding a NUL character is refused (422 UpdateLicenseEntitlementNotes.NulCharacterInNote), and so are entitlements the organization does not have (404 UpdateLicenseEntitlementNotes.EntitlementNotFound), each refused entry listed in errors[]. Writes no event and calls no webhook, and the write is not in the audit trail either."
+      operationId: update-license-entitlement-notes
+      parameters:
+        - description: License version slug
+          in: path
+          name: licenseSlug
+          required: true
+          schema:
+            description: License version slug
+            examples:
+              - enterprise-license-v2
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LicenseEntitlementNoteChanges"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/LicenseEntitlementNote"
+                type: array
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Entity Too Large
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - bearerAuth:
+            - write:licenses
+      summary: Replace entitlement notes of a license version
+      tags:
+        - licenses
   /licenses/{licenseSlug}/entitlements:
     get:
       description: Returns a cursor-paginated page of entitlements granted by a license, identified by its unique slug.
@@ -32758,7 +32989,7 @@ paths:
       tags:
         - licenses
     post:
-      description: Associate an entitlement with a license by providing the license slug and entitlement details
+      description: "Associate an entitlement with a license by providing the license slug and entitlement details. The grant decides its cell: a mark to decide on it (see update-license-entitlement-notes) is cleared, and the note's text kept."
       operationId: associate-entitlement-with-license
       parameters:
         - description: License slug
@@ -33557,7 +33788,7 @@ paths:
         - licenses
   /licenses/{licenseSlug}/publish:
     post:
-      description: "Puts a DRAFT license version on sale: it becomes PUBLISHED, so it can be made its family's default, and its family resolves to it when the family has no default and this is its highest published version. Only a draft can be published (409 PublishLicense.NotADraft); an archived version goes back on sale with unarchive-license. Emits LICENSE_PUBLISHED."
+      description: "Puts a DRAFT license version on sale: it becomes PUBLISHED, so it can be made its family's default, and its family resolves to it when the family has no default and this is its highest published version. Only a draft can be published (409 PublishLicense.NotADraft); an archived version goes back on sale with unarchive-license. A draft with an entitlement still to decide is not published (409 PublishLicense.CellsToDecide, the entitlements listed in errors[] with their slug as value). Emits LICENSE_PUBLISHED."
       operationId: publish-license
       parameters:
         - description: License version slug

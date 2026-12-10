@@ -86,8 +86,8 @@ test.describe('accessibility of the wizard that makes a voucher', () => {
       'aria-disabled',
       'true',
     );
-    await expect(wizard.kind('Feature grant')).toHaveAccessibleDescription(
-      'Grants a feature flag variant for the redemption window.',
+    await expect(wizard.kind('Feature grant')).toHaveAccessibleName(
+      'Feature grant Grants a feature flag variant for the redemption window.',
     );
     await page.keyboard.press('Enter');
     await expect(wizard.kind('Feature grant')).toHaveAttribute(
@@ -102,8 +102,8 @@ test.describe('accessibility of the wizard that makes a voucher', () => {
       'aria-disabled',
       'true',
     );
-    await expect(wizard.kind('Bundle')).toHaveAccessibleDescription(
-      'Combines at least two of discount, boost and feature grants.',
+    await expect(wizard.kind('Bundle')).toHaveAccessibleName(
+      'Bundle Combines at least two of discount, boost and feature grants.',
     );
     await page.keyboard.press('Space');
     await expect(wizard.kind('Bundle')).toHaveAttribute('aria-pressed', 'true');
@@ -233,27 +233,29 @@ test.describe('accessibility of the page of a voucher', () => {
     await expectAccessibleInBothThemes(page);
   });
 
-  test('the dialog that changes a published voucher is accessible, with the error of a maximum below its count', async ({
+  test('the editor that changes the maximum of a published voucher in place is accessible, with the error of a maximum below its count', async ({
     page,
   }) => {
     const detail = new VoucherDetailDriver(page);
     await detail.goto('voucher-welcome', 'Welcome spring');
 
-    await detail.editLink().click();
-    await expect(detail.maxRedemptionsField()).toBeVisible();
+    await detail.editor('Edit maximum number of redemptions').click();
+    await expect(detail.maxRedemptionsField()).toBeFocused();
     await detail.maxRedemptionsField().fill('1');
-    // Tab leaves the field, so that it says what is wrong, and keeps the focus in the dialog.
-    await page.keyboard.press('Tab');
     await expect(
       detail
-        .dialog()
+        .editorPopup()
         .getByText(
           'The voucher has already been redeemed more times than that',
         ),
     ).toBeVisible();
 
     await useLightTheme(page);
-    await expectDialogAccessible(page, detail.dialog());
+    await expectNoAccessibilityViolations(page);
+    // Escape discards, and nothing was sent.
+    await page.keyboard.press('Escape');
+    await expect(detail.editorPopup()).toHaveCount(0);
+    await expect(detail.field('Redeemed')).toContainText('100');
   });
 
   test('the dialog that revokes a redemption is accessible', async ({

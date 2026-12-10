@@ -123,9 +123,11 @@ export class WebhooksFormDriver {
     return this.picker().getByRole('listitem').getByRole('checkbox');
   }
 
-  /** A preset pill, a toggle button named by its label. */
+  /** A preset pill, a toggle button named by its label then its event count. */
   preset(label: string): Locator {
-    return this.picker().getByRole('button', { name: label, exact: true });
+    return this.picker().getByRole('button', {
+      name: new RegExp(`^${escapeRegExp(label)} \\d`),
+    });
   }
 
   // --- Selection -----------------------------------------------------------

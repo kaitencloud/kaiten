@@ -5,7 +5,13 @@ import {
   type PropsWithChildren,
   use,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
+import {
+  LG_BREAKPOINT,
+  MD_BREAKPOINT,
+  useViewportBelow,
+} from './use-viewport-below';
 
 // Density is a property of a whole row: a `dense` row makes every card in it
 // dense, so a page never passes the flag card by card. A card outside a row
@@ -17,8 +23,33 @@ const useDense = () => use(DenseContext);
 type StatCardRowProps = PropsWithChildren<{
   className?: string;
   columnsClassName?: string;
-  dense?: boolean;
+  /**
+   * By default (`'below-lg'`) the row turns dense on a screen narrower than
+   * `lg` (1024 px), where its height costs the most, and keeps the regular
+   * size above. `true` makes it dense at every width, `false` regular at every
+   * width.
+   */
+  dense?: boolean | 'below-lg';
+  /**
+   * By default (`'below-md'`) the cards sit on one line that scrolls sideways
+   * on a screen narrower than `md` (768 px), instead of wrapping them two
+   * abreast: on a phone the row then costs the height of one card, and the
+   * next card, showing in part, says the line goes on. `false` keeps the
+   * wrapped grid there.
+   */
+  strip?: 'below-md' | false;
 }>;
+
+// One line of cards, each a little under half the width, snapping to its
+// start. The tracks stay five rows, so the subgrid still lines the parts up.
+// It stays inside its box, whatever holds it (a page, a card, a tab that
+// scrolls): no scrollbar, and a focus ring drawn inside.
+const STRIP_BELOW_MD = cn(
+  'max-md:grid-cols-none max-md:grid-flow-col max-md:auto-cols-[minmax(9.5rem,46%)]',
+  'max-md:overflow-x-auto max-md:overscroll-x-contain max-md:snap-x max-md:snap-mandatory max-md:*:snap-start',
+  'max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden',
+  'max-md:outline-none max-md:focus-visible:ring-[3px] max-md:focus-visible:ring-inset max-md:focus-visible:ring-ring/50',
+);
 
 /**
  * A row of figures. Each card spans five tracks of the row's grid (label, two
@@ -28,41 +59,62 @@ type StatCardRowProps = PropsWithChildren<{
  *
  * Two columns from `md`, four from `xl`: a label needs room to stay on one
  * line, and a page has four figures at most. A row with more, or fewer,
- * passes its own `columnsClassName`.
+ * passes its own `columnsClassName`. Below `md` the cards slide on one line,
+ * and below `lg` they are dense: see `strip` and `dense`.
  */
 const Row = ({
   className,
   columnsClassName = 'md:grid-cols-2 xl:grid-cols-4',
-  dense = false,
+  dense: denseProp = 'below-lg',
+  strip = 'below-md',
   children,
-}: StatCardRowProps) => (
-  <DenseContext value={dense}>
-    {/* A block formatting context of its own: the grid's negative bottom
+}: StatCardRowProps) => {
+  const { t } = useTranslation();
+  const belowLg = useViewportBelow(LG_BREAKPOINT);
+  const belowMd = useViewportBelow(MD_BREAKPOINT);
+  const dense = denseProp === 'below-lg' ? belowLg : denseProp;
+  // A line that scrolls takes the keyboard's focus, so arrow keys can scroll
+  // it; it is named for what it holds, as a group rather than a landmark, so
+  // two rows on one page (an instance and its audit tab) are not two
+  // landmarks of one name. Only while it scrolls: above `md` the grid needs
+  // no stop of its own.
+  const scrolls = strip === 'below-md' && belowMd;
+
+  return (
+    <DenseContext value={dense}>
+      {/* A block formatting context of its own: the grid's negative bottom
         margin shortens this box instead of collapsing through it, so the
         row's outer spacing stays the page's (a `space-y-*`, a `mt-*`). */}
-    <div className="flow-root">
-      <div
-        data-slot="stat-card-row"
-        className={cn(
-          // Two abreast on a phone: six full-width cards pushed every list
-          // under the fold.
-          'grid grid-cols-2 *:row-span-5 *:grid-rows-subgrid',
-          // No row gap: the cards' subgrids share the row's tracks, so a row
-          // gap would open between a card's own parts too. Each card keeps
-          // its distance to the line below with a bottom margin instead,
-          // which the grid takes back under its last line.
-          dense
-            ? 'gap-x-2 -mb-2 *:mb-2 md:gap-x-3 md:-mb-3 md:*:mb-3'
-            : 'gap-x-3 -mb-3 *:mb-3 md:gap-x-4 md:-mb-4 md:*:mb-4 lg:gap-x-6 lg:-mb-6 lg:*:mb-6',
-          columnsClassName,
-          className,
-        )}
-      >
-        {children}
+      <div className="flow-root">
+        <div
+          data-slot="stat-card-row"
+          {...(scrolls && {
+            role: 'group',
+            'aria-label': t('Functionals.StatCard.stripLabel'),
+            tabIndex: 0,
+          })}
+          className={cn(
+            // Two abreast on a phone: six full-width cards pushed every list
+            // under the fold.
+            'grid grid-cols-2 *:row-span-5 *:grid-rows-subgrid',
+            // No row gap: the cards' subgrids share the row's tracks, so a row
+            // gap would open between a card's own parts too. Each card keeps
+            // its distance to the line below with a bottom margin instead,
+            // which the grid takes back under its last line.
+            dense
+              ? 'gap-x-2 -mb-2 *:mb-2 md:gap-x-3 md:-mb-3 md:*:mb-3'
+              : 'gap-x-3 -mb-3 *:mb-3 md:gap-x-4 md:-mb-4 md:*:mb-4 lg:gap-x-6 lg:-mb-6 lg:*:mb-6',
+            columnsClassName,
+            strip === 'below-md' && STRIP_BELOW_MD,
+            className,
+          )}
+        >
+          {children}
+        </div>
       </div>
-    </div>
-  </DenseContext>
-);
+    </DenseContext>
+  );
+};
 
 type StatCardRootProps = Omit<ComponentProps<typeof Card>, 'children'> &
   PropsWithChildren<{

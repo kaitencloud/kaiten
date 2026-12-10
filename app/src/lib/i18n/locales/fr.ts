@@ -356,6 +356,16 @@ export default {
     lastPage: 'Dernière page',
   },
   Functionals: {
+    InlineEdit: {
+      saved: 'Modification enregistrée : {{field}}',
+      saveHint: 'Entrée pour enregistrer',
+      saveHintMultiline: '{{modifier}} + Entrée pour enregistrer',
+      extendBy: 'Prolonger de',
+      plusOneMonth: '+1 mois',
+      plusOneYear: '+1 an',
+      dayCount_one: '{{count}} jour',
+      dayCount_other: '{{count}} jours',
+    },
     CelEditor: {
       checking: 'Vérification…',
       noIssues: 'Aucun problème',
@@ -482,6 +492,12 @@ export default {
         cancelled: 'Saisie effacée',
         replaced: 'Saisie en cours remplacée',
       },
+    },
+    StatCard: {
+      stripLabel: 'Chiffres clés',
+    },
+    Page: {
+      actionsMenu: 'Actions',
     },
     TableColumns: {
       button: 'Colonnes',
@@ -1066,6 +1082,11 @@ export default {
       },
       Detail: {
         editName: 'Modifier le nom',
+        inlineEdit: {
+          editExternalId: "Modifier l'identifiant externe",
+          editDomain: 'Modifier le domaine',
+          editBillingEmail: "Modifier l'e-mail de facturation",
+        },
         customerDetails: {
           title: 'Détails du client',
           description: 'Nom, lien CRM et dates d’audit.',
@@ -1249,7 +1270,6 @@ export default {
         },
         Mutation: {
           titleNew: 'Nouvelle Instance',
-          titleUpdate: "Modifier l'Instance",
           deleteSuccess: 'Instance supprimée avec succès',
           Form: {
             mainTitle: 'Informations principales',
@@ -1302,13 +1322,9 @@ export default {
               finish: "Ouvrir l'instance",
             },
             createButton: "Créer l'Instance",
-            updateButton: "Mettre à jour l'Instance",
             createSuccess: 'Instance créée avec succès',
             updateSuccess: 'Instance mise à jour avec succès',
             updateError: "Erreur lors de la mise à jour de l'instance",
-            Frozen: {
-              openSubscription: 'Ouvrir l’abonnement',
-            },
           },
         },
         Deployment: {
@@ -1329,6 +1345,25 @@ export default {
         },
         Detail: {
           editName: 'Modifier le nom',
+          inlineEdit: {
+            nameTooShort: 'Utilisez au moins 3 caractères.',
+            descriptionInvalid: 'Cette description est trop longue.',
+            editDescription: 'Modifier la description',
+            addDescription: 'Ajouter une description',
+            descriptionPlaceholder: 'À quoi sert cette instance ?',
+            editCustomer: 'Changer de client',
+            editLifecycleStage: "Changer l'étape du cycle de vie",
+            editLicense: 'Changer de licence',
+            searchLicense: 'Rechercher une licence',
+            licenseChangeHint:
+              "L'instance reçoit aussitôt les droits de la nouvelle licence.",
+            editLicensePeriod: 'Modifier la période de licence',
+            licenseStart: 'Début',
+            licenseEnd: 'Fin',
+            editMetadataField: 'Modifier : {{field}}',
+            editMetadata: 'Modifier les métadonnées',
+            metadataSaved: 'Métadonnées enregistrées',
+          },
           Billing: {
             loading: 'Chargement de la facturation',
             NotSubscribed: {
@@ -2402,6 +2437,272 @@ export default {
     Licenses: {
       title: 'Licences',
       subtitle: 'Gérez les licences et les limites de droits',
+      Matrix: {
+        Tabs: {
+          list: 'Liste',
+          matrix: 'Matrice',
+        },
+        region: 'Licences comparées, droit par droit',
+        corner: 'Droit',
+        group: '{{name}} · {{count}}',
+        groupIncluded: '{{included}} sur {{total}}',
+        noGroup: 'Dans aucun groupe',
+        noColumn:
+          'Aucune licence n’est affichée. Choisissez-en sous « Licences ».',
+        noMatch: 'Aucun droit ne correspond à « {{q}} ».',
+        noDifference: 'Chaque droit est identique dans les licences affichées.',
+        noEntitlement: 'Le catalogue n’a encore aucun droit.',
+        Toolbar: {
+          search: 'Rechercher un droit',
+          differencesOnly: 'Différences seulement',
+          rowCount_one: '{{count}} droit',
+          rowCount_other: '{{count}} droits',
+          columnCount_one: '{{count}} version',
+          columnCount_other: '{{count}} versions',
+          columns_one: '{{count}} licence',
+          columns_other: '{{count}} licences',
+          columnsLabel: 'Licences affichées',
+          archived: 'Archivée',
+          export: 'Exporter en CSV',
+          exportSaved: 'Exporte les valeurs enregistrées seulement',
+        },
+        Head: {
+          chooseVersion: 'Version de {{name}} affichée',
+          versionOption: 'v{{number}} · {{state}}',
+          versionNumber: 'v{{number}}',
+          allVersions: 'Afficher toutes les versions de {{name}}',
+          oneVersion: 'Afficher une version de {{name}}',
+          draftExists: 'Brouillon v{{number}} →',
+          publishUnsaved:
+            'Enregistrez ou abandonnez les modifications de cette version avant de la publier',
+          publishToDecide:
+            'Décidez les cellules de cette version marquées « À décider » avant de la publier',
+          publishContinued:
+            'Enregistrez ou abandonnez d’abord les modifications d’une version publiée de cette licence : les enregistrer les met sur ce brouillon',
+          publishSaving:
+            'Attendez la fin de l’enregistrement avant de publier cette version',
+          toDecide_one: '{{count}} à décider',
+          toDecide_other: '{{count}} à décider',
+          noInstance: 'Aucune instance',
+          instances_one: '{{count}} instance',
+          instances_other: '{{count}} instances',
+        },
+        Row: {
+          combined: 'Combiné',
+          perResource: 'Par ressource',
+          otherGroups_one: 'Aussi dans {{count}} autre groupe',
+          otherGroups_other: 'Aussi dans {{count}} autres groupes',
+        },
+        Cell: {
+          notIncluded: 'Non inclus',
+          included: 'Inclus',
+          unlimited: 'Illimité',
+          softLimit: '{{limit}}, limite souple +{{percent}} %',
+          softShort: 'souple +{{percent}} %',
+          perResource: '{{value}} par ressource',
+          perResourceShort: 'par ressource',
+          computed: '{{total}}, calculé à partir de ses sources : {{parts}}',
+          computedNone:
+            "Non inclus : cette version n'accorde aucune de ses sources",
+          followsUnsaved:
+            'Lit des modifications non enregistrées de ses sources ; enregistré : {{saved}}.',
+          addon: 'Add-on',
+          addonNamed: 'Add-on · {{name}}',
+          changed: '{{value}}, modifié (avant : {{before}}), non enregistré',
+          changedNewDraft:
+            '{{value}}, modifié (avant : {{before}}), non enregistré : ira dans un nouveau brouillon de cette licence',
+          toDecide: 'À décider',
+          note: 'Note : {{note}}',
+          noteChanged: 'Note modifiée, non enregistrée.',
+          quoted: '« {{note}} »',
+          noNote: 'Aucune note',
+        },
+        Csv: {
+          group: 'Groupe',
+          entitlement: 'Droit',
+          slug: 'Slug',
+          column: '{{name}} v{{number}}',
+          note: '{{column}} · note',
+          toDecide: '{{column}} · à décider',
+          toDecideMark: 'À décider',
+        },
+        Editor: {
+          title: 'Modifier {{name}}',
+          mode: 'Ce que cette version inclut de {{name}}',
+          limitMode: 'Limite',
+          limit: 'Limite',
+          atLimit: 'À la limite',
+          hard: 'Stricte',
+          soft: 'Souple',
+          overage: 'Tolérance de dépassement (%)',
+          configMode: 'Configuration',
+          config: 'Configuration de {{name}}',
+          revert: 'Annuler la modification',
+          note: 'Note sur {{name}}',
+          notePlaceholder: 'Pourquoi, ce qui reste ouvert, qui consulter',
+          noteCounter: '{{count}}/{{max}} caractères',
+          noteTitle: 'Note sur {{name}}',
+          openNote: 'Note et « À décider » : {{name}}',
+          Errors: {
+            noteTooLong: 'Une note compte 500 caractères au plus',
+            limitRequired: 'Saisissez une limite',
+            limitInvalid: 'Une limite est un nombre entier, 0 ou plus',
+            overageInvalid:
+              'Le dépassement est un pourcentage entier, jusqu’à 32 767 %',
+            overageRequired:
+              'Une limite souple permet un dépassement supérieur à 0 %',
+            configInvalidJson: 'Ce n’est pas du JSON valide',
+            configNotObject: 'Une configuration est un objet JSON',
+          },
+        },
+        Changes: {
+          region: 'Modifications non enregistrées',
+          count_one: '{{count}} modification non enregistrée',
+          count_other: '{{count}} modifications non enregistrées',
+          versions_one: 'sur {{count}} version de licence',
+          versions_other: 'sur {{count}} versions de licence',
+          discard: 'Abandonner',
+          review: 'Revoir les modifications',
+          copies_one:
+            '{{count}} brouillon créé par un enregistrement n’est pas terminé',
+          copies_other:
+            '{{count}} brouillons créés par un enregistrement ne sont pas terminés',
+        },
+        Addons: {
+          readFailed:
+            'Ce que les add-ons accordent sur {{families}} n’a pas pu être lu : ces cellules ne disent pas quel add-on les accorde.',
+          retry: 'Réessayer',
+        },
+        Discard: {
+          title_one: 'Abandonner {{count}} modification non enregistrée ?',
+          title_other: 'Abandonner {{count}} modifications non enregistrées ?',
+          description:
+            'Les cellules modifiées dans la matrice reprennent leur valeur enregistrée. Rien n’a été envoyé.',
+          edits:
+            'Les cellules modifiées dans la matrice reprennent leur valeur enregistrée ; aucune de ces modifications n’a été envoyée.',
+          partial_one:
+            'Un enregistrement interrompu a déjà écrit une partie des modifications sur le brouillon {{drafts}} : elles y restent, et ce brouillon n’aura pas le reste.',
+          partial_other:
+            'Un enregistrement interrompu a déjà écrit une partie des modifications sur les brouillons {{drafts}} : elles y restent, et ces brouillons n’auront pas le reste.',
+          unfinished_one:
+            'Le brouillon {{drafts}} a été créé par un enregistrement qui ne s’est pas terminé. Il reste un brouillon avec ce que cet enregistrement a écrit : {{lacks}} qui restaient à reprendre de {{bases}} ne seront pas écrits, et rien ne le signalera plus comme inachevé.',
+          unfinished_other:
+            'Les brouillons {{drafts}} ont été créés par un enregistrement qui ne s’est pas terminé. Ils restent des brouillons avec ce que cet enregistrement a écrit : {{lacks}} qui restaient à reprendre de {{bases}} ne seront pas écrits, et rien ne les signalera plus comme inachevés.',
+          unfinishedComplete_one:
+            'Le brouillon {{drafts}} a été créé par un enregistrement qui ne s’est pas terminé. Il reste un brouillon avec ce que cet enregistrement a écrit, et rien ne le signalera plus comme inachevé.',
+          unfinishedComplete_other:
+            'Les brouillons {{drafts}} ont été créés par un enregistrement qui ne s’est pas terminé. Ils restent des brouillons avec ce que cet enregistrement a écrit, et rien ne les signalera plus comme inachevés.',
+          version: '{{name}} v{{number}}',
+          Lacks: {
+            grants: 'les droits',
+            notes: 'les notes',
+            prices: 'les prix',
+            rules: 'les règles de conversion',
+          },
+          keep: 'Continuer à modifier',
+          confirm: 'Abandonner',
+        },
+        Review: {
+          title: 'Revoir les modifications',
+          description:
+            'Ce que l’enregistrement écrit, licence par licence. Une version publiée garde ses valeurs : leurs modifications vont dans un brouillon, et seules ses notes sont écrites sur elle. Rien n’est publié.',
+          reading: 'Nouvelle lecture des licences…',
+          readFailed: 'Les licences n’ont pas pu être relues : {{reason}}',
+          retry: 'Réessayer',
+          keepEditing: 'Continuer à modifier',
+          save: 'Enregistrer en brouillons',
+          saving: 'Enregistrement…',
+          overwrite: 'Écraser et enregistrer',
+          routeNew: 'v{{from}}, publiée → v{{to}}, brouillon',
+          routeNewUnknown: 'v{{from}}, publiée → nouveau brouillon',
+          routeDraft: 'v{{from}}, brouillon',
+          routeArchived: 'v{{from}}, archivée',
+          routeGone: 'v{{from}}, supprimée',
+          routePublished: 'v{{from}}, publiée',
+          routeNotesInPlace:
+            'v{{from}} : ses notes, écrites sur elle. Ce que reçoivent ses instances ne change pas.',
+          noteOf: 'Note sur {{name}}',
+          notesCopied_one: 'Reprend la note de la v{{from}}.',
+          notesCopied_other: 'Reprend les {{count}} notes de la v{{from}}.',
+          noteNew:
+            'v{{from}} reste telle quelle, et ce que reçoivent ses instances aussi. Les modifications vont dans un nouveau brouillon.',
+          noteContinue:
+            'v{{from}} reste telle quelle, et ce que reçoivent ses instances aussi. Les modifications vont dans son brouillon, v{{to}}.',
+          choice: 'Où vont les modifications de {{name}}',
+          choiceContinue: 'Continuer le brouillon v{{number}}',
+          choiceNew: 'Nouveau brouillon depuis v{{number}}',
+          finishCopy:
+            'Termine ce brouillon : les modifications listées, et les prix de la version dont il est issu.',
+          copied:
+            'Copie aussi, tels qu’ils sont dans la version dont il est issu : {{names}}.',
+          forgotten:
+            'Cette version n’est plus un brouillon : la matrice ne la termine plus.',
+          drop: 'Abandonner ces modifications',
+          upToDate: 'Il ne reste rien à écrire.',
+          change: 'de {{before}} à {{after}}',
+          Blocked: {
+            archived:
+              'Cette version est archivée : ses modifications ne peuvent pas être enregistrées. Abandonnez-les.',
+            aiUnavailable:
+              'Les crédits IA sont désactivés : aucun brouillon ne peut être créé d’une version qui accorde des crédits IA.',
+            gone: 'Cette version a été supprimée depuis la lecture de la matrice : ses modifications ne peuvent pas être enregistrées.',
+            meteredByPrice:
+              'Un prix que ce brouillon copie mesure {{names}}, que le brouillon n’accorderait pas. Incluez-le à nouveau, ou dépréciez d’abord le prix sur la page de la licence.',
+            secondNewDraft:
+              'Cet enregistrement crée déjà un brouillon de cette licence à partir de la v{{number}}. Enregistrez d’abord : ces modifications pourront ensuite aller dans ce brouillon.',
+          },
+          Moved: {
+            title: 'La destination de certaines modifications a changé',
+            description:
+              'Un brouillon que ces modifications devaient poursuivre a été publié ou supprimé depuis cette revue : elles vont désormais dans un nouveau brouillon. Rien n’a été écrit : vérifiez ci-dessous où va chaque licence, puis enregistrez à nouveau.',
+          },
+          Conflicts: {
+            title: 'Modifié depuis la lecture de la matrice',
+            description:
+              'Ces cellules ont été enregistrées par quelqu’un d’autre après la lecture de la matrice. Enregistrer écrit vos valeurs à la place des leurs ; Recharger reprend les leurs.',
+            item: '{{name}} dans {{license}} v{{number}} : maintenant {{now}}, votre valeur {{after}}',
+            noteItem:
+              'La note sur {{name}} dans {{license}} v{{number}} : maintenant {{now}}, la vôtre {{after}}',
+            reload: 'Recharger',
+          },
+        },
+        Save: {
+          saved_one: 'Enregistré sur {{count}} brouillon. Rien n’a été publié.',
+          saved_other:
+            'Enregistré sur {{count}} brouillons. Rien n’a été publié.',
+          notesSaved: 'Notes enregistrées. Rien d’autre n’a changé.',
+          notDraft:
+            'la v{{number}} a été publiée entre-temps, donc rien n’y a été écrit ; enregistrer à nouveau met ces modifications sur un nouveau brouillon',
+          failed:
+            'L’enregistrement de {{name}} s’est arrêté : {{reason}}. Ce qui a été écrit reste ; le reste est toujours marqué dans la matrice, et enregistrer à nouveau le termine.',
+        },
+        NewLicense: {
+          open: 'Nouvelle licence',
+          title: 'Nouvelle licence',
+          description:
+            'Une nouvelle licence, créée en brouillon et affichée en colonne. Rien n’est publié.',
+          name: 'Nom',
+          start: 'Commence avec',
+          startEmpty: 'Aucun droit',
+          startFrom: 'Les droits de {{name}} v{{number}}',
+          create: 'Créer le brouillon',
+          created: '{{name}} a été créée en brouillon.',
+          Errors: {
+            name: 'Saisissez un nom',
+            nameTooLong: 'Un nom compte 100 caractères au plus',
+          },
+        },
+        Refusals: {
+          cellsToDecide:
+            'Cette version a encore des droits à décider : {{names}}. Décidez-les, ou retirez leur marque, avant de la publier.',
+          toDecideOnDraftOnly:
+            'Seul un brouillon a des cellules à décider. La note peut être enregistrée sans la marque.',
+          entitlementGranted:
+            'Cette version accorde {{names}} : une cellule accordée est décidée, et ne peut pas être marquée à décider.',
+          entitlementIsCombined:
+            'Un droit combiné n’est jamais accordé : il n’a rien à décider.',
+        },
+      },
       Public: {
         label: 'Catalogue public',
         switchLabel: 'Lister {{name}} dans le catalogue public',
@@ -2489,9 +2790,12 @@ export default {
       Commercial: {
         cardTitle: 'Conditions commerciales',
         cardDescription: 'Comment cette version est vendue.',
-        dialogTitle: 'Modifier les conditions commerciales',
-        dialogDescription:
-          'Comment {{name}}, version {{version}}, est vendue. Rien d’autre ne change dans la version.',
+        inlineEdit: {
+          editPricingType: 'Modifier le type de tarification',
+          editTrial: 'Modifier l’essai gratuit',
+          editPaymentMethod: 'Modifier le moyen de paiement',
+          editCtaUrl: 'Modifier l’URL d’appel à l’action',
+        },
         Fields: {
           pricingType: 'Type de tarification',
           trial: 'Essai gratuit',
@@ -2511,13 +2815,6 @@ export default {
           paymentNotRequired: 'Non requis',
         },
         Form: {
-          save: 'Enregistrer',
-          Labels: {
-            pricingType: 'Type de tarification',
-            trial: 'Durée de l’essai (jours)',
-            paymentMethod: 'Exiger un moyen de paiement à l’inscription',
-            ctaUrl: 'URL d’appel à l’action',
-          },
           Descriptions: {
             pricingType:
               'Une version gratuite ou payante peut être achetée en libre-service ; une version sur mesure envoie l’acheteur vers l’URL d’appel à l’action ou vers une conversation.',
@@ -2539,9 +2836,6 @@ export default {
             urlScheme: 'Saisissez une URL http ou https',
             urlLength: '2 048 caractères au plus',
           },
-        },
-        Toasts: {
-          updated: 'Conditions commerciales mises à jour',
         },
       },
       Prices: {
@@ -2767,6 +3061,7 @@ export default {
           },
           Errors: {
             name: 'Le nom est requis',
+            nameTooLong: 'Un nom compte 100 caractères au plus',
             savedAsDraft:
               'Enregistrée comme brouillon, sans être publiée : {{reason}}',
           },
@@ -2996,7 +3291,7 @@ export default {
         configError: 'La configuration doit être un JSON valide',
         overagePercentPlaceholder: 'ex. 10',
         overagePercentError:
-          'La tolérance de dépassement doit être un pourcentage entier supérieur ou égal à 0',
+          'La tolérance de dépassement doit être un pourcentage entier de 0 à 32 767',
         Status: {
           enabled: 'Activé',
           disabled: 'Désactivé',
@@ -3375,6 +3670,15 @@ export default {
           fallback: {
             noDescription: 'Aucune description fournie.',
           },
+          inlineEdit: {
+            editName: 'Modifier le nom',
+            editType: 'Modifier le type',
+            editDescription: 'Modifier la description',
+            editMetadata: 'Modifier les métadonnées',
+            editMetadataField: 'Modifier {{field}}',
+            nameRequired: 'Saisissez un nom.',
+            descriptionRequired: 'Saisissez une description.',
+          },
           links: {
             openZone: 'Ouvrir la zone',
           },
@@ -3475,7 +3779,6 @@ export default {
       },
       Mutation: {
         titleNew: 'Nouveau Droit',
-        titleUpdate: 'Modifier le Droit',
         deleteSuccess: 'Droit supprimé avec succès',
         Form: {
           mainTitle: 'Informations principales',
@@ -3536,8 +3839,6 @@ export default {
               'Facultatif. Laissé vide, il est construit à partir du nom (minuscules, mots reliés par des tirets) suivi de 6 caractères aléatoires, ex. « {{example}} ». Il ne pourra plus être modifié.',
             slugSet:
               'Utilisé tel quel : lettres minuscules, chiffres et tirets (2 à 100 caractères), unique dans votre organisation. Il ne pourra plus être modifié.',
-            slugLocked:
-              'Défini à la création du droit, il ne peut plus changer.',
             description: 'Une description détaillée de ce que ce droit fournit',
             groups:
               'Associez ce droit à un ou plusieurs groupes pour le filtrage et le reporting.',
@@ -3546,8 +3847,6 @@ export default {
               "Comment plusieurs événements d'utilisation sont combinés",
             limitScope:
               "Un compteur par instance mesure l'instance entière face à la limite. Un compteur par ressource donne à chaque ressource de l'instance (un concurrent, une source, un projet) son propre compteur face à la même limite ; aucun prix ne peut le mesurer, et un droit combiné ne peut pas l'additionner. Ce choix ne pourra plus être modifié.",
-            limitScopeLocked:
-              'Défini à la création du droit, il ne peut plus changer.',
             limitScopeCombined:
               'Un droit combiné additionne des compteurs qui s’appliquent à l’instance entière : il compte donc lui aussi par instance.',
             icon: 'Choisissez une icône pour représenter ce droit',
@@ -3567,8 +3866,6 @@ export default {
               "L'agrégation « Dernier » ne conserve que la valeur la plus récente : elle ne peut pas être combinée à une remise à zéro périodique.",
             usageSource:
               "Calculé : votre code envoie l'usage et Kaiten replie chaque envoi. Combiné : la somme pondérée de l'usage d'autres droits, calculée à la lecture et pour l'affichage seulement. Ce choix ne peut plus changer ensuite.",
-            usageSourceLocked:
-              'Défini à la création du droit, il ne peut plus changer.',
             sources:
               "Les droits que celui-ci additionne, chacun avec un poids : une unité d'une source vaut ce nombre d'unités ici. Les poids n'ont pas à totaliser 1. Pour ne montrer qu'un seul chiffre aux clients, désactivez « Visible côté client » sur les sources et activez-le ici.",
             combinedWindow:
@@ -3657,7 +3954,6 @@ export default {
             viewList: 'Voir la liste',
           },
           createButton: 'Créer le Droit',
-          updateButton: 'Mettre à jour le Droit',
           createSuccess: 'Droit créé avec succès',
           updateSuccess: 'Droit mis à jour avec succès',
           sourceRow: 'Source {{position}}',
@@ -3748,8 +4044,22 @@ export default {
             },
           },
         },
-        buttons: {
-          edit: 'Modifier',
+        inlineEdit: {
+          editDescription: 'Modifier la description',
+          editUserFacing: 'Changer la visibilité',
+          editDisplayOrder: "Modifier l'ordre d'affichage",
+          editWarningThreshold: "Modifier le seuil d'alerte",
+          editGroups: 'Modifier les groupes',
+          editBaseUnit: "Modifier l'unité de base",
+          editSaleUnit: "Modifier l'unité de vente",
+          editResetPeriod: 'Modifier la remise à zéro',
+          editSources: 'Modifier les sources',
+          sourcesDialogTitle: 'Modifier les sources',
+          thresholdInvalid: 'Saisissez un nombre entier de 0 à 100.',
+          thresholdValue: '{{percent}} %',
+          thresholdOff: 'Désactivé',
+          resetPeriodOnce:
+            'La cadence et son alignement se définissent une seule fois et ne peuvent ensuite être ni modifiés ni retirés.',
         },
         iconDialog: {
           title: 'Choisir une icône',
@@ -4162,6 +4472,13 @@ export default {
         enabled: 'Activé',
         disabled: 'Désactivé',
         editName: 'Modifier le nom',
+        inlineEdit: {
+          editDescription: 'Modifier la description',
+          editStatus: 'Modifier le statut',
+          editBetaStage: 'Modifier l’étape de bêta',
+          editBetaTitle: 'Modifier le titre affiché aux clients',
+          editBetaDescription: 'Modifier la description affichée aux clients',
+        },
         buttons: {
           tryIt: 'Tester',
           configure: 'Configurer',
@@ -4210,6 +4527,8 @@ export default {
             description:
               'Identité principale et métadonnées de propriété du flag.',
             fields: {
+              name: 'Nom',
+              description: 'Description',
               type: 'Type',
               eventName: 'Nom de l’événement',
               slug: 'Slug',
@@ -6080,15 +6399,11 @@ export default {
       Form: {
         titleNew: 'Nouvel add-on',
         titleNewVersion: 'Nouvelle version de {{name}}',
-        titleUpdate: 'Modifier l’add-on',
         descriptionNew:
           'Un nouvel add-on commence par sa première version, créée en brouillon.',
         descriptionNewVersion:
           'Une nouvelle version part de zéro : rien n’est copié de la précédente. Donnez-lui ses droits, ses prix et les licences qu’elle complète, puis publiez-la.',
-        descriptionEdit:
-          '{{name}}, version {{version}}. La façon dont elle est vendue et ses droits ne se modifient pas ici.',
         createButton: 'Créer l’add-on',
-        updateButton: 'Enregistrer',
         Labels: {
           name: 'Nom',
           slug: 'Slug',
@@ -6129,7 +6444,6 @@ export default {
           'Un client peut alors utiliser une quantité augmentée, ou un nouvel add-on, sans payer jusqu’à la prochaine échéance. Une régularisation le facturerait à cette échéance pour la période écoulée.',
         Toasts: {
           created: 'Add-on créé',
-          updated: 'Add-on mis à jour',
         },
       },
       Detail: {
@@ -6153,6 +6467,13 @@ export default {
           maxQuantity: 'Quantité max.',
           increaseBilling: 'Hausses en cours de période',
           description: 'Description',
+        },
+        inlineEdit: {
+          editName: 'Modifier le nom',
+          editVersionName: 'Modifier le nom de version',
+          editMaxQuantity: 'Modifier la quantité maximale',
+          editIncreaseBilling: 'Modifier les hausses en cours de période',
+          editDescription: 'Modifier la description',
         },
       },
       IncreaseBilling: {
@@ -6578,10 +6899,12 @@ export default {
           description: 'Son statut, ses utilisations et sa date de création.',
         },
         Fields: {
+          name: 'Nom',
           description: 'Description',
           type: 'Type',
           status: 'Statut',
           redeemed: 'Utilisations',
+          expiresAt: 'Valide jusqu’au',
           created: 'Créé le',
           updated: 'Dernière modification',
         },
@@ -6589,13 +6912,15 @@ export default {
           description: 'Les instances qui ont utilisé ce code promo.',
           empty: 'Aucune instance n’a encore utilisé ce code promo.',
         },
+        inlineEdit: {
+          editName: 'Modifier le nom',
+          editDescription: 'Modifier la description',
+          addDescription: 'Ajouter une description',
+          editMaxRedemptions: 'Modifier le nombre maximal d’utilisations',
+          editExpiresAt: 'Modifier la date de fin',
+        },
       },
       Edit: {
-        title: 'Modifier {{name}}',
-        description:
-          'Un code promo publié garde son offre. Son nom, sa description, sa date de fin et son nombre maximal d’utilisations peuvent changer.',
-        save: 'Enregistrer',
-        saved: 'Code promo enregistré',
         Descriptions: {
           expiresAt:
             'Date et heure en UTC. Laissez vide pour aucune date de fin.',
@@ -7653,6 +7978,20 @@ export default {
             'Un rapport renvoyé avec le même identifiant de transaction est ignoré pendant {{count}} jours.',
         },
       },
+      Mcp: {
+        title: 'Serveur MCP',
+        description:
+          'Connectez un agent IA, comme Claude, Cursor ou VS Code, à cette organisation par le serveur MCP de Kaiten. L’agent agit avec le jeton qu’on lui donne, et ne peut rien faire que ce jeton ne permette pas.',
+        docs: 'Lire la documentation',
+        urlLabel: 'URL du serveur MCP',
+        copy: 'Copier l’URL du serveur MCP',
+        copied: 'URL du serveur MCP copiée',
+        copyFailed: 'L’URL n’a pas pu être copiée',
+        auth: 'Chaque requête porte un jeton de compte de service dans son en-tête :',
+        serviceAccounts: 'Créer un jeton dans Comptes de service',
+        notHosted:
+          'Ce déploiement n’héberge pas le serveur MCP. Le serveur est open source : faites-le tourner à côté de Kaiten, pointé sur l’API de ce déploiement.',
+      },
       DataExport: {
         title: 'Exportez vos données',
         description:
@@ -8670,7 +9009,6 @@ export default {
           reviewForm: 'Vérifiez les champs en surbrillance avant de soumettre.',
         },
         createZone: 'Créer une zone de déploiement',
-        editZone: 'Modifier la zone de déploiement',
         deployToZone: 'Déployer une release sur {{zone}}',
         deployVersion: 'Déployer {{version}}',
         deployVersionDescription:
@@ -8702,7 +9040,6 @@ export default {
       },
       Actions: {
         deploy: 'Déployer',
-        edit: 'Modifier',
         delete: 'Supprimer',
       },
       Success: {
@@ -8711,7 +9048,6 @@ export default {
         releaseDeleted: 'Release supprimée avec succès',
         releaseDeployed: 'Release déployée avec succès',
         zoneCreated: 'Zone de déploiement créée avec succès',
-        zoneUpdated: 'Zone de déploiement mise à jour avec succès',
         zoneDeleted: 'Zone de déploiement supprimée avec succès',
       },
       deleteError: 'Échec de la suppression de la release',

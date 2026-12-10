@@ -1,4 +1,4 @@
-import { type ReactNode, useId } from 'react';
+import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 type ChoiceButtonProps = {
@@ -21,8 +21,10 @@ type ChoiceButtonProps = {
  * made is disabled for what it does and not for what it says: it is not
  * disabled to the browser, which would take it out of the tab order and leave
  * its explanation to those who browse. Only its label is dimmed, since the
- * explanation under it has to stay readable, and a screen reader names the
- * option by its label and describes it with the rest.
+ * explanation under it has to stay readable.
+ *
+ * It is named by everything it shows, its label first, so that a person who
+ * speaks to it by what they read on it is understood ("label in name").
  */
 export function ChoiceButton({
   detail,
@@ -32,19 +34,9 @@ export function ChoiceButton({
   selected,
   trailing,
 }: ChoiceButtonProps) {
-  const id = useId();
-  const labelId = `${id}-label`;
-  const detailId = `${id}-detail`;
-  const trailingId = `${id}-trailing`;
-  const describedBy = [detail ? detailId : null, trailing ? trailingId : null]
-    .filter(Boolean)
-    .join(' ');
-
   return (
     <button
-      aria-describedby={describedBy || undefined}
       aria-disabled={disabled || undefined}
-      aria-labelledby={labelId}
       aria-pressed={selected}
       className={cn(
         'flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2 text-left text-sm transition-colors',
@@ -56,23 +48,14 @@ export function ChoiceButton({
       type="button"
     >
       <span className="min-w-0">
-        <span
-          className={cn('block font-medium', disabled && 'opacity-60')}
-          id={labelId}
-        >
+        <span className={cn('block font-medium', disabled && 'opacity-60')}>
           {label}
         </span>
         {detail ? (
-          <span className="block text-xs text-muted-foreground" id={detailId}>
-            {detail}
-          </span>
+          <span className="block text-xs text-muted-foreground">{detail}</span>
         ) : null}
       </span>
-      {trailing ? (
-        <span className="shrink-0" id={trailingId}>
-          {trailing}
-        </span>
-      ) : null}
+      {trailing ? <span className="shrink-0">{trailing}</span> : null}
     </button>
   );
 }

@@ -1,0 +1,241 @@
+{{- if and .Values.cloud.retainedSaaS.enabled .Values.cloud.retainedSaaS.runHooks }}
+{{- with (include "kaiten.retainedSaaS.values" . | fromYaml) }}
+{{- include "saas-api.validateRequired" . }}
+{{- include "saas-api.validateProducers" . }}
+{{- if .Values.bootstrap.enabled }}
+{{- $b := .Values.bootstrap }}
+{{- $clerkSecretName := printf "%s-clerk" (include "saas-api.bootstrapFullname" .) }}
+{{- if $b.clerk.externalSecret.enabled }}
+# The vendor's own Clerk application key, as a hook so it exists before the Job
+# at weight 1 mounts it. Its own Secret, mounted into that one pod: this is the
+# key that can administer the vendor's own tenant, and nothing that serves a
+# request has any use for it.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $clerkSecretName }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation
+    "helm.sh/hook-weight": "-1"
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  refreshInterval: {{ .Values.externalSecrets.refreshInterval }}
+  secretStoreRef:
+    kind: {{ .Values.externalSecrets.secretStoreRef.kind }}
+    name: {{ .Values.externalSecrets.secretStoreRef.name | quote }}
+  target:
+    name: {{ $clerkSecretName }}
+    creationPolicy: Owner
+  data:
+    - secretKey: {{ $b.clerk.secretKey | quote }}
+      remoteRef:
+        key: {{ $b.clerk.externalSecret.remoteKey | quote }}
+        property: {{ $b.clerk.externalSecret.property | quote }}
+---
+{{- end }}
+# Everything this Job does to kaiten goes over HTTP with the mounted platform
+# credential. It never touches kaiten's database: credentials are minted
+# database-side by kaiten's own admin-tools, because a token minted over the
+# Platform API is inside its parent's revocation cascade and a bootstrap
+# credential must not be.
+#
+# Safe to re-run, which is why it is pre-upgrade as well as pre-install: the
+# Clerk organization is adopted by marker, the Kaiten organization is an upsert
+# on its external id, every configuration create tolerates a conflict, and a
+# consumer whose stored credential still authenticates is skipped rather than
+# re-minted. An ordinary upgrade therefore mints nothing and changes nothing —
+# it converges whatever an interrupted earlier run left behind.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "saas-api.bootstrapFullname" . }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation
+    "helm.sh/hook-weight": "1"
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  # Retries are worth having here in a way they are not for a mint: every step
+  # is idempotent, and the common failure is a dependency that is briefly
+  # unreachable — kaiten still starting, Clerk or Svix rate-limiting.
+  backoffLimit: 2
+  {{- if $b.activeDeadlineSeconds }}
+  # Bounds the case the init container cannot see: a missing
+  # kaiten-platform-credential leaves the pod in ContainerCreating on a retrying
+  # mount, which never fails and so never reaches backoffLimit.
+  activeDeadlineSeconds: {{ $b.activeDeadlineSeconds }}
+  {{- end }}
+  template:
+    metadata:
+      labels:
+        {{- include "saas-api.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 30
+      serviceAccountName: {{ include "saas-api.bootstrapServiceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - name: platform-credential
+          secret:
+            secretName: {{ $b.platformCredential.secretName | quote }}
+        - name: kbk-clerk
+          secret:
+            secretName: {{ $clerkSecretName }}
+      {{- if $b.readinessGate.enabled }}
+      # THE READINESS GATE.
+      #
+      # helm.sh/hook-weight orders this Job against the other hooks of THIS
+      # release. It says nothing about the kaiten release, whose API this Job
+      # spends its entire runtime talking to -- Helm has no way to express
+      # "after another release's Deployment is serving", and the GitOps
+      # dependsOn that does express it only waits for kaiten's HelmRelease to
+      # report Ready, which is not the same instant as its API answering.
+      #
+      # So the wait is here, in the pod, ahead of the command that needs it.
+      # Same shape as the `api-ready` service in kaiten's compose.yml, and for
+      # the same reason: the api image is FROM scratch, so it cannot carry a
+      # healthcheck of its own and something outside it has to do the polling.
+      #
+      # Capped, and loud when the cap is reached: without a deadline this
+      # becomes a Job that hangs until backoffLimit rather than an install that
+      # fails with a reason.
+      initContainers:
+        - name: wait-for-kaiten
+          # The admin-tools image, not a shell in a second image: one thing to
+          # pin, one securityContext that already works, and the wait is then
+          # the same code path the compose stack and CI use.
+          image: {{ .Values.unifiedAdminImage | quote }}
+          imagePullPolicy: {{ $b.image.pullPolicy }}
+          args:
+            - wait-for-api
+            - --url={{ .Values.kaitenAPIURL }}
+            - --path={{ $b.readinessGate.healthPath }}
+            - --timeout={{ $b.readinessGate.timeout }}
+            - --interval={{ $b.readinessGate.interval }}
+          resources:
+            {{- toYaml $b.readinessGate.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      {{- end }}
+      containers:
+        - name: bootstrap
+          image: {{ .Values.unifiedAdminImage | quote }}
+          imagePullPolicy: {{ $b.image.pullPolicy }}
+          args: ["kbk-bootstrap"]
+          resources:
+            {{- toYaml $b.resources | nindent 12 }}
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            # Two listeners, two credential classes. The configuration is
+            # created over the Core API with a short-lived organization-scoped
+            # token this command mints for itself and revokes at the end; the
+            # platform credential cannot do it, because the Core listener
+            # refuses a platform credential outright.
+            # The fleets this installation serves, from the same values
+            # zoneTokenPush renders its PushSecrets from -- so a zone this Job
+            # mints a credential for is a zone something replicates.
+            - name: KAITEN_KBK_FLEETS
+              value: {{ .Values.fleets | default list | toJson | quote }}
+            - name: KAITEN_CORE_API_URL
+              value: {{ .Values.kaitenAPIURL | quote }}
+            - name: KAITEN_PLATFORM_API_URL
+              value: {{ .Values.kaitenPlatformAPIURL | quote }}
+            - name: KAITEN_PLATFORM_TOKEN_FILE
+              value: {{ printf "%s/%s" (trimSuffix "/" $b.platformCredential.mountPath) $b.platformCredential.secretKey | quote }}
+            - name: KBK_CLERK_SECRET_KEY_FILE
+              value: {{ printf "%s/%s" (trimSuffix "/" $b.clerk.mountPath) $b.clerk.secretKey | quote }}
+            {{- with $b.clerk.platformOrgHint }}
+            - name: KBK_CLERK_PLATFORM_ORG_HINT
+              value: {{ . | quote }}
+            {{- end }}
+            - name: KAITEN_ISSUED_TOKEN_SECRET_NAME
+              value: {{ $b.issuedTokenSecretName | quote }}
+            - name: KAITEN_PLATFORM_IDENTITY_CONFIGMAP_NAME
+              value: {{ $b.identityConfigMapName | quote }}
+            - name: AWS_REGION
+              value: {{ $b.svix.awsRegion | quote }}
+            - name: SVIX_ROOT_READER_ROLE_ARN
+              value: {{ $b.svix.rootReaderRoleARN | quote }}
+            - name: SVIX_ROOT_SECRET_ID
+              value: {{ $b.svix.rootSecretID | quote }}
+            - name: SVIX_ENVIRONMENT_NAME
+              value: {{ $b.svix.environmentName | quote }}
+            - name: SVIX_ENVIRONMENT_TYPE
+              value: {{ $b.svix.environmentType | quote }}
+            - name: KAITEN_SVIX_SECRET_NAME
+              value: {{ $b.svix.secretName | quote }}
+            - name: KAITEN_SVIX_SECRET_KEY
+              value: {{ $b.svix.apiKeyKey | quote }}
+            - name: KAITEN_SVIX_TOKEN_NAME
+              value: {{ $b.svix.tokenName | quote }}
+            - name: KAITEN_ONBOARDING_SECRET_KEY
+              value: {{ $b.svix.onboardingSecretKey | quote }}
+            {{- with $b.svix.openapiSpecURL }}
+            - name: SVIX_OPENAPI_SPEC_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $b.svix.onboardingURL }}
+            - name: SVIX_ONBOARDING_URL
+              value: {{ . | quote }}
+            {{- end }}
+            # The event types the onboarding endpoint receives: the list in
+            # values.yaml (bootstrap.svix.onboardingEventTypes), and a checkout
+            # zone adds the completed checkouts to it (onboarding.checkoutZoneSlug).
+            # Built as a list, not by gluing strings: an entry the values list
+            # already has is not sent twice, and an empty list, which subscribes
+            # the endpoint to every event type, is not narrowed to the checkout.
+            {{- $eventTypes := list }}
+            {{- range splitList "," $b.svix.onboardingEventTypes }}
+            {{- with trim . }}{{ $eventTypes = append $eventTypes . }}{{ end }}
+            {{- end }}
+            {{- if and .Values.onboarding.checkoutZoneSlug $eventTypes }}
+            {{- $eventTypes = append $eventTypes "com.kaiten.checkout_session.v1.completed" }}
+            {{- end }}
+            - name: SVIX_ONBOARDING_EVENT_TYPES
+              value: {{ $eventTypes | uniq | join "," | quote }}
+            {{- with .Values.onboarding.checkoutZoneSlug }}
+            - name: SAAS_API_ONBOARDING_CHECKOUT_ZONE_SLUG
+              value: {{ . | quote }}
+            {{- end }}
+          volumeMounts:
+            - name: platform-credential
+              mountPath: {{ $b.platformCredential.mountPath }}
+              readOnly: true
+            - name: kbk-clerk
+              mountPath: {{ $b.clerk.mountPath }}
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+{{- end }}
+
+{{- end }}
+{{- end }}

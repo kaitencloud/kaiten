@@ -1,0 +1,253 @@
+{{- if .Values.cloud.retainedSaaS.enabled }}
+{{- with (include "kaiten.retainedSaaS.values" . | fromYaml) }}
+{{- include "saas-api.validateRequired" . }}
+{{- include "saas-api.validateProducers" . }}
+{{- include "saas-api.validateEnv" . }}
+{{- include "saas-api.validateClerkRouting" . }}
+{{- include "saas-api.validateIngressPathsMatchModules" . }}
+{{- include "saas-api.validateFlagSource" . }}
+{{- include "saas-api.validateOtel" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "saas-api.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+spec:
+  strategy:
+    type: Recreate
+    # Remove the API-server default when upgrading the old RollingUpdate release.
+    rollingUpdate: null
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "saas-api.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "saas-api.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        # The configuration is a mounted file read once at startup. kubelet
+        # updates that file in place when the ConfigMap changes, which the
+        # process never notices -- so the hash is what turns `helm upgrade
+        # --set logLevel=debug` into a rollout instead of a no-op.
+        checksum/config: {{ include "saas-api.configFile" . | sha256sum }}
+        {{- if .Values.dapr.enabled }}
+        dapr.io/enabled: "true"
+        dapr.io/app-id: {{ .Values.dapr.appId | quote }}
+        dapr.io/app-port: {{ .Values.service.port | quote }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "saas-api.fullname" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: saas-api
+          image: {{ .Values.unifiedImage | quote }}
+          args: ["--serve-retained-saas"]
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+          # Secrets only. Every non-secret setting is in the mounted
+          # configuration file, and a ConfigMap in envFrom would put the same
+          # values in two places with the environment silently winning.
+          envFrom:
+            - secretRef:
+                name: {{ include "saas-api.databaseSecretName" . | quote }}
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            # Named rather than discovered. Discovery searches the working
+            # directory, and the working directory of a distroless image is
+            # not a promise this chart should be relying on.
+            - name: SAAS_API_CONFIG_FILE
+              value: {{ include "saas-api.configFilePath" . | quote }}
+            {{- with (include "saas-api.svixApiKeySecret" . | fromYaml) }}
+            # This deployment's OWN Svix environment key: the environment it
+            # delivers its events into, where its own application lives, and
+            # what /api/webhooks reads. Not svixEnvironments, which is the set
+            # of OTHER environments it may provision into on a customer's
+            # behalf.
+            #
+            # A variable rather than a file because the process reads it once at
+            # startup, unlike the credentials it re-reads per request -- and a
+            # variable rather than a config-file key because it is a secret, and
+            # this chart's ConfigMap holds no secret values.
+            #
+            # The Secret is written by the bootstrap Job where that runs, and
+            # supplied by the operator where it does not. A fleet serves its own
+            # customers' webhooks and runs no bootstrap, so tying this to
+            # bootstrap.enabled made the key unobtainable without also running a
+            # Job that mints platform credentials and seeds a catalogue.
+            - name: SVIX_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .name | quote }}
+                  key: {{ .key | quote }}
+            {{- end }}
+            {{- /* Last, and on purpose: the environment beats the file, so
+            this is the override channel. Keys the chart manages itself are
+            refused by validateEnv rather than silently shadowing it. */}}
+            {{- if and .Values.otel.enabled .Values.otel.authorization.existingSecret }}
+            # The OTLP ingestion credential. Env rather than config file because
+            # the file is a ConfigMap; see values.yaml.
+            - name: OTEL_EXPORTER_OTLP_AUTHORIZATION
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.otel.authorization.existingSecret | quote }}
+                  key: {{ .Values.otel.authorization.key | quote }}
+            {{- end }}
+            {{- range $key, $value := (.Values.env | default dict) }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: {{ include "saas-api.configDir" . }}
+              readOnly: true
+            {{- if .Values.dogfooding.enabled }}
+            - name: dogfooding-token
+              mountPath: {{ .Values.dogfooding.mountPath }}
+              readOnly: true
+            {{- end }}
+            {{- if .Values.onboarding.enabled }}
+            - name: onboarding-token
+              mountPath: {{ .Values.onboarding.mountPath }}
+              readOnly: true
+            {{- end }}
+            {{- if or (include "saas-api.svixSigningEnabled" .) (and .Values.bootstrap.enabled .Values.bootstrap.svix.onboardingURL) }}
+            - name: svix-signing
+              mountPath: {{ .Values.svixSigning.mountPath }}
+              readOnly: true
+            {{- end }}
+            {{- if gt (len .Values.clerk.applications) 0 }}
+            - name: clerk-applications
+              mountPath: {{ .Values.clerk.keyDir }}
+              readOnly: true
+            {{- end }}
+            {{- if gt (len .Values.svixEnvironments.environments) 0 }}
+            - name: svix-environments
+              mountPath: {{ .Values.svixEnvironments.keyDir }}
+              readOnly: true
+            {{- end }}
+            {{- if .Values.clerk.deleteToken.enabled }}
+            - name: clerk-delete
+              mountPath: {{ .Values.clerk.deleteToken.mountPath }}
+              readOnly: true
+            {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          # /healthz is the only health route the server exposes — it is a
+          # static 200 handler, so it reports "the process is up", not "the
+          # database and kaiten are reachable". Deliberately used for both
+          # probes rather than inventing a readiness signal the app doesn't
+          # actually provide.
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "saas-api.fullname" . }}-config
+        {{- if .Values.dogfooding.enabled }}
+        - name: dogfooding-token
+          secret:
+            secretName: {{ .Values.dogfooding.tokenSecretName | quote }}
+            # Projected onto a fixed file name, so which key of that Secret
+            # holds this consumer's credential is a chart concern and not a
+            # process one.
+            items:
+              - key: {{ .Values.dogfooding.tokenSecretKey | quote }}
+                path: service-token
+        {{- end }}
+        {{- if .Values.onboarding.enabled }}
+        # Its own volume rather than a second key on the one above: the two
+        # credentials are disjoint capabilities, and one mount holding both
+        # would put the flag reader's token in reach of the code that writes.
+        - name: onboarding-token
+          secret:
+            secretName: {{ .Values.onboarding.tokenSecretName | quote }}
+            items:
+              - key: {{ .Values.onboarding.tokenSecretKey | quote }}
+                path: service-token
+        {{- end }}
+        {{- if or (include "saas-api.svixSigningEnabled" .) (and .Values.bootstrap.enabled .Values.bootstrap.svix.onboardingURL) }}
+        # One directory, two sources: the two verification secrets an operator
+        # put in the store, and the onboarding one the bootstrap Job produced.
+        # Projected rather than mounted twice, because they are one concept to
+        # the process reading them.
+        - name: svix-signing
+          projected:
+            sources:
+              {{- if include "saas-api.svixSigningEnabled" . }}
+              - secret:
+                  name: {{ include "saas-api.fullname" . }}-svix-signing
+              {{- end }}
+              {{- if and .Values.bootstrap.enabled .Values.bootstrap.svix.onboardingURL }}
+              - secret:
+                  name: {{ .Values.bootstrap.svix.secretName | quote }}
+                  items:
+                    - key: {{ .Values.bootstrap.svix.onboardingSecretKey | quote }}
+                      path: {{ .Values.bootstrap.svix.onboardingSecretKey | quote }}
+              {{- end }}
+        {{- end }}
+        {{- if gt (len .Values.clerk.applications) 0 }}
+        - name: clerk-applications
+          secret:
+            secretName: {{ include "saas-api.fullname" . }}-clerk-applications
+        {{- end }}
+        {{- if gt (len .Values.svixEnvironments.environments) 0 }}
+        - name: svix-environments
+          secret:
+            secretName: {{ include "saas-api.fullname" . }}-svix-environments
+        {{- end }}
+        {{- if .Values.clerk.deleteToken.enabled }}
+        - name: clerk-delete
+          secret:
+            secretName: {{ include "saas-api.fullname" . }}-clerk-delete
+        {{- end }}
+
+{{- end }}
+{{- end }}

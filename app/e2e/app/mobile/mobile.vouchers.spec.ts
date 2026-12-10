@@ -12,6 +12,7 @@ import { VoucherListDriver } from '../_support/drivers/voucher-list.driver';
 import { VoucherWizardDriver } from '../_support/drivers/voucher-wizard.driver';
 import { BILLED_NOW } from '../billing/billed-instances';
 import { installVouchersWorld } from '../vouchers/install-vouchers-world';
+import { PageActionsMenuDriver } from '../_support/drivers/page-actions-menu.driver';
 
 // The vouchers on the narrowest phone the billing screens are checked at: the pages keep the
 // width of the screen, a table too wide for it scrolls inside its card, the wizard fits it
@@ -154,12 +155,12 @@ test.describe('the page of a voucher, on the narrowest phone', () => {
     const detail = new VoucherDetailDriver(page);
 
     await detail.goto('voucher-welcome', 'Welcome spring');
-    await detail.editLink().click();
+    // A published voucher is edited in place: its editors fit the screen.
+    await detail.editor('Edit maximum number of redemptions').click();
     await expect(detail.maxRedemptionsField()).toBeVisible();
     await settle(page);
-    await expectWithinScreen(detail.dialog());
+    await expectWithinScreen(detail.editorPopup());
     await expectNoHorizontalScroll(page, WIDTH);
-    await detail.saveButton().scrollIntoViewIfNeeded();
     await expectWithinScreen(detail.saveButton());
     await page.keyboard.press('Escape');
 
@@ -170,7 +171,7 @@ test.describe('the page of a voucher, on the narrowest phone', () => {
     await expectNoHorizontalScroll(page, WIDTH);
     await page.keyboard.press('Escape');
 
-    await detail.archiveButton().click();
+    await new PageActionsMenuDriver(page).choose('Archive');
     await expect(detail.confirmation()).toBeVisible();
     await settle(page);
     await expectWithinScreen(detail.confirmation());

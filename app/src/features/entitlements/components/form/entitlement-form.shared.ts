@@ -246,6 +246,21 @@ function addSourceIssues(
   });
 }
 
+/**
+ * The sources of a stored combined entitlement, as the dialog that edits them holds
+ * them: the rules of the creation form, so that both accept the same lines.
+ */
+export const entitlementSourcesFormSchema = z
+  .object({
+    sources: z.array(
+      zEntitlementSource.extend({
+        entitlementSlug: z.string(),
+        weight: z.string(),
+      }),
+    ),
+  })
+  .superRefine((values, ctx) => addSourceIssues(values.sources, ctx));
+
 /** The values of the form that the first step asks for, as its schema reads them. */
 export const getIdentityStepValues = (values: EntitlementFormValues) => ({
   description: values.description,
@@ -279,14 +294,10 @@ export const initialEntitlementFormValues: EntitlementFormValues = {
   resetAnchor: 'CALENDAR',
 };
 
-export type EntitlementFormProps = {
-  entitlement?: Entitlement;
-  layout?: 'dialog' | 'page';
-  onSuccess?: (entitlement: Entitlement) => void;
-  onCancel?: () => void;
-  panelClassName?: string;
-};
-
+/**
+ * The values of the form for an entitlement: what a new one starts on, and, for
+ * a stored one, its sources as the dialog that edits them opens on.
+ */
 export const getEntitlementFormDefaults = (
   entitlement?: Entitlement,
 ): EntitlementFormValues => {

@@ -213,7 +213,7 @@ type Server struct {
 
 type Database struct {
 	// ConnectionString is startup-fixed: read exactly once, at ConnectDB
-	// (cmd/server/main.go), and required, so "absent now, arrives later" is not a
+	// (internal/serve), and required, so "absent now, arrives later" is not a
 	// state this setting has -- the pool cannot be rebuilt from a changed value
 	// anyway.
 	//
@@ -401,16 +401,18 @@ type Usage struct {
 // rows are kept.
 type UsageLedger struct {
 	Maintenance UsageLedgerMaintenance
+	// ExternalPartitions leaves partition DDL to the migration and admin tools.
+	ExternalPartitions bool `mapstructure:"external_partitions"`
 	// RetentionMonths is how long an organization's usage history is kept when no
 	// licensing authority says otherwise: every self-hosted deployment. 0 keeps it
 	// forever.
 	RetentionMonths int `mapstructure:"retention_months" validate:"gte=0"`
-	// MaxRetentionMonths is the global ceiling: a monthly partition entirely older
-	// than it is dropped whole, which is the cheap purge. Never below
-	// RetentionMonths in effect, and 0 here or there disables dropping.
+	// MaxRetentionMonths is the whole-month ceiling. Legacy maintenance drops
+	// older partitions; external maintenance only purges rows with known finite
+	// retention. The ceiling never goes below RetentionMonths, and 0 here or
+	// there disables the ceiling.
 	MaxRetentionMonths int `mapstructure:"max_retention_months" validate:"gte=0"`
-	// PurgeBatchSize is how many rows one DELETE removes when an organization keeps
-	// its history for less than the ceiling.
+	// PurgeBatchSize is how many rows one retention DELETE removes.
 	PurgeBatchSize int32 `mapstructure:"purge_batch_size" validate:"gt=0"`
 }
 
@@ -418,8 +420,8 @@ type UsageLedger struct {
 // ahead and applies retention. It runs whether or not billing is enabled: every
 // accepted usage report is journalled.
 type UsageLedgerMaintenance struct {
-	// Interval below 0 disables the pass; partitions are then only ensured when
-	// a replica becomes ready.
+	// Interval below 0 disables the pass; in legacy mode partitions are then
+	// only ensured when a replica becomes ready.
 	Interval time.Duration
 }
 
@@ -483,6 +485,7 @@ var settings = []struct {
 	{"usage.rollover_max_closures", "KAITEN_USAGE_ROLLOVER_MAX_CLOSURES", 100000, false},
 	{"usage.idempotency_window", "KAITEN_USAGE_IDEMPOTENCY_WINDOW", "840h", false},
 	{"usage.max_resources", "KAITEN_USAGE_MAX_RESOURCES", 10000, false},
+	{"usage_ledger.external_partitions", "KAITEN_USAGE_LEDGER_EXTERNAL_PARTITIONS", false, false},
 	{"usage_ledger.maintenance.interval", "KAITEN_USAGE_LEDGER_MAINTENANCE_INTERVAL", "24h", false},
 	{"usage_ledger.retention_months", "KAITEN_USAGE_LEDGER_RETENTION_MONTHS", 18, false},
 	{"usage_ledger.max_retention_months", "KAITEN_USAGE_LEDGER_MAX_RETENTION_MONTHS", 18, false},

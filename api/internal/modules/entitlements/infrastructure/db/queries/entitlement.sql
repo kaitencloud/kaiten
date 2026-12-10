@@ -114,6 +114,19 @@ WHERE e.organization_id = sqlc.arg(organization_id)
   AND e.slug = sqlc.arg(slug);
 
 
+-- name: GetEntitlementIdentitiesBySlugs :many
+-- What licenses needs of each entitlement a list of slugs names, in one
+-- statement (licenseview.Port.GetBySlugs). A slug no entitlement of the
+-- organization has is absent from the rows.
+SELECT e.id,
+       e.slug,
+       e.type,
+       e.usage_source
+FROM entitlement e
+WHERE e.organization_id = sqlc.arg(organization_id)
+  AND e.slug = ANY (sqlc.arg(slugs)::text[]);
+
+
 -- name: UpdateEntitlement :one
 -- reset_period/reset_anchor are a one-way door (see the entitlement schema
 -- package's immutability check, enforced before this query runs): COALESCE

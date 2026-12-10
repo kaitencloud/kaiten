@@ -1,4 +1,4 @@
-import { devices } from '@playwright/test';
+import { devices, type Page } from '@playwright/test';
 import { expect, test } from '../_support/app-test';
 import { BillingNavDriver } from '../_support/drivers/billing-nav.driver';
 import { CustomersListDriver } from '../_support/drivers/customers-list.driver';
@@ -17,6 +17,19 @@ import { createFeatureFlagsListModel } from '../feature-flags/feature-flags.scen
 // Kept narrow on purpose: smoke-level coverage, not a full mobile suite.
 test.use({ ...devices['Pixel 5'] });
 
+/** How far under the top bar of the console the title of the page starts, in px. */
+async function distanceUnderTopBar(page: Page, title: string) {
+  const bar = await page.getByRole('banner').boundingBox();
+  const heading = await page
+    .getByRole('heading', { level: 1, name: title })
+    .boundingBox();
+
+  if (!bar || !heading) {
+    return Number.NaN;
+  }
+  return Math.round(heading.y - (bar.y + bar.height));
+}
+
 test.describe('mobile (Pixel 5) read smoke', () => {
   test('dashboard renders core metrics on mobile', async ({ page }) => {
     const model = createDashboardReadModel();
@@ -34,6 +47,28 @@ test.describe('mobile (Pixel 5) read smoke', () => {
     await expect(
       main.getByText('Needs attention', { exact: true }).first(),
     ).toBeVisible();
+  });
+
+  test('the title of a page keeps the distance of the gutter from the top bar, which ends on a line on a phone', async ({
+    page,
+  }) => {
+    await installDashboardAppMocks(page, createDashboardReadModel());
+    await page.goto('/dashboard');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Dashboard' }),
+    ).toBeVisible();
+
+    // The Pixel 5 is below `sm`, where the gutter of a page is 16 px.
+    await expect.poll(() => distanceUnderTopBar(page, 'Dashboard')).toBe(16);
+
+    // Between `sm` and `md` the gutter is 24 px.
+    await page.setViewportSize({ width: 700, height: 851 });
+    await expect.poll(() => distanceUnderTopBar(page, 'Dashboard')).toBe(24);
+
+    // From `md` the bar is transparent and has no line: its own height is
+    // the distance, and the page starts right under it.
+    await page.setViewportSize({ width: 1024, height: 851 });
+    await expect.poll(() => distanceUnderTopBar(page, 'Dashboard')).toBe(0);
   });
 
   test('customers list is reachable and readable on mobile', async ({

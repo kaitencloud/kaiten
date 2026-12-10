@@ -195,6 +195,12 @@ func NotFound(code, message string) *Error {
 	return &Error{Kind: KindNotFound, Code: code, Message: message}
 }
 
+// NotFoundWithErrors is NotFound with `errors` entries on the problem body:
+// one per thing of the request that names something that does not exist.
+func NotFoundWithErrors(code, message string, errs ...*ErrorDetail) *Error {
+	return &Error{Kind: KindNotFound, Code: code, Message: message, Errors: errs}
+}
+
 // NotFoundf creates a not found error with a formatted message.
 func NotFoundf(code, format string, args ...any) *Error {
 	return &Error{Kind: KindNotFound, Code: code, Message: fmt.Sprintf(format, args...)}

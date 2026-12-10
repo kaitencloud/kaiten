@@ -10,6 +10,7 @@ import { InvoiceDetailDriver } from '../_support/drivers/invoice-detail.driver';
 import { LineDrilldownDriver } from '../_support/drivers/line-drilldown.driver';
 import { installBillingAppMocks } from '../_support/mocks/install-billing-app-mocks';
 import { createInvoicesModel } from '../billing/billing.scenarios';
+import { PageActionsMenuDriver } from '../_support/drivers/page-actions-menu.driver';
 
 // The narrowest phone billing is checked at: narrower than the Pixel 5, which
 // the rest of the mobile suite uses.
@@ -138,7 +139,7 @@ test.describe('the invoices, on the narrowest phone', () => {
     );
   });
 
-  test('the figures of an invoice are two cards abreast and the period under them, across the screen', async ({
+  test('the figures of an invoice are one line that slides sideways, the period widest', async ({
     page,
   }) => {
     const invoice = new InvoiceDetailDriver(page);
@@ -150,13 +151,22 @@ test.describe('the invoices, on the narrowest phone', () => {
       invoice.stat('Service period').boundingBox(),
     ]);
 
+    // One line: the row costs the height of one card.
     expect(total?.y).toBeCloseTo(due?.y ?? 0, 0);
-    expect(period?.y).toBeGreaterThan((total?.y ?? 0) + (total?.height ?? 0));
-    expect(period?.x).toBeCloseTo(total?.x ?? 0, 0);
-    expect((period?.x ?? 0) + (period?.width ?? 0)).toBeCloseTo(
-      (due?.x ?? 0) + (due?.width ?? 0),
-      0,
-    );
+    expect(period?.y).toBeCloseTo(total?.y ?? 0, 0);
+    // The period spans two tracks, so it is the widest card.
+    expect(period?.width ?? 0).toBeGreaterThan(total?.width ?? 0);
+    // It scrolls inside its own box, so that the page does not.
+    const figures = page.getByRole('group', {
+      exact: true,
+      name: 'Key figures',
+    });
+    await expect(figures).toHaveCSS('overflow-x', 'auto');
+    const { clientWidth, scrollWidth } = await figures.evaluate((node) => ({
+      clientWidth: node.clientWidth,
+      scrollWidth: node.scrollWidth,
+    }));
+    expect(scrollWidth).toBeGreaterThan(clientWidth);
     // A period of two months on one line, as long as the screen allows.
     await expect(invoice.stat('Service period')).toContainText(
       /Mar 1 – May 1, 2026\s*\(UTC\)/,
@@ -187,9 +197,10 @@ test.describe('the invoices, on the narrowest phone', () => {
 
     await expectNoHorizontalScroll(page, WIDTH);
     await expectScrollsInside(drilldown.window(0).getByRole('table'));
-    // The trail shows only the level above, which is no page: the way back is a button.
-    await expect(drilldown.backToInvoice()).toBeVisible();
-    await drilldown.backToInvoice().click();
+    // The trail shows only the level above, which is no page: the way back is
+    // in the header's "⋯" menu, as its other actions are on a phone.
+    await expect(drilldown.backToInvoice()).toBeHidden();
+    await new PageActionsMenuDriver(page).choose('Back to the invoice');
     await expect(page).toHaveURL(/\/invoices\/inv-p1$/);
   });
 

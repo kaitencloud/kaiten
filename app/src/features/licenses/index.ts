@@ -1,5 +1,4 @@
 export {
-  LicenseCommercialDialog,
   LicenseDetailPage,
   LicenseFamilySettingsDialog,
   LicenseForm,
@@ -15,5 +14,7 @@ export {
   licensePricesQueryOptions,
   licenseQueryOptions,
   licensesQueryOptions,
+  licenseMatrixQueryOptions,
   licensesWithInstancesQueryOptions,
 } from './queries';
+export { licensesPageSearchSchema } from './schemas/license-matrix-search.schema';

@@ -20,12 +20,12 @@ import {
   createNumericSlugZoneModel,
 } from './release-management.scenarios';
 
-// How a person leaves the dialogs of the deployment zones: the one that creates a zone, the one
-// that changes it and the one that deploys a release to it. Each has an address of its own and is
-// drawn over the list of zones, and is left by going back to where it was opened from, so that the
-// back button never opens a dialog that is done with. The edit and the deploy of a zone are opened
-// from the list and from the page of the zone: the page of the zone is where they return to when
-// they were opened from it, though they are drawn over the list. A dialog opened by its address
+// How a person leaves the dialogs of the deployment zones: the one that creates a zone and the one
+// that deploys a release to it. Each has an address of its own and is drawn over the list of zones,
+// and is left by going back to where it was opened from, so that the back button never opens a
+// dialog that is done with. A zone is edited in place on its page (`deployment-zones.update.spec.ts`).
+// The deploy of a zone is opened from the list and from the page of the zone: the page of the zone
+// is where it returns to when it was opened from it, though it is drawn over the list. A dialog opened by its address
 // alone has nothing below it: it takes the place of its own entry with the list. A write that is
 // on its way when the back button is pressed leaves the person where they went, and a dialog that
 // is left twice before the browser has gone back is left once.
@@ -126,98 +126,6 @@ test.describe('the dialog that creates a deployment zone, opened from the list',
     expect(writes).toHaveLength(1);
     // The creation is not in the history: the list is there once.
     await expectBackLeavesFor(page, RELEASES);
-  });
-});
-
-test.describe('the dialog that changes a deployment zone, opened from the list', () => {
-  for (const way of WAYS) {
-    test(`is left with ${way} for the list, and the back button leaves the list for the page before it`, async ({
-      page,
-    }) => {
-      const dialog = new DeploymentZoneDialogDriver(page);
-      const list = new DeploymentZonesListDriver(page);
-      await installReleaseManagementAppMocks(page, createDeploymentFlowModel());
-      await arriveOnTheList(page);
-      await list.openEditDialog('Production EU');
-      await dialog.expectDialogOpen('Edit Deployment Zone');
-      await expect(page).toHaveURL(`${EU}/edit`);
-
-      await close(page, dialog, way);
-
-      await expect(page).toHaveURL(LIST);
-      await list.expectLoaded();
-      await expectBackLeavesFor(page, RELEASES);
-    });
-  }
-
-  test('is left by a save for the list, which shows what was saved, and the back button leaves the list for the page before it', async ({
-    page,
-  }) => {
-    const dialog = new DeploymentZoneDialogDriver(page);
-    const list = new DeploymentZonesListDriver(page);
-    await installReleaseManagementAppMocks(page, createDeploymentFlowModel());
-    await arriveOnTheList(page);
-    await list.openEditDialog('Production EU');
-    await dialog.expectDialogOpen('Edit Deployment Zone');
-    await dialog.fillDetails({ name: 'Production EU West' });
-
-    await dialog.updateButton().click();
-
-    await expectToast(page, 'Deployment zone updated successfully');
-    await dialog.expectDialogClosed();
-    await expect(page).toHaveURL(LIST);
-    await list.expectZoneVisible('Production EU West');
-    await expectBackLeavesFor(page, RELEASES);
-  });
-});
-
-test.describe('the dialog that changes a deployment zone, opened from the page of the zone', () => {
-  for (const way of WAYS) {
-    test(`is left with ${way} for the page of the zone, and the back button leaves that page for the list`, async ({
-      page,
-    }) => {
-      const detail = new DeploymentZoneDetailDriver(page);
-      const dialog = new DeploymentZoneDialogDriver(page);
-      const list = new DeploymentZonesListDriver(page);
-      await installReleaseManagementAppMocks(page, createDeploymentFlowModel());
-      await arriveOnTheZone(page);
-      await detail.openEditDialog();
-      await dialog.expectDialogOpen('Edit Deployment Zone');
-      await expect(page).toHaveURL(`${EU}/edit`);
-
-      await close(page, dialog, way);
-
-      // The dialog is drawn over the list, and the person comes back to where they were.
-      await expect(page).toHaveURL(EU);
-      await detail.expectLoaded('Production EU');
-      await expectBackLeavesFor(page, LIST);
-      await list.expectLoaded();
-    });
-  }
-
-  test('is left by a save for the page of the zone, which shows what was saved, and the back button leaves that page for the list, which shows it as well', async ({
-    page,
-  }) => {
-    const detail = new DeploymentZoneDetailDriver(page);
-    const dialog = new DeploymentZoneDialogDriver(page);
-    const list = new DeploymentZonesListDriver(page);
-    await installReleaseManagementAppMocks(page, createDeploymentFlowModel());
-    await arriveOnTheZone(page);
-    await detail.openEditDialog();
-    await dialog.fillDetails({
-      description: 'European production, canary on',
-      name: 'Production EU West',
-    });
-
-    await dialog.updateButton().click();
-
-    await expectToast(page, 'Deployment zone updated successfully');
-    await dialog.expectDialogClosed();
-    await expect(page).toHaveURL(EU);
-    await detail.expectLoaded('Production EU West');
-    await detail.expectDescriptionVisible('European production, canary on');
-    await expectBackLeavesFor(page, LIST);
-    await list.expectZoneVisible('Production EU West');
   });
 });
 
@@ -344,40 +252,6 @@ test.describe('a dialog of the deployment zones opened by its address', () => {
     await expectOnlyEntry(page);
   });
 
-  test('that changes a zone is left with Cancel for the list, which is then the only entry of the console', async ({
-    page,
-  }) => {
-    const dialog = new DeploymentZoneDialogDriver(page);
-    await installReleaseManagementAppMocks(page, createDeploymentFlowModel());
-    await page.goto(`${EU}/edit`);
-    await dialog.expectDialogOpen('Edit Deployment Zone');
-
-    await close(page, dialog, 'Cancel');
-
-    await expect(page).toHaveURL(LIST);
-    await new DeploymentZonesListDriver(page).expectLoaded();
-    await expectOnlyEntry(page);
-  });
-
-  test('that changes a zone is left by a save for the list, which is then the only entry of the console', async ({
-    page,
-  }) => {
-    const dialog = new DeploymentZoneDialogDriver(page);
-    await installReleaseManagementAppMocks(page, createDeploymentFlowModel());
-    await page.goto(`${EU}/edit`);
-    await dialog.fillDetails({ name: 'Production EU West' });
-
-    await dialog.updateButton().click();
-
-    await expectToast(page, 'Deployment zone updated successfully');
-    await expect(page).toHaveURL(LIST);
-    await new DeploymentZonesListDriver(page).expectZoneVisible(
-      'Production EU West',
-    );
-    await dialog.expectDialogClosed();
-    await expectOnlyEntry(page);
-  });
-
   test('that deploys a release is left with Cancel for the list, which is then the only entry of the console', async ({
     page,
   }) => {
@@ -416,38 +290,6 @@ test.describe('a dialog of the deployment zones opened by its address', () => {
 test.describe('the dialogs of a zone whose slug reads as a number', () => {
   const NUMERIC = `${LIST}/2024`;
 
-  test('that changes the zone is left with Cancel for the list when it is opened from the list', async ({
-    page,
-  }) => {
-    const dialog = new DeploymentZoneDialogDriver(page);
-    const list = new DeploymentZonesListDriver(page);
-    await installReleaseManagementAppMocks(page, createNumericSlugZoneModel());
-    await arriveOnTheList(page);
-    await list.openEditDialog('Edge 2024');
-    await dialog.expectDialogOpen('Edit Deployment Zone');
-    await expect(page).toHaveURL(`${NUMERIC}/edit`);
-
-    await close(page, dialog, 'Cancel');
-
-    await expect(page).toHaveURL(LIST);
-    await expectBackLeavesFor(page, RELEASES);
-  });
-
-  test('that changes the zone is left with Cancel for the list, which is then the only entry of the console, when its address is opened', async ({
-    page,
-  }) => {
-    const dialog = new DeploymentZoneDialogDriver(page);
-    await installReleaseManagementAppMocks(page, createNumericSlugZoneModel());
-    await page.goto(`${NUMERIC}/edit`);
-    await dialog.expectDialogOpen('Edit Deployment Zone');
-
-    await close(page, dialog, 'Cancel');
-
-    await expect(page).toHaveURL(LIST);
-    await new DeploymentZonesListDriver(page).expectLoaded();
-    await expectOnlyEntry(page);
-  });
-
   test('that deploys a release is left by a save for the page of the zone, which shows the release deployed, when it is opened from there', async ({
     page,
   }) => {
@@ -478,7 +320,6 @@ const ODD_ADDRESSES = [
     paths: {
       create: '/Releases/Deployment-Zones/New',
       deploy: '/Releases/Deployment-Zones/production-eu/Deploy',
-      edit: '/Releases/Deployment-Zones/production-eu/Edit',
     },
   },
   {
@@ -486,7 +327,6 @@ const ODD_ADDRESSES = [
     paths: {
       create: `${LIST}/new//`,
       deploy: `${EU}/deploy//`,
-      edit: `${EU}/edit//`,
     },
   },
 ] as const;
@@ -512,27 +352,6 @@ for (const { how, paths } of ODD_ADDRESSES) {
       await dialog.createButton().click();
 
       await expectToast(page, 'Deployment zone created successfully');
-      await expect(page).toHaveURL(LIST);
-      await dialog.expectDialogClosed();
-      expect(writes).toHaveLength(1);
-    });
-
-    test('that changes a zone is left with Cancel for the list, then by a save that is sent once', async ({
-      page,
-    }) => {
-      const dialog = new DeploymentZoneDialogDriver(page);
-      const writes = recordWrites(page, WRITES);
-      await installReleaseManagementAppMocks(page, createDeploymentFlowModel());
-      await page.goto(paths.edit);
-      await dialog.expectDialogOpen('Edit Deployment Zone');
-      await close(page, dialog, 'Cancel');
-      await expect(page).toHaveURL(LIST);
-
-      await page.goto(paths.edit);
-      await dialog.fillDetails({ name: 'Production EU West' });
-      await dialog.updateButton().click();
-
-      await expectToast(page, 'Deployment zone updated successfully');
       await expect(page).toHaveURL(LIST);
       await dialog.expectDialogClosed();
       expect(writes).toHaveLength(1);

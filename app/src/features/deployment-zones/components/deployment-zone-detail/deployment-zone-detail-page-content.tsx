@@ -1,17 +1,19 @@
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
-import { DatabaseZap, GitBranch, Rocket } from 'lucide-react';
+import { DatabaseZap, GitBranch, Rocket, Trash } from 'lucide-react';
 import type { PropsWithChildren } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DeploymentZone } from '@/api-client';
 import { DestructiveActionButton } from '@/components/destructive-action-button';
+import { useCanPerform } from '@/domains/billing';
 import { DetailEntityLayout } from '@/functionals/detail-entity-layout';
-import { Page } from '@/functionals/page';
+import { EditableTitle, Page, PageActionsMenu } from '@/functionals/page';
 import { StatBadgeValue, StatCard } from '@/functionals/stat-card';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import { getActiveTabFromPathname } from '@/lib/detail';
 import { useDeleteDeploymentZoneMutation } from '../../hooks';
+import { useSaveDeploymentZoneFields } from '../../hooks/use-save-deployment-zone-fields';
 import {
   formatZoneType,
   getZoneTypeBadgeVariant,
@@ -48,6 +50,16 @@ function DeploymentZoneDetailLayout({ children }: PropsWithChildren) {
     zoneSlug,
   } = useDeploymentZoneDetailContext();
   const deleteMutation = useDeleteDeploymentZoneMutation(deploymentZone);
+  // The fields of the zone are edited in place on its Overview; the title
+  // renames it through the same save.
+  const saveZoneFields = useSaveDeploymentZoneFields(deploymentZone);
+  const mayUpdate = useCanPerform('deploymentZone.update');
+  const deleteZone = async () => {
+    await deleteMutation.mutateAsync({
+      path: { deploymentZoneSlug: zoneSlug },
+    });
+    navigate({ to: '/releases/deployment-zones' });
+  };
 
   return (
     <DetailEntityLayout>
@@ -59,7 +71,16 @@ function DeploymentZoneDetailLayout({ children }: PropsWithChildren) {
             </Page.Icon>
             <Page.Heading>
               <Page.TitleRow>
-                <Page.Title>{deploymentZone.name}</Page.Title>
+                <Page.Title>
+                  <EditableTitle
+                    value={deploymentZone.name}
+                    onSave={(name) => saveZoneFields({ name })}
+                    label={t(
+                      'Pages.Releases.DeploymentZones.Detail.inlineEdit.editName',
+                    )}
+                    disabled={!mayUpdate}
+                  />
+                </Page.Title>
                 <Badge variant={getZoneTypeBadgeVariant(deploymentZone.type)}>
                   {formatZoneType(deploymentZone.type, t)}
                 </Badge>
@@ -74,6 +95,36 @@ function DeploymentZoneDetailLayout({ children }: PropsWithChildren) {
                         'Not deployed',
                       )}
                 </Badge>
+                <PageActionsMenu
+                  actions={[
+                    {
+                      id: 'deploy',
+                      label: t('Features.Releases.Actions.deploy'),
+                      icon: Rocket,
+                      onSelect: () =>
+                        void navigate({
+                          to: '/releases/deployment-zones/$zoneSlug/deploy',
+                          params: { zoneSlug },
+                        }),
+                    },
+                    {
+                      id: 'delete',
+                      label: t('Common.delete'),
+                      icon: Trash,
+                      destructive: true,
+                      disabled: deleteMutation.isPending,
+                      confirm: {
+                        title: t('Common.confirmDeleteTitle'),
+                        description: t('Common.confirmDeleteDescription', {
+                          name: deploymentZone.name,
+                        }),
+                        cancelLabel: t('Common.cancel'),
+                        confirmLabel: t('Common.confirm'),
+                      },
+                      onSelect: () => void deleteZone(),
+                    },
+                  ]}
+                />
               </Page.TitleRow>
               <Page.Subtitle>
                 {deploymentZone.description ||
@@ -85,23 +136,8 @@ function DeploymentZoneDetailLayout({ children }: PropsWithChildren) {
             </Page.Heading>
           </Page.Leading>
 
-          <Page.Actions>
+          <Page.Actions className="max-md:hidden">
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="outline"
-                className="gap-2"
-                nativeButton={false}
-                role="link"
-                render={
-                  <Link
-                    to="/releases/deployment-zones/$zoneSlug/edit"
-                    params={{ zoneSlug }}
-                  >
-                    <GitBranch className="size-4" />
-                    {t('Features.Releases.Actions.edit')}
-                  </Link>
-                }
-              />
               {/* The page's main action: solid, like Deploy on the instance page. */}
               <Button
                 className="gap-2"
@@ -125,12 +161,7 @@ function DeploymentZoneDetailLayout({ children }: PropsWithChildren) {
                 })}
                 cancelLabel={t('Common.cancel')}
                 confirmLabel={t('Common.confirm')}
-                onConfirm={async () => {
-                  await deleteMutation.mutateAsync({
-                    path: { deploymentZoneSlug: zoneSlug },
-                  });
-                  navigate({ to: '/releases/deployment-zones' });
-                }}
+                onConfirm={deleteZone}
                 disabled={deleteMutation.isPending}
               />
             </div>

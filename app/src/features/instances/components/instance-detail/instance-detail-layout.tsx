@@ -1,17 +1,17 @@
-import { Button } from '@/components/ui/button';
-import { Link, useNavigate } from '@tanstack/react-router';
-import { Pencil } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
+import { Trash } from 'lucide-react';
 import type { PropsWithChildren } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DestructiveActionButton } from '@/components/destructive-action-button';
 import { useCanPerform, useDeletionRefusal } from '@/domains/billing';
 import { DetailEntityLayout } from '@/functionals/detail-entity-layout';
-import { EditableTitle, Page } from '@/functionals/page';
-import { dataModelIcons } from '@/lib/data-model-icons';
 import {
-  instanceDetailsFormValuesToInstanceInput,
-  instanceToDetailsFormValues,
-} from '../../utils/instance-form.shared';
+  EditableTitle,
+  Page,
+  PageActionsMenu,
+  type PageMenuAction,
+} from '@/functionals/page';
+import { dataModelIcons } from '@/lib/data-model-icons';
 import { InstanceStatusEditor } from '../instance-status-editor';
 import { useInstanceDetail } from './instance-detail-context';
 import { InstanceDetailQuickStats } from './instance-detail-quick-stats';
@@ -40,7 +40,7 @@ export const InstanceDetailLayout = ({
     deleteInstance,
     forgetDeletedInstance,
     isDeleting,
-    updateInstance,
+    saveInstanceFields,
     updateInstanceStatus,
     isUpdatingStatus,
   } = useInstanceDetail();
@@ -49,13 +49,53 @@ export const InstanceDetailLayout = ({
   const mayUpdate = useCanPerform('instance.update');
   const mayDelete = useCanPerform('instances.delete');
 
-  const handleRename = async (name: string) => {
-    const values = instanceToDetailsFormValues(instance);
-    await updateInstance(
-      instanceDetailsFormValuesToInstanceInput({ ...values, name }, instance),
-      instanceDetailsFormValuesToInstanceInput(values, instance),
-    );
+  // The other fields are edited in place on the Overview: the page has no
+  // Edit button and no edit mode.
+  const handleRename = (name: string) => saveInstanceFields({ name });
+
+  const handleDelete = async () => {
+    try {
+      await deleteInstance();
+    } catch (error) {
+      // A refusal that says what stands in the way is explained in a
+      // dialog, and the instance stays; any other failure was
+      // already shown, and is raised as it was.
+      if (deletion.showRefusal(error)) {
+        return;
+      }
+      throw error;
+    }
+    // Leave before reconciling the cache. This route observes the
+    // instance through useSuspenseQuery, so dropping or
+    // revalidating its detail query while still mounted fetches a
+    // row DELETE has just removed.
+    await navigate({ to: '/customers/instances' });
+    await forgetDeletedInstance();
   };
+
+  // On a phone, Delete sits in the top bar's menu instead of a button of its
+  // own under the title.
+  const phoneActions: PageMenuAction[] = mayDelete
+    ? [
+        {
+          id: 'delete',
+          label: t('Common.delete'),
+          icon: Trash,
+          destructive: true,
+          disabled: isDeleting,
+          confirm: {
+            title: t('Pages.Customers.Instances.confirmDeleteTitle'),
+            description: t(
+              'Pages.Customers.Instances.confirmDeleteDescription',
+              { name: instance.name },
+            ),
+            cancelLabel: t('Common.cancel'),
+            confirmLabel: t('Common.confirm'),
+          },
+          onSelect: () => void handleDelete(),
+        },
+      ]
+    : [];
 
   return (
     <DetailEntityLayout>
@@ -67,7 +107,13 @@ export const InstanceDetailLayout = ({
             </Page.Icon>
             <Page.Heading>
               <Page.TitleRow>
-                <Page.Title className={activeTab === 'ai-usage' ? 'text-2xl font-semibold' : undefined}>
+                <Page.Title
+                  className={
+                    activeTab === 'ai-usage'
+                      ? 'text-2xl font-semibold'
+                      : undefined
+                  }
+                >
                   <EditableTitle
                     value={instance.name}
                     onSave={handleRename}
@@ -86,6 +132,7 @@ export const InstanceDetailLayout = ({
                   }
                   isUpdating={isUpdatingStatus}
                 />
+                <PageActionsMenu actions={phoneActions} />
               </Page.TitleRow>
               <Page.Subtitle>
                 {customer?.name ??
@@ -99,26 +146,8 @@ export const InstanceDetailLayout = ({
             </Page.Heading>
           </Page.Leading>
 
-          <Page.Actions>
+          <Page.Actions className="max-md:hidden">
             <div className="flex items-center gap-2">
-              {mayUpdate ? (
-                <Button
-                  variant="outline"
-                  className="gap-2"
-                  nativeButton={false}
-                  role="link"
-                  render={
-                    <Link
-                      to="/customers/instances/$instanceSlug"
-                      params={{ instanceSlug: instanceId }}
-                      search={{ mode: 'configure' }}
-                    >
-                      <Pencil className="size-4" />
-                      {t('Common.edit')}
-                    </Link>
-                  }
-                />
-              ) : null}
               {mayDelete ? (
                 <DestructiveActionButton
                   label={t('Common.delete')}
@@ -131,25 +160,7 @@ export const InstanceDetailLayout = ({
                   )}
                   cancelLabel={t('Common.cancel')}
                   confirmLabel={t('Common.confirm')}
-                  onConfirm={async () => {
-                    try {
-                      await deleteInstance();
-                    } catch (error) {
-                      // A refusal that says what stands in the way is explained in a
-                      // dialog, and the instance stays; any other failure was
-                      // already shown, and is raised as it was.
-                      if (deletion.showRefusal(error)) {
-                        return;
-                      }
-                      throw error;
-                    }
-                    // Leave before reconciling the cache. This route observes the
-                    // instance through useSuspenseQuery, so dropping or
-                    // revalidating its detail query while still mounted fetches a
-                    // row DELETE has just removed.
-                    await navigate({ to: '/customers/instances' });
-                    await forgetDeletedInstance();
-                  }}
+                  onConfirm={handleDelete}
                   disabled={isDeleting}
                 />
               ) : null}

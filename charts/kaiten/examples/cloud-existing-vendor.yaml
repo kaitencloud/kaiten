@@ -1,0 +1,34 @@
+# Overlay on cloud-vendor.yaml. Existing durable tokens and Svix outputs must
+# already belong to this installation; no bootstrap or reminting is run.
+cloud:
+  managed: {enabled: false}
+  existingCredentials:
+    enabled: true
+    storeRef: {kind: SecretStore, name: kaiten-app}
+    secrets:
+      kaiten-clerk-applications:
+        example: {key: cloud/fleets/example/clerk, property: applicationKey}
+      kaiten-svix-environments:
+        example: {key: cloud/fleets/example/svix, property: apiKey}
+      kaiten-signing:
+        webhooksSigningSecret: {key: cloud/vendor/signing, property: webhook}
+        clerkWebhookSigningSecret: {key: cloud/vendor/signing, property: clerk}
+    platformExport:
+      enabled: true
+      remoteRef: {key: cloud/vendor/platform, property: platform-token}
+  unifiedSaaS:
+    settings:
+      bootstrap: {enabled: false}
+      externalSecrets: {enabled: false}
+      zoneTokenPush: {enabled: false}
+      kaitenPlatformAPIURL: http://kaiten-api:3001/api
+      dogfooding: {enabled: true, tokenSecretName: kaiten-issued-tokens, tokenSecretKey: saas-api}
+      onboarding: {enabled: true, tokenSecretName: kaiten-issued-tokens, tokenSecretKey: saas-api-onboarding}
+      svixApiKey: {existingSecret: kaiten-svix, key: svix_api_key}
+    vendorSecrets:
+      onboardingSigning: {name: kaiten-svix, key: onboarding_svix_signing_secret}
+      webhookSigning: {name: kaiten-signing, key: webhooksSigningSecret}
+      clerkWebhookSigning: {name: kaiten-signing, key: clerkWebhookSigningSecret}
+      clerkDeletion: {name: kaiten-platform-credential, key: platform-token}
+      clerkApplications: kaiten-clerk-applications
+      svixEnvironments: kaiten-svix-environments

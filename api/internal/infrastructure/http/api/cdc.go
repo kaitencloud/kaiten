@@ -17,17 +17,16 @@ import (
 // happens behind this handler, in internal/infrastructure/cdc, where each consumer
 // has its own inbox row and its own transaction.
 //
-// The dead-letter route is the exception, and it is a second subscription rather
-// than a second consumer for the same reason: it is fed by a different topic. The
-// sidecar publishes there once the retry policy is spent, so a message reaching it
-// has already been through this handler as many times as it is going to be.
+// The dead-letter topic receives deliveries after retries are exhausted. The
+// default route logs and acknowledges them; opting into retention leaves the
+// existing durable queue bound and omits its consumer.
 //
 // These reach HTTP through subscriptions rather than operations, so they appear in
 // neither document: Dapr delivers to the route, and the returned metadata is what
 // tells Dapr the route exists. Both halves have to agree, which is why the routes
 // are prefixed here and not in cdc.Route -- the group's mount point is the
 // transport's fact.
-func registerCDC(daprGroup fiber.Router, app kaiten.Events) []subscribers.DaprHTTPSubscriber {
+func registerCDC(daprGroup fiber.Router, app kaiten.Events, retainDeadLetters bool) []subscribers.DaprHTTPSubscriber {
 	// Dapr reads the decision out of a 200 body, and treats a non-2xx as RETRY
 	// whatever the body says. So the decision is always spelled with a 200 --
 	// including Drop, which is a deliberate discard and not an error the broker
@@ -37,11 +36,7 @@ func registerCDC(daprGroup fiber.Router, app kaiten.Events) []subscribers.DaprHT
 		return c.JSON(fiber.Map{"status": string(app.Handle(ctx, c.Body()))})
 	})
 
-	daprGroup.Post(cdc.DeadLetterRoute, func(c fiber.Ctx) error {
-		return c.JSON(fiber.Map{"status": string(app.HandleDeadLetter(c.Context(), c.Body()))})
-	})
-
-	return []subscribers.DaprHTTPSubscriber{
+	subscriptions := []subscribers.DaprHTTPSubscriber{
 		{
 			PubsubName: cdc.PubsubName,
 			Topic:      cdc.Topic,
@@ -51,13 +46,18 @@ func registerCDC(daprGroup fiber.Router, app kaiten.Events) []subscribers.DaprHT
 			// sidecar's own resource, not this subscription's -- see cdc.DeadLetterTopic.
 			DeadLetterTopic: cdc.DeadLetterTopic,
 		},
-		{
-			PubsubName: cdc.PubsubName,
-			Topic:      cdc.DeadLetterTopic,
-			Route:      "/dapr" + cdc.DeadLetterRoute,
-			// No dead letter for the dead letter. The handler acknowledges
-			// unconditionally, so there is nothing for one to catch, and a topic
-			// pointing at itself is how a permanently failing message becomes a loop.
-		},
 	}
+	if retainDeadLetters {
+		// Keep publishing to the existing dead-letter topic, but do not
+		// consume the bound queue. A missing binding does not retain work.
+		return subscriptions
+	}
+	daprGroup.Post(cdc.DeadLetterRoute, func(c fiber.Ctx) error {
+		return c.JSON(fiber.Map{"status": string(app.HandleDeadLetter(c.Context(), c.Body()))})
+	})
+	return append(subscriptions, subscribers.DaprHTTPSubscriber{
+		PubsubName: cdc.PubsubName,
+		Topic:      cdc.DeadLetterTopic,
+		Route:      "/dapr" + cdc.DeadLetterRoute,
+	})
 }

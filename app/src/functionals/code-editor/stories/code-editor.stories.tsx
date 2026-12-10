@@ -6,9 +6,9 @@ import { CodeEditor } from '../code-editor';
 // keep the unused typescript/css/html workers out of the app bundle. These
 // stories showcase a wider language surface, so register JS/TS here --
 // Storybook has its own build and never touches the app's route chunks.
-import 'monaco-editor/esm/vs/basic-languages/javascript/javascript.contribution';
-import 'monaco-editor/esm/vs/basic-languages/typescript/typescript.contribution';
-import 'monaco-editor/esm/vs/language/typescript/monaco.contribution';
+import 'monaco-editor/languages/definitions/javascript/register';
+import 'monaco-editor/languages/definitions/typescript/register';
+import 'monaco-editor/languages/features/typescript/register';
 
 const meta = {
   title: 'Functionals/CodeEditor',

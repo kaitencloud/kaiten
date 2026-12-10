@@ -332,6 +332,56 @@ func (q *Queries) GetEntitlementBySlug(ctx context.Context, arg GetEntitlementBy
 	return i, err
 }
 
+const getEntitlementIdentitiesBySlugs = `-- name: GetEntitlementIdentitiesBySlugs :many
+SELECT e.id,
+       e.slug,
+       e.type,
+       e.usage_source
+FROM entitlement e
+WHERE e.organization_id = $1
+  AND e.slug = ANY ($2::text[])
+`
+
+type GetEntitlementIdentitiesBySlugsParams struct {
+	OrganizationID uuid.UUID `json:"organization_id"`
+	Slugs          []string  `json:"slugs"`
+}
+
+type GetEntitlementIdentitiesBySlugsRow struct {
+	ID          uuid.UUID              `json:"id"`
+	Slug        string                 `json:"slug"`
+	Type        EntitlementType        `json:"type"`
+	UsageSource EntitlementUsageSource `json:"usage_source"`
+}
+
+// What licenses needs of each entitlement a list of slugs names, in one
+// statement (licenseview.Port.GetBySlugs). A slug no entitlement of the
+// organization has is absent from the rows.
+func (q *Queries) GetEntitlementIdentitiesBySlugs(ctx context.Context, arg GetEntitlementIdentitiesBySlugsParams) ([]GetEntitlementIdentitiesBySlugsRow, error) {
+	rows, err := q.db.Query(ctx, getEntitlementIdentitiesBySlugs, arg.OrganizationID, arg.Slugs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetEntitlementIdentitiesBySlugsRow
+	for rows.Next() {
+		var i GetEntitlementIdentitiesBySlugsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Type,
+			&i.UsageSource,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getEntitlements = `-- name: GetEntitlements :many
 SELECT e.id,
        e.name,

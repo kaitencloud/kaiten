@@ -44,18 +44,28 @@ func RegisterEndpoint(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		p, _ := principal.FromContext(ctx)
-		if cl.UserID() == uuid.Nil || cl.OrganizationID() == uuid.Nil || p.Provisioning.Subject == "" || p.Provisioning.ExternalOrganizationID == "" || externalid.DeriveOrganizationID(p.Provisioning.ExternalOrganizationID) != cl.OrganizationID() {
-			return nil, kaitenerrors.Unauthorized("Auth.MissingClaims", "Resolved caller identity is incomplete")
+		grants, err := Current(ctx, cl)
+		if err != nil {
+			return nil, err
 		}
-		grants := cl.Scopes()
-		if grants == nil {
-			grants = []string{}
-		}
-		return &Response{CacheControl: "no-store", Body: Authorization{
-			Kind: string(principal.KindOrganization), UserID: cl.UserID(), OrganizationID: cl.OrganizationID(),
-			ExternalOrganizationID: p.Provisioning.ExternalOrganizationID, Subject: p.Provisioning.Subject,
-			Scopes: grants,
-		}}, nil
+		return &Response{CacheControl: "no-store", Body: grants}, nil
 	})
+}
+
+// Current describes the organization caller resolved from ctx. Both the HTTP
+// and in-process entry points check credential class before calling this.
+func Current(ctx context.Context, cl caller.OrganizationCaller) (Authorization, error) {
+	p, ok := principal.FromContext(ctx)
+	if !ok || p.UserID != cl.UserID() || p.OrganizationID != cl.OrganizationID() || cl.UserID() == uuid.Nil || cl.OrganizationID() == uuid.Nil || p.Provisioning.Subject == "" || p.Provisioning.ExternalOrganizationID == "" || externalid.DeriveOrganizationID(p.Provisioning.ExternalOrganizationID) != cl.OrganizationID() {
+		return Authorization{}, kaitenerrors.Unauthorized("Auth.MissingClaims", "Resolved caller identity is incomplete")
+	}
+	grants := cl.Scopes()
+	if grants == nil {
+		grants = []string{}
+	}
+	return Authorization{
+		Kind: string(principal.KindOrganization), UserID: cl.UserID(), OrganizationID: cl.OrganizationID(),
+		ExternalOrganizationID: p.Provisioning.ExternalOrganizationID, Subject: p.Provisioning.Subject,
+		Scopes: grants,
+	}, nil
 }

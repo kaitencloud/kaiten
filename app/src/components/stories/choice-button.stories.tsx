@@ -25,21 +25,21 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Named by all it shows, its label first ("label in name"). */
 export const Pressed: Story = {
   args: { selected: true },
   play: async ({ canvasElement }) => {
-    const button = within(canvasElement).getByRole('button', { name: 'Price' });
+    const button = within(canvasElement).getByRole('button', {
+      name: 'Price A discount on the invoices of an instance',
+    });
 
     await expect(button).toHaveAttribute('aria-pressed', 'true');
-    await expect(button).toHaveAccessibleDescription(
-      'A discount on the invoices of an instance',
-    );
   },
 };
 
 export const Choosable: Story = {
   play: async ({ args, canvasElement }) => {
-    const button = within(canvasElement).getByRole('button', { name: 'Price' });
+    const button = within(canvasElement).getByRole('button', { name: /^Price/ });
 
     await userEvent.click(button);
 
@@ -59,14 +59,11 @@ export const UnavailableWithItsReason: Story = {
   },
   play: async ({ args, canvasElement }) => {
     const button = within(canvasElement).getByRole('button', {
-      name: 'Flag grant',
+      name: 'Flag grant Available in a later version',
     });
 
     await expect(button).toHaveAttribute('aria-disabled', 'true');
     await expect(button).not.toBeDisabled();
-    await expect(button).toHaveAccessibleDescription(
-      'Available in a later version',
-    );
 
     await userEvent.click(button);
 

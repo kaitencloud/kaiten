@@ -45,7 +45,7 @@ spec:
       {{- end }}
       containers:
         - name: app
-          image: "{{ .Values.app.image.repository }}:{{ .Values.app.image.tag }}"
+          image: {{ ternary (include "kaiten.cloudImage" (list . "console")) (printf "%v:%v" .Values.app.image.repository .Values.app.image.tag) .Values.cloud.enabled | quote }}
           imagePullPolicy: {{ .Values.app.image.pullPolicy }}
           {{- if .Values.app.configMap }}
           envFrom:

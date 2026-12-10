@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { zLicenseWritable } from '@/api-client/zod.gen';
+import { checkLicenseName } from './license-name.schema';
 
 // Accept an empty string so the optional slug can be left blank in the form.
 const optionalField = <TSchema extends z.ZodTypeAny>(schema: TSchema) =>
@@ -18,8 +19,13 @@ export const licenseFormSchema = zLicenseWritable
     versionName: true,
   })
   .extend({
-    // Override with i18n-friendly validation messages
-    name: z.string().min(1, 'Pages.Licenses.Mutation.Form.Errors.name'),
+    // The contract's rule for the name, in the form's words
+    name: z.string().superRefine(
+      checkLicenseName({
+        empty: 'Pages.Licenses.Mutation.Form.Errors.name',
+        tooLong: 'Pages.Licenses.Mutation.Form.Errors.nameTooLong',
+      }),
+    ),
     // Optional — left empty, the API generates the slug.
     slug: optionalField(zLicenseWritable.shape.slug.unwrap()),
     // Create only: the state a new license starts in. After that it moves

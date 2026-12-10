@@ -25,7 +25,7 @@ test.describe('the AI screens in French', () => {
     await expect(
       grid.locator('[data-cell="enterprise-v2~claude-sonnet-4-5"]'),
     ).toHaveAccessibleName(
-      /^Claude Sonnet 4\.5 sur Enterprise : .* crédits pour l’appel de référence/,
+      /^Claude Sonnet 4\.5 sur Enterprise : 5,00 cr /,
     );
     await expect(
       grid.getByRole('button', {
@@ -35,7 +35,7 @@ test.describe('the AI screens in French', () => {
     ).toBeVisible();
     await expect(
       grid.locator('[data-cell="business~gpt-5"]'),
-    ).toHaveAccessibleName(/, Par un add-on · Partner credit pack$/);
+    ).toHaveAccessibleName(/ Par un add-on · Partner credit pack$/);
   });
 
   test('the charge receipt and its refunds read in French', async ({

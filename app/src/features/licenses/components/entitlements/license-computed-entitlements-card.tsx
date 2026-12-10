@@ -6,12 +6,12 @@ import { EntityIcon } from '@/components/ui/icon';
 import { isAiEntitlement, useAiAccess } from '@/domains/ai-credits';
 import { type ColumnDef, TableCard } from '@/functionals/table';
 import { dataModelIcons } from '@/lib/data-model-icons';
-import { formatDecimalQuantity } from '@/lib/decimal';
 import {
   buildComputedEntitlements,
   type ComputedEntitlement,
   type EditableLicenseEntitlement,
 } from '../../utils';
+import { useComputedSumFormat } from '../../hooks/use-computed-sum-format';
 
 const KEY = 'Pages.Licenses.Entitlements.Computed';
 
@@ -34,10 +34,10 @@ export function LicenseComputedEntitlementsCard({
   entitlements,
   rows,
 }: LicenseComputedEntitlementsCardProps) {
-  const { i18n, t } = useTranslation();
+  const { t } = useTranslation();
   const access = useAiAccess();
   const router = useRouter();
-  const locale = i18n.resolvedLanguage ?? 'en-US';
+  const format = useComputedSumFormat();
   const EntitlementIcon = dataModelIcons.entitlement;
   // The sums of what the version shows: a credit pool it hides is no source of them.
   const computed = useMemo(
@@ -83,12 +83,9 @@ export function LicenseComputedEntitlementsCard({
         cell: ({ row }) => {
           const { limit, entitlement } = row.original;
 
-          return limit.unlimited ? (
-            <span>{t(`${KEY}.unlimited`)}</span>
-          ) : (
-            <span className="tabular-nums">
-              {formatDecimalQuantity(limit.limit, locale)}
-              {entitlement.unitPlural ? ` ${entitlement.unitPlural}` : ''}
+          return (
+            <span className={limit.unlimited ? undefined : 'tabular-nums'}>
+              {format.total(limit, entitlement.unitPlural)}
             </span>
           );
         },
@@ -99,20 +96,12 @@ export function LicenseComputedEntitlementsCard({
         header: t(`${KEY}.Columns.parts`),
         cell: ({ row }) => (
           <span className="text-sm text-muted-foreground">
-            {row.original.parts
-              .map((part) =>
-                t(part.grant === -1 ? `${KEY}.partUnlimited` : `${KEY}.part`, {
-                  grant: part.grant.toLocaleString(locale),
-                  name: part.name,
-                  weight: formatDecimalQuantity(part.weight, locale),
-                }),
-              )
-              .join(' + ')}
+            {format.parts(row.original.parts)}
           </span>
         ),
       },
     ],
-    [locale, t],
+    [format, t],
   );
 
   if (computed.length === 0) {

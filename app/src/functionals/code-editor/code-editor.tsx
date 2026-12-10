@@ -105,14 +105,17 @@ const CodeEditorTestFallback: React.FC<CodeEditorProps> = ({
 
 const MonacoEditor = lazy(async () => {
   const [monaco, jsonContribution, module] = await Promise.all([
-    import('monaco-editor/esm/vs/editor/editor.api'),
-    import('monaco-editor/esm/vs/language/json/monaco.contribution'),
+    import('monaco-editor/editor'),
+    import('monaco-editor/languages/features/json/register'),
     import('@monaco-editor/react'),
+    // Since monaco 0.56 the editor entry is the bare core: completion, hover,
+    // find, folding and the other editor features register from here.
+    import('monaco-editor/features/register.all'),
   ]);
 
-  // The full 'monaco-editor' barrel (editor.main.js) statically imports the
-  // css/html/json/typescript contributions and wires each onto
-  // `monaco.languages`. Each of those pulls in its own worker chunk
+  // The full 'monaco-editor' entry statically imports every language
+  // definition and the css/html/json/typescript features. Each of those
+  // features pulls in its own worker chunk
   // (ts.worker.js alone is ~7MB) even though monaco-workers.ts only ever
   // instantiates the json and base editor workers. We import just the editor
   // core plus json support -- the only built-in language this app renders --
@@ -120,7 +123,13 @@ const MonacoEditor = lazy(async () => {
   (monaco.languages as unknown as { json: typeof jsonContribution }).json =
     jsonContribution;
 
-  module.loader.config({ monaco });
+  // The loader types `monaco` as the full entry, with the lsp/css/html/json/
+  // typescript exports this lean import leaves out on purpose.
+  module.loader.config({
+    monaco: monaco as unknown as NonNullable<
+      Parameters<typeof module.loader.config>[0]['monaco']
+    >,
+  });
 
   return {
     default: module.default as React.ComponentType<MonacoEditorProps>,

@@ -316,7 +316,7 @@ describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
         // The refusal takes the place of the description, as it does for every field, and the
         // counter stays: the person has to see by how much the reason is too long.
         expect(await screen.findByText('The reason is at most 500 characters')).toBeInTheDocument();
-        expect(screen.getByTestId('cancel-reason-counter')).toHaveTextContent('501/500 characters');
+        expect(screen.getByText('501/500 characters')).toBeInTheDocument();
         await waitFor(async () => expect(await confirm()).toBeDisabled());
         expect(bodies).toEqual([]);
       });

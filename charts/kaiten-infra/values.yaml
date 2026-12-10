@@ -1,4 +1,20 @@
+# Two-release Cloud mode. Provider references only; defaults remain CE.
+cloud:
+  enabled: false
+  existingDatabases: false # use the guarded handoff for initialized Core/EE; keep existing broker and CDC settings
+  storeRef: {kind: SecretStore, name: ""}
+  database:
+    coreMigration: {}
+    eeMigration: {}
+    coreRuntime: {}
+    eeRuntime: {}
+    cdc: {} # hostname, dbname, password, sslmode; include username in existingDatabases mode
+    cdcRole: ""
+  coreBaseline: "" # reviewed upper bound on Core initialization; additional versions must be allowed explicitly
+  migrationDeadlineSeconds: 600
+
 rabbitmq:
+  enabled: true
   replicas: 1
   additionalPlugins:
     - rabbitmq_stream
@@ -204,7 +220,7 @@ debeziumServer:
   affinity: {}
 
 # Runs database migrations (goose, fix-forward on failure - see
-# api/internal/infrastructure/database/migrator.go) via kaiten-admin-tools,
+# api/internal/infrastructure/database/migrate/migrate.go) via kaiten-admin-tools,
 # as a pre-install/pre-upgrade hook, before DebeziumServer is created.
 # Without this, DebeziumServer can't go Ready until outbox_events exists, but
 # that table is only created by api's own migrations - and api (a different
@@ -215,6 +231,9 @@ debeziumServer:
 migrate:
   enabled: true
   image:
+    # Cloud needs the Cloud admin-tools image: this digest-pinned reference, or
+    # repository ghcr.io/kaitencloud/cloud/admin-tools at a release tag.
+    reference: ""
     repository: ghcr.io/kaitencloud/admin-tools
     tag: latest
     pullPolicy: IfNotPresent
@@ -232,6 +251,19 @@ migrate:
     # that keeps its secrets in an external store feeds it.
     existingSecret: ""
     existingSecretKey: KAITEN_DATABASE_CONNECTION_STRING
+  # Existing-database Cloud handoff. The same hook runs both targets using a
+  # Cloud admin-tools image. No SaaS delta is allowed during this handoff.
+  saas:
+    enabled: false
+    existingSecret: ""
+    existingSecretKey: ""
+  # Only versions reviewed for this rollout. An already-applied version is
+  # accepted on retry. Not used by the Core-only hook.
+  allowCorePending: []
+  # Independently capture each existing target's SHA-256 fingerprint using
+  # the read-only query in README.md. Required only for the Cloud hook.
+  coreTargetFingerprint: ""
+  saasTargetFingerprint: ""
 
 # This chart used to render ExternalSecret objects for both credentials above,
 # plus a Vault ACL policy, a Kubernetes auth role, a ServiceAccount and a
@@ -247,3 +279,38 @@ migrate:
 # that keeps its secrets in an external store creates them with External
 # Secrets, in its own charts, and hands the names in through the existingSecret
 # values.
+
+# Greenfield profile, independent of legacy release ownership. Use the assembled
+# artifact and examples/reference-values.yaml. Advances by explicit upgrades of
+# the SAME release: control-planes → rabbitmq-controllers → broker → foundation.
+reference:
+  enabled: false
+  phase: control-planes
+  controllers:
+    certManager: false
+    dapr: false
+    rabbitmqCluster: false
+    rabbitmqTopology: false
+    debezium: false
+  # Existing broker/topology managed outside the release: disable rabbitmq.enabled
+  # and give the AMQP hostname here. When bundled, it uses the Cluster Service.
+  externalRabbitmqHost: ""
+  daprAppId: kaiten-api
+  rabbitmqSubscriberSecret: ""
+  rabbitmqPublisherSecret: ""
+  daprRetry:
+    maxRetries: 5
+    maxInterval: 10s
+  postgres:
+    enabled: false
+    storage: 10Gi
+    storageClassName: ""
+    adminSecret: ""
+    runtimeSecret: ""
+    migrationSecret: ""
+  # Matched CE admin-tools image with `migrate core version`. Once the
+  # platform's schema-only Job has completed, enable the connector on an upgrade.
+  schemaCheck:
+    image: ""
+    runtimeSecret: ""
+    runtimeSecretKey: postgres-dsn

@@ -285,7 +285,8 @@ func newModules(opts Options, workers *services.WorkerRegistry) (modules, error)
 	// consumer may depend on another -- they share a delivery, not a transaction, and
 	// cdc's package comment says so -- which is what makes a new in-process reader of
 	// the CDC stream one more argument on this line.
-	dispatcher, err := cdc.NewDispatcher(svc.Uof, built.AuditTrail.Subscriber, built.Connectors.Attio)
+	consumers := []cdc.Consumer{built.AuditTrail.Subscriber, built.Connectors.Attio}
+	dispatcher, err := cdc.NewDispatcher(svc.Uof, append(consumers, opts.CDCConsumers...)...)
 	if err != nil {
 		return modules{}, err
 	}

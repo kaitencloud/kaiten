@@ -6,7 +6,8 @@ type InstanceDetailsValues = {
 };
 
 /**
- * Driver for the instance create/edit stepper.
+ * Driver for the stepper that creates an instance. An existing instance is
+ * edited in place on its page (`InstanceDetailDriver`).
  *
  * Historical context: this driver used to wrap `clickNext`, `clickCreate` and
  * `setTextValue` with `evaluate(...)` and `keyboard.type` hacks because the
@@ -67,7 +68,7 @@ export class InstanceFormDriver {
     return this.page.getByLabel('Description', { exact: true });
   }
 
-  // Creation form only: the name fills it in as it is typed.
+  // The name fills it in as it is typed.
   slugField(): Locator {
     return this.page.getByLabel('Slug', { exact: true });
   }
@@ -80,8 +81,8 @@ export class InstanceFormDriver {
     return this.fieldTrigger('licenseSlug');
   }
 
-  // Creation form only: on an existing instance the zone moves through the
-  // deploy / migrate action instead.
+  // An existing instance moves to another zone through the deploy / migrate
+  // action instead.
   deploymentZoneField(): Locator {
     return this.fieldTrigger('deploymentZoneId');
   }
@@ -97,13 +98,6 @@ export class InstanceFormDriver {
   createButton(): Locator {
     return this.page.getByRole('button', {
       name: 'Create Instance',
-      exact: true,
-    });
-  }
-
-  updateButton(): Locator {
-    return this.page.getByRole('button', {
-      name: 'Update Instance',
       exact: true,
     });
   }

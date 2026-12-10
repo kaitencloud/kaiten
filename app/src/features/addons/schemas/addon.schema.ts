@@ -6,12 +6,13 @@ import { zAddonFamily, zNewAddon } from '@/api-client/zod.gen';
 const MAX_QUANTITY_LIMIT = 2_147_483_647;
 
 /**
- * The form of an add-on version: the fields of the API's body for a new one, as
+ * The form of a new add-on version: the fields of the API's body for a new one, as
  * the form holds them. An empty text is nothing chosen (the API names the slug and
  * the version, and leaves the quantity unbounded), and an empty number is `NaN`, as
  * it is in every number field of the console. The one field the body does not have
  * is `createAsDraft`; `increaseBilling` is the family's, which the body of a new
- * family carries and the edit of a version sends to the family.
+ * family carries. The values of an existing version are edited in place, each one
+ * checked against the rule of its field here, so that both accept the same values.
  */
 export const addonFormSchema = zNewAddon
   .pick({ description: true, name: true, pricingType: true })
@@ -36,7 +37,7 @@ export const addonFormSchema = zNewAddon
     versionName: z.string(),
     // The family's, not the version's: how a mid-period increase or attachment of its
     // ADVANCE add-ons is billed. Sent on the creation of a family, which is the only
-    // one that reads it, and to the family on the edit of a version.
+    // one that reads it; the page of a version changes it on the family.
     increaseBilling: zAddonFamily.shape.increaseBilling,
     // A draft is not on sale yet: it can be given its entitlements, its prices and the
     // licenses it fits before it is, and the API freezes them once an instance with a
@@ -58,18 +59,6 @@ export const initialAddonFormValues = (
   pricingType: base?.pricingType ?? 'PAID',
   slug: '',
   versionName: '',
-});
-
-/** The values of the form of an existing version. */
-export const addonToFormValues = (addon: Addon): AddonFormValues => ({
-  createAsDraft: false,
-  description: addon.description,
-  increaseBilling: addon.increaseBilling,
-  maxQuantity: addon.maxQuantity ?? Number.NaN,
-  name: addon.name,
-  pricingType: addon.pricingType,
-  slug: addon.slug,
-  versionName: addon.versionName,
 });
 
 const toOptionalText = (text: string): string | undefined =>
@@ -102,25 +91,12 @@ export function addonFormValuesToCreateBody(
 }
 
 /**
- * The body of an update. The API replaces what the version has -- a member left out
- * is cleared, the name of the version to its default and the quantity to unbounded --
- * so everything is sent, with the default flag as it is. It is moved by the action
- * of the row, which sends the rest as it stands (`addonToChangesBody`).
+ * The body that restates a version as it is, with the default flag set as asked. The
+ * API replaces what the version has -- a member left out is cleared, the name of the
+ * version to its default and the quantity to unbounded -- so everything is sent: an
+ * edit in place changes one member of it, and the default flag is moved by the
+ * action of the page.
  */
-export function addonFormValuesToUpdateBody(
-  values: AddonFormValues,
-  addon: Pick<Addon, 'isDefault'>,
-): AddonChanges {
-  return {
-    description: values.description,
-    isDefault: addon.isDefault,
-    maxQuantity: toOptionalQuantity(values.maxQuantity),
-    name: values.name.trim(),
-    versionName: toOptionalText(values.versionName),
-  };
-}
-
-/** The body that restates a version as it is, with the default flag set as asked. */
 export function addonToChangesBody(
   addon: Pick<Addon, 'description' | 'maxQuantity' | 'name' | 'versionName'>,
   isDefault: boolean,

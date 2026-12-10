@@ -16,7 +16,7 @@ export {
   type RefusalTarget,
   getVoucherRefusalTarget,
 } from './voucher-refusals';
-export { voucherEditFormOpts, voucherFormOpts } from './voucher-form-options';
+export { voucherFormOpts } from './voucher-form-options';
 export {
   type AskingStep,
   eligibilityStepSchema,

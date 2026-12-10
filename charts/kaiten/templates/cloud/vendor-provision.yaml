@@ -1,0 +1,128 @@
+{{- if and .Values.cloud.managed.enabled (eq .Values.cloud.unifiedSaaS.profile "vendor") }}
+{{- $v := .Values.cloud.managed.vendor }}
+{{- $name := printf "%s-vendor-provision" .Release.Name }}
+{{- $hook := dict "helm.sh/hook" "pre-install,pre-upgrade" "helm.sh/hook-weight" "-20" "helm.sh/hook-delete-policy" "before-hook-creation,hook-succeeded" }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  annotations: {{- toYaml (merge (deepCopy $hook) $v.serviceAccountAnnotations) | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  annotations: {{- toYaml $hook | nindent 4 }}
+rules:
+  # Kubernetes RBAC cannot restrict create by name. The RoleBinding exists only
+  # for this product hook and only in this installation's namespace.
+  - apiGroups: [""]
+    resources: [secrets, configmaps]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ .Release.Name }}-platform-credential, {{ .Release.Name }}-issued-tokens, {{ .Release.Name }}-svix]
+    verbs: [get, update]
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [{{ .Release.Name }}-platform-identity]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  annotations: {{- toYaml $hook | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 720
+  template:
+    spec:
+      restartPolicy: Never
+      enableServiceLinks: false
+      serviceAccountName: {{ $name }}
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: provision
+          image: {{ include "kaiten.cloudImage" (list . "adminTools") | quote }}
+          args: [kbk-bootstrap, --ensure-local]
+          env:
+            - name: KAITEN_DATABASE_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef: {name: {{ .Release.Name }}-vendor-bootstrap-inputs, key: issuer-dsn}
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef: {fieldPath: metadata.namespace}
+            - name: KBK_CLERK_SECRET_KEY_FILE
+              value: /run/secrets/vendor/clerk
+            - name: KAITEN_PLATFORM_CREDENTIAL_SECRET_NAME
+              value: {{ .Release.Name }}-platform-credential
+            - name: KAITEN_PLATFORM_CREDENTIAL_SECRET_KEY
+              value: platform-token
+            - name: KAITEN_PLATFORM_CREDENTIAL_SCOPES
+              value: {{ join "," $v.platformScopes | quote }}
+            - name: KAITEN_ISSUED_TOKEN_SECRET_NAME
+              value: {{ .Release.Name }}-issued-tokens
+            - name: KAITEN_PLATFORM_IDENTITY_CONFIGMAP_NAME
+              value: {{ .Release.Name }}-platform-identity
+            - name: KAITEN_KBK_FLEETS
+              value: {{ $v.fleets | toJson | quote }}
+            - name: KAITEN_KBK_FLEET_REGISTRATIONS
+              value: {{ $v.registrations | toJson | quote }}
+            - name: AWS_REGION
+              value: {{ $v.svix.region | quote }}
+            - name: SVIX_ROOT_READER_ROLE_ARN
+              value: {{ $v.svix.readerRole | quote }}
+            - name: SVIX_ROOT_SECRET_ID
+              value: {{ $v.svix.rootSecretId | quote }}
+            - name: SVIX_ENVIRONMENT_NAME
+              value: {{ $v.svix.environment.name | quote }}
+            - name: SVIX_ENVIRONMENT_TYPE
+              value: {{ $v.svix.environment.type | quote }}
+            - name: KAITEN_SVIX_TOKEN_NAME
+              value: {{ $v.svix.tokenName | quote }}
+            - name: KAITEN_SVIX_SECRET_NAME
+              value: {{ .Release.Name }}-svix
+            - name: SVIX_ONBOARDING_URL
+              value: {{ $v.svix.onboardingUrl | quote }}
+            - name: SVIX_ONBOARDING_EVENT_TYPES
+              value: {{ join "," $v.svix.onboardingEventTypes | quote }}
+            - name: SAAS_API_ONBOARDING_CHECKOUT_ZONE_SLUG
+              value: {{ (include "kaiten.retainedSaaS.values" . | fromYaml).Values.onboarding.checkoutZoneSlug | quote }}
+          volumeMounts:
+            - {name: inputs, mountPath: /run/secrets/vendor, readOnly: true}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources: {{- toYaml .Values.migrate.resources | nindent 12 }}
+      volumes:
+        - name: inputs
+          secret:
+            secretName: {{ .Release.Name }}-vendor-bootstrap-inputs
+            items: [{key: clerk, path: clerk}]
+{{- end }}

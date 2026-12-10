@@ -68,6 +68,14 @@ var consoleAuthoringOperations = map[string]string{
 	// questions and asks the lists; the admin surface of the product will get a
 	// contract of its own rather than this screen's.
 	"getDashboardSummary": "the console's home in one response; SDK callers read the lists and the usage it summarizes",
+
+	// Writing the notes on the cells of a licence version: a working note of the
+	// person who designs the catalogue in the console's licence matrix, and
+	// whether a cell is still to decide. A note grants nothing and no instance
+	// reads it, and a machine client managing licences decides a cell by writing
+	// its grant, which clears the mark. Reading them is another matter: see
+	// awaitsNotesRead.
+	"update-license-entitlement-notes": "the licence matrix's working notes and its to-decide marks; SDK callers write grants, which clear a mark",
 }
 
 /*
@@ -113,6 +121,13 @@ const awaitsFeatures = "features: the SDK models them after the contract"
 // and delete one. They join the contract first, and the SDK models them after it.
 const awaitsResources = "per-resource entitlements: the SDK models them after the contract"
 
+// awaitsNotesRead is the reason of reading the notes on the cells of a licence
+// version. A caller that is about to publish a version, an agent above all,
+// has to know which cells are still to decide before the publication refuses
+// them, so the SDK maps the read; the write stays the console's (see
+// consoleAuthoringOperations).
+const awaitsNotesRead = "licence matrix notes, read only: the SDK maps the read after the contract"
+
 var awaitingSDKOperations = map[string]string{
 	"delete-service-account": awaitsServiceAccountDelete,
 
@@ -128,6 +143,8 @@ var awaitingSDKOperations = map[string]string{
 	"getEntitlementResourceUsageMetrics":   awaitsResources,
 	"listEntitlementResources":             awaitsResources,
 	"deleteEntitlementResource":            awaitsResources,
+
+	"get-license-entitlement-notes": awaitsNotesRead,
 
 	"listOrganizationAiInferences": awaitsAIHistory,
 	"refundAiInference":            awaitsAIRefund,

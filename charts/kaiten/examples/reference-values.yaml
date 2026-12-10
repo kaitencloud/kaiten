@@ -1,0 +1,18 @@
+# CE serving values after the infrastructure and schema stages. No ingress.
+# The infra release, not this chart, owns the matching Component/Resiliency.
+usageLedgerPartitions:
+  enabled: true
+  database:
+    existingSecret: kaiten-migration-db
+api:
+  env:
+    KAITEN_USAGE_LEDGER_EXTERNAL_PARTITIONS: "true"
+  secret:
+    existingSecret: kaiten-runtime-db
+    existingSecretKey: postgres-dsn
+  daprCallbackSecret: kaiten-dapr-callback
+  podAnnotations:
+    dapr.io/enabled: "true"
+    dapr.io/app-id: kaiten-api
+    dapr.io/app-port: "3000"
+    dapr.io/app-token-secret: kaiten-dapr-callback

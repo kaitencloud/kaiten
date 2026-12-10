@@ -2,7 +2,7 @@ import { json, jsonParseLinter } from '@codemirror/lang-json';
 import { linter } from '@codemirror/lint';
 import { vscodeDark, vscodeLight } from '@uiw/codemirror-theme-vscode';
 import CodeMirror, {
-  type EditorView,
+  EditorView,
   type ReactCodeMirrorProps,
   type ReactCodeMirrorRef,
 } from '@uiw/react-codemirror';
@@ -76,7 +76,12 @@ const JsonField = ({
             value={field.value}
             onChange={field.handleChange}
             onBlur={field.handleBlur}
-            extensions={[json(), linter(jsonLinter())]}
+            extensions={[
+              json(),
+              linter(jsonLinter()),
+              // The editable area is the textbox, and the label above names it.
+              EditorView.contentAttributes.of({ 'aria-label': label }),
+            ]}
             theme={theme === 'dark' ? vscodeDark : vscodeLight}
             basicSetup={{
               foldGutter: !isEmpty,

@@ -1,0 +1,26 @@
+{{- if or .Values.cloud.retainedSaaS.enabled .Values.cloud.unifiedSaaS.enabled }}
+{{- with (include "kaiten.retainedSaaS.values" . | fromYaml) }}
+{{/* One ConfigMap, one key, one file.
+
+Not a flat list of environment variables any more. The process reads a
+configuration file (config/config.go), the file is the natural shape for
+settings that are the same in every environment, and a ConfigMap whose keys
+are variable names has to be mirrored into `envFrom` on every consumer that
+wants them. One key mounted as one file is read by whoever mounts it and by
+nothing else.
+
+The content is _config.tpl's `saas-api.configFile`, which the Deployment also
+hashes into checksum/config -- edit the settings there, not here. */}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "saas-api.fullname" . }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "saas-api.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- include "saas-api.configFile" . | trim | nindent 4 }}
+
+{{- end }}
+{{- end }}

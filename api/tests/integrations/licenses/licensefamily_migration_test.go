@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database/migrate"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/uow"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/createlicense"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/schema"
@@ -62,7 +63,7 @@ func TestLicenseFamilyMigration_BackfillsFamiliesFromNameGroups(t *testing.T) {
 	orgA := testDb.DefaultData.OrganizationID
 	orgB := uuid.New()
 
-	require.NoError(t, database.DownTo(ctx, testDb.ConnectionString, preFamilyMigrationVersion))
+	require.NoError(t, migrate.DownTo(ctx, testDb.ConnectionString, preFamilyMigrationVersion))
 
 	pool, err := database.ConnectDB(testDb.ConnectionString)
 	require.NoError(t, err)
@@ -84,7 +85,7 @@ func TestLicenseFamilyMigration_BackfillsFamiliesFromNameGroups(t *testing.T) {
 	insertLegacyLicense(ctx, t, pool, orgA, "Duo", "duo-second", true)
 	insertLegacyLicense(ctx, t, pool, orgB, "Pro", "pro-other-org", false)
 
-	require.NoError(t, database.RunMigrations(testDb.ConnectionString))
+	require.NoError(t, migrate.Up(testDb.ConnectionString))
 
 	proA := readFamilyRows(ctx, t, pool, orgA, "Pro")
 	require.Len(t, proA, 3)
@@ -143,7 +144,7 @@ func TestLicenseFamilyMigration_PartialUniqueIndexRejectsASecondDefault(t *testi
 	ctx := t.Context()
 	orgA := testDb.DefaultData.OrganizationID
 
-	require.NoError(t, database.DownTo(ctx, testDb.ConnectionString, preFamilyMigrationVersion))
+	require.NoError(t, migrate.DownTo(ctx, testDb.ConnectionString, preFamilyMigrationVersion))
 
 	pool, err := database.ConnectDB(testDb.ConnectionString)
 	require.NoError(t, err)
@@ -152,7 +153,7 @@ func TestLicenseFamilyMigration_PartialUniqueIndexRejectsASecondDefault(t *testi
 	insertLegacyLicense(ctx, t, pool, orgA, "Indexed", "indexed-first", true)
 	insertLegacyLicense(ctx, t, pool, orgA, "Indexed", "indexed-second", false)
 
-	require.NoError(t, database.RunMigrations(testDb.ConnectionString))
+	require.NoError(t, migrate.Up(testDb.ConnectionString))
 
 	rows := readFamilyRows(ctx, t, pool, orgA, "Indexed")
 	require.Len(t, rows, 2)
@@ -222,7 +223,8 @@ func TestLicenseFamilyMigration_LeavesTheLifecycleStateWithoutADefault(t *testin
 	defer pool.Close()
 
 	var columnDefault *string
-	require.NoError(t, pool.QueryRow(ctx,
+	require.NoError(t, pool.QueryRow(
+		ctx,
 		`SELECT column_default FROM information_schema.columns
 		 WHERE table_schema = 'public' AND table_name = 'license' AND column_name = 'lifecycle_state'`,
 	).Scan(&columnDefault))
@@ -260,7 +262,7 @@ func TestLicenseFamilyMigration_IsReversible(t *testing.T) {
 	require.True(t, relationExists(ctx, t, pool, "license_family"))
 	require.True(t, columnExists(ctx, t, pool, "license", "lifecycle_state"))
 
-	require.NoError(t, database.DownTo(ctx, testDb.ConnectionString, preFamilyMigrationVersion))
+	require.NoError(t, migrate.DownTo(ctx, testDb.ConnectionString, preFamilyMigrationVersion))
 
 	require.True(t, constraintExists(ctx, t, pool, nameVersionKey),
 		"the Down restores the key as the initial schema declared it")
@@ -274,7 +276,7 @@ func TestLicenseFamilyMigration_IsReversible(t *testing.T) {
 	insertLegacyLicense(ctx, t, pool, orgID, "Rolled Back", "rolled-back-second", false)
 	require.Equal(t, []int32{1, 2}, legacyVersions(ctx, t, pool, orgID, "Rolled Back"))
 
-	require.NoError(t, database.RunMigrations(testDb.ConnectionString))
+	require.NoError(t, migrate.Up(testDb.ConnectionString))
 
 	require.False(t, constraintExists(ctx, t, pool, nameVersionKey))
 	rows := readFamilyRows(ctx, t, pool, orgID, "Rolled Back")
@@ -303,7 +305,7 @@ func TestLicenseFamilyMigration_DownRefusesTwoFamiliesSharingAName(t *testing.T)
 		require.NoError(t, err)
 	}
 
-	err := database.DownTo(ctx, testDb.ConnectionString, preFamilyMigrationVersion)
+	err := migrate.DownTo(ctx, testDb.ConnectionString, preFamilyMigrationVersion)
 	require.ErrorContains(t, err, nameVersionKey,
 		"the Down must refuse to re-key two products on one name")
 

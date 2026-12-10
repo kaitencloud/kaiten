@@ -3,7 +3,10 @@ name: Release charts
 on:
   push:
     branches: [main]
-    paths: ['charts/**']
+    paths:
+      - 'charts/**'
+      - 'scripts/export-ce-source.sh'
+      - '.github/actions/ce-source/**'
     tags:
       - '[0-9][0-9].[0-9][0-9].[0-9]*'
 
@@ -16,6 +19,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+
+      - uses: ./.github/actions/ce-source
+        id: ce
 
       # Pinned, and to the same version charts-ci.yml renders with: the
       # assertions and the artifact should not be produced by two different
@@ -45,19 +51,24 @@ jobs:
             echo "app=${GITHUB_REF_NAME}"   >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Package kaiten-infra
+      - name: Package and verify the Community charts
+        working-directory: ${{ steps.ce.outputs.path }}
+        env:
+          CHART_VERSION: ${{ steps.version.outputs.chart }}
+          APP_VERSION: ${{ steps.version.outputs.app }}
         run: |
-          helm package charts/kaiten-infra \
-            --version "${{ steps.version.outputs.chart }}" \
-            --app-version "${{ steps.version.outputs.app }}" \
-            --destination ./dist/kaiten-infra/
-
-      - name: Package kaiten
-        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          sh charts/kaiten-infra/packaging/assemble.sh "$work/kaiten-infra"
+          helm package "$work/kaiten-infra" \
+            --version "$CHART_VERSION" --app-version "$APP_VERSION" \
+            --destination "$RUNNER_TEMP/dist/kaiten-infra/"
           helm package charts/kaiten \
-            --version "${{ steps.version.outputs.chart }}" \
-            --app-version "${{ steps.version.outputs.app }}" \
-            --destination ./dist/kaiten/
+            --version "$CHART_VERSION" --app-version "$APP_VERSION" \
+            --destination "$RUNNER_TEMP/dist/kaiten/"
+          sh scripts/tests/test-chart-reference.sh \
+            "$RUNNER_TEMP/dist/kaiten-infra/"kaiten-infra-*.tgz \
+            "$RUNNER_TEMP/dist/kaiten/"kaiten-*.tgz
 
       # Credentials arrive through `env`, not through `${{ }}` spliced into the
       # script. Interpolation pastes the value into the shell source before the
@@ -73,5 +84,5 @@ jobs:
           helm registry login ghcr.io \
             -u "$GHCR_USER" \
             --password-stdin <<< "$GHCR_TOKEN"
-          helm push dist/kaiten-infra/kaiten-infra-*.tgz oci://ghcr.io/kaitencloud/charts
-          helm push dist/kaiten/kaiten-*.tgz             oci://ghcr.io/kaitencloud/charts
+          helm push "$RUNNER_TEMP/dist/kaiten-infra/"kaiten-infra-*.tgz oci://ghcr.io/kaitencloud/charts
+          helm push "$RUNNER_TEMP/dist/kaiten/"kaiten-*.tgz oci://ghcr.io/kaitencloud/charts

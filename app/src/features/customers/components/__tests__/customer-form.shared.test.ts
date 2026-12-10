@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vite-plus/test';
-import type { Customer } from '@/api-client';
 import { zCustomer } from '@/api-client/zod.gen';
 import {
   createCustomerFormSchema,
   customerFormSchema,
   customerFormValuesToCreateBody,
-  customerFormValuesToUpdateBody,
-  customerToFormValues,
 } from '../customer-form.shared';
 
 const formValues = {
@@ -178,47 +175,5 @@ describe('customerFormValuesToCreateBody', () => {
         domain: '',
       }).billingEmail,
     ).toBeUndefined();
-  });
-});
-
-describe('customerFormValuesToUpdateBody', () => {
-  it('never sends a slug (the update API does not accept it)', () => {
-    const body = customerFormValuesToUpdateBody({
-      ...formValues,
-      domain: '',
-      slug: 'acme-inc',
-    });
-    expect(Object.keys(body)).not.toContain('slug');
-  });
-
-  it('sends the billing e-mail it holds, and an empty string to remove it', () => {
-    expect(
-      customerFormValuesToUpdateBody({
-        ...formValues,
-        billingEmail: ' ap@acme.com',
-        domain: '',
-      }).billingEmail,
-    ).toBe('ap@acme.com');
-    // The API keeps the stored address when the member is left out and removes
-    // it for an empty string, and ignores null: the form never sends null.
-    expect(
-      customerFormValuesToUpdateBody({ ...formValues, domain: '' }),
-    ).toHaveProperty('billingEmail', '');
-  });
-});
-
-describe('customerToFormValues', () => {
-  it('opens a customer with the billing e-mail it has, or an empty field', () => {
-    const customer = {
-      id: 'c1',
-      name: 'Acme',
-      slug: 'acme',
-    } as Customer;
-
-    expect(customerToFormValues(customer).billingEmail).toBe('');
-    expect(
-      customerToFormValues({ ...customer, billingEmail: 'ap@acme.com' })
-        .billingEmail,
-    ).toBe('ap@acme.com');
   });
 });

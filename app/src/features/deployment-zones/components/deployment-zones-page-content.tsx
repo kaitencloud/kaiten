@@ -47,13 +47,6 @@ export function DeploymentZonesPageContent({
     ),
   ).size;
 
-  const handleEditZone = (zone: DeploymentZone) => {
-    navigate({
-      to: '/releases/deployment-zones/$zoneSlug/edit',
-      params: { zoneSlug: zone.slug! },
-    });
-  };
-
   const handleDeployRelease = (zone: DeploymentZone) => {
     navigate({
       to: '/releases/deployment-zones/$zoneSlug/deploy',
@@ -98,7 +91,6 @@ export function DeploymentZonesPageContent({
           releaseById={releaseById}
           releases={releases?.items ?? []}
           relationsByZoneId={relationsByZoneId}
-          onEdit={handleEditZone}
           onDeploy={handleDeployRelease}
           onClickNew={() => navigate({ to: '/releases/deployment-zones/new' })}
         />

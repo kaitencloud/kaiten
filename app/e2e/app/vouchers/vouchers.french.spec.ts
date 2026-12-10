@@ -100,11 +100,11 @@ test.describe('the catalogue of vouchers, read in French', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: 'Welcome spring' }),
     ).toBeVisible();
-    for (const action of [
-      'Modifier',
-      'Ajouter un bonus de droits',
-      'Archiver',
-    ]) {
+    // A published voucher is edited in place, in its Details card.
+    await expect(
+      page.getByTitle('Modifier le nom', { exact: true }),
+    ).toBeVisible();
+    for (const action of ['Ajouter un bonus de droits', 'Archiver']) {
       await expect(
         page
           .getByRole('link', { name: action })
@@ -156,32 +156,30 @@ test.describe('the catalogue of vouchers, read in French', () => {
     ).toHaveCount(0);
   });
 
-  test('the dialogs of a voucher: its edit, the revocation of a redemption and its archive', async ({
+  test('the editors and the dialogs of a voucher: its maximum in place, the revocation of a redemption and its archive', async ({
     page,
   }) => {
     await page.goto('/catalog/vouchers/voucher-welcome');
 
-    await page.getByRole('link', { name: 'Modifier' }).click();
-    const edit = page.getByRole('dialog');
+    await page
+      .getByTitle('Modifier le nombre maximal d’utilisations', { exact: true })
+      .click();
+    const editor = page.locator('[data-slot="popover-content"]');
     await expect(
-      edit.getByRole('heading', { name: 'Modifier Welcome spring' }),
-    ).toBeVisible();
-    await expect(
-      edit.getByText(
-        'Date et heure en UTC. Laissez vide pour aucune date de fin.',
-      ),
-    ).toBeVisible();
-    await expect(
-      edit.getByText(
+      editor.getByText(
         'Laissez vide pour aucune limite. Il ne peut pas être inférieur aux 2 utilisations déjà faites.',
       ),
     ).toBeVisible();
-    await edit.getByLabel(/^Nombre maximal d’utilisations/).fill('1');
+    await editor
+      .getByLabel('Nombre maximal d’utilisations', { exact: true })
+      .fill('1');
     await expect(
-      edit.getByText('Le code promo a déjà été utilisé plus de fois que cela'),
+      editor.getByText(
+        'Le code promo a déjà été utilisé plus de fois que cela',
+      ),
     ).toBeVisible();
-    await edit.getByRole('button', { name: 'Annuler' }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await editor.getByRole('button', { name: 'Annuler' }).click();
+    await expect(editor).toHaveCount(0);
 
     await page
       .getByRole('row')

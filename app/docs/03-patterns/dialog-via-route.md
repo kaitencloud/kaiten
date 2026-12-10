@@ -4,7 +4,7 @@ A create or edit dialog can have its own URL. `/customers/new` shows the custome
 
 - The URL can be shared and bookmarked, and the back button closes an open dialog.
 - When the route tree loads the page data before the dialog route renders (see [Where the dialog route sits](#where-the-dialog-route-sits)), the page under the dialog has no loading state: its data is already in the TanStack Query cache.
-- Create and edit dialogs work the same way.
+- Create dialogs work the same way. An object that exists is edited in place on its page: see [editing in place](./editing-in-place.md).
 
 The convention that a small create or edit form gets a route-driven dialog is in [AI_CONTEXT.md](../AI_CONTEXT.md#conventions). This page says how to build one.
 
@@ -28,7 +28,7 @@ A full page fits when:
 
 If a dialog only works by stacking tabs, a wizard or nested dialogs, it is a page.
 
-In the code, `/customers/new`, `/integrations/service-accounts/new`, `/catalog/features/new`, `/releases/deployment-zones/$zoneSlug/edit` and the six dialogs of a subscription, `/customers/instances/$instanceSlug/billing/subscribe`, `/cancel`, `/plan-change`, `/terms`, `/attach-addon` and `/redeem-voucher`, are dialog routes. The last six stand over a tab: the layout route (`billing/route.tsx`) draws the Billing tab and renders the `Outlet`, so that the tab stays where it was behind the dialog, and the `index` route beside it renders nothing. The two dialogs of the publishable keys, `/integrations/publishable-keys/new` and `/integrations/publishable-keys/$keyId/edit`, stand over the list the same way, and keep the search of the list (`?includeRevoked`) when they close. `/releases/new` (a multi-step form), `/feature-flags/new`, `/catalog/entitlements/new`, `/catalog/licenses/new` and the create and edit pages of a webhook, `/integrations/webhooks/new` and `/integrations/webhooks/$webhookId/edit` (a catalogue of 129 events to choose from), are full pages.
+In the code, `/customers/new`, `/integrations/service-accounts/new`, `/catalog/features/new`, `/releases/deployment-zones/$zoneSlug/deploy` and the six dialogs of a subscription, `/customers/instances/$instanceSlug/billing/subscribe`, `/cancel`, `/plan-change`, `/terms`, `/attach-addon` and `/redeem-voucher`, are dialog routes. The last six stand over a tab: the layout route (`billing/route.tsx`) draws the Billing tab and renders the `Outlet`, so that the tab stays where it was behind the dialog, and the `index` route beside it renders nothing. The two dialogs of the publishable keys, `/integrations/publishable-keys/new` and `/integrations/publishable-keys/$keyId/edit`, stand over the list the same way, and keep the search of the list (`?includeRevoked`) when they close. `/releases/new` (a multi-step form), `/feature-flags/new`, `/catalog/entitlements/new`, `/catalog/licenses/new` and the create and edit pages of a webhook, `/integrations/webhooks/new` and `/integrations/webhooks/$webhookId/edit` (a catalogue of 129 events to choose from), are full pages.
 
 ## A dialog route
 
@@ -68,14 +68,14 @@ function NewDeploymentZoneDialog() {
 }
 ```
 
-An edit dialog needs its entity. `beforeLoad` reads it from the cache (or loads it), turns a missing entity into a not-found page and puts it in the route context:
+A dialog about one entity needs it. `beforeLoad` reads it from the cache (or loads it), turns a missing entity into a not-found page and puts it in the route context:
 
 ```tsx
-// app/src/routes/releases/deployment-zones/$zoneSlug/edit.tsx (abridged)
+// app/src/routes/releases/deployment-zones/$zoneSlug/deploy.tsx (abridged)
 export const Route = createFileRoute(
-  '/releases/deployment-zones/$zoneSlug/edit',
+  '/releases/deployment-zones/$zoneSlug/deploy',
 )({
-  component: EditDeploymentZoneDialog,
+  component: DeployReleaseDialogRoute,
   pendingComponent: () => null,
   beforeLoad: async ({ context, params: { zoneSlug } }) => {
     const zones = await context.queryClient.ensureQueryData(
@@ -91,9 +91,9 @@ export const Route = createFileRoute(
   },
 });
 
-function EditDeploymentZoneDialog() {
+function DeployReleaseDialogRoute() {
   const { deploymentZone } = Route.useRouteContext();
-  // …renders <DeploymentZoneFormDialog deploymentZone={deploymentZone} open … />
+  // …renders <DeployReleaseDialog deploymentZone={deploymentZone} open … />
 }
 ```
 
@@ -109,7 +109,7 @@ When the parent path has a single page, its layout route (`route.tsx`) renders t
 routes/releases/deployment-zones/
 ├── route.tsx               # loader, DeploymentZonesPageContent around <Outlet />
 ├── new/index.tsx           # dialog only
-├── $zoneSlug/edit.tsx      # dialog only
+├── $zoneSlug/edit.tsx      # redirect to the page of the zone, where it is edited in place
 └── $zoneSlug/deploy.tsx    # dialog only
 ```
 
@@ -193,81 +193,53 @@ A detail page is a layout route that loads the entity and renders the detail pag
 
 ```txt
 routes/customers/$customerSlug/
-├── route.tsx                    # detail page, ?mode=configure dialog, <Suspense><Outlet /></Suspense>
+├── route.tsx                    # detail page, <Suspense><Outlet /></Suspense>
 ├── index.tsx                    # empty index route
-├── edit.tsx                     # redirect to ?mode=configure
+├── edit.tsx                     # old edit link: redirect to the detail page
 └── instances/new/index.tsx      # dialog route
 ```
 
 `app/src/routes/releases/$releaseSlug/deploy.tsx` is another child dialog of a detail page.
 
-## The `?mode=configure` edit mode
+## Editing an object: in place, and `?mode=configure`
 
-Editing an entity from its detail page does not need a route of its own. The detail layout route validates a `mode` search parameter and shows the edit form while it is `configure`:
+An object that exists is edited on its detail page, one field at a time, where the field is shown: see [editing in place](./editing-in-place.md). Its Overview tab is the edit screen, so there is no Edit button, no edit dialog and no create form opened again in an edit mode. Customers, instances, deployment zones, entitlements, add-ons, published vouchers, the commercial terms of a license version and the general fields of a feature flag are edited this way.
+
+What is not a field stays out of it: a structured editor (a list, rules) keeps a place of its own. The one left behind a search parameter is the configure page of a feature flag, which edits its variants, its default variant and its targeting rules. The detail layout route validates `mode` and draws that page in place of the detail page while it is `configure`:
 
 ```tsx
-// app/src/routes/customers/$customerSlug/route.tsx (abridged)
-const customerDetailSearchSchema = z
+// app/src/routes/feature-flags/$featureFlagSlug/route.tsx (abridged)
+const featureFlagDetailSearchSchema = z
   .object({
     mode: z.enum(['configure']).optional(),
   })
   .loose();
 
-export const Route = createFileRoute('/customers/$customerSlug')({
-  component: CustomerDetailRouteLayout,
-  validateSearch: (search) => customerDetailSearchSchema.parse(search),
-  // beforeLoad and loader: ensureQueryData(customerQueryOptions(customerSlug))
-});
-
-function CustomerDetailRouteLayout() {
-  const { customerSlug } = Route.useParams();
+function FeatureFlagDetailRouteLayout() {
+  const { featureFlagSlug } = Route.useParams();
   const search = Route.useSearch();
-  const { data: customer } = useSuspenseQuery(
-    customerQueryOptions(customerSlug),
+  const { data: featureFlag } = useSuspenseQuery(
+    featureFlagQueryOptions(featureFlagSlug),
   );
 
-  // The dialog stands over any path of the page (its /overview, or the dialog that creates an
-  // instance), so it is told the one it is on, and the page beneath it is that path without
-  // `mode`, never the root of the customer.
-  const pathname = useRouterState({
-    select: (state) => state.location.pathname,
-  });
-  const dialog = useRouteDialog({ pathname, search: { mode: 'configure' } });
-  const closeConfigure = () => {
-    dialog.leave({
-      search: (previous) => ({ ...previous, mode: undefined }),
-      to: '.',
-    });
-  };
+  if (search.mode === 'configure') {
+    return <FeatureFlagConfigurePage featureFlag={featureFlag} />;
+  }
 
   return (
-    <CustomerDetailPageContent customerSlug={customerSlug}>
-      {search.mode === 'configure' ? (
-        <CustomerFormDialog
-          open
-          customer={customer}
-          onSuccess={closeConfigure}
-          onOpenChange={(open) => {
-            if (!open) {
-              closeConfigure();
-            }
-          }}
-        />
-      ) : null}
+    <FeatureFlagDetailPageContent featureFlag={featureFlag} featureFlagSlug={featureFlagSlug}>
       <Suspense fallback={null}>
         <Outlet />
       </Suspense>
-    </CustomerDetailPageContent>
+    </FeatureFlagDetailPageContent>
   );
 }
 ```
 
-- **Opening.** The Edit button is a link to the detail route with `search={{ mode: 'configure' }}` (`app/src/features/customers/components/customer-detail/customer-detail-header.tsx`).
-- **Closing.** The dialog is left by going back to where it was opened from. With no entry below it, the page beneath takes the place of the dialog's entry: the path the person is on and every search parameter but `mode`, so that a tab stays the tab. The hook is given the router's current pathname and `mode: 'configure'`, never the root of the customer, which would make the close do nothing over a tab.
-- **Any tab.** The form belongs to the layout route, so it opens over whichever tab route is active.
+- **Opening.** The action that opens it names what it edits, and is a link to the detail route with `search={{ mode: 'configure' }}` (`features/feature-flags/components/feature-flag-detail/feature-flag-detail-header.tsx`).
 - **Other search parameters.** `.loose()` keeps the keys the schema does not name instead of stripping them (a plain `z.object` drops them), so the parsed search still carries any other parameter of the URL.
-- **Old URLs.** `/customers/$customerSlug/edit` and `/customers/instances/$instanceSlug/edit` redirect to the detail route with `mode: 'configure'`, keeping the other search parameters (`app/src/routes/customers/$customerSlug/edit.tsx`).
-- **Where it is used.** Customers, instances, entitlements and Features show a dialog. The feature flag route shows `FeatureFlagConfigurePage`, a full-page form that replaces the detail page while `mode` is `configure`. A license version shows `LicenseCommercialDialog`, which edits how it is sold and nothing else (the console does not edit the rest of a version); its layout route drops only `mode` on close (`search: (previous) => ({ ...previous, mode: undefined })`, `to: '.'`), since a tab of the version has search of its own.
+- **A small structured editor** opens from local state instead, as the sources of a combined entitlement do (`EntitlementSourcesDialog`, from an "Edit sources" button on its Sources card): it has no address, like the icon dialog of an entitlement.
+- **Old URLs.** The edit addresses that existed (`/customers/$customerSlug/edit`, `/customers/instances/$instanceSlug/edit`, `/releases/deployment-zones/$zoneSlug/edit`) redirect to the detail page, in the place of their entry. A `?mode=configure` left in an old link of another object is ignored: the page shows.
 
 A nested entity can open from a search parameter of its tab in the same way, in a drawer: the Prices tab of a license version opens the drawer of a price from `?price=new` and `?price=<id>`. The tab reads the parameter, so a link can open it and the back button closes it; a link that cannot open it (an unknown id, a published version) is replaced by the tab, once what decides it is known. The drawer is left by the rule of [Leaving the dialog](#leaving-the-dialog): the hook is given the router's current pathname and the parameter as the address holds it, and the page beneath is the tab without the parameter.
 
@@ -379,7 +351,7 @@ The page beneath is the address of the dialog without what opens it. It is given
   ```
 
   Never the `Route.fullPath` of a path that has a param: it holds `$instanceSlug`, which no address equals, and the close would do nothing. Never the router's current pathname either: while the page the person went back to loads, the dialog is still drawn, with the location the router has reached, so an answer that lands then would take wherever the person went for the dialog's address.
-- A dialog opened by a search parameter stands over whichever path of its page the person is on, a tab for instance. It is given the router's current pathname and the parameter with its value as text, as in the `?mode=configure` sample above (`useRouterState({ select: (state) => state.location.pathname })` and `{ mode: 'configure' }`). The parameter is what tells the dialog open. The value is the slug or the id as the address holds it, `'true'` for a flag, and `''` while the parameter is absent, since the hook is called at every render and an absent parameter never matches.
+- A dialog opened by a search parameter stands over whichever path of its page the person is on, a tab for instance. It is given the router's current pathname and the parameter with its value as text, as the drawers of the Entitlements tab of an instance do (`useRouterState({ select: (state) => state.location.pathname })` and `{ history: entitlementSlug }`). The parameter is what tells the dialog open. The value is the slug or the id as the address holds it, `'true'` for a flag, and `''` while the parameter is absent, since the hook is called at every render and an absent parameter never matches.
 
 The hook compares addresses as the router matches them: without regard to capitals, to the slashes at the end of a path or to the way the address encodes a character, and a search value as the text the router's parser reads, so that a slug such as `2024` or `true`, which the router writes between quotes, is the same value. A path is given as the router reads it, with its params decoded, and a search value as text; nothing is encoded or quoted by hand. The one thing it cannot tell is a param that itself holds a percent sign followed by two hex digits: the hook decodes the path of the browser and the path it is given, so that a path built from decoded params is decoded once more. No record of Kaiten has such a slug, which the API holds to lower-case letters, digits and hyphens.
 

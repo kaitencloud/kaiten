@@ -100,7 +100,9 @@ export const WithCreditValue: Story = {
     ).toHaveTextContent('60%');
     const opus = cell(canvasElement, 'starter-v2~claude-opus-4-1');
     await expect(opus).toHaveTextContent('-500%');
-    await expect(within(opus).getByRole('img')).toBeVisible();
+    // The sign is read out with the cell; the icon repeats it to the eye.
+    await expect(opus).toHaveAccessibleName(expect.stringContaining('-500%'));
+    await expect(opus.querySelector('.lucide-trending-down')).toBeVisible();
   },
 };
 

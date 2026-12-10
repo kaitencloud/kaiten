@@ -1,0 +1,93 @@
+# Replace example.invalid URLs, image digests and store references with the
+# values for this installation. No Secret payload belongs in this file.
+api:
+  daprCallbackPort: 3999
+  secret:
+    existingSecret: kaiten-infra-core-runtime
+    existingSecretKey: KAITEN_DATABASE_CONNECTION_STRING
+  middlewares:
+    jwt:
+      enabled: true
+      issuer: https://id.example.invalid
+      jwksUrl: https://id.example.invalid/.well-known/jwks.json
+dapr: {enabled: true}
+cloud:
+  enabled: true
+  retainCDCDeadLetters: true
+  images:
+    api: example.invalid/cloud/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    console: example.invalid/cloud/console@sha256:2222222222222222222222222222222222222222222222222222222222222222
+    adminTools: example.invalid/cloud/admin-tools@sha256:3333333333333333333333333333333333333333333333333333333333333333
+  runtimeDatabase:
+    existingSecret: kaiten-infra-ee-runtime
+  managed:
+    enabled: true
+    storeRef: {kind: SecretStore, name: kaiten-app}
+    vendor:
+      issuerDatabase: {key: cloud/database/core-issuer, property: dsn}
+      clerkBootstrapKey: {key: cloud/vendor/clerk, property: bootstrapKey}
+      clerkApplicationKeys:
+        example: {key: cloud/fleets/example/clerk, property: applicationKey}
+      svixEnvironmentKeys:
+        example: {key: cloud/fleets/example/svix, property: apiKey}
+      webhookSigning: {key: cloud/vendor/signing, property: webhook}
+      clerkSigning: {key: cloud/vendor/signing, property: clerk}
+      serviceAccountAnnotations: {} # provider workload identity, if required
+      platformScopes:
+        - write:organizations
+        - write:tokens
+        - write:deployment_zones
+        - write:entitlements
+        - write:licenses
+        - write:feature_flags
+        - write:instances
+        - write:customers
+        - write:billing
+        - write:customer_sessions
+        - delete:organizations
+        - delete:memberships
+        - delete:users
+      fleets:
+        - {slug: example, name: Example fleet, type: production}
+      registrations:
+        - externalOrganizationId: org_example_fleet
+          customerName: Example customer
+          deploymentZoneSlug: example
+      svix:
+        region: us-east-1
+        readerRole: arn:aws:iam::000000000000:role/example-svix-root-reader
+        rootSecretId: cloud/vendor/root-svix
+        environment: {name: example-kaiten, type: development}
+        onboardingUrl: https://vendor.example.invalid/onboarding
+      exports:
+        storeRef: {kind: SecretStore, name: kaiten-exports}
+        platform: {key: cloud/vendor/platform}
+        zones:
+          example: {key: cloud/vendor/zones/example, property: token}
+  unifiedSaaS:
+    enabled: true
+    profile: vendor
+    settings:
+      kaitenAPIURL: https://vendor.example.invalid/api
+      dogfooding: {apiUrl: https://vendor.example.invalid/api}
+      onboarding: {checkoutZoneSlug: example}
+      clerk:
+        applications: [{name: example}]
+        deleteToken: {enabled: true}
+      svixEnvironments:
+        environments: [{name: example}]
+      svixSigning:
+        webhooks: {enabled: true}
+        clerkWebhook: {enabled: true}
+      ingress:
+        enabled: true
+        host: vendor.example.invalid
+        gatewayName: kaiten-gateway
+        gatewayNamespace: gateway-system
+        kaitenApi: {service: {name: kaiten-api}}
+        paths: [/api/webhooks]
+ingress:
+  enabled: true
+  host: vendor.example.invalid
+  gatewayName: kaiten-gateway
+  gatewayNamespace: gateway-system

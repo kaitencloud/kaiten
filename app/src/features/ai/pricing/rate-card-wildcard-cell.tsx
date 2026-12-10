@@ -8,7 +8,6 @@ import {
   wildcardCoverage,
 } from './engine';
 import { PricingChip } from './pricing-chip';
-import { formatCredits } from './pricing-format';
 import {
   CellAction,
   CellAmount,
@@ -51,16 +50,13 @@ export const WildcardCell = memo(function WildcardCell({
   const button = {
     cell: { licenseSlug: version.slug, modelSlug: null },
     onSelect,
+    position: t('AI.Pricing.wildcard.position', { version: version.name }),
     selected,
   };
 
   if (wildcard === null) {
     return (
-      <RateCardCellButton
-        {...button}
-        flagged={version.flagged}
-        label={t('AI.Pricing.wildcard.label.none', { version: version.name })}
-      >
+      <RateCardCellButton {...button} flagged={version.flagged}>
         {version.flagged ? (
           <CellNote className="text-sm font-semibold text-warning-subtle-foreground">
             {t('AI.Pricing.cell.noRuleRefused')}
@@ -88,21 +84,7 @@ export const WildcardCell = memo(function WildcardCell({
   const rates = labels.rateSummary(wildcard);
 
   return (
-    <RateCardCellButton
-      {...button}
-      label={
-        price.ok
-          ? t('AI.Pricing.wildcard.label.priced', {
-              version: version.name,
-              credits: formatCredits(price.charged),
-              rates,
-            })
-          : t('AI.Pricing.wildcard.label.rates', {
-              version: version.name,
-              rates,
-            })
-      }
-    >
+    <RateCardCellButton {...button}>
       {price.ok ? (
         <CellAmount credits={price.charged} />
       ) : (

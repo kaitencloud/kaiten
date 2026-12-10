@@ -23,6 +23,7 @@ import {
 } from '@/domains/billing';
 import { fetchAllPages, MAX_PAGE_SIZE } from '@/lib/api/pagination';
 import { buildLicensesWithInstancesRows } from '../utils/license-list.utils';
+import { licenseMatrixBaseQueryKey } from './license-matrix-query-options';
 
 export const licensesQueryOptions = allLicensesOptions();
 
@@ -83,6 +84,7 @@ export async function invalidateLicenseLists(queryClient: QueryClient) {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: getLicensesQueryKey() }),
     queryClient.invalidateQueries({ queryKey: aiRateCardQueryKey }),
+    queryClient.invalidateQueries({ queryKey: licenseMatrixBaseQueryKey }),
     queryClient.invalidateQueries({
       queryKey: licensesWithInstancesBaseQueryKey,
     }),
@@ -124,6 +126,7 @@ export async function invalidateLicenseQueries(
   const invalidations: Array<Promise<void>> = [
     queryClient.invalidateQueries({ queryKey: getLicensesQueryKey() }),
     queryClient.invalidateQueries({ queryKey: aiRateCardQueryKey }),
+    queryClient.invalidateQueries({ queryKey: licenseMatrixBaseQueryKey }),
     queryClient.invalidateQueries({
       queryKey: licensesWithInstancesBaseQueryKey,
     }),

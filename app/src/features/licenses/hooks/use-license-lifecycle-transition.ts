@@ -7,11 +7,12 @@ import type { License } from '@/api-client';
 import { archiveLicense, publishLicense, unarchiveLicense } from '@/api-client';
 import { getLicenseQueryKey } from '@/api-client/@tanstack/react-query.gen';
 import { getApiErrorMessage } from '@/lib/errors';
-import { invalidateLicenseLists } from '../queries';
+import { entitlementsQueryOptions, invalidateLicenseLists } from '../queries';
 import {
   getLifecycleTransition,
   type LicenseLifecycleTransition,
 } from '../utils/license-lifecycle.utils';
+import { describeNoteRefusal } from '../utils/license-note-refusals.utils';
 
 export type TransitionVariables = {
   licenseSlug: string;
@@ -66,10 +67,18 @@ export function useLicenseLifecycleTransition(
     },
     // The API says why it refused -- a draft cannot be archived, the default
     // cannot be withdrawn -- and that reason is what the vendor needs. A
-    // refusal usually means the version moved meanwhile, so its detail is
-    // refetched too.
+    // draft with cells still to decide is refused in its own words, with the
+    // entitlements it names. A refusal usually means the version moved
+    // meanwhile, so its detail is refetched too.
     onError: async (error, variables) => {
-      toast.error(getApiErrorMessage(error, t));
+      const catalogue =
+        queryClient.getQueryData(entitlementsQueryOptions.queryKey)?.items ??
+        [];
+      const nameOf = (slug: string) =>
+        catalogue.find((item) => item.slug === slug)?.name ?? slug;
+      toast.error(
+        describeNoteRefusal(error, t, nameOf) ?? getApiErrorMessage(error, t),
+      );
       await queryClient.invalidateQueries({
         queryKey: getLicenseQueryKey({
           path: { licenseSlug: variables.licenseSlug },

@@ -118,7 +118,6 @@ function EntitlementCreateWizard({
   // wizard goes back to it and puts the focus there. A refusal that has no field to be
   // shown on is the hook's `refusal`, which the footer says above the buttons.
   const { form, refusal } = useEntitlementMutationForm(
-    undefined,
     onSuccess,
     recovery,
     (field) => {

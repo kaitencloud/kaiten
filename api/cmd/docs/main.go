@@ -30,7 +30,7 @@ func main() {
 		}
 
 		hooks.OnStart(func() {
-			err = srv.Start()
+			err = srv.Run(context.Background())
 			if err != nil {
 				log.Fatalf("Error starting server: %v", err)
 			}

@@ -8,10 +8,106 @@ happily and then never work, and the place that failure surfaces (a Job in
 CreateContainerConfigError, a DebeziumServer that stays not-Ready) does not
 name the value that would have fixed it.
 */}}
-{{- if and .Values.migrate.enabled (not .Values.migrate.database.connectionString) (not .Values.migrate.database.existingSecret) }}
+{{- $cloud := .Values.cloud }}
+{{- if and $cloud.existingDatabases (not $cloud.enabled) }}
+{{- fail "cloud.existingDatabases requires cloud.enabled" }}
+{{- end }}
+{{- if $cloud.enabled }}
+{{- $db := $cloud.database }}
+{{- if or (ne .Release.Name "kaiten-infra") .Values.reference.enabled }}
+{{- fail "managed Cloud requires release kaiten-infra and cannot be combined with reference mode" }}
+{{- end }}
+{{- if not (and .Values.migrate.enabled .Values.migrate.saas.enabled .Values.debeziumServer.enabled .Values.rabbitmq.enabled) }}
+{{- fail "managed Cloud requires both migrations, RabbitMQ and Debezium" }}
+{{- end }}
+{{- if or .Values.migrate.database.existingSecret .Values.migrate.database.connectionString .Values.migrate.saas.existingSecret .Values.debeziumServer.database.existingSecret (include "kaiten-infra.debeziumCredentialsFromValues" .) }}
+{{- fail "managed Cloud supplies its own ESO bindings; remove inline and existingSecret database overrides" }}
+{{- end }}
+{{- if not (and (has .Values.cloud.storeRef.kind (list "SecretStore" "ClusterSecretStore")) .Values.cloud.storeRef.name) }}
+{{- fail "managed Cloud requires cloud.storeRef kind and name" }}
+{{- end }}
+{{- /* The Cloud admin-tools image, by digest or by one release's tag. The
+Community admin-tools image has no Cloud migration command. */}}
+{{- $migrateImage := .Values.migrate.image }}
+{{- if $migrateImage.reference }}
+{{- if not (regexMatch "^[^[:space:]@]+@sha256:[0-9a-f]{64}$" $migrateImage.reference) }}
+{{- fail "managed Cloud requires migrate.image.reference pinned to the matched Cloud admin-tools digest" }}
+{{- end }}
+{{- else if or (eq (toString $migrateImage.repository) "ghcr.io/kaitencloud/admin-tools") (eq (toString $migrateImage.tag) "latest") (not (regexMatch "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$" (toString $migrateImage.tag))) }}
+{{- fail "managed Cloud requires the Cloud admin-tools image: migrate.image.reference pinned to its digest, or migrate.image.repository (such as ghcr.io/kaitencloud/cloud/admin-tools) and a release migrate.image.tag" }}
+{{- end }}
+{{- if le (int $cloud.migrationDeadlineSeconds) 0 }}
+{{- fail "Cloud requires a positive migration deadline" }}
+{{- end }}
+{{- range $binding, $ref := pick $db "coreMigration" "eeMigration" "coreRuntime" "eeRuntime" }}
+{{- $_ := required (printf "cloud.database.%s.key is required" $binding) $ref.key }}
+{{- end }}
+{{- $bindings := list $db.coreMigration $db.eeMigration $db.coreRuntime $db.eeRuntime }}
+{{- $identities := list }}
+{{- range $ref := $bindings }}
+{{- $identities = append $identities (list $ref.key ($ref.property | default "") | toJson) }}
+{{- end }}
+{{- if $cloud.existingDatabases }}
+{{- if or $cloud.coreBaseline $db.cdcRole }}
+{{- fail "Cloud existing databases use the guarded handoff without cloud.coreBaseline or cdcRole" }}
+{{- end }}
+{{- if eq (index $identities 0) (index $identities 1) }}
+{{- fail "Cloud existing databases require different Core and EE migration provider bindings" }}
+{{- end }}
+{{- if not (and (eq (index $identities 0) (index $identities 2)) (eq (index $identities 1) (index $identities 3))) }}
+{{- fail "Cloud existing runtime credentials must reuse the attested migration provider bindings for each database" }}
+{{- end }}
+{{- else }}
+{{- if not (and (regexMatch "^[1-9][0-9]+$" (toString $cloud.coreBaseline)) $db.cdcRole) }}
+{{- fail "managed Cloud requires a reviewed cloud.coreBaseline and CDC login" }}
+{{- end }}
+{{- if ne (len $identities) (len (uniq $identities)) }}
+{{- fail "managed Cloud requires separate migration and runtime provider bindings" }}
+{{- end }}
+{{- end }}
+{{- $cdcKeys := list "hostname" "dbname" "password" "sslmode" }}
+{{- if $cloud.existingDatabases }}
+{{- $cdcKeys = append $cdcKeys "username" }}
+{{- end }}
+{{- range $key := $cdcKeys }}
+{{- $ref := index $db.cdc $key | default dict }}
+{{- $_ := required (printf "cloud.database.cdc.%s.key is required" $key) $ref.key }}
+{{- end }}
+{{- if ne (len $db.cdc) (len $cdcKeys) }}
+{{- fail (printf "Cloud CDC accepts only these provider refs: %s" (join ", " $cdcKeys)) }}
+{{- end }}
+{{- if and (not $cloud.existingDatabases) .Values.rabbitmq.topology.queues }}
+{{- fail "managed Cloud declares the Core queue and DLQ; remove legacy queue overrides after verifying the retired queue can be pruned" }}
+{{- end }}
+{{- $rep := .Values.debeziumServer.replication }}
+{{- if and (not $cloud.existingDatabases) (not (and (eq $rep.publicationAutocreateMode "disabled") (eq $rep.tableInclude "public.outbox_events") (eq $rep.schemaInclude "public") (eq $rep.skippedOperations "u,d,t") (eq .Values.debeziumServer.storage.type "persistent") (eq .Values.debeziumServer.sink.exchange "kaiten.events"))) }}
+{{- fail "managed Cloud requires the Core outbox, migrator-owned publication (autocreate disabled), insert-only CDC and persistent offsets" }}
+{{- end }}
+{{- end }}
+{{- if and (not .Values.cloud.enabled) .Values.migrate.enabled (not .Values.migrate.database.connectionString) (not .Values.migrate.database.existingSecret) }}
 {{- fail "migrate.enabled=true needs the database connection string from one of two places: set migrate.database.connectionString and this chart renders the Secret holding it, or set migrate.database.existingSecret to the name of a Secret you created yourself (with migrate.database.existingSecretKey if the key is not KAITEN_DATABASE_CONNECTION_STRING). Or set migrate.enabled=false and run the migrations another way." }}
 {{- end }}
-{{- if and .Values.debeziumServer.enabled (not (include "kaiten-infra.debeziumCredentialsFromValues" .)) (not .Values.debeziumServer.database.existingSecret) }}
+{{- if .Values.migrate.saas.enabled }}
+{{- if and (not .Values.cloud.enabled) (not (and .Values.migrate.enabled .Values.migrate.database.existingSecret .Values.migrate.saas.existingSecret .Values.migrate.saas.existingSecretKey)) }}
+{{- fail "migrate.saas.enabled requires the existing Core and SaaS migration Secret references and the enabled infra hook" }}
+{{- end }}
+{{- if and (not .Values.cloud.enabled) (eq .Values.migrate.database.existingSecret .Values.migrate.saas.existingSecret) (eq .Values.migrate.database.existingSecretKey .Values.migrate.saas.existingSecretKey) }}
+{{- fail "the Cloud migration hook requires distinct Core and SaaS credential bindings" }}
+{{- end }}
+{{- $pinPattern := "^[0-9a-f]{64}$" }}
+{{- if not (and (kindIs "string" .Values.migrate.coreTargetFingerprint) (regexMatch $pinPattern (toString .Values.migrate.coreTargetFingerprint))) }}
+{{- fail "the Cloud migration hook requires migrate.coreTargetFingerprint as a 64-character lowercase SHA-256 hex string" }}
+{{- end }}
+{{- if not (and (kindIs "string" .Values.migrate.saasTargetFingerprint) (regexMatch $pinPattern (toString .Values.migrate.saasTargetFingerprint))) }}
+{{- fail "the Cloud migration hook requires migrate.saasTargetFingerprint as a 64-character lowercase SHA-256 hex string" }}
+{{- end }}
+{{- if eq .Values.migrate.coreTargetFingerprint .Values.migrate.saasTargetFingerprint }}
+{{- fail "the Cloud migration hook requires distinct Core and SaaS target fingerprints" }}
+{{- end }}
+{{- else if or .Values.migrate.allowCorePending .Values.migrate.coreTargetFingerprint .Values.migrate.saasTargetFingerprint }}
+{{- fail "migrate.allowCorePending and target fingerprints are only used by the Cloud migration hook" }}
+{{- end }}
+{{- if and (not .Values.cloud.enabled) .Values.debeziumServer.enabled (not (include "kaiten-infra.debeziumCredentialsFromValues" .)) (not .Values.debeziumServer.database.existingSecret) }}
 {{- fail "debeziumServer.enabled=true needs database credentials from one of two places: fill in debeziumServer.database.credentials (hostname, dbname, username, password, sslmode) and this chart renders the Secret, or set debeziumServer.database.existingSecret to the name of a Secret you created yourself holding those same keys. Or set debeziumServer.enabled=false." }}
 {{- end }}
 {{- if and .Values.migrate.database.connectionString .Values.migrate.database.existingSecret }}
@@ -64,5 +160,67 @@ debeziumServer.heartbeat in values.yaml. Zero is Debezium's own "disabled".
 {{- if and .Values.debeziumServer.enabled (eq .Values.debeziumServer.storage.type "persistent") }}
 {{- if not (dig "fsGroup" nil (.Values.debeziumServer.podSecurityContext | default dict)) }}
 {{- fail "debeziumServer.storage.type=persistent needs debeziumServer.podSecurityContext.fsGroup: the image runs as uid 185 and a fresh PVC mounts root-owned 755, so without it the container cannot create its offsets file. It will still start and still report Ready -- and its replication slot will retain WAL until the database disk fills. Keep the default (fsGroup: 185), or set one that the image's user belongs to. Ephemeral storage (storage.type=ephemeral) does not need it." }}
+{{- end }}
+{{- end }}
+{{- if .Values.reference.enabled }}
+{{- $ref := .Values.reference }}
+{{- if and $ref.controllers.debezium (eq .Release.Namespace "debezium-system") }}
+{{- fail "use a separate application namespace from the bundled debezium-system namespace" }}
+{{- end }}
+{{- if not (has $ref.phase (list "control-planes" "rabbitmq-controllers" "broker" "foundation")) }}
+{{- fail "reference.phase must be control-planes, rabbitmq-controllers, broker or foundation" }}
+{{- end }}
+{{- if ne $ref.controllers.rabbitmqCluster $ref.controllers.rabbitmqTopology }}
+{{- fail "bundle both RabbitMQ operators under the same namespace owner, or reuse both" }}
+{{- end }}
+{{- if .Values.migrate.enabled }}
+{{- fail "reference profile never runs the legacy infra schema migration hook; use the platform preparation Job" }}
+{{- end }}
+{{- if not (and (eq .Values.debeziumServer.sink.exchange "kaiten.events") (eq .Values.debeziumServer.replication.tableInclude "public.outbox_events") (eq .Values.debeziumServer.replication.publicationAutocreateMode "disabled")) }}
+{{- fail "reference profile requires the Core topic/table and a preconfigured publication (autocreate disabled)" }}
+{{- end }}
+{{- if ne .Values.debeziumServer.replication.schemaInclude "public" }}
+{{- fail "reference CDC requires debeziumServer.replication.schemaInclude=public to capture the Core outbox" }}
+{{- end }}
+{{- if ne .Values.debeziumServer.replication.skippedOperations "u,d,t" }}
+{{- fail "reference CDC requires debeziumServer.replication.skippedOperations=u,d,t to capture inserts" }}
+{{- end }}
+{{- if not (and (le (len $ref.daprAppId) 63) (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" $ref.daprAppId)) }}
+{{- fail "reference.daprAppId must be a DNS label matching the platform pod annotation" }}
+{{- end }}
+{{- $pub := required "reference.rabbitmqPublisherSecret is required" $ref.rabbitmqPublisherSecret }}
+{{- $sub := required "reference.rabbitmqSubscriberSecret is required" $ref.rabbitmqSubscriberSecret }}
+{{- if eq $pub $sub }}
+{{- fail "reference profile needs distinct publisher and subscriber Secrets" }}
+{{- end }}
+{{- if and $ref.postgres.enabled (or (not .Values.debeziumServer.database.existingSecret) (not $ref.postgres.adminSecret) (not $ref.postgres.runtimeSecret) (not $ref.postgres.migrationSecret)) }}
+{{- fail "bundled PostgreSQL requires distinct admin, runtime, migration and CDC Secrets" }}
+{{- end }}
+{{- if not .Values.rabbitmq.enabled }}
+{{- $_ := include "kaiten-infra.referenceBroker" . }}
+{{- end }}
+{{- if .Values.debeziumServer.enabled }}
+{{- if or .Release.IsInstall (ne $ref.phase "foundation") }}
+{{- fail "activate reference CDC only on an upgrade of the ready foundation after platform schema preparation" }}
+{{- end }}
+{{- if not (and $ref.schemaCheck.image $ref.schemaCheck.runtimeSecret .Values.debeziumServer.database.existingSecret) }}
+{{- fail "reference CDC requires a matched schemaCheck.image, runtimeSecret and separate debeziumServer.database.existingSecret" }}
+{{- end }}
+{{- if ne .Values.debeziumServer.storage.type "persistent" }}
+{{- fail "reference CDC requires persistent offset storage; refusing to start with offsets that disappear on restart" }}
+{{- end }}
+{{- if and $ref.postgres.enabled (ne $ref.schemaCheck.runtimeSecret $ref.postgres.runtimeSecret) }}
+{{- fail "bundled PostgreSQL schema check must use its runtime Secret" }}
+{{- end }}
+{{- end }}
+{{- if and .Release.IsInstall (ne $ref.phase "control-planes") }}
+{{- fail "start a new reference release at control-planes; later phases require an upgrade" }}
+{{- end }}
+{{- $secrets := compact (list $pub $sub $ref.postgres.adminSecret $ref.postgres.runtimeSecret $ref.postgres.migrationSecret .Values.debeziumServer.database.existingSecret) }}
+{{- if ne (len $secrets) (len (uniq $secrets)) }}
+{{- fail "reference database and broker authority must use separate named Secrets" }}
+{{- end }}
+{{- if and $ref.schemaCheck.runtimeSecret (has $ref.schemaCheck.runtimeSecret (list $pub $sub $ref.postgres.adminSecret $ref.postgres.migrationSecret .Values.debeziumServer.database.existingSecret)) }}
+{{- fail "schemaCheck.runtimeSecret must not be a privileged or transport Secret" }}
 {{- end }}
 {{- end }}

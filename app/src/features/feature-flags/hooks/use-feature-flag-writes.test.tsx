@@ -12,7 +12,6 @@ import {
 // For its side effect: the REST client then throws an `ApiError`, which carries the
 // words of the API's refusal.
 import '@/lib/api/bootstrap';
-import { useFeatureFlagRename } from './use-feature-flag-rename';
 import { useToggleFeatureFlag } from './use-toggle-feature-flag';
 
 const { cacheMock, toastError, toastSuccess } = vi.hoisted(() => ({
@@ -145,41 +144,5 @@ describe('switching a flag from the list', () => {
     );
     expect(updates).toEqual([]);
     expect(toastSuccess).not.toHaveBeenCalled();
-  });
-});
-
-describe('renaming a flag from its page', () => {
-  it('sends the name on top of the flag as the API holds it', async () => {
-    const { result } = renderHook(() => useFeatureFlagRename(opened), {
-      wrapper,
-    });
-    stored = {
-      ...opened,
-      enabled: false,
-      targetings: [rule],
-    } as unknown as FeatureFlag;
-
-    await act(() => result.current('Checkout v2'));
-
-    expect(updates).toEqual([
-      {
-        body: expect.objectContaining({
-          enabled: false,
-          name: 'Checkout v2',
-          targetings: [rule],
-        }),
-        featureFlagSlug: 'new-checkout',
-      },
-    ]);
-  });
-
-  it('rejects when the flag was deleted meanwhile, and writes nothing', async () => {
-    const { result } = renderHook(() => useFeatureFlagRename(opened), {
-      wrapper,
-    });
-    gone();
-
-    await expect(act(() => result.current('Checkout v2'))).rejects.toBeDefined();
-    expect(updates).toEqual([]);
   });
 });

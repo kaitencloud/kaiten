@@ -158,7 +158,10 @@ export function useVoucherForm({
           ? await update.mutateAsync({ body, path: { voucherId: saved.id } })
           : await (recovery
               ? recovery.send(created, {
-                  created: (voucher) => ({ id: voucher.id, label: voucher.name }),
+                  created: (voucher) => ({
+                    id: voucher.id,
+                    label: voucher.name,
+                  }),
                   followUp: intent.current === 'publish',
                 })
               : created());

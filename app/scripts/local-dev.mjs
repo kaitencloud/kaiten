@@ -9,10 +9,12 @@ const root = resolve(app, '..');
 export function configuration(args, inherited = process.env) {
   const { values } = parseArgs({ args, options: {
     mode: { type: 'string', default: 'mock' }, port: { type: 'string', default: '3102' },
+    edition: { type: 'string', default: 'ce' },
     'api-url': { type: 'string', default: 'http://127.0.0.1:6060/api' },
     credentials: { type: 'string' }, enterprise: { type: 'boolean' }, check: { type: 'boolean' },
   } });
   if (!['mock', 'real'].includes(values.mode)) throw new Error('--mode must be mock or real');
+  if (!['ce', 'cloud'].includes(values.edition)) throw new Error('--edition must be ce or cloud');
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Use an unprivileged port 1024..65535');
   const api = new URL(values['api-url']);
@@ -22,6 +24,7 @@ export function configuration(args, inherited = process.env) {
   const env = Object.fromEntries(['PATH', 'HOME', 'TMPDIR'].filter(key => inherited[key]).map(key => [key, inherited[key]]));
   Object.assign(env, {
     NODE_ENV: 'development', COREPACK_ENABLE_NETWORK: '0', COREPACK_ENABLE_AUTO_PIN: '0',
+    KAITEN_CONSOLE_EDITION: values.edition,
     VITE_API_URL: values.mode === 'mock' ? '/api' : api.href.replace(/\/$/, ''),
     VITE_LOCAL_AUTH: String(values.mode === 'real'), VITE_E2E_BYPASS_AUTH: String(values.mode === 'mock'),
     VITE_MOCK_API: String(values.mode === 'mock'), VITE_E2E_MSW: 'false', VITE_MOCK_NOTIFICATIONS: String(values.mode === 'mock'),
@@ -69,7 +72,9 @@ async function main() {
   const { writeFileSync } = await import('node:fs');
   const config = resolve(empty, 'vite.config.mjs');
   writeFileSync(config, `import config from ${JSON.stringify(resolve(app, 'vite.config.ts'))};\nexport default { ...config, envDir: false };\n`);
-  console.log(`Local ${values.mode}${values.enterprise ? ' Enterprise' : ' OSS'} console: http://127.0.0.1:${port}`);
+  const label = values.edition === 'cloud' ? 'SaaS' : values.enterprise ? 'Enterprise' : 'OSS';
+  const host = new URL(values['api-url']).hostname === 'localhost' ? 'localhost' : '127.0.0.1';
+  console.log(`Local ${values.mode} ${label} console: http://${host}:${port}`);
   const child = spawn(resolve(root, 'node_modules/.bin/vp'), ['dev', '--config', config, '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
     { cwd: app, env, stdio: 'inherit', detached: true });
   let escalation;

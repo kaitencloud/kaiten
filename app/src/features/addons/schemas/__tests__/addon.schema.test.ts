@@ -3,9 +3,7 @@ import { buildAddon } from '../../../../../e2e/app/_support/fixtures';
 import {
   addonFormSchema,
   addonFormValuesToCreateBody,
-  addonFormValuesToUpdateBody,
   addonToChangesBody,
-  addonToFormValues,
   initialAddonFormValues,
 } from '../addon.schema';
 
@@ -33,29 +31,6 @@ describe('what the form of a version opens with', () => {
     expect(
       initialAddonFormValues({ name: 'Extra seats', pricingType: 'CUSTOM' }),
     ).toMatchObject({ name: 'Extra seats', pricingType: 'CUSTOM' });
-  });
-
-  it('is the version as it is when it is an existing one', () => {
-    const addon = buildAddon({
-      description: 'Five seats',
-      familySlug: 'extra-seats',
-      maxQuantity: 10,
-      name: 'Extra seats',
-      slug: 'extra-seats',
-      versionName: '2026',
-    });
-
-    expect(addonToFormValues(addon)).toEqual({
-      createAsDraft: false,
-      description: 'Five seats',
-      increaseBilling: 'TRUE_UP',
-      maxQuantity: 10,
-      name: 'Extra seats',
-      pricingType: 'PAID',
-      slug: 'extra-seats',
-      versionName: '2026',
-    });
-    expect(addonToFormValues(buildAddon({ familySlug: 'f', name: 'N', slug: 's' })).maxQuantity).toBeNaN();
   });
 });
 
@@ -124,28 +99,9 @@ describe('the body of a new version', () => {
   });
 });
 
+// What an edit in place restates: the version as it is, with only the edited member
+// changed on top of it (`useSaveAddonFields`).
 describe('the body of an update', () => {
-  const addon = buildAddon({ familySlug: 'f', isDefault: true, name: 'N', slug: 's' });
-
-  it('says everything, since the API replaces what the version has and clears a member that is left out', () => {
-    expect(
-      addonFormValuesToUpdateBody(
-        values({ description: 'More', maxQuantity: Number.NaN, versionName: '' }),
-        addon,
-      ),
-    ).toEqual({
-      description: 'More',
-      isDefault: true,
-      maxQuantity: undefined,
-      name: 'Extra seats',
-      versionName: undefined,
-    });
-  });
-
-  it('keeps the default flag the version has: the action of its row moves it', () => {
-    expect(addonFormValuesToUpdateBody(values(), { isDefault: false }).isDefault).toBe(false);
-  });
-
   it('restates a version as it is, with the default flag set as asked', () => {
     const version = buildAddon({
       description: 'Five seats',

@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '../_support/app-test';
+import { expect, expectToast, test } from '../_support/app-test';
+import { EntitlementDetailDriver } from '../_support/drivers/entitlement-detail.driver';
 import { EntitlementFormDriver } from '../_support/drivers/entitlement-form.driver';
 import { EntitlementsListDriver } from '../_support/drivers/entitlements-list.driver';
 import { installEntitlementAppMocks } from '../_support/mocks/install-entitlement-app-mocks';
@@ -148,27 +149,23 @@ test('reports a slug that another entitlement already uses', async ({
   await expect(page).toHaveURL('/catalog/entitlements/storage-reads');
 });
 
-test('shows the slug of an existing entitlement, locked, and saves without it', async ({
+// The slug is set at creation and never changes: an edit in place leaves it out of the
+// update, which the API would refuse if it named another one.
+test('saves an edit in place of an existing entitlement without its slug', async ({
   page,
 }) => {
   const model = createEntitlementsListModel();
-  const form = new EntitlementFormDriver(page);
+  const detail = new EntitlementDetailDriver(page);
   const updated = recordEntitlementBodies(page, 'PUT');
 
   await installEntitlementAppMocks(page, model);
-  await page.goto('/catalog/entitlements/advanced-analytics?mode=configure');
+  await detail.goto('advanced-analytics');
+  await detail.expectLoaded('Advanced Analytics');
 
-  await expect(form.slugField()).toHaveValue('advanced-analytics');
-  await expect(form.slugField()).toBeDisabled();
-  await expect(form.slugField()).toHaveAccessibleDescription(
-    /Set when the entitlement was created/,
-  );
+  await detail.editField('Edit name', 'Advanced Analytics Plus');
 
-  await form.nameField().fill('Advanced Analytics Plus');
-  await form.updateButton().click();
-
-  // A BOOLEAN entitlement has a single step: the update lands on its page,
-  // under the slug it was created with.
+  await expectToast(page, 'Change saved: Name');
+  await detail.expectLoaded('Advanced Analytics Plus');
   await expect(page).toHaveURL('/catalog/entitlements/advanced-analytics');
   expect(updated).toHaveLength(1);
   expect(updated[0]).toMatchObject({ name: 'Advanced Analytics Plus' });

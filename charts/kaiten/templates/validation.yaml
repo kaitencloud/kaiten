@@ -18,9 +18,224 @@ code, and code nobody calls is exactly the failure this file fixes.
 {{- include "kaiten.validatePlatformCredential" . }}
 {{- include "kaiten.validateApiConfig" . }}
 {{- include "kaiten.validateApiSecret" . }}
+{{- if .Values.migrate.enabled }}
+{{- if not (and .Values.migrate.database.existingSecret .Values.migrate.database.existingSecretKey) }}
+{{- fail "migrate.enabled=true requires migrate.database.existingSecret and existingSecretKey for the migration DSN" }}
+{{- end }}
+{{- if eq .Values.migrate.database.existingSecret (include "kaiten.apiSecretName" .) }}
+{{- fail "migrate.database.existingSecret must not be the API runtime Secret: use a separate migration role" }}
+{{- end }}
+{{- end }}
+{{- if .Values.usageLedgerPartitions.enabled }}
+{{- $p := .Values.usageLedgerPartitions }}
+{{- $name := required "usageLedgerPartitions.database.existingSecret must name the schema owner DSN" $p.database.existingSecret }}
+{{- if not (and $p.schedule $p.database.existingSecretKey) }}
+{{- fail "usageLedgerPartitions requires schedule and database.existingSecretKey" }}
+{{- end }}
+{{- if or (eq $name (include "kaiten.apiSecretName" .)) (eq $name .Values.api.daprCallbackSecret) (eq $name .Values.bootstrap.platformCredential.databaseSecret.name) }}
+{{- fail "usageLedgerPartitions must not reuse an API runtime, callback or bootstrap Secret" }}
+{{- end }}
+{{- if .Values.api.enabled }}
+{{- if ne (toString (index .Values.api.env "KAITEN_USAGE_LEDGER_EXTERNAL_PARTITIONS")) "true" }}
+{{- fail "usageLedgerPartitions with api.enabled=true requires api.env.KAITEN_USAGE_LEDGER_EXTERNAL_PARTITIONS=true" }}
+{{- end }}
+{{- range .Values.api.extraEnv }}
+{{- if eq .name "KAITEN_USAGE_LEDGER_EXTERNAL_PARTITIONS" }}
+{{- fail "do not override KAITEN_USAGE_LEDGER_EXTERNAL_PARTITIONS in api.extraEnv when usageLedgerPartitions is enabled" }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- if and .Values.ingress.enabled (not .Values.api.middlewares.jwt.enabled) }}
 {{- fail "api.middlewares.jwt.enabled must be true when ingress is enabled — the ingress publishes this API on a hostname, and the JWT SecurityPolicy is what makes the published routes ask for an identity" }}
 {{- end }}
 {{- if and .Values.ingress.enabled (not (and .Values.ingress.host .Values.ingress.gatewayName .Values.ingress.gatewayNamespace)) }}
 {{- fail "ingress.enabled=true requires ingress.host, ingress.gatewayName and ingress.gatewayNamespace — SecurityPolicy and BackendTrafficPolicy gate on host alone, while the HTTPRoutes they target also need the gateway, so a blank gateway renders policies pointing at routes that do not exist and publishes nothing on the hostname" }}
+{{- end }}
+{{- if .Values.api.daprCallbackSecret }}
+{{- if ne .Values.api.daprCallbackSecret (index .Values.api.podAnnotations "dapr.io/app-token-secret" | default "") }}
+{{- fail "api.daprCallbackSecret must match the sidecar's dapr.io/app-token-secret annotation" }}
+{{- end }}
+{{- if or (eq .Values.api.daprCallbackSecret (include "kaiten.apiSecretName" .)) (eq .Values.api.daprCallbackSecret .Values.migrate.database.existingSecret) }}
+{{- fail "api.daprCallbackSecret must not reuse a database Secret" }}
+{{- end }}
+{{- end }}
+{{- $cloud := .Values.cloud }}
+{{- if $cloud.managed.enabled }}
+{{- include "kaiten.managed.validate" . }}
+{{- end }}
+{{- include "kaiten.existingCredentials.validate" . }}
+{{- $loopback := .Values.api.daprCallbackPort }}
+{{- if and $loopback (ne (toString $loopback) "0") }}
+{{- if not (and $cloud.enabled .Values.api.enabled .Values.dapr.enabled (not $cloud.retainedSaaS.enabled)) }}
+{{- fail "api.daprCallbackPort requires the Cloud Core API with Dapr enabled" }}
+{{- end }}
+{{- include "kaiten.validateDaprLoopback" . }}
+{{- else }}
+{{- $loopback = false }}
+{{- end }}
+{{- if not $cloud.enabled }}
+{{- if or $cloud.migrate.enabled $cloud.demoStatusEnabled $cloud.retainCDCDeadLetters $cloud.runtimeDatabase.existingSecret $cloud.svixCatalogue.enabled $cloud.retainedSaaS.enabled $cloud.retainedSaaS.runHooks $cloud.unifiedSaaS.enabled }}
+{{- fail "SaaS database, migration, demo-status, dead-letter retention, catalogue and retained-role bindings require cloud.enabled=true" }}
+{{- end }}
+{{- else }}
+{{- /* Each Cloud image is a digest-pinned reference, or comes from one release:
+cloud.images.registry and cloud.images.tag, set together, never latest. */}}
+{{- $release := and $cloud.images.registry $cloud.images.tag }}
+{{- if and (or $cloud.images.registry $cloud.images.tag) (not $release) }}
+{{- fail "cloud.images.registry and cloud.images.tag are set together" }}
+{{- end }}
+{{- if $release }}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9]+([._-][a-z0-9]+)*)+/?$" (toString $cloud.images.registry)) }}
+{{- fail "cloud.images.registry must be a registry path such as ghcr.io/kaitencloud/cloud" }}
+{{- end }}
+{{- if or (eq (toString $cloud.images.tag) "latest") (not (regexMatch "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$" (toString $cloud.images.tag))) }}
+{{- fail "cloud.images.tag must name one Cloud release, such as 26.12.0, not latest" }}
+{{- end }}
+{{- end }}
+{{- $selected := list }}
+{{- range $role := list "api" "console" "adminTools" }}
+{{- $image := index $cloud.images $role | default "" }}
+{{- if and $image (not (regexMatch "^[^[:space:]@]+@sha256:[0-9a-f]{64}$" $image)) }}
+{{- fail (printf "cloud.images.%s must be a digest-pinned Cloud image reference" $role) }}
+{{- end }}
+{{- if not (or $image $release) }}
+{{- fail (printf "cloud.images.%s must be a digest-pinned Cloud image reference, or set cloud.images.registry and cloud.images.tag" $role) }}
+{{- end }}
+{{- $selected = append $selected (include "kaiten.cloudImage" (list $ $role)) }}
+{{- end }}
+{{- if ne (len (uniq $selected)) 3 }}
+{{- fail "cloud.images must select three distinct API, console and admin images" }}
+{{- end }}
+{{- if and $cloud.retainedSaaS.runHooks (not $cloud.retainedSaaS.enabled) }}
+{{- fail "retained SaaS hooks require the retained SaaS role" }}
+{{- end }}
+{{- if $cloud.retainedSaaS.enabled }}
+{{- if ne .Release.Name "saas-api" }}
+{{- fail "retained SaaS replaces the existing saas-api release; a new release could duplicate its Dapr consumer" }}
+{{- end }}
+{{- if or .Values.api.enabled .Values.app.enabled .Values.ingress.enabled .Values.dapr.enabled .Values.migrate.enabled $cloud.migrate.enabled $cloud.demoStatusEnabled $cloud.svixCatalogue.enabled .Values.usageLedgerPartitions.enabled .Values.bootstrap.platformCredential.enabled $cloud.runtimeDatabase.existingSecret }}
+{{- fail "retained SaaS role must not render the Core, preview or standalone operator resources" }}
+{{- end }}
+{{- if not (.Files.Get "files/retained-saas/values.yaml") }}
+{{- fail "retained SaaS requires the Cloud chart source" }}
+{{- end }}
+{{- $settings := (include "kaiten.retainedSaaS.values" . | fromYaml).Values }}
+{{- if and $settings.dapr.enabled (ne $settings.dapr.appId "saas-api") }}
+{{- fail "retained SaaS must keep the existing saas-api Dapr app ID" }}
+{{- end }}
+{{- end }}
+{{- if and .Values.dapr.enabled (has "saas-api" .Values.dapr.extraScopes) }}
+{{- if not $cloud.retainCDCDeadLetters }}
+{{- fail "Cloud split SaaS requires dead-letter retention on Core" }}
+{{- end }}
+{{- if le (int .Values.dapr.cdc.retry.maxRetries) 0 }}
+{{- fail "Cloud split SaaS requires a positive, bounded CDC retry count" }}
+{{- end }}
+{{- end }}
+{{- if and $cloud.retainCDCDeadLetters (not (and .Values.api.enabled .Values.dapr.enabled (or $loopback .Values.api.daprCallbackSecret))) }}
+{{- fail "Cloud dead-letter retention requires Core API and protected Dapr callbacks" }}
+{{- end }}
+{{- if $cloud.unifiedSaaS.enabled }}
+{{- if not $cloud.retainCDCDeadLetters }}
+{{- fail "unified SaaS requires retention on a verified existing CDC dead-letter binding" }}
+{{- end }}
+{{- if or (not .Values.api.enabled) (not .Values.app.enabled) (not .Values.dapr.enabled) (not (or $loopback .Values.api.daprCallbackSecret)) $cloud.retainedSaaS.enabled }}
+{{- fail "unified SaaS requires API, Console, protected Dapr callbacks, and no retained SaaS Deployment" }}
+{{- end }}
+{{- if or .Values.migrate.enabled $cloud.migrate.enabled $cloud.svixCatalogue.enabled .Values.bootstrap.platformCredential.enabled .Values.usageLedgerPartitions.enabled (has "saas-api" .Values.dapr.extraScopes) }}
+{{- fail "unified SaaS must not render migration or bootstrap jobs, or scope the broker to saas-api" }}
+{{- end }}
+{{- if not (and $cloud.runtimeDatabase.existingSecret $cloud.runtimeDatabase.existingSecretKey) }}
+{{- fail "unified SaaS requires an independently owned SaaS runtime Secret and key" }}
+{{- end }}
+{{- $settings := (include "kaiten.retainedSaaS.values" . | fromYaml).Values }}
+{{- $profile := $cloud.unifiedSaaS.profile }}
+{{- if not (has $profile (list "fleet" "vendor")) }}
+{{- fail "cloud.unifiedSaaS.profile must be fleet or vendor" }}
+{{- end }}
+{{- if or $settings.bootstrap.enabled $settings.externalSecrets.enabled $settings.zoneTokenPush.enabled $settings.env }}
+{{- fail "unified SaaS uses existing credentials and must not provision, distribute credentials, or override SaaS env" }}
+{{- end }}
+{{- if eq $profile "vendor" }}
+{{- if not $loopback }}
+{{- fail "unified vendor requires a pod-local Dapr callback port" }}
+{{- end }}
+{{- include "saas-api.validateUnifiedVendor" (include "kaiten.retainedSaaS.values" . | fromYaml) }}
+{{- else if or $settings.onboarding.enabled $settings.clerk.deleteToken.enabled $settings.clerk.applications $settings.svixEnvironments.environments $settings.svixSigning.webhooks.enabled $settings.svixSigning.clerkWebhook.enabled }}
+{{- fail "unified fleet profile does not support vendor callbacks or credential maps" }}
+{{- end }}
+{{- if or (not $settings.kaitenAPIURL) (not $settings.svixApiKey.existingSecret) (not $settings.svixApiKey.key) (not $settings.dogfooding.enabled) (not $settings.dogfooding.apiUrl) (not $settings.dogfooding.tokenSecretName) (not $settings.dogfooding.tokenSecretKey) }}
+{{- fail "unified SaaS requires the retained Core URL, an explicit control-plane API URL and existing Svix and dogfooding key references" }}
+{{- end }}
+{{- if or (not $settings.service.port) (eq (toString $settings.service.port) (toString .Values.api.service.port)) (eq (toString $settings.service.port) (toString .Values.api.service.platformPort)) }}
+{{- fail "unified SaaS requires a port distinct from Core HTTP and Platform" }}
+{{- end }}
+{{- end }}
+{{- $rt := $cloud.runtimeDatabase }}
+{{- $ddl := $cloud.migrate.database }}
+{{- if and .Values.api.enabled (or $cloud.demoStatusEnabled $rt.existingSecret) (not (and $rt.existingSecret $rt.existingSecretKey)) }}
+{{- fail "the Cloud API requires a dedicated runtime database Secret and key" }}
+{{- end }}
+{{- $other := list (include "kaiten.apiSecretName" .) .Values.migrate.database.existingSecret .Values.usageLedgerPartitions.database.existingSecret .Values.bootstrap.platformCredential.databaseSecret.name .Values.bootstrap.platformCredential.secret.name .Values.api.daprCallbackSecret }}
+{{- if or (and $rt.existingSecret (has $rt.existingSecret $other)) (and $ddl.existingSecret (or (eq $ddl.existingSecret $rt.existingSecret) (has $ddl.existingSecret $other))) }}
+{{- fail "Cloud SaaS runtime and migration Secrets must be distinct from each other, Core, bootstrap and callback Secrets" }}
+{{- end }}
+{{- if $cloud.migrate.enabled }}
+{{- if or .Values.api.enabled .Values.app.enabled }}
+{{- fail "cloud.migrate.enabled is a preparation stage: disable both api and app before rendering the SaaS Job" }}
+{{- end }}
+{{- if not (and $ddl.existingSecret $ddl.existingSecretKey) }}
+{{- fail "the SaaS migration Job requires a dedicated database Secret and key" }}
+{{- end }}
+{{- $sa := $cloud.migrate.serviceAccountName }}
+{{- if or (not $sa) (has $sa (list "default" (include "kaiten.apiFullname" .) (include "kaiten.platformCredentialServiceAccountName" .))) }}
+{{- fail "the SaaS migration Job requires a separate existing ServiceAccount" }}
+{{- end }}
+{{- end }}
+{{- $catalogue := $cloud.svixCatalogue }}
+{{- if $catalogue.enabled }}
+{{- if or .Values.api.enabled .Values.app.enabled .Values.ingress.enabled .Values.dapr.enabled .Values.migrate.enabled $cloud.migrate.enabled .Values.usageLedgerPartitions.enabled .Values.bootstrap.platformCredential.enabled }}
+{{- fail "cloud.svixCatalogue is a separate operator phase with no serving, ingress, Dapr or DB jobs" }}
+{{- end }}
+{{- if not (has $catalogue.origin (list "https://api.svix.com" "https://api.us.svix.com" "https://api.eu.svix.com" "https://api.in.svix.com" "https://api.ca.svix.com" "https://api.au.svix.com")) }}
+{{- fail "cloud.svixCatalogue requires an allowed Svix HTTPS origin" }}
+{{- end }}
+{{- if or (not (regexMatch "^[0-9a-f]{64}$" $catalogue.specSHA256)) (not (regexMatch "^[0-9a-f]{64}$" $catalogue.keySHA256)) (not $catalogue.specConfigMap) (not $catalogue.keySecret) }}
+{{- fail "cloud.svixCatalogue requires local spec and key references and both SHA-256 pins" }}
+{{- end }}
+{{- if or (not $catalogue.serviceAccountName) (has $catalogue.serviceAccountName (list "default" $cloud.migrate.serviceAccountName (include "kaiten.apiFullname" .) (include "kaiten.platformCredentialServiceAccountName" .))) }}
+{{- fail "cloud.svixCatalogue requires a separate existing ServiceAccount" }}
+{{- end }}
+{{- if has $catalogue.keySecret (concat $other (list $rt.existingSecret $ddl.existingSecret)) }}
+{{- fail "cloud.svixCatalogue must use a dedicated key Secret" }}
+{{- end }}
+{{- end }}
+{{- $reserved := list "SAAS_API_DATABASE_CONNECTION_STRING" "KAITEN_EE_DEMO_STATUS_ENABLED" "KAITEN_EE_UNIFIED_SAAS" "KAITEN_EE_UNIFIED_SAAS_PROFILE" "KAITEN_EE_RETAIN_CDC_DEAD_LETTERS" "KAITEN_EE_DAPR_CALLBACK_PORT" }}
+{{- if $cloud.unifiedSaaS.enabled }}
+{{- $reserved = concat $reserved (list
+  "SAAS_API_CONFIG_FILE" "SAAS_API_LISTEN_PORT" "SAAS_API_DOGFOODING_TOKEN_FILE"
+  "KAITEN_API_URL" "KAITEN_PLATFORM_API_URL" "KAITEN_DOGFOODING_API_URL"
+  "SAAS_API_ONBOARDING_ENABLED" "SAAS_API_ONBOARDING_KBK_TOKEN_FILE" "SAAS_API_CLERK_DELETE_TOKEN_FILE"
+  "SAAS_API_ONBOARDING_CHECKOUT_ZONE_SLUG" "SAAS_API_ONBOARDING_CHECKOUT_CLEANUP_AFTER" "SAAS_API_ONBOARDING_CHECKOUT_SWEEP_INTERVAL"
+  "SAAS_API_CLERK_APPLICATION_KEY_DIR" "SAAS_API_SVIX_ENVIRONMENT_KEY_DIR"
+  "SAAS_API_ONBOARDING_SVIX_SIGNING_SECRET_PATH" "SAAS_API_WEBHOOKS_SVIX_SIGNING_SECRET_PATH" "SAAS_API_CLERK_WEBHOOK_SVIX_SIGNING_SECRET_PATH"
+  "SVIX_API_KEY" "KAITEN_DAPR_CALLBACK_TOKEN" "KAITEN_EE_PROVIDER_JWKS_URL") }}
+{{- end }}
+{{- if $cloud.managed.enabled }}
+{{- $reserved = concat $reserved (list "KAITEN_DATABASE_CONNECTION_STRING" "KAITEN_METERED_ENABLED" "KAITEN_METERED_API_URL" "KAITEN_METERED_TOKEN_FILE" "KAITEN_METERED_CHECK_SELF_ENTITLEMENTS" "KAITEN_METERED_ORGANIZATION_EXTERNAL_ID" "KAITEN_METERED_ORGANIZATION_ID") }}
+{{- end }}
+{{- if $loopback }}
+{{- $reserved = concat $reserved (list "KAITEN_API_PORT" "KAITEN_PLATFORM_API_PORT" "KAITEN_CONFIG_FILE" "KAITEN_DAPR_CALLBACK_TOKEN") }}
+{{- end }}
+{{- range $reserved }}
+{{- if hasKey $.Values.api.env . }}
+{{- fail (printf "Cloud owns %s; do not set it in api.env" .) }}
+{{- end }}
+{{- end }}
+{{- range .Values.api.extraEnv }}
+{{- if has .name $reserved }}
+{{- fail (printf "Cloud owns %s; do not set it in api.extraEnv" .name) }}
+{{- end }}
+{{- end }}
 {{- end }}

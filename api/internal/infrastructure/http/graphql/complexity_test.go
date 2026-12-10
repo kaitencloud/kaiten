@@ -103,6 +103,26 @@ func TestOrganizationAuditTrailsIsChargedForThePageItServes(t *testing.T) {
 	require.Equal(t, int(instancesGraphql.OrganizationAuditTrailMaxLimit), rows(map[string]any{"limit": math.MaxUint32 + 2}))
 }
 
+// TestEntitlementNotesAreChargedLikeTheGrants pins the cost of a version's
+// notes: at most one per entitlement, the relation License.entitlements is
+// charged for, so a page of versions reading both pays the same for each.
+func TestEntitlementNotesAreChargedLikeTheGrants(t *testing.T) {
+	t.Parallel()
+
+	es := newExecutableSchema(nil, Config{})
+	cost := func(field string) int {
+		t.Helper()
+
+		cost, charged := es.Complexity(context.Background(), "License", field, 3, map[string]any{})
+		require.True(t, charged, "License.%s must be charged for its rows", field)
+
+		return cost
+	}
+
+	require.Equal(t, fanOut(assumedFanout, 3), cost("entitlementNotes"))
+	require.Equal(t, cost("entitlements"), cost("entitlementNotes"))
+}
+
 // TestFanOutSaturatesInsteadOfWrapping guards a failure mode that looks like
 // nothing and disables the whole file: gqlgen honours a custom complexity only
 // when it comes back >= 1, so a multiplication that overflows to a negative

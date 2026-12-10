@@ -61,6 +61,12 @@ func (h *UseCase) Execute(ctx context.Context, licenseSlug string, command *Comm
 
 func (h *UseCase) persist(ctx context.Context, licenseSlug string, command *Command, userID, organizationID uuid.UUID) error {
 	return h.deps.Uof.Transact(ctx, func(ctx context.Context) error {
+		// The version first, before any other lock: a write of notes holds it
+		// while it checks a mark against the grants, and the grant below
+		// clears the mark of its cell (see entitlementnotes.LockForGrant).
+		if err := h.repo.LockLicense(ctx, licenseSlug, organizationID); err != nil {
+			return err
+		}
 		if err := licenseview.RequireOperationalLocked(ctx, h.deps.Uof.DBTX(ctx), h.deps.AIPolicy, organizationID, command.EntitlementSlug); err != nil {
 			return err
 		}

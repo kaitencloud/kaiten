@@ -35,6 +35,15 @@ test('frontend mode is explicit and does not inherit provider secrets', () => {
   assert.throws(() => configuration(['--api-url', 'https://production.example']));
 });
 
+test('frontend edition is validated and independent of mode, legacy toggles and parent env', () => {
+  const inherited = { KAITEN_CONSOLE_EDITION: 'cloud' };
+  assert.equal(configuration([], inherited).env.KAITEN_CONSOLE_EDITION, 'ce');
+  assert.equal(configuration(['--edition', 'ce'], inherited).env.KAITEN_CONSOLE_EDITION, 'ce');
+  assert.equal(configuration(['--mode', 'real', '--credentials', 'dev', '--enterprise'], inherited).env.KAITEN_CONSOLE_EDITION, 'ce');
+  assert.throws(() => configuration(['--edition', 'ee'], inherited), /--edition must be ce or cloud/);
+  assert.throws(() => configuration(['--edition'], inherited), { code: 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE' });
+});
+
 test('frontend platform flag wiring reads only the selected real stack token', async () => {
   const { writeFileSync } = await import('node:fs');
   const credentials = mkdtempSync(resolve(tmpdir(), 'local-flags-fixture-'));
@@ -79,7 +88,7 @@ test('capture retains private failure summary and closes only its own browser', 
   } finally { rmSync(parent, { recursive: true, force: true }); }
 });
 
-test('frontend CLI uses owned mock credentials and no dotenv loading', async () => {
+test('frontend CLI uses owned mock credentials, no dotenv loading and an explicit edition', async () => {
   const { mkdirSync, copyFileSync, writeFileSync, chmodSync, readdirSync } = await import('node:fs');
   const { spawnSync } = await import('node:child_process');
   const root = mkdtempSync(resolve(tmpdir(), 'local-dev-cli-'));
@@ -99,12 +108,21 @@ test('frontend CLI uses owned mock credentials and no dotenv loading', async () 
       assert(!fs.existsSync(process.env.KAITEN_DEV_DIR + '/tokens.json'));
       assert.equal(process.env.SVIX_API_KEY, undefined);
       assert.equal(process.env.VITE_MOCK_API, 'true');
+      console.log('FIXTURE_EDITION=' + process.env.KAITEN_CONSOLE_EDITION);
     `);
     chmodSync(binary, 0o700);
-    const result = spawnSync(process.execPath, [resolve(root, 'app/scripts/local-dev.mjs')],
-      { env: { ...process.env, SVIX_API_KEY: 'must-not-inherit' }, encoding: 'utf8', timeout: 5000 });
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(readdirSync(resolve(root, 'dev/agent')), []);
+    for (const [args, inheritedEdition, expectedEdition] of [
+      [[], 'cloud', 'ce'],
+      [['--edition', 'cloud'], 'ce', 'cloud'],
+    ]) {
+      const result = spawnSync(process.execPath, [resolve(root, 'app/scripts/local-dev.mjs'), ...args], {
+        env: { ...process.env, SVIX_API_KEY: 'must-not-inherit', KAITEN_CONSOLE_EDITION: inheritedEdition },
+        encoding: 'utf8', timeout: 5000,
+      });
+      assert.equal(result.status, 0, result.stderr);
+      assert(result.stdout.split('\n').includes('FIXTURE_EDITION=' + expectedEdition));
+      assert.deepEqual(readdirSync(resolve(root, 'dev/agent')), []);
+    }
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 

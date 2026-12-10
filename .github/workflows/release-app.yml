@@ -12,6 +12,14 @@ on:
       - 'pnpm-workspace.yaml'
       - '.npmrc'
       - '.github/workflows/release-app.yml'
+      - 'LICENSE'
+      - 'NOTICE'
+      - 'THIRD_PARTY_NOTICES.md'
+      - 'TRADEMARKS.md'
+      - 'scripts/package-license-notices.sh'
+      - 'scripts/export-ce-source.sh'
+      - '.github/actions/ce-source/**'
+      - '.dockerignore'
     tags:
       - '[0-9][0-9].[0-9][0-9].[0-9]*'
 
@@ -35,12 +43,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
+      - uses: ./.github/actions/ce-source
+        id: ce
+
       - name: Docker meta
         id: meta
         uses: ./.github/actions/docker-meta
         with:
           image-name: app
-          source-paths: app packages/theme packages/api-codegen package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc
+          source-paths: >-
+            app packages/theme packages/api-codegen package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc
+            LICENSE NOTICE THIRD_PARTY_NOTICES.md TRADEMARKS.md
+            scripts/package-license-notices.sh scripts/export-ce-source.sh .github/actions/ce-source .dockerignore
 
       - name: Set platform pair
         run: echo "PLATFORM_PAIR=${PLATFORM//\//-}" >> "$GITHUB_ENV"
@@ -51,9 +65,9 @@ jobs:
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: .
+          context: ${{ steps.ce.outputs.path }}
           platforms: ${{ matrix.platform }}
-          file: ./app/Dockerfile
+          file: ${{ steps.ce.outputs.path }}/app/Dockerfile
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ steps.meta.outputs.registry }}/app,push-by-digest=true,name-canonical=true,push=true
           # Scoped per platform. Both matrix jobs previously read and wrote
@@ -97,7 +111,10 @@ jobs:
         uses: ./.github/actions/docker-meta
         with:
           image-name: app
-          source-paths: app packages/theme package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc
+          source-paths: >-
+            app packages/theme packages/api-codegen package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc
+            LICENSE NOTICE THIRD_PARTY_NOTICES.md TRADEMARKS.md
+            scripts/package-license-notices.sh scripts/export-ce-source.sh .github/actions/ce-source .dockerignore
 
       - name: Create manifest list and push
         working-directory: /tmp/digests

@@ -2,11 +2,7 @@ import { Button } from '@/components/ui/button';
 import { XIcon } from 'lucide-react';
 import { type ReactNode, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  DialogBody,
-  DialogFooter,
-  DialogHeader,
-} from '@/components/ui/dialog';
+import { DialogBody, DialogFooter, DialogHeader } from '@/components/ui/dialog';
 import { DialogFormSkeleton } from '@/components/dialog/dialog-form-skeleton';
 import {
   useStepStackContext,

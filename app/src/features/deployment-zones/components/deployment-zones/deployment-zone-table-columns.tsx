@@ -86,7 +86,6 @@ export const createColumns = (
   relationsByZoneId: Map<string, DeploymentZoneRelations>,
   releaseById: Map<string, ReleaseManagementOverviewRelease>,
   releases: Release[],
-  onEdit: (zone: DeploymentZone) => void,
   onDeploy: (zone: DeploymentZone) => void,
   /**
    * Active MetadataField descriptors for DEPLOYMENT_ZONE. When non-empty,
@@ -225,7 +224,6 @@ export const createColumns = (
       <DeploymentZoneTableActions
         deploymentZone={zone}
         releases={releases}
-        onEdit={() => onEdit(zone)}
         onDeploy={() => onDeploy(zone)}
       />
     )),

@@ -98,6 +98,10 @@ RUN cargo fetch --locked --manifest-path app/cel-engine/Cargo.toml && \
     rm -rf app/public app/cel-engine/target "${CARGO_HOME}/registry" "${CARGO_HOME}/git" \
            "${XDG_CACHE_HOME:-${HOME}/.cache}/.wasm-pack"
 
+# Export just the release CEL assets for local source builds.
+FROM scratch AS wasm-artifacts
+COPY --from=wasm /wasm-out/ /
+
 # Build stage
 FROM base AS builder
 WORKDIR /workspace
@@ -121,20 +125,12 @@ COPY packages/api-codegen ./packages/api-codegen
 # codegen.ts resolves ../api/internal/ relative to /workspace/app.
 COPY api/internal/ ./api/internal/
 
-# Generate API client and GraphQL types, then build.
-#
-# verify-deps-before-run is off: when it is on, pnpm checks that node_modules
-# matches the lockfile before running a script, and can re-run `pnpm install`
-# itself when it decides they have drifted -- an install from a command that
-# never asked for one. Deps are installed in `deps` with --frozen-lockfile, and
-# nothing in this stage should ever resolve a package over the network. Whether
-# the check fires depends on build cache state, not on the Dockerfile, which is
-# how one commit once built on one arch and failed on the other.
-# `export` rather than a `VAR=value cmd` prefix: the prefix form would bind
-# the variable to `generate` only and leave `build` running with the check
-# back on.
-RUN export PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false && \
-    pnpm --dir app generate && pnpm --dir app build
+# CE still builds from the clean source export. The build-only edition input
+# selects what the static image contains, never a runtime browser switch.
+ARG KAITEN_BUILD_EDITION=community
+COPY LICENSE NOTICE THIRD_PARTY_NOTICES.md TRADEMARKS.md ./
+COPY scripts/package-license-notices.sh ./scripts/
+RUN sh app/scripts/build-container.sh
 
 # Production stage - Serve with nginx (non-root)
 FROM nginx:1.26-alpine AS runner
@@ -149,7 +145,7 @@ COPY app/nginx.conf /etc/nginx/nginx.conf
 # runtime-config chunk in place as that user. --chown sets the owner while the
 # files are copied; a `chown -R` in a later RUN would store the whole tree a
 # second time in its own layer.
-COPY --from=builder --chown=nginx:nginx /workspace/app/dist /usr/share/nginx/html
+COPY --from=builder --chown=nginx:nginx /workspace/console-out /usr/share/nginx/html
 
 # Install envsubst for runtime env variable injection
 RUN apk add --no-cache gettext

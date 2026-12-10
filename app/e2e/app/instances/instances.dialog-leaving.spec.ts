@@ -21,7 +21,7 @@ import {
   createInstancesListModel,
 } from './instances.scenarios';
 
-// How a person leaves the dialogs that create and change an instance. A dialog that has its own
+// How a person leaves the dialogs that create an instance. A dialog that has its own
 // address is left by going back to where it was opened from, so that the back button never opens
 // a dialog that is done with and the page it leads to is in the history once. A dialog opened by
 // its address alone has nothing below it: it takes the place of its own entry with the page drawn
@@ -29,10 +29,10 @@ import {
 // write that is on its way when the back button is pressed leaves the person where they went, and
 // a dialog that is left twice before the browser has gone back is left once.
 //
-// There are three dialogs, over one form that asks before it discards what was typed: the one
-// that creates an instance over the list of instances, the one that creates an instance over the
-// page of a customer, whose customer is fixed, and the one that changes an instance, the
-// `mode=configure` search parameter of its page, over whichever tab of it the person is on.
+// There are two dialogs, over one form that asks before it discards what was typed: the one
+// that creates an instance over the list of instances, and the one that creates an instance over
+// the page of a customer, whose customer is fixed. An instance is changed in place on its page,
+// with no dialog.
 
 const WRITES = /^\/api\/instances(\/.*)?$/;
 
@@ -40,7 +40,6 @@ const LIST = '/customers/instances';
 const CUSTOMERS = '/customers';
 const ACME = '/customers/acme-corp';
 const PRODUCTION = '/customers/instances/acme-production';
-const ENTITLEMENTS = `${PRODUCTION}/entitlements`;
 
 type Way = 'Cancel' | 'Escape';
 
@@ -62,25 +61,6 @@ async function arriveOnTheCustomer(page: Page) {
     list.openCustomer('Acme Corp'),
   );
   await new CustomerDetailDriver(page).expectLoaded('Acme Corp');
-}
-
-/** The page of an instance, reached by its row in the list: the list is below it. */
-async function arriveOnTheInstance(page: Page) {
-  const list = new InstancesListDriver(page);
-
-  await arriveFromAnotherPage(page, LIST, () =>
-    list.openInstance('Acme Production'),
-  );
-  await new InstanceDetailDriver(page).expectLoaded('Acme Production');
-}
-
-/** The Entitlements & Usage tab of the instance, reached from its Overview: the Overview is below it. */
-async function arriveOnTheTab(page: Page) {
-  const detail = new InstanceDetailDriver(page);
-
-  await arriveOnTheInstance(page);
-  await detail.openTab('Entitlements & Usage');
-  await expect(page).toHaveURL(ENTITLEMENTS);
 }
 
 /** Closes the open dialog, by its Cancel button or the Escape key, and waits for it to be gone. */
@@ -116,14 +96,6 @@ async function createAcmeSandbox(form: InstanceFormDriver) {
   await form.chooseLicense('Growth v2026.2');
   await form.clickNext();
   await form.clickCreate();
-}
-
-/** Renames the instance of the edit dialog and sends it: its three steps, of which only the first is changed. */
-async function renameProduction(form: InstanceFormDriver) {
-  await form.fillDetails({ name: 'Acme Production EU' });
-  await form.clickNext();
-  await form.clickNext();
-  await form.updateButton().click();
 }
 
 test.describe('the dialog that creates an instance, opened from the list', () => {
@@ -263,73 +235,6 @@ test.describe('the dialog that creates an instance for a customer, opened from i
   });
 });
 
-test.describe('the dialog that changes an instance, opened from a tab of its page', () => {
-  for (const way of WAYS) {
-    test(`is left with ${way} for the tab it was opened from, not for the root of the page, and the back button leaves the tab for the page before it`, async ({
-      page,
-    }) => {
-      const detail = new InstanceDetailDriver(page);
-      const form = new InstanceFormDriver(page);
-      const list = new InstancesListDriver(page);
-      await installInstanceAppMocks(page, createInstancesListModel());
-      await arriveOnTheTab(page);
-      await detail.startEdit();
-      await form.expectDialogOpen('Edit Instance');
-      await expect(page).toHaveURL(`${PRODUCTION}?mode=configure`);
-
-      await close(page, form, way);
-
-      await expect(page).toHaveURL(ENTITLEMENTS);
-      await detail.expectLoaded('Acme Production');
-      await expectBackLeavesFor(page, PRODUCTION);
-      await detail.expectLoaded('Acme Production');
-      await expectBackLeavesFor(page, LIST);
-      await list.expectLoaded();
-    });
-  }
-
-  test('is left by a save for the tab, which shows what was saved, and the back button leaves the tab for the page before it', async ({
-    page,
-  }) => {
-    const detail = new InstanceDetailDriver(page);
-    const form = new InstanceFormDriver(page);
-    await installInstanceAppMocks(page, createInstancesListModel());
-    await arriveOnTheTab(page);
-    await detail.startEdit();
-    await form.expectDialogOpen('Edit Instance');
-
-    await renameProduction(form);
-
-    await expectToast(page, 'Instance updated successfully');
-    await form.expectDialogClosed();
-    await expect(page).toHaveURL(ENTITLEMENTS);
-    await detail.expectLoaded('Acme Production EU');
-    await expectBackLeavesFor(page, PRODUCTION);
-    await detail.expectLoaded('Acme Production EU');
-  });
-
-  test('asks before it is left with changes that were typed, and is left for the tab once they are discarded', async ({
-    page,
-  }) => {
-    const detail = new InstanceDetailDriver(page);
-    const form = new InstanceFormDriver(page);
-    await installInstanceAppMocks(page, createInstancesListModel());
-    await arriveOnTheTab(page);
-    await detail.startEdit();
-    await form.fillDetails({ name: 'Acme Production EU' });
-
-    await form.cancelButton().click();
-
-    await expect(form.discardQuestion()).toBeVisible();
-    await expect(page).toHaveURL(`${PRODUCTION}?mode=configure`);
-    await form.confirmDiscard().click();
-
-    await form.expectDialogClosed();
-    await expect(page).toHaveURL(ENTITLEMENTS);
-    await expectBackLeavesFor(page, PRODUCTION);
-  });
-});
-
 test.describe('a dialog opened by its address', () => {
   test('that creates an instance is drawn over the list, which stays in view behind it', async ({
     page,
@@ -422,86 +327,6 @@ test.describe('a dialog opened by its address', () => {
 
     await expect(page).toHaveURL('/customers/checkout-sessions/overview');
     await new CustomerDetailDriver(page).expectLoaded('Acme Corp');
-    await expectOnlyEntry(page);
-  });
-
-  test('that changes an instance is left with Cancel for its page, which is then the only entry of the console', async ({
-    page,
-  }) => {
-    const form = new InstanceFormDriver(page);
-    await installInstanceAppMocks(page, createInstancesListModel());
-    await page.goto(`${PRODUCTION}?mode=configure`);
-    await form.expectDialogOpen('Edit Instance');
-
-    await close(page, form, 'Cancel');
-
-    await expect(page).toHaveURL(PRODUCTION);
-    await new InstanceDetailDriver(page).expectLoaded('Acme Production');
-    await expectOnlyEntry(page);
-  });
-
-  test('that changes an instance is left by a save for its page, which is then the only entry of the console', async ({
-    page,
-  }) => {
-    const form = new InstanceFormDriver(page);
-    await installInstanceAppMocks(page, createInstancesListModel());
-    await page.goto(`${PRODUCTION}?mode=configure`);
-
-    await renameProduction(form);
-
-    await expectToast(page, 'Instance updated successfully');
-    await expect(page).toHaveURL(PRODUCTION);
-    await new InstanceDetailDriver(page).expectLoaded('Acme Production EU');
-    await form.expectDialogClosed();
-    await expectOnlyEntry(page);
-  });
-
-  test('that changes an instance over a tab of its page is left for that tab, which is then the only entry of the console', async ({
-    page,
-  }) => {
-    const form = new InstanceFormDriver(page);
-    await installInstanceAppMocks(page, createInstancesListModel());
-    await page.goto(`${ENTITLEMENTS}?mode=configure`);
-    await form.expectDialogOpen('Edit Instance');
-
-    await close(page, form, 'Cancel');
-
-    await expect(page).toHaveURL(ENTITLEMENTS);
-    await new InstanceDetailDriver(page).expectLoaded('Acme Production');
-    await expectOnlyEntry(page);
-  });
-
-  test('that changes an instance keeps the other parameters of the address when it is left', async ({
-    page,
-  }) => {
-    const form = new InstanceFormDriver(page);
-    await installInstanceAppMocks(page, createInstancesListModel());
-    await page.goto(`${PRODUCTION}?mode=configure&ref=mail`);
-    await form.expectDialogOpen('Edit Instance');
-
-    await close(page, form, 'Cancel');
-
-    await expect(page).toHaveURL(`${PRODUCTION}?ref=mail`);
-    await new InstanceDetailDriver(page).expectLoaded('Acme Production');
-  });
-
-  test('that changes an instance asks before it is left with changes that were typed, and is left for its page, which is then the only entry of the console, once they are discarded', async ({
-    page,
-  }) => {
-    const form = new InstanceFormDriver(page);
-    await installInstanceAppMocks(page, createInstancesListModel());
-    await page.goto(`${PRODUCTION}?mode=configure`);
-    await form.fillDetails({ name: 'Acme Production EU' });
-
-    await form.cancelButton().click();
-
-    await expect(form.discardQuestion()).toBeVisible();
-    await expect(page).toHaveURL(`${PRODUCTION}?mode=configure`);
-    await form.confirmDiscard().click();
-
-    await form.expectDialogClosed();
-    await expect(page).toHaveURL(PRODUCTION);
-    await new InstanceDetailDriver(page).expectLoaded('Acme Production');
     await expectOnlyEntry(page);
   });
 });
@@ -677,76 +502,5 @@ test.describe('a creation that is on its way', () => {
     await form.expectDialogClosed();
     expect(writes).toHaveLength(1);
     await expectOnlyEntry(page);
-  });
-});
-
-test.describe('a change that is on its way', () => {
-  test('leaves the person on the tab when the back button is pressed before the answer, which still tells them: a toast, and the values saved', async ({
-    page,
-  }) => {
-    const detail = new InstanceDetailDriver(page);
-    const form = new InstanceFormDriver(page);
-    const writes = recordWrites(page, WRITES);
-    await delayRequests(page, {
-      methods: ['PUT'],
-      ms: 1500,
-      pathname: /^\/api\/instances\/[^/]+$/,
-    });
-    await installInstanceAppMocks(page, createInstancesListModel());
-    // The tab has the Overview below it: the back button could lead further than the tab.
-    await arriveOnTheTab(page);
-    await detail.startEdit();
-    await form.expectDialogOpen('Edit Instance');
-    await renameProduction(form);
-
-    await page.goBack();
-
-    await form.expectDialogClosed();
-    await expect(page).toHaveURL(ENTITLEMENTS);
-    await detail.expectLoaded('Acme Production');
-    // The answer comes: the page shows what was saved, and the person is still on the tab.
-    await expectToast(page, 'Instance updated successfully');
-    await detail.expectLoaded('Acme Production EU');
-    await expect(page).toHaveURL(ENTITLEMENTS);
-    await form.expectDialogClosed();
-    expect(writes).toHaveLength(1);
-  });
-
-  test('leaves the person on the tab they went back to when the answer comes while that tab is still loading: a toast, and nothing more', async ({
-    page,
-  }) => {
-    const detail = new InstanceDetailDriver(page);
-    const form = new InstanceFormDriver(page);
-    const writes = recordWrites(page, WRITES);
-    await installInstanceAppMocks(page, createInstancesListModel());
-    await arriveOnTheTab(page);
-    await detail.startEdit();
-    // The document is reloaded, so that it has read nothing of the tab: going back to it waits for
-    // the API.
-    const update = await holdRequests(page, {
-      methods: ['PUT'],
-      pathname: /^\/api\/instances\/[^/]+$/,
-    });
-    const tab = await holdRequests(page, {
-      methods: ['GET'],
-      pathname: /^\/api\/instances\/acme-production\/entitlement-exceptions$/,
-    });
-    await page.reload();
-    await form.expectDialogOpen('Edit Instance');
-    await renameProduction(form);
-    await expect.poll(update.reached).toBe(1);
-
-    await page.goBack();
-    await expect.poll(tab.reached).toBeGreaterThan(0);
-
-    // The answer comes while the tab loads: nothing takes the person further back.
-    await update.release();
-    await expectToast(page, 'Instance updated successfully');
-    await expect(page).toHaveURL(ENTITLEMENTS);
-    await tab.release();
-    await detail.expectLoaded('Acme Production EU');
-    await form.expectDialogClosed();
-    expect(writes).toHaveLength(1);
-    await expectBackLeavesFor(page, PRODUCTION);
   });
 });

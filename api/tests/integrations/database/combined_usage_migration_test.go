@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database/migrate"
 )
 
 // combinedUsagePrevious is the migration right before
@@ -27,8 +28,8 @@ func TestCombinedUsageMigration_ABackfilledDatabaseHoldsEveryEntitlementAsCalcul
 	defer cancel()
 	connString := startPostgres(ctx, t)
 
-	require.NoError(t, database.RunMigrations(connString))
-	require.NoError(t, database.DownTo(ctx, connString, combinedUsagePrevious))
+	require.NoError(t, migrate.UpContext(ctx, connString))
+	require.NoError(t, migrate.DownTo(ctx, connString, combinedUsagePrevious))
 
 	pool, err := database.ConnectDB(connString)
 	require.NoError(t, err)
@@ -54,7 +55,7 @@ func TestCombinedUsageMigration_ABackfilledDatabaseHoldsEveryEntitlementAsCalcul
 		require.NoError(t, err)
 	}
 
-	require.NoError(t, database.RunMigrations(connString), "the upgrade of a database that already holds entitlements")
+	require.NoError(t, migrate.UpContext(ctx, connString), "the upgrade of a database that already holds entitlements")
 
 	rows, err := pool.Query(ctx, `SELECT slug, usage_source::text FROM entitlement WHERE organization_id = $1 ORDER BY slug`, organizationID)
 	require.NoError(t, err)
@@ -77,20 +78,20 @@ func TestCombinedUsageMigration_ABackfilledDatabaseHoldsEveryEntitlementAsCalcul
 	_, err = pool.Exec(ctx, `INSERT INTO entitlement (organization_id, name, slug, type, aggregation_method, usage_source)
 		VALUES ($1, 'combined', 'combined', 'NUMBER', 'SUM', 'COMBINED_USAGE')`, organizationID)
 	require.NoError(t, err)
-	err = database.DownTo(ctx, connString, combinedUsagePrevious)
+	err = migrate.DownTo(ctx, connString, combinedUsagePrevious)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "COMBINED_USAGE rows", "Down must not silently turn a combined entitlement into a calculated one")
 
 	_, err = pool.Exec(ctx, `DELETE FROM entitlement WHERE organization_id = $1 AND slug = 'combined'`, organizationID)
 	require.NoError(t, err)
-	require.NoError(t, database.DownTo(ctx, connString, combinedUsagePrevious))
+	require.NoError(t, migrate.DownTo(ctx, connString, combinedUsagePrevious))
 	var objects int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT
 		(SELECT count(*) FROM pg_type WHERE typname = 'entitlement_usage_source')
 		+ (SELECT count(*) FROM pg_class WHERE relname = 'entitlement_source')
 		+ (SELECT count(*) FROM pg_constraint WHERE conname = 'entitlement_combined_usage_check')`).Scan(&objects))
 	assert.Zero(t, objects, "Down leaves neither the type, the table nor the check behind")
-	require.NoError(t, database.RunMigrations(connString), "and Up applies again over the entitlements Down left")
+	require.NoError(t, migrate.UpContext(ctx, connString), "and Up applies again over the entitlements Down left")
 }
 
 // The invariants the migration adds, asserted with raw SQL, the way a hand-run

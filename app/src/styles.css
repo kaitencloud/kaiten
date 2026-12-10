@@ -9,6 +9,11 @@
 @source not "../docs";
 @source not "../**/*.md";
 
+/* EE imports its own route-local CSS. Never scan EE source or generated output
+   from the shared stylesheet, even on a mixed checkout. */
+@source not "../ee";
+@source not "../.kaiten-cloud";
+
 @plugin "tailwindcss-animate";
 
 @custom-variant dark (&:is(.dark *));

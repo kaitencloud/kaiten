@@ -4,6 +4,5 @@ export {
   EntitlementDetailPageContent,
   EntitlementDetailUsageTab,
 } from './entitlement-detail';
-export { EntitlementFormDialog } from './form/entitlement-form-dialog';
 export { EntitlementsPageContent } from './entitlements-page-content';
 export { EntitlementDetailPricingTab } from './entitlement-detail';

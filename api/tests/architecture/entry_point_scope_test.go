@@ -628,8 +628,9 @@ var publicFiberRoutes = map[string]string{
 	// internal/infrastructure/http/server/server.go — mounted on the raw
 	// router rather than the /api group, so they never enter the auth
 	// pipeline. Liveness and readiness must answer before an identity exists.
-	"GET /api/healthz": "liveness probe, no identity by definition",
-	"GET /api/readyz":  "readiness probe, no identity by definition",
+	"GET /api/healthz":  "liveness probe, no identity by definition",
+	"GET /dapr/healthz": "app-channel health probe; bound only to pod loopback, not registered on Core HTTP",
+	"GET /api/readyz":   "readiness probe, no identity by definition",
 
 	// The API reference page. Public on the same terms as the two OpenAPI
 	// documents it links to: a reference behind a credential documents nothing to
@@ -1018,9 +1019,12 @@ var pinnedGraphQLResolvers = map[string]string{
 	"Instance.EntitlementExceptions": "read:instances",
 	// The instance's own integration records, which GET /instances returns
 	// inside the instance.
-	"Instance.Integrations":          "",
-	"Instance.License":               "read:licenses",
-	"License.Entitlements":           "read:licenses",
+	"Instance.Integrations": "",
+	"Instance.License":      "read:licenses",
+	"License.Entitlements":  "read:licenses",
+	// The working notes beside the grants, as GET
+	// /licenses/{slug}/entitlement-notes serves them under the same scope.
+	"License.EntitlementNotes":       "read:licenses",
 	"License.Family":                 "read:licenses",
 	"LicenseFamily.CurrentVersion":   "read:licenses",
 	"License.Instances":              "read:instances",

@@ -3,7 +3,6 @@ import type { ConnectorSettings } from '@/api-client';
 import { useActionAccess, useBillingProvider } from '@/domains/billing';
 import { Page } from '@/functionals/page';
 import { readStripeSettings } from '../utils/stripe-settings';
-import { StripeDisconnectDialog } from './stripe-disconnect-dialog';
 import { StripeHeader } from './stripe-header';
 import { StripeOverview } from './stripe-overview';
 import { StripeSettingsCard } from './stripe-settings-card';
@@ -35,10 +34,7 @@ export function StripeConnectorDetail({
 
   return (
     <Page className="h-full min-h-0 overflow-hidden">
-      <StripeHeader
-        actions={mayDisconnect ? <StripeDisconnectDialog /> : undefined}
-        standing={standing}
-      />
+      <StripeHeader mayDisconnect={mayDisconnect} standing={standing} />
       {/* The page scrolls here. Where nothing in it can be focused (a connector that
           cannot be connected), a keyboard reaches the rest only by focusing the region. */}
       <div

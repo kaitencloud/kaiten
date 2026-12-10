@@ -1,0 +1,29 @@
+# Use the assembled chart archive, not the source directory, for this profile.
+# Set reference.phase on each documented step; leave CDC disabled through schema preparation.
+reference:
+  enabled: true
+  controllers:
+    certManager: true
+    dapr: true
+    rabbitmqCluster: true
+    rabbitmqTopology: true
+    debezium: true
+  rabbitmqSubscriberSecret: kaiten-rabbitmq-subscriber
+  rabbitmqPublisherSecret: kaiten-rabbitmq-publisher
+  postgres:
+    enabled: true
+    adminSecret: kaiten-postgres-admin
+    runtimeSecret: kaiten-runtime-db
+    migrationSecret: kaiten-migration-db
+  schemaCheck:
+    runtimeSecret: kaiten-runtime-db
+migrate:
+  enabled: false
+debeziumServer:
+  enabled: false
+  database:
+    existingSecret: kaiten-cdc-db
+  slotMonitor:
+    retainedThreshold: 2GB
+  replication:
+    publicationAutocreateMode: disabled

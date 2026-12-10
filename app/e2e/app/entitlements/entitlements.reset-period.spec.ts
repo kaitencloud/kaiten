@@ -1,4 +1,6 @@
-import { expect, test } from '../_support/app-test';
+import type { Page } from '@playwright/test';
+import { expect, expectToast, recordWrites, test } from '../_support/app-test';
+import { EntitlementDetailDriver } from '../_support/drivers/entitlement-detail.driver';
 import { EntitlementFormDriver } from '../_support/drivers/entitlement-form.driver';
 import { EntitlementsListDriver } from '../_support/drivers/entitlements-list.driver';
 import { installEntitlementAppMocks } from '../_support/mocks/install-entitlement-app-mocks';
@@ -14,6 +16,7 @@ test('creates an entitlement whose usage resets every month', async ({
   const model = createEmptyEntitlementsModel();
   const list = new EntitlementsListDriver(page);
   const form = new EntitlementFormDriver(page);
+  const detail = new EntitlementDetailDriver(page);
 
   await installEntitlementAppMocks(page, model);
   await list.goto();
@@ -27,43 +30,46 @@ test('creates an entitlement whose usage resets every month', async ({
   await form.submitButton().click();
   await expect(page).toHaveURL('/catalog/entitlements/api-calls');
 
-  // Round-trip: the stored cadence comes back, and the one-way door has shut.
-  await page.goto('/catalog/entitlements/api-calls?mode=configure');
-  await form.clickNext();
-  await expect(form.resetPeriodTrigger()).toContainText('Every month');
-  await expect(form.resetAnchorTrigger()).toContainText('License start date');
-  await expect(form.resetPeriodTrigger()).toBeDisabled();
-  await expect(form.resetAnchorTrigger()).toBeDisabled();
+  // Round-trip: the page shows the stored cadence as plain text: the one-way door has shut.
+  await expect(detail.generalCard()).toContainText('Every month');
+  await expect(detail.generalCard()).toContainText('License start date');
+  await expect(detail.fieldEditor('Edit usage reset')).toHaveCount(0);
 });
 
-// The regression entitlementToUpdateBody and resolveResetFields both exist to
-// prevent: a full-replace PUT that drops the pair reads as an attempted
-// removal. The app model rejects that, so this fails loudly if either path
-// stops echoing the stored window back.
-test('keeps the stored window when editing a periodic entitlement', async ({
+const API_CALLS_WRITES = /^\/api\/entitlements\/api-calls$/;
+
+// The regression entitlementToUpdateBody exists to prevent: a full-replace PUT that
+// drops the pair reads as an attempted removal. The app model rejects that, so this
+// fails loudly if an edit in place stops echoing the stored window back.
+test('keeps the stored window when a periodic entitlement is edited in place', async ({
   page,
 }) => {
   const model = createPeriodicEntitlementModel();
-  const form = new EntitlementFormDriver(page);
+  const detail = new EntitlementDetailDriver(page);
+  const writes = recordWrites(page, API_CALLS_WRITES);
 
   await installEntitlementAppMocks(page, model);
-  await page.goto('/catalog/entitlements/api-calls?mode=configure');
+  await detail.goto('api-calls');
+  await detail.expectLoaded('API Calls');
 
-  await form.fill({ name: 'API Calls Renamed' });
-  await form.clickNext();
-  await form.updateButton().click();
-  await expect(page).toHaveURL('/catalog/entitlements/api-calls');
+  await detail.editField('Edit name', 'API Calls Renamed');
 
-  await page.goto('/catalog/entitlements/api-calls?mode=configure');
-  await form.clickNext();
-  await expect(form.resetPeriodTrigger()).toContainText('Every month');
-  await expect(form.resetAnchorTrigger()).toContainText('Calendar');
+  await expectToast(page, 'Change saved: Name');
+  await detail.expectLoaded('API Calls Renamed');
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0].body).toMatchObject({
+    name: 'API Calls Renamed',
+    resetAnchor: 'CALENDAR',
+    resetPeriod: 'MONTH',
+  });
+  await expect(detail.generalCard()).toContainText('Every month');
+  await expect(detail.generalCard()).toContainText('Calendar');
 });
 
 test.describe('the billing date as the alignment of a window', () => {
-  const hint = (page: import('@playwright/test').Page) =>
+  const hint = (page: Page) =>
     page.getByTestId('reset-anchor-billing-period-hint');
-  const backToCalendar = (page: import('@playwright/test').Page) =>
+  const backToCalendar = (page: Page) =>
     page.getByTestId('reset-anchor-back-to-calendar');
 
   test('is chosen on a monthly cadence, said before it is sent, and fixed once set', async ({
@@ -72,6 +78,8 @@ test.describe('the billing date as the alignment of a window', () => {
     const model = createEmptyEntitlementsModel();
     const list = new EntitlementsListDriver(page);
     const form = new EntitlementFormDriver(page);
+    const detail = new EntitlementDetailDriver(page);
+    const writes = recordWrites(page, API_CALLS_WRITES);
 
     await installEntitlementAppMocks(page, model);
     await list.goto();
@@ -89,27 +97,23 @@ test.describe('the billing date as the alignment of a window', () => {
     await form.submitButton().click();
     await expect(page).toHaveURL('/catalog/entitlements/api-calls');
 
-    // The pair came back as sent, and the door has shut on both members, with the reason.
-    await page.goto('/catalog/entitlements/api-calls?mode=configure');
-    await form.fill({ name: 'API Calls Renamed' });
-    await form.clickNext();
-    await expect(form.resetPeriodTrigger()).toContainText('Every month');
-    await expect(form.resetAnchorTrigger()).toContainText('Billing date');
-    await expect(form.resetAnchorTrigger()).toBeDisabled();
-    await expect(hint(page)).toBeVisible();
-    await expect(page.locator('[data-field-name="resetAnchor"]')).toContainText(
-      'The alignment is fixed with the cadence once set',
-    );
+    // The pair came back as sent, and the door has shut on both members.
+    await expect(detail.generalCard()).toContainText('Every month');
+    await expect(detail.generalCard()).toContainText('Billing date');
+    await expect(detail.fieldEditor('Edit usage reset')).toHaveCount(0);
 
     // Editing something else sends the stored pair back untouched: the model refuses
     // an edit that changes or drops it.
-    await form.updateButton().click();
-    await expect(page).toHaveURL('/catalog/entitlements/api-calls');
-    await page.goto('/catalog/entitlements/api-calls?mode=configure');
-    await expect(form.nameField()).toHaveValue('API Calls Renamed');
-    await form.clickNext();
-    await expect(form.resetPeriodTrigger()).toContainText('Every month');
-    await expect(form.resetAnchorTrigger()).toContainText('Billing date');
+    await detail.editField('Edit name', 'API Calls Renamed');
+    await expectToast(page, 'Change saved: Name');
+    await detail.expectLoaded('API Calls Renamed');
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0].body).toMatchObject({
+      name: 'API Calls Renamed',
+      resetAnchor: 'BILLING_PERIOD',
+      resetPeriod: 'MONTH',
+    });
+    await expect(detail.generalCard()).toContainText('Billing date');
   });
 
   test('is listed on a short cadence with the reason it cannot be chosen', async ({
@@ -170,29 +174,50 @@ test.describe('the billing date as the alignment of a window', () => {
     await expect(backToCalendar(page)).toHaveCount(0);
   });
 
-  test('is adopted once by a lifetime counter, with the anchor chosen then', async ({
+  test('is adopted once by a lifetime counter, in place, with the anchor chosen then', async ({
     page,
   }) => {
     const model = createThresholdEntitlementModel();
-    const form = new EntitlementFormDriver(page);
+    const detail = new EntitlementDetailDriver(page);
+    const writes = recordWrites(page, API_CALLS_WRITES);
 
     await installEntitlementAppMocks(page, model);
-    await page.goto('/catalog/entitlements/api-calls?mode=configure');
-    await form.clickNext();
-    await expect(form.resetPeriodTrigger()).toBeEnabled();
+    await detail.goto('api-calls');
+    await detail.expectLoaded('API Calls');
+    await expect(detail.fieldEditor('Edit usage reset')).toHaveText(
+      'Never (lifetime)',
+    );
 
-    await form.selectResetPeriod('Every year');
-    await expect(form.resetAnchorTrigger()).toBeEnabled();
-    await form.selectResetAnchor('Billing date');
-    await form.updateButton().click();
-    await expect(page).toHaveURL('/catalog/entitlements/api-calls');
+    const editor = detail.fieldEditorPopover('Edit usage reset');
+    await detail.fieldEditor('Edit usage reset').click();
+    await expect(editor).toBeVisible();
+    // The alignment is asked once a cadence is chosen; the billing date needs a month or a year.
+    await expect(
+      editor.getByRole('group', { name: 'Window aligned on', exact: true }),
+    ).toHaveCount(0);
+    await detail.resetChoice('Usage resets', 'Every week').click();
+    await expect(
+      detail.resetChoice(
+        'Window aligned on',
+        'Billing date (monthly or yearly only)',
+      ),
+    ).toBeDisabled();
+    await detail.resetChoice('Usage resets', 'Every year').click();
+    await detail.resetChoice('Window aligned on', 'Billing date').click();
+    await editor.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(editor).toBeHidden();
 
-    await page.goto('/catalog/entitlements/api-calls?mode=configure');
-    await form.clickNext();
-    await expect(form.resetPeriodTrigger()).toContainText('Every year');
-    await expect(form.resetAnchorTrigger()).toContainText('Billing date');
-    await expect(form.resetPeriodTrigger()).toBeDisabled();
-    await expect(form.resetAnchorTrigger()).toBeDisabled();
+    await expectToast(page, 'Change saved: Usage resets');
+    await expect(detail.generalCard()).toContainText('Every year');
+    await expect(detail.generalCard()).toContainText('Billing date');
+    // Set once and for good: the cadence is plain text now.
+    await expect(detail.fieldEditor('Edit usage reset')).toHaveCount(0);
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0].body).toMatchObject({
+      resetAnchor: 'BILLING_PERIOD',
+      resetPeriod: 'YEAR',
+      warningThresholdPercent: 80,
+    });
   });
 
   test('shows the refusal of the API on the anchor in the words of the console, and lets it be sent again once the anchor changes', async ({
@@ -232,38 +257,6 @@ test.describe('the billing date as the alignment of a window', () => {
       page.locator('[data-field-name="resetAnchor"]'),
     ).not.toContainText(sentence);
     await form.submitButton().click();
-    await expect(page).toHaveURL('/catalog/entitlements/api-calls');
-  });
-
-  test('says a refusal about a read-only pair above the buttons, and lets the form be sent again', async ({
-    page,
-  }) => {
-    const model = createPeriodicEntitlementModel();
-    const form = new EntitlementFormDriver(page);
-    model.setNextProblem('update', {
-      code: 'UpdateEntitlement.ImmutableResetAnchor',
-      detail: 'resetAnchor cannot be changed once set',
-      status: 400,
-    });
-
-    await installEntitlementAppMocks(page, model);
-    await page.goto('/catalog/entitlements/api-calls?mode=configure');
-    await form.fill({ name: 'API Calls Renamed' });
-    await form.clickNext();
-    await form.updateButton().click();
-
-    // The field is read-only, so the refusal is not pinned to it: it is said in the
-    // words of the console, and the form is not stuck.
-    await expect(page.getByTestId('entitlement-refusal')).toContainText(
-      'The alignment of the usage windows was set once and cannot be changed',
-    );
-    await expect(
-      page.getByText('resetAnchor cannot be changed once set'),
-    ).toHaveCount(0);
-    await expect(form.updateButton()).toBeEnabled();
-    await expect(page).toHaveURL(/mode=configure/);
-
-    await form.updateButton().click();
     await expect(page).toHaveURL('/catalog/entitlements/api-calls');
   });
 });

@@ -3,6 +3,8 @@ package usageledger
 import (
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestPlannedMonths(t *testing.T) {
@@ -43,5 +45,32 @@ func TestMonthsAheadOf(t *testing.T) {
 	holed := append(append([]time.Time{}, full[:4]...), full[5:]...)
 	if got := monthsAheadOf(now, holed); got != 2 {
 		t.Errorf("runway with month +3 missing = %d, want 2", got)
+	}
+}
+
+func TestCheckPartitionsReady(t *testing.T) {
+	current := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	next := current.AddDate(0, 1, 0)
+	for _, tc := range []struct {
+		name     string
+		now      time.Time
+		attached []time.Time
+		missing  string
+	}{
+		{"current required", current, []time.Time{next}, "usage_ledger_p2026_12"},
+		{"short runway only", current, []time.Time{current}, ""},
+		{"just outside last day", next.Add(-24*time.Hour - time.Millisecond), []time.Time{current}, ""},
+		{"next required on last day", next.Add(-24 * time.Hour), []time.Time{current}, "usage_ledger_p2027_01"},
+		{"next present on last day", next.Add(-time.Millisecond), []time.Time{current, next}, ""},
+		{"missing next after rollover", next, []time.Time{current}, "usage_ledger_p2027_01"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := checkPartitionsReady(tc.now, tc.attached)
+			if tc.missing == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tc.missing)
+			}
+		})
 	}
 }

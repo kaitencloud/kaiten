@@ -110,7 +110,7 @@ const (
 	modulesPrefix = "github.com/kaitencloud/kaiten/api/internal/modules/"
 	jitPkg        = "github.com/kaitencloud/kaiten/api/internal/platform/jit"
 	serverPkg     = "github.com/kaitencloud/kaiten/api/internal/infrastructure/http/server"
-	adminToolsPkg = "github.com/kaitencloud/kaiten/api/cmd/admin-tools"
+	adminToolsPkg = "github.com/kaitencloud/kaiten/api/internal/admin"
 	seederPkg     = "github.com/kaitencloud/kaiten/api/internal/seeder"
 )
 

@@ -15,26 +15,18 @@ import { AddonFormDriver } from '../_support/drivers/addon-form.driver';
 import { AddonFreezeDriver } from '../_support/drivers/addon-freeze.driver';
 import { AddonGrantsDriver } from '../_support/drivers/addon-grants.driver';
 import { AddonsListDriver } from '../_support/drivers/addons-list.driver';
-import { createAddonsBillingModel } from './addons.scenarios';
 import { installAddonsWorld } from './install-addons-world';
 
-// How a person leaves the dialog an add-on version is made or changed in. Both are left by going
-// back to where they were opened from, so that the back button never opens a dialog that is done
-// with and the page it leads to is in the history once. A dialog opened by its address alone has
-// nothing below it: it takes the place of its own entry with the page drawn beneath it.
+// How a person leaves the dialog an add-on version is made in. It is left by going back to where
+// it was opened from, so that the back button never opens a dialog that is done with and the page
+// it leads to is in the history once. A dialog opened by its address alone has nothing below it:
+// it takes the place of its own entry with the page drawn beneath it.
 //
 // The dialog that makes a version (`/catalog/addons/new`, with `?family=` for the next version of
 // a family) is opened from the list, from the row of a family, from the page of a version that
 // takes no more change, and from the dialog that says a version is held by a billed instance. A
-// creation takes the place of its entry with the page of the version it made. The dialog that
-// changes a version is the `mode=configure` search parameter of its page, over whichever tab the
-// person is on.
-//
-// A change whose answer comes after the person went back to a page without the dialog leaves them
-// there, and the spec shows where they are. It cannot show that the close then navigates nowhere:
-// a navigation to the page they are on leaves the same address and the same entries. That is
-// proved in `src/routes/catalog/-configure-dialogs.test.tsx`, with an answer that comes while the
-// page they went back to loads, where the history is the test's.
+// creation takes the place of its entry with the page of the version it made. An existing version
+// has no dialog: its values are edited in place on its page (`addons.lifecycle.spec.ts`).
 
 const WRITES = /^\/api\/(addons|addon-families)(\/[^/]+(\/[^/]+)?)?$/;
 
@@ -53,17 +45,6 @@ async function arriveOnTheList(page: Page) {
 
   await arriveFromAnotherPage(page, TOKENS, () => detail.backToList());
   await new AddonsListDriver(page).expectLoaded();
-}
-
-/** The page of a version, reached by its row in the catalogue: the catalogue is below it. */
-async function arriveOnTheVersion(page: Page) {
-  const list = new AddonsListDriver(page);
-
-  await arriveFromAnotherPage(page, LIST, async () => {
-    await list.expandFamily('Extra tokens');
-    await list.openVersion('Extra tokens', '2026');
-  });
-  await new AddonDetailDriver(page).expectLoaded('Extra tokens');
 }
 
 /** Closes the open dialog, by its Cancel button or the Escape key, and waits for it to be gone. */
@@ -325,116 +306,6 @@ test.describe('the dialog that makes an add-on, opened by its address', () => {
   }
 });
 
-test.describe('the dialog that changes an add-on version, opened from its page', () => {
-  for (const way of WAYS) {
-    test(`is left with ${way} for the page it was opened from, and the back button leaves that page for the catalogue`, async ({
-      page,
-    }) => {
-      const detail = new AddonDetailDriver(page);
-      const form = new AddonFormDriver(page);
-      await installAddonsWorld(page);
-      await arriveOnTheVersion(page);
-      await detail.editLink().click();
-      await form.expectOpen('Edit add-on');
-      await expect(page).toHaveURL(`${TOKENS}?mode=configure`);
-
-      await close(page, form, way);
-
-      await expect(page).toHaveURL(TOKENS);
-      await detail.expectLoaded('Extra tokens');
-      await expectBackLeavesFor(page, LIST);
-      await new AddonsListDriver(page).expectLoaded();
-    });
-  }
-
-  test('is left by a save for the page, which shows what was saved, and the back button leaves that page for the catalogue', async ({
-    page,
-  }) => {
-    const detail = new AddonDetailDriver(page);
-    const form = new AddonFormDriver(page);
-    await installAddonsWorld(page);
-    await arriveOnTheVersion(page);
-    await detail.editLink().click();
-    await form.expectOpen('Edit add-on');
-    await form.descriptionField().fill('Twenty thousand more tokens a unit');
-
-    await form.submit();
-
-    await expectToast(page, 'Add-on updated');
-    await form.expectClosed();
-    await expect(page).toHaveURL(TOKENS);
-    await expect(detail.field('Description')).toContainText(
-      'Twenty thousand more tokens a unit',
-    );
-    await expectBackLeavesFor(page, LIST);
-  });
-});
-
-test.describe('the dialog that changes an add-on version, opened by its address', () => {
-  test('is left with Cancel for the page of the version, which is then the only entry of the console', async ({
-    page,
-  }) => {
-    const form = new AddonFormDriver(page);
-    await installAddonsWorld(page);
-    await page.goto(`${TOKENS}?mode=configure`);
-    await form.expectOpen('Edit add-on');
-
-    await close(page, form, 'Cancel');
-
-    await expect(page).toHaveURL(TOKENS);
-    await new AddonDetailDriver(page).expectLoaded('Extra tokens');
-    await expectOnlyEntry(page);
-  });
-
-  test('is left by a save for the page of the version, which is then the only entry of the console', async ({
-    page,
-  }) => {
-    const form = new AddonFormDriver(page);
-    await installAddonsWorld(page);
-    await page.goto(`${TOKENS}?mode=configure`);
-    await form.expectOpen('Edit add-on');
-    await form.descriptionField().fill('Twenty thousand more tokens a unit');
-
-    await form.submit();
-
-    await expectToast(page, 'Add-on updated');
-    await expect(page).toHaveURL(TOKENS);
-    await new AddonDetailDriver(page).expectLoaded('Extra tokens');
-    await form.expectClosed();
-    await expectOnlyEntry(page);
-  });
-
-  test('over a tab of the page is left for that tab, which is then the only entry of the console', async ({
-    page,
-  }) => {
-    const form = new AddonFormDriver(page);
-    await installAddonsWorld(page);
-    await page.goto(`${TOKENS}/prices?mode=configure`);
-    await form.expectOpen('Edit add-on');
-
-    await close(page, form, 'Cancel');
-
-    await expect(page).toHaveURL(`${TOKENS}/prices`);
-    await new AddonDetailDriver(page).expectLoaded('Extra tokens');
-    await expectOnlyEntry(page);
-  });
-
-  test('keeps the other parameters of the address when it is left, for a page that is then the only entry of the console', async ({
-    page,
-  }) => {
-    const form = new AddonFormDriver(page);
-    await installAddonsWorld(page);
-    await page.goto(`${TOKENS}?mode=configure&ref=mail`);
-    await form.expectOpen('Edit add-on');
-
-    await close(page, form, 'Cancel');
-
-    await expect(page).toHaveURL(`${TOKENS}?ref=mail`);
-    await new AddonDetailDriver(page).expectLoaded('Extra tokens');
-    await expectOnlyEntry(page);
-  });
-});
-
 test.describe('a dialog that is left twice before the browser has gone back', () => {
   test('that makes an add-on is left once by a Cancel pressed twice in one task: the page before the catalogue is still one step back', async ({
     page,
@@ -453,25 +324,6 @@ test.describe('a dialog that is left twice before the browser has gone back', ()
     await list.expectLoaded();
     await expectBackLeavesFor(page, TOKENS);
     await new AddonDetailDriver(page).expectLoaded('Extra tokens');
-  });
-
-  test('that changes a version is left once by a Cancel pressed twice in one task: the catalogue is still one step back', async ({
-    page,
-  }) => {
-    const detail = new AddonDetailDriver(page);
-    const form = new AddonFormDriver(page);
-    await installAddonsWorld(page);
-    await arriveOnTheVersion(page);
-    await detail.editLink().click();
-    await form.expectOpen('Edit add-on');
-
-    await pressTwiceInOneFrame(form.cancelButton());
-
-    await form.expectClosed();
-    await expect(page).toHaveURL(TOKENS);
-    await detail.expectLoaded('Extra tokens');
-    await expectBackLeavesFor(page, LIST);
-    await new AddonsListDriver(page).expectLoaded();
   });
 });
 
@@ -539,78 +391,5 @@ test.describe('a creation that is on its way', () => {
     await form.expectClosed();
     expect(writes).toHaveLength(1);
     await expectOnlyEntry(page);
-  });
-});
-
-test.describe('a change that is on its way', () => {
-  test('leaves the person on the catalogue they went back to when the answer comes after the back button, which still tells them: a toast', async ({
-    page,
-  }) => {
-    const detail = new AddonDetailDriver(page);
-    const form = new AddonFormDriver(page);
-    const list = new AddonsListDriver(page);
-    const writes = recordWrites(page, WRITES);
-    await delayRequests(page, {
-      methods: ['PUT'],
-      ms: 1500,
-      pathname: /^\/api\/addons\/[^/]+$/,
-    });
-    await installAddonsWorld(page, createAddonsBillingModel());
-    await arriveOnTheVersion(page);
-    await detail.editLink().click();
-    await form.expectOpen('Edit add-on');
-    await form.descriptionField().fill('Twenty thousand more tokens a unit');
-    await form.submit();
-
-    // Two pages back: the catalogue, before the answer.
-    await page.evaluate(() => window.history.go(-2));
-
-    await form.expectClosed();
-    await expect(page).toHaveURL(LIST);
-    await list.expectLoaded();
-    await expectToast(page, 'Add-on updated');
-    await expect(page).toHaveURL(LIST);
-    await form.expectClosed();
-    expect(writes).toHaveLength(1);
-    await expectOnlyEntry(page);
-  });
-});
-
-test.describe('a dialog that is left while the page the person went back to is still loading', () => {
-  test('does nothing: the dialog is still drawn over that page, and the person stays where the back button led', async ({
-    page,
-  }) => {
-    const detail = new AddonDetailDriver(page);
-    const form = new AddonFormDriver(page);
-    const list = new AddonsListDriver(page);
-    await installAddonsWorld(page);
-    // The page the dialog is left for has an entry below it: a close that was let through would go
-    // back once more.
-    await arriveFromAnotherPage(page, TOKENS, () => detail.backToList());
-    await list.expandFamily('Extra seats');
-    await list.openVersion('Extra seats', '2026');
-    await detail.expectLoaded('Extra seats');
-    await detail.editLink().click();
-    // The document is reloaded, so that it has read nothing of the catalogue: going back to it
-    // waits for the API.
-    const families = await holdRequests(page, {
-      methods: ['GET'],
-      pathname: /^\/api\/addon-families$/,
-    });
-    await page.reload();
-    await form.expectOpen('Edit add-on');
-
-    // Two pages back: the catalogue, which waits for the API while the dialog is still drawn.
-    await page.evaluate(() => window.history.go(-2));
-    await expect.poll(families.reached).toBeGreaterThan(0);
-    await expect(form.dialog()).toBeVisible();
-    await form.cancelButton().click();
-
-    await expect(page).toHaveURL(LIST);
-    await families.release();
-    await list.expectLoaded();
-    await form.expectClosed();
-    await expect(page).toHaveURL(LIST);
-    await expectBackLeavesFor(page, TOKENS);
   });
 });

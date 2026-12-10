@@ -1,5 +1,5 @@
 import { expect, expectErrorToast, test } from '../_support/app-test';
-import { InstanceFormDriver } from '../_support/drivers/instance-form.driver';
+import { InstanceDetailDriver } from '../_support/drivers/instance-detail.driver';
 import { InstancesListDriver } from '../_support/drivers/instances-list.driver';
 import { installInstanceAppMocks } from '../_support/mocks/install-instance-app-mocks';
 import {
@@ -12,25 +12,22 @@ test.describe('instances errors', () => {
     page,
   }) => {
     const model = createEditableInstanceModel();
+    const detail = new InstanceDetailDriver(page);
     const list = new InstancesListDriver(page);
-    const form = new InstanceFormDriver(page);
 
     // Arm the model to fail the next update call with a 500
     model.setNextError('update', 500);
 
     await installInstanceAppMocks(page, model);
-    await page.goto('/customers/instances/acme-production?mode=configure');
-    await expect(form.nameField()).toBeVisible();
+    await detail.goto('acme-production');
+    await detail.expectLoaded('Acme Production');
 
-    await form.fillDetails({
-      name: 'Acme Production EU Renamed',
-    });
-    await form.clickNext();
-    await form.clickNext();
-    await form.updateButton().click();
+    await detail.editField('Edit name', 'Acme Production EU Renamed');
 
-    // The app must show an error toast — list still shows the original name.
+    // The app must show an error toast, and the name edited in place goes back to
+    // what it was: the page and the list still show the original name.
     await expectErrorToast(page);
+    await expect(detail.fieldEditor('Edit name')).toHaveText('Acme Production');
     await list.goto();
     await list.expectInstanceVisible('Acme Production');
     await list.expectInstanceHidden('Acme Production EU Renamed');

@@ -59,11 +59,26 @@ function RoutingList({
  * read back. The dialog then stays open on the API's own words, with how many there
  * are, and the connector stays connected. The key stays stored, so that connecting
  * again does not ask for it.
+ *
+ * Given `open`, it has no button of its own: the header's menu on a phone opens
+ * it, and `onOpenChange` hears it close.
  */
-export function StripeDisconnectDialog() {
+export function StripeDisconnectDialog({
+  open: openProp,
+  onOpenChange,
+}: {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+} = {}) {
   const { t } = useTranslation();
   const connector = useStripeConnector();
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
+  const controlled = openProp !== undefined;
+  const open = controlled ? openProp : openState;
+  const setOpen = (next: boolean) => {
+    if (controlled) onOpenChange?.(next);
+    else setOpenState(next);
+  };
   const [failure, setFailure] = useState<unknown>(null);
   const routing = failure ? readStripeRouting(failure) : undefined;
 
@@ -93,18 +108,20 @@ export function StripeDisconnectDialog() {
 
   return (
     <AlertDialog onOpenChange={changeOpen} open={open}>
-      <AlertDialogTrigger
-        render={
-          <Button
-            className="text-destructive-subtle-foreground hover:bg-destructive-subtle hover:text-destructive-subtle-foreground"
-            size="sm"
-            variant="ghost"
-          >
-            <Trash2 />
-            {t('Pages.Integrations.Connectors.Stripe.disconnect')}
-          </Button>
-        }
-      />
+      {controlled ? null : (
+        <AlertDialogTrigger
+          render={
+            <Button
+              className="text-destructive-subtle-foreground hover:bg-destructive-subtle hover:text-destructive-subtle-foreground"
+              size="sm"
+              variant="ghost"
+            >
+              <Trash2 />
+              {t('Pages.Integrations.Connectors.Stripe.disconnect')}
+            </Button>
+          }
+        />
+      )}
       <AlertDialogContent size="sm">
         <AlertDialogHeader>
           <AlertDialogMedia className="bg-destructive-subtle text-destructive-subtle-foreground">

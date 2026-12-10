@@ -7,6 +7,7 @@ type CustomerFormValues = {
   name?: string;
 };
 
+/** The dialog that creates a customer: an existing one is edited in place on its page (`CustomerDetailDriver`). */
 export class CustomerFormDriver {
   constructor(private readonly page: Page) {}
 
@@ -50,10 +51,6 @@ export class CustomerFormDriver {
 
   createButton(): Locator {
     return this.page.getByRole('button', { name: 'Create Customer' });
-  }
-
-  updateButton(): Locator {
-    return this.page.getByRole('button', { name: 'Update Customer' });
   }
 
   async fill(values: CustomerFormValues) {

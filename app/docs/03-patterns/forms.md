@@ -88,12 +88,13 @@ const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
 
 ## Fields
 
-Every field takes `label` and, optionally, `description`, `required` and `className`. The last column lists what else each one takes; the source file has the exact types. `Components/Form/Fields` in Storybook (`app/src/components/form/fields/stories/form-fields.stories.tsx`) renders every field except `JsonField` and `DateRangePickerField`.
+Every field takes `label` and, optionally, `description`, `required` and `className`. The last column lists what else each one takes; the source file has the exact types. `Components/Form/Fields` in Storybook (`app/src/components/form/fields/stories/form-fields.stories.tsx`) renders every field except `JsonField`, `DateRangePickerField` and `CountedTextAreaField` (a `TextAreaField` with a counter, covered by its unit test).
 
 | `field.` | File in `components/form/fields/` | Value | Other props |
 | --- | --- | --- | --- |
 | `TextField` | `text-field.tsx` | `string` | `placeholder`, `disabled`, `onChange(value)`, `inputMode`, `autoComplete` (`off` for a field that holds a code the person types once, such as a voucher code, so that the browser neither remembers nor offers it again), `type` (`password` for a secret that is typed and never read back, such as the restricted key of a payment provider: the characters are hidden and the browser is told not to offer it again). A single-line input. |
 | `TextAreaField` | `textarea-field.tsx` | `string` | `placeholder`, `disabled`. The component is named `TextareaField` in its file and registered as `TextAreaField`. |
+| `CountedTextAreaField` | `counted-textarea-field.tsx` | `string` | `maxLength` and `counterLabel(count, max)` (required), `countCharacters(value)` (code points of the trimmed text by default, as the API counts a text it limits), `placeholder`, `disabled`. A `TextAreaField` whose description is a counter against the limit; once the text is too long the schema's refusal takes the description's place and the counter is said again below it, since the person has to see by how much. The limit itself is the schema's to enforce. |
 | `NumberField` | `number-field.tsx` | `number`, `NaN` while the input is empty | `min`, `max`, `step`, `placeholder`, `disabled`, `onChange(value)`, `allowOutOfRange` (a number typed past `min` or `max` is kept for the schema to refuse in its own words, instead of being brought back to the bound; the steppers still stop there) |
 | `MoneyField` | `money-field.tsx` | `string`, the amount as typed in major units (`0.075`) | `currency` (required, shown beside the input), `placeholder`, `disabled`, `onChange(value)`. A float loses the decimals of a price per sale unit, so the string goes to the schema and, at submit time, through `majorToMinorDecimal` of `@/lib/money`. |
 | `DateTimeField` | `date-time-field.tsx` | `string`, the text a `datetime-local` input holds (`2027-03-03T10:00`, no zone, `''` when empty); the day is picked on a calendar and the time set in a `TimeField` beside it (`HH : mm`, 24-hour, hours and minutes only) | `disabled`. The field does not say which zone it is read in: the label or the description does, and the form converts the text at submit time (`dateTimeInputToInstant` of `lib/date-time-input.ts` reads it as UTC). |
@@ -120,6 +121,7 @@ The form schema starts from the generated schema of its entity in `@/api-client/
 // app/src/features/licenses/schemas/license.schema.ts (abridged)
 import { z } from 'zod';
 import { zLicenseWritable } from '@/api-client/zod.gen';
+import { checkLicenseName } from './license-name.schema';
 
 // Accept an empty string so the optional slug can be left blank in the form.
 const optionalField = <TSchema extends z.ZodTypeAny>(schema: TSchema) =>
@@ -128,8 +130,13 @@ const optionalField = <TSchema extends z.ZodTypeAny>(schema: TSchema) =>
 export const licenseFormSchema = zLicenseWritable
   .pick({ name: true, description: true, type: true, versionName: true })
   .extend({
-    // Override with i18n-friendly validation messages
-    name: z.string().min(1, 'Pages.Licenses.Mutation.Form.Errors.name'),
+    // The contract's rule for the name (1 to maxLength), in the form's words
+    name: z.string().superRefine(
+      checkLicenseName({
+        empty: 'Pages.Licenses.Mutation.Form.Errors.name',
+        tooLong: 'Pages.Licenses.Mutation.Form.Errors.nameTooLong',
+      }),
+    ),
     // Optional: left empty, the API generates the slug.
     slug: optionalField(zLicenseWritable.shape.slug.unwrap()),
     // A field that exists only in the form
@@ -139,7 +146,7 @@ export const licenseFormSchema = zLicenseWritable
 export type LicenseFormValues = z.infer<typeof licenseFormSchema>;
 ```
 
-- `.pick()` keeps the fields the form shows; `.extend()` overrides only what differs: a message, a UI-only field, a stricter rule.
+- `.pick()` keeps the fields the form shows; `.extend()` overrides only what differs: a message, a UI-only field, a stricter rule. An override that only changes the words keeps the contract's rule: `checkLicenseName` runs the generated `name` schema and turns its refusals into the form's keys, so its bounds are never copied (`features/publishable-keys/schemas/publishable-key.schema.ts` does the same for a key's label).
 - `zDeploymentZoneWritable.extend({...})` (`features/deployment-zones/schemas/deployment-zone.schema.ts`) extends the whole schema; `zVariant` is used as is in `features/feature-flags/variants/schemas/variant.schema.ts`.
 - A form made of several steps validates each step with a `.pick()` of one schema: `step1Schema` to `step4Schema` in `features/feature-flags/schemas/feature-flag.schema.ts`. A step schema holds every field the step shows, including the slug the name fills in and the display order: Next is disabled until it passes, and a field left out would let its error through to the last step, where only a greyed button points at it (`entitlementIdentityStepSchema`, `instanceCreationDetailsFormSchema`). A stepper that jumps forward checks the steps it passes. The Next of a step is `StepNextButton` (`components/form/step-next-button.tsx`): while it is disabled it is described, for assistive technology, by a sentence that says why (`Common.nextBlocked`), since the field in error can be out of view. A message that a schema gives a field is the key of a translation, and a type check of the generated schema (a fraction for an integer) is given one in the form's words, as `displayOrderSchema` does for the order of an entitlement.
 - When the form state is not the request body, compose the schema from generated fields. The release form also carries its creation mode and component patches, so `features/releases/schemas/release.schema.ts` builds a `z.object` around `zReleaseWritable.shape.version` and its sibling fields. A plain `z.object` with no generated field is for form state the contract does not describe, such as `features/webhooks/schemas/webhook-form.schema.ts` (the webhook endpoints are called from `features/webhooks/webhooks.api.ts`, outside the OpenAPI contract).
@@ -181,39 +188,28 @@ A disabled button cannot hold the keyboard focus, so a person who sends a form w
 
 A button that is not a form's submit, such as "Retry push", "Disconnect" or an export, runs a mutation on `onClick`. Keep `disabled={isPending}` on it for what the person sees, and put the request behind `useSingleFlight` or `useSingleFlightMutate` (`@/hooks/use-single-flight`): `isPending` reaches the screen a frame after the click, so two clicks of the same frame (a `dblclick()` of Playwright, a fast trackpad) would both send the request. The guard is a ref set before the request starts and released when it settles (`useSingleFlightMutate` takes `mutateAsync` and follows its promise, since TanStack Query drops the callbacks given to `mutate` when the mutation is fired again). When a toast offers to try again, give it the same guarded function as the button. A form's `handleSubmit` does not drop a second submit that arrives while one is running (TanStack Form returns early for the first attempt only), so a form that must send once wraps its save in `useSingleFlight`, as `useFeatureForm` in `features/feature-catalog` does.
 
-## Create and edit
+## Create, then edit in place
 
-One form component serves both modes. The optional entity prop selects the mode: it sets the default values and picks the mutation. A request addresses the entity by its slug (`path: { customerSlug }`).
+A form creates. An object that exists is edited on its detail page, one field at a time, where the field is shown: see [editing in place](./editing-in-place.md). The create form is never opened again in an edit mode: it has no entity prop, no update mutation and no edit labels, and its steps and buttons belong to a creation alone.
 
 ```tsx
 // app/src/features/customers/components/customer-form.tsx (abridged)
-// What the form opened with is kept as it was: see "Updating an object the API
-// replaces as a whole" below.
-const [openedValues] = useState(() =>
-  customer ? customerToFormValues(customer) : initialCustomerFormValues,
-);
-
 const form = useAppForm({
-  defaultValues: openedValues,
-  validators: { onChange: customerFormSchema },
-  onSubmit: async ({ value }) => {
+  defaultValues: recovery.pristine,
+  validators: { onChange: createCustomerFormSchema },
+  onSubmit: async ({ formApi, value }) => {
     try {
-      const savedCustomer = customer
-        ? ((await updateMutation.mutateAsync({
-            customerSlug: customer.slug!,
-            edited: customerFormValuesToUpdateBody(value),
-            opened: customerFormValuesToUpdateBody(openedValues),
-          })) ?? customer)
-        : await createMutation.mutateAsync({
-            body: customerFormValuesToCreateBody(value),
-          });
-      handleSuccess(savedCustomer);
+      handleSuccess(await createCustomer(customerFormValuesToCreateBody(value)));
     } catch (e) {
-      toast.error(getApiErrorMessage(e));
+      if (!placeRefusalOnFields(formApi, e, CUSTOMER_REFUSAL_FIELDS)) {
+        toast.error(getApiErrorMessage(e));
+      }
     }
   },
 });
 ```
+
+The schema of the creation form is also the rule of the editors in place: an editor checks its field against the same shape (`customerFormSchema.shape.domain`), so that both accept the same values and say the same thing.
 
 The form values and the request body are different shapes: the values keep an empty string for an optional field, the body omits it. Map one to the other with a named function, as `customerFormValuesToCreateBody` does in `features/customers/components/customer-form.shared.ts`, next to the schema and the default values.
 
@@ -313,6 +309,7 @@ Rules for a form that uses it:
 - **A form reused for another object must be keyed by that object.** The snapshot is taken once, when the component mounts: a long-lived dialog that is shown again for another object without a `key` would keep both the baseline and the displayed values of the previous one.
 - **A cache that is written is given what the write answered or sent.** Most updates invalidate with the generated query keys, as after any write. Where a cache is written instead (the feature flags, the groups of entitlements), a `PUT` that answers `204` resolves, in `write`, to the body that was sent: that is the merged body, not the form's.
 - **A deleted object.** The read refuses with a `404` and the write is not sent: the `PUT` of a deleted object must never be able to create it again. The refusal reaches the form as a refusal of the update would, in the API's words, through `getApiErrorMessage` or the form's `ProblemAlert`.
+- **An editor in place** is such a form with one field: `opened` is the object as the page shows it, restated as a body, and `edited` the same body with the one change (see [editing in place](./editing-in-place.md#wiring-a-card)). It builds both when it saves, from the object of that render, so the toast's Undo, which runs after the page read the saved value, compares with what was saved.
 - **Tests.** Cover the helper with a unit test of the merge, and each form with two tests that serve the object through the mock API: one where the object changed on the server between the opening and the save, which proves that the other change survives and the form's is applied; one where the object was deleted meanwhile, which proves that the save says so and writes nothing.
 
 The writes that use the helper are the `save*OnFresh` functions: `saveCustomerOnFresh`, `saveLicenseOnFresh`, `saveAddonOnFresh`, `saveAddonGrantOnFresh`, `saveFeatureFlagOnFresh`, `saveVoucherOnFresh`, `saveInstanceOnFresh`, `saveDeploymentZoneOnFresh`, `saveEntitlementOnFresh`, `saveEntitlementGroupOnFresh`, `saveComponentOnFresh`, `saveBillingSettingsOnFresh`, `saveProfileOnFresh`, `saveWebhookOnFresh` and `saveFeatureOnFresh`.

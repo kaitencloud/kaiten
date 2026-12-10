@@ -1,9 +1,13 @@
+{{- if and .Values.rabbitmq.enabled (or (not .Values.reference.enabled) (has .Values.reference.phase (list "broker" "foundation"))) }}
 apiVersion: rabbitmq.com/v1beta1
 kind: RabbitmqCluster
 metadata:
   name: {{ include "kaiten-infra.rabbitmqName" . }}
   namespace: {{ .Release.Namespace }}
 spec:
+  {{- if .Values.reference.enabled }}
+  image: docker.io/library/rabbitmq:4.2.9-management@sha256:57072bc516a82aeb619749972896bcb06a8ebb4870b73d5bb1fe36233db7bd58
+  {{- end }}
   replicas: {{ .Values.rabbitmq.replicas }}
   persistence:
     storage: {{ .Values.rabbitmq.persistence.storage | quote }}
@@ -34,3 +38,4 @@ comment about a field that is not there does not belong in the manifest.
       {{- toYaml .Values.rabbitmq.additionalPlugins | nindent 6 }}
     additionalConfig: |
 {{ .Values.rabbitmq.additionalConfig | indent 6 }}
+{{- end }}

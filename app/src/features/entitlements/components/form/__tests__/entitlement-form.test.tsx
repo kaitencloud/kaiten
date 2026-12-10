@@ -2,8 +2,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import type { Entitlement } from '@/api-client';
-import { EntitlementForm } from '../entitlement-form';
+import { useId } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  EntitlementIdentityFields,
+  EntitlementTypeFields,
+} from '../entitlement-form-fields';
+import { useEntitlementMutationForm } from '../use-entitlement-mutation-form';
 
 // Mock external dependencies only
 const mockNavigate = vi.fn();
@@ -288,7 +293,28 @@ const createWrapper = () => {
   );
 };
 
-describe('EntitlementForm', () => {
+// The fields of the creation of an entitlement, both steps at once, as the creation page draws
+// them step by step: an entitlement is edited in place on its page, so they only create.
+function EntitlementForm() {
+  const { t } = useTranslation();
+  const formId = useId();
+  const { form } = useEntitlementMutationForm();
+
+  return (
+    <form id={formId}>
+      <form.AppForm>
+        <EntitlementIdentityFields form={form} />
+        <EntitlementTypeFields form={form} />
+        <form.SubmitButton
+          form={formId}
+          label={t('Pages.Entitlements.Mutation.Form.createButton')}
+        />
+      </form.AppForm>
+    </form>
+  );
+}
+
+describe('the fields of the creation of an entitlement', () => {
   beforeEach(() => {
     rollout.available = false;
     vi.clearAllMocks();
@@ -332,82 +358,6 @@ describe('EntitlementForm', () => {
     });
   });
 
-  describe('Edit mode', () => {
-    it('offers to update, not to create, when an entitlement is provided', () => {
-      const mockEntitlement: Entitlement = {
-        id: '1',
-        name: 'Test Entitlement',
-        description: 'Test Description',
-        type: 'NUMBER',
-        aggregationMethod: 'COUNT',
-        createdAt: '2026-03-01T09:00:00.000Z',
-        updatedAt: '2026-03-01T09:00:00.000Z',
-      };
-
-      render(<EntitlementForm entitlement={mockEntitlement} />, {
-        wrapper: createWrapper(),
-      });
-
-      expect(
-        screen.getByRole('button', { name: 'Mettre à jour' }),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByRole('button', { name: 'Créer' }),
-      ).not.toBeInTheDocument();
-    });
-
-    it('collapses the dialog to a single step when editing a non-NUMBER entitlement', () => {
-      const booleanEntitlement: Entitlement = {
-        id: '1',
-        name: 'AI features',
-        description: 'Access to AI-powered features',
-        type: 'BOOLEAN',
-        createdAt: '2026-03-01T09:00:00.000Z',
-        updatedAt: '2026-03-01T09:00:00.000Z',
-      };
-
-      render(
-        <EntitlementForm layout="dialog" entitlement={booleanEntitlement} />,
-        { wrapper: createWrapper() },
-      );
-
-      // No immutable type step: the type select is gone and the update button
-      // sits on the single identity step (no "Next").
-      expect(screen.getByText('Mettre à jour')).toBeInTheDocument();
-      expect(screen.queryByTestId('field-type')).not.toBeInTheDocument();
-      expect(screen.queryByText('Common.next')).not.toBeInTheDocument();
-    });
-
-    it('keeps the meter configuration step for an AI credit entitlement', () => {
-      rollout.available = true;
-      const pool = { id: 'ai-pool', name: 'AI pool', slug: 'ai-pool', type: 'NUMBER_AI_CREDIT', aggregationMethod: 'SUM' } as Entitlement;
-      formState.values.type = 'NUMBER_AI_CREDIT';
-      render(<EntitlementForm layout="dialog" entitlement={pool} />, { wrapper: createWrapper() });
-      expect(screen.getByText(/AI.Minimal.sumFixed/)).toBeInTheDocument();
-      expect(screen.getByTestId('field-warningThresholdPercent')).toBeInTheDocument();
-      expect(screen.getByTestId('field-unitSingular').closest('details')).not.toBeNull();
-    });
-
-    it('keeps the type step when editing a NUMBER entitlement', () => {
-      const numberEntitlement: Entitlement = {
-        id: '1',
-        name: 'Seats',
-        description: null,
-        type: 'NUMBER',
-        aggregationMethod: 'COUNT',
-        createdAt: '2026-03-01T09:00:00.000Z',
-        updatedAt: '2026-03-01T09:00:00.000Z',
-      };
-
-      render(
-        <EntitlementForm layout="dialog" entitlement={numberEntitlement} />,
-        { wrapper: createWrapper() },
-      );
-
-      expect(screen.getByTestId('field-type')).toBeInTheDocument();
-    });
-  });
-
   // What the limit applies to is a choice of a NUMBER entitlement, made once.
   describe('Limit scope field', () => {
     const scopeSelect = () =>
@@ -441,28 +391,6 @@ describe('EntitlementForm', () => {
       expect(screen.queryByTestId('field-limitScope')).not.toBeInTheDocument();
     });
 
-    it('shows what an existing entitlement has, locked, as the aggregation method is', () => {
-      const perResource: Entitlement = {
-        id: '1',
-        name: 'Sources per competitor',
-        description: null,
-        type: 'NUMBER',
-        aggregationMethod: 'SUM',
-        limitScope: 'RESOURCE',
-        createdAt: '2026-03-01T09:00:00.000Z',
-        updatedAt: '2026-03-01T09:00:00.000Z',
-      };
-
-      render(<EntitlementForm entitlement={perResource} layout="dialog" />, {
-        wrapper: createWrapper(),
-      });
-
-      expect(scopeSelect()).toBeDisabled();
-      expect(scopeSelect()).toHaveAttribute(
-        'description',
-        'Défini à la création du droit',
-      );
-    });
   });
 
   // One counter for each resource and a combined usage exclude each other, in the two fields
@@ -509,31 +437,6 @@ describe('EntitlementForm', () => {
       expect(usageSourceOptions().every((option) => !option.disabled)).toBe(true);
     });
 
-    it('says the same on a combined entitlement that exists, whose limit is locked either way', () => {
-      formState.values = { ...defaultFormValues, usageSource: 'COMBINED_USAGE' };
-      const combined: Entitlement = {
-        id: '2',
-        name: 'Credits',
-        description: null,
-        type: 'NUMBER',
-        aggregationMethod: 'SUM',
-        limitScope: 'INSTANCE',
-        usageSource: 'COMBINED_USAGE',
-        sources: [
-          { entitlementSlug: 'ai-credits', weight: '0.6' },
-          { entitlementSlug: 'firecrawl-credits', weight: '0.4' },
-        ],
-        createdAt: '2026-03-01T09:00:00.000Z',
-        updatedAt: '2026-03-01T09:00:00.000Z',
-      };
-
-      render(<EntitlementForm entitlement={combined} layout="dialog" />, {
-        wrapper: createWrapper(),
-      });
-
-      expect(scopeSelect()).toBeDisabled();
-      expect(scopeSelect()).toHaveAttribute('description', 'Un droit combiné compte par instance');
-    });
   });
 
   describe('User facing field', () => {
@@ -589,25 +492,6 @@ describe('EntitlementForm', () => {
       expect(slugInput()).toHaveAttribute('description', 'Utilisé tel quel');
     });
 
-    it('shows the stored slug of an existing entitlement, locked', () => {
-      const entitlement: Entitlement = {
-        id: '1',
-        name: 'Seats',
-        slug: 'seats',
-        description: null,
-        type: 'BOOLEAN',
-        createdAt: '2026-03-01T09:00:00.000Z',
-        updatedAt: '2026-03-01T09:00:00.000Z',
-      };
-
-      render(<EntitlementForm entitlement={entitlement} />, {
-        wrapper: createWrapper(),
-      });
-
-      expect(slugInput()).toHaveValue('seats');
-      expect(slugInput()).toBeDisabled();
-      expect(screen.getByText('Défini à la création')).toBeInTheDocument();
-    });
   });
 
   describe('Unit fields', () => {
@@ -655,66 +539,9 @@ describe('EntitlementForm', () => {
       ).toBeInTheDocument();
     });
 
-    it('starts with the sale unit section open when the entitlement has sale units', () => {
-      const entitlementWithUnits: Entitlement = {
-        id: '1',
-        name: 'Seats',
-        description: null,
-        type: 'NUMBER',
-        aggregationMethod: 'SUM',
-        unitSingular: 'seat',
-        unitPlural: 'seats',
-        saleUnitSingular: 'pack',
-        saleUnitPlural: 'packs',
-        saleUnitFactor: 3,
-        createdAt: '2026-03-01T09:00:00.000Z',
-        updatedAt: '2026-03-01T09:00:00.000Z',
-      };
-      // The section follows the values of the form, which the mocked form does not
-      // derive from the entitlement: the real form is covered by the unit fields test.
-      formState.values = {
-        ...defaultFormValues,
-        saleUnitFactor: 3,
-        saleUnitPlural: 'packs',
-        saleUnitSingular: 'pack',
-      };
-
-      render(<EntitlementForm entitlement={entitlementWithUnits} />, {
-        wrapper: createWrapper(),
-      });
-
-      expect(
-        screen.getByRole('switch', {
-          name: 'La fonctionnalité est vendue dans une unité différente',
-        }),
-      ).toBeChecked();
-      expect(
-        screen.getByLabelText('Unité de vente (singulier)'),
-      ).toBeInTheDocument();
-    });
   });
 
   describe('Reset period fields', () => {
-    const periodicEntitlement: Entitlement = {
-      id: '1',
-      name: 'API calls',
-      description: null,
-      type: 'NUMBER',
-      aggregationMethod: 'SUM',
-      resetPeriod: 'MONTH',
-      resetAnchor: 'CALENDAR',
-      createdAt: '2026-03-01T09:00:00.000Z',
-      updatedAt: '2026-03-01T09:00:00.000Z',
-    };
-    const lifetimeEntitlement: Entitlement = {
-      ...periodicEntitlement,
-      resetPeriod: undefined,
-      resetAnchor: undefined,
-    };
-
-    const cadenceSelect = () =>
-      within(screen.getByTestId('field-resetPeriod')).getByRole('combobox');
-
     it('offers a reset cadence on a NUMBER entitlement', () => {
       render(<EntitlementForm />, { wrapper: createWrapper() });
 
@@ -732,30 +559,6 @@ describe('EntitlementForm', () => {
       expect(screen.getAllByTestId('field-resetAnchor').length).toBeGreaterThan(
         0,
       );
-    });
-
-    // The one-way door: the API refuses to change or remove a stored period,
-    // so the form must stop offering it for edit.
-    it('locks the cadence once the entitlement already has one', () => {
-      formState.values = { ...defaultFormValues, resetPeriod: 'MONTH' };
-      render(<EntitlementForm entitlement={periodicEntitlement} />, {
-        wrapper: createWrapper(),
-      });
-
-      expect(cadenceSelect()).toBeDisabled();
-      expect(
-        within(screen.getByTestId('field-resetAnchor')).getByRole('combobox'),
-      ).toBeDisabled();
-    });
-
-    // An entitlement created before this feature has no period yet and must
-    // still be able to adopt one exactly once.
-    it('leaves the cadence editable on a stored lifetime entitlement', () => {
-      render(<EntitlementForm entitlement={lifetimeEntitlement} />, {
-        wrapper: createWrapper(),
-      });
-
-      expect(cadenceSelect()).not.toBeDisabled();
     });
 
     describe('the billing date', () => {
@@ -815,30 +618,6 @@ describe('EntitlementForm', () => {
         ).not.toBeInTheDocument();
       });
 
-      it('stays on a stored entitlement, whose alignment is read-only', () => {
-        formState.values = {
-          ...defaultFormValues,
-          resetAnchor: 'BILLING_PERIOD',
-          resetPeriod: 'YEAR',
-        };
-        render(
-          <EntitlementForm
-            entitlement={{
-              ...periodicEntitlement,
-              resetAnchor: 'BILLING_PERIOD',
-              resetPeriod: 'YEAR',
-            }}
-          />,
-          { wrapper: createWrapper() },
-        );
-
-        expect(
-          within(screen.getByTestId('field-resetAnchor')).getByRole('combobox'),
-        ).toBeDisabled();
-        expect(
-          screen.getByTestId('reset-anchor-billing-period-hint'),
-        ).toBeInTheDocument();
-      });
     });
 
     it('replaces the fields with an explanation for the LATEST aggregation', () => {
@@ -861,7 +640,7 @@ describe('EntitlementForm', () => {
 
   describe('Form structure', () => {
     it('has proper form element', () => {
-      render(<EntitlementForm layout="dialog" />, { wrapper: createWrapper() });
+      render(<EntitlementForm />, { wrapper: createWrapper() });
 
       const form = document.querySelector('form');
       const submitButton = screen.getByRole('button', { name: 'Créer' });

@@ -19,6 +19,7 @@ import { ExportDataCard } from '../data-export';
 import { ApplicationSettingsSection } from './application-settings-section';
 import { BetaFeaturesSettingsLinkCard } from './beta-features-settings-link-card';
 import { BillingSettingsLinkCard } from './billing-settings-link-card';
+import { McpServerCard } from './mcp-server-card';
 import { PlanSettingsLinkCard } from './plan-settings-link-card';
 import { SettingsLinkCard } from './settings-link-card';
 
@@ -105,6 +106,8 @@ function OrganizationSettingsSection() {
         )}
         to="/settings/notifications"
       />
+
+      <McpServerCard />
 
       <BillingSettingsLinkCard />
 

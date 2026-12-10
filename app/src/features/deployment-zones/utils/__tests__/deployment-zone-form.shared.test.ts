@@ -11,34 +11,26 @@ const formValues: DeploymentZoneFormValues = {
   slug: 'aws-eu-west-1',
 };
 
+// The body of a creation. A zone is edited in place on its page, with a body
+// that never carries a release or a slug (`deploymentZoneToUpdateBody`).
 describe('deploymentZoneFormValuesToWriteBody', () => {
-  // The API treats any releaseId in the write body as a deployment to record,
-  // and the edit dialog has no release picker: echoing the zone's current
-  // release back on update would re-deploy it and collide with the existing
-  // (zone, release) deployment row.
-  it('omits releaseId when editing', () => {
-    const body = deploymentZoneFormValuesToWriteBody(formValues, true);
-
-    expect(body.releaseId).toBeUndefined();
-  });
-
-  it('keeps releaseId when creating', () => {
-    const body = deploymentZoneFormValuesToWriteBody(formValues, false);
+  it('keeps releaseId', () => {
+    const body = deploymentZoneFormValuesToWriteBody(formValues);
 
     expect(body.releaseId).toBe('release-1');
   });
 
-  it('normalizes a null releaseId to undefined when creating', () => {
-    const body = deploymentZoneFormValuesToWriteBody(
-      { ...formValues, releaseId: null },
-      false,
-    );
+  it('normalizes a null releaseId to undefined', () => {
+    const body = deploymentZoneFormValuesToWriteBody({
+      ...formValues,
+      releaseId: null,
+    });
 
     expect(body.releaseId).toBeUndefined();
   });
 
   it('keeps the other writable fields intact', () => {
-    const body = deploymentZoneFormValuesToWriteBody(formValues, true);
+    const body = deploymentZoneFormValuesToWriteBody(formValues);
 
     expect(body).toMatchObject({
       name: 'AWS eu-west-1',
@@ -48,26 +40,17 @@ describe('deploymentZoneFormValuesToWriteBody', () => {
     });
   });
 
-  it('keeps the slug when creating', () => {
-    const body = deploymentZoneFormValuesToWriteBody(formValues, false);
+  it('keeps the slug', () => {
+    const body = deploymentZoneFormValuesToWriteBody(formValues);
 
     expect(body.slug).toBe('aws-eu-west-1');
   });
 
-  // Update rejects a slug that differs from the path's with a 422 (see
-  // deploymentZoneFormValuesToWriteBody's doc comment), so omitting it here
-  // is what keeps a no-op edit a no-op.
-  it('omits the slug when editing', () => {
-    const body = deploymentZoneFormValuesToWriteBody(formValues, true);
-
-    expect(body.slug).toBeUndefined();
-  });
-
   it('omits an empty slug so the API generates it', () => {
-    const body = deploymentZoneFormValuesToWriteBody(
-      { ...formValues, slug: '  ' },
-      false,
-    );
+    const body = deploymentZoneFormValuesToWriteBody({
+      ...formValues,
+      slug: '  ',
+    });
 
     expect(body.slug).toBeUndefined();
   });

@@ -96,13 +96,15 @@ no route or page.
 | --- | --- | --- |
 | `cel-editor` | Monaco editor for CEL rules: highlighting, completion, syntax check, lint verdict, with a read-only rule view and a dialog | [README](../../src/functionals/cel-editor/README.md) |
 | `code-editor` | Lazy-loaded Monaco wrapper that follows the app theme; `cel-editor` is built on it | |
-| `detail-card` | `DetailCard`, the card of an entity detail page: header, action, title, rows | [detail-cards.md](../03-patterns/detail-cards.md) |
+| `detail-card` | `DetailCard`, the card of an entity detail page: header, action, title, rows. A row carries `group/detail-row`, which shows the pencil of an inline editor when it is hovered | [detail-cards.md](../03-patterns/detail-cards.md) |
 | `detail-entity-layout` | Composed detail shell: Top, Body, Tabs and scrollable Content; tab implementation is internal | [README](../../src/functionals/detail-entity-layout/README.md) |
 | `filters` | Client-side filters: state hook and toolbar (pinned, quick-access, normal and advanced filters) | [README](../../src/functionals/filters/README.md) |
+| `inline-edit` | In-place editing of the values of a detail page: `InlineText`, `InlineSelect`, `InlineDateRange` and the root they share, `InlineEditPopover`. A value keeps its look and opens a popover with its editor; the save is optimistic, confirmed by a toast with Undo, and a refusal shows the API's reason and puts the value back | [README](../../src/functionals/inline-edit/README.md) |
 | `form-recovery` | Offers back what a person typed in a creation form and did not send: the declaration of a form, the door and the adapter hooks, and the alert, notes, warning and announcer. A deliberately generic primitive shared before its second consumer, as "Extract late" allows; the README lists the forms it is meant for | [README](../../src/functionals/form-recovery/README.md), [forms.md](../03-patterns/forms.md#recovering-an-unsent-creation-form) |
 | `markdown` | `SafeMarkdown`, the renderer of user-written markdown: no raw HTML, no images, links to `http:`, `https:` and `mailto:` only. A deliberately generic primitive shared before its second consumer, as "Extract late" allows: user-written markdown goes through it and no other renderer | [README](../../src/functionals/markdown/README.md) |
+| `matrix-grid` | Rows against columns with a pinned head and first column, groups that fold, a cell brought into view; the AI rate card and the licence matrix are drawn on it | [README](../../src/functionals/matrix-grid/README.md) |
 | `metadata-fields` | Turns JSON Schema metadata field descriptors into columns, filters and form inputs, with `DynamicForm` | [README](../../src/functionals/metadata-fields/README.md) |
-| `page` | `Page` compound component for headers and layouts, and `EditableTitle` | [README](../../src/functionals/page/README.md) |
+| `page` | `Page` compound component for headers and layouts, `EditableTitle`, and `PageActionsMenu`, a detail page's header actions in a "⋯" menu on a phone | [README](../../src/functionals/page/README.md) |
 | `progress-stepper` | Numbered step strip and progress bar for full-page create wizards | |
 | `risk-ranking-list-card` | Card that ranks items by a ratio with proportional bars, with loading and empty states | |
 | `route-tabs` | Tab strip whose active tab follows the current route: by path prefix, and by search for tabs that share a path. It marks that tab, and only that one, with `aria-current` | |

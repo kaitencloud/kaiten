@@ -87,9 +87,10 @@ vars:
   # `go ... ./...` does not descend into a nested module, so every quality
   # target has to name both of them.
   MODULES: ". cmd/schema-docs"
+  CONSOLE_EDITION: '{{if eq .KAITEN_BUILD_EDITION "cloud"}}cloud{{else}}ce{{end}}'
   READY_SERVICES: '{{default "api envoy db rabbitmq api-dapr-sidecar debezium local-jwks jaeger" .READY_SERVICES}}'
-  ONESHOT_SERVICES: '{{default "migrate bootstrap api-ready" .ONESHOT_SERVICES}}'
-  READY_URLS: '{{default (printf "http://localhost:%s/api/healthz" (default "6060" .KAITEN_PORT)) .READY_URLS}}'
+  ONESHOT_SERVICES: '{{default "migrate migrate-saas bootstrap api-ready" .ONESHOT_SERVICES}}'
+  READY_URLS: '{{default (printf "http://localhost:%s/api/readyz" (default "6060" .KAITEN_PORT)) .READY_URLS}}'
   NVM: |
     export NVM_DIR="$HOME/.nvm"
     [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
@@ -173,12 +174,12 @@ tasks:
     desc: "Explicitly pull infrastructure and build stable local images"
     cmds:
       - "{{.COMPOSE}} --profile '*' pull --ignore-buildable"
-      - "{{.COMPOSE}} --profile '*' build api migrate bootstrap seed-accounts"
+      - "{{.COMPOSE}} --profile '*' build api migrate seed-accounts"
 
   dev:
     desc: "Prepared stack with local accounts, then foreground frontend; no installs/generation/builds"
     cmds:
-      - node app/scripts/local-dev.mjs --mode real --credentials "$KAITEN_DEV_DIR" --check
+      - node app/scripts/local-dev.mjs --mode real {{if eq .CONSOLE_EDITION "cloud"}}--edition cloud {{end}}--credentials "$KAITEN_DEV_DIR" --check
       - task: up
       - task: app
 
@@ -286,9 +287,21 @@ tasks:
       - "{{.COMPOSE}} run --rm --no-deps --no-build --pull never bootstrap rotate"
       - task: quickstart
 
+  # Restart/debug deliberately bypass other dependencies. On a Cloud run
+  # require the same SaaS schema check before replacing the API; normal up
+  # and dev already wait on the Compose one-shot dependency.
+  ready:saas-migration:
+    internal: true
+    cmds:
+      - |
+        if [ "${KAITEN_BUILD_EDITION:-community}" = cloud ]; then
+          {{.COMPOSE}} run --rm --no-deps --no-build --pull never migrate-saas
+        fi
+
   restart:
     desc: "Explicitly rebuild/restart only api; independent sidecar remains running (CDC proof required)"
     cmds:
+      - task: ready:saas-migration
       - "{{.COMPOSE}} build api"
       - "{{.COMPOSE}} up -d --no-build --pull never --no-deps api"
       - task: ready
@@ -308,6 +321,7 @@ tasks:
       - sh: test "{{.SERVICE}}" = api
         msg: "Unknown debug service; OSS supports only SERVICE=api (no runtime changed)"
     cmds:
+      - task: ready:saas-migration
       - '{{.COMPOSE}} -f "{{.TASKFILE_DIR}}/compose.debug.yml" build api'
       - '{{.COMPOSE}} -f "{{.TASKFILE_DIR}}/compose.debug.yml" up -d --no-deps --no-build --pull never api'
       - task: ready
@@ -364,10 +378,11 @@ tasks:
         if [ "{{.LOCAL_AUTH}}" = false ]; then
           # Explicit advanced provider mode; installed tooling only, no lookup/install.
           cd "{{.TASKFILE_DIR}}/app"
-          VITE_LOCAL_AUTH=false VITE_API_URL="${VITE_API_URL:-http://localhost:${KAITEN_PORT:-6060}/api}" \
+          KAITEN_CONSOLE_EDITION="{{.CONSOLE_EDITION}}" \
+            VITE_LOCAL_AUTH=false VITE_API_URL="${VITE_API_URL:-http://localhost:${KAITEN_PORT:-6060}/api}" \
             ../node_modules/.bin/vp dev --host 127.0.0.1 --strictPort --port "${KAITEN_APP_PORT:-3000}"
         else
-          node "{{.TASKFILE_DIR}}/app/scripts/local-dev.mjs" --mode real --credentials "$KAITEN_DEV_DIR" \
+          node "{{.TASKFILE_DIR}}/app/scripts/local-dev.mjs" --mode real {{if eq .CONSOLE_EDITION "cloud"}}--edition cloud {{end}}--credentials "$KAITEN_DEV_DIR" \
             --api-url "http://localhost:${KAITEN_PORT:-6060}/api" --port "${KAITEN_APP_PORT:-3000}"
         fi
 
@@ -506,6 +521,7 @@ tasks:
   test:charts:
     desc: "Lint and render the Helm charts (needs helm, no cluster)"
     cmds:
+      - sh scripts/tests/test-chart-install-profiles.sh
       # helm's own two commands. charts/kaiten renders from stock values;
       # charts/kaiten-infra will not render until it has been told where the
       # database credential comes from, and naming a Secret is the shorter of
@@ -527,6 +543,16 @@ tasks:
         helm template kaiten-infra charts/kaiten-infra
         --set migrate.database.existingSecret=example-db
         --set debeziumServer.database.existingSecret=example-db >/dev/null
+
+  test:charts:reference:
+    desc: "Offline lint/render of an already assembled prerequisite chart archive (pass its path after --)"
+    cmds:
+      - sh scripts/tests/test-chart-reference.sh {{.CLI_ARGS}}
+
+  test:edition-composition:
+    desc: "Build nested-module API/admin fixtures over the real Core packages (offline)"
+    cmds:
+      - sh scripts/tests/test-go-edition-composition.sh
 
   deps:check:
     desc: "Refuse a dependency on any other Kaiten module but the Go SDK (kaiten is depended on; it never depends back)"
@@ -598,6 +624,7 @@ tasks:
 
   build:app:
     dir: app
+    env: { KAITEN_CONSOLE_EDITION: "{{.CONSOLE_EDITION}}" }
     cmds:
       - pnpm run build
 

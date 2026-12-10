@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
-import type { DeploymentZone } from '@/api-client';
 import { handleListDeploymentZones } from '@/api-client/msw.gen';
 import { storyDeploymentZones } from '@/test-fixtures/storybook-fixtures';
 import {
@@ -14,32 +13,13 @@ import {
 } from '@/test-fixtures/storybook-test-utils';
 import { DeploymentZoneFormDialog } from '../deployment-zones/deployment-zone-form-dialog';
 
-// --- Mock Data ---
-
-const mockDeploymentZone: DeploymentZone = {
-  id: 'zone-1',
-  name: 'Production EU',
-  type: 'production',
-  description: 'European production servers',
-  metadata: { region: 'eu-west-1', cluster: 'prod-eu' },
-  releaseId: 'rel-1',
-  createdAt: new Date().toISOString(),
-  updatedAt: new Date().toISOString(),
-  createdBy: { id: 'user-1', name: 'User 1' },
-  updatedBy: { id: 'user-1', name: 'User 1' },
-};
-
 // --- Router Wrapper (needed for useRouteContext in form hook) ---
 
-function FormWrapper({ deploymentZone }: { deploymentZone?: DeploymentZone }) {
+function FormWrapper() {
   return (
     <StorybookRouter>
       <div className="p-6">
-        <DeploymentZoneFormDialog
-          deploymentZone={deploymentZone}
-          open
-          onOpenChange={() => {}}
-        />
+        <DeploymentZoneFormDialog open onOpenChange={() => {}} />
       </div>
     </StorybookRouter>
   );
@@ -108,42 +88,6 @@ export const Create: Story = {
   },
 };
 
-export const Edit: Story = {
-  render: () => <FormWrapper deploymentZone={mockDeploymentZone} />,
-  parameters: {
-    docs: {
-      description: {
-        story: 'Edit an existing deployment zone with pre-filled values.',
-      },
-    },
-  },
-  play: async () => {
-    const dialog = await findVisibleByRole(document.body, 'dialog');
-    const dialogScope = within(dialog);
-
-    await expect(
-      await findVisibleByText(dialog, 'Edit Deployment Zone'),
-    ).toBeVisible();
-
-    const nameField = await dialogScope.findByLabelText('Name', {
-      exact: true,
-    });
-    const descriptionField = await dialogScope.findByLabelText('Description', {
-      exact: true,
-    });
-    const updateButton = await dialogScope.findByRole('button', {
-      name: 'Update',
-    });
-
-    await expect(nameField).toHaveValue('Production EU');
-    await expect(updateButton).toBeDisabled();
-
-    await userEvent.type(descriptionField, ' and primary traffic');
-
-    await expect(updateButton).toBeEnabled();
-  },
-};
-
 /**
  * JSON validation smoke: the features field surfaces a validation error
  * when fed malformed JSON.
@@ -175,23 +119,5 @@ export const InteractiveJsonValidation: Story = {
     await expect(
       await findVisibleByText(dialog, 'Invalid JSON format'),
     ).toBeVisible();
-  },
-};
-
-export const EditWithoutFeatures: Story = {
-  render: () => (
-    <FormWrapper
-      deploymentZone={{
-        ...mockDeploymentZone,
-        metadata: undefined,
-      }}
-    />
-  ),
-  parameters: {
-    docs: {
-      description: {
-        story: 'Edit a deployment zone that has no features metadata.',
-      },
-    },
   },
 };

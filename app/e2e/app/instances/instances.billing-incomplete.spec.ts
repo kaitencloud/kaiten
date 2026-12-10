@@ -28,7 +28,9 @@ test.describe('a checkout waiting for its payment', () => {
     await installInstanceAppMocks(page, createLifecycleInstancesModel());
     await installBillingAppMocks(
       page,
-      createLifecycleBillingModel(billingCapabilitiesProfiles.stackWithAddons()),
+      createLifecycleBillingModel(
+        billingCapabilitiesProfiles.stackWithAddons(),
+      ),
     );
   });
 
@@ -63,9 +65,9 @@ test.describe('a checkout waiting for its payment', () => {
       'Lapses Oct 8, 2026, 8:00 AM (UTC)',
     );
     await expect(billing.row(card, 'Moves to')).toContainText('pro-v3');
-    await expect(
-      card.getByText('Next boundary', { exact: true }),
-    ).toHaveCount(0);
+    await expect(card.getByText('Next boundary', { exact: true })).toHaveCount(
+      0,
+    );
   });
 
   test('leads to the invoice it waits for, and to where Stripe hosts it for the customer', async ({
@@ -174,7 +176,9 @@ test.describe('a checkout pending over a free subscription', () => {
     await installInstanceAppMocks(page, createLifecycleInstancesModel());
     await installBillingAppMocks(
       page,
-      createLifecycleBillingModel(billingCapabilitiesProfiles.stackWithAddons()),
+      createLifecycleBillingModel(
+        billingCapabilitiesProfiles.stackWithAddons(),
+      ),
     );
   });
 
@@ -240,7 +244,9 @@ test.describe('a decrease of add-on scheduled for the next boundary', () => {
     await installInstanceAppMocks(page, createLifecycleInstancesModel());
     await installBillingAppMocks(
       page,
-      createLifecycleBillingModel(billingCapabilitiesProfiles.stackWithAddons()),
+      createLifecycleBillingModel(
+        billingCapabilitiesProfiles.stackWithAddons(),
+      ),
     );
   });
 
