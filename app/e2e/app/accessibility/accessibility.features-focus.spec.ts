@@ -75,13 +75,6 @@ const FROM_THE_PAGE: Array<
   Opening & { feature: { name: string; slug: string } }
 > = [
   {
-    control: ({ features }) => features.editLink(),
-    dialog: ({ form }) => form.dialog(),
-    feature: SSO,
-    key: 'Enter',
-    name: 'Edit',
-  },
-  {
     control: ({ lifecycle }) => lifecycle.changeStageButton(),
     dialog: ({ lifecycle }) => lifecycle.stageDialog(),
     feature: SSO,
@@ -112,12 +105,6 @@ const FROM_THE_LIST: Opening[] = [
     dialog: ({ form }) => form.dialog(),
     key: 'Enter',
     name: 'Create Feature',
-  },
-  {
-    control: ({ features }) => features.rowEditLink(SAVED_VIEWS.name),
-    dialog: ({ form }) => form.dialog(),
-    key: 'Enter',
-    name: 'the Edit of a row',
   },
   {
     control: ({ lifecycle }) => lifecycle.rowChangeStageButton(DARK_MODE.name),

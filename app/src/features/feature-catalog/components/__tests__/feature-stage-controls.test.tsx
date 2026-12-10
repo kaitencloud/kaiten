@@ -25,6 +25,7 @@ import {
 import {
   GA_WITHOUT_CARRIER,
   serveStageApi,
+  stageNamed,
 } from './feature-stage-test-support';
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
@@ -94,7 +95,10 @@ function controlsOf(scope: HTMLElement) {
     changeStage:
       within(scope).queryByRole('button', { name: 'Change stage' }) !== null,
     delete: within(scope).queryByRole('button', { name: 'Delete' }) !== null,
-    edit: within(scope).queryByRole('link', { name: 'Edit' }) !== null,
+    // The name is edited in place, from the title.
+    rename:
+      within(scope).queryByRole('button', { description: 'Edit name' }) !==
+      null,
   };
 }
 
@@ -114,13 +118,13 @@ describe('the header of the page of a Feature, for a session that may write', ()
     ['one created at GA', AT_GA, { archive: true, delete: false }],
     ['one that is archived', ARCHIVED, { archive: false, delete: false }],
   ])(
-    'offers to change the stage, to edit, and to %s',
+    'offers to change the stage, to rename, and to %s',
     async (_name, feature, offered) => {
       const header = await renderPage(feature, WRITER);
 
       expect(controlsOf(header)).toEqual({
         changeStage: true,
-        edit: true,
+        rename: true,
         ...offered,
       });
     },
@@ -136,14 +140,15 @@ describe('the header of the page of a Feature, for a session that may write', ()
     },
   );
 
-  it('draws the controls in the order a person reaches for them: the stage, the edit, then the way out', async () => {
+  it('draws the controls in the order a person reaches for them: the stage, then the way out', async () => {
     const header = await renderPage(DARK_MODE, WRITER);
 
     expect(
-      [...header.querySelectorAll('button, a')].map(
-        (control) => control.textContent,
-      ),
-    ).toEqual(['Change stage', 'Edit', 'Archive']);
+      [...header.querySelectorAll('button, a')]
+        // The title is a button that renames the Feature, not a control of the actions.
+        .filter((control) => control.closest('h1') === null)
+        .map((control) => control.textContent),
+    ).toEqual(['Change stage', 'Archive']);
   });
 
   it('offers them to a session whose token says nothing of its scopes: the API then has the last word', async () => {
@@ -153,7 +158,7 @@ describe('the header of the page of a Feature, for a session that may write', ()
       archive: false,
       changeStage: true,
       delete: true,
-      edit: true,
+      rename: true,
     });
   });
 
@@ -185,7 +190,7 @@ describe('the header of the page of a Feature, for a session that may only read 
       archive: false,
       changeStage: false,
       delete: false,
-      edit: false,
+      rename: false,
     });
   });
 
@@ -199,7 +204,7 @@ describe('the header of the page of a Feature, for a session that may only read 
       archive: false,
       changeStage: false,
       delete: false,
-      edit: false,
+      rename: false,
     });
   });
 });
@@ -259,7 +264,7 @@ describe('the controls of the header that open the dialog of a change of stage',
     const dialog = await screen.findByRole('dialog', { name: 'Change stage' });
     expect(dialog).toHaveAccessibleDescription(/Moves Dark mode/);
     expect(
-      within(dialog).getByRole('button', { name: 'Beta' }),
+      within(dialog).getByRole('button', { name: stageNamed('Beta') }),
     ).toHaveAttribute('aria-disabled', 'true');
   });
 
@@ -534,7 +539,7 @@ async function reasonShownFor(button: HTMLElement) {
 }
 
 describe('the actions of a row of the list, for a session that may write', () => {
-  it('offer to change the stage of each Feature, and to edit it', async () => {
+  it('offer to change the stage of each Feature, and no edit: a Feature is edited on its page', async () => {
     await renderList(WRITER);
 
     for (const { name } of ROWS) {
@@ -543,8 +548,8 @@ describe('the actions of a row of the list, for a session that may write', () =>
         within(row).getByRole('button', { name: `Change stage of ${name}` }),
       ).toBeVisible();
       expect(
-        within(row).getByRole('link', { name: `Edit ${name}` }),
-      ).toBeVisible();
+        within(row).queryByRole('link', { name: `Edit ${name}` }),
+      ).toBeNull();
     }
   });
 
@@ -618,7 +623,7 @@ describe('the actions of a row of the list, for a session that may write', () =>
     ).toBeEnabled();
   });
 
-  it('put the change of stage first, then the edit, then the delete', async () => {
+  it('put the change of stage first, then the delete', async () => {
     await renderList(WRITER);
 
     expect(
@@ -627,7 +632,6 @@ describe('the actions of a row of the list, for a session that may write', () =>
         .map((control) => control.getAttribute('aria-label')),
     ).toEqual([
       'Change stage of Saved views',
-      'Edit Saved views',
       'Delete Saved views',
     ]);
   });
@@ -696,7 +700,7 @@ describe('the dialog of a change of stage, opened from a row', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Change stage' });
     expect(dialog).toHaveAccessibleDescription(/Moves Dark mode/);
     expect(
-      within(dialog).getByRole('button', { name: 'Beta' }),
+      within(dialog).getByRole('button', { name: stageNamed('Beta') }),
     ).toHaveAttribute('aria-disabled', 'true');
     expect(navigate).not.toHaveBeenCalled();
   });
@@ -802,7 +806,7 @@ describe('the dialog of a change of stage, once opened from a row', () => {
     );
     const dialog = await screen.findByRole('dialog', { name: 'Change stage' });
     expect(
-      within(dialog).getByRole('button', { name: 'Beta' }),
+      within(dialog).getByRole('button', { name: stageNamed('Beta') }),
     ).toHaveAttribute('aria-disabled', 'true');
 
     // Someone else moved the Feature to Alpha, and the list reads it.
@@ -817,11 +821,11 @@ describe('the dialog of a change of stage, once opened from a row', () => {
 
     await waitFor(() =>
       expect(
-        within(dialog).getByRole('button', { name: 'Alpha' }),
+        within(dialog).getByRole('button', { name: stageNamed('Alpha') }),
       ).toHaveAttribute('aria-disabled', 'true'),
     );
     expect(
-      within(dialog).getByRole('button', { name: 'Beta' }),
+      within(dialog).getByRole('button', { name: stageNamed('Beta') }),
     ).not.toHaveAttribute('aria-disabled');
   });
 });

@@ -92,7 +92,7 @@ for (const { scopes, who } of READERS) {
       await features.expectRowActions(SSO.name, []);
     });
 
-    test('is sent away from the address of the dialog that creates a Feature and from the one that changes it, with a word on why, and writes nothing', async ({
+    test('is sent away from the address of the dialog that creates a Feature, with a word on why, finds the page under an old edit address, and writes nothing', async ({
       page,
     }) => {
       const features = new FeatureCatalogDriver(page);
@@ -105,10 +105,13 @@ for (const { scopes, who } of READERS) {
       await features.expectListLoaded();
       await expectErrorToast(page, "You don't have access to this action.");
 
+      // An old link to the edit dialog is the page: a Feature is edited in place, and a reader
+      // is offered no editor there.
       await page.goto(`/catalog/features/${SSO.slug}?mode=configure`);
-      await expect(page).toHaveURL(`/catalog/features/${SSO.slug}`);
       await features.expectPageLoaded(SSO.name);
-      await expectErrorToast(page, "You don't have access to this action.");
+      for (const editor of features.editors()) {
+        await expect(editor).toHaveCount(0);
+      }
 
       await form.expectDialogClosed();
       expect(writes).toEqual([]);
@@ -137,6 +140,11 @@ test.describe('a session that holds read:features only, on the page of a Feature
       ).toContainText(slug);
       await expect(features.timeline()).toBeVisible();
       await features.expectHeaderActions([]);
+      // Its values are plain text: the title names the Feature, and no value is a button.
+      await expect(features.title().getByRole('button')).toHaveCount(0);
+      for (const editor of features.editors()) {
+        await expect(editor).toHaveCount(0);
+      }
     }
   });
 
@@ -197,41 +205,45 @@ for (const { scopes, who } of WRITERS) {
       // A Feature that can be deleted, one that left Planned, one that is archived.
       await features.expectRowActions(SAVED_VIEWS.name, [
         'Change stage of Saved views',
-        'Edit Saved views',
         'Delete Saved views',
       ]);
       await features.expectRowActions(DARK_MODE.name, [
         'Change stage of Dark mode',
-        'Edit Dark mode',
         'Delete Dark mode',
       ]);
       await features.expectRowActions(SLACK_DIGEST.name, [
         'Change stage of Slack digest',
-        'Edit Slack digest',
         'Delete Slack digest',
       ]);
 
       // The header offers a way out of a Feature one at a time: Delete while it can be, else Archive.
       await features.gotoFeature(SCHEDULED.slug, SCHEDULED.name);
-      await features.expectHeaderActions(['Change stage', 'Edit', 'Delete']);
+      await features.expectHeaderActions(['Change stage', 'Delete']);
       await features.gotoFeature(SSO.slug, SSO.name);
-      await features.expectHeaderActions(['Change stage', 'Edit', 'Archive']);
+      await features.expectHeaderActions(['Change stage', 'Archive']);
       await features.gotoFeature(SLACK_DIGEST.slug, SLACK_DIGEST.name);
-      await features.expectHeaderActions(['Change stage', 'Edit']);
+      await features.expectHeaderActions(['Change stage']);
+      // Each value of the page is edited where it is shown.
+      for (const editor of features.editors()) {
+        await expect(editor).toBeVisible();
+      }
     });
 
-    test('opens the dialog that creates a Feature and the one that changes it from their addresses, and does not send it away', async ({
+    test('opens the dialog that creates a Feature from its address, and finds the page, its values to edit, under an old edit address', async ({
       page,
     }) => {
+      const features = new FeatureCatalogDriver(page);
       const form = new FeatureFormDriver(page);
       await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
 
       await form.gotoNew();
       await form.nameField().fill('Smart search');
       await expect(form.submitButton('Create Feature')).toBeEnabled();
-      await form.gotoEdit(SAVED_VIEWS.slug, SAVED_VIEWS.name);
+      await page.goto(`/catalog/features/${SAVED_VIEWS.slug}?mode=configure`);
 
-      await expect(form.nameField()).toHaveValue(SAVED_VIEWS.name);
+      await features.expectPageLoaded(SAVED_VIEWS.name);
+      await form.expectDialogClosed();
+      await expect(features.nameEditor()).toBeVisible();
       await expectNoToast(page);
     });
   });

@@ -71,10 +71,10 @@ type RouteLoadCause = 'enter' | 'preload' | 'stay';
  *   twice, which cancels that read and leaves the refusal on the card until its Retry.
  * - `preload`: a link to the page is hovered or focused. The first page is prefetched when the
  *   cache knows nothing of the history, so that a link of the list finds it on its way. A
- *   history the cache holds, in whatever state, is left as it is: the link may be the Edit link
- *   of the page that is shown, and it is the visit that reads what has gone stale.
- * - `stay`: the address changed under the page that is shown, as the edit dialog opens and
- *   closes. Nothing is started: the change says nothing of the history, and a read of it would
+ *   history the cache holds, in whatever state, is left as it is: the link may lead to the page
+ *   that is shown, and it is the visit that reads what has gone stale.
+ * - `stay`: the address changed under the page that is shown, as a search parameter of it
+ *   does. Nothing is started: the change says nothing of the history, and a read of it would
  *   fetch every page the timeline holds.
  */
 export function startFeatureHistoryRead(

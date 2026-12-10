@@ -77,25 +77,17 @@ test.describe('a field that is refused, in the dialogs of a Feature', () => {
     await expect(form.dialog().getByRole('alert')).toHaveCount(0);
   });
 
-  test('the form that changes a Feature has no violation with the refusal that no field is to blame for, which it says as an alert', async ({
+  test('the editor of the target of a Feature, open on its page, has no violation', async ({
     page,
   }) => {
-    const form = new FeatureFormDriver(page);
-    const model = createFeatureCatalogModel();
-    model.setNextProblem('updateFeature', {
-      code: 'UpdateFeature.ImmutableSlug',
-      detail: "a Feature's slug is immutable",
-      status: 422,
-    });
-    await installFeatureCatalogAppMocks(page, model);
-    await form.gotoEdit(SCHEDULED.slug, SCHEDULED.name);
+    const features = new FeatureCatalogDriver(page);
+    await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
+    await features.gotoFeature(SCHEDULED.slug, SCHEDULED.name);
 
-    await form.nameField().fill('Scheduled reports (weekly)');
-    await form.submitButton('Update Feature').click();
+    const editor = await features.openTargetEditor();
+    await features.chooseInTarget(editor, 'Target stage', 'Beta');
+    await expect(editor.getByLabel('Year', { exact: true })).toBeVisible();
 
-    await expect(form.dialog().getByRole('alert')).toContainText(
-      'The slug of a feature cannot be changed.',
-    );
     await expectAccessibleInBothThemes(page);
   });
 

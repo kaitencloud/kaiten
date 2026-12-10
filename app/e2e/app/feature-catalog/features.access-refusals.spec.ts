@@ -52,7 +52,7 @@ test.describe('a session with no scope of the Features', () => {
     await expect(nav.entry('Features')).toHaveAttribute('aria-current', 'page');
   });
 
-  test('is told so the same way on the page of a Feature and at the addresses of both dialogs, which draw no form', async ({
+  test('is told so the same way on the page of a Feature, under an old edit address and at the address of the dialog that creates one, which draws no form', async ({
     page,
   }) => {
     const form = new FeatureFormDriver(page);
@@ -78,11 +78,10 @@ test.describe('a session with no scope of the Features', () => {
 });
 
 test.describe('a console whose token says nothing of its scopes', () => {
-  test('offers every control and says in the API words a write the API refuses, from each dialog, keeping what was typed', async ({
+  test('offers every control and says in the API words a write the API refuses, from each dialog and each editor of the page', async ({
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);
-    const form = new FeatureFormDriver(page);
     const lifecycle = new FeatureLifecycleDriver(page);
     const model = createFeatureCatalogModel();
     // Three refusals, each worded for the call it answers, so that each toast is the one asked for.
@@ -99,7 +98,7 @@ test.describe('a console whose token says nothing of its scopes', () => {
     }
     await installFeatureCatalogAppMocks(page, model);
     await features.gotoFeature(SAVED_VIEWS.slug, SAVED_VIEWS.name);
-    await features.expectHeaderActions(['Change stage', 'Edit', 'Delete']);
+    await features.expectHeaderActions(['Change stage', 'Delete']);
 
     await lifecycle.deleteButton().click();
     await lifecycle.confirmDelete();
@@ -109,15 +108,15 @@ test.describe('a console whose token says nothing of its scopes', () => {
     );
     await expect(lifecycle.deleteButton()).toBeVisible();
 
-    await features.editLink().click();
-    await form.nameField().fill('Saved views, renamed');
-    await form.submitButton('Update Feature').click();
+    // An edit in place that the API refuses says why, and the value goes back to the stored one.
+    await features.editDescription('Keep a set of filters.');
     await expectToast(
       page,
       'missing required scope: write:features (updateFeature)',
     );
-    await expect(form.nameField()).toHaveValue('Saved views, renamed');
-    await page.keyboard.press('Escape');
+    await expect(features.descriptionEditor()).toHaveText(
+      'Name a set of filters and come back to it.',
+    );
 
     await lifecycle.changeStageButton().click();
     await lifecycle.stageChoice('Alpha').click();

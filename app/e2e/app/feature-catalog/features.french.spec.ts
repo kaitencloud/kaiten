@@ -1,4 +1,4 @@
-import { expect, expectToast, test } from '../_support/app-test';
+import { expect, test } from '../_support/app-test';
 import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
 import { startInLanguage } from '../_support/language';
 import { installFeatureCatalogAppMocks } from '../_support/mocks/install-feature-catalog-app-mocks';
@@ -205,11 +205,7 @@ test.describe('the Features, read in French', () => {
     const features = new FeatureCatalogDriver(page);
     await features.gotoFeature('scheduled-reports', 'Scheduled reports');
 
-    await features.expectHeaderActions([
-      'Changer d’étape',
-      'Modifier',
-      'Supprimer',
-    ]);
+    await features.expectHeaderActions(['Changer d’étape', 'Supprimer']);
     await expect(
       features.field(features.detailsCard('Détails'), 'Tags'),
     ).toContainText('Aucun tag');
@@ -218,13 +214,9 @@ test.describe('the Features, read in French', () => {
     ).toContainText('Sans cible');
     // A Feature that left Planned is archived, not deleted, and an archived one is neither.
     await features.gotoFeature('single-sign-on', 'Single sign-on');
-    await features.expectHeaderActions([
-      'Changer d’étape',
-      'Modifier',
-      'Archiver',
-    ]);
+    await features.expectHeaderActions(['Changer d’étape', 'Archiver']);
     await features.gotoFeature('slack-digest', 'Slack digest');
-    await features.expectHeaderActions(['Changer d’étape', 'Modifier']);
+    await features.expectHeaderActions(['Changer d’étape']);
   });
 });
 
@@ -315,38 +307,29 @@ test.describe('the dialogs of a Feature, in French', () => {
     ).toBeVisible();
   });
 
-  test('the dialog that changes one: its title, its button, the slug locked, and the action of a row', async ({
+  test('the page that changes one in place: its editors named in French, and a new name in the list', async ({
     page,
   }) => {
-    const features = new FeatureCatalogDriver(page);
-    await features.gotoList('Fonctionnalités');
+    const features = new FeatureCatalogDriver(page, 'fr');
+    await features.gotoFeature('saved-views', 'Saved views');
 
-    await page.getByRole('link', { name: 'Modifier Saved views' }).click();
+    for (const editor of features.editors()) {
+      await expect(editor).toBeVisible();
+    }
+    const target = await features.openTargetEditor();
+    await expect(features.targetSelect(target, 'Étape visée')).toContainText(
+      'Alpha',
+    );
+    await page.keyboard.press('Escape');
+    await expect(target).toBeHidden();
+    await features.rename('Vues enregistrées');
+    await features.expectPageLoaded('Vues enregistrées');
 
-    const dialog = page.getByRole('dialog', {
-      name: 'Modifier la fonctionnalité',
-    });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByLabel(/^Slug/)).toBeDisabled();
-    await expect(
-      dialog.getByText(
-        'Le slug identifie la fonctionnalité et ne peut pas être modifié.',
-      ),
-    ).toBeVisible();
-    await expect(
-      dialog.getByRole('combobox', { name: 'Étape visée' }),
-    ).toContainText('Alpha');
-    await dialog.getByLabel(/^Nom/).fill('Vues enregistrées');
-    await dialog
-      .getByRole('button', { name: 'Mettre à jour la fonctionnalité' })
+    await page
+      .getByRole('navigation', { name: 'breadcrumb' })
+      .getByRole('link', { name: 'Fonctionnalités' })
       .click();
-
-    await expectToast(page, 'Fonctionnalité mise à jour avec succès');
-    // The dialog goes back to the list it was opened from, whose row bears the name that was saved.
     await features.expectListLoaded('Fonctionnalités');
     await expect(features.row('Vues enregistrées')).toBeVisible();
-    await expect(
-      page.getByRole('link', { name: 'Modifier Vues enregistrées' }),
-    ).toBeVisible();
   });
 });

@@ -81,20 +81,23 @@ test.describe('the dialogs of a Feature, on the narrowest phone', () => {
     expect(writes).toHaveLength(1);
   });
 
-  test('the dialog that changes a Feature fits the screen, with its button within reach', async ({
+  test('the editor of the target of a Feature fits the screen, with its button within reach', async ({
     page,
   }) => {
-    const form = new FeatureFormDriver(page);
+    const features = new FeatureCatalogDriver(page);
     await installFeatureCatalogWorld(page);
 
-    await form.gotoEdit(SAVED_VIEWS.slug, SAVED_VIEWS.name);
+    await features.gotoFeature(SAVED_VIEWS.slug, SAVED_VIEWS.name);
     await settle(page);
+    const editor = await features.openTargetEditor();
 
-    await expectOnScreen(page, form.dialog());
+    await expectOnScreen(page, editor);
     await expectNoHorizontalScroll(page, WIDTH);
-    await expectReachable(page, form.slugField());
-    await expectReachable(page, form.targetStageSelect());
-    await expectReachable(page, form.submitButton('Update Feature'));
+    await expectReachable(page, features.targetSelect(editor, 'Target stage'));
+    await expectReachable(
+      page,
+      editor.getByRole('button', { exact: true, name: 'Save' }),
+    );
   });
 
   test('the dialog of a change of stage fits the screen at each step, and a tap picks a stage and sends it', async ({

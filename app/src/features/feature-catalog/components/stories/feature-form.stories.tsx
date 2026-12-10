@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { HttpResponse } from 'msw';
 import { type ReactNode, useState } from 'react';
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
-import type { Feature } from '@/api-client';
 import {
   handleCreateFeature,
   handleListFeatures,
@@ -26,14 +25,13 @@ export default meta;
 type Story = StoryObj;
 
 // The dialog is open for as long as it is not left, as a route holds it.
-function DialogStory({ feature }: { feature?: Feature }): ReactNode {
+function DialogStory(): ReactNode {
   const [open, setOpen] = useState(true);
 
   return (
     <StorybookRouter>
       <div className="min-h-screen p-6">
         <FeatureFormDialog
-          feature={feature}
           onOpenChange={setOpen}
           onSuccess={() => setOpen(false)}
           open={open}
@@ -42,8 +40,6 @@ function DialogStory({ feature }: { feature?: Feature }): ReactNode {
     </StorybookRouter>
   );
 }
-
-const SSO = LIST_FEATURES.find(({ slug }) => slug === 'single-sign-on') as Feature;
 
 const dialogOf = (title: string) => screen.findByRole('dialog', { name: title });
 
@@ -113,39 +109,6 @@ export const CreateWithTagsAndTarget: Story = {
     await expect(within(dialog).queryByRole('combobox', { name: 'Quarter' })).toBeNull();
     // The lists of the selects are gone before the page is checked.
     await waitFor(() => expect(screen.queryAllByRole('listbox')).toHaveLength(0));
-  },
-};
-
-// A Feature opened to be changed: the slug is locked, there is no stage to choose, and the
-// target reads back as it was set, here a month of a year.
-export const EditWithTarget: Story = {
-  render: () => (
-    <DialogStory
-      feature={{ ...SSO, target: { period: '2027-03', stage: 'GA' } }}
-    />
-  ),
-  play: async () => {
-    const dialog = await dialogOf('Edit Feature');
-
-    await expect(within(dialog).getByLabelText(/^Slug/)).toBeDisabled();
-    await expect(within(dialog).getByLabelText(/^Slug/)).toHaveValue('single-sign-on');
-    await expect(within(dialog).queryByRole('combobox', { name: 'Stage' })).toBeNull();
-    await expect(
-      within(dialog).getByRole('combobox', { name: 'Target stage' }),
-    ).toHaveTextContent('Generally available');
-    await expect(within(dialog).getByRole('combobox', { name: 'Unit' })).toHaveTextContent(
-      'Month',
-    );
-    await expect(within(dialog).getByLabelText('Year')).toHaveValue('2027');
-    await expect(within(dialog).getByRole('combobox', { name: 'Month' })).toHaveTextContent(
-      'March',
-    );
-    await expect(
-      within(dialog).getByRole('button', { name: 'Remove enterprise' }),
-    ).toBeInTheDocument();
-    await expect(
-      within(dialog).getByRole('button', { name: 'Update Feature' }),
-    ).toBeDisabled();
   },
 };
 

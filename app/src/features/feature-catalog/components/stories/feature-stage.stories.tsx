@@ -92,8 +92,12 @@ const dialog = () => screen.findByRole('dialog', { name: 'Change stage' });
 const seen = (element: HTMLElement) =>
   waitFor(() => expect(element).toBeVisible());
 
-const choice = (root: HTMLElement, name: string) =>
-  within(root).getByRole('button', { name });
+// A choice is named by all it shows: its stage first, and for the stage the Feature is at the
+// words that say so after it. No lowercase letter follows the stage.
+const choice = (root: HTMLElement, stage: string) =>
+  within(root).getByRole('button', {
+    name: new RegExp(`^${stage}(?!\\p{Ll})`, 'u'),
+  });
 
 // Nothing chosen: the six stages, the one the Feature is at marked and not to be chosen, the
 // Release at None once the Releases are read, and a form that cannot be sent yet.

@@ -17,14 +17,13 @@ import { FeatureTargetFields } from './feature-target-fields';
 /**
  * What a Feature holds, in the order a person describes it: its name, the slug that names
  * it in an address, what it does, the stage it is created at, its tags and its target. The
- * stage is asked of a new Feature only, since it changes by a change of stage after that.
- * A new Feature's slug follows its name until the slug is typed in, and an edit locks it:
- * the API refuses another one.
+ * slug follows the name until it is typed in. The form only creates: a Feature is changed on
+ * its page, where the slug never changes and the stage moves by a change of stage.
  */
 export const FeatureFormFields = withForm({
   ...featureFormOpts,
-  props: { isEditing: false, suggestions: NO_SUGGESTIONS },
-  render: function FeatureFormFieldsRender({ form, isEditing, suggestions }) {
+  props: { suggestions: NO_SUGGESTIONS },
+  render: function FeatureFormFieldsRender({ form, suggestions }) {
     const { t } = useTranslation();
     // Set once the slug is typed in, and taken off when it is emptied: the name then fills it again.
     const slugTypedIn = useRef(false);
@@ -36,7 +35,7 @@ export const FeatureFormFields = withForm({
             <field.TextField
               label={t('Pages.Features.Mutation.Form.Labels.name')}
               onChange={(name) => {
-                if (!isEditing && !slugTypedIn.current) {
+                if (!slugTypedIn.current) {
                   // The slug is not the person's to have touched yet: it is neither marked
                   // so nor checked as a field of its own, which would mark it, and its
                   // refusal waits for them to leave it. The form checks it with the rest.
@@ -55,12 +54,7 @@ export const FeatureFormFields = withForm({
         <form.AppField name="slug">
           {(field) => (
             <field.TextField
-              description={t(
-                isEditing
-                  ? 'Pages.Features.Mutation.Form.Descriptions.slugLocked'
-                  : 'Pages.Features.Mutation.Form.Descriptions.slug',
-              )}
-              disabled={isEditing}
+              description={t('Pages.Features.Mutation.Form.Descriptions.slug')}
               label={t('Pages.Features.Mutation.Form.Labels.slug')}
               onChange={(slug) => {
                 slugTypedIn.current = slug !== '';
@@ -80,22 +74,18 @@ export const FeatureFormFields = withForm({
             />
           )}
         </form.AppField>
-        {isEditing ? null : (
-          <form.AppField name="stage">
-            {(field) => (
-              <field.SelectField
-                description={t(
-                  'Pages.Features.Mutation.Form.Descriptions.stage',
-                )}
-                getOptionLabel={(stage) =>
-                  t(FEATURE_STAGE_LABEL_KEYS[stage as FeatureStage])
-                }
-                label={t('Pages.Features.Mutation.Form.Labels.stage')}
-                options={[...FEATURE_STAGES]}
-              />
-            )}
-          </form.AppField>
-        )}
+        <form.AppField name="stage">
+          {(field) => (
+            <field.SelectField
+              description={t('Pages.Features.Mutation.Form.Descriptions.stage')}
+              getOptionLabel={(stage) =>
+                t(FEATURE_STAGE_LABEL_KEYS[stage as FeatureStage])
+              }
+              label={t('Pages.Features.Mutation.Form.Labels.stage')}
+              options={[...FEATURE_STAGES]}
+            />
+          )}
+        </form.AppField>
         <form.AppField name="tags">
           {() => (
             <FormField<string[]>

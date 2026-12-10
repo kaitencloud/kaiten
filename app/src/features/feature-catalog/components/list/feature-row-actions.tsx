@@ -1,5 +1,4 @@
-import { Link } from '@tanstack/react-router';
-import { Pencil, Signpost } from 'lucide-react';
+import { Signpost } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Feature } from '@/api-client';
 import {
@@ -18,8 +17,8 @@ type FeatureRowActionsProps = {
 };
 
 /**
- * What a session that may write a Feature can do to it from its row: change its stage, edit
- * it (which opens its dialog over the page of the Feature), and delete it. A Feature that
+ * What a session that may write a Feature can do to it from its row: change its stage and
+ * delete it. Its fields are edited in place on its page, which the row leads to. A Feature that
  * left Planned cannot be deleted, so its delete is the disabled button that says it can only
  * be archived, which is done from its page; one that is archived already says that it stays as
  * history, since nothing is left to do to it. A session that may not write is given none, and
@@ -46,18 +45,6 @@ export function FeatureRowActions({
         })}
       >
         <Signpost className="size-4" />
-      </TableActionButton>
-      <TableActionButton
-        asChild
-        tooltip={t('Pages.Features.List.Actions.edit', { name: feature.name })}
-      >
-        <Link
-          params={{ featureSlug: feature.slug }}
-          search={{ mode: 'configure' }}
-          to="/catalog/features/$featureSlug"
-        >
-          <Pencil className="size-4" />
-        </Link>
       </TableActionButton>
       {exit === 'delete' ? (
         <FeatureDeleteAction appearance="row" feature={feature} />

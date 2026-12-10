@@ -1,13 +1,10 @@
 export {
   featureFormValuesToCreateBody,
-  featureFormValuesToUpdateBody,
   featureToUpdateBody,
 } from './feature-body';
 export {
   createFeatureFormSchema,
-  featureFormSchema,
   type FeatureFormValues,
-  featureToFormValues,
   initialFeatureFormValues,
   isReservedFeatureSlug,
 } from './feature-form.schema';

@@ -6,15 +6,15 @@ import {
   test,
 } from '../_support/app-test';
 import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
-import { FeatureFormDriver } from '../_support/drivers/feature-form.driver';
 import { updateMswMocks } from '../_support/mocks/install-app-mocks';
 import { installFeatureCatalogAppMocks } from '../_support/mocks/install-feature-catalog-app-mocks';
 import { createFeatureCatalogModel } from './feature-catalog.scenarios';
 import { FEATURES } from './feature-catalog.world';
 
-// A Feature changed in the dialog a route opens over its page, from the page or from its row:
-// what it sends on top of the Feature as the API holds it, what the timeline records when the
-// target changes and what it does not, and what the API refuses it with. The model answers as
+// A Feature changed in place on its page, one value at a time: its name in the title, its
+// description, its tags and its target. Each save sends the Feature as it stands with the one
+// change, on top of the Feature as the API holds it; what the timeline records when the target
+// changes and what it does not; and what the API refuses an edit with. The model answers as
 // the API does.
 
 test.use({ locale: 'en-US', timezoneId: 'UTC' });
@@ -24,97 +24,90 @@ const WRITES = /^\/api\/features(\/.*)?$/;
 const SAVED_VIEWS = FEATURES.neverLeftPlannedWithTarget;
 const SCHEDULED = FEATURES.noDescriptionNoTag;
 
+// Saved views as the update restates it.
+const SAVED_VIEWS_BODY = {
+  description: 'Name a set of filters and come back to it.',
+  name: 'Saved views',
+  slug: 'saved-views',
+  tags: ['productivity'],
+  target: { period: '2026-05', stage: 'ALPHA' },
+};
+
 test.describe('changing the details of a Feature', () => {
-  test('changes the name, the description and the tags from the page, and sends the target and nothing else as it was', async ({
+  test('renames it from its title, then changes its description and its tags, each sending the Feature as it stands with the one change', async ({
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);
-    const form = new FeatureFormDriver(page);
     const writes = recordWrites(page, WRITES);
     await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
     await features.gotoFeature(SAVED_VIEWS.slug, SAVED_VIEWS.name);
     await features.expectEntryCount(2);
 
-    await features.editLink().click();
-    await form.expectDialogOpen('Edit Feature');
-    await expect(page).toHaveURL(
-      `/catalog/features/${SAVED_VIEWS.slug}?mode=configure`,
-    );
-    await expect(form.nameField()).toHaveValue('Saved views');
-    expect(await form.chipTags()).toEqual(['productivity']);
-    await form.nameField().fill('Saved views for teams');
-    await form.descriptionField().fill('Keep a set of filters per team.');
-    await form.addTags('filters');
-    await form.submitButton('Update Feature').click();
-
-    // The dialog closes on the page, which says what was changed.
-    await form.expectDialogClosed();
-    await expect(page).toHaveURL(`/catalog/features/${SAVED_VIEWS.slug}`);
+    await features.rename('Saved views for teams');
     await features.expectPageLoaded('Saved views for teams');
-    await expectToast(page, 'Feature updated successfully');
+    await features.editDescription('Keep a set of filters per team.');
+    await expectToast(page, 'Change saved: Description');
+    await features.editTags({ add: ['filters'] });
+    await expectToast(page, 'Change saved: Tags');
+
+    await expect.poll(() => writes.length).toBe(3);
     expect(writes).toEqual([
       {
+        body: { ...SAVED_VIEWS_BODY, name: 'Saved views for teams' },
+        method: 'PUT',
+        pathname: '/api/features/saved-views',
+      },
+      {
         body: {
+          ...SAVED_VIEWS_BODY,
           description: 'Keep a set of filters per team.',
           name: 'Saved views for teams',
-          slug: 'saved-views',
+        },
+        method: 'PUT',
+        pathname: '/api/features/saved-views',
+      },
+      {
+        body: {
+          ...SAVED_VIEWS_BODY,
+          description: 'Keep a set of filters per team.',
+          name: 'Saved views for teams',
           tags: ['filters', 'productivity'],
-          target: { period: '2026-05', stage: 'ALPHA' },
         },
         method: 'PUT',
         pathname: '/api/features/saved-views',
       },
     ]);
-    const details = features.detailsCard();
-    await expect(features.field(details, 'Description')).toContainText(
+    // No body carries a stage: it changes only by a change of stage.
+    for (const { body } of writes) {
+      expect(Object.keys(body ?? {})).not.toContain('stage');
+    }
+    await expect(features.descriptionEditor()).toHaveText(
       'Keep a set of filters per team.',
     );
-    await expect(features.field(details, 'Tags')).toContainText('filters');
-    await expect(features.field(details, 'Tags')).toContainText('productivity');
-    await expect(
-      features.field(features.lifecycleCard(), 'Target'),
-    ).toContainText('May 2026');
+    await expect(features.tagsEditor()).toContainText('filters');
+    await expect(features.tagsEditor()).toContainText('productivity');
+    await expect(features.targetEditor()).toContainText('May 2026');
     // A change of the name, the description or the tags writes no entry of the history.
     await features.expectEntryCount(2);
-    // The title of the tab and the breadcrumbs follow the new name.
+    // The title of the tab reads the name when the page is loaded: it has the new one then.
+    await page.reload();
+    await features.expectPageLoaded('Saved views for teams');
     await expect(page).toHaveTitle(
       'Saved views for teams · Features · Catalog · Kaiten',
     );
-  });
-
-  test('is opened from the row of the list, over the page of the Feature, and closes on the list', async ({
-    page,
-  }) => {
-    const features = new FeatureCatalogDriver(page);
-    const form = new FeatureFormDriver(page);
-    await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
-    await features.gotoList();
-
-    await features.rowEditLink('Dark mode').click();
-
-    await expect(page).toHaveURL('/catalog/features/dark-mode?mode=configure');
-    await form.expectDialogOpen('Edit Feature');
-    await expect(page).toHaveTitle('Dark mode · Features · Catalog · Kaiten');
-    await expect(form.nameField()).toHaveValue('Dark mode');
-    await form.dialog().getByRole('button', { name: 'Cancel' }).click();
-    await form.expectDialogClosed();
-    // The dialog goes back to where it was opened from, and the icon that opened it is drawn there.
-    await expect(page).toHaveURL('/catalog/features');
-    await expect(features.rowEditLink('Dark mode')).toBeFocused();
   });
 
   test('lists the new name where the list says it, and the new tags', async ({
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);
-    const form = new FeatureFormDriver(page);
     await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
-    await form.gotoEdit(SAVED_VIEWS.slug, SAVED_VIEWS.name);
+    await features.gotoFeature(SAVED_VIEWS.slug, SAVED_VIEWS.name);
 
-    await form.nameField().fill('Saved views for teams');
-    await form.addTags('teams');
-    await form.submitButton('Update Feature').click();
+    await features.rename('Saved views for teams');
     await features.expectPageLoaded('Saved views for teams');
+    await features.editTags({ add: ['teams'] });
+    await expectToast(page, 'Change saved: Tags');
     await page
       .getByRole('navigation', { name: 'breadcrumb' })
       .getByRole('link', { name: 'Features' })
@@ -128,60 +121,27 @@ test.describe('changing the details of a Feature', () => {
     );
   });
 
-  test('opens on the Feature as the API holds it, with the slug locked and no stage to choose', async ({
-    page,
-  }) => {
-    const form = new FeatureFormDriver(page);
-    await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
-
-    await form.gotoEdit(
-      FEATURES.gaWithRelease.slug,
-      FEATURES.gaWithRelease.name,
-    );
-
-    await expect(form.nameField()).toHaveValue('CSV export');
-    await expect(form.slugField()).toHaveValue('csv-export');
-    await expect(form.slugField()).toBeDisabled();
-    await expect(
-      form
-        .dialog()
-        .getByText('The slug identifies the feature and cannot be changed.'),
-    ).toBeVisible();
-    await expect(form.descriptionField()).toHaveValue(
-      'Export any list of the console as a CSV file.',
-    );
-    expect(await form.chipTags()).toEqual(['export', 'reporting']);
-    // It was GA and had a target removed: a stage is not asked, and there is no target.
-    await expect(form.stageSelect()).toHaveCount(0);
-    await expect(form.targetStageSelect()).toContainText('No target');
-    await expect(form.submitButton('Update Feature')).toBeDisabled();
-  });
-
-  test('sends a description that was emptied as absent, and the page shows none', async ({
+  test('sends a description that was emptied as absent, and the page offers to add one', async ({
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);
-    const form = new FeatureFormDriver(page);
     const writes = recordWrites(page, WRITES);
     await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
-    await form.gotoEdit(
+    await features.gotoFeature(
       FEATURES.gaWithRelease.slug,
       FEATURES.gaWithRelease.name,
     );
 
-    await form.descriptionField().fill('');
-    await form.submitButton('Update Feature').click();
+    await features.editDescription('');
 
-    await form.expectDialogClosed();
-    expect(writes).toHaveLength(1);
+    await expectToast(page, 'Change saved: Description');
+    await expect.poll(() => writes.length).toBe(1);
     expect(writes[0]?.body).toEqual({
       name: 'CSV export',
       slug: 'csv-export',
       tags: ['export', 'reporting'],
     });
-    await expect(
-      features.field(features.detailsCard(), 'Description'),
-    ).toContainText('—');
+    await expect(features.descriptionEditor()).toHaveText('Add a description');
     // Grace Hopper made the last change before; the session that saved it made this one.
     await expect(
       features.field(features.detailsCard(), 'Created by'),
@@ -193,22 +153,61 @@ test.describe('changing the details of a Feature', () => {
 
   test('takes a tag back and sends the tags that remain', async ({ page }) => {
     const features = new FeatureCatalogDriver(page);
-    const form = new FeatureFormDriver(page);
     const writes = recordWrites(page, WRITES);
     await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
-    await form.gotoEdit(
+    await features.gotoFeature(
       FEATURES.gaWithRelease.slug,
       FEATURES.gaWithRelease.name,
     );
 
-    await form.removeTagButton('export').click();
-    await form.submitButton('Update Feature').click();
+    await features.editTags({ remove: ['export'] });
 
-    await form.expectDialogClosed();
+    await expectToast(page, 'Change saved: Tags');
+    await expect.poll(() => writes.length).toBe(1);
     expect(writes[0]?.body).toMatchObject({ tags: ['reporting'] });
-    await expect(
-      features.field(features.detailsCard(), 'Tags'),
-    ).not.toContainText('export');
+    await expect(features.tagsEditor()).not.toContainText('export');
+  });
+
+  test('puts the previous value back from the toast, with a second write', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    const writes = recordWrites(page, WRITES);
+    await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
+    await features.gotoFeature(SAVED_VIEWS.slug, SAVED_VIEWS.name);
+
+    await features.editDescription('Keep a set of filters.');
+    await page
+      .locator('[data-sonner-toast]')
+      .filter({ hasText: 'Change saved: Description' })
+      .getByRole('button', { name: 'Undo' })
+      .click();
+
+    await expect.poll(() => writes.length).toBe(2);
+    expect(writes.map(({ body }) => body)).toEqual([
+      { ...SAVED_VIEWS_BODY, description: 'Keep a set of filters.' },
+      SAVED_VIEWS_BODY,
+    ]);
+    await expect(features.descriptionEditor()).toHaveText(
+      'Name a set of filters and come back to it.',
+    );
+  });
+
+  test('sends nothing for a draft dropped with Escape', async ({ page }) => {
+    const features = new FeatureCatalogDriver(page);
+    const writes = recordWrites(page, WRITES);
+    await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
+    await features.gotoFeature(SAVED_VIEWS.slug, SAVED_VIEWS.name);
+
+    await features
+      .inline()
+      .typeDraft('Edit description', 'Something else entirely.');
+    await features.inline().discard('Edit description');
+
+    await expect(features.descriptionEditor()).toHaveText(
+      'Name a set of filters and come back to it.',
+    );
+    expect(writes).toEqual([]);
   });
 });
 
@@ -217,22 +216,14 @@ test.describe('changing the target of a Feature', () => {
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);
-    const form = new FeatureFormDriver(page);
     const writes = recordWrites(page, WRITES);
     await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
     await features.gotoFeature(SCHEDULED.slug, SCHEDULED.name);
     await features.expectEntryCount(1);
-    const target = () => features.field(features.lifecycleCard(), 'Target');
-    const edit = async (change: Parameters<FeatureFormDriver['aimAt']>[0]) => {
-      await features.editLink().click();
-      await form.expectDialogOpen('Edit Feature');
-      await form.aimAt(change);
-      await form.submitButton('Update Feature').click();
-      await form.expectDialogClosed();
-    };
+    const target = () => features.targetEditor();
 
     // 1. A target for a Feature that had none: "Target set".
-    await edit({
+    await features.aimAt({
       index: 'Q1',
       stage: 'Generally available',
       unit: 'Quarter',
@@ -252,7 +243,7 @@ test.describe('changing the target of a Feature', () => {
     });
 
     // 2. The same stage, a later period: "Target postponed".
-    await edit({ index: 'Q3', stage: 'Generally available' });
+    await features.aimAt({ index: 'Q3', stage: 'Generally available' });
     await features.expectEntryCount(3);
     await expect(features.entriesOfChange('postponed')).toHaveCount(1);
     expect(
@@ -269,13 +260,13 @@ test.describe('changing the target of a Feature', () => {
     });
 
     // 3. The same stage, an earlier period: "Target brought forward".
-    await edit({ index: 'Q2', stage: 'Generally available' });
+    await features.aimAt({ index: 'Q2', stage: 'Generally available' });
     await features.expectEntryCount(4);
     await expect(features.entriesOfChange('broughtForward')).toHaveCount(1);
     await expect(target()).toContainText('Q2 2027');
 
     // 4. Another stage aimed at: "Target changed", whatever the period.
-    await edit({ stage: 'Beta' });
+    await features.aimAt({ stage: 'Beta' });
     await features.expectEntryCount(5);
     await expect(features.entriesOfChange('changed')).toHaveCount(1);
     await expect(
@@ -286,12 +277,11 @@ test.describe('changing the target of a Feature', () => {
     });
 
     // 5. No target any more: "Target removed", and the body has none.
-    await features.editLink().click();
-    await form.expectDialogOpen('Edit Feature');
-    await form.choose(form.targetStageSelect(), 'No target');
-    await expect(form.yearField()).toHaveCount(0);
-    await form.submitButton('Update Feature').click();
-    await form.expectDialogClosed();
+    const editor = await features.openTargetEditor();
+    await features.chooseInTarget(editor, 'Target stage', 'No target');
+    await expect(editor.getByLabel('Year', { exact: true })).toHaveCount(0);
+    await editor.getByRole('button', { exact: true, name: 'Save' }).click();
+    await expect(editor).toBeHidden();
     await features.expectEntryCount(6);
     await expect(features.entriesOfChange('removed')).toHaveCount(1);
     await expect(target()).toContainText('No target');
@@ -304,108 +294,94 @@ test.describe('changing the target of a Feature', () => {
     expect(writes).toHaveLength(5);
   });
 
-  test('moves a target to a month and a half of the year, in the units the dialog offers', async ({
+  test('moves a target to a half of the year, in the units the editor offers', async ({
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);
-    const form = new FeatureFormDriver(page);
     const writes = recordWrites(page, WRITES);
     await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
-    await form.gotoEdit(SAVED_VIEWS.slug, SAVED_VIEWS.name);
+    await features.gotoFeature(SAVED_VIEWS.slug, SAVED_VIEWS.name);
 
     // It opens on what the Feature has: Alpha, in May 2026.
-    await expect(form.targetStageSelect()).toContainText('Alpha');
-    await expect(form.unitSelect()).toContainText('Month');
-    await expect(form.yearField()).toHaveValue('2026');
-    await expect(form.indexSelect('Month')).toContainText('May');
+    const editor = await features.openTargetEditor();
+    await expect(features.targetSelect(editor, 'Target stage')).toContainText(
+      'Alpha',
+    );
+    await expect(features.targetSelect(editor, 'Unit')).toContainText('Month');
+    await expect(editor.getByLabel('Year', { exact: true })).toHaveValue(
+      '2026',
+    );
+    await expect(features.targetSelect(editor, 'Month')).toContainText('May');
 
-    await form.aimAt({
+    await features.fillTarget(editor, {
       index: 'H2',
       stage: 'Beta',
       unit: 'Half-year',
       year: '2027',
     });
-    await form.submitButton('Update Feature').click();
+    await editor.getByRole('button', { exact: true, name: 'Save' }).click();
 
-    await form.expectDialogClosed();
+    await expectToast(page, 'Change saved: Target');
     expect(writes[0]?.body).toMatchObject({
       target: { period: '2027-H2', stage: 'BETA' },
     });
     await expect(features.entriesOfChange('postponed')).toHaveCount(0);
     await expect(features.entriesOfChange('changed')).toHaveCount(1);
-    await expect(
-      features.field(features.lifecycleCard(), 'Target'),
-    ).toContainText('H2 2027');
+    await expect(features.targetEditor()).toContainText('H2 2027');
   });
 
-  test('writes no entry for an edit that changes nothing: the body is the Feature as it stands, and it is not updated', async ({
+  test('refuses a year that is not four digits, and saves nothing', async ({
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);
-    const form = new FeatureFormDriver(page);
     const writes = recordWrites(page, WRITES);
     await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
     await features.gotoFeature(SAVED_VIEWS.slug, SAVED_VIEWS.name);
-    const updated = await features
-      .field(features.detailsCard(), 'Updated')
-      .textContent();
-    await features.expectEntryCount(2);
 
-    await features.editLink().click();
-    await form.expectDialogOpen('Edit Feature');
-    // A letter typed and taken back: the form is changed, and says what it opened with.
-    await form.nameField().pressSequentially('x');
-    await form.nameField().press('Backspace');
-    await form.submitButton('Update Feature').click();
+    const editor = await features.openTargetEditor();
+    await editor.getByLabel('Year', { exact: true }).fill('27');
 
-    await form.expectDialogClosed();
-    expect(writes).toHaveLength(1);
-    expect(writes[0]?.body).toEqual({
-      description: 'Name a set of filters and come back to it.',
-      name: 'Saved views',
-      slug: 'saved-views',
-      tags: ['productivity'],
-      target: { period: '2026-05', stage: 'ALPHA' },
-    });
-    await features.expectEntryCount(2);
-    await expect(features.field(features.detailsCard(), 'Updated')).toHaveText(
-      updated ?? '',
-    );
+    await expect(
+      editor.getByText('Enter a year with four digits, such as 2027.'),
+    ).toBeVisible();
+    await expect(
+      editor.getByRole('button', { exact: true, name: 'Save' }),
+    ).toBeDisabled();
+    await features.inline().discard('Edit target');
+    expect(writes).toEqual([]);
   });
 
-  test('keeps the Feature at its stage: no stage is sent, whatever else is changed', async ({
+  test('keeps the Feature at its stage: no stage is sent when the target moves', async ({
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);
-    const form = new FeatureFormDriver(page);
     const writes = recordWrites(page, WRITES);
     await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
-    await form.gotoEdit(
+    await features.gotoFeature(
       FEATURES.targetPostponedTwice.slug,
       FEATURES.targetPostponedTwice.name,
     );
 
-    await form.nameField().fill('Single sign-on (SSO)');
-    await form.submitButton('Update Feature').click();
+    await features.rename('Single sign-on (SSO)');
+    await features.expectPageLoaded('Single sign-on (SSO)');
 
-    await form.expectDialogClosed();
+    await expect.poll(() => writes.length).toBe(1);
     expect(Object.keys(writes[0]?.body ?? {})).not.toContain('stage');
     await expect(features.header().locator('[data-stage]')).toHaveText('Beta');
   });
 });
 
 test.describe('what another tab does meanwhile', () => {
-  test('keeps what it changed in what this form did not, and lets the form win on what both changed', async ({
+  test('keeps what it changed in what this edit did not touch', async ({
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);
-    const form = new FeatureFormDriver(page);
     const writes = recordWrites(page, WRITES);
     const model = createFeatureCatalogModel();
     await installFeatureCatalogAppMocks(page, model);
-    await form.gotoEdit(SAVED_VIEWS.slug, SAVED_VIEWS.name);
+    await features.gotoFeature(SAVED_VIEWS.slug, SAVED_VIEWS.name);
 
-    // Another tab renames the Feature and moves its target, after the form opened.
+    // Another tab renames the Feature and moves its target, after the page read it.
     model.updateFeature('saved-views', {
       name: 'Saved views (renamed elsewhere)',
       slug: 'saved-views',
@@ -413,10 +389,9 @@ test.describe('what another tab does meanwhile', () => {
       target: { period: '2026-Q4', stage: 'ALPHA' },
     });
     await updateMswMocks(page, 'featureCatalog', model);
-    await form.descriptionField().fill('Keep a set of filters.');
-    await form.submitButton('Update Feature').click();
+    await features.editDescription('Keep a set of filters.');
 
-    await form.expectDialogClosed();
+    await expectToast(page, 'Change saved: Description');
     expect(writes).toHaveLength(1);
     expect(writes[0]?.body).toEqual({
       description: 'Keep a set of filters.',
@@ -428,34 +403,33 @@ test.describe('what another tab does meanwhile', () => {
     await features.expectPageLoaded('Saved views (renamed elsewhere)');
   });
 
-  test('says a Feature deleted meanwhile is gone, writes nothing, and keeps the dialog', async ({
+  test('says a Feature deleted meanwhile is gone, writes nothing, and puts the value back', async ({
     page,
   }) => {
-    const form = new FeatureFormDriver(page);
+    const features = new FeatureCatalogDriver(page);
     const writes = recordWrites(page, WRITES);
     const model = createFeatureCatalogModel();
     await installFeatureCatalogAppMocks(page, model);
-    await form.gotoEdit(SCHEDULED.slug, SCHEDULED.name);
+    await features.gotoFeature(SAVED_VIEWS.slug, SAVED_VIEWS.name);
 
-    model.deleteFeature('scheduled-reports');
+    model.deleteFeature('saved-views');
     await updateMswMocks(page, 'featureCatalog', model);
-    await form.nameField().fill('Scheduled reports (weekly)');
-    await form.submitButton('Update Feature').click();
+    await features.editDescription('Keep a set of filters.');
 
-    await expectErrorToast(page, 'Feature "scheduled-reports" not found');
+    await expectErrorToast(page, 'Feature "saved-views" not found');
     // Nothing was written, so that the update cannot bring the Feature back.
     expect(writes).toEqual([]);
-    await form.expectDialogOpen('Edit Feature');
-    await expect(form.nameField()).toHaveValue('Scheduled reports (weekly)');
+    await expect(features.descriptionEditor()).toHaveText(
+      'Name a set of filters and come back to it.',
+    );
   });
 });
 
 test.describe('what the API refuses an edit with', () => {
-  test('says a slug that cannot be changed above the buttons, in the console’s words, and keeps the form', async ({
+  test('says a located refusal in the API’s words and puts the value back', async ({
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);
-    const form = new FeatureFormDriver(page);
     const model = createFeatureCatalogModel();
     model.setNextProblem('updateFeature', {
       code: 'UpdateFeature.ImmutableSlug',
@@ -463,56 +437,32 @@ test.describe('what the API refuses an edit with', () => {
       status: 422,
     });
     await installFeatureCatalogAppMocks(page, model);
-    await form.gotoEdit(SCHEDULED.slug, SCHEDULED.name);
+    await features.gotoFeature(SAVED_VIEWS.slug, SAVED_VIEWS.name);
 
-    await form.nameField().fill('Scheduled reports (weekly)');
-    await form.submitButton('Update Feature').click();
+    await features.editTags({ add: ['filters'] });
 
-    await expect(form.refusal()).toContainText(
-      'The slug of a feature cannot be changed.',
-    );
-    await expect(form.refusal()).toContainText('The feature was not saved');
-    await expect(form.nameField()).toHaveValue('Scheduled reports (weekly)');
-    await expect(page).toHaveURL(/\?mode=configure$/);
-
-    // The refusal does not block the form: the next send is not refused, and takes it away.
-    await form.submitButton('Update Feature').click();
-    await form.expectDialogClosed();
-    await expect(form.refusal()).toHaveCount(0);
-    await features.expectPageLoaded('Scheduled reports (weekly)');
+    await expectErrorToast(page);
+    await expect(features.tagsEditor()).not.toContainText('filters');
+    await expect(features.tagsEditor()).toContainText('productivity');
   });
 
-  test('says a failure of the API in a toast and keeps the form, which can be sent again', async ({
+  test('says a failure of the API in a toast, puts the value back, and the same edit can be made again', async ({
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);
-    const form = new FeatureFormDriver(page);
     const model = createFeatureCatalogModel();
     model.setNextError('updateFeature', 500);
     await installFeatureCatalogAppMocks(page, model);
-    await form.gotoEdit(SCHEDULED.slug, SCHEDULED.name);
+    await features.gotoFeature(SCHEDULED.slug, SCHEDULED.name);
 
-    await form.nameField().fill('Scheduled reports (weekly)');
-    await form.submitButton('Update Feature').click();
-
+    await features.editDescription('Every Monday, a summary by e-mail.');
     await expectErrorToast(page);
-    await form.expectDialogOpen('Edit Feature');
-    await expect(form.nameField()).toHaveValue('Scheduled reports (weekly)');
+    await expect(features.descriptionEditor()).toHaveText('Add a description');
 
-    await form.submitButton('Update Feature').click();
-    await features.expectPageLoaded('Scheduled reports (weekly)');
-  });
-
-  test('sends once however fast the button is pressed', async ({ page }) => {
-    const form = new FeatureFormDriver(page);
-    const writes = recordWrites(page, WRITES);
-    await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
-    await form.gotoEdit(SCHEDULED.slug, SCHEDULED.name);
-    await form.nameField().fill('Scheduled reports (weekly)');
-
-    await form.submitButton('Update Feature').dblclick();
-
-    await form.expectDialogClosed();
-    expect(writes).toHaveLength(1);
+    await features.editDescription('Every Monday, a summary by e-mail.');
+    await expectToast(page, 'Change saved: Description');
+    await expect(features.descriptionEditor()).toHaveText(
+      'Every Monday, a summary by e-mail.',
+    );
   });
 });

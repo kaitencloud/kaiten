@@ -21,9 +21,9 @@ import { Route as featureRoute } from '../$featureSlug/route';
 
 // The page of a Feature starts the read of its history in `beforeLoad`, beside the read of the
 // Feature. What the router says of why the route is loaded decides whether it does: a page that
-// is entered reads, a page whose address changed under it (the edit dialog) does not, and the
-// Edit link of the page that is shown, which the router loads for a preload as it is hovered,
-// does not either.
+// is entered reads, a page whose address changed under it (a search parameter) does not, and a
+// link to the page that is shown, which the router loads for a preload as it is hovered, does
+// not either.
 
 const FEATURE = buildFeature({ name: 'Dark mode', slug: 'dark-mode' });
 const ENTRY = buildFeatureHistoryEntry({
@@ -31,7 +31,7 @@ const ENTRY = buildFeatureHistoryEntry({
   stage: { from: null, to: 'PLANNED' },
 });
 
-/** The real `beforeLoad` and search of the route of the page, on a router with a list beside it. */
+/** The real `beforeLoad` of the route of the page, on a router with a list beside it. */
 function mount(answer: () => Response) {
   const asked: string[] = [];
   server.use(
@@ -55,12 +55,6 @@ function mount(answer: () => Response) {
       ),
     getParentRoute: () => root,
     path: '/catalog/features/$featureSlug',
-    validateSearch: (search: Record<string, unknown>) =>
-      (
-        featureRoute.options.validateSearch as (
-          search: unknown,
-        ) => Record<string, unknown>
-      )(search),
   });
   const router = createRouter({
     context: { queryClient },
@@ -73,7 +67,7 @@ function mount(answer: () => Response) {
 
 const refused = () => HttpResponse.json({ status: 503 }, { status: 503 });
 const read = () => HttpResponse.json({ hasMore: false, items: [ENTRY] });
-const toThePage = (search?: { mode: 'configure' }) =>
+const toThePage = (search?: { from: string }) =>
   ({
     params: { featureSlug: 'dark-mode' },
     search,
@@ -96,12 +90,12 @@ describe('the route of the page of a Feature', () => {
     await waitFor(() => expect(asked).toEqual(['dark-mode']));
   });
 
-  it('starts nothing when the address changes under the page, as the edit dialog opens and closes', async () => {
+  it('starts nothing when the address changes under the page, as a search parameter comes and goes', async () => {
     const { asked, queryClient, router } = mount(read);
     await router.load();
     await waitFor(() => expect(asked).toEqual(['dark-mode']));
 
-    await router.navigate(toThePage({ mode: 'configure' }));
+    await router.navigate(toThePage({ from: 'list' }));
     // A read that was started is fetching at once.
     expect(queryClient.isFetching()).toBe(0);
     await router.navigate(toThePage());
@@ -131,7 +125,7 @@ describe('the route of the page of a Feature', () => {
     ['a first page that was refused', refused, 'error'],
     ['a history that went stale', read, 'success'],
   ] as const)(
-    'starts nothing when the Edit link of the page that is shown is hovered, which loads the page it is on: %s',
+    'starts nothing when a link to the page that is shown is hovered, which loads the page it is on: %s',
     async (_case, answer, status) => {
       const { asked, queryClient, router } = mount(answer);
       await router.load();
@@ -139,7 +133,7 @@ describe('the route of the page of a Feature', () => {
         expect(historyStatuses(queryClient)).toEqual([status]),
       );
 
-      await router.preloadRoute(toThePage({ mode: 'configure' }));
+      await router.preloadRoute(toThePage({ from: 'list' }));
 
       // A read that was started is fetching at once.
       expect(queryClient.isFetching()).toBe(0);

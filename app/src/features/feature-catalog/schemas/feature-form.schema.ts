@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import type { Feature } from '@/api-client';
 import { zFeatureTarget, zFeatureWritable } from '@/api-client/zod.gen';
 import type {
   FeaturePeriodUnit,
@@ -10,7 +9,6 @@ import {
   defaultTargetFields,
   fieldsToPeriod,
   NO_TARGET,
-  targetToFields,
 } from './feature-target';
 
 // The texts of the refusals of the form, written out in full: no check reads a key built at
@@ -60,7 +58,7 @@ function worded<Rule extends z.ZodType>(
 
 const targetStages = zFeatureTarget.shape.stage;
 
-// The members both forms hold: the contract's (`name`, `slug`, `description`, `tags`), what is
+// The members the form holds: the contract's (`name`, `slug`, `description`, `tags`), what is
 // typed in the tags field and not yet a tag, and the target as the flat fields of
 // `feature-target.ts`.
 const sharedShape = {
@@ -96,7 +94,7 @@ const sharedShape = {
 
 type SharedValues = z.infer<z.ZodObject<typeof sharedShape>>;
 
-// What the two forms check alike. A tag typed and left in the tags field that cannot be added
+// What the form checks across its fields. A tag typed and left in the tags field that cannot be added
 // is not a tag of the Feature: it is in no value that is sent, so the form is held back
 // while it stands, and one that can be added is added when the field loses the focus. The
 // period is built from what is typed and read by the contract's own rule, which a year out
@@ -130,19 +128,11 @@ function checkSharedValues(values: SharedValues, context: z.RefinementCtx) {
 }
 
 /**
- * What the form that changes a Feature holds and checks. A name of blanks is no name and a
- * description is trimmed when it is sent, so neither is kept as the contract would allow it.
- * It has no stage: an edit neither shows nor sends one, and a Feature at a stage this build
- * does not know stays editable.
- */
-export const featureFormSchema = z
-  .object(sharedShape)
-  .superRefine(checkSharedValues);
-
-/**
- * What a new Feature is checked against: the schema above with the stage it is created at,
- * and a slug that no page of its own takes. An edit keeps `featureFormSchema`: the slug is
- * locked there, and a Feature an API client made with a reserved one stays editable.
+ * What a new Feature is checked against: the contract's members in the words of the form, the
+ * stage it is created at, and a slug that no page of its own takes. A name of blanks is no
+ * name and a description is trimmed when it is sent, so neither is kept as the contract would
+ * allow it. The page of a Feature checks the field it edits by the same rule
+ * (`createFeatureFormSchema.shape.description`).
  */
 export const createFeatureFormSchema = z
   .object({ ...sharedShape, stage: zFeatureWritable.shape.stage.unwrap() })
@@ -157,7 +147,7 @@ export const createFeatureFormSchema = z
     }
   });
 
-/** What the form holds; `stage` is a new Feature's only, and an edit carries the stored one. */
+/** What the form holds. */
 export type FeatureFormValues = SharedValues & { stage?: FeatureStage };
 
 /** The values a new Feature opens with: nothing typed, at Planned, with no tag and no target. */
@@ -171,21 +161,4 @@ export const initialFeatureFormValues = (
   tags: [],
   tagsDraft: '',
   ...defaultTargetFields(now),
-});
-
-/**
- * The values of a stored Feature. Its stage is carried as it is, absent when it has none:
- * an edit neither shows, checks nor sends it, since it changes only by a change of stage.
- */
-export const featureToFormValues = (
-  feature: Feature,
-  now: Date = new Date(),
-): FeatureFormValues => ({
-  description: feature.description ?? '',
-  name: feature.name,
-  slug: feature.slug,
-  stage: feature.stage,
-  tags: [...(feature.tags ?? [])],
-  tagsDraft: '',
-  ...targetToFields(feature.target, now),
 });

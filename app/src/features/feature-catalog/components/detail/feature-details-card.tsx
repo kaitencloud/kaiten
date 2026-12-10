@@ -1,11 +1,14 @@
 import { useTranslation } from 'react-i18next';
-import type { Feature, User } from '@/api-client';
+import type { User } from '@/api-client';
 import { DetailCard } from '@/functionals/detail-card';
 import { formatDetailDateTime } from '@/lib/detail';
 import { authorNameOf } from '../../utils/feature-author';
-import { featureTags } from '../../utils/feature-list';
 import { EMPTY_VALUE, EMPTY_VALUE_CLASS_NAME } from '../shared/empty-value';
-import { FeatureTags } from '../shared/feature-tags';
+import {
+  FeatureDescriptionField,
+  type FeatureFieldProps,
+  FeatureTagsField,
+} from './feature-detail-fields';
 
 /** A row that names who did something, a dash when the user has no name. */
 function AuthorRow({ label, user }: { label: string; user: User }) {
@@ -20,19 +23,16 @@ function AuthorRow({ label, user }: { label: string; user: User }) {
   );
 }
 
-type FeatureDetailsCardProps = {
-  feature: Feature;
-};
-
 /**
  * What names a Feature and when it was written down: its slug, its description, its tags,
  * the dates it was created and last changed, and who did each. A service account is a user,
- * so it is named as a person is. What each change was is in the timeline.
+ * so it is named as a person is. What each change was is in the timeline. The description
+ * and the tags are edited in place; the slug never changes.
  */
-export function FeatureDetailsCard({ feature }: FeatureDetailsCardProps) {
+export function FeatureDetailsCard(props: FeatureFieldProps) {
+  const { feature } = props;
   const { i18n, t } = useTranslation();
   const locale = i18n.resolvedLanguage ?? 'en-US';
-  const tags = featureTags(feature);
 
   return (
     <DetailCard>
@@ -54,26 +54,12 @@ export function FeatureDetailsCard({ feature }: FeatureDetailsCardProps) {
           <DetailCard.Row
             align="start"
             label={t('Pages.Features.Detail.Details.Fields.description')}
-            value={feature.description || EMPTY_VALUE}
-            valueClassName={
-              feature.description
-                ? 'whitespace-pre-line'
-                : EMPTY_VALUE_CLASS_NAME
-            }
+            value={<FeatureDescriptionField {...props} />}
           />
           <DetailCard.Row
             align="start"
             label={t('Pages.Features.Detail.Details.Fields.tags')}
-            value={
-              tags.length > 0 ? (
-                <FeatureTags className="justify-end" tags={tags} />
-              ) : (
-                t('Pages.Features.Detail.Details.noTags')
-              )
-            }
-            valueClassName={
-              tags.length > 0 ? undefined : EMPTY_VALUE_CLASS_NAME
-            }
+            value={<FeatureTagsField {...props} />}
           />
           <DetailCard.Row
             label={t('Pages.Features.Detail.Details.Fields.created')}

@@ -3,16 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
-import { handleCreateFeature, handleUpdateFeature } from '@/api-client/msw.gen';
+import { handleCreateFeature } from '@/api-client/msw.gen';
 import { refusal, useBillingTexts } from '@/test-fixtures/billing-test-support';
 import { buildFeature } from '../../../../../e2e/app/_support/fixtures';
 import {
   nameField,
   renderDialog,
-  replace,
   sendButton,
   serveApi,
-  STORED,
 } from './feature-form-test-support';
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
@@ -44,11 +42,6 @@ function serveSlowWrite() {
 
       return HttpResponse.json(CREATED, { status: 201 });
     }),
-    handleUpdateFeature(async () => {
-      await answered;
-
-      return HttpResponse.json({ ...STORED, name: 'Dark mode for teams' });
-    }),
   );
 
   return answer;
@@ -59,11 +52,6 @@ type User = ReturnType<typeof userEvent.setup>;
 async function sendCreation(user: User) {
   await user.type(nameField(), 'Smart search');
   await user.click(sendButton('Create Feature'));
-}
-
-async function sendUpdate(user: User) {
-  await replace(user, nameField(), 'Dark mode for teams');
-  await user.click(sendButton('Update Feature'));
 }
 
 async function tryEveryWayOut(user: User) {
@@ -129,28 +117,5 @@ describe('the dialog that creates a Feature while the request is out', () => {
     await user.click(screen.getByRole('button', { name: 'Close' }));
 
     expect(onOpenChange.mock.calls).toEqual([[false], [false], [false]]);
-  });
-});
-
-describe('the dialog that changes a Feature while the request is out', () => {
-  it('cannot be cancelled, and the Escape key, a click outside and its cross do not close it', async () => {
-    const user = userEvent.setup();
-    const answer = serveSlowWrite();
-    const onOpenChange = vi.fn();
-    const onSuccess = vi.fn();
-    renderDialog({ feature: STORED, onOpenChange, onSuccess });
-
-    await sendUpdate(user);
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled(),
-    );
-    await tryEveryWayOut(user);
-
-    expect(onOpenChange).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog', { name: 'Edit Feature' })).toBeVisible();
-
-    await act(async () => answer());
-    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
-    expect(onOpenChange).not.toHaveBeenCalled();
   });
 });

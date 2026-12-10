@@ -4225,7 +4225,6 @@ export default {
         moreTags_other: '{{count}} autres tags : {{tags}}',
         new: 'Créer une fonctionnalité',
         Actions: {
-          edit: 'Modifier {{name}}',
           changeStage: 'Changer l’étape de {{name}}',
           delete: 'Supprimer {{name}}',
           deleteForbidden:
@@ -4238,6 +4237,13 @@ export default {
         Actions: {
           changeStage: 'Changer d’étape',
           archive: 'Archiver',
+        },
+        inlineEdit: {
+          editName: 'Modifier le nom',
+          editDescription: 'Modifier la description',
+          addDescription: 'Ajouter une description',
+          editTags: 'Modifier les tags',
+          editTarget: 'Modifier la cible',
         },
         Details: {
           title: 'Détails',
@@ -4302,7 +4308,6 @@ export default {
       },
       Mutation: {
         titleNew: 'Nouvelle fonctionnalité',
-        titleUpdate: 'Modifier la fonctionnalité',
         Form: {
           Labels: {
             name: 'Nom',
@@ -4324,8 +4329,6 @@ export default {
           },
           Descriptions: {
             slug: 'Lettres minuscules, chiffres et tirets. Il suit le nom tant que vous ne saisissez pas de slug vous-même, et ne pourra plus changer après la création.',
-            slugLocked:
-              'Le slug identifie la fonctionnalité et ne peut pas être modifié.',
             stage:
               'Une fonctionnalité créée à une autre étape que Planifiée ne pourra jamais être supprimée, seulement archivée.',
             tags: 'Entrée ou virgule pour ajouter un tag. Lettres minuscules et chiffres, avec un seul tiret entre les mots. {{max}} tags au plus.',
@@ -4370,17 +4373,8 @@ export default {
               tooLong: 'Un tag compte {{max}} caractères au plus.',
             },
           },
-          Refusals: {
-            title: 'La fonctionnalité n’a pas été enregistrée',
-            immutableSlug:
-              'Le slug d’une fonctionnalité ne peut pas être modifié.',
-            stageNotSettable:
-              'L’étape d’une fonctionnalité ne change que par un changement d’étape.',
-          },
           createSuccess: 'Fonctionnalité créée avec succès',
-          updateSuccess: 'Fonctionnalité mise à jour avec succès',
           createButton: 'Créer la fonctionnalité',
-          updateButton: 'Mettre à jour la fonctionnalité',
           invalidHint: 'Complétez ou corrigez les champs',
         },
       },

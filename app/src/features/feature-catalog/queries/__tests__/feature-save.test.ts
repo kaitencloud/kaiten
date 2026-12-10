@@ -5,13 +5,8 @@ import type { Feature, FeatureWritable } from '@/api-client';
 import { handleGetFeature, handleUpdateFeature } from '@/api-client/msw.gen';
 import { refusal } from '@/test-fixtures/billing-test-support';
 import { buildFeature } from '../../../../../e2e/app/_support/fixtures';
-import {
-  featureFormValuesToUpdateBody,
-  featureToFormValues,
-} from '../../schemas';
+import { featureToUpdateBody } from '../../schemas';
 import { saveFeatureOnFresh } from '../feature-save';
-
-const NOW = new Date('2026-08-15T10:00:00.000Z');
 
 const stored = buildFeature({
   description: 'Dim the console.',
@@ -22,14 +17,11 @@ const stored = buildFeature({
   target: { period: '2027-Q1', stage: 'GA' },
 });
 
-/** The edit of a form that opened on `stored` and changed `change`, as the hook of the form says it. */
-const edit = (change: Partial<ReturnType<typeof featureToFormValues>>) => ({
-  edited: featureFormValuesToUpdateBody({
-    ...featureToFormValues(stored, NOW),
-    ...change,
-  }),
+/** The edit of a field of the page that showed `stored`, as `useSaveFeatureFields` says it. */
+const edit = (change: Partial<FeatureWritable>) => ({
+  edited: { ...featureToUpdateBody(stored), ...change },
   featureSlug: 'dark-mode',
-  opened: featureFormValuesToUpdateBody(featureToFormValues(stored, NOW)),
+  opened: featureToUpdateBody(stored),
 });
 
 /** Serves the Feature as the API holds it now and records what it is asked to replace it with. */
@@ -85,16 +77,16 @@ describe('saving a Feature', () => {
     ]);
   });
 
-  it('never sends a stage, though the Feature is at one and the form holds it', async () => {
+  it('never sends a stage, though the Feature is at one', async () => {
     const { writes } = serve(stored);
 
-    await saveFeatureOnFresh(edit({ stage: 'ARCHIVED', name: 'Night mode' }));
+    await saveFeatureOnFresh(edit({ name: 'Night mode' }));
 
     expect(writes).toHaveLength(1);
     expect('stage' in (writes[0] as object)).toBe(false);
   });
 
-  it('never sends a stage when another tab moved the Feature to another one since the form opened', async () => {
+  it('never sends a stage when another tab moved the Feature to another one since the page read it', async () => {
     const { writes } = serve({ ...stored, stage: 'GA' });
 
     await saveFeatureOnFresh(edit({ name: 'Night mode' }));
@@ -104,7 +96,7 @@ describe('saving a Feature', () => {
     expect(writes[0]?.name).toBe('Night mode');
   });
 
-  it('keeps what another tab changed in what the form did not change', async () => {
+  it('keeps what another tab changed in what the page did not change', async () => {
     const { writes } = serve({
       ...stored,
       name: 'Dark mode (renamed)',
@@ -125,7 +117,7 @@ describe('saving a Feature', () => {
     ]);
   });
 
-  it('lets the form win on a member that both changed', async () => {
+  it('lets the page win on a member that both changed', async () => {
     const { writes } = serve({ ...stored, name: 'Dark mode (renamed elsewhere)' });
 
     await saveFeatureOnFresh(edit({ name: 'Dark mode (renamed here)' }));
@@ -136,7 +128,7 @@ describe('saving a Feature', () => {
   it('removes the target that was cleared, and sends the description that was emptied as absent', async () => {
     const { writes } = serve(stored);
 
-    await saveFeatureOnFresh(edit({ description: '', targetStage: 'NONE' }));
+    await saveFeatureOnFresh(edit({ description: undefined, target: undefined }));
 
     const sent = JSON.parse(JSON.stringify(writes[0]));
     expect(sent).toEqual({
@@ -148,10 +140,10 @@ describe('saving a Feature', () => {
     expect('description' in sent).toBe(false);
   });
 
-  it('sends the tags the form holds when it changed them', async () => {
+  it('sends the tags the page holds when it changed them', async () => {
     const { writes } = serve(stored);
 
-    await saveFeatureOnFresh(edit({ tags: ['appearance', 'ui', 'beta'] }));
+    await saveFeatureOnFresh(edit({ tags: ['appearance', 'beta', 'ui'] }));
 
     expect(writes[0]?.tags).toEqual(['appearance', 'beta', 'ui']);
   });

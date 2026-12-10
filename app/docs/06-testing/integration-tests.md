@@ -59,19 +59,20 @@ What a story gets:
 A component reads its data as in the app, through its queries, and the story declares what the API answers in `parameters.msw.handlers`, for the whole file in `meta` or for one story:
 
 ```tsx
-// src/features/entitlements/components/stories/entitlement-form-dialog.stories.tsx (trimmed)
-import { handleListEntitlementGroups } from '@/api-client/msw.gen';
+// src/features/releases/components/stories/release-form.stories.tsx (trimmed)
+import { handleListComponents } from '@/api-client/msw.gen';
 import { onePage } from '@/test-fixtures/storybook-handlers';
 
+const releaseFormHandlers = () => [
+  handleListComponents(onePage(mockComponents)),
+  // …and the GraphQL overview the form reads
+];
+
 const meta = {
-  title: 'Features/Entitlements/EntitlementFormDialog',
-  component: EntitlementFormDialog,
-  parameters: {
-    msw: {
-      handlers: [handleListEntitlementGroups(onePage(storyEntitlementGroups))],
-    },
-  },
-} satisfies Meta<typeof EntitlementFormDialog>;
+  title: 'Features/Releases/ReleaseForm',
+  component: ReleaseForm,
+  parameters: { msw: { handlers: releaseFormHandlers() } },
+} satisfies Meta<typeof ReleaseForm>;
 ```
 
 - A REST endpoint takes its generated handler from `@/api-client/msw.gen`, whose body has the type of the operation's response. `onePage(items)` is the body of a list that fits on one page.

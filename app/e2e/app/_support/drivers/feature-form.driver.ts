@@ -1,21 +1,19 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
- * The dialog that creates a Feature and the one that changes it: `/catalog/features/new`, the
- * list with the dialog over it, and `/catalog/features/<slug>?mode=configure`, the page of a
- * Feature with its dialog over it. Its fields, its tags, its target and its refusals are the
- * same in both, and what tells them apart is the title and the button that sends it. The links
- * that open it are the list's and the page's: `FeatureCatalogDriver`.
+ * The dialog that creates a Feature: `/catalog/features/new`, the list with the dialog over it.
+ * The link that opens it is the list's: `FeatureCatalogDriver`, which also edits a Feature, in
+ * place on its page.
  */
 export class FeatureFormDriver {
   constructor(private readonly page: Page) {}
 
-  /** The dialog of a Feature, new or changed. */
+  /** The dialog of a new Feature. */
   dialog(): Locator {
     return this.page.getByRole('dialog');
   }
 
-  async expectDialogOpen(title: 'New Feature' | 'Edit Feature') {
+  async expectDialogOpen(title: 'New Feature' = 'New Feature') {
     await expect(this.dialog()).toBeVisible();
     await expect(
       this.dialog().getByRole('heading', { name: title }),
@@ -36,19 +34,6 @@ export class FeatureFormDriver {
   async gotoNew() {
     await this.page.goto('/catalog/features/new');
     await this.expectDialogOpen('New Feature');
-  }
-
-  /**
-   * Goes to the address of the dialog that changes a Feature: its page, with the dialog over
-   * it. The page behind a dialog is out of reach of a role, so it is the title of the tab that
-   * says it is the Feature's.
-   */
-  async gotoEdit(slug: string, name: string) {
-    await this.page.goto(`/catalog/features/${slug}?mode=configure`);
-    await this.expectDialogOpen('Edit Feature');
-    await expect(this.page).toHaveTitle(
-      `${name} · Features · Catalog · Kaiten`,
-    );
   }
 
   nameField(): Locator {
@@ -109,18 +94,13 @@ export class FeatureFormDriver {
   }
 
   /** The button that sends the dialog. */
-  submitButton(label: 'Create Feature' | 'Update Feature'): Locator {
+  submitButton(label: 'Create Feature' = 'Create Feature'): Locator {
     return this.dialog().getByRole('button', { name: label });
   }
 
   /** The refusal of a slug that another Feature has, under the slug. */
   slugTaken(): Locator {
     return this.dialog().getByText('Another feature already has this slug.');
-  }
-
-  /** The refusal that no field is to blame for, above the buttons. */
-  refusal(): Locator {
-    return this.dialog().getByTestId('feature-refusal');
   }
 
   /** Picks an option of a select of the dialog, whose list opens in a layer of its own. */

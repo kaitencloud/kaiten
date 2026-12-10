@@ -4,12 +4,7 @@ import { HttpResponse } from 'msw';
 import { vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
 import type { Feature, FeatureWritable } from '@/api-client';
-import {
-  handleCreateFeature,
-  handleGetFeature,
-  handleListFeatures,
-  handleUpdateFeature,
-} from '@/api-client/msw.gen';
+import { handleCreateFeature, handleListFeatures } from '@/api-client/msw.gen';
 import { renderWithClient } from '@/test-fixtures/billing-test-support';
 import { buildFeature } from '../../../../../e2e/app/_support/fixtures';
 import { FeatureFormDialog } from '../form/feature-form-dialog';
@@ -40,46 +35,25 @@ export const FEATURES: Feature[] = [
   }),
 ];
 
-/** The Feature the edit tests open the dialog on: at Beta, with tags and a target. */
-export const STORED = buildFeature({
-  description: 'Dim the console.',
-  name: 'Dark mode',
-  slug: 'dark-mode',
-  stage: 'BETA',
-  tags: ['appearance', 'ui'],
-  target: { period: '2027-Q1', stage: 'GA' },
-});
-
 type Served = {
   /** What the dialog asked to create, in the order it asked. */
   created: FeatureWritable[];
   /** How many times the whole list of Features was asked for. */
   listReads: { count: number };
-  /** What the dialog asked to replace the Feature with. */
-  updated: FeatureWritable[];
 };
 
 /**
- * Serves the Features of the organization, the Feature being edited as the API holds it
- * (`stored.current`, which a test changes to play another tab), and an API that accepts a
- * creation and an update and records what it was given. A test overrides what it wants to
- * refuse with `server.use`.
+ * Serves the Features of the organization and an API that accepts a creation and records
+ * what it was given. A test overrides what it wants to refuse with `server.use`.
  */
-export function serveApi({
-  stored = { current: STORED },
-}: { stored?: { current: Feature } } = {}): Served {
-  const served: Served = {
-    created: [],
-    listReads: { count: 0 },
-    updated: [],
-  };
+export function serveApi(): Served {
+  const served: Served = { created: [], listReads: { count: 0 } };
   server.use(
     handleListFeatures(() => {
       served.listReads.count += 1;
 
       return HttpResponse.json({ hasMore: false, items: FEATURES });
     }),
-    handleGetFeature(() => HttpResponse.json(stored.current)),
     handleCreateFeature(async ({ request }) => {
       const body = (await request.json()) as FeatureWritable;
       served.created.push(body);
@@ -96,19 +70,12 @@ export function serveApi({
         { status: 201 },
       );
     }),
-    handleUpdateFeature(async ({ request }) => {
-      const body = (await request.json()) as FeatureWritable;
-      served.updated.push(body);
-
-      return HttpResponse.json({ ...stored.current, ...body });
-    }),
   );
 
   return served;
 }
 
 type RenderOptions = {
-  feature?: Feature;
   onOpenChange?: (open: boolean) => void;
   onSuccess?: (feature: Feature) => void;
   /** The scopes of the token; a token that says nothing of them when left out. */
@@ -117,7 +84,6 @@ type RenderOptions = {
 
 /** Renders the dialog open, in a session with the given scopes, with every action offered by default. */
 export function renderDialog({
-  feature,
   onOpenChange = vi.fn(),
   onSuccess,
   scopes,
@@ -125,7 +91,6 @@ export function renderDialog({
   const client = createClientWithScopes(scopes);
   const view = renderWithClient(
     <FeatureFormDialog
-      feature={feature}
       onOpenChange={onOpenChange}
       onSuccess={onSuccess}
       open
@@ -143,7 +108,7 @@ export const tagsField = () => screen.getByRole('combobox', { name: 'Tags' });
 export const yearField = () => screen.getByLabelText('Year');
 
 /** The button that sends the form. */
-export const sendButton = (name: 'Create Feature' | 'Update Feature') =>
+export const sendButton = (name: 'Create Feature') =>
   screen.getByRole('button', { name });
 
 type User = ReturnType<typeof userEvent.setup>;

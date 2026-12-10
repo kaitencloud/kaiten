@@ -9,7 +9,6 @@ import {
   expectReachable,
 } from '../_support/assertions/layout';
 import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
-import { FeatureFormDriver } from '../_support/drivers/feature-form.driver';
 import { FeatureLifecycleDriver } from '../_support/drivers/feature-lifecycle.driver';
 import { installFeatureCatalogAppMocks } from '../_support/mocks/install-feature-catalog-app-mocks';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
@@ -86,7 +85,6 @@ test.describe('the list of Features, on the narrowest phone', () => {
       await changeStage.boundingBox().then((box) => box?.x ?? 0),
     ).toBeGreaterThan(WIDTH);
     await expectReachable(page, changeStage);
-    await expectOnScreen(page, features.rowEditLink(DARK_MODE.name));
     await expectOnScreen(page, lifecycle.rowDeleteForbidden(DARK_MODE.name));
     await expectNoHorizontalScroll(page, WIDTH);
 
@@ -168,7 +166,6 @@ test.describe('the page of a Feature, on the narrowest phone', () => {
     await expectNoHorizontalScroll(page, WIDTH);
     for (const control of [
       lifecycle.changeStageButton(),
-      features.editLink(),
       lifecycle.archiveButton(),
     ]) {
       await expectOnScreen(page, control);
@@ -179,11 +176,10 @@ test.describe('the page of a Feature, on the narrowest phone', () => {
     await expectOnScreen(page, features.timeline());
   });
 
-  test('keeps the actions of a Feature that can be deleted in its header, and a tap on Edit opens the dialog', async ({
+  test('keeps the actions of a Feature that can be deleted in its header, and a tap on a value opens its editor on the screen', async ({
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);
-    const form = new FeatureFormDriver(page);
     const lifecycle = new FeatureLifecycleDriver(page);
     await installFeatureCatalogWorld(page);
 
@@ -192,14 +188,16 @@ test.describe('the page of a Feature, on the narrowest phone', () => {
 
     for (const control of [
       lifecycle.changeStageButton(),
-      features.editLink(),
       lifecycle.deleteButton(),
     ]) {
       await expectOnScreen(page, control);
       await expectInside(features.header(), control);
     }
-    await features.editLink().tap();
-    await form.expectDialogOpen('Edit Feature');
+    await features.descriptionEditor().tap();
+    const editor = features.inline().editor('Edit description');
+    await expect(editor).toBeVisible();
+    await expectOnScreen(page, editor);
+    await expectNoHorizontalScroll(page, WIDTH);
   });
 
   test('keeps the width of the screen for a long name and a long description, and for values with no place to break', async ({

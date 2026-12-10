@@ -65,29 +65,15 @@ describe('the list of Features, for a session that may write one', () => {
     expect(create).toHaveAttribute('href', '/catalog/features/new');
   });
 
-  it('offers to edit each Feature from its row, with a link that opens its dialog over its page', async () => {
-    await renderList(WRITER);
-
-    const edit = within(rowOf('Dark mode')).getByRole('link', {
-      name: 'Edit Dark mode',
-    });
-    expect(edit).toHaveAttribute('href', '/catalog/features/dark-mode?mode=configure');
-    expect(
-      within(rowOf('Single sign-on')).getByRole('link', {
-        name: 'Edit Single sign-on',
-      }),
-    ).toHaveAttribute('href', '/catalog/features/single-sign-on?mode=configure');
-  });
-
-  it('keeps the row link of a Feature a link to its page, apart from its edit action', async () => {
+  it('offers no edit on a row: the row leads to the page, where the Feature is edited in place', async () => {
     await renderList(WRITER);
 
     const links = within(rowOf('Dark mode')).getAllByRole('link');
 
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/catalog/features/dark-mode',
-      '/catalog/features/dark-mode?mode=configure',
     ]);
+    expect(screen.queryByRole('link', { name: /^Edit / })).toBeNull();
   });
 
   it('puts the actions in a column of their own after the dates, which the column chooser does not offer', async () => {
@@ -128,7 +114,9 @@ describe('the list of Features, for a session that may write one', () => {
     await renderList();
 
     expect(screen.getByRole('link', { name: 'Create Feature' })).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Edit Dark mode' })).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Change stage of Dark mode' }),
+    ).toBeVisible();
   });
 
   it('writes them in French in the language of the console', async () => {
@@ -140,7 +128,7 @@ describe('the list of Features, for a session that may write one', () => {
         screen.getByRole('link', { name: 'Créer une fonctionnalité' }),
       ).toBeVisible();
       expect(
-        screen.getByRole('link', { name: 'Modifier Dark mode' }),
+        screen.getByRole('button', { name: 'Changer l’étape de Dark mode' }),
       ).toBeVisible();
     } finally {
       await testI18n.changeLanguage('en');
@@ -155,10 +143,10 @@ describe('the list of Features, for a session that may only read them', () => {
     expect(screen.queryByRole('link', { name: 'Create Feature' })).toBeNull();
   });
 
-  it('draws no way to edit a Feature, and no column for it', async () => {
+  it('draws no action on a row, and no column for them', async () => {
     await renderList(READER);
 
-    expect(screen.queryByRole('link', { name: /^Edit / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Change stage of / })).toBeNull();
     expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull();
     expect(screen.getAllByRole('columnheader')).toHaveLength(6);
   });
@@ -175,7 +163,7 @@ describe('the list of Features, for a session that may only read them', () => {
     await renderList(['read:features', 'write:customers']);
 
     expect(screen.queryByRole('link', { name: 'Create Feature' })).toBeNull();
-    expect(screen.queryByRole('link', { name: /^Edit / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Change stage of / })).toBeNull();
   });
 
   it('still lists, searches and opens the Features', async () => {
@@ -189,30 +177,43 @@ describe('the list of Features, for a session that may only read them', () => {
   });
 });
 
+/** Which fields of the page offer an editor, by what each says it does. */
+const EDITORS = ['Edit name', 'Edit description', 'Edit tags', 'Edit target'];
+
+const editorsOffered = (descriptions: string[] = EDITORS) =>
+  descriptions.filter(
+    (description) =>
+      screen.queryByRole('button', { description }) !== null,
+  );
+
 describe('the page of a Feature, for a session that may write one', () => {
-  it('offers to edit the Feature, in its header, with a link that opens its dialog over the page', async () => {
+  it('edits the Feature in place: its name from the title, its description, its tags and its target where each is shown', async () => {
     await renderPage(WRITER);
 
-    const header = screen.getByRole('heading', { level: 1 }).closest('section') as HTMLElement;
-
-    expect(within(header).getByRole('link', { name: 'Edit' })).toHaveAttribute(
-      'href',
-      '/catalog/features/dark-mode?mode=configure',
-    );
+    expect(editorsOffered()).toEqual(EDITORS);
+    // There is no edit dialog to open, nor a link to one.
+    expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull();
   });
 
-  it('offers it to a session whose token says nothing of its scopes', async () => {
+  it('offers them to a session whose token says nothing of its scopes', async () => {
     await renderPage();
 
-    expect(screen.getByRole('link', { name: 'Edit' })).toBeVisible();
+    expect(editorsOffered()).toEqual(EDITORS);
   });
 
-  it('words it in French', async () => {
+  it('words them in French', async () => {
     await testI18n.changeLanguage('fr');
     try {
       await renderPage(WRITER);
 
-      expect(screen.getByRole('link', { name: 'Modifier' })).toBeVisible();
+      expect(
+        editorsOffered([
+          'Modifier le nom',
+          'Modifier la description',
+          'Modifier les tags',
+          'Modifier la cible',
+        ]),
+      ).toHaveLength(4);
     } finally {
       await testI18n.changeLanguage('en');
     }
@@ -220,13 +221,13 @@ describe('the page of a Feature, for a session that may write one', () => {
 });
 
 describe('the page of a Feature, for a session that may only read it', () => {
-  it('draws no way to edit the Feature', async () => {
+  it('draws its fields as plain text, with no editor', async () => {
     await renderPage(READER);
 
     await waitFor(() =>
       expect(screen.getByRole('heading', { level: 1, name: 'Dark mode' })).toBeVisible(),
     );
-    expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull();
+    expect(editorsOffered()).toEqual([]);
   });
 
   it('still shows the Feature, its lifecycle and its timeline', async () => {
