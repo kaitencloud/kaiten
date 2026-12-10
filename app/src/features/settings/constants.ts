@@ -1,8 +1,7 @@
-// The documentation of the Kaiten MCP server: how to get a token, run the
-// server and connect each client. The settings card links to it whether or not
-// this deployment hosts the server.
-export const MCP_DOCS_URL =
-  'https://docs.kaiten.sh/docs/developer-resources/mcp-server';
+// The documentation of the Kaiten MCP server, a section of its own: how to sign
+// in or get a token, run the server and connect each client. The settings card
+// links to it whether or not this deployment hosts the server.
+export const MCP_DOCS_URL = 'https://docs.kaiten.sh/docs/mcp-server';
 
 // What a client sends on every request to a hosted MCP server: a service
 // account token, which the server forwards to the API as it is. Shown as code,

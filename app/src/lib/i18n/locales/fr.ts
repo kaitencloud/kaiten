@@ -7726,7 +7726,7 @@ export default {
       Mcp: {
         title: 'Serveur MCP',
         description:
-          'Connectez un agent IA, comme Claude, Cursor ou VS Code, à cette organisation par le serveur MCP de Kaiten. L’agent agit avec le jeton qu’on lui donne, et ne peut rien faire que ce jeton ne permette pas.',
+          'Connectez un agent IA, comme Claude, Cursor ou VS Code, à cette organisation par le serveur MCP de Kaiten. L’agent peut faire ce que peut la personne ou le jeton derrière lui, et rien de plus.',
         docs: 'Lire la documentation',
         urlLabel: 'URL du serveur MCP',
         copy: 'Copier l’URL du serveur MCP',
@@ -7734,6 +7734,12 @@ export default {
         copyFailed: 'L’URL n’a pas pu être copiée',
         auth: 'Chaque requête porte un jeton de compte de service dans son en-tête :',
         serviceAccounts: 'Créer un jeton dans Comptes de service',
+        signInTitle: 'Se connecter depuis votre client',
+        signIn:
+          'Ajoutez cette URL à un client qui prend en charge la connexion. Il ouvre une fenêtre de connexion Kaiten, vous choisissez l’organisation, et l’agent agit avec votre rôle.',
+        tokenTitle: 'Ou utiliser un jeton de compte de service',
+        tokenAuth:
+          'Pour une automatisation, ou un client sans connexion, chaque requête porte un jeton de compte de service dans son en-tête :',
         notHosted:
           'Ce déploiement n’héberge pas le serveur MCP. Le serveur est open source : faites-le tourner à côté de Kaiten, pointé sur l’API de ce déploiement.',
       },
