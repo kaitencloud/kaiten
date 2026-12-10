@@ -50,6 +50,7 @@ class PackageTest(unittest.TestCase):
                 "api/Containerfile", "api/Containerfile.admin-tools", "api/go.mod", "api/go.sum",
                 "api/cmd/main.go", "api/config/config.go", "api/internal/core.go", "api/pkg/core.go",
                 "api/ee/go.mod", "api/ee/go.sum", "api/ee/cmd/main.go", "api/ee/internal/cloud.go",
+                "api/ee/cmd/mcp-oauth-gateway/Containerfile",
                 "app/Dockerfile", "app/.env", "app/ee/.env.local",
                 "packages/api-codegen/index.js", "packages/theme/index.js", "packages/other/marker",
                 "charts/kaiten-infra/Chart.yaml", "api/ee/rehearsal/npd/values.yaml",
@@ -141,7 +142,13 @@ class PackageTest(unittest.TestCase):
                               "chart": "kaiten-26.12.0.tgz", "chartVersion": "26.12.0"})
 
             plan = json.loads((out / "bake.json").read_text())
-            self.assertEqual(set(plan["target"]), {"api", "admin-tools", "console"})
+            self.assertEqual(set(plan["target"]), {"api", "admin-tools", "console", "mcp-oauth-gateway"})
+            gateway = plan["target"]["mcp-oauth-gateway"]
+            self.assertEqual(gateway["dockerfile"], "api/ee/cmd/mcp-oauth-gateway/Containerfile")
+            self.assertEqual(gateway["args"], {})
+            self.assertEqual(gateway["platforms"], ["linux/amd64", "linux/arm64"])
+            self.assertEqual(gateway["output"], ["type=oci,dest=mcp-oauth-gateway.oci.tar"])
+            self.assertEqual(gateway["labels"]["org.opencontainers.image.revision"], tagged_revision)
             if shutil.which("docker"):
                 env.pop("DOCKER_CONTEXT", None)
                 env.pop("BUILDX_BUILDER", None)
@@ -149,12 +156,13 @@ class PackageTest(unittest.TestCase):
                 version = run("docker", "buildx", "version", check=False)
                 if version.returncode == 0:
                     plan = json.loads(run("docker", "buildx", "bake", "-f", "bake.json",
-                                          "--print", "npd-ee", cwd=out).stdout)
+                                          "--print", "npd-ee", "mcp-oauth-gateway", cwd=out).stdout)
                 else:
                     print("Buildx not available; checked generated JSON only")
             else:
                 print("Docker not available; checked generated JSON only")
             self.assertEqual(plan["group"]["npd-ee"]["targets"], ["api", "admin-tools", "console"])
+            self.assertIn("mcp-oauth-gateway", plan["target"])
             for role, dockerfile in (("api", "api/Containerfile"),
                                      ("admin-tools", "api/Containerfile.admin-tools"),
                                      ("console", "app/Dockerfile")):

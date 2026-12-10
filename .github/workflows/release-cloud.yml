@@ -7,6 +7,7 @@ name: Release Cloud
 #   ghcr.io/kaitencloud/cloud/api:<version>
 #   ghcr.io/kaitencloud/cloud/console:<version>
 #   ghcr.io/kaitencloud/cloud/admin-tools:<version>
+#   ghcr.io/kaitencloud/cloud/mcp-oauth-gateway:<version>
 #   oci://ghcr.io/kaitencloud/cloud/charts/kaiten:<version>
 #
 # The chart is charts/kaiten with its retained SaaS templates, which the
@@ -83,15 +84,16 @@ jobs:
             --set "api.tags=$REGISTRY/api:$VERSION" \
             --set "console.tags=$REGISTRY/console:$VERSION" \
             --set "admin-tools.tags=$REGISTRY/admin-tools:$VERSION" \
+            --set "mcp-oauth-gateway.tags=$REGISTRY/mcp-oauth-gateway:$VERSION" \
             --set '*.labels.org.opencontainers.image.source=https://github.com/kaitencloud/kaiten' \
-            --metadata-file images.json npd-ee
+            --metadata-file images.json npd-ee mcp-oauth-gateway
 
           helm registry login ghcr.io --username "$GHCR_USER" --password-stdin <<< "$GHCR_TOKEN"
           helm push "$(jq -er '.chart' release.json)" "oci://$REGISTRY/charts" 2>&1 | tee chart-push.log
 
           {
             printf '### Cloud %s\n\n' "$VERSION"
-            for role in api console admin-tools; do
+            for role in api console admin-tools mcp-oauth-gateway; do
               digest=$(jq -er --arg role "$role" '.[$role]["containerimage.digest"]' images.json)
               printf -- '- `%s/%s:%s` `%s`\n' "$REGISTRY" "$role" "$VERSION" "$digest"
             done
