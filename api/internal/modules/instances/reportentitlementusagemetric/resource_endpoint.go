@@ -72,11 +72,7 @@ func RegisterResourceEndpoint(api huma.API, app Reporter) {
 
 		resourceKey := usage.DecodeResourceKey(request.ResourceKey)
 		if !usage.ValidResourceKey(resourceKey) {
-			return nil, apierrors.UnprocessableEntityWithErrors(
-				"ReportEntitlementUsageMetric.InvalidResourceKey",
-				"resourceKey must be 1 to 128 characters of letters, digits, '.', '_', ':' and '-', and neither '.' nor '..'",
-				&apierrors.ErrorDetail{Message: "the key's format", Location: resourceKeyLocation, Value: resourceKey},
-			)
+			return nil, invalidResourceKey(resourceKey)
 		}
 		if request.Body.Value.AI != nil {
 			return nil, apierrors.UnprocessableEntityWithErrors(
@@ -95,4 +91,15 @@ func RegisterResourceEndpoint(api huma.API, app Reporter) {
 			body:               request.Body,
 		})
 	})
+}
+
+// invalidResourceKey refuses a resource key the API does not take: on the
+// resource route, before anything else, and in LockPair for a report that
+// reaches the use case in process with a key nothing checked.
+func invalidResourceKey(key string) error {
+	return apierrors.UnprocessableEntityWithErrors(
+		"ReportEntitlementUsageMetric.InvalidResourceKey",
+		"resourceKey must be 1 to 128 characters of letters, digits, '.', '_', ':' and '-', and neither '.' nor '..'",
+		&apierrors.ErrorDetail{Message: "the key's format", Location: resourceKeyLocation, Value: key},
+	)
 }

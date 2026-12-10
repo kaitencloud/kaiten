@@ -182,6 +182,18 @@ func TestEveryDemoOperationUsesCoreScopeChecks(t *testing.T) {
 		"create flag":                  func() error { return port.CreateFeatureFlag(ctx, seed.Flag{}) },
 		"update flag":                  func() error { return port.UpdateFeatureFlag(ctx, "flag", seed.Flag{}) },
 		"delete flag":                  func() error { return port.DeleteFeatureFlag(ctx, "flag") },
+		"update license notes": func() error {
+			return port.UpdateLicenseEntitlementNotes(ctx, "license", []seed.CellNote{{EntitlementSlug: "entitlement", Note: "why"}})
+		},
+		"create shaped entitlement": func() error {
+			return port.CreateShapedEntitlement(ctx, sdk.EntitlementInput{}, seed.EntitlementShape{PerResource: true})
+		},
+		"update shaped entitlement": func() error {
+			return port.UpdateShapedEntitlement(ctx, "entitlement", sdk.EntitlementInput{}, seed.EntitlementShape{PerResource: true})
+		},
+		"report resource usage": func() error {
+			return port.ReportResourceUsage(ctx, "instance", "entitlement", "resource", sdk.UsageReportInput{})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			before := resolved
