@@ -82,6 +82,8 @@ export const BILLING_ACTIONS = {
   'entitlements.list': 'listEntitlements',
   // An entitlement's own attributes, which the grants of a license offer to change.
   'entitlement.update': 'updateEntitlement',
+  // The fields of a deployment zone, which its page edits in place.
+  'deploymentZone.update': 'updateDeploymentZone',
   // The add-on catalogue: families, versions and their lifecycle (scopes of the add-ons).
   'addons.list': 'listAddonFamilies',
   'addons.read': 'listAddons',

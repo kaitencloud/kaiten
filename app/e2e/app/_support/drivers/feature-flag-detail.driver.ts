@@ -20,6 +20,22 @@ export class FeatureFlagDetailDriver {
     ).toBeVisible();
   }
 
+  /**
+   * Edits a text value in place: the trigger is named by its value and
+   * described (and titled) by `label`; the editor is a popover labelled the same.
+   * The cards of the Overview tab hold them (the header's title is another one).
+   */
+  async editTextInPlace(label: string, value: string) {
+    await this.page
+      .locator('main [data-slot="card"]')
+      .getByTitle(label, { exact: true })
+      .click();
+    const editor = this.page.getByRole('dialog', { name: label });
+    await editor.getByRole('textbox').fill(value);
+    await editor.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(editor).toHaveCount(0);
+  }
+
   async openConfigure() {
     await this.page.getByRole('link', { name: 'Configure' }).click();
   }

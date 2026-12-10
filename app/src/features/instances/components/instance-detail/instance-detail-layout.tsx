@@ -1,6 +1,5 @@
-import { Button } from '@/components/ui/button';
-import { Link, useNavigate } from '@tanstack/react-router';
-import { Pencil, Trash } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
+import { Trash } from 'lucide-react';
 import type { PropsWithChildren } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DestructiveActionButton } from '@/components/destructive-action-button';
@@ -13,10 +12,6 @@ import {
   type PageMenuAction,
 } from '@/functionals/page';
 import { dataModelIcons } from '@/lib/data-model-icons';
-import {
-  instanceDetailsFormValuesToInstanceInput,
-  instanceToDetailsFormValues,
-} from '../../utils/instance-form.shared';
 import { InstanceStatusEditor } from '../instance-status-editor';
 import { useInstanceDetail } from './instance-detail-context';
 import { InstanceDetailQuickStats } from './instance-detail-quick-stats';
@@ -45,7 +40,7 @@ export const InstanceDetailLayout = ({
     deleteInstance,
     forgetDeletedInstance,
     isDeleting,
-    updateInstance,
+    saveInstanceFields,
     updateInstanceStatus,
     isUpdatingStatus,
   } = useInstanceDetail();
@@ -54,13 +49,9 @@ export const InstanceDetailLayout = ({
   const mayUpdate = useCanPerform('instance.update');
   const mayDelete = useCanPerform('instances.delete');
 
-  const handleRename = async (name: string) => {
-    const values = instanceToDetailsFormValues(instance);
-    await updateInstance(
-      instanceDetailsFormValuesToInstanceInput({ ...values, name }, instance),
-      instanceDetailsFormValuesToInstanceInput(values, instance),
-    );
-  };
+  // The other fields are edited in place on the Overview: the page has no
+  // Edit button and no edit mode.
+  const handleRename = (name: string) => saveInstanceFields({ name });
 
   const handleDelete = async () => {
     try {
@@ -82,46 +73,29 @@ export const InstanceDetailLayout = ({
     await forgetDeletedInstance();
   };
 
-  // On a phone, Edit and Delete sit in the top bar's menu instead of a line
-  // of buttons of their own under the title.
-  const phoneActions: PageMenuAction[] = [
-    ...(mayUpdate
-      ? [
-          {
-            id: 'edit',
-            label: t('Common.edit'),
-            icon: Pencil,
-            onSelect: () =>
-              void navigate({
-                to: '/customers/instances/$instanceSlug',
-                params: { instanceSlug: instanceId },
-                search: { mode: 'configure' },
-              }),
+  // On a phone, Delete sits in the top bar's menu instead of a button of its
+  // own under the title.
+  const phoneActions: PageMenuAction[] = mayDelete
+    ? [
+        {
+          id: 'delete',
+          label: t('Common.delete'),
+          icon: Trash,
+          destructive: true,
+          disabled: isDeleting,
+          confirm: {
+            title: t('Pages.Customers.Instances.confirmDeleteTitle'),
+            description: t(
+              'Pages.Customers.Instances.confirmDeleteDescription',
+              { name: instance.name },
+            ),
+            cancelLabel: t('Common.cancel'),
+            confirmLabel: t('Common.confirm'),
           },
-        ]
-      : []),
-    ...(mayDelete
-      ? [
-          {
-            id: 'delete',
-            label: t('Common.delete'),
-            icon: Trash,
-            destructive: true,
-            disabled: isDeleting,
-            confirm: {
-              title: t('Pages.Customers.Instances.confirmDeleteTitle'),
-              description: t(
-                'Pages.Customers.Instances.confirmDeleteDescription',
-                { name: instance.name },
-              ),
-              cancelLabel: t('Common.cancel'),
-              confirmLabel: t('Common.confirm'),
-            },
-            onSelect: () => void handleDelete(),
-          },
-        ]
-      : []),
-  ];
+          onSelect: () => void handleDelete(),
+        },
+      ]
+    : [];
 
   return (
     <DetailEntityLayout>
@@ -174,24 +148,6 @@ export const InstanceDetailLayout = ({
 
           <Page.Actions className="max-md:hidden">
             <div className="flex items-center gap-2">
-              {mayUpdate ? (
-                <Button
-                  variant="outline"
-                  className="gap-2"
-                  nativeButton={false}
-                  role="link"
-                  render={
-                    <Link
-                      to="/customers/instances/$instanceSlug"
-                      params={{ instanceSlug: instanceId }}
-                      search={{ mode: 'configure' }}
-                    >
-                      <Pencil className="size-4" />
-                      {t('Common.edit')}
-                    </Link>
-                  }
-                />
-              ) : null}
               {mayDelete ? (
                 <DestructiveActionButton
                   label={t('Common.delete')}

@@ -1,4 +1,6 @@
 import { expect, expectToast, test } from '../_support/app-test';
+import { CustomerDetailDriver } from '../_support/drivers/customer-detail.driver';
+import { InstanceDetailDriver } from '../_support/drivers/instance-detail.driver';
 import { installBillingAppMocks } from '../_support/mocks/install-billing-app-mocks';
 import { installCustomerAppMocks } from '../_support/mocks/install-customer-app-mocks';
 import { installInstanceAppMocks } from '../_support/mocks/install-instance-app-mocks';
@@ -97,17 +99,19 @@ test.describe('a session that may only read', () => {
     );
     await expect(page.getByRole('button', { name: /^Delete/ })).toHaveCount(0);
 
-    await page.goto('/customers/acme-corp');
-    await expect(
-      page.locator('main').getByText('Acme Corp', { exact: true }).first(),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('link', { name: 'Edit', exact: true }),
-    ).toHaveCount(0);
+    const customer = new CustomerDetailDriver(page);
+    await customer.goto('acme-corp');
+    await customer.expectLoaded('Acme Corp');
     await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Edit name' })).toHaveCount(
-      0,
-    );
+    // Its values are plain text: nothing is edited in place, the title of the page neither.
+    for (const editor of [
+      'Edit name',
+      'Edit external ID',
+      'Edit domain',
+    ] as const) {
+      await expect(customer.fieldEditor(editor)).toHaveCount(0);
+    }
+    await expect(page.getByTitle('Edit name', { exact: true })).toHaveCount(0);
 
     // The Instances card of a customer has no New Instance either.
     await expect(
@@ -117,17 +121,18 @@ test.describe('a session that may only read', () => {
       0,
     );
 
-    // The address of a dialog does not open one: the person is told, and taken back to the page.
-    for (const [address, back] of [
-      ['/customers/new', '/customers'],
-      ['/customers/acme-corp?mode=configure', '/customers/acme-corp'],
-    ]) {
-      await page.goto(address);
+    // The old address of the edit leads to the page, where nothing is edited.
+    await page.goto('/customers/acme-corp/edit');
+    await expect(page).toHaveURL('/customers/acme-corp');
+    await customer.expectLoaded('Acme Corp');
+    await expect(customer.fieldEditor('Edit domain')).toHaveCount(0);
 
-      await expectToast(page, "You don't have access to this action.");
-      await expect(page).toHaveURL(back);
-      await expect(page.getByRole('dialog')).toHaveCount(0);
-    }
+    // The address of a dialog does not open one: the person is told, and taken back to the page.
+    await page.goto('/customers/new');
+
+    await expectToast(page, "You don't have access to this action.");
+    await expect(page).toHaveURL('/customers');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
   test('is offered no way to make, edit or delete an instance', async ({
@@ -149,34 +154,37 @@ test.describe('a session that may only read', () => {
       page.getByRole('columnheader', { name: 'Actions' }),
     ).toHaveCount(0);
 
-    await page.goto('/customers/instances/acme-production');
-    await expect(
-      page
-        .locator('main')
-        .getByText('Acme Production', { exact: true })
-        .first(),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('link', { name: 'Edit', exact: true }),
-    ).toHaveCount(0);
+    const instance = new InstanceDetailDriver(page);
+    await instance.goto('acme-production');
+    await instance.expectLoaded('Acme Production');
     await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0);
     await expect(
       page.getByRole('button', { name: /Deploy|Migrate/ }),
     ).toHaveCount(0);
-
-    for (const [address, back] of [
-      ['/customers/instances/new', '/customers/instances'],
-      [
-        '/customers/instances/acme-production?mode=configure',
-        '/customers/instances/acme-production',
-      ],
+    // Its values are plain text: nothing is edited in place, the title of the page neither.
+    for (const editor of [
+      'Edit name',
+      'Edit description',
+      'Change customer',
+      'Change lifecycle stage',
+      'Change license',
+      'Change license period',
     ]) {
-      await page.goto(address);
-
-      await expectToast(page, "You don't have access to this action.");
-      await expect(page).toHaveURL(back);
-      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(instance.fieldEditor(editor)).toHaveCount(0);
     }
+    await expect(page.getByTitle('Edit name', { exact: true })).toHaveCount(0);
+
+    // The old address of the edit leads to the page, where nothing is edited.
+    await page.goto('/customers/instances/acme-production/edit');
+    await expect(page).toHaveURL('/customers/instances/acme-production');
+    await instance.expectLoaded('Acme Production');
+    await expect(instance.fieldEditor('Change customer')).toHaveCount(0);
+
+    await page.goto('/customers/instances/new');
+
+    await expectToast(page, "You don't have access to this action.");
+    await expect(page).toHaveURL('/customers/instances');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
   test('opens no dialog for a new add-on', async ({ page }) => {

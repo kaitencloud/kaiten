@@ -1,4 +1,5 @@
-import { expect, test } from '../_support/app-test';
+import { expect, expectToast, recordWrites, test } from '../_support/app-test';
+import { EntitlementDetailDriver } from '../_support/drivers/entitlement-detail.driver';
 import { EntitlementFormDriver } from '../_support/drivers/entitlement-form.driver';
 import { EntitlementsListDriver } from '../_support/drivers/entitlements-list.driver';
 import { installEntitlementAppMocks } from '../_support/mocks/install-entitlement-app-mocks';
@@ -11,6 +12,7 @@ test('creates an entitlement sold in a different unit', async ({ page }) => {
   const model = createEmptyEntitlementsModel();
   const list = new EntitlementsListDriver(page);
   const form = new EntitlementFormDriver(page);
+  const detail = new EntitlementDetailDriver(page);
 
   await installEntitlementAppMocks(page, model);
   await list.goto();
@@ -29,59 +31,85 @@ test('creates an entitlement sold in a different unit', async ({ page }) => {
   await form.submitButton().click();
   await expect(page).toHaveURL('/catalog/entitlements/seats');
 
-  // Round-trip: the configure wizard reflects the stored unit configuration
-  // on its type step.
-  await page.goto('/catalog/entitlements/seats?mode=configure');
-  await form.clickNext();
-  await expect(form.unitSingularField()).toHaveValue('seat');
-  await expect(form.unitPluralField()).toHaveValue('seats');
-  await expect(form.saleUnitsToggle()).toBeChecked();
-  await expect(form.saleUnitSingularField()).toHaveValue('pack');
-  await expect(form.saleUnitPluralField()).toHaveValue('packs');
-  await expect(form.saleUnitFactorField()).toHaveValue('3');
+  // Round-trip: the page of the entitlement shows the stored units and what they amount to.
+  await expect(detail.fieldEditor('Edit base unit')).toHaveText('seat / seats');
+  await expect(detail.fieldEditor('Edit sale unit')).toHaveText('pack / packs');
+  await expect(detail.generalCard()).toContainText('1 pack = 3 seats');
 });
 
-test('pre-fills unit fields when editing an entitlement that has them', async ({
+const SEATS_WRITES = /^\/api\/entitlements\/seats$/;
+
+test('changes the base unit and the sale unit in place on the page', async ({
   page,
 }) => {
   const model = createUnitEntitlementModel();
-  const form = new EntitlementFormDriver(page);
+  const detail = new EntitlementDetailDriver(page);
+  const writes = recordWrites(page, SEATS_WRITES);
 
   await installEntitlementAppMocks(page, model);
-  await page.goto('/catalog/entitlements/seats?mode=configure');
+  await detail.goto('seats');
+  await detail.expectLoaded('Seats');
 
-  await expect(
-    page.getByRole('heading', { name: 'Edit Entitlement' }).first(),
-  ).toBeVisible();
-  await form.clickNext();
-  await expect(form.unitSingularField()).toHaveValue('seat');
-  await expect(form.unitPluralField()).toHaveValue('seats');
-  await expect(form.saleUnitsToggle()).toBeChecked();
-  await expect(form.saleUnitSingularField()).toHaveValue('pack');
-  await expect(form.saleUnitPluralField()).toHaveValue('packs');
-  await expect(form.saleUnitFactorField()).toHaveValue('3');
+  await detail.editBaseUnit({ singular: 'user', plural: 'users' });
+  await expectToast(page, 'Change saved: Base unit');
+  await expect(detail.fieldEditor('Edit base unit')).toHaveText('user / users');
+
+  await detail.editSaleUnit({
+    singular: 'bundle',
+    plural: 'bundles',
+    factor: '5',
+  });
+  await expectToast(page, 'Change saved: Sale unit');
+  await expect(detail.fieldEditor('Edit sale unit')).toHaveText(
+    'bundle / bundles',
+  );
+  await expect(detail.generalCard()).toContainText('1 bundle = 5 users');
+
+  await expect.poll(() => writes.length).toBe(2);
+  expect(writes[0].body).toMatchObject({
+    saleUnitFactor: 3,
+    saleUnitPlural: 'packs',
+    saleUnitSingular: 'pack',
+    unitPlural: 'users',
+    unitSingular: 'user',
+  });
+  expect(writes[1].body).toMatchObject({
+    saleUnitFactor: 5,
+    saleUnitPlural: 'bundles',
+    saleUnitSingular: 'bundle',
+    unitPlural: 'users',
+    unitSingular: 'user',
+  });
 });
 
-test('clears the sale unit trio when the toggle is switched off', async ({
+test('clears the sale unit in place, which keeps the base unit', async ({
   page,
 }) => {
   const model = createUnitEntitlementModel();
-  const form = new EntitlementFormDriver(page);
+  const detail = new EntitlementDetailDriver(page);
+  const writes = recordWrites(page, SEATS_WRITES);
 
   await installEntitlementAppMocks(page, model);
-  await page.goto('/catalog/entitlements/seats?mode=configure');
-  await form.clickNext();
+  await detail.goto('seats');
+  await detail.expectLoaded('Seats');
 
-  await expect(form.saleUnitsToggle()).toBeChecked();
-  await form.saleUnitsToggle().click();
-  await expect(form.saleUnitsToggle()).not.toBeChecked();
+  await detail.editSaleUnit({ singular: '', plural: '', factor: '' });
 
-  await form.updateButton().click();
-  await expect(page).toHaveURL('/catalog/entitlements/seats');
-
-  await page.goto('/catalog/entitlements/seats?mode=configure');
-  await form.clickNext();
-  await expect(form.saleUnitsToggle()).not.toBeChecked();
-  await expect(form.unitSingularField()).toHaveValue('seat');
-  await expect(form.unitPluralField()).toHaveValue('seats');
+  await expectToast(page, 'Change saved: Sale unit');
+  await expect(detail.fieldEditor('Edit sale unit')).toHaveText('n/a');
+  await expect(detail.generalCard()).not.toContainText('Calculation');
+  await expect(detail.fieldEditor('Edit base unit')).toHaveText('seat / seats');
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0].body).toMatchObject({
+    unitPlural: 'seats',
+    unitSingular: 'seat',
+  });
+  expect(writes[0].body).not.toHaveProperty('saleUnitSingular');
+  expect(writes[0].body).not.toHaveProperty('saleUnitPlural');
+  expect(writes[0].body).not.toHaveProperty('saleUnitFactor');
+  const stored = await page.evaluate(async () =>
+    (await fetch('/api/entitlements/seats')).json(),
+  );
+  expect(stored.saleUnitFactor ?? null).toBeNull();
+  expect(stored.unitSingular).toBe('seat');
 });

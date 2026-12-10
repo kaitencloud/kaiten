@@ -13,7 +13,7 @@ vi.mock('@/lib/feature-flags', () => ({ aiCreditsFlagQueryOptions: { queryFn: fl
 vi.mock('@/lib/session-identity', () => ({ getSessionIdentity: () => ({ userId: 'fixture', organizationId: 'organization' }) }));
 vi.mock('@/features/ai', () => ({ AiCatalogueLayout: () => null }));
 vi.mock('@/features/instances', () => ({ InstanceAiUsageTab: () => null, readAiUsageSearch: (search: unknown) => search }));
-vi.mock('@/features/entitlements', () => ({ EntitlementDetailCalculationTab: () => null, EntitlementDetailPricingTab: () => null, EntitlementDetailPageContent: () => null, EntitlementFormDialog: () => null, entitlementQueryOptions: (slug: string) => ({ queryKey: ['fixture-entitlement', slug], queryFn: async () => entitlement }), entitlementGroupsQueryOptions: { queryKey: ['fixture-groups'], queryFn: async () => [] } }));
+vi.mock('@/features/entitlements', () => ({ EntitlementDetailCalculationTab: () => null, EntitlementDetailPricingTab: () => null, EntitlementDetailPageContent: () => null, entitlementQueryOptions: (slug: string) => ({ queryKey: ['fixture-entitlement', slug], queryFn: async () => entitlement }), entitlementGroupsQueryOptions: { queryKey: ['fixture-groups'], queryFn: async () => [] } }));
 beforeEach(() => { capability.mockReset().mockResolvedValue(false); flag.mockReset().mockResolvedValue(true); entitlement.type = 'NUMBER_AI_CREDIT'; });
 const cases = [
   { url: '/ai/models/import', path: '/ai', child: 'models/import', beforeLoad: legacy.options.beforeLoad },

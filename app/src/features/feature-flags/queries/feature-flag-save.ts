@@ -1,6 +1,10 @@
 import type { FeatureFlagWritable } from '@/api-client';
 import { getFeatureFlag, updateFeatureFlag } from '@/api-client';
-import { FRESH_READ_OPTIONS, writeOnFresh } from '@/lib/api/fresh-write';
+import {
+  FRESH_READ_OPTIONS,
+  mergeChangedFields,
+  writeOnFresh,
+} from '@/lib/api/fresh-write';
 import type { FeatureFlagFormValues } from '../types';
 import { getFeatureFlagFormInitialValues } from '../utils/feature-flag-form-values';
 
@@ -20,12 +24,21 @@ export type SaveFeatureFlagVariables = {
  * (`writeOnFresh`). A flag deleted meanwhile is refused by the read, and nothing
  * is written. The update answers with no body: this resolves to the body that
  * was sent, which is what the caches are given.
+ *
+ * The metadata is a map whose keys are written one at a time, from different
+ * places (the beta stage and its copy on the detail page, the codegen fallback
+ * in the configure form), beside keys of the organization's own: it is merged
+ * key by key, so that a key changed here does not take back another one changed
+ * elsewhere.
  */
 export function saveFeatureFlagOnFresh({
   edited,
   featureFlagSlug,
   opened,
 }: SaveFeatureFlagVariables) {
+  // The metadata the API holds now, kept by the read for the merge of its keys.
+  let freshMetadata: FeatureFlagFormValues['metadata'] = {};
+
   return writeOnFresh({
     edited,
     opened,
@@ -35,13 +48,21 @@ export function saveFeatureFlagOnFresh({
         path: { featureFlagSlug },
         throwOnError: true,
       });
+      freshMetadata = data.metadata ?? {};
 
       return data;
     },
     restate: getFeatureFlagFormInitialValues,
     write: async (body) => {
       // The form holds the variants as the API takes them.
-      const sent = body as FeatureFlagWritable;
+      const sent = {
+        ...body,
+        metadata: mergeChangedFields({
+          edited: edited.metadata ?? {},
+          fresh: freshMetadata,
+          opened: opened.metadata ?? {},
+        }),
+      } as FeatureFlagWritable;
       await updateFeatureFlag({
         body: sent,
         path: { featureFlagSlug },

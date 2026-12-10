@@ -9,10 +9,7 @@ import { handleGetInstance, handleUpdateInstance } from '@/api-client/msw.gen';
 // For its side effect: the REST client then throws an `ApiError`, which carries the
 // words of the API's refusal.
 import '@/lib/api/bootstrap';
-import {
-  instanceDetailsFormValuesToInstanceInput,
-  instanceToDetailsFormValues,
-} from '../../utils/instance-form.shared';
+import { instanceToUpdateBody } from '../../utils/instance-update-body';
 import { useInstanceDetailMutations } from '../instance-detail/use-instance-detail-mutations';
 import { useInstanceDeploymentMutation } from '../use-instance-deployment-mutation';
 
@@ -140,14 +137,11 @@ describe('renaming an instance from its page', () => {
   const rename = (
     update: (edited: never, opened: never) => Promise<void>,
     name: string,
-  ) => {
-    const values = instanceToDetailsFormValues(opened);
-
-    return update(
-      instanceDetailsFormValuesToInstanceInput({ ...values, name }, opened) as never,
-      instanceDetailsFormValuesToInstanceInput(values, opened) as never,
+  ) =>
+    update(
+      { ...instanceToUpdateBody(opened), name } as never,
+      instanceToUpdateBody(opened) as never,
     );
-  };
 
   it('sends the name on top of the instance as the API holds it', async () => {
     const { result } = renderHook(

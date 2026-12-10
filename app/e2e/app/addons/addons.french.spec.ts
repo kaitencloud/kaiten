@@ -153,8 +153,9 @@ test.describe('a version of an add-on, read in French', () => {
     await expect(card).toContainText('Version par défaut');
     await expect(card).toContainText('Payant');
     await expect(card).toContainText('Quantité max.');
+    // The version is edited in place, its values describing what each editor does.
     await expect(
-      card.getByRole('link', { exact: true, name: 'Modifier' }),
+      card.getByTitle('Modifier le nom', { exact: true }),
     ).toBeVisible();
     await expect(
       card.getByRole('button', { exact: true, name: 'Archiver' }),

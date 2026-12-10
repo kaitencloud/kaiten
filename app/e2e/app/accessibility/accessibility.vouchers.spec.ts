@@ -242,27 +242,29 @@ test.describe('accessibility of the page of a voucher', () => {
     await expectAccessibleInBothThemes(page);
   });
 
-  test('the dialog that changes a published voucher is accessible, with the error of a maximum below its count', async ({
+  test('the editor that changes the maximum of a published voucher in place is accessible, with the error of a maximum below its count', async ({
     page,
   }) => {
     const detail = new VoucherDetailDriver(page);
     await detail.goto('voucher-welcome', 'Welcome spring');
 
-    await detail.editLink().click();
-    await expect(detail.maxRedemptionsField()).toBeVisible();
+    await detail.editor('Edit maximum number of redemptions').click();
+    await expect(detail.maxRedemptionsField()).toBeFocused();
     await detail.maxRedemptionsField().fill('1');
-    // Tab leaves the field, so that it says what is wrong, and keeps the focus in the dialog.
-    await page.keyboard.press('Tab');
     await expect(
       detail
-        .dialog()
+        .editorPopup()
         .getByText(
           'The voucher has already been redeemed more times than that',
         ),
     ).toBeVisible();
 
     await useLightTheme(page);
-    await expectDialogAccessible(page, detail.dialog());
+    await expectNoAccessibilityViolations(page);
+    // Escape discards, and nothing was sent.
+    await page.keyboard.press('Escape');
+    await expect(detail.editorPopup()).toHaveCount(0);
+    await expect(detail.field('Redeemed')).toContainText('100');
   });
 
   test('the dialog that revokes a redemption is accessible', async ({

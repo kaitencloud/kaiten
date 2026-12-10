@@ -6,7 +6,7 @@ Where to go next:
 
 - Getting oriented: [getting started](00-getting-started/README.md), the [overview](01-architecture/overview.md) and the [folder structure](01-architecture/folder-structure.md).
 - Before a pull request: the checklist in [CONTRIBUTING.md](../../CONTRIBUTING.md#before-you-open-a-pull-request).
-- Building a feature: the [feature template](04-features/_template/FEATURE_TEMPLATE.md), [routes as assemblers](03-patterns/routes-as-assemblers.md), [forms](03-patterns/forms.md), [dialog via route](03-patterns/dialog-via-route.md), [query key invalidation](02-conventions/query-key-invalidation.md) and, for a shared widget, [functionals](01-architecture/functionals.md).
+- Building a feature: the [feature template](04-features/_template/FEATURE_TEMPLATE.md), [routes as assemblers](03-patterns/routes-as-assemblers.md), [forms](03-patterns/forms.md), [editing in place](03-patterns/editing-in-place.md), [dialog via route](03-patterns/dialog-via-route.md), [query key invalidation](02-conventions/query-key-invalidation.md) and, for a shared widget, [functionals](01-architecture/functionals.md).
 
 ## Layers
 
@@ -125,7 +125,7 @@ No command checks the [principles](#principles), the placement rules that need j
 - Forms use TanStack Form and Zod through `useAppForm` from `@/hooks/form`. Wire the DOM form as `<form onSubmit={createFormSubmitHandler(form.handleSubmit)}>`. A custom handler calls `e.preventDefault()` and `e.stopPropagation()` before `form.handleSubmit()`. See [forms](03-patterns/forms.md).
 - After a mutation, invalidate with the generated query key functions, such as `listReleasesQueryKey()`, not hand-written arrays. An entity read through both REST and GraphQL needs both keys invalidated. See [query key invalidation](02-conventions/query-key-invalidation.md).
 - A form that updates an object the API replaces as a whole (a full `PUT`) re-reads the object first and sends only what it changed, with `writeOnFresh` from `@/lib/api/fresh-write`: it narrows the race with another tab, it does not remove it (the last writer wins until the API checks a version). See [forms](03-patterns/forms.md#updating-an-object-the-api-replaces-as-a-whole).
-- A small create or edit form opens in a dialog controlled by the route ([dialog via route](03-patterns/dialog-via-route.md)). A long or multi-step flow gets a full page, as `/releases/new`, `/feature-flags/new` and `/integrations/webhooks/new` (a catalogue of 124 events to choose from) do.
+- A small create form opens in a dialog controlled by the route ([dialog via route](03-patterns/dialog-via-route.md)). An object that exists is edited in place on its detail page, field by field, never by opening the create form again ([editing in place](03-patterns/editing-in-place.md)). A long or multi-step flow gets a full page, as `/releases/new`, `/feature-flags/new` and `/integrations/webhooks/new` (a catalogue of 124 events to choose from) do.
 - UI primitives and their wrappers live in `@/components/ui/`; class names merge with `cn` from `@/lib/utils`.
 - User-visible text goes through i18n. Add each key to both `app/src/lib/i18n/locales/en.ts` and `fr.ts`. See [i18n](02-conventions/i18n.md).
 - An API error becomes a user-facing message with `getApiErrorMessage` from `@/lib/errors`, usually passed to `toast.error`. See [error handling](02-conventions/error-handling.md).

@@ -1,22 +1,40 @@
 import { useTranslation } from 'react-i18next';
 import type { Instance } from '@/api-client';
 import { DetailCard } from '@/functionals/detail-card';
-import { InstanceLifecycleStageBadge } from '@/domains/customer-management';
+import type { SaveInstanceFields } from '../../../../../hooks/use-instance-detail-view-model';
+import {
+  type InstanceCustomerOption,
+  InstanceCustomerField,
+  InstanceDescriptionField,
+  InstanceLifecycleStageField,
+  InstanceNameField,
+} from './instance-info-fields';
 
 type InstanceInfoCardProps = {
   createdByName: string;
   customerName?: string | null;
+  customers: InstanceCustomerOption[];
+  isLoadingCustomers: boolean;
   instance: Instance;
   updatedByName: string;
   formatDateTime: (value: string) => string;
+  onSaveFields: SaveInstanceFields;
+  onSaveLifecycleStage: (lifecycleStage: string) => Promise<void>;
+  /** The fields are plain text: a session that may not update the instance. */
+  readOnly: boolean;
 };
 
 export const InstanceInfoCard = ({
   createdByName,
   customerName,
+  customers,
+  isLoadingCustomers,
   instance,
   updatedByName,
   formatDateTime,
+  onSaveFields,
+  onSaveLifecycleStage,
+  readOnly,
 }: InstanceInfoCardProps) => {
   const { t } = useTranslation();
 
@@ -36,19 +54,37 @@ export const InstanceInfoCard = ({
         <DetailCard.Rows>
           <DetailCard.Row
             label={t('Pages.Customers.Instances.Detail.fields.name')}
-            value={instance.name}
+            value={
+              <InstanceNameField
+                instance={instance}
+                onSaveFields={onSaveFields}
+                disabled={readOnly}
+              />
+            }
           />
           <DetailCard.Row
             align="start"
             label={t('Pages.Customers.Instances.Detail.fields.description')}
-            value={instance.description}
-            valueClassName="max-w-xl font-normal text-muted-foreground"
+            value={
+              <InstanceDescriptionField
+                instance={instance}
+                onSaveFields={onSaveFields}
+                disabled={readOnly}
+              />
+            }
+            valueClassName="max-w-xl"
           />
           <DetailCard.Row
             label={t('Pages.Customers.Instances.Detail.fields.customer')}
             value={
-              customerName ??
-              t('Pages.Customers.Instances.Detail.fallback.unknownCustomer')
+              <InstanceCustomerField
+                instance={instance}
+                onSaveFields={onSaveFields}
+                disabled={readOnly}
+                customerName={customerName}
+                customers={customers}
+                isLoadingCustomers={isLoadingCustomers}
+              />
             }
           />
           <DetailCard.Row
@@ -56,7 +92,11 @@ export const InstanceInfoCard = ({
               'Pages.Customers.Instances.Detail.lifecycleStageEditor.label',
             )}
             value={
-              <InstanceLifecycleStageBadge stage={instance.lifecycleStage} />
+              <InstanceLifecycleStageField
+                instance={instance}
+                onSaveLifecycleStage={onSaveLifecycleStage}
+                disabled={readOnly}
+              />
             }
           />
         </DetailCard.Rows>

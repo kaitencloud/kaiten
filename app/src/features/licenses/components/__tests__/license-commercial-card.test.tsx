@@ -1,48 +1,33 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { HttpResponse } from 'msw/http';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
-import { testI18n } from '@/__tests__/test-i18n';
 import type { License } from '@/api-client';
-import { handleGetBillingCapabilities } from '@/api-client/msw.gen';
-import en from '@/lib/i18n/locales/en';
-import fr from '@/lib/i18n/locales/fr';
+import {
+  handleGetBillingCapabilities,
+  handleGetInstances,
+  handleGetLicense,
+  handleGetLicenseEntitlements,
+  handleGetLicenses,
+  handleListLicenseFamilies,
+  handleUpdateLicense,
+} from '@/api-client/msw.gen';
+import { type GrantedScopes, grantedScopesQueryKey } from '@/lib/granted-scopes';
+import {
+  createTestClient,
+  refusal,
+  renderWithClient,
+  useBillingTexts,
+} from '@/test-fixtures/billing-test-support';
 import { billingCapabilitiesProfiles } from '../../../../../e2e/app/_support/model/billing-capabilities';
 import { LicenseCommercialCard } from '../commercial';
 
-// A link is only an anchor here: where it leads is what the tests read.
-vi.mock('@tanstack/react-router', () => ({
-  Link: ({
-    children,
-    params,
-    search,
-    to,
-    ...props
-  }: {
-    children: ReactNode;
-    params: { licenseSlug: string };
-    search: { mode: string };
-    to: string;
-  }) => (
-    <a
-      {...props}
-      href={`${to.replace('$licenseSlug', params.licenseSlug)}?mode=${search.mode}`}
-    >
-      {children}
-    </a>
-  ),
-}));
+const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 
-beforeAll(async () => {
-  testI18n.addResourceBundle('en', 'translation', en, true, true);
-  testI18n.addResourceBundle('fr', 'translation', fr, true, true);
-  await testI18n.changeLanguage('en');
-});
+vi.mock('sonner', () => ({ toast }));
 
-afterAll(async () => {
-  await testI18n.changeLanguage('en');
-});
+useBillingTexts();
 
 const license = (overrides: Partial<License> = {}): License =>
   ({
@@ -56,10 +41,43 @@ const license = (overrides: Partial<License> = {}): License =>
     trialPeriodDays: 14,
     type: 'PAID',
     version: '2',
+    versionName: 'Pro 2',
     ...overrides,
   }) as License;
 
-function renderCard(value: License, { billing = true } = {}) {
+let stored: License;
+let updates: unknown[];
+
+beforeEach(() => {
+  toast.error.mockReset();
+  toast.success.mockReset();
+  stored = license();
+  updates = [];
+  server.use(
+    handleGetLicense(() => HttpResponse.json(stored)),
+    // What a save reads again afterwards.
+    handleGetLicenses({ body: { hasMore: false, items: [] } }),
+    handleGetInstances({ body: { hasMore: false, items: [] } }),
+    handleListLicenseFamilies({ body: { hasMore: false, items: [] } }),
+    handleGetLicenseEntitlements({ body: { hasMore: false, items: [] } }),
+    handleUpdateLicense(async ({ request }) => {
+      updates.push(await request.json());
+
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+});
+
+type RenderOptions = {
+  billing?: boolean;
+  /** `null`: the token says nothing of scopes, and every action is offered. */
+  scopes?: GrantedScopes;
+};
+
+function renderCard(
+  value: License,
+  { billing = true, scopes = null }: RenderOptions = {},
+) {
   server.use(
     handleGetBillingCapabilities({
       body: billing
@@ -67,16 +85,19 @@ function renderCard(value: License, { billing = true } = {}) {
         : billingCapabilitiesProfiles.disabled(),
     }),
   );
-  const client = new QueryClient();
+  const client = createTestClient();
+  client.setQueryData(grantedScopesQueryKey, scopes);
 
-  return {
-    client,
-    ...render(<LicenseCommercialCard license={value} />, {
-      wrapper: ({ children }) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      ),
-    }),
-  };
+  return renderWithClient(<LicenseCommercialCard license={value} />, client);
+}
+
+async function editTrial(days: string) {
+  await userEvent.click(
+    await screen.findByRole('button', { description: 'Edit free trial' }),
+  );
+  const input = await screen.findByRole('textbox', { name: 'Free trial' });
+  await userEvent.clear(input);
+  await userEvent.type(input, `${days}{Enter}`);
 }
 
 describe('LicenseCommercialCard', () => {
@@ -121,13 +142,72 @@ describe('LicenseCommercialCard', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('offers the edit, as a link that opens the dialog', async () => {
+  it('saves a trial typed in place on top of the version as the API holds it, and says so', async () => {
+    renderCard(license());
+    // Another tab renamed the version after the page read it.
+    stored = license({ name: 'Pro (renamed)' });
+
+    await editTrial('30');
+
+    await waitFor(() => expect(updates).toHaveLength(1));
+    expect(updates).toEqual([
+      {
+        description: 'Pro',
+        isDefault: false,
+        name: 'Pro (renamed)',
+        pricingType: 'PAID',
+        requiresPaymentMethod: true,
+        trialPeriodDays: 30,
+        type: 'PAID',
+        versionName: 'Pro 2',
+      },
+    ]);
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        'Change saved: Free trial',
+        expect.anything(),
+      ),
+    );
+  });
+
+  it('refuses a trial the form refused, and sends nothing', async () => {
     renderCard(license());
 
-    expect(await screen.findByRole('link', { name: 'Edit' })).toHaveAttribute(
-      'href',
-      '/catalog/licenses/pro-v2?mode=configure',
+    await editTrial('366');
+
+    expect(await screen.findByText('Must be 365 or less')).toBeInTheDocument();
+    expect(updates).toHaveLength(0);
+  });
+
+  it('says the version is gone when it was deleted meanwhile, and writes nothing', async () => {
+    renderCard(license());
+    server.use(
+      handleGetLicense(() =>
+        refusal(404, {
+          code: 'GetLicense.NotFound',
+          detail: 'The license does not exist',
+        }),
+      ),
     );
+
+    await editTrial('30');
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('The license does not exist'),
+    );
+    expect(updates).toHaveLength(0);
+    // The trial the version has is shown again.
+    expect(await screen.findByText('14 days')).toBeInTheDocument();
+  });
+
+  it('reads as plain text for a session that may not write licenses', async () => {
+    renderCard(license(), { scopes: ['read:licenses'] });
+
+    expect(await screen.findByText('14 days')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { description: 'Edit free trial' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('is not there where billing is not', async () => {

@@ -11,15 +11,13 @@ import {
   invalidateInstanceQueries,
   invalidateInstancesListQueries,
 } from '../../hooks/instance-query-invalidation';
-import { saveInstanceOnFresh } from '../../queries';
 
 /**
- * The writes of the instance form and what each refreshes: the create, the
- * update of an existing instance (which reads it again and puts only what the form
- * changed on top of it), and the PATCH that carries the lifecycle
- * stage, which the API does not take in the PUT body.
+ * The writes of the creation form and what each refreshes: the create, and the
+ * PATCH that carries the lifecycle stage, which the API does not take in the
+ * creation body and which is sent once the instance exists.
  */
-export function useInstanceFormMutations(instance?: Instance) {
+export function useInstanceFormMutations() {
   const { queryClient } = useRouteContext({ from: '__root__' });
 
   const createMutation = useMutation({
@@ -46,30 +44,14 @@ export function useInstanceFormMutations(instance?: Instance) {
     },
   });
 
-  const updateMutation = useMutation({
-    mutationFn: saveInstanceOnFresh,
-    onSuccess: async (_updatedInstance, variables) => {
-      const instanceSlug = variables.instanceSlug;
-      const syncWatcher = startAttioSyncWatcher({
-        queryClient,
-        entityKind: 'instance',
-        entitySlug: instanceSlug,
-        integrations: instance?.integrations,
-        watchForChange: true,
-      });
-      await invalidateInstanceQueries(queryClient, instanceSlug);
-      void syncWatcher;
-    },
-  });
-
-  // Lifecycle stage is a PATCH-only field, persisted separately from the PUT
-  // body once the instance exists (after create or alongside an update).
+  // Lifecycle stage is a PATCH-only field, persisted separately once the
+  // instance exists. The slug of the new instance is given with each call.
   const lifecycleMutation = useMutation({
-    ...patchInstanceMutation({ path: { instanceSlug: instance?.slug ?? '' } }),
+    ...patchInstanceMutation(),
     onSuccess: async (_response, variables) => {
       await invalidateInstanceQueries(queryClient, variables.path.instanceSlug);
     },
   });
 
-  return { createMutation, lifecycleMutation, updateMutation };
+  return { createMutation, lifecycleMutation };
 }

@@ -1,5 +1,4 @@
 import { Button } from '@/components/ui/button';
-import { LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -21,102 +20,33 @@ import type { FeatureFlagFormProps } from '../../types';
 import { FeatureFlagCreateStepper } from './create-stepper';
 import { DefaultVariantForm } from './default-variant/default-variant-form';
 import { FeatureFlagEnabledSwitch } from './feature-flag-enabled-switch';
-import { GeneralForm } from './general-form';
+import { FeatureFlagFormHeaderActions } from './feature-flag-form-header-actions';
 import {
+  FEATURE_FLAG_EDIT_STEPS,
   FEATURE_FLAG_FORM_STEPS,
-  type FeatureFlagFormApi,
-  type FeatureFlagFormHeaderSubscribeState,
   type FeatureFlagFormTab,
-  getFeatureFlagSubmitBlockers,
-  SubmitBlockersTooltip,
-  type TranslateFn,
 } from './shared';
 import { TargetingForm } from './targeting-form';
 import { VariantsForm } from './variants-form';
 
-function FeatureFlagFormHeaderActions({
-  form,
-  handleCancel,
-  isEditMode,
-  submitLabel,
-  t,
-}: {
-  form: FeatureFlagFormApi;
-  handleCancel: () => void;
-  isEditMode: boolean;
-  submitLabel: string;
-  t: TranslateFn;
-}) {
+function renderStepTab(step: { id: FeatureFlagFormTab; label: string }) {
   return (
-    <form.Subscribe<FeatureFlagFormHeaderSubscribeState>
-      selector={(state) => ({
-        disabled:
-          state.isValidating ||
-          !state.isValid ||
-          !state.isDirty ||
-          state.isSubmitting,
-        isDirty: state.isDirty,
-        isSubmitting: state.isSubmitting,
-        isValid: state.isValid,
-        isValidating: state.isValidating,
-        values: state.values,
-      })}
-    >
-      {({ disabled, isDirty, isSubmitting, isValid, isValidating, values }) => {
-        const submitBlockers = disabled
-          ? getFeatureFlagSubmitBlockers({
-              isDirty,
-              isEditMode,
-              isSubmitting,
-              isValid,
-              isValidating,
-              t,
-              values,
-            })
-          : [];
-        const submitBlockersTitle = t(
-          'Pages.FeatureFlags.Mutation.Form.SubmitBlockers.title',
-        );
-        const disabledSubmitButton = (
-          <span className="inline-flex">
-            <Button type="submit" disabled>
-              {isSubmitting ? (
-                <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
-              ) : null}
-              {submitLabel}
-            </Button>
-          </span>
-        );
-
-        return (
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" onClick={handleCancel}>
-              {t('Common.cancel')}
-            </Button>
-
-            {disabled ? (
-              <SubmitBlockersTooltip
-                reasons={submitBlockers}
-                title={submitBlockersTitle}
-              >
-                {disabledSubmitButton}
-              </SubmitBlockersTooltip>
-            ) : (
-              <Button type="submit">{submitLabel}</Button>
-            )}
-          </div>
-        );
-      }}
-    </form.Subscribe>
+    <TabsTrigger key={step.id} value={step.id}>
+      {step.label}
+    </TabsTrigger>
   );
 }
 
 export const FeatureFlagForm = ({ featureFlag }: FeatureFlagFormProps) => {
   const { t } = useTranslation();
   const isEditMode = !!featureFlag;
-  const [activeTab, setActiveTab] = useState<FeatureFlagFormTab>('step1');
+  const [activeTab, setActiveTab] = useState<FeatureFlagFormTab>('step2');
   const { dialog, form, handleCancel } = useFeatureFlagForm({ featureFlag });
-  const steps = FEATURE_FLAG_FORM_STEPS.map((step) => ({
+  // A flag's name, description, status and beta stage are edited in place on
+  // its page: editing it here is its variants, default strategy and rules.
+  const steps = (
+    isEditMode ? FEATURE_FLAG_EDIT_STEPS : FEATURE_FLAG_FORM_STEPS
+  ).map((step) => ({
     id: step,
     label: t(`Pages.FeatureFlags.Mutation.Form.Steps.${step}`),
   }));
@@ -142,27 +72,26 @@ export const FeatureFlagForm = ({ featureFlag }: FeatureFlagFormProps) => {
                 </Page.Heading>
               </Page.Leading>
               <Page.Actions>
-                <div className="flex items-center gap-4">
-                  <form.Subscribe selector={(state) => state.values.enabled}>
-                    {(enabled) => (
-                      <FeatureFlagEnabledSwitch
-                        checked={!!enabled}
-                        onCheckedChange={(checked) =>
-                          form.setFieldValue('enabled', checked)
-                        }
-                      />
-                    )}
-                  </form.Subscribe>
-
-                  {isEditMode ? (
-                    <FeatureFlagFormHeaderActions
-                      form={form}
-                      handleCancel={handleCancel}
-                      isEditMode={isEditMode}
-                      submitLabel={submitLabel}
-                      t={t}
-                    />
-                  ) : (
+                {isEditMode ? (
+                  <FeatureFlagFormHeaderActions
+                    form={form}
+                    handleCancel={handleCancel}
+                    isEditMode={isEditMode}
+                    submitLabel={submitLabel}
+                    t={t}
+                  />
+                ) : (
+                  <div className="flex items-center gap-4">
+                    <form.Subscribe selector={(state) => state.values.enabled}>
+                      {(enabled) => (
+                        <FeatureFlagEnabledSwitch
+                          checked={!!enabled}
+                          onCheckedChange={(checked) =>
+                            form.setFieldValue('enabled', checked)
+                          }
+                        />
+                      )}
+                    </form.Subscribe>
                     <Button
                       type="button"
                       variant="outline"
@@ -170,8 +99,8 @@ export const FeatureFlagForm = ({ featureFlag }: FeatureFlagFormProps) => {
                     >
                       {t('Common.cancel')}
                     </Button>
-                  )}
-                </div>
+                  </div>
+                )}
               </Page.Actions>
             </Page.Header>
 
@@ -187,19 +116,8 @@ export const FeatureFlagForm = ({ featureFlag }: FeatureFlagFormProps) => {
                   variant="line"
                   className="w-full justify-start overflow-x-auto rounded-none"
                 >
-                  {steps.map((step) => (
-                    <TabsTrigger key={step.id} value={step.id}>
-                      {step.label}
-                    </TabsTrigger>
-                  ))}
+                  {steps.map(renderStepTab)}
                 </TabsList>
-
-                <TabsContent
-                  value="step1"
-                  className="min-h-0 flex-1 overflow-y-auto pt-6 pb-6"
-                >
-                  <GeneralForm form={form} featureFlag={featureFlag} />
-                </TabsContent>
 
                 <TabsContent
                   value="step2"
@@ -227,7 +145,6 @@ export const FeatureFlagForm = ({ featureFlag }: FeatureFlagFormProps) => {
               </Tabs>
             ) : (
               <FeatureFlagCreateStepper
-                featureFlag={featureFlag}
                 form={form}
                 steps={steps}
                 submitLabel={submitLabel}

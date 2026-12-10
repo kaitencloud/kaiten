@@ -18,7 +18,7 @@ The variants editor, the targeting editor and the rollout controls are folders o
 | `/feature-flags` (search `view`: `list` or `table`, default `table`) | `app/src/routes/feature-flags/index.tsx`                                                         |
 | `/feature-flags/new`                                                 | `app/src/routes/feature-flags/new/index.tsx`                                                     |
 | `/feature-flags/$featureFlagSlug` (Overview tab)                     | `app/src/routes/feature-flags/$featureFlagSlug/route.tsx` (layout) and `index.tsx`               |
-| `/feature-flags/$featureFlagSlug?mode=configure`                     | the same layout, which renders the edit form instead of the detail page                          |
+| `/feature-flags/$featureFlagSlug?mode=configure`                     | the same layout, which renders the configure page (variants, default strategy, targeting rules) instead of the detail page |
 | `/feature-flags/$featureFlagSlug/variants`                           | `app/src/routes/feature-flags/$featureFlagSlug/variants.tsx`                                     |
 | `/feature-flags/$featureFlagSlug/targeting`                          | `app/src/routes/feature-flags/$featureFlagSlug/targeting.tsx`                                    |
 | `/feature-flags/$featureFlagSlug/evaluation`                         | `app/src/routes/feature-flags/$featureFlagSlug/evaluation.tsx`                                   |
@@ -39,13 +39,13 @@ app/src/features/feature-flags/
 │   ├── variant-display.tsx              # variant badges for table cells
 │   ├── targeting-display.tsx            # targeting badges for table cells
 │   ├── try-it-dialog.tsx                # evaluates a flag for a context
-│   ├── feature-flag-configure-page.tsx  # the form in edit mode
-│   ├── feature-flag-detail/             # detail layout, shared context, the four tabs
-│   ├── feature-flag-form/               # create stepper, edit tabs, one form per step
+│   ├── feature-flag-configure-page.tsx  # the form in edit mode: variants, default strategy, rules
+│   ├── feature-flag-detail/             # detail layout, shared context, the four tabs, the in-place editors of the Overview
+│   ├── feature-flag-form/               # create stepper, configure tabs, one form per step
 │   │   └── default-variant/             # default strategy and codegen fallback
 │   ├── __tests__/, stories/
 │   └── index.ts
-├── hooks/       # form, toggle and rename hooks; hooks that read the stores
+├── hooks/       # form, toggle and field-save hooks; hooks that read the stores
 ├── queries/     # query options and cache helpers
 ├── schemas/     # form schema and one schema per step
 ├── store/       # TanStack Store factories for local UI state
@@ -71,7 +71,7 @@ Text uses the `Pages.FeatureFlags.*` keys, plus `Features.Targeting.*` and `Feat
 
 - **List.** `featureFlagsQueryOptions` is `allFeatureFlagsOptions()` from `app/src/lib/api/all-pages-query-options.ts`: the query key of the generated `getFeatureFlagsOptions()`, with a `queryFn` that walks every page. The route loader calls `ensureQueryData` on it.
 - **Detail.** `featureFlagQueryOptions(featureFlagSlug)` is the generated `getFeatureFlagOptions`. The detail layout reads it in `beforeLoad` and `loader` and with `useSuspenseQuery`.
-- **Mutations.** `createFeatureFlagMutation` comes from `@/api-client/@tanstack/react-query.gen`. The update endpoint is a full `PUT`: the switch on a card, the rename in the detail header and the form each go through `saveFeatureFlagOnFresh` (`queries/feature-flag-save.ts`), which reads the flag again and puts only what the form changed on top of it, so a switch flipped from the list does not take back the rules another tab saved (see [forms](../../../docs/03-patterns/forms.md#updating-an-object-the-api-replaces-as-a-whole)). `evaluateFlagMutation` (`POST /ofrep/v1/evaluate/flags/{key}`, where the key is the flag slug) backs the Try it dialog.
+- **Mutations.** `createFeatureFlagMutation` comes from `@/api-client/@tanstack/react-query.gen`. The update endpoint is a full `PUT`: the switch on a card, the fields edited in place on the detail page (`useSaveFeatureFlagFields`) and the configure form each go through `saveFeatureFlagOnFresh` (`queries/feature-flag-save.ts`), which reads the flag again and puts only what was changed on top of it, so a switch flipped from the list does not take back the rules another tab saved. The metadata is merged key by key (a beta stage set in place does not take back an owner or a codegen fallback written elsewhere meanwhile) (see [forms](../../../docs/03-patterns/forms.md#updating-an-object-the-api-replaces-as-a-whole)). `evaluateFlagMutation` (`POST /ofrep/v1/evaluate/flags/{key}`, where the key is the flag slug) backs the Try it dialog.
 - **Targeting support.** `getTargetingContextOptions` (`GET /feature-flags/targeting/context`), `lintTargetingRule` (`POST /feature-flags/targeting/lint`) and `testTargetingRule` (`POST /feature-flags/targeting/test`) serve the CEL editor. The Test dialog also reads `allInstancesOptions()` once it opens.
 - **Cache.** After an update, `mergeFeatureFlagIntoCache` writes the saved flag into the cached list (it replaces the flag, or puts it first when it is absent) and into the flag's detail entry. When the slug changed, it removes the detail entry of the old slug. `revalidateFeatureFlagsListQuery` then invalidates the list and swallows the error. A creation only revalidates the list.
 - **Not used.** The feature has no GraphQL document. The API also exposes `DELETE /feature-flags/{featureFlagSlug}`, which no screen calls.
@@ -82,7 +82,7 @@ Text uses the `Pages.FeatureFlags.*` keys, plus `Features.Targeting.*` and `Feat
 
 The API requires `read:feature_flags` to list, read and evaluate flags and to read the targeting context, and `write:feature_flags` to create, update and delete flags and to lint and test a rule. No component of the feature checks scopes, so a screen stays visible when the token lacks one. The API's refusal then appears as follows:
 
-- A toast, with the API's message, for the enable switch of a card, the rename in the detail header (which also restores the old name) and the form submission.
+- A toast, with the API's message, for the enable switch of a card, each value edited in place on the detail page (which also restores the previous value) and the form submission. The in-place editors are not gated by a scope, as the configure form never was.
 - Inline in the Try it dialog, for an evaluation.
 - The restricted-access state of the route error component, with the API's message, when the list or a flag fails to load.
 - Nowhere, for the editor's CEL requests. A rule that cannot be linted does not block a save, and the Test dialog of the editor shows neither a message nor a result when its request fails.
@@ -92,14 +92,14 @@ The API requires `read:feature_flags` to list, read and evaluate flags and to re
 - The default view is the table. `?view=list` shows one card per flag. The switch in the toolbar replaces the search parameter, so it adds no history entry.
 - The filters run in the browser over the whole list: a name search (the pinned text filter), a type filter built from the types present in the list, and an enabled or disabled filter. The four stats cards (total, enabled, disabled, with targeting) count the unfiltered list.
 - The table shows the name with its slug, the type, the status, the variants, the targeting rules and the metadata (opened in a JSON dialog). A row opens the detail page.
-- A card shows the name, an enable switch, the type, the slug, the variant and rule counts, and three buttons: Try it, View and Configure (`?mode=configure`). The switch asks for confirmation first, because it changes the flag for every evaluation. On confirmation it sends the flag with `enabled` flipped, then shows a success or an error toast. The table has no switch.
+- A card shows the name, an enable switch, the type, the slug, the variant and rule counts, and three buttons: Try it, View and Configure (`?mode=configure`, the variants, default strategy and rules). The switch asks for confirmation first, because it changes the flag for every evaluation. On confirmation it sends the flag with `enabled` flipped, then shows a success or an error toast. The table has no switch.
 - In the list view, an empty organization shows an empty-state text, and filters that exclude every flag show "no results".
 
 ### Detail page
 
-- The header renames the flag inline. The rename sends a full `PUT` rebuilt from the flag with only the name changed, so the slug stays. Badges show the status and the type. Try it opens the evaluation dialog, Configure opens the form.
+- The header renames the flag inline (`EditableTitle`). Badges show the status and the type. Try it opens the evaluation dialog, Configure opens the configure page of the variants, the default strategy and the rules.
 - Four stat cards show the number of variants, the number of targeting rules (and how many of them are rollouts), the number of evaluations tried in this session and the default strategy.
-- **Overview.** The general card shows the type, the event name, the slug, the status and the owner, read from `metadata.owner`. A created and updated block shows only when the payload carries `created_at` or `updated_at`; the API does not return them. A card shows the default strategy: the variant, the start and end of a date rollout, or the distribution with a total badge that is styled as an error when it is not 100. Another card shows the metadata as JSON.
+- **Overview.** The general card (`feature-flag-general-card.tsx`) shows the name, the description, the type, the event name, the slug, the status and the owner, read from `metadata.owner`. The name, the description (emptied, it is `null`) and the status (a list saved at the first click, which says it applies to every evaluation at once) are edited in place with [`@/functionals/inline-edit`](../../functionals/inline-edit/README.md); the type, the slug, the event name and the owner are read only. The Beta card (`feature-flag-beta-card.tsx`) edits in place `metadata.stage` ("Not a beta" removes the key; a stage of the organization's own is shown as written and kept until another is chosen) and, at `public_beta` and `open_beta`, `metadata.title` and `metadata.description` (emptied, the key is removed). Each value is saved alone by `useSaveFeatureFlagFields`, which toasts nothing: the editor confirms with "Change saved" and an Undo, or shows the API's reason and puts the value back. A created and updated block shows only when the payload carries `created_at` or `updated_at`; the API does not return them. A card shows the default strategy: the variant, the start and end of a date rollout, or the distribution with a total badge that is styled as an error when it is not 100. Another card shows the metadata as JSON.
 - **Variants.** A table of the variants with their name, description and value, and a column that says how the default strategy uses each one: a "default" badge, its percentage, or a "date based" badge.
 - **Targeting.** The rules in order, each with its name, type, CEL rule and outcome. A closing block names the default strategy that applies when no rule matches.
 - **Evaluation** (the tab is labelled "Try it history"). A table of the evaluations tried from the Try it dialog (context, variant, reason, value) and a card with session counters.
@@ -112,15 +112,15 @@ The API requires `read:feature_flags` to list, read and evaluate flags and to re
 - On the detail page, each successful run adds a sample to the Evaluation tab. The page keeps the last ten in memory, and a reload clears them. From a card, the dialog records nothing.
 - A disabled flag still evaluates. The API answers with the default strategy and the reason `DISABLED` (`api/internal/modules/featureflags/evaluator/evaluator.go`).
 
-### Create and edit form
+### Create and configure form
 
 - One TanStack Form instance holds the whole flag, in four steps: Basic Information, Variants Configuration, Default Variant and Targeting Rules. `featureFlagFormSchema` extends the generated `zFeatureFlagWritable`, and each step validates with a `.pick()` of it (`step1Schema` to `step4Schema`). See [forms](../../../docs/03-patterns/forms.md).
 - **Create** (`/feature-flags/new`) is a guided stepper (`FeatureFlagCreateStepper`). Next stays disabled until the schema of the current step passes, and a tooltip on the disabled button lists what is missing. Back and the step bar return to any step already reached. The last step ends in the submit button, whose tooltip lists what blocks it. The header holds the enabled switch and Cancel. A success returns to `/feature-flags` with a toast.
-- **Edit** (`?mode=configure`) shows the same four steps as free tabs, with the submit button in the header. It stays disabled until the form is valid and changed, and its tooltip lists the blockers. A success opens the detail page of the flag, at its new slug if it changed. Cancel returns to the detail page.
-- Typing in the name field overwrites the slug with `generateSlug(name)` from `@/functionals/slug`, in both modes. The slug field stays editable. The schema only requires a non-empty slug; the blockers tooltip also names a slug that is not 2 to 100 characters of lowercase letters, digits and hyphens, starting and ending with a letter or digit.
-- The type is locked in edit mode. In create mode, changing it while the form holds variants or targeting rules opens a confirmation. Confirming resets the variants, the default strategy and the targeting rules, and drops `metadata.fallback_value`. Cancelling restores the previous type.
-- The form has no field for `event_name`, and edits three things in `metadata`: `fallback_value` (below), the beta stage, and the copy shown to customers. A new flag sends an empty `event_name`, and an edit sends `event_name` and every other metadata key back as loaded.
-- **Beta.** A second card of the Basic Information step (`BetaStageCard`, `utils/beta-stage.ts`) sets `metadata.stage` to `private_beta`, `public_beta` or `open_beta`; "Not a beta", the default, removes the key. At `public_beta` and `open_beta`, the stages a customer may see in a list of betas, it also edits `metadata.title` and `metadata.description`, and removes a key that is emptied. Leaving a beta keeps the copy. The stage is a convention, returned with every evaluation and read by no rule: the targeting rules still decide who gets the feature, and the card says so. A `stage` outside the three is the organization's own: the card names it, offers no option for it, and leaves it until another stage is chosen. The console's Beta features page reads the same three keys off its platform flags ([settings](../settings/README.md)).
+- **Configure** (`?mode=configure`) shows the Variants Configuration, Default Variant and Targeting Rules steps as free tabs, with the submit button in the header. The Basic Information step and the enabled switch are not there: the name, description, status and beta stage are edited in place on the detail page, and the type and the slug do not change. The submit button stays disabled until the form is valid and changed, and its tooltip lists the blockers. A success opens the detail page of the flag. Cancel returns to the detail page.
+- Typing in the name field of a new flag overwrites the slug with `generateSlug(name)` from `@/functionals/slug`. The slug field stays editable. The schema only requires a non-empty slug; the blockers tooltip also names a slug that is not 2 to 100 characters of lowercase letters, digits and hyphens, starting and ending with a letter or digit.
+- The type of an existing flag does not change. In create mode, changing it while the form holds variants or targeting rules opens a confirmation. Confirming resets the variants, the default strategy and the targeting rules, and drops `metadata.fallback_value`. Cancelling restores the previous type.
+- The form has no field for `event_name`, and edits three things in `metadata`: `fallback_value` (below), the beta stage, and the copy shown to customers. A new flag sends an empty `event_name`; an update leaves `event_name` and the metadata keys it did not change as the API holds them.
+- **Beta.** A second card of the Basic Information step of a new flag (`BetaStageCard`, `utils/beta-stage.ts`; on an existing flag, the Beta card of the Overview tab, in place) sets `metadata.stage` to `private_beta`, `public_beta` or `open_beta`; "Not a beta", the default, removes the key. At `public_beta` and `open_beta`, the stages a customer may see in a list of betas, it also edits `metadata.title` and `metadata.description`, and removes a key that is emptied. Leaving a beta keeps the copy. The stage is a convention, returned with every evaluation and read by no rule: the targeting rules still decide who gets the feature, and the card says so. A `stage` outside the three is the organization's own: the card names it, offers no option for it, and leaves it until another stage is chosen. The console's Beta features page reads the same three keys off its platform flags ([settings](../settings/README.md)).
 - A failed submission shows `getApiErrorMessage` in a toast and leaves the form as it is.
 
 ### Default strategy and codegen fallback
@@ -198,7 +198,9 @@ Run from `app/`.
 - **Unit** (`pnpm run test`):
   - `components/__tests__/feature-flag-card.test.tsx`: the confirmation before switching a flag.
   - `components/__tests__/feature-flag-detail-page-content.test.tsx`: the layout of the evaluation table for large payloads.
-  - `components/__tests__/feature-flag-form.test.tsx`: the stepper in create mode, Next disabled until the step is valid, the tabs in edit mode, the blockers tooltip.
+  - `components/__tests__/feature-flag-form.test.tsx`: the stepper in create mode, Next disabled until the step is valid, the configure tabs (no Basic Information), the blockers tooltip.
+  - `components/__tests__/feature-flag-overview.inline-edit.test.tsx`: the Overview tab's editors: a name saved on top of the flag as the API holds it, an empty name refused, a flag deleted meanwhile, a beta stage set as a metadata key, the slug and type read only.
+  - `hooks/use-save-feature-flag-fields.test.tsx`: one field on top of the flag as the API holds it, a metadata key set or removed alone, nothing written for a flag deleted meanwhile. `hooks/use-feature-flag-writes.test.tsx`: the switch of a card.
   - `hooks/use-feature-flag-form.test.tsx`: create and update submissions, cancel, the type change dialog.
   - `schemas/__tests__/feature-flag.schema.test.ts`, `variants/schemas/__tests__/variant.schema.test.ts`: the form and variant schemas.
   - `rollout/__tests__/`: `RolloutDateConfig` and `RolloutPercentageConfig` through their sliders and buttons, and the arithmetic on distributions (`rollout-percentage-config-helpers.test.ts`: every result adds up to 100, with no `NaN`).
@@ -213,7 +215,7 @@ Run from `app/`.
 - **E2E** (`pnpm run test:e2e:app`), in `app/e2e/app/feature-flags/`:
   - `feature-flags.read.spec.ts`: list, filter, detail tabs. `feature-flags.read.number.spec.ts` and `feature-flags.read.object.spec.ts` read a `number` flag and an `object` flag (the second also evaluates it).
   - `feature-flags.create.spec.ts`: creating a flag.
-  - `feature-flags.update.spec.ts`: edit mode, a slug change and a new targeting rule.
+  - `feature-flags.update.spec.ts`: a rename and a description edited in place, then a new targeting rule in configure mode.
   - `feature-flags.toggle.spec.ts`: the switch of a card.
   - `feature-flags.evaluation.spec.ts`: Try it and the recorded sample.
   - `feature-flags.errors.spec.ts`: a server error on creation.

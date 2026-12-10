@@ -1,4 +1,5 @@
-import { expect, recordWrites, test } from '../_support/app-test';
+import { expect, expectToast, recordWrites, test } from '../_support/app-test';
+import { EntitlementDetailDriver } from '../_support/drivers/entitlement-detail.driver';
 import { EntitlementFormDriver } from '../_support/drivers/entitlement-form.driver';
 import { EntitlementsListDriver } from '../_support/drivers/entitlements-list.driver';
 import { startInLanguage } from '../_support/language';
@@ -113,33 +114,21 @@ test('is asked of a Number only: a Boolean and a Config entitlement count nothin
   );
 });
 
-test('shows the choice of an existing entitlement, locked, and sends it back unchanged with any other edit', async ({
+test('shows the choice of an existing entitlement as plain text, and sends it back unchanged with an edit in place', async ({
   page,
 }) => {
   const model = createResourceEntitlementModel();
-  const form = new EntitlementFormDriver(page);
+  const detail = new EntitlementDetailDriver(page);
 
   await installEntitlementAppMocks(page, model);
   const writes = recordWrites(page, ENTITLEMENT, ['PUT']);
-  await page.goto(
-    '/catalog/entitlements/sources-per-competitor?mode=configure',
-  );
-  await form.descriptionField().fill('Sources followed for each competitor');
-  await form.clickNext();
+  await detail.goto('sources-per-competitor');
+  await expect(detail.generalCard()).toContainText('One counter per resource');
 
-  await expect(form.limitScopeTrigger()).toContainText(
-    'One counter per resource',
-  );
-  await expect(form.limitScopeTrigger()).toBeDisabled();
-  await expect(
-    page
-      .locator('[data-field-name="limitScope"]')
-      .getByText("Set when the entitlement was created. It can't be changed."),
-  ).toBeVisible();
-  await form.updateButton().click();
+  await detail.editDescription('Sources followed for each competitor');
 
-  await expect(page).toHaveURL('/catalog/entitlements/sources-per-competitor');
-  expect(writes).toHaveLength(1);
+  await expectToast(page, 'Change saved: Description');
+  await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].body).toMatchObject({
     description: 'Sources followed for each competitor',
     limitScope: 'RESOURCE',
@@ -148,6 +137,7 @@ test('shows the choice of an existing entitlement, locked, and sends it back unc
     (await fetch('/api/entitlements/sources-per-competitor')).json(),
   );
   expect(stored.limitScope).toBe('RESOURCE');
+  await expect(detail.generalCard()).toContainText('One counter per resource');
 });
 
 test('keeps the choice when the entitlement is renamed in place', async ({
@@ -156,15 +146,14 @@ test('keeps the choice when the entitlement is renamed in place', async ({
   const model = createResourceEntitlementModel();
 
   await installEntitlementAppMocks(page, model);
-  await page.goto('/catalog/entitlements/sources-per-competitor');
-  await page.getByRole('button', { name: 'Sources per Competitor' }).click();
-  await page
-    .getByRole('textbox', { name: 'Edit name' })
-    .fill('Sources followed per competitor');
-  await page.keyboard.press('Enter');
-  await expect(
-    page.getByRole('button', { name: 'Sources followed per competitor' }),
-  ).toBeVisible();
+  const detail = new EntitlementDetailDriver(page);
+  await detail.goto('sources-per-competitor');
+  // The title is a button named by the name it shows, and a button again once the
+  // rename is saved and read back.
+  await detail.renameFromTitle(
+    'Sources per Competitor',
+    'Sources followed per competitor',
+  );
 
   const stored = await page.evaluate(async () =>
     (await fetch('/api/entitlements/sources-per-competitor')).json(),

@@ -16,10 +16,8 @@ import {
 import '@/lib/api/bootstrap';
 import { deploymentZoneToUpdateBody } from '../utils/deployment-zone-update-body';
 import { useDeployReleaseMutation } from './use-deploy-release-mutation';
-import { useDeploymentZoneForm } from './use-deployment-zone-form';
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
-const captured = vi.hoisted(() => ({ options: null as never as any }));
 
 let queryClient: QueryClient;
 
@@ -32,13 +30,6 @@ vi.mock('react-i18next', () => ({
 vi.mock('sonner', () => ({ toast }));
 vi.mock('@/lib/logger', () => ({
   logger: { error: vi.fn(), track: vi.fn(), warn: vi.fn() },
-}));
-vi.mock('@/hooks/form', () => ({
-  useAppForm: (options: unknown) => {
-    captured.options = options;
-
-    return { handleSubmit: vi.fn() };
-  },
 }));
 
 const opened = {
@@ -157,70 +148,6 @@ describe('deploying a release to a zone', () => {
     await expect(
       act(() => deploy(result.current.mutateAsync, 'release-2')),
     ).rejects.toBeDefined();
-
-    expect(updates).toEqual([]);
-    expect(toast.error).toHaveBeenCalledWith(
-      'The deployment zone does not exist',
-    );
-  });
-});
-
-describe('the form that edits a zone', () => {
-  const values = (changes: Record<string, unknown> = {}) => ({
-    ...captured.options.defaultValues,
-    ...changes,
-  });
-
-  it('sends the fields that were changed on top of the zone as the API holds it, and no release', async () => {
-    renderHook(() => useDeploymentZoneForm({ deploymentZone: opened }), {
-      wrapper,
-    });
-    // Another tab changed the description and deployed another release.
-    stored = {
-      ...opened,
-      description: 'Edited in another tab',
-      releaseId: 'release-9',
-    };
-
-    await act(() =>
-      captured.options.onSubmit({ value: values({ name: 'Production EMEA' }) }),
-    );
-
-    expect(updates).toEqual([
-      {
-        body: {
-          description: 'Edited in another tab',
-          metadata: { region: 'eu' },
-          name: 'Production EMEA',
-          type: 'production',
-        },
-        deploymentZoneSlug: 'production-eu',
-      },
-    ]);
-  });
-
-  it('marks the zone of its page as out of date, so that the page shows what was saved', async () => {
-    renderHook(() => useDeploymentZoneForm({ deploymentZone: opened }), {
-      wrapper,
-    });
-    queryClient.setQueryData(zonePageKey, opened);
-
-    await act(() =>
-      captured.options.onSubmit({ value: values({ name: 'Production EMEA' }) }),
-    );
-
-    expect(queryClient.getQueryState(zonePageKey)?.isInvalidated).toBe(true);
-  });
-
-  it('says the zone is gone when it was deleted meanwhile, and writes nothing', async () => {
-    renderHook(() => useDeploymentZoneForm({ deploymentZone: opened }), {
-      wrapper,
-    });
-    gone();
-
-    await act(() =>
-      captured.options.onSubmit({ value: values({ name: 'Production EMEA' }) }),
-    );
 
     expect(updates).toEqual([]);
     expect(toast.error).toHaveBeenCalledWith(

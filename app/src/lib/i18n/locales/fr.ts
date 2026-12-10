@@ -356,6 +356,16 @@ export default {
     lastPage: 'Dernière page',
   },
   Functionals: {
+    InlineEdit: {
+      saved: 'Modification enregistrée : {{field}}',
+      saveHint: 'Entrée pour enregistrer',
+      saveHintMultiline: '{{modifier}} + Entrée pour enregistrer',
+      extendBy: 'Prolonger de',
+      plusOneMonth: '+1 mois',
+      plusOneYear: '+1 an',
+      dayCount_one: '{{count}} jour',
+      dayCount_other: '{{count}} jours',
+    },
     CelEditor: {
       checking: 'Vérification…',
       noIssues: 'Aucun problème',
@@ -1072,6 +1082,11 @@ export default {
       },
       Detail: {
         editName: 'Modifier le nom',
+        inlineEdit: {
+          editExternalId: "Modifier l'identifiant externe",
+          editDomain: 'Modifier le domaine',
+          editBillingEmail: "Modifier l'e-mail de facturation",
+        },
         customerDetails: {
           title: 'Détails du client',
           description: 'Nom, lien CRM et dates d’audit.',
@@ -1255,7 +1270,6 @@ export default {
         },
         Mutation: {
           titleNew: 'Nouvelle Instance',
-          titleUpdate: "Modifier l'Instance",
           deleteSuccess: 'Instance supprimée avec succès',
           Form: {
             mainTitle: 'Informations principales',
@@ -1308,13 +1322,9 @@ export default {
               finish: "Ouvrir l'instance",
             },
             createButton: "Créer l'Instance",
-            updateButton: "Mettre à jour l'Instance",
             createSuccess: 'Instance créée avec succès',
             updateSuccess: 'Instance mise à jour avec succès',
             updateError: "Erreur lors de la mise à jour de l'instance",
-            Frozen: {
-              openSubscription: 'Ouvrir l’abonnement',
-            },
           },
         },
         Deployment: {
@@ -1335,6 +1345,25 @@ export default {
         },
         Detail: {
           editName: 'Modifier le nom',
+          inlineEdit: {
+            nameTooShort: 'Utilisez au moins 3 caractères.',
+            descriptionInvalid: 'Cette description est trop longue.',
+            editDescription: 'Modifier la description',
+            addDescription: 'Ajouter une description',
+            descriptionPlaceholder: 'À quoi sert cette instance ?',
+            editCustomer: 'Changer de client',
+            editLifecycleStage: "Changer l'étape du cycle de vie",
+            editLicense: 'Changer de licence',
+            searchLicense: 'Rechercher une licence',
+            licenseChangeHint:
+              "L'instance reçoit aussitôt les droits de la nouvelle licence.",
+            editLicensePeriod: 'Modifier la période de licence',
+            licenseStart: 'Début',
+            licenseEnd: 'Fin',
+            editMetadataField: 'Modifier : {{field}}',
+            editMetadata: 'Modifier les métadonnées',
+            metadataSaved: 'Métadonnées enregistrées',
+          },
           Billing: {
             loading: 'Chargement de la facturation',
             NotSubscribed: {
@@ -2761,9 +2790,12 @@ export default {
       Commercial: {
         cardTitle: 'Conditions commerciales',
         cardDescription: 'Comment cette version est vendue.',
-        dialogTitle: 'Modifier les conditions commerciales',
-        dialogDescription:
-          'Comment {{name}}, version {{version}}, est vendue. Rien d’autre ne change dans la version.',
+        inlineEdit: {
+          editPricingType: 'Modifier le type de tarification',
+          editTrial: 'Modifier l’essai gratuit',
+          editPaymentMethod: 'Modifier le moyen de paiement',
+          editCtaUrl: 'Modifier l’URL d’appel à l’action',
+        },
         Fields: {
           pricingType: 'Type de tarification',
           trial: 'Essai gratuit',
@@ -2783,13 +2815,6 @@ export default {
           paymentNotRequired: 'Non requis',
         },
         Form: {
-          save: 'Enregistrer',
-          Labels: {
-            pricingType: 'Type de tarification',
-            trial: 'Durée de l’essai (jours)',
-            paymentMethod: 'Exiger un moyen de paiement à l’inscription',
-            ctaUrl: 'URL d’appel à l’action',
-          },
           Descriptions: {
             pricingType:
               'Une version gratuite ou payante peut être achetée en libre-service ; une version sur mesure envoie l’acheteur vers l’URL d’appel à l’action ou vers une conversation.',
@@ -2811,9 +2836,6 @@ export default {
             urlScheme: 'Saisissez une URL http ou https',
             urlLength: '2 048 caractères au plus',
           },
-        },
-        Toasts: {
-          updated: 'Conditions commerciales mises à jour',
         },
       },
       Prices: {
@@ -3648,6 +3670,15 @@ export default {
           fallback: {
             noDescription: 'Aucune description fournie.',
           },
+          inlineEdit: {
+            editName: 'Modifier le nom',
+            editType: 'Modifier le type',
+            editDescription: 'Modifier la description',
+            editMetadata: 'Modifier les métadonnées',
+            editMetadataField: 'Modifier {{field}}',
+            nameRequired: 'Saisissez un nom.',
+            descriptionRequired: 'Saisissez une description.',
+          },
           links: {
             openZone: 'Ouvrir la zone',
           },
@@ -3748,7 +3779,6 @@ export default {
       },
       Mutation: {
         titleNew: 'Nouveau Droit',
-        titleUpdate: 'Modifier le Droit',
         deleteSuccess: 'Droit supprimé avec succès',
         Form: {
           mainTitle: 'Informations principales',
@@ -3809,8 +3839,6 @@ export default {
               'Facultatif. Laissé vide, il est construit à partir du nom (minuscules, mots reliés par des tirets) suivi de 6 caractères aléatoires, ex. « {{example}} ». Il ne pourra plus être modifié.',
             slugSet:
               'Utilisé tel quel : lettres minuscules, chiffres et tirets (2 à 100 caractères), unique dans votre organisation. Il ne pourra plus être modifié.',
-            slugLocked:
-              'Défini à la création du droit, il ne peut plus changer.',
             description: 'Une description détaillée de ce que ce droit fournit',
             groups:
               'Associez ce droit à un ou plusieurs groupes pour le filtrage et le reporting.',
@@ -3819,8 +3847,6 @@ export default {
               "Comment plusieurs événements d'utilisation sont combinés",
             limitScope:
               "Un compteur par instance mesure l'instance entière face à la limite. Un compteur par ressource donne à chaque ressource de l'instance (un concurrent, une source, un projet) son propre compteur face à la même limite ; aucun prix ne peut le mesurer, et un droit combiné ne peut pas l'additionner. Ce choix ne pourra plus être modifié.",
-            limitScopeLocked:
-              'Défini à la création du droit, il ne peut plus changer.',
             limitScopeCombined:
               'Un droit combiné additionne des compteurs qui s’appliquent à l’instance entière : il compte donc lui aussi par instance.',
             icon: 'Choisissez une icône pour représenter ce droit',
@@ -3840,8 +3866,6 @@ export default {
               "L'agrégation « Dernier » ne conserve que la valeur la plus récente : elle ne peut pas être combinée à une remise à zéro périodique.",
             usageSource:
               "Calculé : votre code envoie l'usage et Kaiten replie chaque envoi. Combiné : la somme pondérée de l'usage d'autres droits, calculée à la lecture et pour l'affichage seulement. Ce choix ne peut plus changer ensuite.",
-            usageSourceLocked:
-              'Défini à la création du droit, il ne peut plus changer.',
             sources:
               "Les droits que celui-ci additionne, chacun avec un poids : une unité d'une source vaut ce nombre d'unités ici. Les poids n'ont pas à totaliser 1. Pour ne montrer qu'un seul chiffre aux clients, désactivez « Visible côté client » sur les sources et activez-le ici.",
             combinedWindow:
@@ -3930,7 +3954,6 @@ export default {
             viewList: 'Voir la liste',
           },
           createButton: 'Créer le Droit',
-          updateButton: 'Mettre à jour le Droit',
           createSuccess: 'Droit créé avec succès',
           updateSuccess: 'Droit mis à jour avec succès',
           sourceRow: 'Source {{position}}',
@@ -4021,8 +4044,22 @@ export default {
             },
           },
         },
-        buttons: {
-          edit: 'Modifier',
+        inlineEdit: {
+          editDescription: 'Modifier la description',
+          editUserFacing: 'Changer la visibilité',
+          editDisplayOrder: "Modifier l'ordre d'affichage",
+          editWarningThreshold: "Modifier le seuil d'alerte",
+          editGroups: 'Modifier les groupes',
+          editBaseUnit: "Modifier l'unité de base",
+          editSaleUnit: "Modifier l'unité de vente",
+          editResetPeriod: 'Modifier la remise à zéro',
+          editSources: 'Modifier les sources',
+          sourcesDialogTitle: 'Modifier les sources',
+          thresholdInvalid: 'Saisissez un nombre entier de 0 à 100.',
+          thresholdValue: '{{percent}} %',
+          thresholdOff: 'Désactivé',
+          resetPeriodOnce:
+            'La cadence et son alignement se définissent une seule fois et ne peuvent ensuite être ni modifiés ni retirés.',
         },
         iconDialog: {
           title: 'Choisir une icône',
@@ -4187,6 +4224,13 @@ export default {
         enabled: 'Activé',
         disabled: 'Désactivé',
         editName: 'Modifier le nom',
+        inlineEdit: {
+          editDescription: 'Modifier la description',
+          editStatus: 'Modifier le statut',
+          editBetaStage: 'Modifier l’étape de bêta',
+          editBetaTitle: 'Modifier le titre affiché aux clients',
+          editBetaDescription: 'Modifier la description affichée aux clients',
+        },
         buttons: {
           tryIt: 'Tester',
           configure: 'Configurer',
@@ -4235,6 +4279,8 @@ export default {
             description:
               'Identité principale et métadonnées de propriété du flag.',
             fields: {
+              name: 'Nom',
+              description: 'Description',
               type: 'Type',
               eventName: 'Nom de l’événement',
               slug: 'Slug',
@@ -6099,15 +6145,11 @@ export default {
       Form: {
         titleNew: 'Nouvel add-on',
         titleNewVersion: 'Nouvelle version de {{name}}',
-        titleUpdate: 'Modifier l’add-on',
         descriptionNew:
           'Un nouvel add-on commence par sa première version, créée en brouillon.',
         descriptionNewVersion:
           'Une nouvelle version part de zéro : rien n’est copié de la précédente. Donnez-lui ses droits, ses prix et les licences qu’elle complète, puis publiez-la.',
-        descriptionEdit:
-          '{{name}}, version {{version}}. La façon dont elle est vendue et ses droits ne se modifient pas ici.',
         createButton: 'Créer l’add-on',
-        updateButton: 'Enregistrer',
         Labels: {
           name: 'Nom',
           slug: 'Slug',
@@ -6148,7 +6190,6 @@ export default {
           'Un client peut alors utiliser une quantité augmentée, ou un nouvel add-on, sans payer jusqu’à la prochaine échéance. Une régularisation le facturerait à cette échéance pour la période écoulée.',
         Toasts: {
           created: 'Add-on créé',
-          updated: 'Add-on mis à jour',
         },
       },
       Detail: {
@@ -6172,6 +6213,13 @@ export default {
           maxQuantity: 'Quantité max.',
           increaseBilling: 'Hausses en cours de période',
           description: 'Description',
+        },
+        inlineEdit: {
+          editName: 'Modifier le nom',
+          editVersionName: 'Modifier le nom de version',
+          editMaxQuantity: 'Modifier la quantité maximale',
+          editIncreaseBilling: 'Modifier les hausses en cours de période',
+          editDescription: 'Modifier la description',
         },
       },
       IncreaseBilling: {
@@ -6597,10 +6645,12 @@ export default {
           description: 'Son statut, ses utilisations et sa date de création.',
         },
         Fields: {
+          name: 'Nom',
           description: 'Description',
           type: 'Type',
           status: 'Statut',
           redeemed: 'Utilisations',
+          expiresAt: 'Valide jusqu’au',
           created: 'Créé le',
           updated: 'Dernière modification',
         },
@@ -6608,13 +6658,15 @@ export default {
           description: 'Les instances qui ont utilisé ce code promo.',
           empty: 'Aucune instance n’a encore utilisé ce code promo.',
         },
+        inlineEdit: {
+          editName: 'Modifier le nom',
+          editDescription: 'Modifier la description',
+          addDescription: 'Ajouter une description',
+          editMaxRedemptions: 'Modifier le nombre maximal d’utilisations',
+          editExpiresAt: 'Modifier la date de fin',
+        },
       },
       Edit: {
-        title: 'Modifier {{name}}',
-        description:
-          'Un code promo publié garde son offre. Son nom, sa description, sa date de fin et son nombre maximal d’utilisations peuvent changer.',
-        save: 'Enregistrer',
-        saved: 'Code promo enregistré',
         Descriptions: {
           expiresAt:
             'Date et heure en UTC. Laissez vide pour aucune date de fin.',
@@ -7680,8 +7732,7 @@ export default {
         copy: 'Copier l’URL du serveur MCP',
         copied: 'URL du serveur MCP copiée',
         copyFailed: 'L’URL n’a pas pu être copiée',
-        auth:
-          'Chaque requête porte un jeton de compte de service dans son en-tête :',
+        auth: 'Chaque requête porte un jeton de compte de service dans son en-tête :',
         serviceAccounts: 'Créer un jeton dans Comptes de service',
         notHosted:
           'Ce déploiement n’héberge pas le serveur MCP. Le serveur est open source : faites-le tourner à côté de Kaiten, pointé sur l’API de ce déploiement.',
@@ -8671,7 +8722,6 @@ export default {
           reviewForm: 'Vérifiez les champs en surbrillance avant de soumettre.',
         },
         createZone: 'Créer une zone de déploiement',
-        editZone: 'Modifier la zone de déploiement',
         deployToZone: 'Déployer une release sur {{zone}}',
         deployVersion: 'Déployer {{version}}',
         deployVersionDescription:
@@ -8703,7 +8753,6 @@ export default {
       },
       Actions: {
         deploy: 'Déployer',
-        edit: 'Modifier',
         delete: 'Supprimer',
       },
       Success: {
@@ -8712,7 +8761,6 @@ export default {
         releaseDeleted: 'Release supprimée avec succès',
         releaseDeployed: 'Release déployée avec succès',
         zoneCreated: 'Zone de déploiement créée avec succès',
-        zoneUpdated: 'Zone de déploiement mise à jour avec succès',
         zoneDeleted: 'Zone de déploiement supprimée avec succès',
       },
       deleteError: 'Échec de la suppression de la release',

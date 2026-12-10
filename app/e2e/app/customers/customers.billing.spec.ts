@@ -1,7 +1,7 @@
 import {
   expect,
+  expectErrorToast,
   expectToast,
-  expectToastGone,
   test,
 } from '../_support/app-test';
 import { recordWrites } from '../_support/assertions/requests';
@@ -19,8 +19,9 @@ import {
 import { createBillingCustomersModel } from './customers.scenarios';
 
 // What a customer carries of billing: the address its invoices are addressed to,
-// which the form takes and the page shows, and the invoices of all its instances.
-// Both are absent where billing is off or the session may not read it.
+// which the creation form takes and the page shows and edits in place, and the
+// invoices of all its instances. Both are absent where billing is off or the
+// session may not read it.
 
 const CUSTOMER_WRITES = /\/api\/customers/;
 
@@ -89,36 +90,31 @@ test.describe('the billing e-mail of a customer', () => {
     expect(writes[0].body).not.toHaveProperty('billingEmail');
   });
 
-  test('is changed from the form of the customer, which sends the one it was opened with when it is not touched', async ({
+  test('is sent as it stands when another value is edited in place, and changed on its own row', async ({
     page,
   }) => {
     await installCustomerAppMocks(page, createBillingCustomersModel());
     const detail = new CustomerDetailDriver(page);
-    const form = new CustomerFormDriver(page);
     const writes = recordWrites(page, CUSTOMER_WRITES, ['PUT']);
 
     await detail.goto('acme-corp');
-    await detail.startEdit();
-    await expect(form.billingEmailField()).toHaveValue('ap@acme.com');
-    await form.fill({ name: 'Acme Europe' });
-    await form.updateButton().click();
+    await detail.expectLoaded('Acme Corp');
+    await detail.editField('Edit name', 'Acme Europe');
 
-    await expectToast(page, 'Customer updated successfully');
+    await expectToast(page, 'Change saved: Name');
     expect(writes[0].body).toMatchObject({
       billingEmail: 'ap@acme.com',
       name: 'Acme Europe',
     });
 
-    // The same toast comes back with the second update: let the first one go, so that
-    // the one waited for below is the second.
-    await expectToastGone(page, 'Customer updated successfully');
-    await detail.startEdit();
-    await form.fill({ billingEmail: 'accounts@acme.com' });
-    await form.updateButton().click();
+    await detail.editField('Edit billing e-mail', 'accounts@acme.com');
 
-    await expectToast(page, 'Customer updated successfully');
+    await expectToast(page, 'Change saved: Billing e-mail');
     await expect.poll(() => writes.length).toBe(2);
-    expect(writes[1].body).toMatchObject({ billingEmail: 'accounts@acme.com' });
+    expect(writes[1].body).toMatchObject({
+      billingEmail: 'accounts@acme.com',
+      name: 'Acme Europe',
+    });
     await expect(detail.detailsRow('Billing e-mail')).toContainText(
       'accounts@acme.com',
     );
@@ -129,15 +125,13 @@ test.describe('the billing e-mail of a customer', () => {
   }) => {
     await installCustomerAppMocks(page, createBillingCustomersModel());
     const detail = new CustomerDetailDriver(page);
-    const form = new CustomerFormDriver(page);
     const writes = recordWrites(page, CUSTOMER_WRITES, ['PUT']);
 
     await detail.goto('acme-corp');
-    await detail.startEdit();
-    await form.billingEmailField().clear();
-    await form.updateButton().click();
+    await detail.expectLoaded('Acme Corp');
+    await detail.editField('Edit billing e-mail', '');
 
-    await expectToast(page, 'Customer updated successfully');
+    await expectToast(page, 'Change saved: Billing e-mail');
     expect(writes[0].body).toMatchObject({ billingEmail: '' });
     await expect(detail.detailsRow('Billing e-mail')).toContainText('Not set');
   });
@@ -167,10 +161,10 @@ test.describe('the billing e-mail of a customer', () => {
     expect(writes).toHaveLength(0);
   });
 
-  test('is refused by the API on its own field, in the words of the API', async ({
+  test('is refused by the API in the words of the API, and stays as it was', async ({
     page,
   }) => {
-    const form = new CustomerFormDriver(page);
+    const detail = new CustomerDetailDriver(page);
     const model = createBillingCustomersModel();
     model.armProblem('update', {
       code: 'UpdateCustomer.InvalidBillingEmail',
@@ -180,16 +174,17 @@ test.describe('the billing e-mail of a customer', () => {
     });
     await installCustomerAppMocks(page, model);
 
-    await page.goto('/customers/acme-corp?mode=configure');
-    await form.fill({ billingEmail: 'accounts@acme.com' });
-    await form.updateButton().click();
+    await detail.goto('acme-corp');
+    await detail.expectLoaded('Acme Corp');
+    await detail.editField('Edit billing e-mail', 'accounts@acme.com');
 
-    await expect(
-      page.getByText(
-        'billingEmail must be an e-mail address of at most 254 characters',
-      ),
-    ).toBeVisible();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expectErrorToast(
+      page,
+      'billingEmail must be an e-mail address of at most 254 characters',
+    );
+    await expect(detail.fieldEditor('Edit billing e-mail')).toHaveText(
+      'ap@acme.com',
+    );
   });
 });
 
@@ -295,7 +290,6 @@ test.describe('the page of a customer where billing is not there', () => {
     page,
   }) => {
     const detail = new CustomerDetailDriver(page);
-    const form = new CustomerFormDriver(page);
     await installBillingAppMocks(
       page,
       createBillingDisabledModel('DEPLOYMENT_DISABLED'),
@@ -308,9 +302,9 @@ test.describe('the page of a customer where billing is not there', () => {
     await expect(detail.detailsRow('Billing e-mail')).toHaveCount(0);
     await expect(detail.invoicesCard()).toHaveCount(0);
 
-    await detail.startEdit();
-    await expect(form.nameField()).toBeVisible();
-    await expect(form.billingEmailField()).toHaveCount(0);
+    // The values of the customer are edited in place, and the billing e-mail is not one.
+    await expect(detail.fieldEditor('Edit name')).toBeVisible();
+    await expect(detail.fieldEditor('Edit billing e-mail')).toHaveCount(0);
   });
 
   test('has neither for a session that may not read billing, whose token the capabilities refuse', async ({

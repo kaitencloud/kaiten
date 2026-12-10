@@ -51,29 +51,24 @@ test.describe('a customer whose slug is the path of the list of checkouts', () =
     await new CustomerDetailDriver(page).expectLoaded('Checkout Sessions Ltd');
   });
 
-  test('has its page and its edit dialog at /overview', async ({ page }) => {
+  test('has its page at /overview, whose values are edited in place', async ({
+    page,
+  }) => {
     const detail = new CustomerDetailDriver(page);
 
     await page.goto('/customers/checkout-sessions/overview');
     await detail.expectLoaded('Checkout Sessions Ltd');
 
-    await page.goto('/customers/checkout-sessions/overview?mode=configure');
-    await expect(
-      page.getByRole('button', { name: 'Update Customer' }),
-    ).toBeVisible();
+    await expect(detail.fieldEditor('Edit domain')).toBeVisible();
   });
 
-  test('is sent from /edit to that edit dialog, not to the list', async ({
+  test('is sent from the old /edit to its page at /overview, not to the list', async ({
     page,
   }) => {
     await page.goto('/customers/checkout-sessions/edit');
 
-    await expect(page).toHaveURL(
-      '/customers/checkout-sessions/overview?mode=configure',
-    );
-    await expect(
-      page.getByRole('button', { name: 'Update Customer' }),
-    ).toBeVisible();
+    await expect(page).toHaveURL('/customers/checkout-sessions/overview');
+    await new CustomerDetailDriver(page).expectLoaded('Checkout Sessions Ltd');
   });
 
   test('is not made by the form, whether the slug follows the name or is typed', async ({

@@ -1,4 +1,5 @@
-import { expect, test } from '../_support/app-test';
+import { expect, expectToast, recordWrites, test } from '../_support/app-test';
+import { EntitlementDetailDriver } from '../_support/drivers/entitlement-detail.driver';
 import { EntitlementFormDriver } from '../_support/drivers/entitlement-form.driver';
 import { EntitlementsListDriver } from '../_support/drivers/entitlements-list.driver';
 import { installEntitlementAppMocks } from '../_support/mocks/install-entitlement-app-mocks';
@@ -11,6 +12,7 @@ test('creates a user-facing entitlement', async ({ page }) => {
   const model = createEmptyEntitlementsModel();
   const list = new EntitlementsListDriver(page);
   const form = new EntitlementFormDriver(page);
+  const detail = new EntitlementDetailDriver(page);
 
   await installEntitlementAppMocks(page, model);
   await list.goto();
@@ -24,27 +26,33 @@ test('creates a user-facing entitlement', async ({ page }) => {
   await form.submitButton().click();
   await expect(page).toHaveURL('/catalog/entitlements/public-feature');
 
-  // Round-trip: the configure wizard reflects the stored flag on its first step.
-  await page.goto('/catalog/entitlements/public-feature?mode=configure');
-  await expect(form.userFacingToggle()).toBeChecked();
+  // Round-trip: the page of the entitlement shows the stored flag.
+  await expect(detail.fieldEditor('Change visibility')).toHaveText('Visible');
 });
 
-test('defaults to not user facing and can be enabled on edit', async ({
+test('defaults to not user facing and is shown in place on the page', async ({
   page,
 }) => {
   const model = createDeletableEntitlementModel();
-  const form = new EntitlementFormDriver(page);
+  const detail = new EntitlementDetailDriver(page);
+  const writes = recordWrites(page, /^\/api\/entitlements\/priority-support$/);
 
   await installEntitlementAppMocks(page, model);
-  await page.goto('/catalog/entitlements/priority-support?mode=configure');
+  await detail.goto('priority-support');
+  await detail.expectLoaded('Priority Support');
+  await expect(detail.fieldEditor('Change visibility')).toHaveText('Hidden');
 
-  await expect(form.userFacingToggle()).not.toBeChecked();
-  await form.userFacingToggle().click();
-  // A BOOLEAN entitlement has no type step, so the update button lives on the
-  // single identity step — no need to advance the wizard.
-  await form.updateButton().click();
-  await expect(page).toHaveURL('/catalog/entitlements/priority-support');
+  await detail.setVisibility('Visible');
 
-  await page.goto('/catalog/entitlements/priority-support?mode=configure');
-  await expect(form.userFacingToggle()).toBeChecked();
+  await expectToast(page, 'Change saved: User facing');
+  await expect(detail.fieldEditor('Change visibility')).toHaveText('Visible');
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0]).toMatchObject({
+    body: { name: 'Priority Support', userFacing: true },
+    method: 'PUT',
+  });
+  const stored = await page.evaluate(async () =>
+    (await fetch('/api/entitlements/priority-support')).json(),
+  );
+  expect(stored.userFacing).toBe(true);
 });

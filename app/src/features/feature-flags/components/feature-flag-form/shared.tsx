@@ -23,6 +23,17 @@ export const FEATURE_FLAG_FORM_STEPS = [
 
 export type FeatureFlagFormTab = (typeof FEATURE_FLAG_FORM_STEPS)[number];
 
+/**
+ * The tabs of the configure page of a flag. Its basic information (name,
+ * description, status, beta stage) is edited in place on its page, and its type
+ * and slug do not change.
+ */
+export const FEATURE_FLAG_EDIT_STEPS = [
+  'step2',
+  'step3',
+  'step4',
+] as const satisfies readonly FeatureFlagFormTab[];
+
 const FEATURE_FLAG_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]*[a-z0-9]$/;
 
 export type FeatureFlagFormApi = ReturnType<typeof useFeatureFlagForm>['form'];

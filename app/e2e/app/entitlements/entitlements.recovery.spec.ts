@@ -1,6 +1,7 @@
 import { expect, test } from '../_support/app-test';
 import { readConsoleStorage } from '../_support/assertions/storage';
 import { expectToast } from '../_support/assertions/toast';
+import { EntitlementDetailDriver } from '../_support/drivers/entitlement-detail.driver';
 import { EntitlementFormDriver } from '../_support/drivers/entitlement-form.driver';
 import { EntitlementsListDriver } from '../_support/drivers/entitlements-list.driver';
 import { installEntitlementAppMocks } from '../_support/mocks/install-entitlement-app-mocks';
@@ -8,11 +9,6 @@ import {
   createEmptyEntitlementsModel,
   createEntitlementsListModel,
 } from './entitlements.scenarios';
-
-const RECOVERY_KEY = 'kaiten:form-recovery';
-
-// How far the page's clock is moved to be sure the pause before a write is over.
-const PAST_THE_WRITE_PAUSE_MS = 5_000;
 
 // The unsent input of the creation page, as the console keeps it in the browser: what is
 // typed on both steps, written as the person types, and offered back on the next visit.
@@ -103,10 +99,9 @@ test('draws the sale units that a resume brings back, and sends them', async ({
 
   await form.submitButton().click();
   await expect(page).toHaveURL('/catalog/entitlements/seats');
-  await page.goto('/catalog/entitlements/seats?mode=configure');
-  await form.clickNext();
-  await expect(form.saleUnitSingularField()).toHaveValue('pack');
-  await expect(form.saleUnitFactorField()).toHaveValue('3');
+  const detail = new EntitlementDetailDriver(page);
+  await expect(detail.fieldEditor('Edit sale unit')).toHaveText('pack / packs');
+  await expect(detail.generalCard()).toContainText('1 pack = 3 seats');
 });
 
 test('starts over on a blank form and drops the entries when the person chooses to', async ({
@@ -233,28 +228,4 @@ test('lists the entitlement that was created from the page', async ({
   await list.expectLoaded();
   await list.expectEntitlementVisible('Storage Reads');
   await list.expectEntitlementVisible('API Calls');
-});
-
-test('keeps nothing of an edit, and never offers one', async ({ page }) => {
-  const form = new EntitlementFormDriver(page);
-
-  await installEntitlementAppMocks(page, createEntitlementsListModel());
-  // The page's own clock, installed before the page loads: the test moves it far past
-  // the pause a creation waits before it writes (a second, at the time of writing)
-  // instead of waiting for it.
-  await page.clock.install();
-  await page.goto('/catalog/entitlements/api-calls?mode=configure');
-  await expect(form.descriptionField()).toBeVisible();
-  await form.descriptionField().fill('An edit that is not sent');
-  await page.clock.runFor(PAST_THE_WRITE_PAUSE_MS);
-
-  expect(await readConsoleStorage(page)).not.toContain(RECOVERY_KEY);
-
-  await page.reload();
-  await expect(form.descriptionField()).toBeVisible();
-  await expect(form.recoveryOffer()).toHaveCount(0);
-  await expect(form.descriptionField()).not.toHaveValue(
-    'An edit that is not sent',
-  );
-  expect(await readConsoleStorage(page)).not.toContain(RECOVERY_KEY);
 });

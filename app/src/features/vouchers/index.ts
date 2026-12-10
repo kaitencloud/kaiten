@@ -1,6 +1,5 @@
 export {
   VoucherDetailPage,
-  VoucherEditDialog,
   VoucherWizardPage,
   VouchersPageContent,
 } from './components';

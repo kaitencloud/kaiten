@@ -1,4 +1,5 @@
-import { expect, test } from '../_support/app-test';
+import { expect, expectToast, recordWrites, test } from '../_support/app-test';
+import { EntitlementDetailDriver } from '../_support/drivers/entitlement-detail.driver';
 import { EntitlementFormDriver } from '../_support/drivers/entitlement-form.driver';
 import { EntitlementsListDriver } from '../_support/drivers/entitlements-list.driver';
 import { installEntitlementAppMocks } from '../_support/mocks/install-entitlement-app-mocks';
@@ -11,6 +12,7 @@ test('creates an entitlement with a display order', async ({ page }) => {
   const model = createEmptyEntitlementsModel();
   const list = new EntitlementsListDriver(page);
   const form = new EntitlementFormDriver(page);
+  const detail = new EntitlementDetailDriver(page);
 
   await installEntitlementAppMocks(page, model);
   await list.goto();
@@ -24,9 +26,8 @@ test('creates an entitlement with a display order', async ({ page }) => {
   await form.submitButton().click();
   await expect(page).toHaveURL('/catalog/entitlements/ordered-feature');
 
-  // Round-trip: the configure wizard reflects the stored order on its first step.
-  await page.goto('/catalog/entitlements/ordered-feature?mode=configure');
-  await expect(form.displayOrderField()).toHaveValue('25');
+  // Round-trip: the page of the entitlement shows the stored order.
+  await expect(detail.fieldEditor('Edit display order')).toHaveText('25');
 });
 
 test('holds the first step on a display order the API would refuse', async ({
@@ -97,6 +98,7 @@ test('clearing the display order field keeps the form submittable (saves 0)', as
   const model = createEmptyEntitlementsModel();
   const list = new EntitlementsListDriver(page);
   const form = new EntitlementFormDriver(page);
+  const detail = new EntitlementDetailDriver(page);
 
   await installEntitlementAppMocks(page, model);
   await list.goto();
@@ -111,26 +113,62 @@ test('clearing the display order field keeps the form submittable (saves 0)', as
   await form.submitButton().click();
   await expect(page).toHaveURL('/catalog/entitlements/cleared-order');
 
-  await page.goto('/catalog/entitlements/cleared-order?mode=configure');
-  await expect(form.displayOrderField()).toHaveValue('0');
+  await expect(detail.fieldEditor('Edit display order')).toHaveText('0');
 });
 
-test('defaults display order to 0 and can be changed on edit', async ({
+test('defaults display order to 0 and changes it in place on the page', async ({
   page,
 }) => {
   const model = createDeletableEntitlementModel();
-  const form = new EntitlementFormDriver(page);
+  const detail = new EntitlementDetailDriver(page);
+  const writes = recordWrites(page, /^\/api\/entitlements\/priority-support$/);
 
   await installEntitlementAppMocks(page, model);
-  await page.goto('/catalog/entitlements/priority-support?mode=configure');
+  await detail.goto('priority-support');
+  await detail.expectLoaded('Priority Support');
+  await expect(detail.fieldEditor('Edit display order')).toHaveText('0');
 
-  await expect(form.displayOrderField()).toHaveValue('0');
-  await form.displayOrderField().fill('3');
-  // A BOOLEAN entitlement has no type step, so the update button lives on the
-  // single identity step — no need to advance the wizard.
-  await form.updateButton().click();
-  await expect(page).toHaveURL('/catalog/entitlements/priority-support');
+  await detail.editField('Edit display order', '3');
 
-  await page.goto('/catalog/entitlements/priority-support?mode=configure');
-  await expect(form.displayOrderField()).toHaveValue('3');
+  await expectToast(page, 'Change saved: Display order');
+  await expect(detail.fieldEditor('Edit display order')).toHaveText('3');
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0]).toMatchObject({
+    body: { displayOrder: 3, name: 'Priority Support', type: 'BOOLEAN' },
+    method: 'PUT',
+  });
+  const stored = await page.evaluate(async () =>
+    (await fetch('/api/entitlements/priority-support')).json(),
+  );
+  expect(stored.displayOrder).toBe(3);
+});
+
+test('refuses a display order that is not a whole number, and saves an empty one as 0', async ({
+  page,
+}) => {
+  const model = createDeletableEntitlementModel();
+  const detail = new EntitlementDetailDriver(page);
+  const writes = recordWrites(page, /^\/api\/entitlements\/priority-support$/);
+
+  await installEntitlementAppMocks(page, model);
+  await detail.goto('priority-support');
+  await detail.expectLoaded('Priority Support');
+  await detail.editField('Edit display order', '5');
+  await expectToast(page, 'Change saved: Display order');
+
+  // A fraction is told in the words of the form, and nothing is sent.
+  await detail.typeFieldDraft('Edit display order', '1.5');
+  const editor = detail.fieldEditorPopover('Edit display order');
+  await expect(editor.getByText('Enter a whole number')).toBeVisible();
+  await editor.getByRole('textbox').press('Enter');
+  await expect(editor).toBeVisible();
+  expect(writes).toHaveLength(1);
+
+  // A cleared order counts as 0, as on the creation form.
+  await editor.getByRole('textbox').fill('');
+  await editor.getByRole('textbox').press('Enter');
+  await expect(editor).toBeHidden();
+  await expect(detail.fieldEditor('Edit display order')).toHaveText('0');
+  await expect.poll(() => writes.length).toBe(2);
+  expect(writes[1].body).toMatchObject({ displayOrder: 0 });
 });

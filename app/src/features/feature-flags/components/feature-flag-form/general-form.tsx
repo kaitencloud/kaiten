@@ -2,16 +2,18 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useTranslation } from 'react-i18next';
 import { generateSlug } from '@/functionals/slug';
 import { withForm } from '@/hooks/form';
-import type { GeneralFormProps } from '../../types';
 import { featureFlagFormOpts } from '../../utils/shared-form';
 import { BetaStageCard } from './beta-stage-card';
 
+/**
+ * The basic information of a new flag. A flag that exists has its name,
+ * description, status and beta stage edited in place on its page; its type and
+ * its slug do not change.
+ */
 export const GeneralForm = withForm({
   ...featureFlagFormOpts,
-  props: {} as GeneralFormProps,
-  render: function GeneralFormRender({ form, featureFlag }) {
+  render: function GeneralFormRender({ form }) {
     const { t } = useTranslation();
-    const isEditMode = !!featureFlag;
 
     return (
       <div className="space-y-6">
@@ -68,7 +70,6 @@ export const GeneralForm = withForm({
                   description={t(
                     'Pages.FeatureFlags.Mutation.Form.Step1.Descriptions.type',
                   )}
-                  disabled={isEditMode}
                   options={[
                     {
                       label: t('Pages.FeatureFlags.Types.boolean'),

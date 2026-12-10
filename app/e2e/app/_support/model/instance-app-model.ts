@@ -112,6 +112,17 @@ export type SerializedInstanceAppModel = Required<
 
 const clone = <T>(value: T): T => structuredClone(value);
 
+/** The keys of a PATCH merged into the metadata of an instance; a `null` takes its key away. */
+const mergeMetadata = (
+  current: Record<string, unknown>,
+  patch: Record<string, unknown>,
+) =>
+  Object.fromEntries(
+    Object.entries({ ...current, ...patch }).filter(
+      ([, value]) => value !== null,
+    ),
+  );
+
 const slugify = (value: string) =>
   value
     .toLowerCase()
@@ -668,8 +679,13 @@ export class InstanceAppModel {
     const lifecycleChanged =
       input.lifecycleStage !== undefined &&
       input.lifecycleStage !== currentInstance.lifecycleStage;
+    // The keys sent are merged into the metadata, and `null` takes one away,
+    // as the API does: the other keys are left as they are.
+    const metadata = input.metadata
+      ? mergeMetadata(currentInstance.metadata ?? {}, input.metadata)
+      : undefined;
 
-    if (!statusChanged && !lifecycleChanged) {
+    if (!statusChanged && !lifecycleChanged && metadata === undefined) {
       return;
     }
 
@@ -677,6 +693,7 @@ export class InstanceAppModel {
       ...currentInstance,
       ...(statusChanged ? { status: input.status } : {}),
       ...(lifecycleChanged ? { lifecycleStage: input.lifecycleStage } : {}),
+      ...(metadata === undefined ? {} : { metadata }),
       updatedAt: this.nextTimestamp(),
       updatedBy: DEFAULT_ACTOR,
     };

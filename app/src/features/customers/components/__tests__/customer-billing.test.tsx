@@ -1,4 +1,4 @@
-import { screen, render } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw/http';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -6,19 +6,23 @@ import { server } from '@/__tests__/msw-server';
 import type { Customer, PageInvoiceSummary } from '@/api-client';
 import { handleListInvoices } from '@/api-client/msw.gen';
 import {
+  createTestClient,
   invoiceRow,
   pageOf,
   renderWithClient,
   useBillingTexts,
 } from '@/test-fixtures/billing-test-support';
+import { grantedScopesQueryKey } from '@/lib/granted-scopes';
 import { CustomerDetailsCard } from '../customer-detail/customer-details-card';
 import { CustomerInvoicesCard } from '../customer-detail/customer-invoices-card';
 
-vi.mock('@tanstack/react-router', async () =>
-  (await import('@/test-fixtures/billing-test-support')).createRouterModule(
+const client = vi.hoisted(() => ({ current: undefined as never }));
+vi.mock('@tanstack/react-router', async () => ({
+  ...(await import('@/test-fixtures/billing-test-support')).createRouterModule(
     vi.fn(),
   ),
-);
+  useRouteContext: () => ({ queryClient: client.current }),
+}));
 
 let billing = { isBillingEnabled: true, mayReadInvoices: true };
 vi.mock('../../hooks/use-customer-billing', () => ({
@@ -42,27 +46,33 @@ const customer = (overrides: Partial<Customer> = {}) =>
     ...overrides,
   }) as Customer;
 
+// The card edits the customer in place, so it is rendered with the client of
+// a page that may update customers.
+function renderDetails(shown: Customer) {
+  const testClient = createTestClient();
+  testClient.setQueryData(grantedScopesQueryKey, null);
+  client.current = testClient as never;
+
+  return renderWithClient(<CustomerDetailsCard customer={shown} />, testClient);
+}
+
 describe('the billing e-mail on the details of a customer', () => {
   it('shows the address where billing is on', () => {
-    render(
-      <CustomerDetailsCard customer={customer({ billingEmail: 'ap@acme.com' })} />,
-    );
+    renderDetails(customer({ billingEmail: 'ap@acme.com' }));
 
     expect(screen.getByText('Billing e-mail')).toBeInTheDocument();
     expect(screen.getByText('ap@acme.com')).toBeInTheDocument();
   });
 
   it('says there is none, in muted words, when the customer has none', () => {
-    render(<CustomerDetailsCard customer={customer()} />);
+    renderDetails(customer());
 
     expect(screen.getByText('Not set')).toHaveClass('text-muted-foreground');
   });
 
   it('is absent, not empty, where billing is off', () => {
     billing = { isBillingEnabled: false, mayReadInvoices: false };
-    render(
-      <CustomerDetailsCard customer={customer({ billingEmail: 'ap@acme.com' })} />,
-    );
+    renderDetails(customer({ billingEmail: 'ap@acme.com' }));
 
     expect(screen.queryByText('Billing e-mail')).toBeNull();
     expect(screen.queryByText('ap@acme.com')).toBeNull();

@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { getApiErrorMessage } from '@/lib/errors';
@@ -24,18 +24,18 @@ import { useCustomerFormMutations } from './customer-form.mutations';
 import {
   CUSTOMER_REFUSAL_FIELDS,
   createCustomerFormSchema,
-  customerFormSchema,
   customerFormValuesToCreateBody,
   type CustomerFormValues,
-  customerFormValuesToUpdateBody,
-  customerToFormValues,
   initialCustomerFormValues,
 } from './customer-form.shared';
 import { CustomerFormFields } from './customer-form-fields';
 import { customerRecovery } from './customer-recovery';
 
+/**
+ * The form that creates a customer. A customer is then edited in place on its
+ * page, field by field.
+ */
 type CustomerFormProps = {
-  customer?: Customer;
   onSuccess?: (customer: Customer) => void;
   onCancel?: () => void;
   panelClassName?: string;
@@ -48,7 +48,6 @@ type CustomerFormProps = {
 };
 
 export const CustomerForm = ({
-  customer,
   onSuccess,
   onCancel,
   panelClassName,
@@ -57,7 +56,7 @@ export const CustomerForm = ({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const formId = useId();
-  const { createMutation, updateMutation } = useCustomerFormMutations(customer);
+  const { createMutation } = useCustomerFormMutations();
   const { isBillingEnabled } = useCustomerBilling();
   // A form given no recovery keeps nothing: an off door reads and writes nothing.
   const offRecovery = useFormRecovery(customerRecovery, {
@@ -65,11 +64,6 @@ export const CustomerForm = ({
     pristine: initialCustomerFormValues,
   });
   const recovery = givenRecovery ?? offRecovery;
-  // What the form opened with, kept as it was: an update sends the fields that
-  // differ from it, and takes the others from the customer as the API holds it.
-  const [openedValues] = useState(() =>
-    customer ? customerToFormValues(customer) : recovery.pristine,
-  );
 
   function backToList() {
     navigate({ to: '/customers' });
@@ -86,9 +80,7 @@ export const CustomerForm = ({
 
   function handleCancel() {
     // A deliberate abandon: the entries go, and a toast offers to bring them back.
-    if (!customer) {
-      recovery.discard({ undo: () => void navigate({ to: '/customers/new' }) });
-    }
+    recovery.discard({ undo: () => void navigate({ to: '/customers/new' }) });
     if (onCancel) {
       onCancel();
       return;
@@ -114,22 +106,15 @@ export const CustomerForm = ({
   };
 
   const form = useAppForm({
-    defaultValues: openedValues,
+    defaultValues: recovery.pristine,
     validators: {
-      onChange: customer ? customerFormSchema : createCustomerFormSchema,
+      onChange: createCustomerFormSchema,
     },
     onSubmit: async ({ formApi, value }) => {
       try {
-        // An update may answer with no body; the customer being edited then
-        // stands in, since only its slug is needed downstream.
-        const savedCustomer = customer
-          ? ((await updateMutation.mutateAsync({
-              customerSlug: customer.slug!,
-              edited: customerFormValuesToUpdateBody(value),
-              opened: customerFormValuesToUpdateBody(openedValues),
-            })) ?? customer)
-          : await createCustomer(customerFormValuesToCreateBody(value));
-        handleSuccess(savedCustomer);
+        handleSuccess(
+          await createCustomer(customerFormValuesToCreateBody(value)),
+        );
       } catch (e) {
         if (!placeRefusalOnFields(formApi, e, CUSTOMER_REFUSAL_FIELDS)) {
           toast.error(getApiErrorMessage(e));
@@ -153,11 +138,7 @@ export const CustomerForm = ({
           </Button>
           <form.SubmitButton
             form={formId}
-            label={
-              customer
-                ? t('Pages.Customers.Mutation.Form.updateButton')
-                : t('Pages.Customers.Mutation.Form.createButton')
-            }
+            label={t('Pages.Customers.Mutation.Form.createButton')}
           />
         </StackedFormDialogFooter>
         <StackedFormDialogPanel className={panelClassName}>
@@ -171,7 +152,6 @@ export const CustomerForm = ({
             />
             <CustomerFormFields
               form={form}
-              isEditing={!!customer}
               showBillingEmail={isBillingEnabled}
             />
             <FormRecoverySubmitWarning recovery={recovery}>

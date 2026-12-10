@@ -109,7 +109,7 @@ test.describe('a version of an add-on, on the narrowest phone', () => {
 
     await expectNoHorizontalScroll(page, WIDTH);
     for (const control of [
-      detail.editLink(),
+      detail.editor('Edit description'),
       detail.action('Delete'),
       detail.action('Publish'),
     ]) {

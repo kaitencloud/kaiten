@@ -115,7 +115,6 @@ test.describe('after the add-ons grant is lost', () => {
 
   for (const path of [
     '/catalog/addons/new',
-    '/catalog/addons/extra-seats-v1?mode=configure',
     '/catalog/addons/extra-seats-v2/entitlements?grant=new',
     '/catalog/addons/extra-seats-v2/prices?price=new',
     '/customers/instances/initech-prod/billing/attach-addon',
@@ -142,8 +141,10 @@ test.describe('after the add-ons grant is lost', () => {
         'Extra seats',
       );
       await expect(page.getByTestId('billing-unavailable')).toHaveCount(0);
-      await expect(page.locator('[data-addon-edit]')).toHaveCount(0);
     }
+    // What the API lets change on a version reads as plain text: nothing is edited in place.
+    await page.goto('/catalog/addons/extra-seats-v1');
+    await expect(new AddonDetailDriver(page).editors()).toHaveCount(0);
   });
 
   test('keeps catalogue retirement controls and held quantities readable', async ({
@@ -236,7 +237,8 @@ test.describe('a session that may only read the add-ons', () => {
     await detail.goto('extra-seats-v2', 'Extra seats');
 
     await detail.expectState('Draft');
-    await expect(detail.editLink()).toHaveCount(0);
+    await expect(detail.field('Name')).toContainText('Extra seats');
+    await expect(detail.editors()).toHaveCount(0);
     for (const label of ['Publish', 'Set as default', 'Delete']) {
       await expect(detail.action(label)).toHaveCount(0);
     }
