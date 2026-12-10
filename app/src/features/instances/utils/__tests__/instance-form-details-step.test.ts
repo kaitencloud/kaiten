@@ -45,7 +45,7 @@ describe('instanceCreationDetailsFormSchema', () => {
     },
   );
 
-  it('leaves the edit of an existing instance alone, which has no slug to check', () => {
+  it('leaves the details edited in place on the Overview alone, which have no slug to check', () => {
     expect(
       instanceDetailsFormSchema.safeParse({
         customerId: details.customerId,

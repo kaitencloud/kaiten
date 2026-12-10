@@ -1,13 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { useMemo } from 'react';
+import { Pencil } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Entitlement } from '@/api-client';
+import { Button } from '@/components/ui/button';
 import { EntityIcon } from '@/components/ui/icon';
+import { useCanPerform } from '@/domains/billing';
 import { type ColumnDef, TableCard } from '@/functionals/table';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import { formatDecimalQuantity } from '@/lib/decimal';
 import { entitlementsQueryOptions } from '../../queries';
+import { EntitlementSourcesDialog } from './entitlement-sources-dialog';
 
 type SourceRow = {
   entitlementSlug: string;
@@ -59,6 +63,11 @@ export function EntitlementDetailSourcesCard({
   const router = useRouter();
   const EntitlementIcon = dataModelIcons.entitlement;
   const rows = useSourceRows(entitlement);
+  // The sources are a list, edited in a dialog of their own: the other values of
+  // the entitlement are edited in place.
+  const [editing, setEditing] = useState(false);
+  const mayUpdate =
+    useCanPerform('entitlement.update') && Boolean(entitlement.slug);
   const columns = useMemo<ColumnDef<SourceRow>[]>(
     () => [
       {
@@ -128,6 +137,20 @@ export function EntitlementDetailSourcesCard({
             </TableCard.HeaderSubtitle>
           </TableCard.HeaderHeading>
         </TableCard.HeaderLeading>
+        {mayUpdate ? (
+          <TableCard.HeaderActions>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              onClick={() => setEditing(true)}
+            >
+              <Pencil className="size-4" />
+              {t('Pages.Entitlements.Detail.inlineEdit.editSources')}
+            </Button>
+          </TableCard.HeaderActions>
+        ) : null}
       </TableCard.Header>
       <TableCard.Table
         columns={columns}
@@ -137,6 +160,12 @@ export function EntitlementDetailSourcesCard({
         pagination={false}
         variant="simple"
       />
+      {editing ? (
+        <EntitlementSourcesDialog
+          entitlement={entitlement}
+          onOpenChange={setEditing}
+        />
+      ) : null}
     </TableCard>
   );
 }

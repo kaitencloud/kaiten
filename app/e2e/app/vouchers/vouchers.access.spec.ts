@@ -96,7 +96,6 @@ test.describe('after the vouchers grant is lost', () => {
   for (const path of [
     '/catalog/vouchers/new',
     '/catalog/vouchers/voucher-draft/edit',
-    '/catalog/vouchers/voucher-welcome?mode=configure',
     '/customers/instances/initech-prod/billing/redeem-voucher',
   ]) {
     test(`blocks expansion at ${path}`, async ({ page }) => {
@@ -113,7 +112,7 @@ test.describe('after the vouchers grant is lost', () => {
     await installVouchersWorld(page, createVouchersNotShippedBillingModel());
     await page.goto('/catalog/vouchers/voucher-welcome');
     await expect(page.getByTestId('voucher-code')).toBeVisible();
-    await expect(page.locator('[data-voucher-edit]')).toHaveCount(0);
+    await expect(new VoucherDetailDriver(page).editors()).toHaveCount(0);
     await expect(
       page.getByRole('button', { name: 'Archive', exact: true }),
     ).toBeVisible();
@@ -253,13 +252,15 @@ test.describe('a session that may only read the vouchers', () => {
     await expect(detail.code()).toHaveText('WELCOME-SPRING-2027');
     await expect(detail.redemption('initech-annual')).toBeVisible();
     await expect(detail.editLink()).toHaveCount(0);
+    await expect(detail.field('Name')).toContainText('Welcome spring');
+    await expect(detail.editors()).toHaveCount(0);
     await expect(detail.addBoostLink()).toHaveCount(0);
     await expect(detail.archiveButton()).toHaveCount(0);
     await expect(detail.publishButton()).toHaveCount(0);
     await expect(detail.revokeButton('initech-annual')).toHaveCount(0);
   });
 
-  test('is not offered the wizard a link asks for a draft, nor the dialog that changes a voucher', async ({
+  test('opens no dialog for an old link that asked to change a voucher', async ({
     page,
   }) => {
     const detail = new VoucherDetailDriver(page);
@@ -268,6 +269,7 @@ test.describe('a session that may only read the vouchers', () => {
     await detail.expectLoaded('Welcome spring');
 
     await expect(detail.dialog()).toHaveCount(0);
+    await expect(detail.editors()).toHaveCount(0);
   });
 });
 
@@ -283,7 +285,7 @@ test.describe('a session that may write the vouchers', () => {
     await expect(list.newVoucher()).toBeVisible();
 
     await detail.goto('voucher-welcome', 'Welcome spring');
-    await expect(detail.editLink()).toBeVisible();
+    await expect(detail.editors()).toHaveCount(4);
     await expect(detail.addBoostLink()).toBeVisible();
     await expect(detail.archiveButton()).toBeVisible();
     await expect(detail.revokeButton('initech-annual')).toBeVisible();

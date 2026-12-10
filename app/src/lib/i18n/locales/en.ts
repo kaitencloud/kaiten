@@ -338,6 +338,16 @@ export default {
     lastPage: 'Last page',
   },
   Functionals: {
+    InlineEdit: {
+      saved: 'Change saved: {{field}}',
+      saveHint: 'Enter to save',
+      saveHintMultiline: '{{modifier}} + Enter to save',
+      extendBy: 'Extend by',
+      plusOneMonth: '+1 month',
+      plusOneYear: '+1 year',
+      dayCount_one: '{{count}} day',
+      dayCount_other: '{{count}} days',
+    },
     CelEditor: {
       checking: 'Checking…',
       noIssues: 'No issues',
@@ -1041,6 +1051,11 @@ export default {
       },
       Detail: {
         editName: 'Edit name',
+        inlineEdit: {
+          editExternalId: 'Edit external ID',
+          editDomain: 'Edit domain',
+          editBillingEmail: 'Edit billing e-mail',
+        },
         customerDetails: {
           title: 'Customer details',
           description: 'Name, CRM link, audit dates.',
@@ -1224,7 +1239,6 @@ export default {
         },
         Mutation: {
           titleNew: 'New Instance',
-          titleUpdate: 'Edit Instance',
           deleteSuccess: 'Instance deleted successfully',
           Form: {
             mainTitle: 'Main Information',
@@ -1277,13 +1291,9 @@ export default {
               finish: 'Open the instance',
             },
             createButton: 'Create Instance',
-            updateButton: 'Update Instance',
             createSuccess: 'Instance created successfully',
             updateSuccess: 'Instance updated successfully',
             updateError: 'Error updating instance',
-            Frozen: {
-              openSubscription: 'Open the subscription',
-            },
           },
         },
         Deployment: {
@@ -1304,6 +1314,25 @@ export default {
         },
         Detail: {
           editName: 'Edit name',
+          inlineEdit: {
+            nameTooShort: 'Use at least 3 characters.',
+            descriptionInvalid: 'This description is too long.',
+            editDescription: 'Edit description',
+            addDescription: 'Add a description',
+            descriptionPlaceholder: 'What is this instance for?',
+            editCustomer: 'Change customer',
+            editLifecycleStage: 'Change lifecycle stage',
+            editLicense: 'Change license',
+            searchLicense: 'Search a license',
+            licenseChangeHint:
+              'The instance gets the entitlements of the new license at once.',
+            editLicensePeriod: 'Change license period',
+            licenseStart: 'Start',
+            licenseEnd: 'End',
+            editMetadataField: 'Edit {{field}}',
+            editMetadata: 'Edit metadata',
+            metadataSaved: 'Metadata saved',
+          },
           Billing: {
             loading: 'Loading billing',
             NotSubscribed: {
@@ -2713,9 +2742,12 @@ export default {
       Commercial: {
         cardTitle: 'Commercial terms',
         cardDescription: 'How this version is sold.',
-        dialogTitle: 'Edit commercial terms',
-        dialogDescription:
-          'How {{name}}, version {{version}}, is sold. Nothing else about the version changes.',
+        inlineEdit: {
+          editPricingType: 'Edit pricing type',
+          editTrial: 'Edit free trial',
+          editPaymentMethod: 'Edit payment method',
+          editCtaUrl: 'Edit call-to-action URL',
+        },
         Fields: {
           pricingType: 'Pricing type',
           trial: 'Free trial',
@@ -2735,13 +2767,6 @@ export default {
           paymentNotRequired: 'Not required',
         },
         Form: {
-          save: 'Save',
-          Labels: {
-            pricingType: 'Pricing type',
-            trial: 'Trial length (days)',
-            paymentMethod: 'Require a payment method at sign-up',
-            ctaUrl: 'Call-to-action URL',
-          },
           Descriptions: {
             pricingType:
               'Free and paid versions can be bought self-serve; a custom one sends a buyer to the call-to-action URL or to a conversation.',
@@ -2763,9 +2788,6 @@ export default {
             urlScheme: 'Enter an http or https URL',
             urlLength: 'At most 2,048 characters',
           },
-        },
-        Toasts: {
-          updated: 'Commercial terms updated',
         },
       },
       Prices: {
@@ -3591,6 +3613,15 @@ export default {
           fallback: {
             noDescription: 'No description provided.',
           },
+          inlineEdit: {
+            editName: 'Edit name',
+            editType: 'Edit type',
+            editDescription: 'Edit description',
+            editMetadata: 'Edit metadata',
+            editMetadataField: 'Edit {{field}}',
+            nameRequired: 'Enter a name.',
+            descriptionRequired: 'Enter a description.',
+          },
           links: {
             openZone: 'Open zone',
           },
@@ -3690,7 +3721,6 @@ export default {
       },
       Mutation: {
         titleNew: 'New Entitlement',
-        titleUpdate: 'Edit Entitlement',
         deleteSuccess: 'Entitlement deleted successfully',
         Form: {
           mainTitle: 'Main Information',
@@ -3750,8 +3780,6 @@ export default {
               'Optional. Left empty, it is built from the name (lowercase, words joined by hyphens) followed by 6 random characters, e.g. "{{example}}". It can\'t be changed afterwards.',
             slugSet:
               "Used as it is: lowercase letters, digits and hyphens (2 to 100 characters), unique in your organization. It can't be changed afterwards.",
-            slugLocked:
-              "Set when the entitlement was created. It can't be changed.",
             description:
               'A detailed description of what this entitlement provides',
             groups:
@@ -3760,8 +3788,6 @@ export default {
             aggregationMethod: 'How multiple usage events are combined',
             limitScope:
               "One counter per instance measures the whole instance against the limit. One counter per resource gives each resource of the instance (a competitor, a source, a project) its own counter against the same limit; no price can meter it, and a combined entitlement cannot sum it. It can't be changed afterwards.",
-            limitScopeLocked:
-              "Set when the entitlement was created. It can't be changed.",
             limitScopeCombined:
               'A combined entitlement sums counters that apply to the whole instance, so it counts per instance too.',
             icon: 'Pick an icon to represent this entitlement',
@@ -3781,8 +3807,6 @@ export default {
               'The Latest aggregation keeps only the most recent value, so it cannot be combined with a reset period.',
             usageSource:
               'Calculated: your code reports the usage and Kaiten folds each report. Combined: the weighted sum of the usage of other entitlements, computed when it is read and for display only. It can’t be changed afterwards.',
-            usageSourceLocked:
-              'Set when the entitlement was created. It can’t be changed.',
             sources:
               'The entitlements this one sums, each with a weight: one unit of a source is worth that many units here. Weights do not have to add up to 1. To show customers one figure, turn off “User facing” on the sources and turn it on here.',
             combinedWindow:
@@ -3869,7 +3893,6 @@ export default {
             viewList: 'View the list',
           },
           createButton: 'Create Entitlement',
-          updateButton: 'Update Entitlement',
           createSuccess: 'Entitlement created successfully',
           updateSuccess: 'Entitlement updated successfully',
           sourceRow: 'Source {{position}}',
@@ -3958,8 +3981,22 @@ export default {
             },
           },
         },
-        buttons: {
-          edit: 'Edit',
+        inlineEdit: {
+          editDescription: 'Edit description',
+          editUserFacing: 'Change visibility',
+          editDisplayOrder: 'Edit display order',
+          editWarningThreshold: 'Edit warning threshold',
+          editGroups: 'Edit groups',
+          editBaseUnit: 'Edit base unit',
+          editSaleUnit: 'Edit sale unit',
+          editResetPeriod: 'Edit usage reset',
+          editSources: 'Edit sources',
+          sourcesDialogTitle: 'Edit sources',
+          thresholdInvalid: 'Enter a whole number from 0 to 100.',
+          thresholdValue: '{{percent}}%',
+          thresholdOff: 'Off',
+          resetPeriodOnce:
+            'The cadence and its alignment are set once and can never be changed or removed afterwards.',
         },
         iconDialog: {
           title: 'Choose an icon',
@@ -4122,6 +4159,13 @@ export default {
         enabled: 'Enabled',
         disabled: 'Disabled',
         editName: 'Edit name',
+        inlineEdit: {
+          editDescription: 'Edit description',
+          editStatus: 'Edit status',
+          editBetaStage: 'Edit beta stage',
+          editBetaTitle: 'Edit title shown to customers',
+          editBetaDescription: 'Edit description shown to customers',
+        },
         buttons: {
           tryIt: 'Try it',
           configure: 'Configure',
@@ -4169,6 +4213,8 @@ export default {
             title: 'General Information',
             description: 'Core identity and ownership metadata for the flag.',
             fields: {
+              name: 'Name',
+              description: 'Description',
               type: 'Type',
               eventName: 'Event Name',
               slug: 'Slug',
@@ -6001,15 +6047,11 @@ export default {
       Form: {
         titleNew: 'New add-on',
         titleNewVersion: 'New version of {{name}}',
-        titleUpdate: 'Edit add-on',
         descriptionNew:
           'A new add-on starts with its first version, created as a draft.',
         descriptionNewVersion:
           'A new version starts empty: nothing is copied from the previous one. Give it its entitlements, its prices and the licenses it fits, then publish it.',
-        descriptionEdit:
-          '{{name}}, version {{version}}. How it is sold and its entitlements are not changed here.',
         createButton: 'Create add-on',
-        updateButton: 'Save',
         Labels: {
           name: 'Name',
           slug: 'Slug',
@@ -6050,7 +6092,6 @@ export default {
           'A customer can then use a raised quantity, or a new add-on, unpaid until the next boundary. A true-up would bill it at that boundary for the elapsed period.',
         Toasts: {
           created: 'Add-on created',
-          updated: 'Add-on updated',
         },
       },
       Detail: {
@@ -6074,6 +6115,13 @@ export default {
           maxQuantity: 'Max quantity',
           increaseBilling: 'Mid-period increases',
           description: 'Description',
+        },
+        inlineEdit: {
+          editName: 'Edit name',
+          editVersionName: 'Edit version name',
+          editMaxQuantity: 'Edit maximum quantity',
+          editIncreaseBilling: 'Edit mid-period increases',
+          editDescription: 'Edit description',
         },
       },
       IncreaseBilling: {
@@ -6494,10 +6542,12 @@ export default {
           description: 'Its state, its redemptions and when it was made.',
         },
         Fields: {
+          name: 'Name',
           description: 'Description',
           type: 'Kind',
           status: 'Status',
           redeemed: 'Redeemed',
+          expiresAt: 'Valid until',
           created: 'Created',
           updated: 'Last changed',
         },
@@ -6505,13 +6555,15 @@ export default {
           description: 'The instances that redeemed this voucher.',
           empty: 'No instance has redeemed this voucher yet.',
         },
+        inlineEdit: {
+          editName: 'Edit name',
+          editDescription: 'Edit description',
+          addDescription: 'Add a description',
+          editMaxRedemptions: 'Edit maximum number of redemptions',
+          editExpiresAt: 'Edit end date',
+        },
       },
       Edit: {
-        title: 'Edit {{name}}',
-        description:
-          'A published voucher keeps its offer. Its name, description, end date and maximum number of redemptions can change.',
-        save: 'Save',
-        saved: 'Voucher saved',
         Descriptions: {
           expiresAt: 'Date and time in UTC. Leave empty for no end date.',
           maxRedemptions_one:
@@ -8523,7 +8575,6 @@ export default {
           reviewForm: 'Review the highlighted fields before submitting.',
         },
         createZone: 'Create Deployment Zone',
-        editZone: 'Edit Deployment Zone',
         deployToZone: 'Deploy a release to {{zone}}',
         deployVersion: 'Deploy {{version}}',
         deployVersionDescription: 'Pick the deployment zone it should run in.',
@@ -8554,7 +8605,6 @@ export default {
       },
       Actions: {
         deploy: 'Deploy',
-        edit: 'Edit',
         delete: 'Delete',
       },
       Success: {
@@ -8563,7 +8613,6 @@ export default {
         releaseDeleted: 'Release deleted successfully',
         releaseDeployed: 'Release deployed successfully',
         zoneCreated: 'Deployment zone created successfully',
-        zoneUpdated: 'Deployment zone updated successfully',
         zoneDeleted: 'Deployment zone deleted successfully',
       },
       deleteError: 'Failed to delete release',

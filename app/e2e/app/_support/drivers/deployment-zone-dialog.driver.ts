@@ -66,10 +66,6 @@ export class DeploymentZoneDialogDriver {
       .first();
   }
 
-  updateButton(): Locator {
-    return this.dialog().getByRole('button', { name: 'Update', exact: true });
-  }
-
   async chooseRelease(optionName: RegExp | string) {
     await this.releaseField().click();
     await this.page.getByRole('option', { name: optionName }).click();

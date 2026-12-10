@@ -1,27 +1,17 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
-import {
-  createFileRoute,
-  Outlet,
-  useRouterState,
-} from '@tanstack/react-router';
+import { createFileRoute, Outlet } from '@tanstack/react-router';
 import { Suspense } from 'react';
 import { z } from 'zod';
-import {
-  LicenseCommercialDialog,
-  LicenseDetailPage,
-  licenseQueryOptions,
-} from '@/features/licenses';
-import { useRouteDialog } from '@/hooks/use-route-dialog';
+import { LicenseDetailPage, licenseQueryOptions } from '@/features/licenses';
 
-// `?mode=configure` opens the dialog the commercial fields are edited in, as it
-// opens the edit dialog of the other detail pages. `?copyFrom=<version>` is left
-// by a copy of that version's prices that stopped halfway: the tabs of the
-// version carry it, so that it is found again on the Prices tab. The search
-// stays open: a tab of the version has search of its own.
+// `?copyFrom=<version>` is left by a copy of that version's prices that stopped
+// halfway: the tabs of the version carry it, so that it is found again on the
+// Prices tab. The commercial terms are edited in place on the Overview tab, so
+// no address opens an edit dialog. The search stays open: a tab of the version
+// has search of its own.
 const licenseDetailSearchSchema = z
   .object({
     copyFrom: z.string().optional(),
-    mode: z.enum(['configure']).optional(),
   })
   .loose();
 
@@ -43,21 +33,8 @@ export const Route = createFileRoute('/catalog/licenses/$licenseSlug')({
 // a tab billing refuses never blanks the page.
 function LicenseDetailRouteLayout() {
   const { licenseSlug } = Route.useParams();
-  const { copyFrom, mode } = Route.useSearch();
+  const { copyFrom } = Route.useSearch();
   const { data: license } = useSuspenseQuery(licenseQueryOptions(licenseSlug));
-
-  // The dialog stands over any tab of the version, so it is told the path it is on, and the page
-  // beneath it is that path without `mode`, never the root of the version.
-  const pathname = useRouterState({
-    select: (state) => state.location.pathname,
-  });
-  const dialog = useRouteDialog({ pathname, search: { mode: 'configure' } });
-  const closeConfigure = () => {
-    dialog.leave({
-      search: (previous) => ({ ...previous, mode: undefined }),
-      to: '.',
-    });
-  };
 
   return (
     <LicenseDetailPage
@@ -65,9 +42,6 @@ function LicenseDetailRouteLayout() {
       license={license}
       licenseSlug={licenseSlug}
     >
-      {mode === 'configure' ? (
-        <LicenseCommercialDialog license={license} onClose={closeConfigure} />
-      ) : null}
       <Suspense fallback={null}>
         <Outlet />
       </Suspense>

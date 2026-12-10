@@ -30,20 +30,24 @@ import { useDeploymentZoneForm } from '../../hooks/use-deployment-zone-form';
 import { useDeploymentZoneFormDialogStore } from '../../hooks/use-deployment-zone-form-dialog-store';
 import { deploymentZonesQueryOptions } from '../../queries';
 import type { DeploymentZoneFormValues } from '../../schemas/deployment-zone.schema';
-import type { DeploymentZone } from '../../types';
 import {
   RawMetadataField,
   sanitizeTypedMetadataValue,
   TypedMetadataField,
 } from './deployment-zone-metadata-fields';
 
+// The raw JSON editor of a new zone opens on an empty object.
+const EMPTY_METADATA_JSON = JSON.stringify({}, null, 2);
+
+/**
+ * The dialog that creates a zone. A zone is edited in place on its page, so
+ * this dialog only creates.
+ */
 export function DeploymentZoneFormDialog({
-  deploymentZone,
   open,
   onOpenChange,
   onSuccess,
 }: {
-  deploymentZone?: DeploymentZone;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
@@ -74,22 +78,16 @@ export function DeploymentZoneFormDialog({
   const { data: existingZones } = useQuery(deploymentZonesQueryOptions);
   const zoneTypeSuggestions = useMemo(
     () =>
-      getZoneTypeSuggestions([
-        ...(existingZones?.items ?? []).map((zone) => zone.type),
-        ...(deploymentZone ? [deploymentZone.type] : []),
-      ]),
-    [deploymentZone, existingZones],
+      getZoneTypeSuggestions(
+        (existingZones?.items ?? []).map((zone) => zone.type),
+      ),
+    [existingZones],
   );
   const useDynamicForm = metadataFields.length > 0;
   // Without declared fields the raw JSON editor is the only way in, but it
-  // is not the first thing to show a newcomer: an existing value opens it,
-  // otherwise the empty state points to the settings and offers it on demand.
-  const [showRawMetadata, setShowRawMetadata] = useState(() =>
-    Boolean(
-      deploymentZone?.metadata &&
-      Object.keys(deploymentZone.metadata).length > 0,
-    ),
-  );
+  // is not the first thing to show a newcomer: the empty state points to the
+  // settings and offers it on demand.
+  const [showRawMetadata, setShowRawMetadata] = useState(false);
   // The form captures `prepareValues` once, so a ref is the only way to hand it
   // the current fields. Written after commit, read only on submit -- never
   // during a render.
@@ -114,16 +112,12 @@ export function DeploymentZoneFormDialog({
     [],
   );
 
-  const { form, isEditing, isLoading } = useDeploymentZoneForm({
-    deploymentZone,
+  const { form, isLoading } = useDeploymentZoneForm({
     onSuccess: onSuccess ?? (() => onOpenChange(false)),
     prepareValues,
   });
 
-  const initialFeaturesJson = useMemo(
-    () => JSON.stringify(deploymentZone?.metadata || {}, null, 2),
-    [deploymentZone?.metadata],
-  );
+  const initialFeaturesJson = EMPTY_METADATA_JSON;
   const {
     featuresError,
     featuresJson,
@@ -146,11 +140,7 @@ export function DeploymentZoneFormDialog({
       confirmOnClose={false}
       open={open}
       onOpenChange={onOpenChange}
-      title={
-        isEditing
-          ? t('Features.Releases.Form.editZone')
-          : t('Features.Releases.Form.createZone')
-      }
+      title={t('Features.Releases.Form.createZone')}
     >
       <form id={formId} onSubmit={createFormSubmitHandler(form.handleSubmit)}>
         <form.AppForm>
@@ -163,10 +153,7 @@ export function DeploymentZoneFormDialog({
             >
               {t('Common.cancel')}
             </Button>
-            <form.SubmitButton
-              form={formId}
-              label={isEditing ? t('Common.update') : t('Common.create')}
-            />
+            <form.SubmitButton form={formId} label={t('Common.create')} />
           </StackedFormDialogFooter>
           <StackedFormDialogPanel>
             <div className="space-y-6">

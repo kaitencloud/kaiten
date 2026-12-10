@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
-import type { Redemption, Voucher, VoucherDraft } from '@/api-client';
+import type { Redemption, Voucher } from '@/api-client';
 import { getVoucherQueryKey } from '@/api-client/@tanstack/react-query.gen';
 import {
   handleArchiveVoucher,
@@ -14,7 +14,6 @@ import {
   handleListVoucherRedemptions,
   handlePublishVoucher,
   handleRevokeInstanceVoucher,
-  handleUpdateVoucher,
 } from '@/api-client/msw.gen';
 import {
   createLoadedPageClient,
@@ -28,8 +27,8 @@ import {
 } from '../../../../../e2e/app/_support/fixtures';
 import { billingCapabilitiesProfiles } from '../../../../../e2e/app/_support/model/billing-capabilities';
 import { voucherQueryOptions } from '../../queries';
-import { VoucherDetailPage, VoucherEditDialog } from '../index';
-import { renderScreen, serveReferences, sessionWith } from './voucher-test-support';
+import { VoucherDetailPage } from '../index';
+import { serveReferences, sessionWith } from './voucher-test-support';
 
 const getAuthToken = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
@@ -262,13 +261,14 @@ describe('what a state allows', () => {
     publish: screen.queryByRole('button', { name: 'Publish' }),
   });
 
-  it('lets a published voucher be edited in a dialog, given a boost and archived, and not published again', async () => {
+  it('lets a published voucher be changed in place, given a boost and archived, and not published again', async () => {
     await renderPage();
     await loaded();
 
     const { addBoost, archive, edit, publish } = actions();
-    // The dialog is the page's own: the link stays on the page and says which dialog.
-    expect(edit).toHaveAttribute('href', '.?mode=configure');
+    // Its name, description, maximum and end are edited where they are shown: no link leads to an edit.
+    expect(edit).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { description: 'Edit name' })).toHaveTextContent('Welcome spring');
     expect(addBoost).toHaveAttribute('href', '/catalog/vouchers/new?boostFor=voucher-welcome');
     expect(archive).toBeInTheDocument();
     expect(publish).not.toBeInTheDocument();
@@ -309,6 +309,7 @@ describe('what a state allows', () => {
     expect(archive).not.toBeInTheDocument();
     expect(edit).not.toBeInTheDocument();
     expect(publish).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { description: 'Edit name' })).not.toBeInTheDocument();
   });
 
   it('offers no boost for a boost', async () => {
@@ -330,6 +331,8 @@ describe('what a state allows', () => {
     expect(archive).not.toBeInTheDocument();
     expect(publish).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Revoke/ })).not.toBeInTheDocument();
+    // What it may not change is plain text.
+    expect(screen.queryByRole('button', { description: 'Edit name' })).not.toBeInTheDocument();
   });
 });
 
@@ -478,168 +481,5 @@ describe('revoking a redemption from the page of a voucher', () => {
 
     await waitFor(() => expect(asked).toEqual([{ body: { reason: 'sales error' }, path: 'initech-annual/r-1' }]));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Welcome spring revoked'));
-  });
-});
-
-describe('changing a published voucher', () => {
-  // The voucher as the API holds it: the update reads it again before it writes.
-  let stored: Voucher;
-
-  beforeEach(() => {
-    stored = WELCOME;
-    server.use(handleGetVoucher(() => HttpResponse.json(stored)));
-  });
-
-  const renderDialog = (voucher: Voucher = WELCOME) => {
-    const onClose = vi.fn();
-    renderScreen(<VoucherEditDialog onClose={onClose} voucher={voucher} />);
-
-    return { onClose };
-  };
-
-  it('starts from what the voucher holds, and cannot be saved until something changes', async () => {
-    renderDialog();
-
-    expect(await screen.findByLabelText(/^Name/)).toHaveValue('Welcome spring');
-    expect(screen.getByLabelText(/^Description/)).toHaveValue('Twenty percent off the base price');
-    expect(screen.getByLabelText(/^Maximum number of redemptions/)).toHaveValue('100');
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-  });
-
-  it('sends the voucher as stored with the four members the person changed, since the API compares the rest', async () => {
-    const bodies: VoucherDraft[] = [];
-    server.use(
-      handleUpdateVoucher(async ({ request }) => {
-        bodies.push((await request.json()) as VoucherDraft);
-
-        return HttpResponse.json(WELCOME);
-      }),
-    );
-    const { onClose } = renderDialog();
-
-    const name = await screen.findByLabelText(/^Name/);
-    await userEvent.clear(name);
-    await userEvent.type(name, 'Welcome spring 2027');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(bodies).toHaveLength(1));
-    expect(bodies[0]).toMatchObject({
-      code: 'WELCOME-SPRING-2027',
-      duration: 'REPEATING',
-      durationInPeriods: 3,
-      expiresAt: '2999-06-30T23:59:59.000Z',
-      maxRedemptions: 100,
-      name: 'Welcome spring 2027',
-      priceAppliesTo: 'LICENSE_BASE',
-      priceDiscountType: 'PERCENTAGE',
-      priceDiscountValue: '20',
-      restrictedCustomerSlug: 'hooli',
-      voucherType: 'PRICE',
-    });
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(toast.success).toHaveBeenCalledWith('Voucher saved');
-  });
-
-  it('keeps the description and the end another tab saved, and sends the name that was typed', async () => {
-    const bodies: VoucherDraft[] = [];
-    server.use(
-      handleUpdateVoucher(async ({ request }) => {
-        bodies.push((await request.json()) as VoucherDraft);
-
-        return HttpResponse.json(WELCOME);
-      }),
-    );
-    const { onClose } = renderDialog();
-    const name = await screen.findByLabelText(/^Name/);
-
-    stored = {
-      ...WELCOME,
-      description: 'Edited in another tab',
-      expiresAt: '2999-12-31T23:59:59.000Z',
-      maxRedemptions: 250,
-    };
-    await userEvent.clear(name);
-    await userEvent.type(name, 'Welcome spring 2027');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(bodies).toHaveLength(1));
-    expect(bodies[0]).toMatchObject({
-      description: 'Edited in another tab',
-      expiresAt: '2999-12-31T23:59:59.000Z',
-      maxRedemptions: 250,
-      name: 'Welcome spring 2027',
-    });
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
-  });
-
-  it('says the voucher is gone when it was deleted meanwhile, and writes nothing', async () => {
-    const bodies: VoucherDraft[] = [];
-    server.use(
-      handleGetVoucher(() =>
-        refusal(404, { code: 'GetVoucher.NotFound', detail: 'The voucher does not exist' }),
-      ),
-      handleUpdateVoucher(async ({ request }) => {
-        bodies.push((await request.json()) as VoucherDraft);
-
-        return HttpResponse.json(WELCOME);
-      }),
-    );
-    const { onClose } = renderDialog();
-    const name = await screen.findByLabelText(/^Name/);
-
-    await userEvent.type(name, ' 2027');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    expect(await screen.findByText('The voucher does not exist')).toBeInTheDocument();
-    expect(bodies).toHaveLength(0);
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it('refuses before it is asked a maximum under the redemptions already made', async () => {
-    renderDialog();
-
-    const max = await screen.findByLabelText(/^Maximum number of redemptions/);
-    await userEvent.clear(max);
-    await userEvent.type(max, '1');
-
-    expect(
-      await screen.findByText('The voucher has already been redeemed more times than that'),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-  });
-
-  it('shows what the API refused on the field it is about, and stays open with what was typed', async () => {
-    server.use(
-      handleUpdateVoucher(() =>
-        refusal(409, {
-          code: 'UpdateVoucher.MaxRedemptionsBelowCount',
-          detail: 'maxRedemptions is below the redemptions already made',
-        }),
-      ),
-    );
-    const { onClose } = renderDialog({ ...WELCOME, redemptionsCount: 0 });
-
-    const max = await screen.findByLabelText(/^Maximum number of redemptions/);
-    await userEvent.clear(max);
-    await userEvent.type(max, '5');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    expect(
-      await screen.findByText('maxRedemptions is below the redemptions already made'),
-    ).toBeInTheDocument();
-    expect(max).toHaveValue('5');
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it('is not there for a voucher that is not published, nor for a session that may not write', async () => {
-    const { unmount } = renderScreen(
-      <VoucherEditDialog onClose={vi.fn()} voucher={{ ...WELCOME, status: 'ARCHIVED' }} />,
-    );
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    unmount();
-
-    getAuthToken.mockResolvedValue(sessionWith(['read:vouchers']));
-    renderScreen(<VoucherEditDialog onClose={vi.fn()} voucher={WELCOME} />);
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 });

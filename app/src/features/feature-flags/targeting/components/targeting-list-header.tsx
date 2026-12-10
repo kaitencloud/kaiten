@@ -26,9 +26,9 @@ export function TargetingListHeader({
   return (
     <div className="flex items-center justify-between">
       <div>
-        <h3 className="text-lg font-semibold">
+        <h2 className="text-lg font-semibold">
           {t('Features.Targeting.List.title')}
-        </h3>
+        </h2>
         <p className="text-sm text-muted-foreground">
           {t('Features.Targeting.List.description')}
         </p>

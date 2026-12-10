@@ -44,13 +44,6 @@ export class DeploymentZonesListDriver {
     ).toHaveCount(0);
   }
 
-  /** The Edit action of the row of a zone. */
-  async openEditDialog(name: string) {
-    await this.zoneRow(name)
-      .getByRole('button', { name: 'Edit', exact: true })
-      .click();
-  }
-
   /** The Deploy action of the row of a zone. */
   async openDeployDialog(name: string) {
     await this.zoneRow(name)

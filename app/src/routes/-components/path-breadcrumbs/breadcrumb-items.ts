@@ -79,7 +79,7 @@ export function getBreadcrumbItems(
     };
   });
 
-  // A dialog route over a list (`/releases/deployment-zones/$zoneSlug/edit`)
+  // A dialog route over a list (`/releases/deployment-zones/$zoneSlug/deploy`)
   // titles its leaf with the entity's name and leaves the `$param` level
   // untitled. The name belongs to that level; the leaf keeps its action.
   //

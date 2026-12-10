@@ -10,33 +10,23 @@ import {
   formatLicenseOptionLabel,
   getAssignableLicenses,
 } from '../../utils/instance-license-options.utils';
-import { FrozenFieldNotice } from './instance-form-frozen-notice';
 
 type InstanceInformationFieldsProps = {
-  // The lifecycle stage can only be taken back to none before the instance
-  // exists. PATCH /instances rejects an empty stage (minLength 1) and treats an
-  // omitted one as "keep the current" — clearing back to unset is deliberately
-  // unsupported — so on an existing instance the entry would offer a
-  // state the API refuses.
-  canClearLifecycleStage?: boolean;
   customerFieldDisabled?: boolean;
   form: any;
   customers: Array<Pick<Customer, 'id' | 'name'>>;
-  // The instance being edited: its customer may be frozen by its subscription, in
-  // which case a refusal leads to it.
-  instanceSlug?: string;
-  // The slug is only editable on the creation form — the update body does not
-  // accept it. Hidden by default so the shared detail card stays unchanged.
-  showSlug?: boolean;
 };
 
+/**
+ * The first step of the creation: the details, the slug, which the name fills in
+ * as it is typed and which the person can change, and the lifecycle stage. The
+ * stage can be taken back to none: nothing is sent for it then, the API taking it
+ * in a PATCH after the creation, which refuses an empty one.
+ */
 export const InstanceInformationFields = ({
-  canClearLifecycleStage = false,
   customerFieldDisabled = false,
   form,
   customers,
-  instanceSlug,
-  showSlug = false,
 }: InstanceInformationFieldsProps) => {
   const { t } = useTranslation();
 
@@ -53,31 +43,26 @@ export const InstanceInformationFields = ({
             description={t(
               'Pages.Customers.Instances.Mutation.Form.Descriptions.name',
             )}
-            onChange={
-              showSlug
-                ? (value: string) =>
-                    form.setFieldValue('slug', generateSlug(value))
-                : undefined
+            onChange={(value: string) =>
+              form.setFieldValue('slug', generateSlug(value))
             }
           />
         )}
       </form.AppField>
 
-      {showSlug ? (
-        <form.AppField name="slug">
-          {(field: any) => (
-            <field.TextField
-              label={t('Pages.Customers.Instances.Mutation.Form.Labels.slug')}
-              placeholder={t(
-                'Pages.Customers.Instances.Mutation.Form.Placeholders.slug',
-              )}
-              description={t(
-                'Pages.Customers.Instances.Mutation.Form.Descriptions.slug',
-              )}
-            />
-          )}
-        </form.AppField>
-      ) : null}
+      <form.AppField name="slug">
+        {(field: any) => (
+          <field.TextField
+            label={t('Pages.Customers.Instances.Mutation.Form.Labels.slug')}
+            placeholder={t(
+              'Pages.Customers.Instances.Mutation.Form.Placeholders.slug',
+            )}
+            description={t(
+              'Pages.Customers.Instances.Mutation.Form.Descriptions.slug',
+            )}
+          />
+        )}
+      </form.AppField>
       <form.AppField name="description">
         {(field: any) => (
           <field.TextAreaField
@@ -113,18 +98,11 @@ export const InstanceInformationFields = ({
           />
         )}
       </form.AppField>
-      {instanceSlug ? (
-        <FrozenFieldNotice
-          field="customerId"
-          form={form}
-          instanceSlug={instanceSlug}
-        />
-      ) : null}
       <form.AppField name="lifecycleStage">
         {(field: any) => (
           <field.ComboboxField
             allowCustomValue
-            clearable={canClearLifecycleStage}
+            clearable
             clearLabel={t(
               'Pages.Customers.Instances.Detail.lifecycleStageEditor.none',
             )}
@@ -150,27 +128,16 @@ export const InstanceInformationFields = ({
 };
 
 type InstanceLicenseFieldsProps = {
-  // The instance's own license, kept in the list even once archived: an
-  // instance stays on its version after the version is withdrawn from sale.
-  currentLicenseSlug?: string;
   form: any;
-  // The instance being edited: its license may be frozen by its subscription, in
-  // which case a refusal leads to it.
-  instanceSlug?: string;
   licenses: License[];
 };
 
 export const InstanceLicenseFields = ({
-  currentLicenseSlug,
   form,
-  instanceSlug,
   licenses,
 }: InstanceLicenseFieldsProps) => {
   const { t } = useTranslation();
-  const assignableLicenses = getAssignableLicenses(
-    licenses,
-    currentLicenseSlug,
-  );
+  const assignableLicenses = getAssignableLicenses(licenses);
 
   return (
     <Suspense fallback={null}>
@@ -195,13 +162,6 @@ export const InstanceLicenseFields = ({
           />
         )}
       </form.AppField>
-      {instanceSlug ? (
-        <FrozenFieldNotice
-          field="licenseSlug"
-          form={form}
-          instanceSlug={instanceSlug}
-        />
-      ) : null}
       <form.AppField name="licenseDate">
         {(field: any) => (
           <field.DateRangePickerField

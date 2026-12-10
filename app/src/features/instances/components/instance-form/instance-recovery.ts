@@ -60,8 +60,7 @@ export function isSecretMetadata(
  * What the creation of an instance keeps when it is left unsent: its details, its
  * license and dates, its zone and the metadata that is no secret (`isSecretMetadata`).
  * The context names the customer the dialog was opened for, so that an input begun for
- * one is never offered for another; the id only, never its name. The edit of an
- * instance keeps nothing.
+ * one is never offered for another; the id only, never its name.
  */
 export const instanceRecovery = defineFormRecovery<
   InstanceFormValues,

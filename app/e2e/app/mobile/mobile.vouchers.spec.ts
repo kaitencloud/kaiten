@@ -155,13 +155,12 @@ test.describe('the page of a voucher, on the narrowest phone', () => {
     const detail = new VoucherDetailDriver(page);
 
     await detail.goto('voucher-welcome', 'Welcome spring');
-    // On a phone the header's actions sit in its "⋯" menu.
-    await new PageActionsMenuDriver(page).choose('Edit');
+    // A published voucher is edited in place: its editors fit the screen.
+    await detail.editor('Edit maximum number of redemptions').click();
     await expect(detail.maxRedemptionsField()).toBeVisible();
     await settle(page);
-    await expectWithinScreen(detail.dialog());
+    await expectWithinScreen(detail.editorPopup());
     await expectNoHorizontalScroll(page, WIDTH);
-    await detail.saveButton().scrollIntoViewIfNeeded();
     await expectWithinScreen(detail.saveButton());
     await page.keyboard.press('Escape');
 

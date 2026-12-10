@@ -103,137 +103,6 @@ const submit = (changes: Record<string, unknown>) =>
     }),
   );
 
-describe('the form that edits an entitlement', () => {
-  it('sends the fields that were changed on top of the entitlement as the API holds it now', async () => {
-    renderHook(() => useEntitlementMutationForm(opened), { wrapper });
-    // Another tab changed the icon and put the entitlement in a group.
-    stored = {
-      ...opened,
-      entitlementGroups: [
-        { id: 'group-usage', name: 'Usage', slug: 'usage' },
-        { id: 'group-billing', name: 'Billing', slug: 'billing' },
-      ],
-      icon: 'lucide:bolt',
-    } as Entitlement;
-
-    await submit({ description: 'Count API calls' });
-
-    expect(updates).toEqual([
-      {
-        body: expect.objectContaining({
-          description: 'Count API calls',
-          groupSlugs: ['usage', 'billing'],
-          icon: 'lucide:bolt',
-          name: 'API Calls',
-        }),
-        entitlementSlug: 'api-calls',
-      },
-    ]);
-    expect(toast.success).toHaveBeenCalledWith(
-      'Pages.Entitlements.Mutation.Form.updateSuccess',
-    );
-  });
-
-  it('sends the units of an AI credit entitlement along with an edit that does not touch them', async () => {
-    setAiAccessInputsForTest(queryClient, { capability: true, flag: true });
-    const credits = {
-      ...opened,
-      aggregationMethod: 'SUM',
-      saleUnitFactor: 100,
-      saleUnitPlural: 'packs',
-      saleUnitSingular: 'pack',
-      slug: 'ai-credits',
-      type: 'NUMBER_AI_CREDIT',
-      unitPlural: 'credits',
-      unitSingular: 'credit',
-    } as Entitlement;
-    stored = credits;
-    renderHook(() => useEntitlementMutationForm(credits), { wrapper });
-
-    await submit({ description: 'Credits of the assistant' });
-
-    expect(updates).toEqual([
-      {
-        body: expect.objectContaining({
-          description: 'Credits of the assistant',
-          saleUnitFactor: 100,
-          saleUnitPlural: 'packs',
-          saleUnitSingular: 'pack',
-          unitPlural: 'credits',
-          unitSingular: 'credit',
-        }),
-        entitlementSlug: 'ai-credits',
-      },
-    ]);
-  });
-
-  it('says the entitlement is gone when it was deleted meanwhile, and writes nothing', async () => {
-    renderHook(() => useEntitlementMutationForm(opened), { wrapper });
-    server.use(
-      handleGetEntitlement(() =>
-        HttpResponse.json(
-          { detail: 'The entitlement does not exist', status: 404 },
-          { status: 404 },
-        ),
-      ),
-    );
-
-    await submit({ description: 'Count API calls' });
-
-    expect(updates).toEqual([]);
-    expect(toast.error).toHaveBeenCalledWith('The entitlement does not exist');
-    expect(toast.success).not.toHaveBeenCalled();
-    expect(navigate).not.toHaveBeenCalled();
-  });
-
-  it('says a refusal about a read-only pair above the buttons, in the words of the console, and clears it on the next send', async () => {
-    const { result } = renderHook(() => useEntitlementMutationForm(opened), {
-      wrapper,
-    });
-    const setFieldMeta = vi.fn();
-    let refuse = true;
-    server.use(
-      handleUpdateEntitlement(() =>
-        refuse
-          ? HttpResponse.json(
-              {
-                code: 'UpdateEntitlement.ImmutableResetAnchor',
-                detail: 'resetAnchor cannot be changed once set',
-                status: 400,
-                title: 'Bad Request',
-              },
-              { status: 400 },
-            )
-          : new HttpResponse(null, { status: 204 }),
-      ),
-    );
-
-    await act(() =>
-      captured.options.onSubmit({
-        formApi: { getFieldMeta: () => ({}), setFieldMeta },
-        value: { ...captured.options.defaultValues, description: 'Changed' },
-      }),
-    );
-
-    expect(result.current.refusal).toBe(
-      'Pages.Entitlements.Mutation.Form.Refusals.immutableResetAnchor',
-    );
-    // Not on a field: the field is read-only, and nothing to edit would mend it.
-    expect(setFieldMeta).not.toHaveBeenCalled();
-    expect(toast.error).not.toHaveBeenCalled();
-
-    refuse = false;
-    await act(() =>
-      captured.options.onSubmit({
-        formApi: { getFieldMeta: () => ({}), setFieldMeta },
-        value: { ...captured.options.defaultValues, description: 'Changed' },
-      }),
-    );
-
-    expect(result.current.refusal).toBeNull();
-  });
-});
-
 // A combined entitlement (usageSource COMBINED_USAGE) sums other entitlements, its sources.
 // It is a SUM that takes the window its sources share, which the API derives and refuses a
 // value that is not theirs: the form sends none, on creation and on every edit, and nothing
@@ -269,7 +138,7 @@ describe('the form of a combined entitlement', () => {
       }),
     );
     const onSuccess = vi.fn();
-    renderHook(() => useEntitlementMutationForm(undefined, onSuccess), {
+    renderHook(() => useEntitlementMutationForm(onSuccess), {
       wrapper,
     });
 
@@ -315,7 +184,7 @@ describe('the form of a combined entitlement', () => {
         return HttpResponse.json(credits, { status: 201 });
       }),
     );
-    renderHook(() => useEntitlementMutationForm(undefined, vi.fn()), {
+    renderHook(() => useEntitlementMutationForm(vi.fn()), {
       wrapper,
     });
 
@@ -338,7 +207,7 @@ describe('the form of a combined entitlement', () => {
         return HttpResponse.json(credits, { status: 201 });
       }),
     );
-    renderHook(() => useEntitlementMutationForm(undefined, vi.fn()), {
+    renderHook(() => useEntitlementMutationForm(vi.fn()), {
       wrapper,
     });
 
@@ -351,20 +220,6 @@ describe('the form of a combined entitlement', () => {
     });
 
     expect(created[0]).toMatchObject({
-      limitScope: 'INSTANCE',
-      usageSource: 'COMBINED_USAGE',
-    });
-  });
-
-  it('echoes one counter for each instance on an edit, as a combined entitlement stores it, whatever scope the values hold', async () => {
-    stored = { ...credits, limitScope: 'INSTANCE' } as Entitlement;
-    renderHook(() => useEntitlementMutationForm(stored), { wrapper });
-
-    await submit({ description: 'Another description', limitScope: 'RESOURCE' });
-
-    expect(updates).toHaveLength(1);
-    expect(updates[0].body).toMatchObject({
-      description: 'Another description',
       limitScope: 'INSTANCE',
       usageSource: 'COMBINED_USAGE',
     });
@@ -439,7 +294,7 @@ describe('the form of a combined entitlement', () => {
         return HttpResponse.json(opened, { status: 201 });
       }),
     );
-    renderHook(() => useEntitlementMutationForm(undefined, vi.fn()), {
+    renderHook(() => useEntitlementMutationForm(vi.fn()), {
       wrapper,
     });
 
@@ -468,7 +323,7 @@ describe('the form of a combined entitlement', () => {
           return HttpResponse.json(opened, { status: 201 });
         }),
       );
-      renderHook(() => useEntitlementMutationForm(undefined, vi.fn()), {
+      renderHook(() => useEntitlementMutationForm(vi.fn()), {
         wrapper,
       });
 
@@ -489,7 +344,7 @@ describe('the form of a combined entitlement', () => {
         return HttpResponse.json(opened, { status: 201 });
       }),
     );
-    renderHook(() => useEntitlementMutationForm(undefined, vi.fn()), {
+    renderHook(() => useEntitlementMutationForm(vi.fn()), {
       wrapper,
     });
 
@@ -503,107 +358,6 @@ describe('the form of a combined entitlement', () => {
     expect(created[0]).toMatchObject({ usageSource: 'CALCULATED_USAGE' });
     expect(created[0]).not.toHaveProperty('sources');
   });
-
-  it('sends the new sources of an edit on top of the entitlement as the API holds it, and no window, which the sources may have moved', async () => {
-    stored = credits;
-    renderHook(() => useEntitlementMutationForm(credits), { wrapper });
-
-    await submit({
-      sources: [
-        { entitlementSlug: 'ai-credits', weight: '0.5' },
-        { entitlementSlug: 'firecrawl-credits', weight: '0.5' },
-      ],
-    });
-
-    expect(updates).toHaveLength(1);
-    expect(updates[0].entitlementSlug).toBe('credits');
-    expect(updates[0].body).toMatchObject({
-      aggregationMethod: 'SUM',
-      sources: [
-        { entitlementSlug: 'ai-credits', weight: '0.5' },
-        { entitlementSlug: 'firecrawl-credits', weight: '0.5' },
-      ],
-      usageSource: 'COMBINED_USAGE',
-    });
-    for (const member of ['resetPeriod', 'resetAnchor']) {
-      expect(updates[0].body).not.toHaveProperty(member);
-    }
-  });
-
-  it('keeps the sources that another tab saved when the edit is about something else', async () => {
-    renderHook(() => useEntitlementMutationForm(credits), { wrapper });
-    // The weights were changed elsewhere since the form opened.
-    stored = {
-      ...credits,
-      sources: [
-        { entitlementSlug: 'ai-credits', weight: '0.9' },
-        { entitlementSlug: 'firecrawl-credits', weight: '0.1' },
-      ],
-    };
-
-    await submit({ description: 'Another description' });
-
-    expect(updates[0].body).toMatchObject({
-      description: 'Another description',
-      sources: [
-        { entitlementSlug: 'ai-credits', weight: '0.9' },
-        { entitlementSlug: 'firecrawl-credits', weight: '0.1' },
-      ],
-    });
-  });
-
-  // A refusal about what the person chose is shown on the sources, in the words of the console,
-  // and not in a toast with the English of the API.
-  it.each([
-    ['UpdateEntitlement.SourceWindowMismatch', 'sourceWindowMismatch'],
-    ['UpdateEntitlement.CombinedWindowMismatch', 'sourceWindowMismatch'],
-    ['UpdateEntitlement.SourceIsCombined', 'sourceIsCombined'],
-    ['UpdateEntitlement.SourceIsPerResource', 'sourceIsPerResource'],
-    [
-      'UpdateEntitlement.SourceUnsupportedAggregation',
-      'sourceUnsupportedAggregation',
-    ],
-    ['UpdateEntitlement.SourceUnsupportedType', 'sourceUnsupportedType'],
-    ['UpdateEntitlement.SourceNotFound', 'sourceNotFound'],
-  ] as const)(
-    'shows the refusal %s on the sources',
-    async (code, sentence) => {
-      stored = credits;
-      renderHook(() => useEntitlementMutationForm(credits), { wrapper });
-      // The API answers a source that does not exist with a 404, the other
-      // refusals about the sources with a 422.
-      const status = code === 'UpdateEntitlement.SourceNotFound' ? 404 : 422;
-      server.use(
-        handleUpdateEntitlement(() =>
-          HttpResponse.json(
-            { code, detail: 'The API says it in English', status },
-            { status },
-          ),
-        ),
-      );
-      const setFieldMeta = vi.fn();
-      const formApi = {
-        getFieldMeta: () => ({}),
-        getFieldValue: () => sources,
-        setFieldMeta,
-        store: { subscribe: () => ({ unsubscribe: vi.fn() }) },
-      };
-
-      await act(() =>
-        captured.options.onSubmit({
-          formApi,
-          value: { ...captured.options.defaultValues, sources },
-        }),
-      );
-
-      expect(setFieldMeta).toHaveBeenCalledWith('sources', expect.any(Function));
-      const [, update] = setFieldMeta.mock.calls[0];
-      expect(update({}).errorMap.onServer.message).toBe(
-        `Pages.Entitlements.Mutation.Form.Refusals.${sentence}`,
-      );
-      expect(toast.error).not.toHaveBeenCalled();
-    },
-  );
 
   // The same refusal on a creation, which names the sources the form read from the catalogue
   // before another tab made one of them count per resource.
@@ -687,38 +441,6 @@ describe('the form of a combined entitlement', () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it('says that an entitlement a combined one sums cannot take a reset cadence above the buttons', async () => {
-    stored = opened;
-    const { result } = renderHook(() => useEntitlementMutationForm(opened), {
-      wrapper,
-    });
-    server.use(
-      handleUpdateEntitlement(() =>
-        HttpResponse.json(
-          {
-            code: 'UpdateEntitlement.SourceWindowLocked',
-            detail: 'entitlement "api-calls" is a source of credits',
-            status: 422,
-          },
-          { status: 422 },
-        ),
-      ),
-    );
-    const setFieldMeta = vi.fn();
-
-    await act(() =>
-      captured.options.onSubmit({
-        formApi: { getFieldMeta: () => ({}), setFieldMeta },
-        value: { ...captured.options.defaultValues, resetPeriod: 'MONTH' },
-      }),
-    );
-
-    expect(result.current.refusal).toBe(
-      'Pages.Entitlements.Mutation.Form.Refusals.sourceWindowLocked',
-    );
-    expect(setFieldMeta).not.toHaveBeenCalled();
-    expect(toast.error).not.toHaveBeenCalled();
-  });
 });
 
 // What the limit applies to is chosen once, for a NUMBER, and is nobody else's: the API refuses a
@@ -777,37 +499,4 @@ describe('what the form sends of what the limit applies to', () => {
     expect(created[0]).not.toHaveProperty('limitScope');
   });
 
-  it('echoes what an edit leaves alone, which cannot change, so the PUT is never read as a change of it', async () => {
-    const perResource = { ...opened, limitScope: 'RESOURCE' } as Entitlement;
-    stored = perResource;
-    renderHook(() => useEntitlementMutationForm(perResource), { wrapper });
-
-    await submit({ description: 'Sources followed for each competitor' });
-
-    expect(updates).toEqual([
-      {
-        body: expect.objectContaining({
-          description: 'Sources followed for each competitor',
-          limitScope: 'RESOURCE',
-        }),
-        entitlementSlug: 'api-calls',
-      },
-    ]);
-  });
-
-  it('has none to echo for an entitlement that has none', async () => {
-    const flag = {
-      ...opened,
-      aggregationMethod: undefined,
-      slug: 'sso',
-      type: 'BOOLEAN',
-    } as Entitlement;
-    stored = flag;
-    renderHook(() => useEntitlementMutationForm(flag), { wrapper });
-
-    await submit({ description: 'Single sign-on' });
-
-    expect(updates).toHaveLength(1);
-    expect(updates[0].body).not.toHaveProperty('limitScope');
-  });
 });

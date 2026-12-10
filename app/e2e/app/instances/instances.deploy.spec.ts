@@ -189,51 +189,46 @@ test.describe('instances deploy', () => {
     await expect(list.instanceRow('Acme Unstaged')).not.toContainText('Trial');
   });
 
-  test('refuses to detach a deployed instance from the edit form', async ({
+  test('offers no way to detach a deployed instance from its page', async ({
     page,
   }) => {
     const model = createDeployableInstanceModel();
     const detail = new InstanceDetailDriver(page);
-    const form = new InstanceFormDriver(page);
+    const dialog = new InstanceDeploymentDialogDriver(page);
 
     await installInstanceAppMocks(page, model);
     await detail.goto('beta-staging');
     await detail.expectLoaded('Beta Staging');
-    await detail.startEdit();
 
-    await form.clickNext();
-    await form.clickNext();
-    await form.expectStepVisible('Deployment');
-
-    // Seeded from the instance, and no way back to none: the PUT reads an
-    // omitted zone as "keep the current one", so detaching is not offered.
-    await expect(form.deploymentZoneField()).toContainText('Staging EU');
-    await form.deploymentZoneField().click();
+    // The zone is not a value edited in place: it moves through the Migrate action,
+    // which offers another zone and no way back to none. The PUT reads an omitted zone
+    // as "keep the current one", so detaching is not offered.
+    await detail.migrateButton().click();
+    await dialog.expectTitle('Migrate Beta Staging');
+    await dialog.expectCurrentZone('Staging EU — staging');
+    await dialog.zoneSelect().click();
     await expect(
       page.getByRole('option', { name: 'No deployment zone', exact: true }),
     ).toHaveCount(0);
   });
 
-  test('moves a deployed instance to another zone from the edit form', async ({
+  test('moves a deployed instance to another zone from the release card', async ({
     page,
   }) => {
     const model = createDeployableInstanceModel();
     const detail = new InstanceDetailDriver(page);
-    const form = new InstanceFormDriver(page);
+    const dialog = new InstanceDeploymentDialogDriver(page);
 
     await installInstanceAppMocks(page, model);
     await detail.goto('beta-staging');
     await detail.expectLoaded('Beta Staging');
-    await detail.startEdit();
 
-    await form.clickNext();
-    await form.clickNext();
-    await form.expectStepVisible('Deployment');
-    await form.chooseDeploymentZone('Production EU');
-    await form.updateButton().click();
+    await detail.migrateButton().click();
+    await dialog.chooseZone('Production EU — production');
+    await dialog.confirm('Migrate');
+    await dialog.expectClosed();
 
-    // The zone picked on the form has to reach the PUT -- it used to be
-    // overwritten by the instance's current zone, which made the field inert.
+    // The zone picked has to reach the API: the card shows it once read again.
     await detail.expectDeploymentZoneVisible('Production EU');
   });
 });

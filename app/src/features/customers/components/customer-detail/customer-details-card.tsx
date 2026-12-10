@@ -1,8 +1,16 @@
 import { useTranslation } from 'react-i18next';
 import type { Customer } from '@/api-client';
+import { useCanPerform } from '@/domains/billing';
 import { DetailCard } from '@/functionals/detail-card';
 import { formatDetailDateTime, getAuditDisplayName } from '@/lib/detail';
 import { useCustomerBilling } from '../../hooks/use-customer-billing';
+import { useSaveCustomerFields } from '../../hooks/use-save-customer-fields';
+import {
+  CustomerBillingEmailField,
+  CustomerDomainField,
+  CustomerExternalIdField,
+  CustomerNameField,
+} from './customer-details-fields';
 
 type CustomerDetailsCardProps = {
   customer: Customer;
@@ -34,13 +42,16 @@ const AuditStamp = ({
   </div>
 );
 
-const EMPTY_VALUE_CLASS_NAME = 'font-normal text-muted-foreground';
-
+// Each value is edited in place: a session that may not update customers
+// reads it as plain text.
 export const CustomerDetailsCard = ({ customer }: CustomerDetailsCardProps) => {
   const { i18n, t } = useTranslation();
   const locale = i18n.resolvedLanguage ?? 'en-US';
   const byLabel = t('Pages.Customers.Detail.customerDetails.by');
   const { isBillingEnabled } = useCustomerBilling();
+  const onSaveFields = useSaveCustomerFields(customer);
+  const readOnly = !useCanPerform('customers.update');
+  const fieldProps = { customer, onSaveFields, disabled: readOnly };
 
   return (
     <DetailCard>
@@ -56,36 +67,24 @@ export const CustomerDetailsCard = ({ customer }: CustomerDetailsCardProps) => {
         <DetailCard.Rows>
           <DetailCard.Row
             label={t('Pages.Customers.Detail.customerDetails.fields.name')}
-            value={customer.name}
+            value={<CustomerNameField {...fieldProps} />}
           />
           <DetailCard.Row
             label={t(
               'Pages.Customers.Detail.customerDetails.fields.externalId',
             )}
-            value={customer.externalCustomerId ?? '—'}
-            valueClassName={
-              customer.externalCustomerId ? undefined : EMPTY_VALUE_CLASS_NAME
-            }
+            value={<CustomerExternalIdField {...fieldProps} />}
           />
           <DetailCard.Row
             label={t('Pages.Customers.Detail.customerDetails.fields.domain')}
-            value={customer.domain ?? '—'}
-            valueClassName={
-              customer.domain ? undefined : EMPTY_VALUE_CLASS_NAME
-            }
+            value={<CustomerDomainField {...fieldProps} />}
           />
           {isBillingEnabled ? (
             <DetailCard.Row
               label={t(
                 'Pages.Customers.Detail.customerDetails.fields.billingEmail',
               )}
-              value={
-                customer.billingEmail ??
-                t('Pages.Customers.Detail.customerDetails.billingEmailNone')
-              }
-              valueClassName={
-                customer.billingEmail ? undefined : EMPTY_VALUE_CLASS_NAME
-              }
+              value={<CustomerBillingEmailField {...fieldProps} />}
             />
           ) : null}
         </DetailCard.Rows>

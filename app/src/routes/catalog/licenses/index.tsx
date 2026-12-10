@@ -16,7 +16,7 @@ import {
 import { useRouteDialog } from '@/hooks/use-route-dialog';
 
 // `?familySettings=<slug>` opens the dialog the settings of that family are edited
-// in, over the list, as `?mode=configure` opens the edit dialog of a version.
+// in, over the list, wherever it was opened from.
 // `?view=matrix` and the fields beside it are the matrix's (see
 // `licensesPageSearchSchema`). Any other search param is kept, as it is on the
 // routes of a version and an instance.

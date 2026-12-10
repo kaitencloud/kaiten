@@ -15,7 +15,7 @@ A feature flag changes shape along three axes, so one generic scenario does not 
 The screens add three more things that the specs have to walk through:
 
 - **Create** (`/feature-flags/new`) is a four-step stepper: basic information, variants, default variant, targeting rules. The submit button is on the last step.
-- **Edit** happens on the detail route. With `?mode=configure` in the URL, the same form shows as tabs (Basic Information, Variants Configuration, Default Variant, Targeting Rules) instead of steps.
+- **Edit** happens on the detail route. The name, description, status and beta stage are edited in place on the Overview tab (one popover per value); the slug and the type do not change. With `?mode=configure` in the URL, the same form shows the variants, the default strategy and the targeting rules as tabs (Variants Configuration, Default Variant, Targeting Rules) instead of steps.
 - **Try it** is a dialog on the detail page. Its results also appear in the Try it history tab, which lists the evaluations run in the current browser session.
 
 The console has no screen that deletes a feature flag, so the pack has no delete spec.
@@ -28,7 +28,7 @@ The console has no screen that deletes a feature flag, so the pack has no delete
 | `feature-flags.read.number.spec.ts` | A number flag: its variants (`basic`, `pro`, `enterprise`) and its two basic targeting rules. | `createNumberFeatureFlagModel()` | `number` |
 | `feature-flags.read.object.spec.ts` | An object flag: its variants, its targeting rule, and a Try it evaluation that falls back to the default variant. | `createObjectFeatureFlagModel()` | `object` |
 | `feature-flags.create.spec.ts` | Opening `/feature-flags/new`, walking the four steps, submitting, and finding the new flag in the list. | `createEmptyFeatureFlagsModel()` | `boolean` (the form default) |
-| `feature-flags.update.spec.ts` | Configure mode: renaming the flag and its slug, adding a basic targeting rule, landing on the new slug, and the list showing the new name. | `createEditableFeatureFlagModel()` | `string` |
+| `feature-flags.update.spec.ts` | Renaming the flag and changing its description in place on the Overview tab, then adding a basic targeting rule in configure mode, landing back on the flag, and the list showing the new name. | `createEditableFeatureFlagModel()` | `string` |
 | `feature-flags.targeting.spec.ts` | Configure mode on a flag with three basic rules: editing one (name and variant), deleting one after a cancelled and a confirmed question, and moving them with the arrows. Each test checks the update the page sends, the Targeting tab of the detail right after the save, and the same tab after the list is loaded again. | `createTargetingRulesFeatureFlagModel()` | `string` |
 | `feature-flags.toggle.spec.ts` | Switching to the list view (`?view=list`), toggling a flag from its card and confirming, the success toast, the tracked `feature_flag_toggled` event and the new state. | `createFeatureFlagsListModel()` | `boolean` |
 | `feature-flags.evaluation.spec.ts` | Try it with invalid JSON, then with a context that matches a rule, then the sample in the Try it history tab. | `createEvaluableFeatureFlagModel()` | `string` |

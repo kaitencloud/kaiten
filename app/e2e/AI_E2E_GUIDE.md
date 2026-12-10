@@ -43,7 +43,7 @@ Use this section for an object that has its own screens: `customers`, `instances
 Do not assume that every object has a symmetric create, read, update, delete. Read the routes and the screens, and settle:
 
 - whether there is a list, a create route and a detail page;
-- how an update is exposed: a dialog route such as `/releases/deployment-zones/$zoneSlug/edit`, a `?mode=configure` search parameter on the detail route (customers, instances, entitlements and feature flags have one), or a page of its own;
+- how an update is exposed: a `?mode=configure` search parameter on the detail route (feature flags have one), values edited in place on the detail page (customers, instances, deployment zones, entitlements: `CustomerDetailDriver`, `InstanceDetailDriver` and `EntitlementDetailDriver` drive them), or a page of its own;
 - whether the UI deletes the object at all. Customers, entitlements and instances have a delete spec. The console cannot delete a feature flag, so `e2e/app/feature-flags/` has none;
 - whether the object has a flow richer than CRUD: Try it on a feature flag, deploying or migrating an instance, the lifecycle of a license or a connector.
 

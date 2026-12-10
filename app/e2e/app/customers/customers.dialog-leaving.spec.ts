@@ -16,7 +16,7 @@ import { CustomersListDriver } from '../_support/drivers/customers-list.driver';
 import { installCustomerAppMocks } from '../_support/mocks/install-customer-app-mocks';
 import { createCustomersListModel } from './customers.scenarios';
 
-// How a person leaves the dialogs that create and change a customer. A dialog that has its own
+// How a person leaves the dialog that creates a customer. A dialog that has its own
 // address is left by going back to where it was opened from, so that the back button never opens
 // a dialog that is done with and the page it leads to is in the history once. A dialog opened by
 // its address alone has nothing below it: it takes the place of its own entry with the page drawn
@@ -24,9 +24,8 @@ import { createCustomersListModel } from './customers.scenarios';
 // write that is on its way when the back button is pressed leaves the person where they went, and
 // a dialog that is left twice before the browser has gone back is left once.
 //
-// The dialog that creates a customer stands over the list, at an address of its own. The dialog
-// that changes one is the `mode=configure` search parameter of the page of the customer, over
-// whichever path of it the person is on.
+// The dialog that creates a customer stands over the list, at an address of its own. A customer
+// is changed in place on its page, with no dialog.
 
 const WRITES = /^\/api\/customers(\/.*)?$/;
 
@@ -44,14 +43,6 @@ async function arriveOnTheList(page: Page) {
 
   await arriveFromAnotherPage(page, ACME, () => detail.backToList());
   await new CustomersListDriver(page).expectLoaded();
-}
-
-/** The page of a customer, reached by its row in the list: the list is below it. */
-async function arriveOnTheCustomer(page: Page) {
-  const list = new CustomersListDriver(page);
-
-  await arriveFromAnotherPage(page, LIST, () => list.openCustomer('Acme Corp'));
-  await new CustomerDetailDriver(page).expectLoaded('Acme Corp');
 }
 
 /** Closes the open dialog, by its Cancel button, its cross or the Escape key, and waits for it to be gone. */
@@ -128,54 +119,6 @@ test.describe('the dialog that creates a customer, opened from the list', () => 
   });
 });
 
-test.describe('the dialog that changes a customer, opened from its page', () => {
-  for (const way of WAYS) {
-    test(`is left with ${way} for the page, and the back button leaves the page for the list`, async ({
-      page,
-    }) => {
-      const detail = new CustomerDetailDriver(page);
-      const form = new CustomerFormDriver(page);
-      const list = new CustomersListDriver(page);
-      await installCustomerAppMocks(page, createCustomersListModel());
-      await arriveOnTheCustomer(page);
-      await detail.startEdit();
-      await form.expectDialogOpen('Edit Customer');
-      await expect(page).toHaveURL(`${ACME}?mode=configure`);
-
-      await close(page, form, way);
-
-      await expect(page).toHaveURL(ACME);
-      await detail.expectLoaded('Acme Corp');
-      await expectBackLeavesFor(page, LIST);
-      await list.expectLoaded();
-    });
-  }
-
-  test('is left by a save for the page, which shows what was saved, and the back button leaves the page for the list', async ({
-    page,
-  }) => {
-    const detail = new CustomerDetailDriver(page);
-    const form = new CustomerFormDriver(page);
-    const list = new CustomersListDriver(page);
-    await installCustomerAppMocks(page, createCustomersListModel());
-    await arriveOnTheCustomer(page);
-    await detail.startEdit();
-    await form.expectDialogOpen('Edit Customer');
-    await form.fill({ domain: 'acme.eu', name: 'Acme Europe' });
-
-    await form.updateButton().click();
-
-    await expectToast(page, 'Customer updated successfully');
-    await form.expectDialogClosed();
-    await expect(page).toHaveURL(ACME);
-    await detail.expectLoaded('Acme Europe');
-    await expect(page.getByText('acme.eu', { exact: true })).toBeVisible();
-    await expectBackLeavesFor(page, LIST);
-    await list.expectLoaded();
-    await list.expectCustomerVisible('Acme Europe');
-  });
-});
-
 test.describe('a dialog opened by its address', () => {
   test('that creates a customer is drawn over the list, which stays in view behind it', async ({
     page,
@@ -219,67 +162,6 @@ test.describe('a dialog opened by its address', () => {
     await new CustomerDetailDriver(page).expectLoaded('Orbit Labs');
     await form.expectDialogClosed();
     await expectOnlyEntry(page);
-  });
-
-  test('that changes a customer is left with Cancel for its page, which is then the only entry of the console', async ({
-    page,
-  }) => {
-    const form = new CustomerFormDriver(page);
-    await installCustomerAppMocks(page, createCustomersListModel());
-    await page.goto(`${ACME}?mode=configure`);
-    await form.expectDialogOpen('Edit Customer');
-
-    await close(page, form, 'Cancel');
-
-    await expect(page).toHaveURL(ACME);
-    await new CustomerDetailDriver(page).expectLoaded('Acme Corp');
-    await expectOnlyEntry(page);
-  });
-
-  test('that changes a customer is left by a save for its page, which is then the only entry of the console', async ({
-    page,
-  }) => {
-    const form = new CustomerFormDriver(page);
-    await installCustomerAppMocks(page, createCustomersListModel());
-    await page.goto(`${ACME}?mode=configure`);
-    await form.fill({ name: 'Acme Europe' });
-
-    await form.updateButton().click();
-
-    await expectToast(page, 'Customer updated successfully');
-    await expect(page).toHaveURL(ACME);
-    await new CustomerDetailDriver(page).expectLoaded('Acme Europe');
-    await form.expectDialogClosed();
-    await expectOnlyEntry(page);
-  });
-
-  test('that changes a customer over the path /overview of its page is left for that path, not for the root of the page', async ({
-    page,
-  }) => {
-    const form = new CustomerFormDriver(page);
-    await installCustomerAppMocks(page, createCustomersListModel());
-    await page.goto(`${ACME}/overview?mode=configure`);
-    await form.expectDialogOpen('Edit Customer');
-
-    await close(page, form, 'Cancel');
-
-    await expect(page).toHaveURL(`${ACME}/overview`);
-    await new CustomerDetailDriver(page).expectLoaded('Acme Corp');
-    await expectOnlyEntry(page);
-  });
-
-  test('that changes a customer keeps the other parameters of the address when it is left', async ({
-    page,
-  }) => {
-    const form = new CustomerFormDriver(page);
-    await installCustomerAppMocks(page, createCustomersListModel());
-    await page.goto(`${ACME}?mode=configure&ref=mail`);
-    await form.expectDialogOpen('Edit Customer');
-
-    await close(page, form, 'Cancel');
-
-    await expect(page).toHaveURL(`${ACME}?ref=mail`);
-    await new CustomerDetailDriver(page).expectLoaded('Acme Corp');
   });
 });
 
@@ -415,39 +297,5 @@ test.describe('a creation that is on its way', () => {
     await form.expectDialogClosed();
     expect(writes).toHaveLength(1);
     await expectOnlyEntry(page);
-  });
-});
-
-test.describe('a change that is on its way', () => {
-  test('leaves the person on the page when the back button is pressed before the answer, which still tells them: a toast, and the values saved', async ({
-    page,
-  }) => {
-    const detail = new CustomerDetailDriver(page);
-    const form = new CustomerFormDriver(page);
-    const writes = recordWrites(page, WRITES);
-    await delayRequests(page, {
-      methods: ['PUT'],
-      ms: 1500,
-      pathname: /^\/api\/customers\/[^/]+$/,
-    });
-    await installCustomerAppMocks(page, createCustomersListModel());
-    // The page has the list below it: the back button could lead further than the page.
-    await arriveOnTheCustomer(page);
-    await detail.startEdit();
-    await form.expectDialogOpen('Edit Customer');
-    await form.fill({ name: 'Acme Europe' });
-    await form.updateButton().click();
-
-    await page.goBack();
-
-    await form.expectDialogClosed();
-    await expect(page).toHaveURL(ACME);
-    await detail.expectLoaded('Acme Corp');
-    // The answer comes: the page shows what was saved, and the person is still on it.
-    await expectToast(page, 'Customer updated successfully');
-    await detail.expectLoaded('Acme Europe');
-    await expect(page).toHaveURL(ACME);
-    await form.expectDialogClosed();
-    expect(writes).toHaveLength(1);
   });
 });

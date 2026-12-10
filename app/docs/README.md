@@ -85,6 +85,7 @@ and the local Docker stack in `compose.yml` and `docker/`; the root
   long prop lists.
 - [Detail cards](./03-patterns/detail-cards.md): layout of the cards on a detail page.
 - [Dialog via route](./03-patterns/dialog-via-route.md): dialogs that have their own URL.
+- [Editing in place](./03-patterns/editing-in-place.md): an object is edited on its detail page, one field at a time.
 - [Forms](./03-patterns/forms.md): TanStack Form, Zod schemas, create and edit modes.
 - [Page scrolling](./03-patterns/page-scrolling.md): the `Page` layout, with a fixed
   header and scrolling content.

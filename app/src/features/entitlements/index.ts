@@ -3,7 +3,6 @@ export {
   EntitlementDetailOverviewTab,
   EntitlementDetailPageContent,
   EntitlementDetailUsageTab,
-  EntitlementFormDialog,
   EntitlementsPageContent,
 } from './components';
 export {

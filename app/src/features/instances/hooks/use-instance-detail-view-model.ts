@@ -1,4 +1,7 @@
+import type { InstanceWritable } from '@/api-client';
+import { instanceToUpdateBody } from '../utils/instance-update-body';
 import { instanceQueryOptions } from './instance-detail';
+import type { InstanceRelatedSlugs } from './instance-detail/preload-instance-related-data';
 import { useInstanceDetailData } from './instance-detail/use-instance-detail-data';
 import { useInstanceDetailDerivedState } from './instance-detail/use-instance-detail-derived-state';
 import { useInstanceDetailMutations } from './instance-detail/use-instance-detail-mutations';
@@ -43,8 +46,25 @@ export const useInstanceDetailViewModel = (instanceSlug: string) => {
     licenseEntitlements,
     ...derivedState,
     ...mutations,
+    /**
+     * Saves fields of the instance edited in place. The instance as the page
+     * shows it is what the edit opened with, and the same with the change is
+     * what it sends: `saveInstanceOnFresh` reads the instance again and puts the
+     * change on top. A new customer or license is loaded first (`related`).
+     */
+    saveInstanceFields: async (
+      changes: Partial<InstanceWritable>,
+      related: InstanceRelatedSlugs = {},
+    ) => {
+      await mutations.preloadRelatedData(related);
+      const opened = instanceToUpdateBody(instance);
+      await mutations.updateInstance({ ...opened, ...changes }, opened);
+    },
   };
 };
+
+/** Saves fields of the instance edited in place: see `saveInstanceFields`. */
+export type SaveInstanceFields = InstanceDetailViewModel['saveInstanceFields'];
 
 export type InstanceDetailViewModel = ReturnType<
   typeof useInstanceDetailViewModel

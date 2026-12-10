@@ -290,47 +290,55 @@ test.describe('revoking a redemption', () => {
   });
 });
 
+// What a published voucher lets change (its name, its description, the most it can be
+// redeemed and the end of its window) is edited in place in its Details card, each on its own.
 test.describe('changing a published voucher', () => {
-  test('opens a dialog of the four things the API lets change, starting from what the voucher holds', async ({
+  test('edits the four things the API lets change in place, each starting from what the voucher holds', async ({
     page,
   }) => {
     const detail = new VoucherDetailDriver(page);
     await installVouchersWorld(page);
     await detail.goto('voucher-welcome', 'Welcome spring');
 
-    await detail.editLink().click();
-
-    await expect(page).toHaveURL(
-      '/catalog/vouchers/voucher-welcome?mode=configure',
-    );
+    await expect(detail.editLink()).toHaveCount(0);
+    await expect(detail.editors()).toHaveCount(4);
+    await detail.editor('Edit name').click();
     await expect(detail.nameField()).toHaveValue('Welcome spring');
+    await expect(detail.saveButton()).toBeDisabled();
+    await detail.cancelButton().click();
+
+    await detail.editor('Edit description').click();
     await expect(detail.descriptionField()).toHaveValue(
       'Twenty percent off the base price for the first three invoices',
     );
+    await detail.cancelButton().click();
+
+    await detail.editor('Edit maximum number of redemptions').click();
     await expect(detail.maxRedemptionsField()).toHaveValue('100');
+    await detail.cancelButton().click();
+
+    await detail.editor('Edit end date').click();
     await expectPickerValue(detail.expiresAtField(), '2027-06-30T23:59');
-    await expect(detail.saveButton()).toBeDisabled();
+    await detail.cancelButton().click();
+    await expect(page).toHaveURL('/catalog/vouchers/voucher-welcome');
   });
 
-  test('sends the voucher as it is stored with the four members changed, and shows what it says', async ({
+  test('sends the voucher as it is stored with the one member changed, and shows what it says', async ({
     page,
   }) => {
     const detail = new VoucherDetailDriver(page);
     const writes = recordWrites(page, WRITES);
     await installVouchersWorld(page);
     await detail.goto('voucher-welcome', 'Welcome spring');
-    await detail.editLink().click();
 
-    await detail.nameField().fill('Welcome spring 2027');
+    await detail.editor('Edit maximum number of redemptions').click();
     await detail.maxRedemptionsField().fill('150');
     await detail.saveButton().click();
 
-    await expect(detail.dialog()).toHaveCount(0);
-    await detail.expectLoaded('Welcome spring 2027');
+    await expectToast(page, 'Change saved: Maximum number of redemptions');
     await expect(detail.summary()).toContainText(
       'It can be redeemed 150 times.',
     );
-    await expectToast(page, 'Voucher saved');
     expect(writes).toHaveLength(1);
     expect(writes[0]).toMatchObject({
       method: 'PUT',
@@ -343,12 +351,30 @@ test.describe('changing a published voucher', () => {
       // The end the person did not touch goes as stored, to the second.
       expiresAt: '2027-06-30T23:59:59.000Z',
       maxRedemptions: 150,
-      name: 'Welcome spring 2027',
+      name: 'Welcome spring',
       priceAppliesTo: 'LICENSE_BASE',
       priceDiscountType: 'PERCENTAGE',
       priceDiscountValue: '20',
       voucherType: 'PRICE',
     });
+  });
+
+  test('renames the voucher in place, and the page takes the new name', async ({
+    page,
+  }) => {
+    const detail = new VoucherDetailDriver(page);
+    const writes = recordWrites(page, WRITES);
+    await installVouchersWorld(page);
+    await detail.goto('voucher-welcome', 'Welcome spring');
+
+    await detail.editor('Edit name').click();
+    await detail.nameField().fill('Welcome spring 2027');
+    await detail.nameField().press('Enter');
+
+    await expectToast(page, 'Change saved: Name');
+    await detail.expectLoaded('Welcome spring 2027');
+    expect(writes).toHaveLength(1);
+    expect(writes[0].body).toMatchObject({ name: 'Welcome spring 2027' });
   });
 
   test('refuses before it is asked a maximum under the redemptions already made', async ({
@@ -358,13 +384,13 @@ test.describe('changing a published voucher', () => {
     const writes = recordWrites(page, WRITES);
     await installVouchersWorld(page);
     await detail.goto('voucher-welcome', 'Welcome spring');
-    await detail.editLink().click();
+    await detail.editor('Edit maximum number of redemptions').click();
 
     await detail.maxRedemptionsField().fill('1');
 
     await expect(
       detail
-        .dialog()
+        .editorPopup()
         .getByText(
           'The voucher has already been redeemed more times than that',
         ),
@@ -373,7 +399,7 @@ test.describe('changing a published voucher', () => {
     expect(writes).toEqual([]);
   });
 
-  test('shows what the API refused on the field it is about, and stays open with what was typed', async ({
+  test('says what the API refused, in its words, and puts the value back', async ({
     page,
   }) => {
     const detail = new VoucherDetailDriver(page);
@@ -385,67 +411,15 @@ test.describe('changing a published voucher', () => {
     });
     await installVouchersWorld(page, model);
     await detail.goto('voucher-welcome', 'Welcome spring');
-    await detail.editLink().click();
 
+    await detail.editor('Edit maximum number of redemptions').click();
     await detail.maxRedemptionsField().fill('50');
     await detail.saveButton().click();
 
     await expect(
-      detail
-        .dialog()
-        .getByText('maxRedemptions is below the redemptions already made'),
-    ).toBeVisible();
-    await expect(detail.maxRedemptionsField()).toHaveValue('50');
-  });
-
-  test('offers a Retry when the billing service could not be reached, and saves on the second try', async ({
-    page,
-  }) => {
-    const detail = new VoucherDetailDriver(page);
-    const model = createVouchersBillingModel();
-    model.vouchers.armProblem('updateVoucher', {
-      detail: 'The billing service is restarting',
-      status: 503,
-    });
-    await installVouchersWorld(page, model);
-    await detail.goto('voucher-welcome', 'Welcome spring');
-    await detail.editLink().click();
-
-    await detail.nameField().fill('Welcome spring 2027');
-    await detail.saveButton().click();
-
-    const alert = detail.dialog().getByRole('alert');
-    await expect(alert).toContainText(
-      'Nothing was changed. You can try again.',
-    );
-    await alert.getByRole('button', { name: 'Retry' }).click();
-
-    await expect(detail.dialog()).toHaveCount(0);
-    await expectToast(page, 'Voucher saved');
-  });
-
-  test('gives the focus to the number field the API refused, not to the page', async ({
-    page,
-  }) => {
-    const detail = new VoucherDetailDriver(page);
-    const model = createVouchersBillingModel();
-    model.vouchers.armProblem('updateVoucher', {
-      code: 'UpdateVoucher.MaxRedemptionsBelowCount',
-      detail: 'maxRedemptions is below the redemptions already made',
-      status: 409,
-    });
-    await installVouchersWorld(page, model);
-    await detail.goto('voucher-welcome', 'Welcome spring');
-    await detail.editLink().click();
-
-    await detail.maxRedemptionsField().fill('50');
-    await detail.saveButton().click();
-
-    await expect(detail.maxRedemptionsField()).toHaveAttribute(
-      'aria-invalid',
-      'true',
-    );
-    await expect(detail.maxRedemptionsField()).toBeFocused();
+      page.locator('[data-sonner-toast][data-type="error"]'),
+    ).toContainText('maxRedemptions is below the redemptions already made');
+    await expect(detail.field('Redeemed')).toContainText('100');
   });
 
   test('is not offered for a voucher that is not published', async ({
@@ -454,10 +428,9 @@ test.describe('changing a published voucher', () => {
     const detail = new VoucherDetailDriver(page);
     await installVouchersWorld(page);
 
-    await page.goto('/catalog/vouchers/voucher-hooli-agreement?mode=configure');
-    await detail.expectLoaded('Hooli agreement');
+    await detail.goto('voucher-hooli-agreement', 'Hooli agreement');
 
-    await expect(detail.dialog()).toHaveCount(0);
+    await expect(detail.editors()).toHaveCount(0);
     await expect(detail.editLink()).toHaveCount(0);
   });
 });

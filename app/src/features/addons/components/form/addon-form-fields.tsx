@@ -10,22 +10,21 @@ import {
 const PRICING_TYPES = ['FREE', 'PAID', 'CUSTOM'] as const;
 const INCREASE_BILLINGS = ['TRUE_UP', 'NEXT_BOUNDARY'] as const;
 
-/** What the form is for: a new family, the next version of one, or an existing version. */
-export type AddonFormMode = 'edit' | 'family' | 'version';
+/** What the form is for: a new family, or the next version of one. */
+export type AddonFormMode = 'family' | 'version';
 
 type AddonFormFieldsProps = {
   mode: AddonFormMode;
 };
 
 /**
- * The fields of an add-on version: how it is called and sold, and the most an
+ * The fields of a new add-on version: how it is called and sold, and the most an
  * instance can hold. The slug and the family are the API's to name unless the person
  * does for a new family; a version is created as a draft, which is the state that can
- * be given its grants, prices and licenses before it is on sale. An existing version
- * keeps how it is sold: the API replaces its name, description, version name and
- * maximum quantity, and nothing else. How a mid-period increase is billed is the
- * family's: a new family is created with it and the edit of a version sets it on the
- * family, while a new version of a family takes the family's as it is.
+ * be given its grants, prices and licenses before it is on sale. How a mid-period
+ * increase is billed is the family's: a new family is created with it, while a new
+ * version of a family takes the family's as it is (it is changed in place on the page
+ * of a version).
  */
 export const AddonFormFields = withForm({
   ...addonFormOpts,
@@ -65,21 +64,19 @@ export const AddonFormFields = withForm({
             />
           )}
         </form.AppField>
-        {mode === 'edit' ? null : (
-          <form.AppField name="pricingType">
-            {(field) => (
-              <field.SelectField
-                description={t('Pages.Addons.Form.Descriptions.pricingType')}
-                getOptionLabel={(option) =>
-                  t(PRICING_TYPE_LABEL_KEYS[option as AddonPricingType])
-                }
-                label={t('Pages.Addons.Form.Labels.pricingType')}
-                options={[...PRICING_TYPES]}
-                required
-              />
-            )}
-          </form.AppField>
-        )}
+        <form.AppField name="pricingType">
+          {(field) => (
+            <field.SelectField
+              description={t('Pages.Addons.Form.Descriptions.pricingType')}
+              getOptionLabel={(option) =>
+                t(PRICING_TYPE_LABEL_KEYS[option as AddonPricingType])
+              }
+              label={t('Pages.Addons.Form.Labels.pricingType')}
+              options={[...PRICING_TYPES]}
+              required
+            />
+          )}
+        </form.AppField>
         <form.AppField name="versionName">
           {(field) => (
             <field.TextField
@@ -102,7 +99,7 @@ export const AddonFormFields = withForm({
             />
           )}
         </form.AppField>
-        {mode === 'version' ? null : (
+        {mode === 'family' ? (
           <>
             <form.AppField name="increaseBilling">
               {(field) => (
@@ -136,17 +133,15 @@ export const AddonFormFields = withForm({
               }
             </form.Subscribe>
           </>
-        )}
-        {mode === 'edit' ? null : (
-          <form.AppField name="createAsDraft">
-            {(field) => (
-              <field.CheckboxField
-                description={t('Pages.Addons.Form.Descriptions.createAsDraft')}
-                label={t('Pages.Addons.Form.Labels.createAsDraft')}
-              />
-            )}
-          </form.AppField>
-        )}
+        ) : null}
+        <form.AppField name="createAsDraft">
+          {(field) => (
+            <field.CheckboxField
+              description={t('Pages.Addons.Form.Descriptions.createAsDraft')}
+              label={t('Pages.Addons.Form.Labels.createAsDraft')}
+            />
+          )}
+        </form.AppField>
       </div>
     );
   },

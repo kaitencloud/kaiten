@@ -1,4 +1,3 @@
-import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { isCombinedEntitlement } from '@/domains/entitlement-usage';
 import { useEntitlementDetailContext } from './entitlement-detail-context';
@@ -8,7 +7,6 @@ import { EntitlementDetailSourcesCard } from './entitlement-detail-sources-card'
 import type { EntitlementAuditFields } from './entitlement-detail-overview.types';
 
 export function EntitlementDetailOverviewTab() {
-  const navigate = useNavigate();
   const { i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? 'en-US';
   const {
@@ -20,18 +18,6 @@ export function EntitlementDetailOverviewTab() {
   } = useEntitlementDetailContext();
   const entitlementAudit = entitlement as EntitlementAuditFields;
 
-  function handleEdit() {
-    if (!entitlement.slug) {
-      return;
-    }
-
-    navigate({
-      to: '/catalog/entitlements/$entitlementSlug',
-      params: { entitlementSlug: entitlement.slug },
-      search: { mode: 'configure' },
-    });
-  }
-
   return (
     // The stats strip above already carries every count: the second column
     // lists the licenses behind them rather than repeating the numbers.
@@ -40,7 +26,6 @@ export function EntitlementDetailOverviewTab() {
         entitlement={entitlement}
         entitlementAudit={entitlementAudit}
         locale={locale}
-        onEdit={handleEdit}
       />
       <EntitlementDetailLicensesCard
         combined={isCombinedEntitlement(entitlement)}

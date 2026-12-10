@@ -1,45 +1,51 @@
-import { Badge } from '@/components/ui/badge';
 import { useTranslation } from 'react-i18next';
 import type { Entitlement } from '@/api-client';
 import { isCombinedEntitlement } from '@/domains/entitlement-usage';
 import { DetailCard } from '@/functionals/detail-card';
+import { isNumberFamily } from '../../utils/entitlement-writable';
 import {
   ResetAnchorDisplay,
   ResetPeriodDisplay,
 } from '../display/reset-period-display';
 import { UsageSourceDisplay } from '../display/usage-source-display';
+import {
+  type EntitlementFieldProps,
+  EntitlementUserFacingField,
+  EntitlementWarningThresholdField,
+} from './entitlement-detail-fields';
+import { EntitlementResetPeriodField } from './entitlement-reset-period-field';
+import {
+  EntitlementBaseUnitField,
+  EntitlementSaleUnitField,
+} from './entitlement-unit-editors';
 
 // Extra General card rows for the customer-facing presentation attributes
-// (visibility flag + measurement units) and the usage-window cadence. Kept out
-// of the card file so it stays within the 350-line budget.
+// (visibility flag + measurement units) and the usage-window cadence, edited in
+// place. Kept out of the card file so it stays within the 350-line budget.
 
-export function UserFacingRow({ entitlement }: { entitlement: Entitlement }) {
+export function UserFacingRow(fieldProps: EntitlementFieldProps) {
   const { t } = useTranslation();
-  const userFacing = entitlement.userFacing ?? false;
 
   return (
     <DetailCard.Row
-      label={t(
-        'Pages.Entitlements.Detail.Overview.general.fields.userFacing',
-        'User facing',
-      )}
-      value={
-        userFacing ? (
-          <Badge variant="success">
-            {t(
-              'Pages.Entitlements.Detail.Overview.general.values.visible',
-              'Visible',
-            )}
-          </Badge>
-        ) : (
-          <Badge variant="secondary">
-            {t(
-              'Pages.Entitlements.Detail.Overview.general.values.hidden',
-              'Hidden',
-            )}
-          </Badge>
-        )
-      }
+      label={t('Pages.Entitlements.Detail.Overview.general.fields.userFacing')}
+      value={<EntitlementUserFacingField {...fieldProps} />}
+    />
+  );
+}
+
+// The early-warning threshold of an AI credit pool: the one type whose form asks for it.
+export function WarningThresholdRow(fieldProps: EntitlementFieldProps) {
+  const { t } = useTranslation();
+
+  if (fieldProps.entitlement.type !== 'NUMBER_AI_CREDIT') {
+    return null;
+  }
+
+  return (
+    <DetailCard.Row
+      label={t('AI.warningThreshold')}
+      value={<EntitlementWarningThresholdField {...fieldProps} />}
     />
   );
 }
@@ -110,8 +116,9 @@ const RESET_LABELS = {
 // entitlement card. The *current* window is not: it is phased per instance
 // when the anchor is LICENSE_START, so a single window shown here would be
 // wrong for every instance but one. Window bounds live on the usage views.
-export function ResetPeriodRows({ entitlement }: { entitlement: Entitlement }) {
+export function ResetPeriodRows(fieldProps: EntitlementFieldProps) {
   const { t } = useTranslation();
+  const { entitlement } = fieldProps;
 
   if (
     entitlement.type !== 'NUMBER' &&
@@ -121,15 +128,20 @@ export function ResetPeriodRows({ entitlement }: { entitlement: Entitlement }) {
   }
 
   // A combined entitlement takes the window its sources share: it is theirs, said so.
-  const labels = isCombinedEntitlement(entitlement)
-    ? RESET_LABELS.derived
-    : RESET_LABELS.own;
+  const combined = isCombinedEntitlement(entitlement);
+  const labels = combined ? RESET_LABELS.derived : RESET_LABELS.own;
 
   return (
     <>
       <DetailCard.Row
         label={t(...labels.period)}
-        value={<ResetPeriodDisplay resetPeriod={entitlement.resetPeriod} />}
+        value={
+          combined ? (
+            <ResetPeriodDisplay resetPeriod={entitlement.resetPeriod} />
+          ) : (
+            <EntitlementResetPeriodField {...fieldProps} />
+          )
+        }
       />
       {entitlement.resetPeriod ? (
         <DetailCard.Row
@@ -157,29 +169,19 @@ const formatUnitPair = (
   );
 };
 
-// Unit labels only apply to NUMBER entitlements; the sale-unit and calculation
-// rows share the same `saleUnit` guard so a partial sale trio never orphans a
-// calculation row without its sale-unit row.
+// Unit labels apply to the number family, whose form edits them; both rows are
+// edited in place, and the calculation row follows the sale unit.
 export function UnitRows({
-  entitlement,
   locale,
-  notAvailableLabel,
-}: {
-  entitlement: Entitlement;
-  locale: string;
-  notAvailableLabel: string;
-}) {
+  ...fieldProps
+}: EntitlementFieldProps & { locale: string }) {
   const { t } = useTranslation();
+  const { entitlement } = fieldProps;
 
-  if (entitlement.type !== 'NUMBER') {
+  if (!isNumberFamily(entitlement.type)) {
     return null;
   }
 
-  const baseUnit = formatUnitPair(
-    t,
-    entitlement.unitSingular,
-    entitlement.unitPlural,
-  );
   const saleUnit = formatUnitPair(
     t,
     entitlement.saleUnitSingular,
@@ -201,21 +203,13 @@ export function UnitRows({
   return (
     <>
       <DetailCard.Row
-        label={t(
-          'Pages.Entitlements.Detail.Overview.general.fields.baseUnit',
-          'Base unit',
-        )}
-        value={baseUnit ?? notAvailableLabel}
+        label={t('Pages.Entitlements.Detail.Overview.general.fields.baseUnit')}
+        value={<EntitlementBaseUnitField {...fieldProps} />}
       />
-      {saleUnit ? (
-        <DetailCard.Row
-          label={t(
-            'Pages.Entitlements.Detail.Overview.general.fields.saleUnit',
-            'Sale unit',
-          )}
-          value={saleUnit}
-        />
-      ) : null}
+      <DetailCard.Row
+        label={t('Pages.Entitlements.Detail.Overview.general.fields.saleUnit')}
+        value={<EntitlementSaleUnitField {...fieldProps} />}
+      />
       {calculation ? (
         <DetailCard.Row
           label={t(

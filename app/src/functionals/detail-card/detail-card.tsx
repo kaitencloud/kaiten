@@ -96,9 +96,10 @@ const Row = ({
   value,
   valueClassName,
 }: DetailCardRowProps) => (
+  // `group/detail-row` lets an inline editor show its pencil when the row is hovered.
   <div
     className={cn(
-      'flex justify-between gap-4',
+      'group/detail-row flex justify-between gap-4',
       align === 'start' ? 'items-start' : 'items-center',
       className,
     )}

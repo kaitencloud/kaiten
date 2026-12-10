@@ -1,9 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useCanPerform } from '@/domains/billing';
 import { AttioSyncCard } from '@/domains/crm-sync';
 import { metadataFieldsActiveQueryOptions } from '@/domains/metadata-fields';
 import type { MetadataFieldDescriptor } from '@/functionals/metadata-fields';
+import {
+  allCustomersOptions,
+  allLicensesOptions,
+} from '@/lib/api/all-pages-query-options';
 import { isInstanceDeployed } from '../../../../utils/instance-deployment.utils';
 import { formatDateTime } from '../../../../utils/instance-detail-overview.utils';
 import { InstanceDeploymentButton } from '../../../instance-deployment';
@@ -30,7 +35,17 @@ export const InstanceDetailOverviewTab = () => {
     createdByName,
     updatedByName,
     licenseProgress,
+    saveInstanceFields,
+    updateInstanceLifecycleStage,
+    updateInstanceMetadata,
   } = useInstanceDetail();
+  const mayUpdate = useCanPerform('instance.update');
+
+  // The choices of the customer and license editors. Read without suspending:
+  // the cards draw at once, and an editor opened before its list arrives shows
+  // a spinner.
+  const customers = useQuery({ ...allCustomersOptions(), enabled: mayUpdate });
+  const licenses = useQuery({ ...allLicensesOptions(), enabled: mayUpdate });
 
   // Read from the instance, not from the resolved release chain: a zone with
   // no release deployed on it is still a deployment.
@@ -57,9 +72,16 @@ export const InstanceDetailOverviewTab = () => {
         <InstanceInfoCard
           instance={instance}
           customerName={customer?.name}
+          customers={customers.data?.items ?? []}
+          isLoadingCustomers={customers.isPending}
           createdByName={createdByName}
           updatedByName={updatedByName}
           formatDateTime={(value) => formatDateTime(value, locale)}
+          onSaveFields={saveInstanceFields}
+          onSaveLifecycleStage={(lifecycleStage) =>
+            updateInstanceLifecycleStage({ lifecycleStage })
+          }
+          readOnly={!mayUpdate}
         />
 
         <AttioSyncCard
@@ -74,13 +96,18 @@ export const InstanceDetailOverviewTab = () => {
         <InstanceLicenseCard
           instance={instance}
           license={license}
+          licenses={licenses.data?.items ?? []}
+          isLoadingLicenses={licenses.isPending}
           licenseProgress={licenseProgress}
-          licenseSlug={instance.licenseSlug}
+          onSaveFields={saveInstanceFields}
+          readOnly={!mayUpdate}
         />
 
         <InstanceMetadataCard
           metadataFields={metadataFields}
           metadata={instance.metadata}
+          onSaveField={(key, value) => updateInstanceMetadata({ [key]: value })}
+          readOnly={!mayUpdate}
         />
       </div>
 
