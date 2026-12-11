@@ -31,7 +31,8 @@ export const FLAG_SIGNAL_ICONS = {
 } satisfies Record<SignalKind, typeof Clock>;
 
 export function FlagSignalBadges({
-  signals, reasons,
+  signals,
+  reasons,
 }: {
   signals: readonly SignalKind[];
   reasons?: Partial<Record<SignalKind, string[]>>;
@@ -55,7 +56,11 @@ export function FlagSignalBadges({
         </TooltipTrigger>
         <TooltipContent className="max-w-sm">
           {t(`Pages.FeatureFlags.Attention.explanations.${signal}`)}
-          {reasons?.[signal]?.length ? <p className="mt-1 font-mono text-xs">{reasons[signal]?.join(', ')}</p> : null}
+          {reasons?.[signal]?.length ? (
+            <p className="mt-1 font-mono text-xs">
+              {reasons[signal]?.join(', ')}
+            </p>
+          ) : null}
         </TooltipContent>
       </Tooltip>
     );

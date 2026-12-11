@@ -21,7 +21,14 @@ const featureFlagsSearchSchema = z.object({
 export const Route = createFileRoute('/feature-flags/')({
   component: FeatureFlagsComponent,
   validateSearch: (search) => featureFlagsSearchSchema.parse(search),
-  search: { middlewares: [stripSearchParams<z.infer<typeof featureFlagsSearchSchema>>({ view: 'table', range: '30d' })] },
+  search: {
+    middlewares: [
+      stripSearchParams<z.infer<typeof featureFlagsSearchSchema>>({
+        view: 'table',
+        range: '30d',
+      }),
+    ],
+  },
   loader: ({ context }) =>
     context.queryClient.ensureQueryData(featureFlagsQueryOptions),
 });

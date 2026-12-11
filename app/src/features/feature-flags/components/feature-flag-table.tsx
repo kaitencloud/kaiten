@@ -110,7 +110,12 @@ export function FeatureFlagsTable({
           defaultSort: 'desc',
           cellClassName: 'min-w-44 max-w-64 whitespace-normal',
         },
-        cell: ({ row }) => <FlagSignalBadges signals={row.original.signals} reasons={row.original.reasons} />,
+        cell: ({ row }) => (
+          <FlagSignalBadges
+            signals={row.original.signals}
+            reasons={row.original.reasons}
+          />
+        ),
       },
     ];
     if (evaluationsAvailable)

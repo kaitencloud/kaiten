@@ -124,9 +124,11 @@ function FlagVouchersReading({
             .filter((grant) => grant.flagSlug === flag.slug)
             .map(renderGrant)}
         </ul>
-        {voucher.startsAt ? <p className="text-xs text-muted-foreground">
-          {t(`${TEXT}.starts`, { date: utcDate(voucher.startsAt) })}
-        </p> : null}
+        {voucher.startsAt ? (
+          <p className="text-xs text-muted-foreground">
+            {t(`${TEXT}.starts`, { date: utcDate(voucher.startsAt) })}
+          </p>
+        ) : null}
         <p className="text-xs text-muted-foreground">
           {voucher.expiresAt
             ? t(`${TEXT}.expires`, { date: utcDate(voucher.expiresAt) })

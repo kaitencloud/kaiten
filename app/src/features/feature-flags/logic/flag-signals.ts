@@ -140,16 +140,31 @@ export function readFlag(context: SignalContext): FlagReading {
     evaluation: context.evaluation,
     reasons: {
       'unused-variant': unusedVariants(context).map((variant) => variant.name),
-      'names-licence-version': (context.flag.targetings ?? []).filter((rule) => /__kaiten\s*\.\s*license\s*\.\s*slug\b/.test(rule.rule)).map((rule) => rule.name),
+      'names-licence-version': (context.flag.targetings ?? [])
+        .filter((rule) =>
+          /__kaiten\s*\.\s*license\s*\.\s*slug\b/.test(rule.rule),
+        )
+        .map((rule) => rule.name),
       'rollout-running': rolloutRuleNames(context, 'running'),
       'rollout-scheduled': rolloutRuleNames(context, 'scheduled'),
       'rollout-complete': rolloutRuleNames(context, 'complete'),
-      'voucher-grant': grantingVouchers(context.flag, context.vouchers).filter((voucher) => voucher.status === 'ACTIVE').map((voucher) => voucher.name),
+      'voucher-grant': grantingVouchers(context.flag, context.vouchers)
+        .filter((voucher) => voucher.status === 'ACTIVE')
+        .map((voucher) => voucher.name),
     },
   };
 }
-function rolloutRuleNames(context: SignalContext, state: 'running' | 'scheduled' | 'complete') {
-  return (context.flag.targetings ?? []).filter((rule) => rule.type === 'rollout_date' && rolloutStateAt(rule, context.now) === state).map((rule) => rule.name);
+function rolloutRuleNames(
+  context: SignalContext,
+  state: 'running' | 'scheduled' | 'complete',
+) {
+  return (context.flag.targetings ?? [])
+    .filter(
+      (rule) =>
+        rule.type === 'rollout_date' &&
+        rolloutStateAt(rule, context.now) === state,
+    )
+    .map((rule) => rule.name);
 }
 
 export const SIGNAL_FILTERS: SignalFilter[] = [

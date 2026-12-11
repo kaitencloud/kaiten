@@ -102,6 +102,7 @@ import {
   createEmptyFeatureFlagsModel,
   createEvaluableFeatureFlagModel,
   createFeatureFlagsListModel,
+  createFeatureFlagsAttentionModel,
   createNumberFeatureFlagModel,
   createObjectFeatureFlagModel,
   createTargetingRulesFeatureFlagModel,
@@ -414,6 +415,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createPeriodicEntitlementModel,
   ],
   ['feature-flags/createFeatureFlagsListModel', createFeatureFlagsListModel],
+  [
+    'feature-flags/createFeatureFlagsAttentionModel',
+    createFeatureFlagsAttentionModel,
+  ],
   ['feature-flags/createEmptyFeatureFlagsModel', createEmptyFeatureFlagsModel],
   [
     'feature-flags/createEditableFeatureFlagModel',
