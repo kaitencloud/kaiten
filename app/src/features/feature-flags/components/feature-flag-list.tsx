@@ -156,11 +156,13 @@ export function FeatureFlagList({
   return (
     <FilterTableLayout columnChooser="feature-flags" controller={controller}>
       <FilterTableLayout.Toolbar className="shrink-0">
-        <FilterTableLayout.ToolbarRow>
+        <FilterTableLayout.ToolbarRow className="md:items-center">
           <FilterTableLayout.Search
             filterId="name"
-            inputClassName="w-full sm:w-[300px]"
-            trailing={period}
+            inputClassName="w-full min-w-0 sm:w-auto sm:min-w-[100px] sm:max-w-[300px] sm:flex-[1_1_100px]"
+            trailing={
+              period ? <div className="sm:shrink-0">{period}</div> : undefined
+            }
           >
             <FilterToolbarQuickAccessFilters className="sm:shrink-0" />
           </FilterTableLayout.Search>
