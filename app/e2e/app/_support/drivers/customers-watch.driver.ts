@@ -1,16 +1,48 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-/** The customers to watch: one row per customer, opened to list its instances. */
+/**
+ * The customers to watch, a view of the Customers page chosen with its view switch (or
+ * `?view=watch`): one row per customer, opened to list its instances.
+ */
 export class CustomersWatchDriver {
   constructor(private readonly page: Page) {}
 
+  /** Opens the page on the watch view through its address; `search` is what goes beside `?view=watch`, as `?level=act`. */
   async goto(search = '') {
-    await this.page.goto(`/customers/watch${search}`);
+    await this.page.goto(
+      `/customers?view=watch${search ? `&${search.replace(/^\?/, '')}` : ''}`,
+    );
+    await this.expectLoaded();
+  }
+
+  async expectLoaded() {
+    await expect(this.viewButton('watch')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await expect(
-      this.page.getByRole('heading', {
-        name: /Customers to watch|Clients à surveiller/,
-      }),
+      this.page.getByRole('heading', { name: /^(Customers|Clients)$/ }),
     ).toBeVisible();
+  }
+
+  /** The switch of the views, in the toolbar. */
+  viewSwitch(): Locator {
+    return this.page.getByRole('group', {
+      name: /Customers view|Affichage des clients/,
+    });
+  }
+
+  /** One button of the switch: `table` or `watch`, in either language. */
+  viewButton(view: 'table' | 'watch'): Locator {
+    return this.viewSwitch().getByRole('button', {
+      name:
+        view === 'table' ? /^(Table|Tableau)$/ : /^(To watch|À surveiller)$/,
+    });
+  }
+
+  /** Presses a button of the switch. */
+  async choose(view: 'table' | 'watch') {
+    await this.viewButton(view).click();
   }
 
   header(name: string): Locator {

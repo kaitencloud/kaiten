@@ -937,8 +937,12 @@ export default {
         customers: 'Customers',
         instances: 'Instances',
         checkoutSessions: 'Checkouts',
-        watch: 'To watch',
         hosts: 'Hosts',
+      },
+      Views: {
+        label: 'Customers view',
+        table: 'Table',
+        watch: 'To watch',
       },
       CheckoutSessions: {
         title: 'Checkouts',
@@ -1205,8 +1209,6 @@ export default {
         },
       },
       Watch: {
-        title: 'Customers to watch',
-        subtitle: 'The signals of their instances, gathered by customer',
         level: {
           act: 'To act on',
           look: 'To look at',

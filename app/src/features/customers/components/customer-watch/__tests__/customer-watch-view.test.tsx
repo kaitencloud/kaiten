@@ -14,7 +14,7 @@ import { WATCH_INSTANCES } from '@/test-fixtures/customer-watch-fixtures';
 import { useFixedDate } from '@/test-fixtures/fixed-date';
 import { buildDashboardSummary } from '../../../../../../e2e/app/_support/model/dashboard-summary';
 import type { CustomersWatchSearch } from '../../../schemas/customers-watch-search.schema';
-import { CustomerWatchPageContent } from '../customer-watch-page-content';
+import { CustomerWatchView } from '../customer-watch-view';
 
 // The page that follows the period of its address: what it draws from the readings of
 // one period stays while the next is read, and the control that chooses the period is
@@ -33,15 +33,12 @@ const stable = vi.hoisted(() => ({
 }));
 
 vi.mock('@/domains/billing', () => ({
-  useCheckoutSessionsOffered: () => false,
   useInstancesBilling: () => stable.billing,
 }));
 vi.mock('@/domains/customer-management', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/domains/customer-management')>()),
-  useCustomersSectionTabs: () => [],
   useInstancesWithRelations: () => stable.instances,
 }));
-vi.mock('@/functionals/route-tabs', () => ({ RouteTabs: () => null }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to }: { children: ReactNode; to: string }) => (
     <a href={to}>{children}</a>
@@ -89,7 +86,7 @@ function renderPage(search: CustomersWatchSearch) {
   const client = new QueryClient();
   const tree = (current: CustomersWatchSearch) => (
     <QueryClientProvider client={client}>
-      <CustomerWatchPageContent
+      <CustomerWatchView
         onSearchChange={onSearchChange}
         search={current}
       />
@@ -124,7 +121,7 @@ beforeEach(() => {
 
 useBillingTexts();
 
-describe('CustomerWatchPageContent when the period changes', () => {
+describe('CustomerWatchView when the period changes', () => {
   it('keeps the control, its focus, the window, the counts and the narrowing while the next period is read', async () => {
     const release = answerSummaries({ held: ['90d'] });
     const page = renderPage({ level: 'act', range: '30d' });

@@ -28,9 +28,3 @@ export const DEFAULT_WATCH_SEARCH: CustomersWatchSearch = {
   level: undefined,
   range: DEFAULT_WATCH_RANGE,
 };
-
-export function readCustomersWatchSearch(
-  search: unknown,
-): CustomersWatchSearch {
-  return customersWatchSearchSchema.parse(search);
-}

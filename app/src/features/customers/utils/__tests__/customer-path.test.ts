@@ -7,12 +7,11 @@ import {
 } from '../customer-path';
 
 describe('the slugs a static route of /customers shadows', () => {
-  it('are the four paths below /customers that are no customer', () => {
+  it('are the three paths below /customers that are no customer', () => {
     expect([...SHADOWED_CUSTOMER_SLUGS].sort()).toEqual([
       'checkout-sessions',
       'instances',
       'new',
-      'watch',
     ]);
     expect(isShadowedCustomerSlug('checkout-sessions')).toBe(true);
     expect(isShadowedCustomerSlug('acme-corp')).toBe(false);
@@ -28,7 +27,7 @@ describe('getCustomerDetailTarget', () => {
     });
   });
 
-  it.each(['checkout-sessions', 'new', 'watch'])(
+  it.each(['checkout-sessions', 'new'])(
     'leads to the page of %s under /overview, which its own address is not',
     (slug) => {
       expect(getCustomerDetailTarget(slug)).toEqual({

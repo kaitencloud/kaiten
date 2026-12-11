@@ -28,7 +28,6 @@ import { Route as CustomersIndexRouteImport } from './routes/customers/index'
 import { Route as CustomersCustomerSlugRouteRouteImport } from './routes/customers/$customerSlug/route'
 import { Route as CustomersCheckoutSessionsRouteImport } from './routes/customers/checkout-sessions'
 import { Route as CustomersInstancesRouteRouteImport } from './routes/customers/instances/route'
-import { Route as CustomersWatchRouteImport } from './routes/customers/watch'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as FeatureFlagsIndexRouteImport } from './routes/feature-flags/index'
 import { Route as FeatureFlagsFeatureFlagSlugRouteRouteImport } from './routes/feature-flags/$featureFlagSlug/route'
@@ -248,11 +247,6 @@ const CustomersCheckoutSessionsRoute =
 const CustomersInstancesRouteRoute = CustomersInstancesRouteRouteImport.update({
   id: '/instances',
   path: '/instances',
-  getParentRoute: () => CustomersRouteRoute,
-} as any)
-const CustomersWatchRoute = CustomersWatchRouteImport.update({
-  id: '/watch',
-  path: '/watch',
   getParentRoute: () => CustomersRouteRoute,
 } as any)
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
@@ -983,7 +977,6 @@ export interface FileRoutesByFullPath {
   '/releases/deployment-zones': typeof ReleasesDeploymentZonesRouteRouteWithChildren
   '/releases/deployments': typeof ReleasesDeploymentsRouteRouteWithChildren
   '/customers/checkout-sessions': typeof CustomersCheckoutSessionsRoute
-  '/customers/watch': typeof CustomersWatchRoute
   '/settings/access': typeof SettingsAccessRoute
   '/settings/beta-features': typeof SettingsBetaFeaturesRoute
   '/settings/billing': typeof SettingsBillingRoute
@@ -1109,7 +1102,6 @@ export interface FileRoutesByTo {
   '/releases/deployment-zones': typeof ReleasesDeploymentZonesRouteRouteWithChildren
   '/releases/deployments': typeof ReleasesDeploymentsRouteRouteWithChildren
   '/customers/checkout-sessions': typeof CustomersCheckoutSessionsRoute
-  '/customers/watch': typeof CustomersWatchRoute
   '/settings/access': typeof SettingsAccessRoute
   '/settings/beta-features': typeof SettingsBetaFeaturesRoute
   '/settings/billing': typeof SettingsBillingRoute
@@ -1247,7 +1239,6 @@ export interface FileRoutesById {
   '/releases/deployment-zones': typeof ReleasesDeploymentZonesRouteRouteWithChildren
   '/releases/deployments': typeof ReleasesDeploymentsRouteRouteWithChildren
   '/customers/checkout-sessions': typeof CustomersCheckoutSessionsRoute
-  '/customers/watch': typeof CustomersWatchRoute
   '/settings/access': typeof SettingsAccessRoute
   '/settings/beta-features': typeof SettingsBetaFeaturesRoute
   '/settings/billing': typeof SettingsBillingRoute
@@ -1393,7 +1384,6 @@ export interface FileRouteTypes {
     | '/releases/deployment-zones'
     | '/releases/deployments'
     | '/customers/checkout-sessions'
-    | '/customers/watch'
     | '/settings/access'
     | '/settings/beta-features'
     | '/settings/billing'
@@ -1519,7 +1509,6 @@ export interface FileRouteTypes {
     | '/releases/deployment-zones'
     | '/releases/deployments'
     | '/customers/checkout-sessions'
-    | '/customers/watch'
     | '/settings/access'
     | '/settings/beta-features'
     | '/settings/billing'
@@ -1656,7 +1645,6 @@ export interface FileRouteTypes {
     | '/releases/deployment-zones'
     | '/releases/deployments'
     | '/customers/checkout-sessions'
-    | '/customers/watch'
     | '/settings/access'
     | '/settings/beta-features'
     | '/settings/billing'
@@ -1949,13 +1937,6 @@ declare module '@tanstack/react-router' {
       path: '/instances'
       fullPath: '/customers/instances'
       preLoaderRoute: typeof CustomersInstancesRouteRouteImport
-      parentRoute: typeof CustomersRouteRoute
-    }
-    '/customers/watch': {
-      id: '/customers/watch'
-      path: '/watch'
-      fullPath: '/customers/watch'
-      preLoaderRoute: typeof CustomersWatchRouteImport
       parentRoute: typeof CustomersRouteRoute
     }
     '/dashboard/': {
@@ -2977,7 +2958,6 @@ interface CustomersRouteRouteChildren {
   CustomersCustomerSlugRouteRoute: typeof CustomersCustomerSlugRouteRouteWithChildren
   CustomersInstancesRouteRoute: typeof CustomersInstancesRouteRouteWithChildren
   CustomersCheckoutSessionsRoute: typeof CustomersCheckoutSessionsRoute
-  CustomersWatchRoute: typeof CustomersWatchRoute
   CustomersIndexRoute: typeof CustomersIndexRoute
   CustomersNewIndexRoute: typeof CustomersNewIndexRoute
 }
@@ -2986,7 +2966,6 @@ const CustomersRouteRouteChildren: CustomersRouteRouteChildren = {
   CustomersCustomerSlugRouteRoute: CustomersCustomerSlugRouteRouteWithChildren,
   CustomersInstancesRouteRoute: CustomersInstancesRouteRouteWithChildren,
   CustomersCheckoutSessionsRoute: CustomersCheckoutSessionsRoute,
-  CustomersWatchRoute: CustomersWatchRoute,
   CustomersIndexRoute: CustomersIndexRoute,
   CustomersNewIndexRoute: CustomersNewIndexRoute,
 }

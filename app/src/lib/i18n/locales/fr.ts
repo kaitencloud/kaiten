@@ -967,8 +967,12 @@ export default {
         customers: 'Clients',
         instances: 'Instances',
         checkoutSessions: 'Checkouts',
-        watch: 'À surveiller',
         hosts: 'Hôtes',
+      },
+      Views: {
+        label: 'Affichage des clients',
+        table: 'Tableau',
+        watch: 'À surveiller',
       },
       CheckoutSessions: {
         title: 'Checkouts',
@@ -1236,8 +1240,6 @@ export default {
         },
       },
       Watch: {
-        title: 'Clients à surveiller',
-        subtitle: 'Les signaux de leurs instances, réunis par client',
         level: {
           act: 'À traiter',
           look: 'À regarder',

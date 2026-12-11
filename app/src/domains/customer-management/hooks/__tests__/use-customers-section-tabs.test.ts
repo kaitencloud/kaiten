@@ -7,28 +7,25 @@ const tabsWith = (checkoutsOffered: boolean) =>
     .current;
 
 describe('useCustomersSectionTabs', () => {
-  it('lists the customers, the instances and the customers to watch, with the checkouts before the last where they are offered', () => {
+  it('lists the customers and the instances, and the checkouts after them where they are offered', () => {
     const tabs = tabsWith(true);
 
     expect(tabs.map(({ id }) => id)).toEqual([
       'customers',
       'instances',
       'checkout-sessions',
-      'watch',
     ]);
     expect(tabs.map(({ to }) => to)).toEqual([
       '/customers',
       '/customers/instances',
       '/customers/checkout-sessions',
-      '/customers/watch',
     ]);
   });
 
-  it('lists no checkouts where they are not offered', () => {
+  it('lists only the customers and the instances where the checkouts are not offered', () => {
     expect(tabsWith(false).map(({ id }) => id)).toEqual([
       'customers',
       'instances',
-      'watch',
     ]);
   });
 });

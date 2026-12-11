@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { InstanceSignals } from '@/domains/instance-signals';
 import {
@@ -10,7 +10,11 @@ import { createWatchColumns } from './watch-columns';
 import type { CustomerEntry, WatchEntry } from './watch-entries';
 
 type WatchTableProps = {
+  /** The actions of the toolbar, at its right. */
+  actions?: ReactNode;
   complete: boolean;
+  /** What sits between the toolbar and the table: the period and the counts. */
+  controls?: ReactNode;
   /** The customers, the most urgent first, and the instances of each one level down. */
   entries: CustomerEntry[];
   signals: InstanceSignals;
@@ -23,9 +27,16 @@ const getSubRows = (entry: WatchEntry) =>
 /**
  * One row per customer, opened to list its instances. It keeps the order it is
  * given, which is the order of urgency, until a column is sorted; the search
- * matches a customer by its name.
+ * matches a customer by its name. The toolbar is the page's: the search and the Columns
+ * button on its left (the table has no filter beyond the name), the actions on its right.
  */
-export function WatchTable({ complete, entries, signals }: WatchTableProps) {
+export function WatchTable({
+  actions,
+  complete,
+  controls,
+  entries,
+  signals,
+}: WatchTableProps) {
   const { t } = useTranslation();
   const columns = useMemo(
     () => createWatchColumns(t, signals, complete),
@@ -57,10 +68,14 @@ export function WatchTable({ complete, entries, signals }: WatchTableProps) {
       <FilterTableLayout.Toolbar>
         <FilterTableLayout.ToolbarRow>
           <FilterTableLayout.Search filterId="name" />
+          {actions}
         </FilterTableLayout.ToolbarRow>
         <FilterTableLayout.Filters />
       </FilterTableLayout.Toolbar>
-      <FilterTableLayout.Content>
+      {controls ? (
+        <div className="mt-4 flex shrink-0 flex-col gap-3">{controls}</div>
+      ) : null}
+      <FilterTableLayout.Content className={controls ? 'mt-4' : undefined}>
         <DataTable<WatchEntry>
           bodyScrollable
           className="h-full"

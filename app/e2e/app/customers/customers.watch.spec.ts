@@ -210,7 +210,7 @@ test.describe('the customers to watch', () => {
     );
 
     await watch.press('act').click();
-    await expect(page).toHaveURL(/\?level=act$/);
+    await expect(page).toHaveURL(/\?view=watch&level=act$/);
     await expect(watch.press('act')).toHaveAttribute('aria-pressed', 'true');
     await expect
       .poll(() => watch.customerNames())
@@ -219,7 +219,7 @@ test.describe('the customers to watch', () => {
     await expect(watch.card('look')).toHaveAttribute('data-count', '1');
 
     await watch.press('look').click();
-    await expect(page).toHaveURL(/\?level=look$/);
+    await expect(page).toHaveURL(/\?view=watch&level=look$/);
     await expect.poll(() => watch.customerNames()).toEqual(['Soylent']);
     await watch.press('look').click();
     await expect(page).not.toHaveURL(/level=/);
@@ -266,24 +266,91 @@ test.describe('the customers to watch', () => {
       'Reports and reads from Sep 8, 2026',
     );
     await watch.period('7 days').click();
-    await expect(page).toHaveURL(/\?range=7d$/);
+    await expect(page).toHaveURL(/\?view=watch&range=7d$/);
     await expect(watch.windowSentence()).toContainText('Oct 1, 2026');
     await expect(watch.customerRow('Hooli')).toContainText('since Oct 1, 2026');
   });
 
-  test('is a tab of the customers section, beside the others', async ({
+  test('is a view of the Customers page, chosen with its view switch, and not a tab', async ({
     page,
   }) => {
     await install(page);
     await page.goto('/customers');
+    const watch = new CustomersWatchDriver(page);
 
-    await page.getByRole('link', { name: 'To watch' }).click();
-
-    await expect(page).toHaveURL(/\/customers\/watch$/);
-    await expect(page.getByRole('link', { name: 'To watch' })).toHaveAttribute(
-      'aria-current',
-      /.+/,
+    // The tabs of the section are Customers, Instances and Checkouts; the table is the view.
+    await expect(page.getByRole('link', { name: 'To watch' })).toHaveCount(0);
+    await expect(watch.viewButton('table')).toHaveAttribute(
+      'aria-pressed',
+      'true',
     );
+    const switchBox = await watch.viewSwitch().boundingBox();
+
+    await watch.choose('watch');
+
+    await expect(page).toHaveURL(/\/customers\?view=watch$/);
+    await watch.expectLoaded();
+    await expect
+      .poll(() => watch.customerNames())
+      .toEqual(['Initech', 'Hooli', 'Soylent', 'Globex', 'Umbrella']);
+    // The title, the tabs and the switch do not move, and the focus is where it was.
+    expect(await watch.viewSwitch().boundingBox()).toEqual(switchBox);
+    await expect(watch.viewButton('watch')).toBeFocused();
+    await expect(page.getByRole('link', { name: 'New Customer' })).toBeVisible();
+
+    await watch.choose('table');
+
+    await expect(page).toHaveURL(/\/customers$/);
+    await expect(watch.viewButton('table')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(await watch.viewSwitch().boundingBox()).toEqual(switchBox);
+    await expect(watch.viewButton('table')).toBeFocused();
+  });
+
+  test('keeps the period and the level beside the view in the address, and drops them on the table', async ({
+    page,
+  }) => {
+    await install(page);
+    const watch = new CustomersWatchDriver(page);
+
+    await watch.goto('?range=90d&level=act');
+    await expect(page).toHaveURL(/\/customers\?view=watch&range=90d&level=act$/);
+    await expect
+      .poll(() => watch.customerNames())
+      .toEqual(['Initech', 'Hooli']);
+
+    await watch.choose('table');
+
+    await expect(page).toHaveURL(/\/customers$/);
+    await page.goto('/customers?range=7d&level=act');
+    await expect(watch.viewButton('table')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page).not.toHaveURL(/range|level/);
+  });
+
+  test('has the toolbar of each view: the search and the Filter menu of the table, the search and the columns of the watch view, and the same switch and New Customer in both', async ({
+    page,
+  }) => {
+    await install(page);
+    const watch = new CustomersWatchDriver(page);
+    await page.goto('/customers');
+
+    await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { exact: true, name: 'Filter' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Columns/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'New Customer' })).toBeVisible();
+
+    await watch.choose('watch');
+    await watch.expectLoaded();
+
+    await expect(page.getByRole('textbox', { name: 'Customer' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Columns/ })).toBeVisible();
+    await expect(page.getByRole('button', { exact: true, name: 'Filter' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'New Customer' })).toBeVisible();
   });
 });
 

@@ -1,10 +1,9 @@
 import { Badge } from '@/components/ui/badge';
 import { useRouter } from '@tanstack/react-router';
-import { useMemo } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useActionAccess, useCanPerform } from '@/domains/billing';
+import { useActionAccess } from '@/domains/billing';
 import { IntegrationSyncBadge } from '@/domains/crm-sync';
-import { GradientButton } from '@/components/gradient-button';
 import {
   type FilterFieldDefinition,
   useFilterBuilder,
@@ -23,6 +22,8 @@ import { CustomerInstancesDisplay } from './customer-instances-display';
 import { CustomerTableActions } from './customer-table-actions';
 
 type CustomersTableProps = {
+  /** The actions of the toolbar, at its right: the page's, the same in every view. */
+  actions?: ReactNode;
   customers: Customer[];
 };
 
@@ -50,9 +51,8 @@ function CustomerLicenseTypesCell({
   );
 }
 
-export const CustomersTable = ({ customers }: CustomersTableProps) => {
+export const CustomersTable = ({ actions, customers }: CustomersTableProps) => {
   const { t } = useTranslation();
-  const mayCreate = useCanPerform('customers.create');
   const deletion = useActionAccess('customers.delete');
   // There until the token says the session may not delete: drawn once the scopes are known it
   // would rebuild the columns under whatever is open.
@@ -193,14 +193,7 @@ export const CustomersTable = ({ customers }: CustomersTableProps) => {
       <FilterTableLayout.Toolbar>
         <FilterTableLayout.ToolbarRow>
           <FilterTableLayout.Search filterId="name" />
-          <FilterTableLayout.Actions>
-            {mayCreate ? (
-              <GradientButton
-                to="/customers/new"
-                label={t('Pages.Customers.Mutation.titleNew')}
-              />
-            ) : null}
-          </FilterTableLayout.Actions>
+          {actions}
         </FilterTableLayout.ToolbarRow>
         <FilterTableLayout.Filters />
       </FilterTableLayout.Toolbar>

@@ -20,7 +20,7 @@ describe('where a customer comes back to from a page Stripe hosts', () => {
 });
 
 describe('where a customer whose slug a static route of /customers takes comes back to', () => {
-  it.each(['checkout-sessions', 'new', 'watch'])(
+  it.each(['checkout-sessions', 'new'])(
     'is the page of %s under /overview, not the list or the dialog its slug alone would reach',
     (slug) => {
       expect(getCustomerReturnUrl(slug)).toBe(

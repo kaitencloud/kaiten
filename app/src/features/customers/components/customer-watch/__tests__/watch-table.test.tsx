@@ -68,7 +68,7 @@ describe('WatchTable', () => {
   });
 
   it.each([
-    ['watch', '/customers/watch/overview'],
+    ['watch', '/customers/watch'],
     ['new', '/customers/new/overview'],
     ['checkout-sessions', '/customers/checkout-sessions/overview'],
     ['acme', '/customers/acme'],
