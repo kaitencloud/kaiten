@@ -1,5 +1,9 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { createFileRoute, stripSearchParams, type SearchSchemaInput } from '@tanstack/react-router';
+import {
+  createFileRoute,
+  stripSearchParams,
+  type SearchSchemaInput,
+} from '@tanstack/react-router';
 import {
   FeatureFlagsPageContent,
   featureFlagsQueryOptions,
@@ -12,7 +16,8 @@ import { type DashboardSummaryRange } from '@/domains/instance-standing';
 
 export const Route = createFileRoute('/feature-flags/')({
   component: FeatureFlagsComponent,
-  validateSearch: (search: FeatureFlagsSearchInput & SearchSchemaInput) => readFeatureFlagsSearch(search),
+  validateSearch: (search: FeatureFlagsSearchInput & SearchSchemaInput) =>
+    readFeatureFlagsSearch(search),
   search: {
     middlewares: [
       stripSearchParams<FeatureFlagsSearch>({
