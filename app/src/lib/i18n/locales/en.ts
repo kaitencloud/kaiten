@@ -583,9 +583,6 @@ export default {
       },
       range: {
         label: 'Period',
-        '7d': '7 days',
-        '30d': '30 days',
-        '90d': '90 days',
         asOf: 'As of {{time}}',
         cut: {
           usageHistory_one:
@@ -8478,6 +8475,8 @@ export default {
         '7d': '7 days',
         '30d': '30 days',
         '90d': '90 days',
+        last_one: 'Reports and reads over the last day',
+        last_other: 'Reports and reads over the last {{count}} days',
         read: {
           full: 'Reports and reads from {{from}}',
           usageShort:

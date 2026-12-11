@@ -391,7 +391,10 @@ test.describe('the reads that are missing', () => {
     for (const signal of ['atLimit', 'watch', 'silent']) {
       await expect(list.signalCard(signal)).toHaveCount(0);
     }
-    await expect(list.windowSentence()).toHaveCount(0);
+    // No window is known: the selected period says what it reads, and nothing more.
+    await expect(list.windowSentence()).toHaveText(
+      'Reports and reads over the last 30 days',
+    );
     // What does not need the summary is still there.
     await expect(list.header('Term end')).toBeVisible();
     await expect(list.header('Next due date')).toBeVisible();

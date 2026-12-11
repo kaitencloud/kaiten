@@ -7,7 +7,7 @@ What the console says of an instance beyond what the instance is: when its licen
 ```txt
 app/src/domains/instance-signals/
 ├── components/
-│   ├── standing-period-control.tsx # 7, 30 or 90 days, and the window really read
+│   ├── standing-period-control.tsx # 7, 30 or 90 days (a `SegmentedControl`); each period's tooltip and description say its window
 │   ├── term-end-cell.tsx         # a term and its distance
 │   ├── headline-meter.tsx        # "Seats: 45 of 50"
 │   ├── last-activity-text.tsx    # the last report or read, or what the window leaves unsaid
@@ -53,4 +53,4 @@ Three things are product choices and are in one named place each, with a comment
 
 ## Tests
 
-`__tests__/`: `term-end-cell.test.tsx` and `standing-period-control.test.tsx` (the cells in each case, the window sentences), `term.test.ts` (the three cases, the boundary days, UTC against the clock), `subscription-dates.test.ts` (the three forms of the next due date, the trial), `signals.test.ts` (each count equal to the rows its predicate filters to, and which counts drop without which read), `customer-figures.test.ts`, `customer-watch.test.ts` (each signal alone and the level it gives, the order of the statuses, a maintenance shown and not counted, the order of the customers, every missing read, an instance the summary does not list, a customer with no instance) and `use-instance-signals.test.tsx` (the reads joined, the columns and counts that drop without billing and without the standing, a refused summary, a session without a scope).
+`__tests__/`: `term-end-cell.test.tsx` and `standing-period-control.test.tsx` (the control in each case: the pressed state, and the tooltip and description of the selected period, of a cached one and of one not loaded, with the retention variants), `term.test.ts` (the three cases, the boundary days, UTC against the clock), `subscription-dates.test.ts` (the three forms of the next due date, the trial), `signals.test.ts` (each count equal to the rows its predicate filters to, and which counts drop without which read), `customer-figures.test.ts`, `customer-watch.test.ts` (each signal alone and the level it gives, the order of the statuses, a maintenance shown and not counted, the order of the customers, every missing read, an instance the summary does not list, a customer with no instance) and `use-instance-signals.test.tsx` (the reads joined, the columns and counts that drop without billing and without the standing, a refused summary, a session without a scope).

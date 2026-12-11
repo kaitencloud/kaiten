@@ -62,24 +62,24 @@ export function CustomerWatchView({
       actions={actions}
       complete={watch.complete}
       controls={
-        <>
-          {signals.standing.canChoosePeriod ? (
-            <StandingPeriodControl
-              isPending={signals.standing.isRefreshing}
-              onChange={(range) => onSearchChange?.({ range })}
-              value={search.range}
-              window={signals.standing.window}
-            />
-          ) : null}
-          <WatchCounts
-            active={search.level as CustomerLevel | undefined}
-            complete={watch.complete}
-            counts={watch.counts}
-            onChange={(level) => onSearchChange?.({ level })}
-          />
-        </>
+        <WatchCounts
+          active={search.level as CustomerLevel | undefined}
+          complete={watch.complete}
+          counts={watch.counts}
+          onChange={(level) => onSearchChange?.({ level })}
+        />
       }
       entries={entries}
+      period={
+        signals.standing.canChoosePeriod ? (
+          <StandingPeriodControl
+            isPending={signals.standing.isRefreshing}
+            onChange={(range) => onSearchChange?.({ range })}
+            value={search.range}
+            window={signals.standing.window}
+          />
+        ) : undefined
+      }
       signals={signals}
     />
   );

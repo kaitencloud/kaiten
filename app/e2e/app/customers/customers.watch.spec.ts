@@ -388,7 +388,10 @@ test.describe('the reads that are missing', () => {
     await expect(watch.card('calm')).toContainText(
       'Customers with no known signal',
     );
-    await expect(watch.windowSentence()).toHaveCount(0);
+    // No window is known: the selected period says what it reads, and nothing more.
+    await expect(watch.windowSentence()).toHaveText(
+      'Reports and reads over the last 30 days',
+    );
     await expect(page.getByRole('alert')).toHaveCount(0);
   });
 

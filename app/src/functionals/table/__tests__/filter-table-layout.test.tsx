@@ -1,4 +1,5 @@
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vite-plus/test';
 import { useFilterBuilder } from '@/functionals/filters';
 import { FilterTableLayout } from '..';
@@ -9,9 +10,11 @@ import { FilterTableLayout } from '..';
 function Layout({
   stacked,
   contentClassName,
+  trailing,
 }: {
   contentClassName?: string;
   stacked?: boolean;
+  trailing?: ReactNode;
 }) {
   const controller = useFilterBuilder({
     data: [{ name: 'a' }],
@@ -30,7 +33,7 @@ function Layout({
     <FilterTableLayout controller={controller} stacked={stacked}>
       <FilterTableLayout.Toolbar>
         <FilterTableLayout.ToolbarRow>
-          <FilterTableLayout.Search filterId="name" />
+          <FilterTableLayout.Search filterId="name" trailing={trailing} />
         </FilterTableLayout.ToolbarRow>
       </FilterTableLayout.Toolbar>
       <FilterTableLayout.Controls>
@@ -83,5 +86,19 @@ describe('FilterTableLayout spacing', () => {
 
     expect(part(container, 'filter-table-layout')).toHaveClass('pt-4');
     expect(part(container, 'filter-table-layout')).not.toHaveClass('pt-6');
+  });
+
+  it('gives a control the place after the search on the toolbar line, and no line of its own', () => {
+    const { container } = render(<Layout trailing={<button type="button">period</button>} />);
+
+    const toolbar = part(container, 'filter-table-toolbar');
+    const search = toolbar.querySelector('input') as HTMLElement;
+    const control = screen.getByRole('button', { name: 'period' });
+    // In the same group as the search, after it, inside the one row of the toolbar.
+    expect(control.parentElement?.contains(search)).toBe(true);
+    expect(
+      search.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(toolbar.children).toHaveLength(1);
   });
 });

@@ -48,8 +48,17 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 // What the table is told to narrow to is what matters here, not the table.
 vi.mock('../instance-table', () => ({
-  InstancesTable: ({ activeSignal }: { activeSignal?: string }) => (
-    <div data-active={activeSignal ?? ''} data-testid="table" />
+  InstancesTable: ({
+    activeSignal,
+    period,
+  }: {
+    activeSignal?: string;
+    period?: ReactNode;
+  }) => (
+    <div data-active={activeSignal ?? ''} data-testid="table">
+      {/* The period is on the toolbar's line, which the table draws. */}
+      <div role="toolbar">{period}</div>
+    </div>
   ),
 }));
 
@@ -138,7 +147,7 @@ describe('InstancesPageContent when the period changes', () => {
   it('keeps the control, its focus, the window, the standing counts and the narrowing while the next period is read', async () => {
     const release = answerSummaries({ held: ['90d'] });
     const page = renderPage({ range: '30d', signal: 'atLimit' });
-    await screen.findByTestId('standing-window');
+    await waitFor(() => expect(screen.getByTestId('standing-window')).toHaveTextContent(/Reports and reads from/));
     // The count of the standing is drawn, and the list is narrowed to it.
     expect(screen.getByTestId('instance-signal-atLimit')).toBeInTheDocument();
     expect(screen.getByTestId('table')).toHaveAttribute('data-active', 'atLimit');
@@ -151,7 +160,9 @@ describe('InstancesPageContent when the period changes', () => {
     expect(control).toHaveFocus();
     expect(control).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('standing-period-pending')).toBeInTheDocument();
-    expect(screen.getByTestId('standing-window')).toBeInTheDocument();
+    // The period being read says what it reads, and the one the readings are of says its window.
+    expect(screen.getByTestId('standing-window')).toHaveTextContent(/over the last 90 days/);
+    expect(screen.getByTestId('standing-window-30d')).toHaveTextContent(/Reports and reads from/);
     expect(screen.getByTestId('instance-signal-atLimit')).toBeInTheDocument();
     // Still narrowed: the whole list does not flash back.
     expect(screen.getByTestId('table')).toHaveAttribute('data-active', 'atLimit');
@@ -167,18 +178,19 @@ describe('InstancesPageContent when the period changes', () => {
   it('still draws the control when the read of the next period is refused, and lets another be pressed', async () => {
     answerSummaries({ refused: ['7d'] });
     const page = renderPage({ range: '30d', signal: undefined });
-    await screen.findByTestId('standing-window');
+    await waitFor(() => expect(screen.getByTestId('standing-window')).toHaveTextContent(/Reports and reads from/));
 
     page.follow({ range: '7d', signal: undefined });
-    await waitFor(() => expect(screen.queryByTestId('standing-window')).toBeNull());
+    // The read is refused: the standing counts go, the period and what it reads stay.
+    await waitFor(() => expect(screen.queryByTestId('instance-signal-atLimit')).toBeNull());
+    expect(screen.getByTestId('standing-window')).toHaveTextContent(/over the last 7 days/);
 
-    expect(screen.queryByTestId('instance-signal-atLimit')).toBeNull();
     expect(period('7 days')).toHaveAttribute('aria-pressed', 'true');
     await userEvent.setup().click(period('90 days'));
     expect(page.onSearchChange).toHaveBeenCalledWith({ range: '90d' });
 
     page.follow({ range: '90d', signal: undefined });
-    await screen.findByTestId('standing-window');
+    await waitFor(() => expect(screen.getByTestId('standing-window')).toHaveTextContent(/Reports and reads from/));
     expect(screen.getByTestId('instance-signal-atLimit')).toBeInTheDocument();
   });
 });

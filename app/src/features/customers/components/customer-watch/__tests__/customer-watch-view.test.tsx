@@ -125,7 +125,7 @@ describe('CustomerWatchView when the period changes', () => {
   it('keeps the control, its focus, the window, the counts and the narrowing while the next period is read', async () => {
     const release = answerSummaries({ held: ['90d'] });
     const page = renderPage({ level: 'act', range: '30d' });
-    await screen.findByTestId('standing-window');
+    await waitFor(() => expect(screen.getByTestId('standing-window')).toHaveTextContent(/Reports and reads from/));
     expect(rowNames()).toEqual(['Delta', 'Hotel']);
     const counts = screen.getByTestId('customer-level-act').getAttribute('data-count');
     const control = period('90 days');
@@ -138,7 +138,9 @@ describe('CustomerWatchView when the period changes', () => {
     expect(control).toHaveFocus();
     expect(control).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('standing-period-pending')).toBeInTheDocument();
-    expect(screen.getByTestId('standing-window')).toBeInTheDocument();
+    // The period being read says what it reads, and the one the readings are of says its window.
+    expect(screen.getByTestId('standing-window')).toHaveTextContent(/over the last 90 days/);
+    expect(screen.getByTestId('standing-window-30d')).toHaveTextContent(/Reports and reads from/);
     expect(screen.getByTestId('customer-level-act')).toHaveAttribute('data-count', counts);
     // Narrowed to the customers to act on all along: the full list does not flash.
     expect(rowNames()).toEqual(['Delta', 'Hotel']);
@@ -154,10 +156,11 @@ describe('CustomerWatchView when the period changes', () => {
   it('still draws the control when the read of the next period is refused, and lets another be pressed', async () => {
     answerSummaries({ refused: ['7d'] });
     const page = renderPage({ level: undefined, range: '30d' });
-    await screen.findByTestId('standing-window');
+    await waitFor(() => expect(screen.getByTestId('standing-window')).toHaveTextContent(/Reports and reads from/));
 
     page.follow({ level: undefined, range: '7d' });
-    await waitFor(() => expect(screen.queryByTestId('standing-window')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('columnheader', { name: /Worst standing/ })).toBeNull());
+    expect(screen.getByTestId('standing-window')).toHaveTextContent(/over the last 7 days/);
 
     // No standing, no window sentence, no error; the period can still be chosen.
     expect(screen.queryByRole('alert')).toBeNull();
@@ -166,6 +169,6 @@ describe('CustomerWatchView when the period changes', () => {
     expect(page.onSearchChange).toHaveBeenCalledWith({ range: '90d' });
 
     page.follow({ level: undefined, range: '90d' });
-    await screen.findByTestId('standing-window');
+    await waitFor(() => expect(screen.getByTestId('standing-window')).toHaveTextContent(/Reports and reads from/));
   });
 });

@@ -94,14 +94,6 @@ export function InstancesPageContent({
         </Page.Header>
         <RouteTabs tabs={tabs} />
         <FilterTableLayout.Controls>
-          {signals.standing.canChoosePeriod ? (
-            <StandingPeriodControl
-              isPending={signals.standing.isRefreshing}
-              onChange={(range) => onSearchChange?.({ range })}
-              value={search.range}
-              window={signals.standing.window}
-            />
-          ) : null}
           <SignalCounts
             active={activeSignal}
             instances={instances}
@@ -114,6 +106,16 @@ export function InstancesPageContent({
             activeSignal={activeSignal}
             billing={billing}
             instances={instances}
+            period={
+              signals.standing.canChoosePeriod ? (
+                <StandingPeriodControl
+                  isPending={signals.standing.isRefreshing}
+                  onChange={(range) => onSearchChange?.({ range })}
+                  value={search.range}
+                  window={signals.standing.window}
+                />
+              ) : undefined
+            }
             signals={signals}
           />
         </div>

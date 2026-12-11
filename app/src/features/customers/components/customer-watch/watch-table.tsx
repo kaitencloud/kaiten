@@ -13,8 +13,10 @@ type WatchTableProps = {
   /** The actions of the toolbar, at its right. */
   actions?: ReactNode;
   complete: boolean;
-  /** What sits between the toolbar and the table: the period and the counts. */
+  /** What sits between the toolbar and the table: the counts. */
   controls?: ReactNode;
+  /** The period the standing is read over, on the toolbar's line after the search and Columns. */
+  period?: ReactNode;
   /** The customers, the most urgent first, and the instances of each one level down. */
   entries: CustomerEntry[];
   signals: InstanceSignals;
@@ -35,6 +37,7 @@ export function WatchTable({
   complete,
   controls,
   entries,
+  period,
   signals,
 }: WatchTableProps) {
   const { t } = useTranslation();
@@ -67,7 +70,7 @@ export function WatchTable({
     <FilterTableLayout columnChooser="customers-watch" controller={controller}>
       <FilterTableLayout.Toolbar>
         <FilterTableLayout.ToolbarRow>
-          <FilterTableLayout.Search filterId="name" />
+          <FilterTableLayout.Search filterId="name" trailing={period} />
           {actions}
         </FilterTableLayout.ToolbarRow>
         <FilterTableLayout.Filters />

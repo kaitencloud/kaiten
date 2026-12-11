@@ -17,7 +17,7 @@ The tab and the period travel in the address: `?view=customers|integration` and 
 ```txt
 app/src/features/dashboard/
 ├── components/
-│   ├── dashboard-page.tsx        # header, period control, the two tabs
+│   ├── dashboard-page.tsx        # header, the period control (the shared `StandingPeriodControl` of `@/domains/instance-signals`: a `SegmentedControl` at the height of the header's buttons, a tooltip per period with the window of the summary read), the two tabs
 │   ├── customers-view.tsx        # the Customers tab
 │   ├── integration-view.tsx      # the Integration tab
 │   ├── attention-card.tsx        # the lines of what needs attention, and what was checked
@@ -32,7 +32,6 @@ app/src/features/dashboard/
 │   ├── zones-card.tsx            # deployment zones and the release each one runs
 │   ├── integrations-card.tsx     # service accounts, tokens, publishable keys, connectors
 │   ├── recent-changes-card.tsx   # the audit trail, filtered for the tab
-│   ├── range-control.tsx         # 7, 30 or 90 days
 │   └── stories/dashboard.stories.tsx
 ├── logic/
 │   ├── activity.ts               # the summary → the days each record of activity covers

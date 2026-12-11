@@ -103,6 +103,12 @@ type FilterTableLayoutSearchProps = {
   filterId: string;
   inputClassName?: string;
   children?: ReactNode;
+  /**
+   * A control that goes on the same line after the Filter and Columns buttons (the period
+   * a page reads its standing over): it is the page's, and the layout only gives it the
+   * place, so no page draws a row of its own for it.
+   */
+  trailing?: ReactNode;
 };
 
 const Search = ({
@@ -111,10 +117,14 @@ const Search = ({
   className,
   filterId,
   inputClassName,
+  trailing,
 }: FilterTableLayoutSearchProps) => (
   <div
     className={cn(
-      'flex w-full flex-col gap-2 sm:flex-row sm:items-center md:w-auto',
+      // From `sm` the group is a row that wraps, and from `md` it takes the room the
+      // actions leave: a control that does not fit goes to a line of its own in the
+      // group, and never pushes the actions out of the line.
+      'flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center md:min-w-0 md:flex-1',
       className,
     )}
   >
@@ -125,6 +135,7 @@ const Search = ({
     {children}
     <FilterToolbarFilterButton className={cn('sm:shrink-0', buttonClassName)} />
     <DataTableColumnsButton className={cn('sm:shrink-0', buttonClassName)} />
+    {trailing}
   </div>
 );
 
@@ -133,7 +144,7 @@ type FilterTableLayoutActionsProps = PropsWithChildren<{
 }>;
 
 const Actions = ({ className, children }: FilterTableLayoutActionsProps) => (
-  <div className={cn('flex items-center md:ml-auto', className)}>
+  <div className={cn('flex shrink-0 items-center md:ml-auto', className)}>
     {children}
   </div>
 );

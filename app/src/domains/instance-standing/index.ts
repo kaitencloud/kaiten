@@ -9,6 +9,7 @@ export { StandingBadge } from './components/standing-badge';
 export {
   type DashboardSummaryAccess,
   type InstanceStandings,
+  useCachedStandingWindow,
   useDashboardSummaryAccess,
   useInstanceStandings,
 } from './hooks';

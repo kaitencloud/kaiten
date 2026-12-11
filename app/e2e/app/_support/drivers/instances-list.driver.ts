@@ -119,7 +119,11 @@ export class InstancesListDriver {
       .getByRole('button', { name: label });
   }
 
-  /** The line under the period that says which window was really read. */
+  /**
+   * What the selected period says it covers: the window really read once it is known, else
+   * the days it reads. It is the description of the period's button, for a screen reader,
+   * and the text of its tooltip.
+   */
   windowSentence(): Locator {
     return this.page.getByTestId('standing-window');
   }

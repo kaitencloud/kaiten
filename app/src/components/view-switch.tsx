@@ -67,7 +67,7 @@ export function ViewSwitch<T extends string>({
     <div
       aria-label={label}
       className={cn(
-        'bg-muted inline-flex h-10 items-center rounded-xl border border-border/70 p-1',
+        'bg-muted inline-flex h-10 shrink-0 items-center rounded-xl border border-border/70 p-1',
         className,
       )}
       ref={group}
@@ -81,7 +81,7 @@ export function ViewSwitch<T extends string>({
           <button
             aria-pressed={current}
             className={cn(
-              'inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors',
+              'inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors',
               current
                 ? 'bg-background text-foreground shadow-xs'
                 : 'text-muted-foreground hover:text-foreground',

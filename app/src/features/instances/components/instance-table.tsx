@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { useMemo } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GradientButton } from '@/components/gradient-button';
 import {
@@ -41,6 +41,8 @@ type InstancesTableProps = {
   /** The subscription of each instance, where billing is on and the session may read it: adds the Billing column. */
   billing?: InstancesBilling;
   instances: InstanceRow[];
+  /** The period the standing is read over, on the toolbar's line after the search, Filter and Columns. */
+  period?: ReactNode;
   /**
    * The dates and the standing of each instance: adds the end of the term, then,
    * where billing and the dashboard summary can be read, the dates of the
@@ -59,6 +61,7 @@ export const InstancesTable = ({
   activeSignal,
   billing,
   instances,
+  period,
   signals,
 }: InstancesTableProps) => {
   const { t } = useTranslation();
@@ -249,7 +252,7 @@ export const InstancesTable = ({
     >
       <FilterTableLayout.Toolbar>
         <FilterTableLayout.ToolbarRow>
-          <FilterTableLayout.Search filterId="name" />
+          <FilterTableLayout.Search filterId="name" trailing={period} />
           <FilterTableLayout.Actions>
             {mayCreate ? (
               <GradientButton

@@ -607,9 +607,6 @@ export default {
       },
       range: {
         label: 'Période',
-        '7d': '7 jours',
-        '30d': '30 jours',
-        '90d': '90 jours',
         asOf: 'Au {{time}}',
         cut: {
           usageHistory_one:
@@ -8619,6 +8616,8 @@ export default {
         '7d': '7 jours',
         '30d': '30 jours',
         '90d': '90 jours',
+        last_one: 'Relevés et lectures sur le dernier jour',
+        last_other: 'Relevés et lectures sur les {{count}} derniers jours',
         read: {
           full: 'Relevés et lectures lus depuis le {{from}}',
           usageShort:
