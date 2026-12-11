@@ -14,6 +14,46 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
+test('does not read activity or vouchers on a calendar address, but loads them on the table', async ({
+  page,
+}) => {
+  const reads = { summary: [] as string[], vouchers: [] as string[] };
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith('/dashboard/summary')) reads.summary.push(request.url());
+    if (path.endsWith('/vouchers')) reads.vouchers.push(request.url());
+  });
+  const capabilities = page.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith('/billing/capabilities'),
+  );
+  const flags = new FeatureFlagsListDriver(page);
+  await flags.goto('?view=calendar');
+  await capabilities;
+  await expect(flags.calendarRows()).toHaveCount(10);
+  expect(reads.summary).toEqual([]);
+  expect(reads.vouchers).toEqual([]);
+  await page.getByRole('button', { name: 'Table', exact: true }).click();
+  await expect(page.getByTestId('flag-signal-never-evaluated')).toHaveAttribute(
+    'data-count',
+    '2',
+  );
+  await expect(page.getByTestId('flag-signal-voucher')).toHaveAttribute(
+    'data-count',
+    '1',
+  );
+  expect(reads.summary).toHaveLength(1);
+  expect(reads.vouchers).toHaveLength(1);
+  await flags.switchToCalendarView();
+  await expect(flags.calendarRows()).toHaveCount(10);
+  expect(reads.summary).toHaveLength(1);
+  expect(reads.vouchers).toHaveLength(1);
+  await flags.switchToListView();
+  await expect(page.getByTestId('flag-signal-voucher')).toHaveAttribute(
+    'data-count',
+    '1',
+  );
+});
+
 test('opens the calendar through the switch, reading configuration at exactly 50 percent', async ({
   page,
 }) => {

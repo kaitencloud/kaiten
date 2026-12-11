@@ -67,8 +67,9 @@ export function FeatureFlagList({
     () => rolloutCalendar(featureFlags, instant),
     [featureFlags, instant],
   );
-  const evaluations = useFlagEvaluations(range);
-  const vouchers = useVouchers();
+  const readListData = viewMode !== 'calendar';
+  const evaluations = useFlagEvaluations(range, { enabled: readListData });
+  const vouchers = useVouchers({ enabled: readListData });
   const summaryAccess = useDashboardSummaryAccess();
   const evaluationOf =
     evaluations.status === 'ready' ? evaluations.evaluationOf : undefined;
@@ -151,7 +152,7 @@ export function FeatureFlagList({
     />
   );
   const period =
-    viewMode !== 'calendar' && summaryAccess.allowed ? (
+    readListData && summaryAccess.allowed ? (
       <FlagPeriodControl
         value={range}
         onChange={onRangeChange}

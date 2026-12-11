@@ -129,7 +129,10 @@ The API requires `read:feature_flags` to list, read and evaluate flags and to re
 
 #### Optional activity and voucher reads
 
-`useFlagEvaluations(range)` shares `dashboardSummaryQueryOptions(range)` with the dashboard and Instances. It requires all three summary scopes through `useDashboardSummaryAccess`, sends no request without them, never retries a refusal and returns pending, unavailable or ready. Changing the period keeps the previous figures while loading; the reading's window says which period they belong to. A failed refresh of the same period keeps its successful figures. An unavailable summary removes evaluations, their sort and the recorded-zero count. A session allowed to read it keeps the period control so another period can recover the figures.
+The calendar disables both optional reads; returning to the table or list enables
+them again with the same shared query keys.
+
+`useFlagEvaluations(range, { enabled })` defaults to enabled and shares `dashboardSummaryQueryOptions(range)` with the dashboard and Instances. It requires all three summary scopes through `useDashboardSummaryAccess`, sends no request without them, never retries a refusal and returns pending, unavailable or ready. Changing the period keeps the previous figures while loading; the reading's window says which period they belong to. A failed refresh of the same period keeps its successful figures. An unavailable summary removes evaluations, their sort and the recorded-zero count. A session allowed to read it keeps the period control so another period can recover the figures.
 
 `?range=7d|30d|90d` chooses the window; `30d` is omitted. Invalid `view`, `range` or `signal` values fall back independently to table, thirty days or no signal, preserving the valid search fields. The period's segmented control sits in the search toolbar's trailing slot. Search yields width before the intrinsic-sized controls wrap; switching views keeps the toolbar and primary action in place. Each choice describes its cached audit-window start, with shortened retention when relevant, or the last N days until that window is known. It never fetches an unused period for its tooltip.
 
