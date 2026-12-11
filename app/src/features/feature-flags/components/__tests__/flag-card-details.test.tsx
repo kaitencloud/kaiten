@@ -1,0 +1,64 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vite-plus/test';
+import type { FeatureFlag, Voucher } from '@/api-client';
+import { useBillingTexts } from '@/test-fixtures/billing-test-support';
+import { useFixedDate } from '@/test-fixtures/fixed-date';
+import { readFlag } from '../../logic/flag-signals';
+import { FlagCardReading } from '../flag-card-details';
+
+const NOW = new Date('2026-12-11T10:00:00Z');
+useFixedDate(NOW);
+useBillingTexts();
+const flag: FeatureFlag = {
+  id: 'f', name: 'Checkout', slug: 'checkout', type: 'boolean', enabled: true,
+  event_name: '', metadata: {}, description: null,
+  default_variant: { type: 'basic', value: 'off' },
+  targetings: [{ name: 'Pilots', rule: "__kaiten.customer.slug == 'pilot'", type: 'basic', variant: 'on' }],
+  variants: [{ name: 'off', description: '', value: false }, { name: 'on', description: '', value: true }, { name: 'extra', description: '', value: false }],
+};
+const voucher = { id: 'v', name: 'Pilot boost', status: 'ACTIVE', startsAt: '2026-11-01T00:00:00Z', expiresAt: '2026-12-31T00:00:00Z', redemptionsCount: 2, flagGrants: [{ flagSlug: 'checkout', variant: 'extra' }] } as Voucher;
+
+function mount(hasEvaluations: boolean, vouchers?: Voucher[]) {
+  const reading = readFlag({ flag, now: NOW, vouchers: vouchers ?? [], evaluation: hasEvaluations ? { count: 0, since: '2026-11-12T00:00:00Z', ratio: 0 } : undefined });
+  return render(<FlagCardReading reading={reading} now={NOW} vouchers={vouchers} />);
+}
+describe('a flag card reading', () => {
+  it('opens and closes its own disclosure with Enter and Space', async () => {
+    mount(true, [voucher]);
+    const user = userEvent.setup();
+    const button = screen.getByRole('button', { name: 'Read details of Checkout' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    button.focus();
+    await user.keyboard('{Enter}');
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    const detail = screen.getByRole('region', { name: 'Complete reading of Checkout' });
+    expect(within(detail).getByText("__kaiten.customer.slug == 'pilot'")).toBeVisible();
+    expect(within(detail).getByText('Served by rule 1')).toBeVisible();
+    expect(within(detail).getByText('Served by default')).toBeVisible();
+    expect(within(detail).getByText('Granted by Pilot boost')).toBeVisible();
+    expect(within(detail).getByText('Pilot boost grants extra')).toBeVisible();
+    expect(within(detail).getByText('2 redemptions')).toBeVisible();
+    await user.keyboard(' ');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('region', { name: 'Complete reading of Checkout' })).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+  });
+  it.each([[false, false], [true, false], [false, true], [true, true]])('works with evaluations=%s and vouchers=%s independently', async (evaluations, vouchers) => {
+    mount(evaluations, vouchers ? [voucher] : undefined);
+    expect(screen.queryByTestId('flag-evaluations') !== null).toBe(evaluations);
+    await userEvent.click(screen.getByRole('button', { name: 'Read details of Checkout' }));
+    expect(screen.queryByText('Vouchers granting a variant') !== null).toBe(vouchers);
+    if (!vouchers) expect(screen.getByText('Served by nothing')).toBeVisible();
+  });
+  it('shows voucher status and dates, not invented redemption windows, and explains disabled grants', async () => {
+    const disabled = { ...flag, enabled: false };
+    const reading = readFlag({ flag: disabled, now: NOW, vouchers: [voucher] });
+    render(<FlagCardReading reading={reading} now={NOW} vouchers={[voucher]} />);
+    expect(screen.getByText('Rules not evaluated')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Read details of Checkout' }));
+    expect(screen.getByText('This flag is disabled: voucher grants do not turn it on.')).toBeVisible();
+    expect(screen.getByText(/Starts Nov 1, 2026/)).toBeVisible();
+    expect(screen.getByText(/Expires Dec 31, 2026/)).toBeVisible();
+  });
+});
