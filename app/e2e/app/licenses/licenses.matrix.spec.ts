@@ -1,9 +1,10 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../_support/app-test';
+import { LicensesListDriver } from '../_support/drivers/licenses-list.driver';
 import { installLicenseAppMocks } from '../_support/mocks/install-license-app-mocks';
 import { createLicenseMatrixModel } from './licenses.scenarios';
 
-// The Matrix tab of the Licenses page: every licence side by side, entitlement
+// The Matrix view of the Licenses page: every licence side by side, entitlement
 // by entitlement. What it shows is in the URL. Editing it is
 // licenses.matrix-edit.spec.ts.
 
@@ -40,11 +41,64 @@ test.describe('the licence matrix', () => {
     await installLicenseAppMocks(page, createLicenseMatrixModel());
   });
 
+  test('is chosen with the view switch, which stays on the same line of the toolbar and keeps the focus, in place of tabs', async ({
+    page,
+  }) => {
+    await page.goto('/catalog/licenses');
+    const licenses = new LicensesListDriver(page);
+    await licenses.expectLoaded();
+
+    // Views of the same licences, not sections: no tabs, and a switch with the list pressed.
+    await expect(page.getByRole('tab')).toHaveCount(0);
+    await expect(licenses.viewButton('list')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(licenses.viewButton('matrix')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    // In the list, left of the button that creates a licence.
+    const inList = await licenses.viewSwitch().boundingBox();
+    const create = await page
+      .getByRole('link', { name: 'New License' })
+      .boundingBox();
+    expect(inList && create && inList.x + inList.width <= create.x).toBe(true);
+
+    await licenses.openMatrix();
+
+    await expect(page).toHaveURL(/\/catalog\/licenses\?view=matrix$/);
+    await expect(columnHeads(page)).toHaveCount(2);
+    await expect(licenses.viewButton('matrix')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(licenses.viewButton('matrix')).toBeFocused();
+    // On the line of the toolbar it was on, left of the export.
+    const inMatrix = await licenses.viewSwitch().boundingBox();
+    const exportButton = await page
+      .getByRole('button', { name: 'Export' })
+      .boundingBox();
+    expect(
+      inMatrix && exportButton && inMatrix.x + inMatrix.width <= exportButton.x,
+    ).toBe(true);
+    expect(Math.abs((inMatrix?.y ?? 0) - (inList?.y ?? 99))).toBeLessThan(2);
+
+    await licenses.openList();
+
+    await expect(page).toHaveURL(/\/catalog\/licenses$/);
+    await expect(licenses.viewButton('list')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(licenses.viewButton('list')).toBeFocused();
+  });
+
   test('compares the licences on what each grants, and keeps the comparison in the link', async ({
     page,
   }) => {
     await page.goto('/catalog/licenses');
-    await page.getByRole('link', { name: 'Matrix' }).click();
+    await new LicensesListDriver(page).openMatrix();
     await expect(page).toHaveURL(/view=matrix/);
 
     // The families that are not wholly archived, each in the version it serves.

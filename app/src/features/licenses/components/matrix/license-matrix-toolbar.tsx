@@ -1,5 +1,5 @@
 import { Download, Search } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import {
@@ -28,11 +28,13 @@ type LicenseMatrixToolbarProps = {
   q: string;
   rowCount: number;
   shownFamilies: ReadonlySet<string>;
+  /** The switch of the views of the page, at the right end of the toolbar, left of the export. */
+  viewSwitch?: ReactNode;
 };
 
 /**
- * The search on the rows, "differences only", the licences shown and the
- * export. While edits are pending, a line beside the export, which describes
+ * The search on the rows, "differences only", the licences shown, the switch of
+ * the views of the page and the export. While edits are pending, a line beside the export, which describes
  * its button, says the file holds the saved values only.
  */
 export function LicenseMatrixToolbar(props: LicenseMatrixToolbarProps) {
@@ -90,7 +92,7 @@ export function LicenseMatrixToolbar(props: LicenseMatrixToolbarProps) {
           count: props.columnCount,
         })}
       </span>
-      <div className="flex items-center gap-2 sm:ml-auto">
+      <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
         <LicenseMatrixColumnPicker
           families={props.families}
           onToggle={props.onToggleFamily}
@@ -101,6 +103,7 @@ export function LicenseMatrixToolbar(props: LicenseMatrixToolbarProps) {
             {t('Pages.Licenses.Matrix.Toolbar.exportSaved')}
           </span>
         ) : null}
+        {props.viewSwitch}
         <Button
           aria-describedby={props.exportsSaved ? exportNoteId : undefined}
           onClick={props.onExport}

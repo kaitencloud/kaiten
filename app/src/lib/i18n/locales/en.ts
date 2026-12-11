@@ -2471,11 +2471,12 @@ export default {
     Licenses: {
       title: 'Licenses',
       subtitle: 'Manage licenses and entitlement limits',
+      Views: {
+        label: 'Licenses view',
+        list: 'List',
+        matrix: 'Matrix',
+      },
       Matrix: {
-        Tabs: {
-          list: 'List',
-          matrix: 'Matrix',
-        },
         region: 'Licenses compared, entitlement by entitlement',
         corner: 'Entitlement',
         group: '{{name}} · {{count}}',

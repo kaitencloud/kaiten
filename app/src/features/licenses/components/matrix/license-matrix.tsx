@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
-import { useCallback, useEffect, useMemo } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCanPerform } from '@/domains/billing';
 import { saveBlob } from '@/lib/download-blob';
@@ -180,7 +180,14 @@ function useSaveLock(
  * the versions again and opens what saving writes, as drafts only; a draft is
  * published from its head, and "+" adds a licence as a new column.
  */
-export function LicenseMatrix({ search }: { search: LicensesPageSearch }) {
+export function LicenseMatrix({
+  search,
+  viewSwitch,
+}: {
+  search: LicensesPageSearch;
+  /** The switch of the views, which the page draws in the toolbar of each view. */
+  viewSwitch?: ReactNode;
+}) {
   const { t } = useTranslation();
   const matrix = useMemo(() => readMatrixSearch(search), [search]);
   const buffer = useLicenseMatrixBuffer();
@@ -225,6 +232,7 @@ export function LicenseMatrix({ search }: { search: LicensesPageSearch }) {
           rowCount={shownRows}
           shownFamilies={shownFamilies}
           store={buffer.store}
+          viewSwitch={viewSwitch}
         />
         <LicenseMatrixBufferChangesBar
           locked={locked}

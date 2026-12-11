@@ -2512,11 +2512,12 @@ export default {
     Licenses: {
       title: 'Licences',
       subtitle: 'Gérez les licences et les limites de droits',
+      Views: {
+        label: 'Affichage des licences',
+        list: 'Liste',
+        matrix: 'Matrice',
+      },
       Matrix: {
-        Tabs: {
-          list: 'Liste',
-          matrix: 'Matrice',
-        },
         region: 'Licences comparées, droit par droit',
         corner: 'Droit',
         group: '{{name}} · {{count}}',

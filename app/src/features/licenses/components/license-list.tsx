@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LicenseFamilyView } from '@/api-client';
 import { GradientButton } from '@/components/gradient-button';
@@ -22,9 +22,15 @@ import { LicenseListItem } from './license-list-item';
 type LicenseListProps = {
   families: LicenseFamilyView[];
   licenses: LicenseWithInstances[];
+  /** The switch of the views of the page, left of the primary button. */
+  viewSwitch?: ReactNode;
 };
 
-export const LicenseList = ({ families, licenses }: LicenseListProps) => {
+export const LicenseList = ({
+  families,
+  licenses,
+  viewSwitch,
+}: LicenseListProps) => {
   const { t } = useTranslation();
   const mayCreate = useCanPerform('license.create');
   const unknownVersionLabel = t('Pages.Licenses.List.unknownVersion');
@@ -115,7 +121,8 @@ export const LicenseList = ({ families, licenses }: LicenseListProps) => {
               />
               <FilterToolbarFilterButton className="sm:shrink-0" />
             </div>
-            <div className="flex items-center md:ml-auto">
+            <div className="flex items-center gap-2 md:ml-auto">
+              {viewSwitch}
               {mayCreate ? (
                 <GradientButton
                   to="/catalog/licenses/new"
