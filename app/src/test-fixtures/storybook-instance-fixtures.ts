@@ -109,6 +109,7 @@ export const storyInstanceRows = [
     endLicenseDate: storyInstances[0].endLicenseDate,
     license: {
       id: storyLicenses[0].id,
+      lifecycleState: 'PUBLISHED',
       name: storyLicenses[0].name,
       type: 'PAID',
     },
@@ -139,6 +140,7 @@ export const storyInstanceRows = [
     endLicenseDate: storyInstances[1].endLicenseDate,
     license: {
       id: storyLicenses[1].id,
+      lifecycleState: 'PUBLISHED',
       name: storyLicenses[1].name,
       type: 'TRIAL',
     },
@@ -164,6 +166,7 @@ export const storyInstanceRows = [
     endLicenseDate: storyLegacyInstance.endLicenseDate,
     license: {
       id: storyLicenses[1].id,
+      lifecycleState: 'PUBLISHED',
       name: storyLicenses[1].name,
       type: 'TRIAL',
     },

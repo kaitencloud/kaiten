@@ -3,6 +3,7 @@ import { expect, test } from '../_support/app-test';
 import { holdRequests, recordWrites } from '../_support/assertions/requests';
 import { expectToast } from '../_support/assertions/toast';
 import { LicenseMatrixDriver } from '../_support/drivers/license-matrix.driver';
+import { LicensesListDriver } from '../_support/drivers/licenses-list.driver';
 import { installLicenseAppMocks } from '../_support/mocks/install-license-app-mocks';
 import { createLicenseMatrixSaveModel } from './licenses.scenarios';
 
@@ -71,9 +72,9 @@ test.describe('saving the licence matrix while things move', () => {
     await installLicenseAppMocks(page, createLicenseMatrixSaveModel());
     const matrix = new LicenseMatrixDriver(page);
 
-    // From the List tab, so that Back would leave the matrix.
+    // From the List view, so that Back would leave the matrix.
     await page.goto('/catalog/licenses');
-    await page.getByRole('link', { name: 'Matrix' }).click();
+    await new LicensesListDriver(page).openMatrix();
     await expect(matrix.columnHeads()).toHaveCount(2);
     await page.getByRole('button', { name: 'v2 draft →' }).click();
     await matrix.setLimit('Seats', 'Pro', '80');
@@ -98,7 +99,7 @@ test.describe('saving the licence matrix while things move', () => {
     await expect(review).toBeVisible();
     await page.mouse.click(5, 5);
     await expect(review).toBeVisible();
-    // Back to the List tab would leave the matrix: held, and nothing asked.
+    // Back to the List view would leave the matrix: held, and nothing asked.
     await page.evaluate(() => window.history.go(-2));
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
     await expect(review).toBeVisible();

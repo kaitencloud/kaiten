@@ -1,9 +1,10 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../_support/app-test';
+import { LicensesListDriver } from '../_support/drivers/licenses-list.driver';
 import { installLicenseAppMocks } from '../_support/mocks/install-license-app-mocks';
 import { createLicenseMatrixModel } from './licenses.scenarios';
 
-// The Matrix tab of the Licenses page: every licence side by side, entitlement
+// The Matrix view of the Licenses page: every licence side by side, entitlement
 // by entitlement. What it shows is in the URL. Editing it is
 // licenses.matrix-edit.spec.ts.
 
@@ -40,11 +41,51 @@ test.describe('the licence matrix', () => {
     await installLicenseAppMocks(page, createLicenseMatrixModel());
   });
 
+  test('is chosen with the view switch, in place of tabs, and the focus stays on it', async ({
+    page,
+  }) => {
+    await page.goto('/catalog/licenses');
+    const licenses = new LicensesListDriver(page);
+    await licenses.expectLoaded();
+
+    // Views of the same licences, not sections: no tabs, and a switch with the list pressed.
+    // Where the switch sits, and that it does not move between the views, is in
+    // view-switch.layout.spec.ts.
+    await expect(page.getByRole('tab')).toHaveCount(0);
+    await expect(licenses.viewButton('list')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(licenses.viewButton('matrix')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+
+    await licenses.openMatrix();
+
+    await expect(page).toHaveURL(/\/catalog\/licenses\?view=matrix$/);
+    await expect(columnHeads(page)).toHaveCount(2);
+    await expect(licenses.viewButton('matrix')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(licenses.viewButton('matrix')).toBeFocused();
+
+    await licenses.openList();
+
+    await expect(page).toHaveURL(/\/catalog\/licenses$/);
+    await expect(licenses.viewButton('list')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(licenses.viewButton('list')).toBeFocused();
+  });
+
   test('compares the licences on what each grants, and keeps the comparison in the link', async ({
     page,
   }) => {
     await page.goto('/catalog/licenses');
-    await page.getByRole('link', { name: 'Matrix' }).click();
+    await new LicensesListDriver(page).openMatrix();
     await expect(page).toHaveURL(/view=matrix/);
 
     // The families that are not wholly archived, each in the version it serves.

@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
- * The Matrix tab of the Licenses page: its cells, the line of unsaved
+ * The Matrix view of the Licenses page: its cells, the line of unsaved
  * changes, the review sheet that saves them, and the dialog of a new licence.
  */
 export class LicenseMatrixDriver {

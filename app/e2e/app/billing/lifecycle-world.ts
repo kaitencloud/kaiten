@@ -1,6 +1,7 @@
 import type {
   BillingCapabilities,
   Customer,
+  Instance,
   InstanceAddon,
   Invoice,
   License,
@@ -459,12 +460,29 @@ export function createLifecycleBillingModel(
   });
 }
 
+/** What the instance slot of the lifecycle world is built from. */
+export type LifecycleInstancesWorld = {
+  customers: Customer[];
+  instances: Instance[];
+  licenses: License[];
+};
+
 /**
  * The customers, the license versions and the instances, as the instance slot serves
  * them. Initech has an address its invoices go to, unless `billingEmail` says it has none.
  */
 export function createLifecycleInstancesModel(
-  options: { billingEmail?: string | null } = {},
+  options: {
+    billingEmail?: string | null;
+    /**
+     * Reshapes the world before the model is built: the customers, the instances and
+     * the license versions as this file made them, for a spec that needs more of them
+     * or other values (a zone, a status, a version on another state).
+     */
+    reshape?: (world: LifecycleInstancesWorld) => LifecycleInstancesWorld;
+    /** The end of the license term of the instances that do not run to 2027-03-01, by slug. */
+    terms?: Record<string, string>;
+  } = {},
 ) {
   const customers: Customer[] = [
     buildCustomer({
@@ -501,8 +519,7 @@ export function createLifecycleInstancesModel(
     'initech-trial': { status: 'TRIAL' as const, unpaidInvoiceIds: [] },
   };
 
-  return new InstanceAppModel({
-    billingBlocks,
+  const world = (options.reshape ?? ((made) => made))({
     customers,
     instances: LIFECYCLE_INSTANCES.map(({ customer, name, slug }) => ({
       createdAt: '2026-03-02T09:00:00.000Z',
@@ -510,7 +527,7 @@ export function createLifecycleInstancesModel(
       customerId: customer === INITECH ? 'customer-initech' : 'customer-hooli',
       customerSlug: customer.slug,
       description: `${name} environment`,
-      endLicenseDate: '2027-03-01T00:00:00.000Z',
+      endLicenseDate: options.terms?.[slug] ?? '2027-03-01T00:00:00.000Z',
       id: `instance-${slug}`,
       licenseId: PRO_V2_ID,
       licenseSlug: 'pro-v2',
@@ -524,6 +541,8 @@ export function createLifecycleInstancesModel(
     })),
     licenses: lifecycleLicenses(),
   });
+
+  return new InstanceAppModel({ billingBlocks, ...world });
 }
 
 /**

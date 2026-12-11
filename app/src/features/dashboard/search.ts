@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { DASHBOARD_SUMMARY_RANGES } from '@/domains/instance-standing';
 
-export const DASHBOARD_RANGES = ['7d', '30d', '90d'] as const;
+export const DASHBOARD_RANGES = DASHBOARD_SUMMARY_RANGES;
 export const DASHBOARD_VIEWS = ['customers', 'integration'] as const;
 
 export const DEFAULT_DASHBOARD_RANGE = '30d' satisfies DashboardRange;

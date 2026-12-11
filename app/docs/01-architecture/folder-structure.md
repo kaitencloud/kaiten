@@ -139,8 +139,10 @@ A domain typically has `queries/` (query keys, options, invalidation helpers), `
 - `domains/crm-sync/` holds the per-entity CRM sync read model and its display components.
 - `domains/webhooks/` holds whether outbound webhooks are served to the organization, which the side navigation, the guards of the webhooks routes (`requireWebhooksServed`) and the token scope picker read.
 - `domains/ai-credits/` holds what the AI screens of `ai`, `instances` and `entitlements` share: whether AI credits are on for the session, the pricing engine that mirrors the API's arithmetic and rule resolution, the rate-card read, and the settings the rate card keeps in the browser.
+- `domains/instance-signals/` holds the dates and the consumption of an instance as the list of instances and the page of a customer show them: the end of the license term, the trial end and next due date of its subscription, its standing and last activity, the counts over them, and the figures of a customer.
 - `domains/billing/` holds what the billing screens share: the capabilities every billing screen gates on, the scope each action needs, money, period and status components, the invoice preview, and how a refusal of the API is shown.
 - `domains/feature-catalog/` holds what every screen that shows a Feature shares: its stage and its look, the period of its target and how it reads in a language. The pages of the Features are in `features/feature-catalog/`.
+- `domains/instance-standing/` holds the standing of an instance as the dashboard summary computes it: the summary's query options, the reading of each instance and the window it covers, the badge, and the gate that tells a page whether the session may read the summary at all. The dashboard and the pages that show an instance beside something else read it.
 
 Put in a domain:
 
@@ -199,6 +201,7 @@ A hook used by one feature stays in `features/<name>/hooks/` and moves here when
 | `errors/` | `ApiError`, `handleApiError`, `getApiErrorMessage`, error codes |
 | `i18n/` | i18next configuration and the `en` and `fr` locales |
 | `settings/` | Settings persisted in `localStorage` through TanStack DB |
+| `local-storage.ts`, `column-choice-store.ts` | What the TanStack DB collections over `localStorage` share (the probe that gives them the storage, or a memory storage where the browser refuses it), and the store of the columns a person chose to show or hide on a table |
 | `form-recovery/`, `session-identity.ts` | The storage of what a person typed in a creation form and did not send (a TanStack DB collection in `localStorage`, Web Locks, housekeeping), with no React; and the signed-in user and organization, read synchronously, that it keys on |
 | `detail/`, `navigation/` | Helpers for detail pages and breadcrumbs. `getAuditDisplayName` (`detail/audit.ts`) names who created or last changed a record, and reads the platform user (`system:kaiten`, the actor of what no person of the organization did, such as the customer an anonymous checkout creates) as "Kaiten (system)" |
 | `feature-flags.ts` | Evaluation of the flags the app gates its own features on, through OpenFeature and its OFREP web provider |

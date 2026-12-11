@@ -1,13 +1,16 @@
 import '@testing-library/jest-dom';
 import { act, cleanup, configure } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vite-plus/test';
+import { resetColumnVisibilityForTests } from '@/lib/column-choice-store';
 import { resetFormRecoveryForTests } from '@/lib/form-recovery/form-recovery-collection';
 import './test-i18n';
 
-// The stored input of a creation form lives in a module singleton over
-// localStorage, which nothing else empties between two tests.
+// The stored input of a creation form, and the columns a person chose to show or
+// hide on a table, live in module singletons over localStorage, which nothing else
+// empties between two tests.
 afterEach(() => {
   resetFormRecoveryForTests();
+  resetColumnVisibilityForTests();
 });
 
 // Every form field is code-split (see src/hooks/form.ts), so the first

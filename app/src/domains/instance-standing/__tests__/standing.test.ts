@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vite-plus/test';
-import type { DashboardInstanceReports, DashboardSummary } from '@/api-client';
-import { buildFleet, countStandings, STANDING_ORDER } from '../standing';
-import { meter } from './summary-fixtures';
+import type {
+  DashboardInstanceReports,
+  DashboardMeter,
+  DashboardSummary,
+} from '@/api-client';
+import {
+  buildFleet,
+  countStandings,
+  STANDING_ORDER,
+} from '../logic/standing';
+
+const meter = (overrides: Partial<DashboardMeter> = {}) =>
+  ({
+    entitlementSlug: 'seats',
+    instanceSlug: 'acme-prod',
+    limitReached: true,
+    ...overrides,
+  }) as DashboardMeter;
 
 function reports(
   overrides: Partial<DashboardInstanceReports>,

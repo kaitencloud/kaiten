@@ -67,6 +67,7 @@ export class DashboardAppModel {
         : this.summary.range.range;
     const days = RANGE_DAYS[asked];
     const { usageHistoryDays, auditTrailDays } = this.retention;
+    const now = new Date(this.summary.range.to);
     if (usageHistoryDays === undefined && auditTrailDays === undefined) {
       return {
         ...this.summary,
@@ -74,12 +75,14 @@ export class DashboardAppModel {
           ...this.summary.range,
           range: asked,
           days,
+          // Each record is read from the first day of the period asked for.
+          usageHistoryFrom: firstDay(now, days),
           usageHistoryDays: days,
+          auditTrailFrom: firstDay(now, days),
           auditTrailDays: days,
         },
       };
     }
-    const now = new Date(this.summary.range.to);
     const usage = Math.min(usageHistoryDays ?? days, days);
     const audit = Math.min(auditTrailDays ?? days, days);
     const perDay = this.summary.usageReports.perDay.slice(
