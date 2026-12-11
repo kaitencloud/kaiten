@@ -967,6 +967,7 @@ export default {
         customers: 'Clients',
         instances: 'Instances',
         checkoutSessions: 'Checkouts',
+        watch: 'À surveiller',
         hosts: 'Hôtes',
       },
       CheckoutSessions: {
@@ -1234,6 +1235,55 @@ export default {
           updateButton: 'Mettre à jour le Client',
         },
       },
+      Watch: {
+        title: 'Clients à surveiller',
+        subtitle: 'Les signaux de leurs instances, réunis par client',
+        level: {
+          act: 'À traiter',
+          look: 'À regarder',
+          calm: 'Rien à signaler',
+          unknown: 'Aucun signal connu',
+        },
+        counts: {
+          label: 'Clients par niveau',
+          scope:
+            'Ces compteurs portent sur tous les clients, quelle que soit la recherche. Appuyer sur l\'un réduit le tableau à ses clients.',
+          act_one: 'Client à traiter',
+          act_other: 'Clients à traiter',
+          look_one: 'Client à regarder',
+          look_other: 'Clients à regarder',
+          calm_one: 'Client sans signal',
+          calm_other: 'Clients sans signal',
+          unknown_one: 'Client sans signal connu',
+          unknown_other: 'Clients sans signal connu',
+        },
+        columns: {
+          customer: 'Client',
+          level: 'Niveau',
+          signals: 'Signaux',
+          status: 'Pire statut',
+          standing: 'Situation la plus grave',
+          term: 'Fin de terme la plus proche',
+          activity: 'Dernière activité',
+        },
+        instances_one: '{{count}} instance',
+        instances_other: '{{count}} instances',
+        instancesOf: 'Instances de {{name}}',
+        signal: {
+          incident: 'Incident',
+          atLimit: 'À la limite',
+          pastDue: 'Impayé',
+          termExpired: 'Terme échu',
+          degraded: 'Dégradée',
+          watch: 'À surveiller',
+          silent: 'Silencieuse',
+          termSoon: 'Terme sous 30 jours',
+          trial: 'Essai en cours',
+          archivedVersion: 'Version archivée',
+          noZone: 'Sans zone',
+        },
+        empty: 'Aucun client avec une instance pour le moment.',
+      },
       Instances: {
         title: 'Instances',
         subtitle: 'Instances déployées sur tous les clients',
@@ -1242,10 +1292,10 @@ export default {
           'Cette action supprimera définitivement {{name}} ainsi que toutes les données associées — historique d’utilisation, métriques rapportées et liens d’intégration. Cette action est irréversible.',
         Signals: {
           label: 'Instances à suivre',
-          filters: {
-            term: 'Fin de terme',
           scope:
             'Ces compteurs portent sur toutes les instances de l\'organisation, quels que soient les autres filtres de la liste : un compteur peut donc dépasser le nombre de lignes affichées. Appuyer sur l\'un réduit la liste à ses instances.',
+          filters: {
+            term: 'Fin de terme',
             trial: 'Essai en cours',
             pastDue: 'Impayé',
             standing: 'Situation',

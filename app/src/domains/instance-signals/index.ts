@@ -8,7 +8,10 @@
 // via subpaths.
 export { EmptyCell } from './components/empty-cell';
 export { HeadlineMeter } from './components/headline-meter';
-export { LastActivityText } from './components/last-activity-text';
+export {
+  LastActivityText,
+  NoActivityInWindow,
+} from './components/last-activity-text';
 export { StandingPeriodControl } from './components/standing-period-control';
 export { TermEndCell } from './components/term-end-cell';
 export {
@@ -21,6 +24,22 @@ export {
   type CustomerFigures,
   customerFigures,
 } from './logic/customer-figures';
+export {
+  CUSTOMER_LEVELS,
+  type CustomerLevel,
+  type CustomerSignal,
+  type CustomerWatch,
+  type CustomerWatchRow,
+  instanceWatchSignals,
+  isCustomerLevel,
+  STATUS_SEVERITY,
+  WATCH_SIGNAL_KINDS,
+  WATCH_SIGNAL_TONE,
+  type WatchInstance,
+  type WatchSignalKind,
+  type WatchTone,
+  watchCustomers,
+} from './logic/customer-watch';
 export { calendarDaysBetween, SOON_DAYS } from './logic/days';
 export { formatUtcDay, formatUtcMoment } from './logic/format';
 export {

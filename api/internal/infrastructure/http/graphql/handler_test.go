@@ -683,7 +683,7 @@ var legitimateQueries = map[string]string{
 				slug name description status lifecycleStage metadata integrations
 				customerId licenseId deploymentZoneId startLicenseDate endLicenseDate createdAt
 				customer { slug id name }
-				license { id name type }
+				license { id name type lifecycleState }
 			}
 		}
 	}`,

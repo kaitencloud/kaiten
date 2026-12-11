@@ -1,8 +1,8 @@
 /**
  * The slugs that a static route under `/customers` shadows: the router matches a static
  * segment before the `$customerSlug` one, so `/customers/checkout-sessions`,
- * `/customers/instances` and `/customers/new` are the list of checkouts, the list of
- * instances and the creation dialog, never the page of a customer that has one of these
+ * `/customers/instances`, `/customers/new` and `/customers/watch` are the list of checkouts, the
+ * list of instances, the creation dialog and the customers to watch, never the page of a customer that has one of these
  * as its slug. The API takes any slug, so the form of a customer refuses these, and the
  * customers an API client made with one are reached through `/overview`.
  */
@@ -10,6 +10,7 @@ export const SHADOWED_CUSTOMER_SLUGS: ReadonlySet<string> = new Set([
   'checkout-sessions',
   'instances',
   'new',
+  'watch',
 ]);
 
 /**
@@ -20,6 +21,7 @@ export const SHADOWED_CUSTOMER_SLUGS: ReadonlySet<string> = new Set([
 const OVERVIEW_SLUGS: ReadonlySet<string> = new Set([
   'checkout-sessions',
   'new',
+  'watch',
 ]);
 
 const OVERVIEW_SUFFIX = '/overview';

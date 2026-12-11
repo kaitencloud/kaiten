@@ -184,7 +184,7 @@ test.describe('the dates and the standing of the list of instances', () => {
     ]);
     await list.signalToggle('soon').click();
     await expect(page).not.toHaveURL(/signal=/);
-    await expect(list.rows()).toHaveCount(11);
+    await expect(list.rows()).toHaveCount(14);
   });
 
   test('opens on the count of a link, which is pressed and narrows the rows', async ({

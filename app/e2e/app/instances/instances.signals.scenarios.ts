@@ -1,4 +1,10 @@
-import type { DashboardInstanceReports, DashboardMeter } from '@/api-client';
+import type {
+  DashboardInstanceReports,
+  DashboardMeter,
+  Instance,
+  License,
+} from '@/api-client';
+import { buildCustomer, buildLicense } from '../_support/fixtures';
 import { DashboardAppModel } from '../_support/model/dashboard-app-model';
 import {
   buildCalmDashboardSummary,
@@ -11,6 +17,7 @@ import {
   createLifecycleBillingModel,
   createLifecycleInstancesModel,
   LIFECYCLE_INSTANCES,
+  type LifecycleInstancesWorld,
   LIFECYCLE_NOW,
 } from '../billing/lifecycle-world';
 
@@ -48,8 +55,98 @@ const TERMS = {
   'initech-prod': '2026-10-25T00:00:00.000Z',
 } as const;
 
+const ZONE = 'deployment-zone-production';
+const ARCHIVED_ID = 'license-pro-v1';
+
+/** The three customers the lifecycle world does not have, one instance each. */
+const EXTRAS = [
+  // A maintenance and nothing else: shown on the customer, never counted.
+  {
+    customer: { name: 'Globex', slug: 'globex' },
+    name: 'Globex Production',
+    slug: 'globex-prod',
+    status: 'MAINTENANCE',
+    zoned: true,
+  },
+  // Nothing to report.
+  {
+    customer: { name: 'Umbrella', slug: 'umbrella' },
+    name: 'Umbrella Production',
+    slug: 'umbrella-prod',
+    status: 'HEALTHY',
+    zoned: true,
+  },
+  // One thing to look at: no deployment zone.
+  {
+    customer: { name: 'Soylent', slug: 'soylent' },
+    name: 'Soylent Sandbox',
+    slug: 'soylent-sandbox',
+    status: 'HEALTHY',
+    zoned: false,
+  },
+] as const;
+
+/**
+ * The world of the dates and the standing, reshaped for the customers to watch: every
+ * instance sits in a zone but Initech Fresh, Initech Checkout is in an incident,
+ * Initech Moving is degraded and Initech Shrinking runs a version that is archived.
+ * Three customers join Initech and Hooli: Globex (a maintenance and nothing else),
+ * Umbrella (nothing to report) and Soylent (one instance with no zone).
+ *
+ * Initech gathers eleven signals over its instances (four to act on), Hooli two
+ * (a term over, and silence), Soylent one to look at, Globex and Umbrella none.
+ */
+function reshape(world: LifecycleInstancesWorld): LifecycleInstancesWorld {
+  const [first] = world.instances;
+  const archived: License = {
+    ...buildLicense({
+      description: 'Pro, version 1',
+      familyId: 'family-pro',
+      id: ARCHIVED_ID,
+      lifecycleState: 'ARCHIVED',
+      name: 'Pro',
+      slug: 'pro-v1',
+      type: 'PAID',
+      version: '1',
+    }),
+  };
+  const statuses: Record<string, Instance['status']> = {
+    'initech-checkout': 'INCIDENT',
+    'initech-moving': 'DEGRADED',
+  };
+  const instances: Instance[] = world.instances.map((instance) => ({
+    ...instance,
+    deploymentZoneId: instance.slug === 'initech-fresh' ? undefined : ZONE,
+    status: statuses[instance.slug ?? ''] ?? instance.status,
+    ...(instance.slug === 'initech-shrinking'
+      ? { licenseId: ARCHIVED_ID, licenseSlug: 'pro-v1' }
+      : {}),
+  }));
+  const extraCustomers = EXTRAS.map(({ customer }) =>
+    buildCustomer({ id: `customer-${customer.slug}`, ...customer }),
+  );
+  const extraInstances: Instance[] = EXTRAS.map((extra) => ({
+    ...(first as Instance),
+    customerId: `customer-${extra.customer.slug}`,
+    customerSlug: extra.customer.slug,
+    deploymentZoneId: extra.zoned ? ZONE : undefined,
+    description: `${extra.name} environment`,
+    endLicenseDate: '2027-03-01T00:00:00.000Z',
+    id: `instance-${extra.slug}`,
+    name: extra.name,
+    slug: extra.slug,
+    status: extra.status,
+  }));
+
+  return {
+    customers: [...world.customers, ...extraCustomers],
+    instances: [...instances, ...extraInstances],
+    licenses: [...world.licenses, archived],
+  };
+}
+
 export const createSignalsInstancesModel = () =>
-  createLifecycleInstancesModel({ terms: TERMS });
+  createLifecycleInstancesModel({ reshape, terms: TERMS });
 
 export const createSignalsBillingModel = () => createLifecycleBillingModel();
 
@@ -116,7 +213,11 @@ export function createSignalsDashboardModel(
   const now = new Date(LIFECYCLE_NOW);
   const rows: DashboardInstanceReports[] = [];
   const meters: DashboardMeter[] = [];
-  for (const { customer, name, slug } of LIFECYCLE_INSTANCES) {
+  const listed = [
+    ...LIFECYCLE_INSTANCES,
+    ...EXTRAS.map(({ customer, name, slug }) => ({ customer, name, slug })),
+  ];
+  for (const { customer, name, slug } of listed) {
     if (slug === NOT_LISTED) {
       continue;
     }

@@ -21,6 +21,7 @@ app/src/domains/instance-signals/
 │   ├── subscription-dates.ts     # the running trial, the next due date
 │   ├── signals.ts                # one row per instance, and one predicate per count
 │   ├── customer-figures.ts       # a customer's figures out of its instances' rows
+│   ├── customer-watch.ts         # the signals of a customer, its level, the order of the customers
 │   └── format.ts                 # a day, a moment, in UTC
 └── index.ts
 ```
@@ -32,6 +33,12 @@ app/src/domains/instance-signals/
 - **The next due date** (`nextDueOf`) is a renewal or, when the subscription is set to cancel at the end of its period, its end (both the end of the period of an active subscription), or the date a subscription went past due. A trial, an ended subscription and an instance nobody subscribed have none. **A running trial** (`runningTrialOf`) is a subscription in `TRIAL`.
 - **One predicate per count** (`matchesSignal`): it counts the instances (`countSignal`) and it narrows the list (the `signal` of the address and the filters of the columns, through `termFacetOf`), so a count and the rows it filters to are the same set. The counts are `expired`, `soon`, `trial`, `pastDue`, `atLimit`, `watch` and `silent`, and a count is only offered once its read is in (`availableSignals`).
 
+## The customers to watch
+
+`watchCustomers(instances, rowOf, reads)` (`logic/customer-watch.ts`) groups the signals of the instances by customer: one row per customer with an instance, with its signals (each with the instances that raise it), its level (`act`, `look` or `calm`), its worst status, worst standing, nearest term and last activity, ordered by level, then by what calls for an action, then for a look, then by name. The seven signals of an instance (`matchesSignal`) are raised by the same predicates as the counts of the list; an incident, a degraded status, an archived license version and an instance with no zone are read from the instance. `complete` says whether every read a signal comes from is in: when not, a customer with no signal has "no known signal", not "nothing to report".
+
+Three things are product choices and are in one named place each, with a comment saying so: which facts are signals and their tone (`WATCH_SIGNAL_TONE`), the order of the statuses (`STATUS_SEVERITY`, a maintenance being shown and never counted as a signal) and the level a customer's signals give (`levelOf`). The lifecycle stage is not a signal: it is free text.
+
 ## The hook
 
 `useInstanceSignals({ billing, range })` takes the billing read the page already holds and the period of the standing (30 days by default, so that the dashboard summary is read from its own cache entry), and answers:
@@ -42,8 +49,8 @@ app/src/domains/instance-signals/
 
 ## Public API
 
-`app/src/domains/instance-signals/index.ts`: the components above (`StandingPeriodControl`, `TermEndCell`, `HeadlineMeter`, `LastActivityText`, `EmptyCell`), `useInstanceSignals`, `useDistanceText`, `useDistanceFrom`, `termOf`, `termSortKey`, `nextDueOf`, `runningTrialOf`, `dateSortKey`, `buildSignalRow`, `matchesSignal`, `countSignal`, `availableSignals`, `termFacetOf`, `SIGNAL_KEYS`, `customerFigures`, `calendarDaysBetween`, `formatUtcDay`, `formatUtcMoment` and their types. Its text is under `Features.InstanceSignals`.
+`app/src/domains/instance-signals/index.ts`: the components above (`StandingPeriodControl`, `TermEndCell`, `HeadlineMeter`, `LastActivityText`, `EmptyCell`), `useInstanceSignals`, `useDistanceText`, `useDistanceFrom`, `termOf`, `termSortKey`, `nextDueOf`, `runningTrialOf`, `dateSortKey`, `buildSignalRow`, `matchesSignal`, `countSignal`, `availableSignals`, `termFacetOf`, `SIGNAL_KEYS`, `customerFigures`, `watchCustomers`, `instanceWatchSignals`, `WATCH_SIGNAL_KINDS`, `WATCH_SIGNAL_TONE`, `STATUS_SEVERITY`, `CUSTOMER_LEVELS`, `calendarDaysBetween`, `formatUtcDay`, `formatUtcMoment` and their types. Its text is under `Features.InstanceSignals`.
 
 ## Tests
 
-`__tests__/`: `term-end-cell.test.tsx` and `standing-period-control.test.tsx` (the cells in each case, the window sentences), `term.test.ts` (the three cases, the boundary days, UTC against the clock), `subscription-dates.test.ts` (the three forms of the next due date, the trial), `signals.test.ts` (each count equal to the rows its predicate filters to, and which counts drop without which read), `customer-figures.test.ts` and `use-instance-signals.test.tsx` (the reads joined, the columns and counts that drop without billing and without the standing, a refused summary, a session without a scope).
+`__tests__/`: `term-end-cell.test.tsx` and `standing-period-control.test.tsx` (the cells in each case, the window sentences), `term.test.ts` (the three cases, the boundary days, UTC against the clock), `subscription-dates.test.ts` (the three forms of the next due date, the trial), `signals.test.ts` (each count equal to the rows its predicate filters to, and which counts drop without which read), `customer-figures.test.ts`, `customer-watch.test.ts` (each signal alone and the level it gives, the order of the statuses, a maintenance shown and not counted, the order of the customers, every missing read, an instance the summary does not list, a customer with no instance) and `use-instance-signals.test.tsx` (the reads joined, the columns and counts that drop without billing and without the standing, a refused summary, a session without a scope).

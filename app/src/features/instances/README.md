@@ -167,7 +167,7 @@ Invalidation goes through `@/domains/customer-management` (`invalidateInstancesL
 
 ### Dates, standing and counts
 
-The list adds to its columns what the console already reads, from `@/domains/instance-signals` (`useInstanceSignals`: one object the table, the counts and the filters read, so that they cannot disagree). Every date is read in UTC, and a distance is in calendar days.
+The list adds to its columns what the console already reads, from `@/domains/instance-signals` (its one document of the instances also reads the lifecycle state of each license, which the customers to watch take for an archived version) (`useInstanceSignals`: one object the table, the counts and the filters read, so that they cannot disagree). Every date is read in UTC, and a distance is in calendar days.
 
 - **Term end** is the instance's own, so it is always there: the end of its license term with how far it is, "in 12 days" or "expired 6 days ago". The end is exclusive, so a term is expired from the instant it names; it is soon when it ends in 30 days or fewer, 30 included. A term with no end date would read as a dash for "no end date": the API always sends one today.
 - **Trial end** and **Next due date** come from the subscription the Billing column already reads (`useInstancesBilling`), so they exist where the Billing column does and drop with it. Trial end is the end of a trial that is running. Next due date is the end of the period of an active subscription ("Renewal", or "Subscription ends" when it is set to cancel at the end of its period), or "Past due since <date>"; a trial, an ended subscription and an instance nobody subscribed have none.

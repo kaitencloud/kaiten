@@ -28,6 +28,7 @@ export const GET_INSTANCES_WITH_RELATIONS = graphql(`
           id
           name
           type
+          lifecycleState
         }
       }
     }

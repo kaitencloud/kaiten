@@ -937,6 +937,7 @@ export default {
         customers: 'Customers',
         instances: 'Instances',
         checkoutSessions: 'Checkouts',
+        watch: 'To watch',
         hosts: 'Hosts',
       },
       CheckoutSessions: {
@@ -1203,6 +1204,55 @@ export default {
           updateButton: 'Update Customer',
         },
       },
+      Watch: {
+        title: 'Customers to watch',
+        subtitle: 'The signals of their instances, gathered by customer',
+        level: {
+          act: 'To act on',
+          look: 'To look at',
+          calm: 'Nothing to report',
+          unknown: 'No known signal',
+        },
+        counts: {
+          label: 'Customers by level',
+          scope:
+            'These counts cover every customer, whatever the search says. Pressing one narrows the table to its customers.',
+          act_one: 'Customer to act on',
+          act_other: 'Customers to act on',
+          look_one: 'Customer to look at',
+          look_other: 'Customers to look at',
+          calm_one: 'Customer with nothing to report',
+          calm_other: 'Customers with nothing to report',
+          unknown_one: 'Customer with no known signal',
+          unknown_other: 'Customers with no known signal',
+        },
+        columns: {
+          customer: 'Customer',
+          level: 'Level',
+          signals: 'Signals',
+          status: 'Worst status',
+          standing: 'Worst standing',
+          term: 'Nearest term end',
+          activity: 'Last activity',
+        },
+        instances_one: '{{count}} instance',
+        instances_other: '{{count}} instances',
+        instancesOf: 'Instances of {{name}}',
+        signal: {
+          incident: 'Incident',
+          atLimit: 'At limit',
+          pastDue: 'Past due',
+          termExpired: 'Term expired',
+          degraded: 'Degraded',
+          watch: 'Watch',
+          silent: 'Silent',
+          termSoon: 'Term within 30 days',
+          trial: 'Trial running',
+          archivedVersion: 'Archived version',
+          noZone: 'No zone',
+        },
+        empty: 'No customer with an instance yet.',
+      },
       Instances: {
         title: 'Instances',
         subtitle: 'Deployed instances across all customers',
@@ -1211,10 +1261,10 @@ export default {
           'This will permanently delete {{name}} and all data tied to it — usage history, reported metrics, and integration links. This cannot be undone.',
         Signals: {
           label: 'Instances to follow',
-          filters: {
-            term: 'Term end',
           scope:
             'These counts cover every instance of the organization, whatever the other filters of the list say, so a count can be higher than the rows shown. Pressing one narrows the list to its instances.',
+          filters: {
+            term: 'Term end',
             trial: 'Trial running',
             pastDue: 'Past due',
             standing: 'Standing',
