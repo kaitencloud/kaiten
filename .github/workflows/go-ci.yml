@@ -115,10 +115,16 @@ jobs:
       #
       # Same convention as the other Go repositories of the organization.
       #
-      # 1.27.x resolves to 1.27.2 today, a security release: 1.27.1 carries
-      # GO-2026-6617 (HTTP/2 server crash) and GO-2026-6613 (HTTP/1 desync
-      # after a 2xx CONNECT), which govulncheck reports. Build, tests,
-      # codegen and govulncheck therefore run on the newest patch.
+      # Build, tests, codegen and govulncheck run on the newest 1.27 patch:
+      # govulncheck reads a vulnerability database that moves with every Go
+      # security release, so the patch before the newest one fails the scan
+      # from the day of the release. `check-latest: true` is what makes
+      # 1.27.x mean the newest patch. Without it setup-go stops at the
+      # newest patch already in the runner image's tool cache, which trails
+      # a release by days: 1.27.5 fixed six standard-library advisories and
+      # the runners kept 1.27.4, so every pull request that touched the API
+      # failed until this option was set. Every GO_VERSION step of this
+      # workflow sets it, so that all its jobs run the same Go.
       #
       # golangci-lint is the one exception: it runs on LINT_GO_VERSION (1.27.1)
       # in the steps around it. Go 1.27.2 writes export data version 5 and
@@ -127,8 +133,8 @@ jobs:
       # version 5 is greater than maximum supported version 4". Remove those
       # steps, and LINT_GO_VERSION, once a golangci-lint release bundles
       # golang.org/x/tools v0.51.0 or newer, bumping golangci-lint with the
-      # rest as described below. x/tools v0.51.0 reads version 5, which is why
-      # api/go.mod is already on it.
+      # rest as described below. x/tools reads version 5 from v0.51.0 on,
+      # which is why api/go.mod is already past it.
       #
       # Go, golangci-lint and golang.org/x/tools move together, never one
       # alone. A bump of any of them changes, in the same commit:
@@ -138,13 +144,14 @@ jobs:
       #  - GOLANGCI_LINT_VERSION in Taskfile.yml (v2.13.1 today);
       #  - the golangci-lint `rev` in .pre-commit-config.yaml;
       #  - the `version:` of golangci-lint-action in this file;
-      #  - golang.org/x/tools in api/go.mod (v0.51.0 today). It matters as
+      #  - golang.org/x/tools in api/go.mod (v0.52.0 today). It matters as
       #    much as the linter: Codegen (gqlgen) and the integration tests load
       #    packages through x/tools too.
       - name: Set up Go
         uses: actions/setup-go@v7.0.0
         with:
           go-version: ${{ env.GO_VERSION }}
+          check-latest: true
           cache-dependency-path: api/go.sum
 
       - uses: ./.github/actions/ce-source
@@ -201,6 +208,7 @@ jobs:
         uses: actions/setup-go@v7.0.0
         with:
           go-version: ${{ env.GO_VERSION }}
+          check-latest: true
           cache: false
 
       # `go ... ./...` stops at a nested module, so both are named explicitly.
@@ -274,6 +282,7 @@ jobs:
         uses: actions/setup-go@v7.0.0
         with:
           go-version: ${{ env.GO_VERSION }}
+          check-latest: true
           cache-dependency-path: api/go.sum
 
       # Same loop as `task generate:sqlc`; `go tool sqlc` is version-pinned by
@@ -363,6 +372,7 @@ jobs:
         uses: actions/setup-go@v7.0.0
         with:
           go-version: ${{ env.GO_VERSION }}
+          check-latest: true
           cache-dependency-path: api/go.sum
 
       # -shuffle=on is the guard against a test that only passes because an
