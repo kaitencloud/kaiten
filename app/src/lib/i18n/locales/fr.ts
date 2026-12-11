@@ -802,12 +802,6 @@ export default {
         noExpiry_one: '{{count}} sans expiration',
         noExpiry_other: '{{count}} sans expiration',
       },
-      standing: {
-        atLimit: 'À la limite',
-        watch: 'À surveiller',
-        healthy: 'Saine',
-        silent: 'Silencieuse',
-      },
       fleet: {
         title: 'Vos clients',
         description:
@@ -8485,6 +8479,14 @@ export default {
         atLimit: 'Limite atteinte',
         overLimit: 'Au-delà de la limite',
         unlimited: 'Illimité',
+      },
+    },
+    InstanceStanding: {
+      standing: {
+        atLimit: 'À la limite',
+        watch: 'À surveiller',
+        healthy: 'Saine',
+        silent: 'Silencieuse',
       },
     },
     Targeting: {

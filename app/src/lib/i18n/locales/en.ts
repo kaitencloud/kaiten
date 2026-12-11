@@ -775,12 +775,6 @@ export default {
         noExpiry_one: '{{count}} without expiry',
         noExpiry_other: '{{count}} without expiry',
       },
-      standing: {
-        atLimit: 'At limit',
-        watch: 'Watch',
-        healthy: 'Healthy',
-        silent: 'Silent',
-      },
       fleet: {
         title: 'Your customers',
         description:
@@ -8344,6 +8338,14 @@ export default {
         atLimit: 'Limit reached',
         overLimit: 'Over limit',
         unlimited: 'Unlimited',
+      },
+    },
+    InstanceStanding: {
+      standing: {
+        atLimit: 'At limit',
+        watch: 'Watch',
+        healthy: 'Healthy',
+        silent: 'Silent',
       },
     },
     Targeting: {

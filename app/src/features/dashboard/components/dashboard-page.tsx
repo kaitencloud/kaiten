@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { Gauge } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { dashboardSummaryQueryOptions } from '@/domains/instance-standing';
 import { Page } from '@/functionals/page';
 import { RouteTabs } from '@/functionals/route-tabs';
 import { getAppLocale } from '@/lib/app-locale';
@@ -10,7 +11,6 @@ import {
   buildCustomersAttention,
   buildIntegrationAttention,
 } from '../logic/attention';
-import { dashboardSummaryQueryOptions } from '../queries/dashboard-summary';
 import {
   type DashboardRange,
   type DashboardView,

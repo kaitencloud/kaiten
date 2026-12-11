@@ -140,6 +140,7 @@ A domain typically has `queries/` (query keys, options, invalidation helpers), `
 - `domains/webhooks/` holds whether outbound webhooks are served to the organization, which the side navigation, the guards of the webhooks routes (`requireWebhooksServed`) and the token scope picker read.
 - `domains/ai-credits/` holds what the AI screens of `ai`, `instances` and `entitlements` share: whether AI credits are on for the session, the pricing engine that mirrors the API's arithmetic and rule resolution, the rate-card read, and the settings the rate card keeps in the browser.
 - `domains/billing/` holds what the billing screens share: the capabilities every billing screen gates on, the scope each action needs, money, period and status components, the invoice preview, and how a refusal of the API is shown.
+- `domains/instance-standing/` holds the standing of an instance as the dashboard summary computes it: the summary's query options, the reading of each instance and the window it covers, the badge, and the gate that tells a page whether the session may read the summary at all. The dashboard and the pages that show an instance beside something else read it.
 
 Put in a domain:
 
