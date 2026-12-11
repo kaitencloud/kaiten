@@ -18,9 +18,10 @@ useFixedDate(NOW);
 const scopes = ['read:customers', 'read:instances', 'read:licenses'];
 const summary = (range: DashboardSummaryRange = '30d') => buildDashboardSummary({ now: NOW, range });
 const refusal = (status: number) => HttpResponse.json({ status, code: status === 403 ? 'Auth.MissingScope' : 'UNAVAILABLE', title: 'Refused', detail: 'Refused' }, { status });
-function render(client = new QueryClient()) {
+function render(client = new QueryClient(), enabled = true) {
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  return { client, ...renderHook(({ range }: { range: DashboardSummaryRange }) => useFlagEvaluations(range), { initialProps: { range: '30d' as DashboardSummaryRange }, wrapper }) };
+  const initialProps: { range: DashboardSummaryRange; enabled?: boolean } = { range: '30d', enabled };
+  return { client, ...renderHook(({ range, enabled }: typeof initialProps) => useFlagEvaluations(range, { enabled }), { initialProps, wrapper }) };
 }
 beforeEach(() => { getAuthToken.mockReset(); getAuthToken.mockResolvedValue(sessionToken(scopes)); });
 
@@ -34,6 +35,18 @@ describe('optional flag evaluations', () => {
     const { result } = render(client);
     await waitFor(() => expect(result.current.status).toBe('unavailable'));
     expect(calls).not.toHaveBeenCalled();
+  });
+  it('sends nothing while disabled and loads when enabled', async () => {
+    const calls = vi.fn(() => HttpResponse.json(summary()));
+    server.use(handleGetDashboardSummary(calls));
+    const { result, rerender } = render(new QueryClient(), false);
+    expect(result.current.status).toBe('unavailable');
+    expect(calls).not.toHaveBeenCalled();
+    rerender({ range: '30d', enabled: true });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(calls).toHaveBeenCalledTimes(1);
+    rerender({ range: '30d', enabled: false });
+    expect(result.current.status).toBe('unavailable');
   });
   it('is pending while the token is pending', () => {
     getAuthToken.mockReturnValue(new Promise(() => {}));

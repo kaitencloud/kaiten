@@ -40,16 +40,18 @@ function readFlagEvaluations(summary: DashboardSummary) {
 /** Shared summary cache, optional figures; old period stays while the next is pending. */
 export function useFlagEvaluations(
   range: DashboardSummaryRange = '30d',
+  { enabled = true }: { enabled?: boolean } = {},
 ): FlagEvaluations {
   const { allowed, isPending } = useDashboardSummaryAccess();
   const query = useQuery({
     ...dashboardSummaryQueryOptions(range),
-    enabled: allowed,
+    enabled: enabled && allowed,
     placeholderData: keepPreviousData,
     retry: false,
     retryOnMount: false,
     select: readFlagEvaluations,
   });
+  if (!enabled) return { status: 'unavailable' };
   if (isPending) return { status: 'pending' };
   if (!allowed) return { status: 'unavailable' };
   if (query.data)

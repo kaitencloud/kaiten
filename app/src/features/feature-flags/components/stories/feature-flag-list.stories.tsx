@@ -23,7 +23,7 @@ function handlers(summary = true, vouchers = true) {
   ];
 }
 function FlagListStory({ initialView }: { initialView: 'list' | 'table' }) {
-  const [view, setView] = useState(initialView);
+  const [view, setView] = useState<'list' | 'table' | 'calendar'>(initialView);
   const [range, setRange] = useState<DashboardSummaryRange>('30d');
   const [signal, setSignal] = useState<SignalFilter>();
   return <StorybookRouter><div className="h-screen p-6"><FeatureFlagsPageContent featureFlags={seed.featureFlags!} viewMode={view} onViewModeChange={setView} range={range} onRangeChange={setRange} signal={signal} onSignalChange={setSignal} now={FLAG_LIST_NOW} /></div></StorybookRouter>;

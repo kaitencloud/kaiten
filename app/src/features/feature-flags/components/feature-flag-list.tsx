@@ -1,4 +1,4 @@
-import { List, Table2 } from 'lucide-react';
+import { CalendarDays, List, Table2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FeatureFlag, Voucher } from '@/api-client';
@@ -26,15 +26,21 @@ import {
 } from '../logic/flag-signals';
 import { FeatureFlagCard } from './feature-flag-card';
 import { FeatureFlagsTable } from './feature-flag-table';
+import type { RolloutState } from '../rollout/logic/flag-serving';
+import { CalendarCounts } from './rollout-calendar/calendar-counts';
+import { RolloutCalendarView } from './rollout-calendar/rollout-calendar-view';
+import { rolloutCalendar } from './rollout-calendar/calendar-model';
 import { FeatureFlagStatsCards } from './feature-flag-stats-cards';
 import { FlagPeriodControl } from './flag-period-control';
 
 const NO_VOUCHERS: Voucher[] = [];
-type FeatureFlagViewMode = 'table' | 'list';
+type FeatureFlagViewMode = 'table' | 'list' | 'calendar';
 type FeatureFlagListProps = {
   featureFlags: FeatureFlag[];
   viewMode: FeatureFlagViewMode;
   onViewModeChange: (nextView: FeatureFlagViewMode) => void;
+  rolloutState?: RolloutState;
+  onRolloutStateChange?: (state: RolloutState | undefined) => void;
   range: DashboardSummaryRange;
   onRangeChange: (range: DashboardSummaryRange) => void;
   signal?: SignalFilter;
@@ -46,6 +52,8 @@ export function FeatureFlagList({
   featureFlags,
   viewMode,
   onViewModeChange,
+  rolloutState,
+  onRolloutStateChange,
   range,
   onRangeChange,
   signal,
@@ -55,8 +63,13 @@ export function FeatureFlagList({
   const { t, i18n } = useTranslation();
   const [mountedAt] = useState(() => now ?? new Date());
   const instant = now ?? mountedAt;
-  const evaluations = useFlagEvaluations(range);
-  const vouchers = useVouchers();
+  const calendar = useMemo(
+    () => rolloutCalendar(featureFlags, instant),
+    [featureFlags, instant],
+  );
+  const readListData = viewMode !== 'calendar';
+  const evaluations = useFlagEvaluations(range, { enabled: readListData });
+  const vouchers = useVouchers({ enabled: readListData });
   const summaryAccess = useDashboardSummaryAccess();
   const evaluationOf =
     evaluations.status === 'ready' ? evaluations.evaluationOf : undefined;
@@ -138,35 +151,39 @@ export function FeatureFlagList({
       vouchers={vouchers.status === 'ready' ? vouchers.vouchers : undefined}
     />
   );
-  const period = summaryAccess.allowed ? (
-    <FlagPeriodControl
-      value={range}
-      onChange={onRangeChange}
-      window={evaluations.status === 'ready' ? evaluations.window : undefined}
-      busy={
-        evaluations.status === 'pending' ||
-        (evaluations.status === 'ready' && evaluations.isRefreshing)
-      }
-    />
-  ) : undefined;
+  const period =
+    readListData && summaryAccess.allowed ? (
+      <FlagPeriodControl
+        value={range}
+        onChange={onRangeChange}
+        window={evaluations.status === 'ready' ? evaluations.window : undefined}
+        busy={
+          evaluations.status === 'pending' ||
+          (evaluations.status === 'ready' && evaluations.isRefreshing)
+        }
+      />
+    ) : undefined;
   const empty = featureFlags.length
     ? t('Common.noResults')
     : t('Pages.FeatureFlags.Card.empty');
 
   return (
-    <FilterTableLayout columnChooser="feature-flags" controller={controller}>
+    <FilterTableLayout
+      columnChooser={viewMode === 'calendar' ? undefined : 'feature-flags'}
+      controller={controller}
+    >
       <FilterTableLayout.Toolbar className="shrink-0">
         <FilterTableLayout.ToolbarRow className="md:items-center">
           <FilterTableLayout.Search
             filterId="name"
-            inputClassName="w-full min-w-0 sm:w-auto sm:min-w-[100px] sm:max-w-[300px] sm:flex-[1_1_100px]"
+            inputClassName="w-full min-w-0 sm:w-auto sm:min-w-[64px] sm:max-w-[300px] sm:flex-[1_1_64px]"
             trailing={
               period ? <div className="sm:shrink-0">{period}</div> : undefined
             }
           >
             <FilterToolbarQuickAccessFilters className="sm:shrink-0" />
           </FilterTableLayout.Search>
-          <FilterTableLayout.Actions className="gap-2">
+          <FilterTableLayout.Actions className="flex-wrap gap-2 md:flex-nowrap">
             <ViewSwitch
               label={t('Pages.FeatureFlags.Views.label')}
               onChange={onViewModeChange}
@@ -174,6 +191,11 @@ export function FeatureFlagList({
               views={[
                 { icon: Table2, id: 'table', label: t('Common.table') },
                 { icon: List, id: 'list', label: t('Common.list') },
+                {
+                  icon: CalendarDays,
+                  id: 'calendar',
+                  label: t('Pages.FeatureFlags.Calendar.view'),
+                },
               ]}
             />
             <GradientButton
@@ -185,23 +207,38 @@ export function FeatureFlagList({
         <FilterTableLayout.Filters />
       </FilterTableLayout.Toolbar>
       <FilterTableLayout.Controls>
-        <FeatureFlagStatsCards
-          rows={rows}
-          keys={keys}
-          active={active}
-          onChange={onSignalChange}
-        />
+        {viewMode === 'calendar' ? (
+          <CalendarCounts
+            counts={calendar.counts}
+            active={rolloutState}
+            onChange={onRolloutStateChange}
+          />
+        ) : (
+          <FeatureFlagStatsCards
+            rows={rows}
+            keys={keys}
+            active={active}
+            onChange={onSignalChange}
+          />
+        )}
       </FilterTableLayout.Controls>
       <FilterTableLayout.Content
         className={viewMode === 'table' ? undefined : 'overflow-auto pr-1'}
       >
-        {/* Keep column registration and toolbar geometry when the card view is chosen. */}
-        <FeatureFlagsTable
-          rows={filtered}
-          now={instant}
-          evaluationsAvailable={evaluations.status === 'ready'}
-          className={viewMode === 'table' ? 'h-full' : 'hidden'}
-        />
+        {viewMode === 'calendar' ? (
+          <RolloutCalendarView
+            calendar={calendar}
+            visibleFlags={controller.filteredData.map((row) => row.flag)}
+            state={rolloutState}
+          />
+        ) : (
+          <FeatureFlagsTable
+            rows={filtered}
+            now={instant}
+            evaluationsAvailable={evaluations.status === 'ready'}
+            className={viewMode === 'table' ? 'h-full' : 'hidden'}
+          />
+        )}
         {viewMode === 'list' ? (
           <div className="space-y-4">
             {filtered.length ? (

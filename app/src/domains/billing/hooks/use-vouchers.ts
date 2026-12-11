@@ -10,11 +10,14 @@ export type VouchersReading =
   | { status: 'ready'; vouchers: Voucher[] };
 
 /** Optional catalogue read: never sent without billing and read:vouchers, never an error UI. */
-export function useVouchers(): VouchersReading {
+export function useVouchers({
+  enabled: readEnabled = true,
+}: { enabled?: boolean } = {}): VouchersReading {
   const { isEnabled, isPending: isBillingPending } = useBillingCapabilities();
   const mayRead = useCanPerform('vouchers.list');
-  const enabled = isEnabled && mayRead;
+  const enabled = readEnabled && isEnabled && mayRead;
   const { data, isError } = useQuery({ ...vouchersQueryOptions, enabled });
+  if (!readEnabled) return { status: 'unavailable' };
   if (isBillingPending) return { status: 'pending' };
   if (!enabled || isError) return { status: 'unavailable' };
   return data
