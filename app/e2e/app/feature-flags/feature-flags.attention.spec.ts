@@ -11,7 +11,7 @@ async function install(
 ) {
   await page.clock.setFixedTime(FLAG_LIST_NOW);
   const model = createFeatureFlagsAttentionModel(billing);
-  if (refused) model.setNextError('summary', 403);
+  if (refused) model.setSummaryReadError('30d', 403);
   await installFeatureFlagAppMocks(page, model);
   const list = new FeatureFlagsListDriver(page);
   await list.goto();
@@ -82,7 +82,7 @@ test('periods change the recorded-zero count, respect retention and survive a vi
   await expect(page).not.toHaveURL(/range=/);
 });
 
-test('a summary refusal removes only its optional figures and controls, without retry', async ({
+test('a persistent summary refusal removes figures but keeps recovery controls, without retry', async ({
   page,
 }) => {
   const requests: string[] = [];
@@ -98,10 +98,59 @@ test('a summary refusal removes only its optional figures and controls, without 
   ).toHaveCount(0);
   await expect(
     page.getByRole('group', { name: 'Evaluation period' }),
-  ).toHaveCount(0);
+  ).toBeVisible();
   await list.expectOrder(['Audit Format v2']);
+  // Cover the first two default retry backoffs (1s and 2s) on the page's clock.
+  await page.evaluate(
+    () => new Promise<void>((resolve) => setTimeout(resolve, 3500)),
+  );
   expect(requests).toHaveLength(1);
 });
+
+test('invalid search values open the default catalogue instead of a route error', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(FLAG_LIST_NOW);
+  await installFeatureFlagAppMocks(page, createFeatureFlagsAttentionModel());
+  const list = new FeatureFlagsListDriver(page);
+  await list.goto('?signal=bogus&range=14d&view=retired');
+  await list.expectSignalCount('never-evaluated', 2);
+  await expect(
+    page.getByRole('button', { name: '30 days', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(
+    page.getByRole('button', { name: 'Table', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('tbody tr')).toHaveCount(10);
+  await list.expectOrder(['Historical Access', 'Quiet Access']);
+});
+
+for (const status of [403, 503]) {
+  test(`a ${status} period failure keeps the control and thirty days recovers figures`, async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(FLAG_LIST_NOW);
+    const model = createFeatureFlagsAttentionModel();
+    model.setSummaryReadError('90d', status);
+    await installFeatureFlagAppMocks(page, model);
+    const list = new FeatureFlagsListDriver(page);
+    await list.goto();
+    await list.expectSignalCount('never-evaluated', 2);
+    await list.selectPeriod(90);
+    await expect(page.getByTestId('flag-signal-never-evaluated')).toHaveCount(
+      0,
+    );
+    await expect(
+      page.getByRole('group', { name: 'Evaluation period', exact: true }),
+    ).toBeVisible();
+    await list.selectPeriod(30);
+    await list.expectSignalCount('never-evaluated', 2);
+    await expect(
+      page.getByRole('columnheader', { name: /Evaluations/ }),
+    ).toBeVisible();
+    await expect(page).not.toHaveURL(/range=/);
+  });
+}
 
 test('billing off sends no voucher read and leaves the remaining signals available', async ({
   page,

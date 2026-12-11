@@ -138,15 +138,17 @@ export function FeatureFlagList({
       vouchers={vouchers.status === 'ready' ? vouchers.vouchers : undefined}
     />
   );
-  const period =
-    summaryAccess.allowed && evaluations.status !== 'unavailable' ? (
-      <FlagPeriodControl
-        value={range}
-        onChange={onRangeChange}
-        window={evaluations.status === 'ready' ? evaluations.window : undefined}
-        busy={evaluations.status === 'pending' || evaluations.isRefreshing}
-      />
-    ) : undefined;
+  const period = summaryAccess.allowed ? (
+    <FlagPeriodControl
+      value={range}
+      onChange={onRangeChange}
+      window={evaluations.status === 'ready' ? evaluations.window : undefined}
+      busy={
+        evaluations.status === 'pending' ||
+        (evaluations.status === 'ready' && evaluations.isRefreshing)
+      }
+    />
+  ) : undefined;
   const empty = featureFlags.length
     ? t('Common.noResults')
     : t('Pages.FeatureFlags.Card.empty');

@@ -1,29 +1,21 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { createFileRoute, stripSearchParams } from '@tanstack/react-router';
-import { z } from 'zod';
+import { createFileRoute, stripSearchParams, type SearchSchemaInput } from '@tanstack/react-router';
 import {
   FeatureFlagsPageContent,
   featureFlagsQueryOptions,
-  SIGNAL_FILTERS,
+  readFeatureFlagsSearch,
+  type FeatureFlagsSearch,
+  type FeatureFlagsSearchInput,
   type SignalFilter,
 } from '@/features/feature-flags';
-import {
-  DASHBOARD_SUMMARY_RANGES,
-  type DashboardSummaryRange,
-} from '@/domains/instance-standing';
-
-const featureFlagsSearchSchema = z.object({
-  view: z.enum(['list', 'table']).optional(),
-  range: z.enum(DASHBOARD_SUMMARY_RANGES).optional(),
-  signal: z.enum(SIGNAL_FILTERS).optional(),
-});
+import { type DashboardSummaryRange } from '@/domains/instance-standing';
 
 export const Route = createFileRoute('/feature-flags/')({
   component: FeatureFlagsComponent,
-  validateSearch: (search) => featureFlagsSearchSchema.parse(search),
+  validateSearch: (search: FeatureFlagsSearchInput & SearchSchemaInput) => readFeatureFlagsSearch(search),
   search: {
     middlewares: [
-      stripSearchParams<z.infer<typeof featureFlagsSearchSchema>>({
+      stripSearchParams<FeatureFlagsSearch>({
         view: 'table',
         range: '30d',
       }),
@@ -42,7 +34,7 @@ function FeatureFlagsComponent() {
       replace: true,
       search: (previous) => ({
         ...previous,
-        view: view === 'table' ? undefined : view,
+        view,
       }),
     });
   const handleRangeChange = (range: DashboardSummaryRange) =>
@@ -50,7 +42,7 @@ function FeatureFlagsComponent() {
       replace: true,
       search: (previous) => ({
         ...previous,
-        range: range === '30d' ? undefined : range,
+        range,
       }),
     });
   const handleSignalChange = (signal: SignalFilter | undefined) =>
@@ -61,9 +53,9 @@ function FeatureFlagsComponent() {
   return (
     <FeatureFlagsPageContent
       featureFlags={featureFlags?.items ?? []}
-      viewMode={search.view ?? 'table'}
+      viewMode={search.view}
       onViewModeChange={handleViewModeChange}
-      range={search.range ?? '30d'}
+      range={search.range}
       onRangeChange={handleRangeChange}
       signal={search.signal}
       onSignalChange={handleSignalChange}
