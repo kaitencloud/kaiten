@@ -8648,6 +8648,39 @@ export default {
       },
     },
     EntitlementUsage: {
+      warning: 'Seuil d’avertissement {{percent}} %',
+      outlook: {
+        reached: 'Limite déjà atteinte',
+        over: 'Limite déjà dépassée de {{amount}} {{unit}}',
+        ceilingReached: 'Plafond toléré déjà atteint',
+        ceilingOver: 'Plafond toléré déjà dépassé de {{amount}} {{unit}}',
+        grantOn_zero:
+          'Au rythme actuel, la limite sera atteinte le {{date}}, moins d’un jour avant la remise à zéro',
+        grantOn_one:
+          'Au rythme actuel, la limite sera atteinte le {{date}}, {{count}} jour avant la remise à zéro',
+        grantOn_other:
+          'Au rythme actuel, la limite sera atteinte le {{date}}, {{count}} jours avant la remise à zéro',
+        grantAfterReset:
+          'Au rythme actuel, la remise à zéro arrivera avant que la limite soit atteinte',
+        ceilingOn_zero:
+          'Au rythme actuel, le plafond toléré sera atteint le {{date}}, moins d’un jour avant la remise à zéro',
+        ceilingOn_one:
+          'Au rythme actuel, le plafond toléré sera atteint le {{date}}, {{count}} jour avant la remise à zéro',
+        ceilingOn_other:
+          'Au rythme actuel, le plafond toléré sera atteint le {{date}}, {{count}} jours avant la remise à zéro',
+        ceilingAfterReset:
+          'Au rythme actuel, la remise à zéro arrivera avant le plafond toléré',
+        thenCeilingOn: 'Le plafond toléré serait atteint le {{date}}.',
+        thenCeilingAfterReset:
+          'Le plafond toléré ne serait pas atteint avant la remise à zéro.',
+        lifetime:
+          'Pas de projection : ce compteur n’a pas de fenêtre, il ne se remet jamais à zéro.',
+        short: {
+          grantOn: 'Limite le {{date}}',
+          ceilingOn: 'Plafond le {{date}}',
+          afterReset: 'Tient jusqu’à la remise à zéro',
+        },
+      },
       status: {
         healthy: 'Sain',
         watch: 'À surveiller',
