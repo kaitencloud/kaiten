@@ -150,6 +150,7 @@ export const createEntitlements = (): Entitlement[] => [
     resetPeriod: 'MONTH',
     slug: 'report-exports',
     type: 'NUMBER',
+    warningThresholdPercent: 80,
     unitPlural: 'exports',
     unitSingular: 'export',
   }),
@@ -366,6 +367,7 @@ const GRANTS: Record<string, Record<string, Grant>> = {
   'enterprise-v2': {
     'advanced-analytics': true,
     'api-calls': -1,
+    'report-exports': { overagePercent: 25, value: 1_000 },
     'priority-support': true,
     seats: 250,
     'sources-per-competitor': 4,

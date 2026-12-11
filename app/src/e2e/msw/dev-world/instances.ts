@@ -201,6 +201,7 @@ const USAGE: Record<string, Record<string, number>> = {
   // The instances' model reads it off the counters itself.
   'acme-production': {
     'api-calls': 412_350,
+    'report-exports': 600,
     seats: 238,
     'sources-per-competitor': 4,
     'storage-gb': 3_120,
@@ -237,7 +238,14 @@ export const createEntitlementUsages = (
           const entitlement = bySlug(entitlements, grant.entitlementSlug ?? '');
           return [
             {
-              ...(entitlement.resetPeriod === 'MONTH' ? currentMonth() : {}),
+              ...(entitlement.slug === 'report-exports'
+                ? {
+                    currentPeriodStart: daysAgo(10),
+                    currentPeriodEnd: daysFromNow(20),
+                  }
+                : entitlement.resetPeriod === 'MONTH'
+                  ? currentMonth()
+                  : {}),
               entitlementId: entitlement.id,
               entitlementSlug: grant.entitlementSlug ?? '',
               licenseId: grant.licenseId,
