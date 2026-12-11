@@ -4,6 +4,9 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { FeatureFlag } from '@/api-client';
 import { FeatureFlagCard } from '../feature-flag-card';
+import { useFixedDate } from '@/test-fixtures/fixed-date';
+
+useFixedDate('2026-12-11T10:00:00Z');
 
 const mockToggle = vi.fn();
 

@@ -130,7 +130,13 @@ export function FeatureFlagList({
     ? controller.filteredData.filter(SIGNAL_PREDICATES[active])
     : controller.filteredData;
   const renderCard = (row: FlagReading) => (
-    <FeatureFlagCard key={row.flag.id} flag={row.flag} />
+    <FeatureFlagCard
+      key={row.flag.id}
+      flag={row.flag}
+      reading={row}
+      now={instant}
+      vouchers={vouchers.status === 'ready' ? vouchers.vouchers : undefined}
+    />
   );
   const period =
     summaryAccess.allowed && evaluations.status !== 'unavailable' ? (

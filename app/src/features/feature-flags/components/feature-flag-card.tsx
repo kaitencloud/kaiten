@@ -11,7 +11,9 @@ import { Link } from '@tanstack/react-router';
 import { Eye, FlaskConical, Settings } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { FeatureFlag } from '@/api-client';
+import type { FeatureFlag, Voucher } from '@/api-client';
+import type { FlagReading } from '../logic/flag-signals';
+import { FlagCardReading } from './flag-card-details';
 import {
   AlertDialog,
   AlertDialogClose,
@@ -31,10 +33,19 @@ import { TryItDialog } from './try-it-dialog';
 
 type FeatureFlagCardProps = {
   flag: FeatureFlag;
+  reading?: FlagReading;
+  now?: Date;
+  vouchers?: Voucher[];
 };
 
-export function FeatureFlagCard({ flag }: FeatureFlagCardProps) {
+export function FeatureFlagCard({
+  flag,
+  reading,
+  now,
+  vouchers,
+}: FeatureFlagCardProps) {
   const { t } = useTranslation();
+  const [mountedAt] = useState(() => now ?? new Date());
   const { tryItOpen, openTryIt, closeTryIt } = useFeatureFlagCardStore();
   const { toggle, isPending } = useToggleFeatureFlag();
   // The switch changes the flag for every evaluation at once, so it asks first.
@@ -51,8 +62,8 @@ export function FeatureFlagCard({ flag }: FeatureFlagCardProps) {
         data-feature-flag-slug={flag.slug ?? undefined}
       >
         <CardHeader>
-          <div className="flex items-start justify-between gap-4">
-            <div className="space-y-3 flex-1">
+          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row">
+            <div className="space-y-3 min-w-0 flex-1">
               {/* Name + Switch + type badge */}
               <div className="flex items-center gap-3 flex-wrap">
                 <CardTitle className="text-lg">{flag.name}</CardTitle>
@@ -105,7 +116,7 @@ export function FeatureFlagCard({ flag }: FeatureFlagCardProps) {
             </div>
 
             {/* Action buttons */}
-            <div className="flex gap-2 shrink-0">
+            <div className="flex flex-wrap gap-2 shrink-0">
               <Button
                 variant="outline"
                 size="sm"
@@ -152,7 +163,14 @@ export function FeatureFlagCard({ flag }: FeatureFlagCardProps) {
           </div>
         </CardHeader>
         <CardContent className="pt-0">
-          {targetingCount === 0 && (
+          {reading ? (
+            <FlagCardReading
+              reading={reading}
+              now={now ?? mountedAt}
+              vouchers={vouchers}
+            />
+          ) : null}
+          {!reading && targetingCount === 0 && (
             <p className="text-xs text-muted-foreground">
               {t('Pages.FeatureFlags.Card.noTargeting')}
             </p>
