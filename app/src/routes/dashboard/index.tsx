@@ -1,11 +1,11 @@
 import { createFileRoute, stripSearchParams } from '@tanstack/react-router';
+import { dashboardSummaryQueryOptions } from '@/domains/instance-standing';
 import {
   DashboardPage,
   type DashboardSearch,
   dashboardSearchSchema,
   DEFAULT_DASHBOARD_RANGE,
   DEFAULT_DASHBOARD_VIEW,
-  dashboardSummaryQueryOptions,
   toDashboardSearch,
 } from '@/features/dashboard';
 

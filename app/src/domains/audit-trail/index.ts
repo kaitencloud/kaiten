@@ -12,6 +12,14 @@ export { AuditTrailList } from './components/audit-trail-list';
 export { AuditTrailStatsCards } from './components/audit-trail-stats-cards';
 export type { AuditEventCategory, GlobalAuditEntry } from './audit-trail.types';
 export {
+  EVENT_AUDIT_TRAIL_PAGE_LIMIT,
+  EVENT_AUDIT_TRAIL_WALK_PAGE_LIMIT,
+  type EventAuditTrailPage,
+  eventAuditTrailBaseQueryKey,
+  eventAuditTrailPageQueryKey,
+  eventAuditTrailPageQueryOptions,
+  eventAuditTrailQueryKey,
+  eventAuditTrailQueryOptions,
   GLOBAL_AUDIT_TRAIL_LIMIT,
   GLOBAL_AUDIT_TRAIL_MAX_LIMIT,
   featureFlagAuditTrailBaseQueryKey,
@@ -21,6 +29,13 @@ export {
   globalAuditTrailQueryKey,
   globalAuditTrailQueryOptions,
 } from './queries';
+export {
+  AUDIT_TRAIL_READ_SCOPES,
+  type AuditTrailAccess,
+  type EventAuditTrail,
+  useAuditTrailAccess,
+  useEventAuditTrail,
+} from './use-event-audit-trail';
 export {
   type AuditTrailFiltersState,
   useAuditTrailFilters,

@@ -5,6 +5,7 @@ import {
   billingHealthQueryOptions,
   useBillingScreenOffered,
 } from '@/domains/billing';
+import { buildFleet, countStandings } from '@/domains/instance-standing';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import { formatMoney } from '@/lib/money';
 import {
@@ -13,7 +14,6 @@ import {
   quietChecks,
 } from '../logic/attention';
 import { activeDefinition, activityWindows } from '../logic/activity';
-import { buildFleet, countStandings } from '../logic/standing';
 import { AttentionCard } from './attention-card';
 import { BillingCard } from './billing-card';
 import { ComingUpCard } from './coming-up-card';

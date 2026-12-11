@@ -6,12 +6,9 @@ import { ActionAccordion } from '@/components/ui/action-accordion';
 import { ListEmptyState, useBillingFeatureAccess } from '@/domains/billing';
 import {
   type FilterFieldDefinition,
-  FilterSearchInput,
-  FilterToolbarFilterButton,
-  FilterToolbarFiltersRow,
-  FilterToolbarProvider,
   useFilterBuilder,
 } from '@/functionals/filters';
+import { FilterTableLayout } from '@/functionals/table';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import {
   buildAddonGroups,
@@ -109,47 +106,39 @@ export function AddonList({ families }: AddonListProps) {
   }
 
   return (
-    <FilterToolbarProvider controller={filterController}>
-      <div className="flex h-full min-h-0 flex-col pt-6">
-        <div className="space-y-3 shrink-0">
-          <div className="flex flex-col gap-3 md:flex-row md:items-start">
-            <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center md:w-auto">
-              <FilterSearchInput
-                className="w-full sm:w-[320px]"
-                filterId="name"
+    <FilterTableLayout controller={filterController}>
+      <FilterTableLayout.Toolbar className="shrink-0">
+        <FilterTableLayout.ToolbarRow>
+          <FilterTableLayout.Search filterId="name" />
+          {mayCreate ? (
+            <FilterTableLayout.Actions>
+              <GradientButton
+                label={t('Pages.Addons.Form.titleNew')}
+                to="/catalog/addons/new"
               />
-              <FilterToolbarFilterButton className="sm:shrink-0" />
-            </div>
-            {mayCreate ? (
-              <div className="flex items-center md:ml-auto">
-                <GradientButton
-                  label={t('Pages.Addons.Form.titleNew')}
-                  to="/catalog/addons/new"
-                />
-              </div>
-            ) : null}
-          </div>
-          <FilterToolbarFiltersRow />
-        </div>
+            </FilterTableLayout.Actions>
+          ) : null}
+        </FilterTableLayout.ToolbarRow>
+        <FilterTableLayout.Filters />
+      </FilterTableLayout.Toolbar>
 
-        <div className="mt-6 min-h-0 flex-1 overflow-auto pr-1">
-          {groups.length === 0 ? (
-            <div className="px-6 py-12 text-center text-muted-foreground">
-              {t('Common.noResults')}
-            </div>
-          ) : (
-            <ActionAccordion
-              className="w-full space-y-4"
-              defaultValue={groups[0] ? [groups[0].family.id] : []}
-              multiple
-            >
-              {groups.map((group) => (
-                <AddonListItem group={group} key={group.family.id} />
-              ))}
-            </ActionAccordion>
-          )}
-        </div>
-      </div>
-    </FilterToolbarProvider>
+      <FilterTableLayout.Content className="overflow-auto pr-1">
+        {groups.length === 0 ? (
+          <div className="px-6 py-12 text-center text-muted-foreground">
+            {t('Common.noResults')}
+          </div>
+        ) : (
+          <ActionAccordion
+            className="w-full space-y-4"
+            defaultValue={groups[0] ? [groups[0].family.id] : []}
+            multiple
+          >
+            {groups.map((group) => (
+              <AddonListItem group={group} key={group.family.id} />
+            ))}
+          </ActionAccordion>
+        )}
+      </FilterTableLayout.Content>
+    </FilterTableLayout>
   );
 }

@@ -26,6 +26,11 @@ export class CustomerDetailDriver {
     await this.page.goto(`/customers/${customerSlug}`);
   }
 
+  /** A figure of the row under the header: `instances`, `atLimit`, `watch`, `silent`, `nearestTerm`, `trial` or `pastDue`. */
+  figure(key: string): Locator {
+    return this.page.getByTestId(`customer-figure-${key}`);
+  }
+
   async expectLoaded(customerName: string) {
     await expect(
       this.page
@@ -163,9 +168,10 @@ export class CustomerDetailDriver {
       .getByText('Not subscribed');
   }
 
+  /** An instance in the card of the instances: the figures above it may name one too. */
   async expectInstanceVisible(instanceName: string) {
     await expect(
-      this.page.getByText(instanceName, { exact: true }),
+      this.instancesCard().getByText(instanceName, { exact: true }),
     ).toBeVisible();
   }
 }

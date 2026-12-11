@@ -583,9 +583,6 @@ export default {
       },
       range: {
         label: 'Period',
-        '7d': '7 days',
-        '30d': '30 days',
-        '90d': '90 days',
         asOf: 'As of {{time}}',
         cut: {
           usageHistory_one:
@@ -775,12 +772,6 @@ export default {
         noExpiry_one: '{{count}} without expiry',
         noExpiry_other: '{{count}} without expiry',
       },
-      standing: {
-        atLimit: 'At limit',
-        watch: 'Watch',
-        healthy: 'Healthy',
-        silent: 'Silent',
-      },
       fleet: {
         title: 'Your customers',
         description:
@@ -945,6 +936,11 @@ export default {
         checkoutSessions: 'Checkouts',
         hosts: 'Hosts',
       },
+      Views: {
+        label: 'Customers view',
+        table: 'Table',
+        watch: 'To watch',
+      },
       CheckoutSessions: {
         title: 'Checkouts',
         subtitle:
@@ -1050,6 +1046,13 @@ export default {
         },
       },
       Detail: {
+        figures: {
+          instances: 'Instances',
+          nearestTerm: 'Nearest term end',
+          noDate: 'No date',
+          trialNext: 'Next ends {{date}}',
+          trialEnded: 'Ended {{date}}',
+        },
         editName: 'Edit name',
         inlineEdit: {
           editExternalId: 'Edit external ID',
@@ -1202,12 +1205,76 @@ export default {
           updateButton: 'Update Customer',
         },
       },
+      Watch: {
+        level: {
+          act: 'To act on',
+          look: 'To look at',
+          calm: 'Nothing to report',
+          unknown: 'No known signal',
+        },
+        counts: {
+          label: 'Customers by level',
+          scope:
+            'These counts cover every customer, whatever the search says. Pressing one narrows the table to its customers.',
+          act_one: 'Customer to act on',
+          act_other: 'Customers to act on',
+          look_one: 'Customer to look at',
+          look_other: 'Customers to look at',
+          calm_one: 'Customer with nothing to report',
+          calm_other: 'Customers with nothing to report',
+          unknown_one: 'Customer with no known signal',
+          unknown_other: 'Customers with no known signal',
+        },
+        columns: {
+          customer: 'Customer',
+          level: 'Level',
+          signals: 'Signals',
+          status: 'Worst status',
+          standing: 'Worst standing',
+          term: 'Nearest term end',
+          activity: 'Last activity',
+        },
+        instances_one: '{{count}} instance',
+        instances_other: '{{count}} instances',
+        instancesOf: 'Instances of {{name}}',
+        signal: {
+          incident: 'Incident',
+          atLimit: 'At limit',
+          pastDue: 'Past due',
+          termExpired: 'Term expired',
+          degraded: 'Degraded',
+          watch: 'Watch',
+          silent: 'Silent',
+          termSoon: 'Term within 30 days',
+          trial: 'Trial running',
+          archivedVersion: 'Archived version',
+          noZone: 'No zone',
+        },
+        empty: 'No customer with an instance yet.',
+      },
       Instances: {
         title: 'Instances',
         subtitle: 'Deployed instances across all customers',
         confirmDeleteTitle: 'Delete this instance?',
         confirmDeleteDescription:
           'This will permanently delete {{name}} and all data tied to it — usage history, reported metrics, and integration links. This cannot be undone.',
+        Signals: {
+          label: 'Instances to follow',
+          scope:
+            'These counts cover every instance of the organization, whatever the other filters of the list say, so a count can be higher than the rows shown. Pressing one narrows the list to its instances.',
+          filters: {
+            term: 'Term end',
+            trial: 'Trial running',
+            pastDue: 'Past due',
+            standing: 'Standing',
+          },
+          termFacets: {
+            expired: 'Expired',
+            soon: 'Ending within 30 days',
+            later: 'Later',
+            open: 'No end date',
+          },
+        },
         Table: {
           Columns: {
             name: 'Name',
@@ -1218,6 +1285,11 @@ export default {
             status: 'Status',
             billing: 'Billing',
             lifecycleStage: 'Lifecycle',
+            term: 'Term end',
+            trialEnd: 'Trial end',
+            nextDue: 'Next due date',
+            standing: 'Standing',
+            lastActivity: 'Last activity',
             metadata: 'Metadata',
             extraMetadata: 'Extra metadata',
             customerName: 'Customer',
@@ -2396,11 +2468,12 @@ export default {
     Licenses: {
       title: 'Licenses',
       subtitle: 'Manage licenses and entitlement limits',
+      Views: {
+        label: 'Licenses view',
+        list: 'List',
+        matrix: 'Matrix',
+      },
       Matrix: {
-        Tabs: {
-          list: 'List',
-          matrix: 'Matrix',
-        },
         region: 'Licenses compared, entitlement by entitlement',
         corner: 'Entitlement',
         group: '{{name}} · {{count}}',
@@ -4130,6 +4203,9 @@ export default {
     },
     FeatureFlags: {
       title: 'Feature Flags',
+      Views: {
+        label: 'Feature flags view',
+      },
       subtitle:
         'Manage feature releases with targeting rules and evaluation testing',
       Stats: {
@@ -8344,6 +8420,79 @@ export default {
         atLimit: 'Limit reached',
         overLimit: 'Over limit',
         unlimited: 'Unlimited',
+      },
+    },
+    InstanceStanding: {
+      standing: {
+        atLimit: 'At limit',
+        watch: 'Watch',
+        healthy: 'Healthy',
+        silent: 'Silent',
+      },
+    },
+    InstanceSignals: {
+      days: {
+        in_zero: 'today',
+        in_one: 'in {{count}} day',
+        in_other: 'in {{count}} days',
+        over_zero: 'expired today',
+        over_one: 'expired {{count}} day ago',
+        over_other: 'expired {{count}} days ago',
+      },
+      term: { open: 'No end date' },
+      nextDue: {
+        renewal: 'Renewal',
+        cancellation: 'Subscription ends',
+        pastDue: 'Past due since {{date}}',
+        pastDueUndated: 'Past due',
+      },
+      signals: {
+        expired_one: 'Term expired',
+        expired_other: 'Terms expired',
+        soon_one: 'Term ending soon',
+        soon_other: 'Terms ending soon',
+        soonHelper: 'Within 30 days',
+        trial_one: 'Trial running',
+        trial_other: 'Trials running',
+        pastDue_one: 'Past due',
+        pastDue_other: 'Past due',
+        atLimit_one: 'At limit',
+        atLimit_other: 'At limit',
+        watch_one: 'To watch',
+        watch_other: 'To watch',
+        silent_one: 'Silent',
+        silent_other: 'Silent',
+      },
+      activity: {
+        report: 'Report',
+        read: 'Read',
+        noneSame: 'No accepted report or read since {{date}}',
+        noneApart:
+          'No accepted report since {{usage}}, no read since {{audit}}',
+      },
+      period: {
+        label: 'Period read for the standing',
+        '7d': '7 days',
+        '30d': '30 days',
+        '90d': '90 days',
+        last_one: 'Reports and reads over the last day',
+        last_other: 'Reports and reads over the last {{count}} days',
+        read: {
+          full: 'Reports and reads from {{from}}',
+          usageShort:
+            'Reads and refusals from {{from}}; reports from {{usage}} only, as the usage history is not kept further back.',
+          auditShort:
+            'Reports from {{from}}; reads and refusals from {{audit}} only, as the audit trail is not kept further back.',
+          both: 'Reports from {{usage}} only, as the usage history is not kept further back; reads and refusals from {{audit}} only, as the audit trail is not kept further back.',
+        },
+      },
+      meter: {
+        none: 'No metered entitlement',
+        of: '{{used}} of {{max}}',
+        unlimited: '{{used}} · unlimited',
+        line: '{{name}}: {{reading}}',
+        limit: 'Limit reached',
+        warning: 'Warning threshold passed',
       },
     },
     Targeting: {

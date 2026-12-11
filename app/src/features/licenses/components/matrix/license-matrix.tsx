@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
-import { useCallback, useEffect, useMemo } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCanPerform } from '@/domains/billing';
+import { FilterTableLayout } from '@/functionals/table';
 import { saveBlob } from '@/lib/download-blob';
 import {
   type LicenseMatrixView,
@@ -180,7 +181,14 @@ function useSaveLock(
  * the versions again and opens what saving writes, as drafts only; a draft is
  * published from its head, and "+" adds a licence as a new column.
  */
-export function LicenseMatrix({ search }: { search: LicensesPageSearch }) {
+export function LicenseMatrix({
+  search,
+  actions,
+}: {
+  search: LicensesPageSearch;
+  /** The actions of the page, which it draws at the right of the toolbar of each view. */
+  actions?: ReactNode;
+}) {
   const { t } = useTranslation();
   const matrix = useMemo(() => readMatrixSearch(search), [search]);
   const buffer = useLicenseMatrixBuffer();
@@ -212,31 +220,34 @@ export function LicenseMatrix({ search }: { search: LicensesPageSearch }) {
 
   return (
     <LicenseMatrixEditingProvider value={editing}>
-      <div className="flex h-full min-h-0 flex-col gap-4 pt-6">
-        <LicenseMatrixBufferToolbar
-          columnCount={view.columns.length}
-          diff={matrix.diff}
-          families={view.families}
-          onDiffChange={write.setDiff}
-          onExport={() => exportCsv(t, view, cellLabel)}
-          onQueryChange={write.setQuery}
-          onToggleFamily={write.toggleFamily}
-          q={matrix.q}
-          rowCount={shownRows}
-          shownFamilies={shownFamilies}
-          store={buffer.store}
-        />
-        <LicenseMatrixBufferChangesBar
-          locked={locked}
-          onDiscard={discardAll}
-          onReview={saving.review.open}
-          store={buffer.store}
-        />
-        <LicenseMatrixAddonNotice
-          families={view.addonFailures.families}
-          onRetry={view.addonFailures.retry}
-        />
-        <div className="min-h-0 flex-1">
+      <div className="flex h-full min-h-0 flex-col pt-6">
+        <FilterTableLayout.Toolbar className="shrink-0 space-y-4">
+          <LicenseMatrixBufferToolbar
+            columnCount={view.columns.length}
+            diff={matrix.diff}
+            families={view.families}
+            onDiffChange={write.setDiff}
+            onExport={() => exportCsv(t, view, cellLabel)}
+            onQueryChange={write.setQuery}
+            onToggleFamily={write.toggleFamily}
+            q={matrix.q}
+            rowCount={shownRows}
+            shownFamilies={shownFamilies}
+            store={buffer.store}
+            actions={actions}
+          />
+          <LicenseMatrixBufferChangesBar
+            locked={locked}
+            onDiscard={discardAll}
+            onReview={saving.review.open}
+            store={buffer.store}
+          />
+          <LicenseMatrixAddonNotice
+            families={view.addonFailures.families}
+            onRetry={view.addonFailures.retry}
+          />
+        </FilterTableLayout.Toolbar>
+        <FilterTableLayout.Content>
           <LicenseMatrixGrid
             addons={view.addons}
             columns={view.columns}
@@ -247,7 +258,7 @@ export function LicenseMatrix({ search }: { search: LicensesPageSearch }) {
             onPickVersion={write.pickVersion}
             onToggleAllVersions={write.toggleAllVersions}
           />
-        </div>
+        </FilterTableLayout.Content>
       </div>
       <LicenseMatrixReviewSheet
         nameOf={saving.nameOf}

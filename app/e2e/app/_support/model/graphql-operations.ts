@@ -12,6 +12,8 @@ import type { GraphQLVariables } from '../contracts/mock-http';
 
 // Operation descriptions used by MSW handlers over the stateful models.
 export const auditTrailOperations = (model: AuditTrailAppModel) => ({
+  GetEventAuditTrail: (variables: GraphQLVariables) =>
+    model.getEventAuditTrail(variables),
   GetGlobalAuditTrail: (variables: GraphQLVariables) =>
     model.getGlobalAuditTrail(variables),
 });

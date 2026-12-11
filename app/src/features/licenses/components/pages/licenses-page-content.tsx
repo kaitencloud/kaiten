@@ -1,9 +1,14 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { Suspense } from 'react';
+import { useNavigate } from '@tanstack/react-router';
+import { List, Table2 } from 'lucide-react';
+import { type ReactNode, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Skeleton } from '@/components/ui/skeleton';
+import { GradientButton } from '@/components/gradient-button';
+import { ViewSwitch } from '@/components/view-switch';
+import { useCanPerform } from '@/domains/billing';
 import { Page } from '@/functionals/page';
-import { RouteTabs } from '@/functionals/route-tabs';
+import { FilterTableLayout } from '@/functionals/table';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import {
   licenseFamiliesQueryOptions,
@@ -13,25 +18,44 @@ import type { LicensesPageSearch } from '../../schemas/license-matrix-search.sch
 import { LicenseList } from '../license-list';
 import { LicenseMatrix } from '../matrix';
 
-function LicensesListView() {
+function LicensesListView({ actions }: { actions: ReactNode }) {
   const { data: licenses } = useSuspenseQuery(
     licensesWithInstancesQueryOptions,
   );
   const { data: families } = useSuspenseQuery(licenseFamiliesQueryOptions);
 
   return (
-    <LicenseList families={families?.items ?? []} licenses={licenses ?? []} />
+    <LicenseList
+      families={families?.items ?? []}
+      licenses={licenses ?? []}
+      actions={actions}
+    />
   );
 }
 
-function MatrixSkeleton() {
-  return <Skeleton className="mt-6 h-96 w-full rounded-xl" />;
+// While the matrix loads the actions are already where the matrix's toolbar will have them.
+function MatrixSkeleton({ actions }: { actions: ReactNode }) {
+  return (
+    <div className="flex flex-col pt-6">
+      <div className="flex items-center justify-end gap-2">{actions}</div>
+      <FilterTableLayout.Content>
+        <Skeleton className="h-96 w-full rounded-xl" />
+      </FilterTableLayout.Content>
+    </div>
+  );
 }
 
 /**
  * The Licenses page: the list of the families and their versions, or the
- * matrix that compares them, one tab each. The tab is the search's `view`, so
- * the path of a version (`/catalog/licenses/$licenseSlug`) stays free.
+ * matrix that compares them, two views of the same licences chosen with the
+ * switch of the views. The view is the search's `view`, so the path of a
+ * version (`/catalog/licenses/$licenseSlug`) stays free; the list is the page
+ * without it.
+ *
+ * The page's actions, the switch of the views then "New License", are at the
+ * right end of the toolbar of each view, drawn into it, so that they sit at the same
+ * place whichever view is shown, and the switch takes the focus back when it is
+ * drawn again. The matrix's export is on their left.
  */
 export function LicensesPageContent({
   search = {},
@@ -39,20 +63,40 @@ export function LicensesPageContent({
   search?: LicensesPageSearch;
 }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const LicenseIcon = dataModelIcons.license;
-  const tabs = [
-    {
-      id: 'list',
-      label: t('Pages.Licenses.Matrix.Tabs.list'),
-      to: '/catalog/licenses',
-    },
-    {
-      id: 'matrix',
-      label: t('Pages.Licenses.Matrix.Tabs.matrix'),
-      search: { view: 'matrix' },
-      to: '/catalog/licenses',
-    },
-  ];
+  const view = search.view === 'matrix' ? 'matrix' : 'list';
+  const mayCreate = useCanPerform('license.create');
+  // The actions of the page, the same in both views: the switch, then the button that
+  // creates a licence, so that both sit where they are when the view changes.
+  const actions = (
+    <>
+      <ViewSwitch
+        label={t('Pages.Licenses.Views.label')}
+        onChange={(next) =>
+          void navigate({
+            search: next === 'matrix' ? { view: 'matrix' } : {},
+            to: '/catalog/licenses',
+          })
+        }
+        value={view}
+        views={[
+          { icon: List, id: 'list', label: t('Pages.Licenses.Views.list') },
+          {
+            icon: Table2,
+            id: 'matrix',
+            label: t('Pages.Licenses.Views.matrix'),
+          },
+        ]}
+      />
+      {mayCreate ? (
+        <GradientButton
+          label={t('Pages.Licenses.Mutation.titleNew')}
+          to="/catalog/licenses/new"
+        />
+      ) : null}
+    </>
+  );
 
   return (
     <Page className="h-full min-h-0 overflow-hidden">
@@ -67,14 +111,13 @@ export function LicensesPageContent({
           </Page.Heading>
         </Page.Leading>
       </Page.Header>
-      <RouteTabs tabs={tabs} />
       <div className="flex-1 min-h-0">
-        {search.view === 'matrix' ? (
-          <Suspense fallback={<MatrixSkeleton />}>
-            <LicenseMatrix search={search} />
+        {view === 'matrix' ? (
+          <Suspense fallback={<MatrixSkeleton actions={actions} />}>
+            <LicenseMatrix actions={actions} search={search} />
           </Suspense>
         ) : (
-          <LicensesListView />
+          <LicensesListView actions={actions} />
         )}
       </div>
     </Page>

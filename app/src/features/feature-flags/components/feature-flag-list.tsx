@@ -3,13 +3,13 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FeatureFlag } from '@/api-client';
 import { GradientButton } from '@/components/gradient-button';
+import { ViewSwitch } from '@/components/view-switch';
 import {
   type FilterFieldDefinition,
   FilterToolbarQuickAccessFilters,
   useFilterBuilder,
 } from '@/functionals/filters';
 import { FilterTableLayout } from '@/functionals/table';
-import { cn } from '@/lib/utils';
 import { FeatureFlagCard } from './feature-flag-card';
 import { FeatureFlagsTable } from './feature-flag-table';
 
@@ -87,36 +87,19 @@ export function FeatureFlagList({
             <FilterToolbarQuickAccessFilters className="sm:shrink-0" />
           </FilterTableLayout.Search>
           <FilterTableLayout.Actions className="gap-2">
-            <div className="bg-muted inline-flex h-10 items-center rounded-xl border border-border/70 p-1">
-              <button
-                type="button"
-                aria-pressed={viewMode === 'table'}
-                className={cn(
-                  'inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors',
-                  viewMode === 'table'
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-                onClick={() => onViewModeChange('table')}
-              >
-                <Table2 className="size-4" />
-                {t('Common.table', 'Table')}
-              </button>
-              <button
-                type="button"
-                aria-pressed={viewMode === 'list'}
-                className={cn(
-                  'inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors',
-                  viewMode === 'list'
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-                onClick={() => onViewModeChange('list')}
-              >
-                <List className="size-4" />
-                {t('Common.list', 'List')}
-              </button>
-            </div>
+            <ViewSwitch
+              label={t('Pages.FeatureFlags.Views.label')}
+              onChange={onViewModeChange}
+              value={viewMode}
+              views={[
+                {
+                  icon: Table2,
+                  id: 'table',
+                  label: t('Common.table', 'Table'),
+                },
+                { icon: List, id: 'list', label: t('Common.list', 'List') },
+              ]}
+            />
             <GradientButton
               to="/feature-flags/new"
               label={t('Pages.FeatureFlags.Mutation.titleNew')}
@@ -127,7 +110,7 @@ export function FeatureFlagList({
       </FilterTableLayout.Toolbar>
 
       <FilterTableLayout.Content
-        className={viewMode === 'table' ? 'mt-4' : 'mt-4 overflow-auto pr-1'}
+        className={viewMode === 'table' ? undefined : 'overflow-auto pr-1'}
       >
         {viewMode === 'table' ? (
           <FeatureFlagsTable featureFlags={filteredData} className="h-full" />

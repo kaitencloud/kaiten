@@ -121,6 +121,11 @@ import {
   createTypedMetadataInstanceModel,
 } from '../instances/instances.scenarios';
 import {
+  createSignalsBillingModel,
+  createSignalsDashboardModel,
+  createSignalsInstancesModel,
+} from '../instances/instances.signals.scenarios';
+import {
   createAccessAdministratorModel,
   createAccessModel,
   createAccessReaderModel,
@@ -229,6 +234,9 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createReferencedLastEntitlementModel,
   ],
   ['instances/createBilledInstancesModel', createBilledInstancesModel],
+  ['instances/createSignalsBillingModel', createSignalsBillingModel],
+  ['instances/createSignalsDashboardModel', createSignalsDashboardModel],
+  ['instances/createSignalsInstancesModel', createSignalsInstancesModel],
   [
     'instances/createCombinedUsageInstancesModel',
     createCombinedUsageInstancesModel,

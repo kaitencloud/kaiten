@@ -75,10 +75,12 @@ export function DataTable<TData extends RowData>({
   useEffect(() => {
     registerColumns?.(choosableColumns);
   }, [registerColumns, choosableColumns]);
-  const hiddenColumns = columnChooser?.hidden;
+  const columnChoice = columnChooser?.choice;
   const columnVisibility = useMemo(
-    () => columnVisibilityOf(choosableColumns, hiddenColumns ?? []),
-    [choosableColumns, hiddenColumns],
+    // Without a column chooser every column shows, `hiddenByDefault` included.
+    () =>
+      columnChoice ? columnVisibilityOf(choosableColumns, columnChoice) : {},
+    [choosableColumns, columnChoice],
   );
 
   const tableConfig: TableOptions<DataTableFeatures, TData> = {

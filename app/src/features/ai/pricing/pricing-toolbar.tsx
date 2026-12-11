@@ -1,13 +1,13 @@
 import { Search } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SegmentedControl } from '@/components/segmented-control';
 import { Button } from '@/components/ui/button';
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
 } from '@/components/ui/input-group';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { PricingChip } from './pricing-chip';
 import type { ModelStatusFilter } from './rate-card-model';
 
@@ -46,23 +46,15 @@ export function PricingToolbar(props: PricingToolbarProps) {
           value={q}
         />
       </InputGroup>
-      <ToggleGroup
-        aria-label={t('AI.Pricing.toolbar.statusLabel')}
-        onValueChange={(value) => {
-          const next = value[0];
-          if (next === 'active' || next === 'all') props.onStatusChange(next);
-        }}
-        size="sm"
-        value={[props.status]}
-        variant="outline"
-      >
-        <ToggleGroupItem value="all">
-          {t('AI.Pricing.toolbar.allStatuses')}
-        </ToggleGroupItem>
-        <ToggleGroupItem value="active">
-          {t('AI.Pricing.toolbar.hideArchived')}
-        </ToggleGroupItem>
-      </ToggleGroup>
+      <SegmentedControl
+        label={t('AI.Pricing.toolbar.statusLabel')}
+        onChange={props.onStatusChange}
+        options={[
+          { label: t('AI.Pricing.toolbar.allStatuses'), value: 'all' },
+          { label: t('AI.Pricing.toolbar.hideArchived'), value: 'active' },
+        ]}
+        value={props.status}
+      />
       <Button
         onClick={props.onToggleAllVendors}
         size="sm"
