@@ -34,6 +34,19 @@ const createSoftLimitEntitlement = (partial: Partial<InstanceEntitlementRow>) =>
   createEntitlement({ limitCapExceededOveragePercent: 20, ...partial });
 
 describe('instance-detail-entitlements utils', () => {
+  it.each([true, false])('carries catalogue warning, aggregation and paired units on a row (grant: %s)', (withGrant) => {
+    const grants = withGrant ? [{ entitlementName: 'Calls', entitlementSlug: 'calls', entitlementType: 'NUMBER', value: { type: 'number', value: 1000 } }] : [];
+    const [row] = buildEntitlementsRows(grants as never, [{ entitlementId: 'ent-calls', entitlementSlug: 'calls', value: { type: 'number', value: 600 }, limit: { type: 'number', value: 1000 } }] as never, 'Unknown', [{ name: 'Calls', slug: 'calls', type: 'NUMBER', warningThresholdPercent: 80, aggregationMethod: 'SUM', unitSingular: 'call', unitPlural: 'calls' }] as never);
+    expect(row).toMatchObject({ warningThresholdPercent: 80, aggregationMethod: 'SUM', unitSingular: 'call', unitPlural: 'calls' });
+  });
+  it('does not invent catalogue metadata when the session cannot read it', () => {
+    const [row] = buildEntitlementsRows([], [{ entitlementId: 'ent-calls', entitlementSlug: 'calls', value: { type: 'number', value: 600 }, limit: { type: 'number', value: 1000 } }] as never, 'Unknown');
+    expect(row).toMatchObject({ warningThresholdPercent: null, aggregationMethod: null, unitSingular: null, unitPlural: null });
+  });
+  it('uses no unit when the catalogue only supplies one form', () => {
+    const [row] = buildEntitlementsRows([], [{ entitlementId: 'ent-calls', entitlementSlug: 'calls', value: { type: 'number', value: 600 } }] as never, 'Unknown', [{ slug: 'calls', unitSingular: 'call' }] as never);
+    expect(row).toMatchObject({ unitSingular: null, unitPlural: null });
+  });
   it('keeps AI definition identity from the grant when catalogue data is unavailable', () => {
     const [row] = buildEntitlementsRows(
       [{ entitlementName: 'AI Credits', entitlementSlug: 'ai-credits', entitlementType: 'NUMBER_AI_CREDIT', value: { type: 'number', value: 1000 } }] as never,
