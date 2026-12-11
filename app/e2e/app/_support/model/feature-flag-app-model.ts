@@ -45,6 +45,7 @@ type RolloutDateLike =
     >;
 
 export type FlagListReadingsSeed = {
+  summaryErrors?: Partial<Record<'7d' | '30d' | '90d', number>>;
   summaries: Record<'7d' | '30d' | '90d', DashboardSummary>;
   vouchers: Voucher[];
   billingEnabled: boolean;
@@ -168,9 +169,22 @@ export class FeatureFlagAppModel {
     }
   }
 
+  setSummaryReadError(range: '7d' | '30d' | '90d', status: number) {
+    if (!this.listReadings) throw new Error('No flag list readings installed');
+    this.listReadings.summaryErrors = {
+      ...this.listReadings.summaryErrors,
+      [range]: status,
+    };
+  }
+
   getListSummary(range: string | null) {
-    this.errors.consume('summary');
     const selected = range === '7d' || range === '90d' ? range : '30d';
+    const status = this.listReadings?.summaryErrors?.[selected];
+    if (status)
+      throw Object.assign(new Error('Flag summary unavailable'), {
+        httpStatus: status,
+      });
+    this.errors.consume('summary');
     return clone(this.listReadings?.summaries[selected]);
   }
 

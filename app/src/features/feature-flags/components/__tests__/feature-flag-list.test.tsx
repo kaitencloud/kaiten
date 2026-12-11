@@ -3,6 +3,9 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { FeatureFlag } from '@/api-client';
+import { useState } from 'react';
+import type { DashboardSummaryRange } from '@/domains/instance-standing';
+import type { SignalFilter } from '../../logic/flag-signals';
 import { useBillingTexts } from '@/test-fixtures/billing-test-support';
 import { useFixedDate } from '@/test-fixtures/fixed-date';
 import type { FlagEvaluations } from '../../hooks/use-flag-evaluations';
@@ -12,10 +15,10 @@ vi.mock('@tanstack/react-router', async () => {
   const { createRouterModule } = await import('@/test-fixtures/billing-test-support');
   return createRouterModule(vi.fn());
 });
-const state = vi.hoisted(() => ({ evaluations: { status: 'unavailable' } as FlagEvaluations, vouchers: false }));
+const state = vi.hoisted(() => ({ evaluations: { status: 'unavailable' } as FlagEvaluations, vouchers: false, allowed: true }));
 vi.mock('../../hooks/use-flag-evaluations', () => ({ useFlagEvaluations: () => state.evaluations }));
 vi.mock('@/domains/billing', async (original) => ({ ...await original<object>(), useVouchers: () => state.vouchers ? { status: 'ready', vouchers: [] } : { status: 'unavailable' } }));
-vi.mock('@/domains/instance-standing', async (original) => ({ ...await original<object>(), useDashboardSummaryAccess: () => ({ allowed: true, isPending: false }) }));
+vi.mock('@/domains/instance-standing', async (original) => ({ ...await original<object>(), useDashboardSummaryAccess: () => ({ allowed: state.allowed, isPending: false }) }));
 vi.mock('../feature-flag-card', () => ({ FeatureFlagCard: ({ flag }: { flag: FeatureFlag }) => <div data-testid="test-flag-card">{flag.name}</div> }));
 useBillingTexts();
 useFixedDate('2026-12-11T10:00:00Z');
@@ -24,24 +27,54 @@ const flags: FeatureFlag[] = [
   { id: 'disabled', name: 'Disabled flag', slug: 'disabled', type: 'boolean', enabled: false, metadata: {}, description: null, event_name: '', default_variant: { type: 'basic', value: 'off' }, variants: [{ name: 'off', value: false, description: '' }], targetings: [] },
 ];
 const onSignalChange = vi.fn();
-function mount(viewMode: 'list' | 'table' = 'table') {
+function mount(viewMode: 'list' | 'table' = 'table', signal?: SignalFilter) {
   const client = new QueryClient();
-  return render(<QueryClientProvider client={client}><FeatureFlagList featureFlags={flags} viewMode={viewMode} onViewModeChange={vi.fn()} range="30d" onRangeChange={vi.fn()} onSignalChange={onSignalChange} /></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><FeatureFlagList featureFlags={flags} viewMode={viewMode} onViewModeChange={vi.fn()} range="30d" onRangeChange={vi.fn()} onSignalChange={onSignalChange} signal={signal} /></QueryClientProvider>);
 }
-beforeEach(() => { state.evaluations = { status: 'unavailable' }; state.vouchers = false; onSignalChange.mockReset(); });
+beforeEach(() => { state.evaluations = { status: 'unavailable' }; state.vouchers = false; state.allowed = true; onSignalChange.mockReset(); });
 
 describe('optional readings on the flag list', () => {
-  it.each(['table', 'list'] as const)('keeps %s without summary or vouchers, hiding their controls', (view) => {
+  it('hides the period only when the session may not read the summary', () => {
+    state.allowed = false;
+    mount();
+    expect(screen.queryByRole('group', { name: 'Evaluation period' })).not.toBeInTheDocument();
+  });
+  it('a pressed zero count is enabled and releases its filter', async () => {
+    mount('table', 'rollout');
+    const card = screen.getByTestId('flag-signal-rollout');
+    const button = within(card).getByRole('button');
+    expect(card).toHaveAttribute('data-count', '0');
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(button).toBeEnabled();
+    await userEvent.click(button);
+    expect(onSignalChange).toHaveBeenCalledTimes(1);
+    expect(onSignalChange).toHaveBeenCalledWith(undefined);
+  });
+  it.each(['table', 'list'] as const)('keeps %s without figures or vouchers, retaining the permitted period control', (view) => {
     mount(view);
     expect(screen.queryByTestId('flag-signal-never-evaluated')).not.toBeInTheDocument();
     expect(screen.queryByTestId('flag-signal-voucher')).not.toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: 'Evaluation period' })).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Evaluation period' })).toBeVisible();
     expect(screen.queryByRole('columnheader', { name: /Evaluations/ })).not.toBeInTheDocument();
     if (view === 'list') {
       expect(screen.getAllByTestId('test-flag-card').find((card) => card.textContent === 'Disabled flag')).toBeVisible();
     } else {
       expect(screen.getByText('Disabled flag')).toBeVisible();
     }
+  });
+  it('keeps the period after a failure and recovers figures when thirty days is pressed', async () => {
+    const recovered: FlagEvaluations = { status: 'ready', isRefreshing: false, window: { range: '30d', days: 30, auditTrailDays: 30, auditTrailFrom: '2026-11-12T00:00:00Z', from: '', to: '', usageHistoryDays: 30, usageHistoryFrom: '' }, evaluationOf: () => ({ count: 0, ratio: 0, since: '2026-11-12T00:00:00Z' }) };
+    function RecoveringList() {
+      const [range, setRange] = useState<DashboardSummaryRange>('90d');
+      const changeRange = (next: DashboardSummaryRange) => { if (next === '30d') state.evaluations = recovered; setRange(next); };
+      return <FeatureFlagList featureFlags={flags} viewMode="table" onViewModeChange={vi.fn()} range={range} onRangeChange={changeRange} onSignalChange={onSignalChange} />;
+    }
+    render(<QueryClientProvider client={new QueryClient()}><RecoveringList /></QueryClientProvider>);
+    expect(screen.getByRole('group', { name: 'Evaluation period' })).toBeVisible();
+    expect(screen.queryByRole('columnheader', { name: /Evaluations/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '30 days' }));
+    expect(screen.getByRole('columnheader', { name: /Evaluations/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true');
   });
   it('uses attention by default, every table column still sorts', () => {
     mount();
@@ -58,7 +91,7 @@ describe('optional readings on the flag list', () => {
     expect(screen.getByTestId('flag-signal-voucher')).toHaveAttribute('data-count', '0');
     expect(screen.getByTestId('flag-period-30d')).toHaveTextContent('only 20 days');
   });
-  it('a pressed zero remains actionable, and a count sends the same URL filter', async () => {
+  it('a positive count sends its URL filter and an unpressed zero is disabled', async () => {
     mount();
     const user = userEvent.setup();
     await user.click(within(screen.getByTestId('flag-signal-disabled')).getByRole('button'));
