@@ -110,7 +110,7 @@ export function FeatureFlagList({
       </FilterTableLayout.Toolbar>
 
       <FilterTableLayout.Content
-        className={viewMode === 'table' ? 'mt-4' : 'mt-4 overflow-auto pr-1'}
+        className={viewMode === 'table' ? undefined : 'overflow-auto pr-1'}
       >
         {viewMode === 'table' ? (
           <FeatureFlagsTable featureFlags={filteredData} className="h-full" />

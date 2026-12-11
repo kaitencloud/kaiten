@@ -1,3 +1,4 @@
+import { FilterTableLayout } from '@/functionals/table';
 import { hasActiveAuditFilters } from '../audit-trail.utils';
 import type { AuditTrailFiltersState } from '../use-audit-trail-filters';
 import { AuditTrailFeed } from './audit-trail-feed';
@@ -11,7 +12,7 @@ export function AuditTrailList({
   total: number;
 }) {
   return (
-    <div className="flex h-full min-h-0 flex-col gap-6">
+    <div className="flex h-full min-h-0 flex-col">
       <AuditTrailToolbar
         filters={state.filters}
         onChange={state.updateFilters}
@@ -23,9 +24,9 @@ export function AuditTrailList({
         hasActiveFilters={hasActiveAuditFilters(state.filters)}
         onReset={state.resetFilters}
       />
-      <div className="min-h-0 flex-1">
+      <FilterTableLayout.Content>
         <AuditTrailFeed entries={state.filteredEntries} />
-      </div>
+      </FilterTableLayout.Content>
     </div>
   );
 }

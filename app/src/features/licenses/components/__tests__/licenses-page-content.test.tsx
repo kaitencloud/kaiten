@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -10,7 +10,13 @@ import { LicensesPageContent } from '../pages/licenses-page-content';
 
 const navigate = vi.hoisted(() => vi.fn());
 
-vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }));
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children, to }: { children: ReactNode; to: string }) => (
+    <a href={to}>{children}</a>
+  ),
+  useNavigate: () => navigate,
+}));
+vi.mock('@/domains/billing', () => ({ useCanPerform: () => true }));
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-query')>()),
   useSuspenseQuery: () => ({ data: [] }),
@@ -20,13 +26,13 @@ vi.mock('../../queries', () => ({
   licensesWithInstancesQueryOptions: {},
 }));
 vi.mock('../license-list', () => ({
-  LicenseList: ({ viewSwitch }: { viewSwitch: ReactNode }) => (
-    <div data-testid="list-view">{viewSwitch}</div>
+  LicenseList: ({ actions }: { actions: ReactNode }) => (
+    <div data-testid="list-view">{actions}</div>
   ),
 }));
 vi.mock('../matrix', () => ({
-  LicenseMatrix: ({ viewSwitch }: { viewSwitch: ReactNode }) => (
-    <div data-testid="matrix-view">{viewSwitch}</div>
+  LicenseMatrix: ({ actions }: { actions: ReactNode }) => (
+    <div data-testid="matrix-view">{actions}</div>
   ),
 }));
 
@@ -54,6 +60,19 @@ describe('LicensesPageContent', () => {
     expect(screen.queryByTestId('list-view')).toBeNull();
     expect(screen.getByRole('button', { name: 'Matrix' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('draws the switch and then the button that creates a licence in both views, the same', () => {
+    const order = () =>
+      within(screen.getByTestId(/-view$/)).getAllByRole('button').map((b) => b.textContent);
+    const { unmount } = render(<LicensesPageContent />);
+    expect(order()).toEqual(['List', 'Matrix']);
+    expect(screen.getByRole('link', { name: 'New License' })).toHaveAttribute('href', '/catalog/licenses/new');
+    unmount();
+
+    render(<LicensesPageContent search={{ view: 'matrix' }} />);
+    expect(order()).toEqual(['List', 'Matrix']);
+    expect(screen.getByRole('link', { name: 'New License' })).toHaveAttribute('href', '/catalog/licenses/new');
   });
 
   it('goes to the matrix through the address of the matrix, and back to the list through the address of the list', async () => {

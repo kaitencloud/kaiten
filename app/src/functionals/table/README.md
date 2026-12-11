@@ -93,7 +93,10 @@ The layout of a list screen. It wraps a `FilterToolbarProvider` (from
 - `.Search` renders the pinned search input for `filterId` and the "Filter" button;
 - `.Actions` holds the page actions, aligned to the right;
 - `.Filters` renders the filters row;
-- `.Content` holds the table.
+- `.Controls` holds the blocks that go with the toolbar and are neither it nor the table (a period control, counts): one stack, with the layout's gap between the blocks;
+- `.Content` holds the table, the list or the grid.
+
+**The gap is the layout's.** The gap between the toolbar and what is under it, between the blocks of `.Controls` and between them and the block before is one value, 16 px, set once in `layout/filter-table-layout.tsx`: `.Content` and `.Controls` carry it, and a page does not write it. A page passes `.Content` a class for what else it needs (`overflow-auto pr-1` on a list of cards), never a margin. `stacked` on the layout says the toolbar comes under blocks of the page (the Instances page puts its period and its counts above it): the gap above it is then the same 16 px, where under the page header or the tabs it is the layout's 24 px of top padding. The pages that choose between views with the view switch (Customers, Licenses, Feature Flags) draw the same toolbar in every view, with the same top, the same switch and the same primary button, so that nothing moves when the view changes; the e2e test `app/e2e/app/navigation/view-switch.layout.spec.ts` measures it. The parts carry `data-slot` attributes (`filter-table-toolbar`, `filter-table-controls`, `filter-table-content`) for that.
 
 `showAdvancedOption` (advanced rules) is `false` by default. The screen builds the
 controller with `useFilterBuilder` and passes it as `controller`; the customer

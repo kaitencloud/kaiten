@@ -1,17 +1,12 @@
 import { type ReactNode, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LicenseFamilyView } from '@/api-client';
-import { GradientButton } from '@/components/gradient-button';
 import { ActionAccordion } from '@/components/ui/action-accordion';
 import {
   type FilterFieldDefinition,
-  FilterSearchInput,
-  FilterToolbarFilterButton,
-  FilterToolbarFiltersRow,
-  FilterToolbarProvider,
   useFilterBuilder,
 } from '@/functionals/filters';
-import { useCanPerform } from '@/domains/billing';
+import { FilterTableLayout } from '@/functionals/table';
 import type { LicenseWithInstances } from '../types';
 import {
   buildLicenseGroups,
@@ -22,17 +17,16 @@ import { LicenseListItem } from './license-list-item';
 type LicenseListProps = {
   families: LicenseFamilyView[];
   licenses: LicenseWithInstances[];
-  /** The switch of the views of the page, left of the primary button. */
-  viewSwitch?: ReactNode;
+  /** The actions of the page, at the right of the toolbar: the same in every view. */
+  actions?: ReactNode;
 };
 
 export const LicenseList = ({
   families,
   licenses,
-  viewSwitch,
+  actions,
 }: LicenseListProps) => {
   const { t } = useTranslation();
-  const mayCreate = useCanPerform('license.create');
   const unknownVersionLabel = t('Pages.Licenses.List.unknownVersion');
   const licenseNameLabel = t('Pages.Licenses.List.licenseName');
   const typeOptions = useMemo(() => {
@@ -110,48 +104,34 @@ export const LicenseList = ({
   const defaultExpandedGroup = groupedLicenses[0]?.familyId;
 
   return (
-    <FilterToolbarProvider controller={filterController}>
-      <div className="flex h-full min-h-0 flex-col pt-6">
-        <div className="space-y-3 shrink-0">
-          <div className="flex flex-col gap-3 md:flex-row md:items-start">
-            <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center md:w-auto">
-              <FilterSearchInput
-                filterId="name"
-                className="w-full sm:w-[320px]"
-              />
-              <FilterToolbarFilterButton className="sm:shrink-0" />
-            </div>
-            <div className="flex items-center gap-2 md:ml-auto">
-              {viewSwitch}
-              {mayCreate ? (
-                <GradientButton
-                  to="/catalog/licenses/new"
-                  label={t('Pages.Licenses.Mutation.titleNew')}
-                />
-              ) : null}
-            </div>
-          </div>
-          <FilterToolbarFiltersRow />
-        </div>
+    <FilterTableLayout controller={filterController}>
+      <FilterTableLayout.Toolbar className="shrink-0">
+        <FilterTableLayout.ToolbarRow>
+          <FilterTableLayout.Search filterId="name" />
+          <FilterTableLayout.Actions className="gap-2">
+            {actions}
+          </FilterTableLayout.Actions>
+        </FilterTableLayout.ToolbarRow>
+        <FilterTableLayout.Filters />
+      </FilterTableLayout.Toolbar>
 
-        <div className="mt-6 flex-1 min-h-0 overflow-auto pr-1">
-          {groupedLicenses.length === 0 ? (
-            <div className="px-6 py-12 text-center text-muted-foreground">
-              {t('Common.noResults')}
-            </div>
-          ) : (
-            <ActionAccordion
-              multiple
-              defaultValue={defaultExpandedGroup ? [defaultExpandedGroup] : []}
-              className="w-full space-y-4"
-            >
-              {groupedLicenses.map((group) => (
-                <LicenseListItem key={group.familyId} group={group} />
-              ))}
-            </ActionAccordion>
-          )}
-        </div>
-      </div>
-    </FilterToolbarProvider>
+      <FilterTableLayout.Content className="overflow-auto pr-1">
+        {groupedLicenses.length === 0 ? (
+          <div className="px-6 py-12 text-center text-muted-foreground">
+            {t('Common.noResults')}
+          </div>
+        ) : (
+          <ActionAccordion
+            multiple
+            defaultValue={defaultExpandedGroup ? [defaultExpandedGroup] : []}
+            className="w-full space-y-4"
+          >
+            {groupedLicenses.map((group) => (
+              <LicenseListItem key={group.familyId} group={group} />
+            ))}
+          </ActionAccordion>
+        )}
+      </FilterTableLayout.Content>
+    </FilterTableLayout>
   );
 };

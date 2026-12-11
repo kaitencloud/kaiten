@@ -3,6 +3,7 @@ import { expect, within } from 'storybook/test';
 import { StorybookRouter } from '@/test-fixtures/storybook-router';
 import { storyCustomerRows } from '@/test-fixtures/storybook-fixtures';
 import { CustomersTable } from '../customer-table';
+import { CustomersToolbarActions } from '../customers-toolbar-actions';
 
 const meta = {
 	title: 'Features/Customers/CustomerTable',
@@ -19,7 +20,12 @@ type Story = StoryObj<typeof CustomersTable>;
 const renderTable = (customers = storyCustomerRows) => (
 	<StorybookRouter>
 		<div className="min-h-screen p-6">
-			<CustomersTable customers={customers} />
+			<CustomersTable
+				actions={
+					<CustomersToolbarActions onViewChange={() => {}} view="table" />
+				}
+				customers={customers}
+			/>
 		</div>
 	</StorybookRouter>
 );

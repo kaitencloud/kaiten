@@ -16,7 +16,7 @@ vi.mock('react-i18next', () => ({
 const EXPORT = 'Pages.Licenses.Matrix.Toolbar.export';
 const EXPORT_SAVED = 'Pages.Licenses.Matrix.Toolbar.exportSaved';
 
-function renderToolbar(exportsSaved: boolean, viewSwitch?: ReactNode) {
+function renderToolbar(exportsSaved: boolean, actions?: ReactNode) {
   const onExport = vi.fn();
   render(
     <LicenseMatrixToolbar
@@ -31,7 +31,7 @@ function renderToolbar(exportsSaved: boolean, viewSwitch?: ReactNode) {
       q=""
       rowCount={3}
       shownFamilies={new Set()}
-      viewSwitch={viewSwitch}
+      actions={actions}
     />,
   );
   return onExport;
@@ -59,18 +59,17 @@ describe('LicenseMatrixToolbar', () => {
     expect(onExport).toHaveBeenCalledOnce();
   });
 
-  it('draws the switch of the views of the page at the right end, just before the export', () => {
-    renderToolbar(false, <button type="button">the switch</button>);
+  it('draws the actions of the page at the right end, after the export', () => {
+    renderToolbar(false, <button type="button">the actions</button>);
 
     const buttons = screen.getAllByRole('button').map((button) => button.textContent);
-    const at = buttons.indexOf('the switch');
-    expect(at).toBeGreaterThan(-1);
-    expect(buttons[at + 1]).toBe(EXPORT);
+    expect(buttons.at(-1)).toBe('the actions');
+    expect(buttons.at(-2)).toBe(EXPORT);
   });
 
-  it('draws no switch when the page gives none', () => {
+  it('draws no actions when the page gives none', () => {
     renderToolbar(false);
 
-    expect(screen.queryByText('the switch')).toBeNull();
+    expect(screen.queryByText('the actions')).toBeNull();
   });
 });

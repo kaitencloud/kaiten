@@ -242,7 +242,11 @@ export const InstancesTable = ({
     }).pathname;
 
   return (
-    <FilterTableLayout columnChooser="instances" controller={filterController}>
+    <FilterTableLayout
+      columnChooser="instances"
+      controller={filterController}
+      stacked
+    >
       <FilterTableLayout.Toolbar>
         <FilterTableLayout.ToolbarRow>
           <FilterTableLayout.Search filterId="name" />

@@ -10,6 +10,15 @@ import { cn } from '@/lib/utils';
 import { ColumnChooserProvider } from '../column-chooser/column-chooser-context';
 import { DataTableColumnsButton } from '../column-chooser/data-table-columns-button';
 
+/**
+ * The one gap between the blocks of a list page, set here and nowhere else: between the
+ * toolbar and what is under it (`below`), between the blocks of a stack (`stack`) and
+ * between a block above the toolbar and the toolbar (`above`). The distance from the page
+ * header, or from the tabs, to the toolbar is not this gap: it is the layout's own top
+ * padding, and is the same whatever the page.
+ */
+const GAP = { above: 'pt-4', below: 'mt-4', stack: 'gap-4' } as const;
+
 type FilterTableLayoutRootProps<TData> = PropsWithChildren<{
   className?: string;
   /**
@@ -20,6 +29,12 @@ type FilterTableLayoutRootProps<TData> = PropsWithChildren<{
   columnChooser?: string;
   controller: UseFilterBuilderResult<TData>;
   showAdvancedOption?: boolean;
+  /**
+   * The toolbar comes under other blocks of the page (a period, counts: see `Controls`),
+   * not under the page header: the gap above it is then the layout's gap, not the
+   * distance from the header.
+   */
+  stacked?: boolean;
 }>;
 
 const Root = <TData,>({
@@ -27,6 +42,7 @@ const Root = <TData,>({
   columnChooser,
   controller,
   showAdvancedOption = false,
+  stacked = false,
   children,
 }: FilterTableLayoutRootProps<TData>) => {
   const layout = (
@@ -34,7 +50,14 @@ const Root = <TData,>({
       controller={controller}
       showAdvancedOption={showAdvancedOption}
     >
-      <div className={cn('flex h-full min-h-0 flex-col pt-6', className)}>
+      <div
+        className={cn(
+          'flex h-full min-h-0 flex-col',
+          stacked ? GAP.above : 'pt-6',
+          className,
+        )}
+        data-slot="filter-table-layout"
+      >
         {children}
       </div>
     </FilterToolbarProvider>
@@ -54,7 +77,9 @@ type FilterTableLayoutToolbarProps = PropsWithChildren<{
 }>;
 
 const Toolbar = ({ className, children }: FilterTableLayoutToolbarProps) => (
-  <div className={cn('space-y-3', className)}>{children}</div>
+  <div className={cn('space-y-3', className)} data-slot="filter-table-toolbar">
+    {children}
+  </div>
 );
 
 type FilterTableLayoutToolbarRowProps = PropsWithChildren<{
@@ -126,7 +151,31 @@ type FilterTableLayoutContentProps = PropsWithChildren<{
 }>;
 
 const Content = ({ className, children }: FilterTableLayoutContentProps) => (
-  <div className={cn('mt-6 flex-1 min-h-0', className)}>{children}</div>
+  <div
+    className={cn(GAP.below, 'flex-1 min-h-0', className)}
+    data-slot="filter-table-content"
+  >
+    {children}
+  </div>
+);
+
+type FilterTableLayoutControlsProps = PropsWithChildren<{
+  className?: string;
+}>;
+
+/**
+ * The blocks that sit with the toolbar and are neither the toolbar nor the table: a period
+ * control, counts. They are one stack, with the layout's gap between them and between
+ * them and the block before; the table or the toolbar after them is one gap further.
+ * Put them under the toolbar, or above it in a layout that is `stacked`.
+ */
+const Controls = ({ className, children }: FilterTableLayoutControlsProps) => (
+  <div
+    className={cn('flex shrink-0 flex-col', GAP.below, GAP.stack, className)}
+    data-slot="filter-table-controls"
+  >
+    {children}
+  </div>
 );
 
 export const FilterTableLayout = Object.assign(Root, {
@@ -135,5 +184,6 @@ export const FilterTableLayout = Object.assign(Root, {
   Search,
   Actions,
   Filters,
+  Controls,
   Content,
 });

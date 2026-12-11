@@ -41,7 +41,7 @@ test.describe('the licence matrix', () => {
     await installLicenseAppMocks(page, createLicenseMatrixModel());
   });
 
-  test('is chosen with the view switch, which stays on the same line of the toolbar and keeps the focus, in place of tabs', async ({
+  test('is chosen with the view switch, in place of tabs, and the focus stays on it', async ({
     page,
   }) => {
     await page.goto('/catalog/licenses');
@@ -49,48 +49,23 @@ test.describe('the licence matrix', () => {
     await licenses.expectLoaded();
 
     // Views of the same licences, not sections: no tabs, and a switch with the list pressed.
+    // Where the switch sits, and that it does not move between the views, is in
+    // view-switch.layout.spec.ts.
     await expect(page.getByRole('tab')).toHaveCount(0);
-    await expect(licenses.viewButton('list')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await expect(licenses.viewButton('matrix')).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
-    // In the list, left of the button that creates a licence.
-    const inList = await licenses.viewSwitch().boundingBox();
-    const create = await page
-      .getByRole('link', { name: 'New License' })
-      .boundingBox();
-    expect(inList && create && inList.x + inList.width <= create.x).toBe(true);
+    await expect(licenses.viewButton('list')).toHaveAttribute('aria-pressed', 'true');
+    await expect(licenses.viewButton('matrix')).toHaveAttribute('aria-pressed', 'false');
 
     await licenses.openMatrix();
 
     await expect(page).toHaveURL(/\/catalog\/licenses\?view=matrix$/);
     await expect(columnHeads(page)).toHaveCount(2);
-    await expect(licenses.viewButton('matrix')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await expect(licenses.viewButton('matrix')).toHaveAttribute('aria-pressed', 'true');
     await expect(licenses.viewButton('matrix')).toBeFocused();
-    // On the line of the toolbar it was on, left of the export.
-    const inMatrix = await licenses.viewSwitch().boundingBox();
-    const exportButton = await page
-      .getByRole('button', { name: 'Export' })
-      .boundingBox();
-    expect(
-      inMatrix && exportButton && inMatrix.x + inMatrix.width <= exportButton.x,
-    ).toBe(true);
-    expect(Math.abs((inMatrix?.y ?? 0) - (inList?.y ?? 99))).toBeLessThan(2);
 
     await licenses.openList();
 
     await expect(page).toHaveURL(/\/catalog\/licenses$/);
-    await expect(licenses.viewButton('list')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await expect(licenses.viewButton('list')).toHaveAttribute('aria-pressed', 'true');
     await expect(licenses.viewButton('list')).toBeFocused();
   });
 

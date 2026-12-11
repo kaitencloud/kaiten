@@ -4,8 +4,11 @@ import { List, Table2 } from 'lucide-react';
 import { type ReactNode, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Skeleton } from '@/components/ui/skeleton';
+import { GradientButton } from '@/components/gradient-button';
 import { ViewSwitch } from '@/components/view-switch';
+import { useCanPerform } from '@/domains/billing';
 import { Page } from '@/functionals/page';
+import { FilterTableLayout } from '@/functionals/table';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import {
   licenseFamiliesQueryOptions,
@@ -15,7 +18,7 @@ import type { LicensesPageSearch } from '../../schemas/license-matrix-search.sch
 import { LicenseList } from '../license-list';
 import { LicenseMatrix } from '../matrix';
 
-function LicensesListView({ viewSwitch }: { viewSwitch: ReactNode }) {
+function LicensesListView({ actions }: { actions: ReactNode }) {
   const { data: licenses } = useSuspenseQuery(
     licensesWithInstancesQueryOptions,
   );
@@ -25,17 +28,19 @@ function LicensesListView({ viewSwitch }: { viewSwitch: ReactNode }) {
     <LicenseList
       families={families?.items ?? []}
       licenses={licenses ?? []}
-      viewSwitch={viewSwitch}
+      actions={actions}
     />
   );
 }
 
-// While the matrix loads the switch is already where the matrix's toolbar will have it.
-function MatrixSkeleton({ viewSwitch }: { viewSwitch: ReactNode }) {
+// While the matrix loads the actions are already where the matrix's toolbar will have them.
+function MatrixSkeleton({ actions }: { actions: ReactNode }) {
   return (
-    <div className="flex flex-col gap-4 pt-6">
-      <div className="flex items-center justify-end">{viewSwitch}</div>
-      <Skeleton className="h-96 w-full rounded-xl" />
+    <div className="flex flex-col pt-6">
+      <div className="flex items-center justify-end gap-2">{actions}</div>
+      <FilterTableLayout.Content>
+        <Skeleton className="h-96 w-full rounded-xl" />
+      </FilterTableLayout.Content>
     </div>
   );
 }
@@ -47,10 +52,10 @@ function MatrixSkeleton({ viewSwitch }: { viewSwitch: ReactNode }) {
  * version (`/catalog/licenses/$licenseSlug`) stays free; the list is the page
  * without it.
  *
- * The switch is the first thing of the right end of the toolbar of each view,
- * left of its last button: "New License" in the list, the export in the matrix.
- * It is the page's, drawn into each view's toolbar, so it is on the same line
- * whichever view is shown and takes the focus back when it is drawn again.
+ * The page's actions, the switch of the views then "New License", are at the
+ * right end of the toolbar of each view, drawn into it, so that they sit at the same
+ * place whichever view is shown, and the switch takes the focus back when it is
+ * drawn again. The matrix's export is on their left.
  */
 export function LicensesPageContent({
   search = {},
@@ -61,25 +66,36 @@ export function LicensesPageContent({
   const navigate = useNavigate();
   const LicenseIcon = dataModelIcons.license;
   const view = search.view === 'matrix' ? 'matrix' : 'list';
-  const viewSwitch = (
-    <ViewSwitch
-      label={t('Pages.Licenses.Views.label')}
-      onChange={(next) =>
-        void navigate({
-          search: next === 'matrix' ? { view: 'matrix' } : {},
-          to: '/catalog/licenses',
-        })
-      }
-      value={view}
-      views={[
-        { icon: List, id: 'list', label: t('Pages.Licenses.Views.list') },
-        {
-          icon: Table2,
-          id: 'matrix',
-          label: t('Pages.Licenses.Views.matrix'),
-        },
-      ]}
-    />
+  const mayCreate = useCanPerform('license.create');
+  // The actions of the page, the same in both views: the switch, then the button that
+  // creates a licence, so that both sit where they are when the view changes.
+  const actions = (
+    <>
+      <ViewSwitch
+        label={t('Pages.Licenses.Views.label')}
+        onChange={(next) =>
+          void navigate({
+            search: next === 'matrix' ? { view: 'matrix' } : {},
+            to: '/catalog/licenses',
+          })
+        }
+        value={view}
+        views={[
+          { icon: List, id: 'list', label: t('Pages.Licenses.Views.list') },
+          {
+            icon: Table2,
+            id: 'matrix',
+            label: t('Pages.Licenses.Views.matrix'),
+          },
+        ]}
+      />
+      {mayCreate ? (
+        <GradientButton
+          label={t('Pages.Licenses.Mutation.titleNew')}
+          to="/catalog/licenses/new"
+        />
+      ) : null}
+    </>
   );
 
   return (
@@ -97,11 +113,11 @@ export function LicensesPageContent({
       </Page.Header>
       <div className="flex-1 min-h-0">
         {view === 'matrix' ? (
-          <Suspense fallback={<MatrixSkeleton viewSwitch={viewSwitch} />}>
-            <LicenseMatrix search={search} viewSwitch={viewSwitch} />
+          <Suspense fallback={<MatrixSkeleton actions={actions} />}>
+            <LicenseMatrix actions={actions} search={search} />
           </Suspense>
         ) : (
-          <LicensesListView viewSwitch={viewSwitch} />
+          <LicensesListView actions={actions} />
         )}
       </div>
     </Page>

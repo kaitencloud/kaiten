@@ -66,6 +66,8 @@ Other list pages follow the same shape: `app/src/features/releases/components/re
 
 A page that shows the same data in more than one way, a table or a list of cards, a list or a matrix, a table or a view that gathers the rows by customer, chooses the view with the `ViewSwitch` (`@/components/view-switch`): a pill of buttons with an icon and a word each, in the toolbar's actions, left of the primary button (`FilterTableLayout.Actions`). The view is the page's `?view=` search, the default one is left out of the address, and what only one view reads (a period, a level) travels in the search beside it and is dropped on the others. The title, the section tabs and the switch stay where they are when the view changes: the switch is in the same place of the toolbar in every view, and takes the focus back when a view draws it again.
 
+The toolbar is the same in every view of a page: the same top edge, the same switch and primary button, and the same gap to what is under it. That gap is one value for every list page, 16 px, and belongs to `FilterTableLayout` (`.Content` and `.Controls` carry it, `stacked` carries it above the toolbar): a page does not override it, and a list that is not a table (the cards of the licenses and the add-ons, the audit trail's feed, the matrix) uses the same parts. Pages whose filters are labelled fields inside a panel (the AI models and the access users) keep the rhythm of their panel.
+
 The sections of an area (Customers, Instances and Checkouts; the tabs of a detail page) are pages of their own and are chosen with tabs (`RouteTabs`, `Tabs`). The question to ask is whether the other choice shows the same rows (a view) or other things (a section).
 
 ## Columns

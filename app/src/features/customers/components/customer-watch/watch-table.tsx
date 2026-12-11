@@ -73,9 +73,9 @@ export function WatchTable({
         <FilterTableLayout.Filters />
       </FilterTableLayout.Toolbar>
       {controls ? (
-        <div className="mt-4 flex shrink-0 flex-col gap-3">{controls}</div>
+        <FilterTableLayout.Controls>{controls}</FilterTableLayout.Controls>
       ) : null}
-      <FilterTableLayout.Content className={controls ? 'mt-4' : undefined}>
+      <FilterTableLayout.Content>
         <DataTable<WatchEntry>
           bodyScrollable
           className="h-full"

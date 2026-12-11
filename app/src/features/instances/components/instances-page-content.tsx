@@ -4,6 +4,7 @@ import { DatabaseZap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Page } from '@/functionals/page';
+import { FilterTableLayout } from '@/functionals/table';
 import { RouteTabs } from '@/functionals/route-tabs';
 import {
   useCheckoutSessionsOffered,
@@ -92,7 +93,7 @@ export function InstancesPageContent({
           </Page.Actions>
         </Page.Header>
         <RouteTabs tabs={tabs} />
-        <div className="mt-4 flex shrink-0 flex-col gap-3">
+        <FilterTableLayout.Controls>
           {signals.standing.canChoosePeriod ? (
             <StandingPeriodControl
               isPending={signals.standing.isRefreshing}
@@ -107,7 +108,7 @@ export function InstancesPageContent({
             onChange={(signal) => onSearchChange?.({ signal })}
             signals={signals}
           />
-        </div>
+        </FilterTableLayout.Controls>
         <div className="flex-1 min-h-0">
           <InstancesTable
             activeSignal={activeSignal}
