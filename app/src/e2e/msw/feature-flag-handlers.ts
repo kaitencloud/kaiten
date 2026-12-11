@@ -12,11 +12,13 @@ import {
 import type { FeatureFlagAppModel } from '../../../e2e/app/_support/model/feature-flag-app-model';
 import { withErrorHandling } from './handler-factory';
 import { noop, type PersistMswState } from './persistence';
+import { featureFlagReadingHandlers } from './feature-flag-reading-handlers';
 
 export const featureFlagHandlers = (
   model: FeatureFlagAppModel,
   persist: PersistMswState = noop,
 ) => [
+  ...featureFlagReadingHandlers(model),
   handleGetTargetingContext({ body: { roots: [] } }),
   // This UI suite exercises editing, not the real CEL linter (stack smoke).
   handleLintTargetingRule({ body: { valid: true, issues: [] } }),

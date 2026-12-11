@@ -21,7 +21,7 @@ test('opens the calendar through the switch, reading configuration at exactly 50
   await flags.goto();
   await flags.switchToCalendarView();
   await expect(page).toHaveURL('/feature-flags?view=calendar');
-  await expect(flags.calendarRows()).toHaveCount(7);
+  await expect(flags.calendarRows()).toHaveCount(10);
   await expect(flags.calendarRow('Halfway Release')).toContainText(
     'standard → premium, 50% today',
   );
@@ -54,17 +54,17 @@ test('opens by address, narrows with a count without changing the axis, and stri
   const to = await axis.getAttribute('data-to');
   await flags.calendarCount('scheduled').click();
   await expect(page).toHaveURL('/feature-flags?view=calendar&state=scheduled');
-  await expect(flags.calendarRows()).toHaveCount(1);
+  await expect(flags.calendarRows()).toHaveCount(2);
   await expect(
     page.getByRole('region', { name: 'In the next 30 days' }),
   ).toContainText('Halfway Release');
   await expect(axis).toHaveAttribute('data-from', from!);
   await expect(axis).toHaveAttribute('data-to', to!);
   await expect(flags.calendarCount('running')).toHaveAccessibleName(
-    '5 Running',
+    '6 Running',
   );
   await flags.calendarCount('scheduled').click();
-  await expect(flags.calendarRows()).toHaveCount(7);
+  await expect(flags.calendarRows()).toHaveCount(10);
   await flags.calendarCount('running').click();
   await flags.switchToListView();
   await expect(page).toHaveURL('/feature-flags?view=list');
@@ -77,7 +77,7 @@ test('falls back to the unfiltered calendar for an invalid state in the address'
 }) => {
   const flags = new FeatureFlagsListDriver(page);
   await flags.goto('?view=calendar&state=upcoming');
-  await expect(flags.calendarRows()).toHaveCount(7);
+  await expect(flags.calendarRows()).toHaveCount(10);
   for (const state of ['running', 'scheduled', 'complete'] as const) {
     await expect(flags.calendarCount(state)).toHaveAttribute(
       'aria-pressed',
@@ -92,6 +92,64 @@ test('falls back to the unfiltered calendar for an invalid state in the address'
   );
 });
 
+test('keeps period and signal controls on the table and list, but only time counts on the calendar', async ({
+  page,
+}) => {
+  const flags = new FeatureFlagsListDriver(page);
+  await flags.goto('?range=90d&signal=cleanup');
+  await expect(
+    page.getByRole('group', { name: 'Evaluation period' }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Columns/ })).toBeVisible();
+  await expect(
+    page.locator('[data-slot="filter-table-controls"] [data-signal]'),
+  ).toHaveCount(6);
+  await flags.switchToListView();
+  await expect(page).toHaveURL(/view=list/);
+  await expect(page).toHaveURL(/range=90d/);
+  await expect(page).toHaveURL(/signal=cleanup/);
+  await flags.switchToCalendarView();
+  await expect(page).toHaveURL('/feature-flags?view=calendar');
+  await expect(flags.calendarRows()).toHaveCount(10);
+  await expect(
+    page.getByRole('group', { name: 'Evaluation period' }),
+  ).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Columns/ })).toHaveCount(0);
+  await expect(
+    page.locator('[data-slot="filter-table-controls"] [data-signal]'),
+  ).toHaveCount(0);
+  await flags.calendarCount('running').click();
+  await flags.switchToListView();
+  await expect(page).toHaveURL('/feature-flags?view=list');
+  await expect(
+    page.getByRole('group', { name: 'Evaluation period' }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Columns/ })).toBeVisible();
+  await expect(page.locator('[data-testid^="rollout-count-"]')).toHaveCount(0);
+});
+
+test('the combined model summary covers the exact flag catalogue', () => {
+  const model = createRolloutCalendarFeatureFlagsModel();
+  const flags = model.listFeatureFlags();
+  expect(flags).toHaveLength(18);
+  expect(new Set(flags.map((flag) => flag.slug)).size).toBe(18);
+  for (const range of ['7d', '30d', '90d']) {
+    const summary = model.getListSummary(range)!.featureFlags!;
+    expect(summary.perFlag.map((flag) => flag.slug)).toEqual(
+      flags.map((flag) => flag.slug),
+    );
+    expect(summary.total).toBe(18);
+    expect(summary.enabled).toBe(flags.filter((flag) => flag.enabled).length);
+    expect(summary.evaluations).toBe(
+      summary.perFlag.reduce((total, flag) => total + flag.evaluations, 0),
+    );
+    expect(summary.notEvaluated).toBe(
+      summary.perFlag.filter((flag) => flag.enabled && flag.evaluations === 0)
+        .length,
+    );
+  }
+});
+
 test('keeps counts global while name search narrows flags, with an explicit empty state', async ({
   page,
 }) => {
@@ -100,7 +158,7 @@ test('keeps counts global while name search narrows flags, with an explicit empt
   await flags.search('Halfway');
   await expect(flags.calendarRows()).toHaveCount(1);
   await expect(flags.calendarCount('running')).toHaveAccessibleName(
-    '5 Running',
+    '6 Running',
   );
   await flags.search('missing release');
   await expect(flags.calendarRows()).toHaveCount(0);

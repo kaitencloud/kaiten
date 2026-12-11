@@ -6,6 +6,16 @@ import type {
   Variant,
 } from '@/api-client';
 import { FeatureFlagAppModel } from '../_support/model/feature-flag-app-model';
+import {
+  createFeatureFlagAttentionSeed,
+  FLAG_LIST_NOW,
+} from '@/test-fixtures/feature-flag-list-fixtures';
+
+export function createFeatureFlagsAttentionModel(billingEnabled = true) {
+  return new FeatureFlagAppModel(
+    createFeatureFlagAttentionSeed(billingEnabled),
+  );
+}
 
 type FeatureFlagRecord = FeatureFlag & {
   createdAt: string;
@@ -423,7 +433,7 @@ export function createEvaluableFeatureFlagModel() {
   });
 }
 
-export const ROLLOUT_CALENDAR_NOW = '2026-11-20T09:00:00.000Z';
+export const ROLLOUT_CALENDAR_NOW = FLAG_LIST_NOW.toISOString();
 
 export function createRolloutCalendarFeatureFlagsModel() {
   const now = Date.parse(ROLLOUT_CALENDAR_NOW);
@@ -501,16 +511,38 @@ export function createRolloutCalendarFeatureFlagsModel() {
       ],
     },
   ];
-  return new FeatureFlagAppModel({
-    featureFlags: configurations.map((config) =>
-      buildFeatureFlag({
-        defaultVariant: { type: 'basic', value: 'standard' },
-        description: 'Dated release configuration',
-        id: 'feature-flag-' + config.slug,
-        type: 'string',
-        variants,
-        ...config,
-      }),
-    ),
-  });
+  const calendarFlags = configurations.map((config) =>
+    buildFeatureFlag({
+      defaultVariant: { type: 'basic', value: 'standard' },
+      description: 'Dated release configuration',
+      id: 'feature-flag-' + config.slug,
+      type: 'string',
+      variants,
+      ...config,
+    }),
+  );
+  const attention = createFeatureFlagAttentionSeed();
+  const featureFlags = [...(attention.featureFlags ?? []), ...calendarFlags];
+  const listReadings = attention.listReadings!;
+  for (const summary of Object.values(listReadings.summaries)) {
+    const perFlag = [
+      ...summary.featureFlags!.perFlag,
+      ...calendarFlags.map((flag) => ({
+        slug: flag.slug!,
+        name: flag.name,
+        enabled: flag.enabled,
+        evaluations: flag.enabled ? 100 : 0,
+      })),
+    ];
+    summary.featureFlags = {
+      total: featureFlags.length,
+      enabled: featureFlags.filter((flag) => flag.enabled).length,
+      notEvaluated: perFlag.filter(
+        (flag) => flag.enabled && flag.evaluations === 0,
+      ).length,
+      evaluations: perFlag.reduce((total, flag) => total + flag.evaluations, 0),
+      perFlag,
+    };
+  }
+  return new FeatureFlagAppModel({ featureFlags, listReadings });
 }

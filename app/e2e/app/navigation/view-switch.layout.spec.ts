@@ -12,7 +12,10 @@ import { installInstanceAppMocks } from '../_support/mocks/install-instance-app-
 import { installLicenseAppMocks } from '../_support/mocks/install-license-app-mocks';
 import { createAiWorldModels } from '../ai/ai.scenarios';
 import { createDashboardReadModel } from '../dashboard/dashboard.scenarios';
-import { createFeatureFlagsListModel } from '../feature-flags/feature-flags.scenarios';
+import {
+  createRolloutCalendarFeatureFlagsModel,
+  ROLLOUT_CALENDAR_NOW,
+} from '../feature-flags/feature-flags.scenarios';
 import {
   createSignalsBillingModel,
   createSignalsDashboardModel,
@@ -122,27 +125,60 @@ async function layoutOf(page: Page, primary: Locator) {
 }
 
 test.describe('the pages with a view switch keep their toolbar in place', () => {
-  test('Feature Flags, the reference: the same in the table and in the list, and 16 px under the toolbar', async ({
-    page,
-  }) => {
-    await installFeatureFlagAppMocks(page, createFeatureFlagsListModel());
-    const flags = new FeatureFlagsListDriver(page);
-    await flags.goto();
-    const primary = flags.createLink();
-    const table = await layoutOf(page, primary);
-
-    await page.getByRole('button', { exact: true, name: 'List' }).click();
-    await expect(
-      page.getByRole('button', { exact: true, name: 'List' }),
-    ).toHaveAttribute('aria-pressed', 'true');
-    const list = await layoutOf(page, primary);
-
-    expect(list).toEqual(table);
-    await flags.switchToCalendarView();
-    const calendar = await layoutOf(page, primary);
-    expect(calendar).toEqual(table);
-    expect(table.gap).toBe(GAP);
-  });
+  for (const width of [1440, 1280]) {
+    test(
+      'Feature Flags: all three views keep every toolbar box and the 16 px gap at ' +
+        width +
+        ' px',
+      async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.clock.setFixedTime(new Date(ROLLOUT_CALENDAR_NOW));
+        await installFeatureFlagAppMocks(
+          page,
+          createRolloutCalendarFeatureFlagsModel(),
+        );
+        const flags = new FeatureFlagsListDriver(page);
+        await flags.goto();
+        const primary = flags.createLink();
+        await expect(
+          page.getByRole('group', { name: 'Evaluation period' }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole('button', { name: /^Columns/ }),
+        ).toBeVisible();
+        const table = await layoutOf(page, primary);
+        expect(
+          (await box(page.locator('[data-slot="filter-table-toolbar"]')))
+            .height,
+        ).toBe(40);
+        await flags.switchToListView();
+        const list = await layoutOf(page, primary);
+        expect(list).toEqual(table);
+        await expect(
+          page.getByRole('group', { name: 'Evaluation period' }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole('button', { name: /^Columns/ }),
+        ).toBeVisible();
+        await flags.switchToCalendarView();
+        const calendar = await layoutOf(page, primary);
+        expect(calendar).toEqual(table);
+        expect(table.gap).toBe(GAP);
+        await expect(
+          page.getByRole('group', { name: 'Evaluation period' }),
+        ).toHaveCount(0);
+        await expect(
+          page.getByRole('button', { name: /^Columns/ }),
+        ).toHaveCount(0);
+        await expect(
+          page.locator('[data-slot="filter-table-controls"] [data-signal]'),
+        ).toHaveCount(0);
+        await expect(
+          page.locator('[data-testid^="rollout-count-"]'),
+        ).toHaveCount(3);
+      },
+    );
+  }
 
   test('Customers: the table and the customers to watch have the toolbar, the switch and "New Customer" in the same place, and the same gap as Feature Flags', async ({
     page,

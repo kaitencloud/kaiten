@@ -102,6 +102,7 @@ import {
   createEmptyFeatureFlagsModel,
   createEvaluableFeatureFlagModel,
   createFeatureFlagsListModel,
+  createFeatureFlagsAttentionModel,
   createNumberFeatureFlagModel,
   createObjectFeatureFlagModel,
   createTargetingRulesFeatureFlagModel,
@@ -418,6 +419,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   [
     'feature-flags/createRolloutCalendarFeatureFlagsModel',
     createRolloutCalendarFeatureFlagsModel,
+  ],
+  [
+    'feature-flags/createFeatureFlagsAttentionModel',
+    createFeatureFlagsAttentionModel,
   ],
   ['feature-flags/createEmptyFeatureFlagsModel', createEmptyFeatureFlagsModel],
   [

@@ -1,19 +1,29 @@
 import { z } from 'zod';
 import type {
+  DashboardSummary,
   EvaluationSuccess,
   FeatureFlag,
+  Voucher,
   FeatureFlagWritable,
   User,
 } from '@/api-client';
 import {
+  zDashboardSummary,
   zEvaluationSuccess,
   zFeatureFlag,
+  zVoucher,
   zFeatureFlagWritable,
 } from '@/api-client/zod.gen';
 import { parseContract } from '../contracts/openapi-contract';
 import { ErrorInjector } from './error-injector';
 
-type FeatureFlagErrorOp = 'create' | 'update' | 'delete' | 'evaluate';
+type FeatureFlagErrorOp =
+  | 'create'
+  | 'update'
+  | 'delete'
+  | 'evaluate'
+  | 'summary'
+  | 'vouchers';
 
 const DEFAULT_ACTOR: User = {
   id: 'user-e2e',
@@ -34,16 +44,23 @@ type RolloutDateLike =
       { type: 'rollout_date' }
     >;
 
+export type FlagListReadingsSeed = {
+  summaryErrors?: Partial<Record<'7d' | '30d' | '90d', number>>;
+  summaries: Record<'7d' | '30d' | '90d', DashboardSummary>;
+  vouchers: Voucher[];
+  billingEnabled: boolean;
+};
 export type FeatureFlagAppModelSeed = {
   featureFlags?: FeatureFlagRecord[];
+  listReadings?: FlagListReadingsSeed;
 };
 
-export type SerializedFeatureFlagAppModel =
-  Required<FeatureFlagAppModelSeed> & {
-    clock: number;
-    pendingErrors: Array<[FeatureFlagErrorOp, number]>;
-    sequence: number;
-  };
+export type SerializedFeatureFlagAppModel = FeatureFlagAppModelSeed & {
+  featureFlags: FeatureFlagRecord[];
+  clock: number;
+  pendingErrors: Array<[FeatureFlagErrorOp, number]>;
+  sequence: number;
+};
 
 const clone = <T>(value: T): T => structuredClone(value);
 
@@ -69,6 +86,7 @@ const normalizeContextValue = (value: unknown) => {
 export class FeatureFlagAppModel {
   private clock = Date.parse('2026-03-01T08:00:00.000Z');
   private featureFlags: FeatureFlagRecord[];
+  readonly listReadings?: FlagListReadingsSeed;
   private sequence: number;
   private readonly errors = new ErrorInjector<FeatureFlagErrorOp>();
 
@@ -82,6 +100,7 @@ export class FeatureFlagAppModel {
   static fromSerialized(state: SerializedFeatureFlagAppModel) {
     const model = new FeatureFlagAppModel({
       featureFlags: state.featureFlags,
+      listReadings: state.listReadings,
     });
     model.clock = state.clock;
     model.sequence = state.sequence;
@@ -93,12 +112,41 @@ export class FeatureFlagAppModel {
     return {
       clock: this.clock,
       featureFlags: clone(this.featureFlags),
+      ...(this.listReadings ? { listReadings: clone(this.listReadings) } : {}),
       pendingErrors: this.errors.snapshot(),
       sequence: this.sequence,
     };
   }
 
   constructor(seed: FeatureFlagAppModelSeed = {}) {
+    if (seed.listReadings) {
+      const summaries = seed.listReadings.summaries;
+      this.listReadings = {
+        ...seed.listReadings,
+        summaries: {
+          '7d': parseContract(
+            zDashboardSummary,
+            summaries['7d'],
+            'FeatureFlagAppModel 7d summary',
+          ),
+          '30d': parseContract(
+            zDashboardSummary,
+            summaries['30d'],
+            'FeatureFlagAppModel 30d summary',
+          ),
+          '90d': parseContract(
+            zDashboardSummary,
+            summaries['90d'],
+            'FeatureFlagAppModel 90d summary',
+          ),
+        },
+        vouchers: parseContract(
+          z.array(zVoucher),
+          seed.listReadings.vouchers,
+          'FeatureFlagAppModel vouchers',
+        ),
+      };
+    }
     // FeatureFlagRecord extends FeatureFlag with audit fields. We validate
     // the API-side shape (FeatureFlag) and rely on the in-memory typing
     // to track the audit fields.
@@ -119,6 +167,30 @@ export class FeatureFlagAppModel {
     if (latestTimestamp != null && Number.isFinite(latestTimestamp)) {
       this.clock = latestTimestamp;
     }
+  }
+
+  setSummaryReadError(range: '7d' | '30d' | '90d', status: number) {
+    if (!this.listReadings) throw new Error('No flag list readings installed');
+    this.listReadings.summaryErrors = {
+      ...this.listReadings.summaryErrors,
+      [range]: status,
+    };
+  }
+
+  getListSummary(range: string | null) {
+    const selected = range === '7d' || range === '90d' ? range : '30d';
+    const status = this.listReadings?.summaryErrors?.[selected];
+    if (status)
+      throw Object.assign(new Error('Flag summary unavailable'), {
+        httpStatus: status,
+      });
+    this.errors.consume('summary');
+    return clone(this.listReadings?.summaries[selected]);
+  }
+
+  listVouchers() {
+    this.errors.consume('vouchers');
+    return clone(this.listReadings?.vouchers ?? []);
   }
 
   listFeatureFlags(): FeatureFlag[] {

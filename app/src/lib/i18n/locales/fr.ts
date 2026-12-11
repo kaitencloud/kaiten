@@ -4354,18 +4354,112 @@ export default {
             'Aucun rollout par date ne correspond à la recherche par nom et aux filtres rapides.',
         },
       },
+      Attention: {
+        counts: {
+          label: 'Filtrer les flags par signal',
+          scope:
+            'Les compteurs couvrent tous les flags de l’organisation, quels que soient la recherche et les autres filtres.',
+          rollout: 'Rollouts en cours',
+          cleanup: 'À nettoyer',
+          'never-evaluated': 'Sans évaluation',
+          disabled: 'Désactivés',
+          'no-rule': 'Sans règle',
+          voucher: 'Code promo',
+        },
+        signals: {
+          'never-evaluated': 'Sans évaluation',
+          'rollout-complete': 'Rollout terminé',
+          'names-license-version': 'Nomme une version de licence',
+          'unused-variant': 'Variante inutilisée',
+          disabled: 'Désactivé',
+          'rollout-running': 'Rollout en cours',
+          'rollout-scheduled': 'Rollout planifié',
+          'voucher-grant': 'Code promo',
+          'no-rule': 'Sans règle',
+        },
+        explanations: {
+          'never-evaluated':
+            'Activé, mais aucune évaluation enregistrée sur cette période.',
+          'rollout-complete':
+            'Une règle par date est allée au bout : tous ceux qui la vérifient reçoivent sa variante de fin. La règle peut être simplifiée.',
+          'names-license-version':
+            'Le texte d’une règle nomme __kaiten.license.slug. Elle peut cesser de s’appliquer à la version suivante ; la clé stable est __kaiten.license.familySlug. C’est une lecture du texte, pas une analyse CEL.',
+          'unused-variant':
+            'Ni règle, ni défaut, ni code promo ACTIF connu ne sert cette variante.',
+          disabled:
+            'Aucune règle n’est évaluée. Tout le monde reçoit le défaut ; un code promo ne rallume pas le flag.',
+          'rollout-running':
+            'Un rollout par date est entre ses deux dates, bornes comprises.',
+          'rollout-scheduled': 'Un rollout par date n’a pas encore commencé.',
+          'voucher-grant':
+            'Un code promo ACTIF accorde une variante définie. Ce n’est pas un décompte des utilisations actives.',
+          'no-rule':
+            'Aucune règle : tout le monde reçoit la stratégie par défaut.',
+        },
+        ladder: {
+          label: 'Échelle de décision du flag {{name}}',
+          rule: 'Règle {{position}} : {{name}}',
+          otherwise: 'sinon',
+          disabled: 'Règles non évaluées',
+          skipped: 'Ignorée : aucun poids positif',
+          ruleSingle: 'Sert {{variant}}',
+          defaultSingle: '{{variant}} pour tous les autres',
+          noDefaultVariant:
+            'Aucune variante : le défaut n’a aucun poids positif',
+          share: '{{variant}} {{percent}} %',
+          scheduled: 'Planifié dès le {{date}}',
+          running: 'En cours · {{percent}} % sur {{variant}} aujourd’hui',
+          complete: 'Terminé depuis le {{date}}',
+        },
+        evaluations: {
+          title: 'Évaluations',
+          floor:
+            'Les décomptes sont des planchers : Kaiten laisse tomber des événements sous charge. Zéro signifie aucune évaluation enregistrée depuis le début de la période, pas que personne ne lit le flag.',
+          none: 'Aucune depuis le {{date}}',
+          since: 'Depuis le {{date}}',
+        },
+        period: {
+          label: 'Période des évaluations',
+          '7d': '7 jours',
+          '30d': '30 jours',
+          '90d': '90 jours',
+          last_one: 'Évaluations sur {{count}} jour',
+          last_other: 'Évaluations sur les {{count}} derniers jours',
+          since: 'Évaluations comptées depuis le {{date}}.',
+          short_one:
+            'Évaluations comptées depuis le {{date}}. Le journal d’audit ne garde que {{count}} jour, ce qui raccourcit cette période.',
+          short_other:
+            'Évaluations comptées depuis le {{date}}. Le journal d’audit ne garde que {{count}} jours, ce qui raccourcit cette période.',
+        },
+        detail: {
+          toggle: 'Lire les détails de {{name}}',
+          region: 'Lecture complète du flag {{name}}',
+          rules: 'Règles, dans l’ordre',
+          variants: 'Variantes',
+          default: 'Servie par défaut',
+          served: 'Servie par la règle {{position}}',
+          voucher: 'Accordée par {{name}}',
+          unused: 'Servie par rien',
+          unknownUse:
+            'Ni règle ni défaut ne sert cette variante ; les codes promo sont indisponibles.',
+          value: 'Valeur',
+          vouchers: 'Codes promo qui accordent une variante',
+          grants: '{{name}} accorde {{variant}}',
+          starts: 'À partir du {{date}}',
+          expires: 'Jusqu’au {{date}}',
+          noEnd: 'Sans date de fin',
+          redemptions_one: '{{count}} utilisation',
+          redemptions_other: '{{count}} utilisations',
+          ignored: 'Ce flag est désactivé : un code promo ne le rallume pas.',
+          unknown: 'Cette variante n’existe plus : le serveur ignore le code.',
+        },
+      },
       title: 'Feature Flags',
       Views: {
         label: 'Affichage des feature flags',
       },
       subtitle:
         'Bascules dynamiques pour la configuration en temps réel et le déploiement progressif',
-      Stats: {
-        totalFlags: 'Total',
-        enabled: 'Activés',
-        disabled: 'Désactivés',
-        withTargeting: 'Avec ciblage',
-      },
       Table: {
         Columns: {
           name: 'Nom',
@@ -4374,6 +4468,7 @@ export default {
           enabled: 'Activé',
           variants: 'Variantes',
           targetings: 'Règles de ciblage',
+          signals: 'Signaux',
           metadata: 'Métadonnées',
         },
         Dialogs: {

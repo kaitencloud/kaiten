@@ -713,6 +713,15 @@ reads it is tested with the price picker, in `features/vouchers/hooks/__tests__/
 `src/__tests__/billing-graphql-mocks.test.ts`. The screens built on the domain are tested in
 [`features/billing`](../../features/billing/README.md).
 
+## Optional voucher catalogue
+
+`vouchersQueryOptions` walks every page of `GET /vouchers` with the generated
+cache key, shared by the voucher catalogue and the feature flags list.
+`useVouchers()` returns pending, unavailable or ready with `vouchers`. It sends
+nothing without billing and `read:vouchers`, and drops the reading silently on
+a refusal or failure. An ACTIVE voucher describes a possible grant, not the
+redemption history of an instance. Neither reader stores voucher codes.
+
 ## Public API
 
 `index.ts` exports the components, `useCanPerform`, `useActionAccess` and `useLeaveRestrictedDialog`, the logic,

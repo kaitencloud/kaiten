@@ -18,7 +18,7 @@ const meta = {
   component: FeatureFlagList,
   render: CalendarExample,
   parameters: { layout: 'fullscreen' },
-  args: { featureFlags: FLAGS, viewMode: 'calendar', now: NOW, onViewModeChange: () => {} },
+  args: { featureFlags: FLAGS, viewMode: 'calendar', now: NOW, onViewModeChange: () => {}, range: '30d', onRangeChange: () => {}, onSignalChange: () => {} },
 } satisfies Meta<typeof FeatureFlagList>;
 export default meta;
 type Story = StoryObj<typeof meta>;

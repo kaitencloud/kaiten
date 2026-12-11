@@ -14,6 +14,9 @@ import { createMockHandlers, undeclaredApiRequest } from '@/e2e/msw/handlers';
 import { server } from './msw-server';
 import { buildVoucher } from '../../e2e/app/_support/fixtures';
 import { onlyActiveMembersChange } from '../../e2e/app/_support/model/billing-voucher-rules';
+import { useFixedDate } from '@/test-fixtures/fixed-date';
+
+useFixedDate('2026-12-11T10:00:00Z');
 
 // What the mocks standing in for the vouchers answer: the same refusals, with the same
 // codes, in the order the API checks them (api/internal/modules/vouchers), and the same
@@ -120,6 +123,7 @@ describe('the vouchers, as the mocks serve them', () => {
       'voucher-launch',
       'voucher-acme-agreement',
       'voucher-spring-promo',
+      'voucher-flag-access',
       'voucher-black-friday',
     ]);
     expect(all.every(({ code }) => Boolean(code))).toBe(true);
@@ -129,6 +133,12 @@ describe('the vouchers, as the mocks serve them', () => {
       'voucher-api-boost',
     ]);
     expect(acme.map(({ id }) => id)).toEqual(['voucher-acme-agreement']);
+    const flagGrants = await items<Voucher>(await send('GET', '/vouchers?voucherType=FLAG_GRANT'));
+    expect(flagGrants.map(({ id }) => id)).toEqual(['voucher-flag-access']);
+    expect(flagGrants[0]).toMatchObject({
+      status: 'ACTIVE',
+      flagGrants: [{ flagSlug: 'voucher-access', variant: 'advanced' }],
+    });
   });
 
   it('reads one by its id, and finds one by its code matched without case or separators', async () => {
