@@ -49,13 +49,21 @@ export function matchesRolloutState(
   return state === undefined || row.state === state;
 }
 
+function completionTime(rollout: DatedRollout): number {
+  return Math.max(Date.parse(rollout.start.date), Date.parse(rollout.end.date));
+}
+
 function compareRows(a: CalendarRow, b: CalendarRow): number {
   const state =
     ROLLOUT_STATES.indexOf(a.state) - ROLLOUT_STATES.indexOf(b.state);
   const date = (row: CalendarRow) =>
-    Date.parse(
-      row.state === 'scheduled' ? row.rollout.start.date : row.rollout.end.date,
-    );
+    row.state === 'complete'
+      ? completionTime(row.rollout)
+      : Date.parse(
+          row.state === 'scheduled'
+            ? row.rollout.start.date
+            : row.rollout.end.date,
+        );
   const byDate = (date(a) - date(b)) * (a.state === 'complete' ? -1 : 1);
   return (
     state ||
@@ -94,12 +102,7 @@ export function rolloutCalendar(
       if (source.type === 'rollout_date') {
         const state = rolloutStateAt(source, now);
         const date = new Date(
-          state === 'scheduled'
-            ? source.start.date
-            : Math.max(
-                Date.parse(source.start.date),
-                Date.parse(source.end.date),
-              ),
+          state === 'scheduled' ? source.start.date : completionTime(source),
         );
         rows.push({
           ...base,
@@ -154,7 +157,9 @@ export function upcomingRollouts(
       const end = Date.parse(row.rollout.end.date);
       // Reversed dates never enter running: at the start they serve the end variant.
       if (kind === 'starts' && end < start) continue;
-      const at = new Date(kind === 'starts' ? start : Math.max(start, end));
+      const at = new Date(
+        kind === 'starts' ? start : completionTime(row.rollout),
+      );
       if (at.getTime() >= now.getTime() && at.getTime() <= limit)
         events.push({ row, kind, at });
     }

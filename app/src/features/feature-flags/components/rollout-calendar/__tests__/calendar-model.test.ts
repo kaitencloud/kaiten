@@ -38,6 +38,20 @@ describe('the calendar reading', () => {
     const result = rolloutCalendar([flag('z', [ramp(2, 4)]), flag('a', [ramp(1, 4)]), flag('older', [ramp(-50, -40)]), flag('recent', [ramp(-50, -20)]), flag('running', [ramp(-1, 1), ramp(-1, 1)])], NOW);
     expect(result.rows.map((row) => [row.flag.slug, row.position])).toEqual([['running', 1], ['running', 2], ['a', 1], ['z', 1], ['recent', 1], ['older', 1]]);
   });
+  it('orders reversed complete ramps by the same effective date used for their day count', () => {
+    const result = rolloutCalendar([
+      flag('older', [ramp(-40, -20)]),
+      flag('reversed', [ramp(-7, -30)]),
+      flag('recent', [ramp(-20, -5)]),
+      flag('normal', [ramp(-30, -10)]),
+    ], NOW);
+    expect(result.rows.map((row) => [row.flag.slug, row.state, row.days])).toEqual([
+      ['recent', 'complete', 5],
+      ['reversed', 'complete', 7],
+      ['normal', 'complete', 10],
+      ['older', 'complete', 20],
+    ]);
+  });
   it('counts calendar days across UTC midnight and daylight saving transitions', () => {
     expect(utcDaysBetween(new Date('2026-03-29T23:59:59Z'), new Date('2026-03-30T00:00:00Z'))).toBe(1);
     expect(utcDaysBetween(new Date('2026-03-29T00:00:00Z'), new Date('2026-03-29T23:59:59Z'))).toBe(0);
