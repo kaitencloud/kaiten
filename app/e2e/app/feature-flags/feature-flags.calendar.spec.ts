@@ -72,6 +72,26 @@ test('opens by address, narrows with a count without changing the axis, and stri
   await expect(page).toHaveURL('/feature-flags');
 });
 
+test('falls back to the unfiltered calendar for an invalid state in the address', async ({
+  page,
+}) => {
+  const flags = new FeatureFlagsListDriver(page);
+  await flags.goto('?view=calendar&state=upcoming');
+  await expect(flags.calendarRows()).toHaveCount(7);
+  for (const state of ['running', 'scheduled', 'complete'] as const) {
+    await expect(flags.calendarCount(state)).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  }
+  await expect(flags.calendarRow('Halfway Release')).toContainText(
+    'ends in 10 days',
+  );
+  await expect(flags.calendarRow('Scheduled Release')).toContainText(
+    'starts in 11 days',
+  );
+});
+
 test('keeps counts global while name search narrows flags, with an explicit empty state', async ({
   page,
 }) => {

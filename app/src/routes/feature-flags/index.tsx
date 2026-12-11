@@ -8,7 +8,10 @@ import {
 
 const featureFlagsSearchSchema = z.object({
   view: z.enum(['list', 'table', 'calendar']).optional(),
-  state: z.enum(['running', 'scheduled', 'complete']).optional(),
+  state: z
+    .enum(['running', 'scheduled', 'complete'])
+    .optional()
+    .catch(undefined),
 });
 
 export const Route = createFileRoute('/feature-flags/')({
