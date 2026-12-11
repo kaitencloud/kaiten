@@ -1,0 +1,109 @@
+import { expect, test } from '../_support/app-test';
+import { FeatureFlagsListDriver } from '../_support/drivers/feature-flags-list.driver';
+import { installFeatureFlagAppMocks } from '../_support/mocks/install-feature-flag-app-mocks';
+import {
+  createRolloutCalendarFeatureFlagsModel,
+  ROLLOUT_CALENDAR_NOW,
+} from './feature-flags.scenarios';
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date(ROLLOUT_CALENDAR_NOW));
+  await installFeatureFlagAppMocks(
+    page,
+    createRolloutCalendarFeatureFlagsModel(),
+  );
+});
+
+test('opens the calendar through the switch, reading configuration at exactly 50 percent', async ({
+  page,
+}) => {
+  const flags = new FeatureFlagsListDriver(page);
+  await flags.goto();
+  await flags.switchToCalendarView();
+  await expect(page).toHaveURL('/feature-flags?view=calendar');
+  await expect(flags.calendarRows()).toHaveCount(7);
+  await expect(flags.calendarRow('Halfway Release')).toContainText(
+    'standard → premium, 50% today',
+  );
+  await expect(flags.calendarRow('Scheduled Release')).toContainText(
+    'starts in 11 days',
+  );
+  await expect(flags.calendarRow('Scheduled Release')).not.toContainText(
+    '% today',
+  );
+  await expect(flags.calendarRow('Default Release')).toContainText(
+    'Default rollout',
+  );
+  await expect(flags.calendarRow('Disabled Release')).toContainText(
+    'Flag disabled: the ramp does not apply',
+  );
+  await expect(
+    page.getByRole('region', { name: 'Fixed splits, no date' }),
+  ).toContainText('premium: 75%');
+  await flags.calendarRow('Halfway Release').getByRole('link').click();
+  await expect(page).toHaveURL('/feature-flags/half');
+});
+
+test('opens by address, narrows with a count without changing the axis, and strips state on other views', async ({
+  page,
+}) => {
+  const flags = new FeatureFlagsListDriver(page);
+  await flags.goto('?view=calendar');
+  const axis = flags.calendarAxis();
+  const from = await axis.getAttribute('data-from');
+  const to = await axis.getAttribute('data-to');
+  await flags.calendarCount('scheduled').click();
+  await expect(page).toHaveURL('/feature-flags?view=calendar&state=scheduled');
+  await expect(flags.calendarRows()).toHaveCount(1);
+  await expect(axis).toHaveAttribute('data-from', from!);
+  await expect(axis).toHaveAttribute('data-to', to!);
+  await expect(flags.calendarCount('running')).toHaveAccessibleName(
+    '5 Running',
+  );
+  await flags.calendarCount('scheduled').click();
+  await expect(flags.calendarRows()).toHaveCount(7);
+  await flags.calendarCount('running').click();
+  await flags.switchToListView();
+  await expect(page).toHaveURL('/feature-flags?view=list');
+  await page.getByRole('button', { name: 'Table', exact: true }).click();
+  await expect(page).toHaveURL('/feature-flags');
+});
+
+test('keeps counts global while name search narrows flags, with an explicit empty state', async ({
+  page,
+}) => {
+  const flags = new FeatureFlagsListDriver(page);
+  await flags.goto('?view=calendar&state=running');
+  await flags.search('Halfway');
+  await expect(flags.calendarRows()).toHaveCount(1);
+  await expect(flags.calendarCount('running')).toHaveAccessibleName(
+    '5 Running',
+  );
+  await flags.search('missing release');
+  await expect(flags.calendarRows()).toHaveCount(0);
+  await expect(page.getByRole('status')).toContainText(
+    'No dated rollout matches the name search and quick filters.',
+  );
+});
+
+test('exposes bar details on keyboard focus and contains horizontal scrolling on a phone', async ({
+  page,
+}) => {
+  const flags = new FeatureFlagsListDriver(page);
+  await flags.goto('?view=calendar');
+  const bar = flags
+    .calendarRow('Second Rule Release')
+    .getByTestId('rollout-calendar-bar');
+  await expect(bar).toHaveAccessibleDescription(
+    /50% today.*50% is reached.*1 rule above.*never enters the ramp/,
+  );
+  await bar.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(bar).toBeFocused();
+  await expect(page.getByRole('tooltip')).toContainText('1 rule above');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(flags.calendarAxis()).toBeVisible();
+  await flags.expectCalendarFitsViewport();
+});

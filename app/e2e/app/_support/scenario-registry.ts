@@ -105,6 +105,7 @@ import {
   createNumberFeatureFlagModel,
   createObjectFeatureFlagModel,
   createTargetingRulesFeatureFlagModel,
+  createRolloutCalendarFeatureFlagsModel,
 } from '../feature-flags/feature-flags.scenarios';
 import {
   createBilledInstancesModel,
@@ -414,6 +415,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createPeriodicEntitlementModel,
   ],
   ['feature-flags/createFeatureFlagsListModel', createFeatureFlagsListModel],
+  [
+    'feature-flags/createRolloutCalendarFeatureFlagsModel',
+    createRolloutCalendarFeatureFlagsModel,
+  ],
   ['feature-flags/createEmptyFeatureFlagsModel', createEmptyFeatureFlagsModel],
   [
     'feature-flags/createEditableFeatureFlagModel',

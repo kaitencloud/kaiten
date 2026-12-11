@@ -96,4 +96,93 @@ export const createFeatureFlags = (): FeatureFlagRecord[] => [
     updatedAt: minutesAgo(25),
     variants: onOff,
   }),
+  ...createCalendarFeatureFlags(),
 ];
+
+function createCalendarFeatureFlags(): FeatureFlagRecord[] {
+  const now = Date.now();
+  const date = (days: number) =>
+    new Date(now + days * 86_400_000).toISOString();
+  const ramp = (start = -10, end = 10, endPercentage = 100) => ({
+    type: 'rollout_date' as const,
+    name: 'Release',
+    rule: 'true',
+    start: { variant: 'standard', percentage: 0, date: date(start) },
+    end: { variant: 'premium', percentage: endPercentage, date: date(end) },
+  });
+  const configurations = [
+    { slug: 'signed-webhooks', name: 'Signed Webhooks', targetings: [ramp()] },
+    {
+      slug: 'sandbox-release',
+      name: 'Sandbox Release',
+      targetings: [ramp(11, 31)],
+    },
+    {
+      slug: 'audit-format',
+      name: 'Audit Format',
+      targetings: [ramp(-52, -32)],
+    },
+    {
+      slug: 'scim-provisioning',
+      name: 'SCIM Provisioning',
+      targetings: [
+        {
+          type: 'basic' as const,
+          name: 'Pilot',
+          rule: 'context.pilot == true',
+          variant: 'premium',
+        },
+        ramp(-20, 17),
+      ],
+    },
+    {
+      slug: 'export-release',
+      name: 'Export Release',
+      targetings: [ramp(-10, 10, 60)],
+    },
+    {
+      slug: 'paused-release',
+      name: 'Paused Release',
+      targetings: [ramp()],
+      enabled: false,
+    },
+    {
+      slug: 'default-release',
+      name: 'Default Release',
+      targetings: null,
+      default_variant: ramp(),
+    },
+    {
+      slug: 'dashboard-split',
+      name: 'Dashboard Split',
+      targetings: [
+        {
+          type: 'rollout_percentage' as const,
+          name: 'Experiment',
+          rule: 'true',
+          distribution: { standard: 1, premium: 3 },
+        },
+      ],
+    },
+  ];
+  return configurations.map((config) =>
+    buildFeatureFlag({
+      createdAt: date(-90),
+      default_variant: { type: 'basic', value: 'standard' },
+      description: 'Controls a staged release',
+      enabled: true,
+      event_name: '',
+      metadata: {},
+      type: 'string',
+      variants: [
+        {
+          description: 'Existing experience',
+          name: 'standard',
+          value: 'standard',
+        },
+        { description: 'New experience', name: 'premium', value: 'premium' },
+      ],
+      ...config,
+    }),
+  );
+}

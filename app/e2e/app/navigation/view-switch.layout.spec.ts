@@ -138,6 +138,9 @@ test.describe('the pages with a view switch keep their toolbar in place', () => 
     const list = await layoutOf(page, primary);
 
     expect(list).toEqual(table);
+    await flags.switchToCalendarView();
+    const calendar = await layoutOf(page, primary);
+    expect(calendar).toEqual(table);
     expect(table.gap).toBe(GAP);
   });
 

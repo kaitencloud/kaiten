@@ -89,4 +89,48 @@ export class FeatureFlagsListDriver {
   private tableRow(name: string) {
     return this.tableRows(name).first();
   }
+
+  async switchToCalendarView() {
+    await this.page
+      .getByRole('button', { name: 'Calendar', exact: true })
+      .click();
+    await expect(this.page.getByTestId('rollout-calendar')).toBeVisible();
+  }
+
+  calendarRows() {
+    return this.page.getByTestId('rollout-calendar-row');
+  }
+
+  calendarRow(name: string) {
+    return this.calendarRows().filter({
+      has: this.page.getByRole('link', { name, exact: true }),
+    });
+  }
+
+  calendarAxis() {
+    return this.page.getByTestId('rollout-calendar-axis');
+  }
+
+  calendarCount(state: 'running' | 'scheduled' | 'complete') {
+    return this.page.getByTestId('rollout-count-' + state).getByRole('button');
+  }
+
+  async expectCalendarFitsViewport() {
+    // Responsive shell state follows the resize on its next render.
+    await expect
+      .poll(() =>
+        this.page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      )
+      .toBe(true);
+    await expect
+      .poll(() =>
+        this.calendarAxis().evaluate(
+          (axis) => axis.scrollWidth > axis.clientWidth,
+        ),
+      )
+      .toBe(true);
+    await expect(this.createLink()).toBeVisible();
+  }
 }

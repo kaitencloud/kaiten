@@ -422,3 +422,95 @@ export function createEvaluableFeatureFlagModel() {
     ],
   });
 }
+
+export const ROLLOUT_CALENDAR_NOW = '2026-11-20T09:00:00.000Z';
+
+export function createRolloutCalendarFeatureFlagsModel() {
+  const now = Date.parse(ROLLOUT_CALENDAR_NOW);
+  const date = (days: number) =>
+    new Date(now + days * 86_400_000).toISOString();
+  const ramp = (start: number, end: number, endPercentage = 100) => ({
+    type: 'rollout_date' as const,
+    name: 'Release',
+    rule: 'true',
+    start: { variant: 'standard', percentage: 0, date: date(start) },
+    end: { variant: 'premium', percentage: endPercentage, date: date(end) },
+  });
+  const variants = [
+    buildVariant({
+      name: 'standard',
+      value: 'standard',
+      description: 'Existing experience',
+    }),
+    buildVariant({
+      name: 'premium',
+      value: 'premium',
+      description: 'New experience',
+    }),
+  ];
+  const configurations = [
+    { slug: 'half', name: 'Halfway Release', targetings: [ramp(-10, 10)] },
+    {
+      slug: 'scheduled',
+      name: 'Scheduled Release',
+      targetings: [ramp(11, 31)],
+    },
+    {
+      slug: 'complete',
+      name: 'Complete Release',
+      targetings: [ramp(-52, -32)],
+    },
+    {
+      slug: 'second',
+      name: 'Second Rule Release',
+      targetings: [
+        buildBasicTargeting({
+          name: 'Pilot',
+          rule: 'context.pilot == true',
+          variant: 'premium',
+        }),
+        ramp(-10, 10),
+      ],
+    },
+    {
+      slug: 'partial',
+      name: 'Partial Release',
+      targetings: [ramp(-10, 10, 60)],
+    },
+    {
+      slug: 'disabled',
+      name: 'Disabled Release',
+      targetings: [ramp(-10, 10)],
+      enabled: false,
+    },
+    {
+      slug: 'default',
+      name: 'Default Release',
+      targetings: null,
+      defaultVariant: ramp(-10, 10),
+    },
+    {
+      slug: 'fixed',
+      name: 'Fixed Split',
+      targetings: [
+        buildRolloutPercentageTargeting({
+          name: 'Experiment',
+          rule: 'true',
+          distribution: { standard: 1, premium: 3 },
+        }),
+      ],
+    },
+  ];
+  return new FeatureFlagAppModel({
+    featureFlags: configurations.map((config) =>
+      buildFeatureFlag({
+        defaultVariant: { type: 'basic', value: 'standard' },
+        description: 'Dated release configuration',
+        id: 'feature-flag-' + config.slug,
+        type: 'string',
+        variants,
+        ...config,
+      }),
+    ),
+  });
+}
