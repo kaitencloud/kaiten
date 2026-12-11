@@ -114,10 +114,17 @@ TestAPathologicalRuleIsStoppedQuickly is the attack the evaluation bounds exist
 for: a rule as long as a rule may be, whose four nested loops would iterate 2.4
 trillion times — hours of a core — if nothing stopped them.
 
-It is the cost limit that stops it, long before the deadline could — in about
-10ms on a laptop core, and well under a second even under the race detector on
-a slow runner — and it fails as a rule that could not run, not as one that said
-no.
+It is the cost limit that stops it, in about 10ms on a laptop core, and it
+fails as a rule that could not run, not as one that said no.
+
+The cost limit is counted and the engine's deadline is timed, so which of the
+two a rule reaches first depends on the machine. Nearly all of this run is
+CEL's own accounting, which the race detector slows about fifteen times: on a
+shared runner it can then take the second the deadline allows, and the rule is
+stopped for one reason or for the other from one run to the next. The rule is
+therefore given a minute here, which leaves the cost limit as the only bound it
+can reach, and the time it takes is compared with ten seconds: far more than a
+slow runner needs, and still thousands of times less than the loops would take.
 */
 func TestAPathologicalRuleIsStoppedQuickly(t *testing.T) {
 	rule := nestedAll(1240, 4)
@@ -129,17 +136,17 @@ func TestAPathologicalRuleIsStoppedQuickly(t *testing.T) {
 	// The first evaluation also compiles the rule, which is then cached, as a
 	// saved rule is after its first use. What every later evaluation pays is
 	// the run, so the run is what is timed.
-	_, _ = engine.EvaluateRule(t.Context(), rule)
+	_, _ = engine.EvaluateWithin(t.Context(), rule, time.Minute)
 
 	start := time.Now()
-	matched, err := engine.EvaluateRule(t.Context(), rule)
+	matched, err := engine.EvaluateWithin(t.Context(), rule, time.Minute)
 	elapsed := time.Since(start)
 
 	assert.False(t, matched)
 	var evalErr *featureflag.EvalError
 	require.ErrorAs(t, err, &evalErr)
 	assert.ErrorIs(t, err, featureflag.ErrRuleTooCostly)
-	assert.Less(t, elapsed, time.Second)
+	assert.Less(t, elapsed, 10*time.Second)
 }
 
 // The cost limit is counted, not timed, so a rule over it fails the same way on
