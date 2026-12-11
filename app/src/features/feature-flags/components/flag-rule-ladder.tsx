@@ -42,9 +42,14 @@ export function FlagServingDisplay({ serving }: { serving: FlagServing }) {
       {state === 'running' && serving.kind === 'dated' ? (
         <span className="text-xs text-muted-foreground">
           {t(`${TEXT}.running`, {
-            percent: formatNumber(serving.percentage, {
-              maximumFractionDigits: 1,
-            }),
+            percent: formatNumber(
+              serving.shares.find(
+                (share) => share.variant === serving.rollout.end.variant,
+              )?.percent ?? 0,
+              {
+                maximumFractionDigits: 1,
+              },
+            ),
             variant: serving.rollout.end.variant,
           })}
         </span>

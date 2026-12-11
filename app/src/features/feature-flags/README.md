@@ -108,7 +108,7 @@ The API requires `read:feature_flags` to list, read and evaluate flags and to re
 
 The voucher catalogue is shared through `vouchersQueryOptions` and `useVouchers()` of `@/domains/billing`, across every page, gated by billing and `read:vouchers`. A refusal or failure silently removes voucher signals, their count and the detail block. Unused variants mean none of the rules, default or known ACTIVE vouchers serves them; unavailable grants cannot establish global non-use.
 
-`logic/flag-signals.ts` owns each named predicate and its weight. A disabled flag retains only configuration signals. The highest weight plus a hundredth per additional signal decides rank. A licence-version signal is a reading of the CEL text naming `__kaiten.license.slug`, not a parse or an evaluation; `familySlug` is the stable key.
+`logic/flag-signals.ts` owns each named predicate and its weight. A disabled flag retains only configuration signals. The highest weight plus a hundredth per additional signal decides rank. Each affected rule or valid ACTIVE voucher contributes separately; badges group the categories and filter counts count a flag only once. A licence-version signal is a reading of the CEL text naming `__kaiten.license.slug`, not a parse or an evaluation; `familySlug` is the stable key.
 
 ### Detail page
 

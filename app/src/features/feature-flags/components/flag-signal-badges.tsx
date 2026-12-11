@@ -67,7 +67,7 @@ export function FlagSignalBadges({
   };
   return (
     <div className="flex flex-wrap gap-1" data-testid="flag-signals">
-      {signals.map(renderSignal)}
+      {[...new Set(signals)].map(renderSignal)}
     </div>
   );
 }

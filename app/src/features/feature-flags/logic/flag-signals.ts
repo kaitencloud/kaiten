@@ -30,10 +30,8 @@ export type SignalContext = {
 };
 
 /** A reading of text, not a CEL parse: literals/comments can also name this key. */
-export const namesLicenceVersion = ({ flag }: SignalContext) =>
-  (flag.targetings ?? []).some((rule) =>
-    /__kaiten\s*\.\s*license\s*\.\s*slug\b/.test(rule.rule),
-  );
+export const namesLicenceVersion = (context: SignalContext) =>
+  licenceVersionRuleNames(context).length > 0;
 export const isDisabled = ({ flag }: SignalContext) => !flag.enabled;
 export const hasNoRule = ({ flag }: SignalContext) =>
   (flag.targetings?.length ?? 0) === 0;
@@ -114,9 +112,25 @@ export const SIGNALS: Record<
   'no-rule': { weight: 10, predicate: hasNoRule },
 };
 export function flagSignals(context: SignalContext): SignalKind[] {
-  return (Object.keys(SIGNALS) as SignalKind[]).filter((kind) =>
-    SIGNALS[kind].predicate(context),
-  );
+  return (Object.keys(SIGNALS) as SignalKind[]).flatMap((kind) => {
+    if (!SIGNALS[kind].predicate(context)) return [];
+    switch (kind) {
+      case 'names-licence-version':
+        return licenceVersionRuleNames(context).map(() => kind);
+      case 'rollout-running':
+        return rolloutRuleNames(context, 'running').map(() => kind);
+      case 'rollout-scheduled':
+        return rolloutRuleNames(context, 'scheduled').map(() => kind);
+      case 'rollout-complete':
+        return rolloutRuleNames(context, 'complete').map(() => kind);
+      case 'voucher-grant':
+        return activeVariantGrants(context.flag, context.vouchers).map(
+          () => kind,
+        );
+      default:
+        return [kind];
+    }
+  });
 }
 export function attentionRank(signals: readonly SignalKind[]) {
   return signals.length
@@ -140,20 +154,24 @@ export function readFlag(context: SignalContext): FlagReading {
     evaluation: context.evaluation,
     reasons: {
       'unused-variant': unusedVariants(context).map((variant) => variant.name),
-      'names-licence-version': (context.flag.targetings ?? [])
-        .filter((rule) =>
-          /__kaiten\s*\.\s*license\s*\.\s*slug\b/.test(rule.rule),
-        )
-        .map((rule) => rule.name),
+      'names-licence-version': licenceVersionRuleNames(context),
       'rollout-running': rolloutRuleNames(context, 'running'),
       'rollout-scheduled': rolloutRuleNames(context, 'scheduled'),
       'rollout-complete': rolloutRuleNames(context, 'complete'),
       'voucher-grant': grantingVouchers(context.flag, context.vouchers)
-        .filter((voucher) => voucher.status === 'ACTIVE')
+        .filter(
+          (voucher) => activeVariantGrants(context.flag, [voucher]).length > 0,
+        )
         .map((voucher) => voucher.name),
     },
   };
 }
+function licenceVersionRuleNames(context: SignalContext) {
+  return (context.flag.targetings ?? [])
+    .filter((rule) => /__kaiten\s*\.\s*license\s*\.\s*slug\b/.test(rule.rule))
+    .map((rule) => rule.name);
+}
+
 function rolloutRuleNames(
   context: SignalContext,
   state: 'running' | 'scheduled' | 'complete',

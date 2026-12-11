@@ -24,6 +24,21 @@ function mount(hasEvaluations: boolean, vouchers?: Voucher[]) {
   return render(<FlagCardReading reading={reading} now={NOW} vouchers={vouchers} />);
 }
 describe('a flag card reading', () => {
+  it('shows the actual share when both dated steps serve the same variant', () => {
+    const same = { ...flag, targetings: [{ type: 'rollout_date' as const, name: 'Same variant', rule: 'true', start: { variant: 'on', percentage: 20, date: '2026-12-01T10:00:00Z' }, end: { variant: 'on', percentage: 60, date: '2026-12-21T10:00:00Z' } }] };
+    const reading = readFlag({ flag: same, now: NOW, vouchers: [] });
+    render(<FlagCardReading reading={reading} now={NOW} vouchers={[]} />);
+    expect(screen.getByText('Running · 100% on on today')).toBeVisible();
+  });
+  it('groups repeated signal badges while explaining every affected rule', async () => {
+    const repeated = { ...flag, targetings: ['First', 'Second'].map((name) => ({ type: 'basic' as const, name, rule: "__kaiten.license.slug == 'premium-v3'", variant: 'on' })) };
+    const reading = readFlag({ flag: repeated, now: NOW, vouchers: [] });
+    render(<FlagCardReading reading={reading} now={NOW} vouchers={[]} />);
+    const badges = screen.getAllByText('Names a licence version');
+    expect(badges).toHaveLength(1);
+    await userEvent.hover(badges[0]);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('First, Second');
+  });
   it('opens and closes its own disclosure with Enter and Space', async () => {
     mount(true, [voucher]);
     const user = userEvent.setup();
