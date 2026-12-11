@@ -1,3 +1,4 @@
+import { Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import {
@@ -5,9 +6,9 @@ import {
   type DashboardSummaryRange,
   type StandingWindow,
 } from '@/domains/instance-standing';
-import { formatUtcDay } from '@/domains/instance-signals';
+import { formatUtcDay } from '../logic/format';
 
-const PERIOD = 'Pages.Customers.Instances.Signals.period';
+const PERIOD = 'Features.InstanceSignals.period';
 
 /**
  * Which sentence says what was really read. An organization keeps its usage
@@ -40,27 +41,35 @@ function readSentence(window: StandingWindow) {
 }
 
 type StandingPeriodControlProps = {
+  /** True while the period pressed is being read: the buttons stay, and focus with them. */
+  isPending?: boolean;
   onChange: (range: DashboardSummaryRange) => void;
+  /** The period of the address. */
   value: DashboardSummaryRange;
-  window: StandingWindow;
+  /** The window really read, once there is one: the sentence is drawn from it. */
+  window?: StandingWindow | null;
 };
 
 /**
  * The period the standing is read over: three buttons, one pressed, and a line
  * that says the window really read, since an organization's retention can make
- * it shorter than the period asked for.
+ * it shorter than the period asked for. The buttons depend on the period of the
+ * address and on nothing that is read, so they never unmount; the line comes
+ * once a window is known, and a pending mark shows while a period is read.
  */
 export function StandingPeriodControl({
+  isPending = false,
   onChange,
   value,
   window,
 }: StandingPeriodControlProps) {
   const { t } = useTranslation();
-  const { key, values } = readSentence(window);
+  const sentence = window ? readSentence(window) : null;
 
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <div
+        aria-busy={isPending || undefined}
         aria-label={t(`${PERIOD}.label`)}
         className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted p-1"
         role="group"
@@ -82,13 +91,22 @@ export function StandingPeriodControl({
             {t(`${PERIOD}.${range}`)}
           </Button>
         ))}
+        {isPending ? (
+          <Loader2
+            aria-hidden
+            className="mr-1 size-4 animate-spin text-muted-foreground"
+            data-testid="standing-period-pending"
+          />
+        ) : null}
       </div>
-      <p
-        className="text-xs text-muted-foreground"
-        data-testid="standing-window"
-      >
-        {t(`${PERIOD}.read.${key}`, values)}
-      </p>
+      {sentence ? (
+        <p
+          className="text-xs text-muted-foreground"
+          data-testid="standing-window"
+        >
+          {t(`${PERIOD}.read.${sentence.key}`, sentence.values)}
+        </p>
+      ) : null}
     </div>
   );
 }

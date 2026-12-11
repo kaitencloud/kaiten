@@ -7,6 +7,7 @@ import {
   MoonStar,
   TriangleAlert,
 } from 'lucide-react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   countSignal,
@@ -14,8 +15,7 @@ import {
   type SignalInstance,
   type SignalKey,
 } from '@/domains/instance-signals';
-import { StatCard } from '@/functionals/stat-card';
-import { cn } from '@/lib/utils';
+import { StatCard, ToggleStatCard } from '@/functionals/stat-card';
 
 // A state, a date or a property keeps its own glyph: none of these is an entity.
 const ICONS = {
@@ -48,9 +48,6 @@ const COLUMNS: Record<number, string> = {
   7: 'md:grid-cols-4 xl:grid-cols-7',
 };
 
-const BUTTON =
-  'text-left underline-offset-4 outline-none after:absolute after:inset-0 hover:underline focus-visible:underline disabled:pointer-events-none disabled:no-underline';
-
 type SignalCountsProps = {
   /** The signal the list is narrowed to, if any. */
   active: SignalKey | undefined;
@@ -65,7 +62,9 @@ type SignalCountsProps = {
  * or ending soon, trials running and subscriptions past due, instances at a limit,
  * to watch or silent. Each one is a toggle that narrows the list to the instances
  * it counts, through the predicate that counts them. A count whose read is missing
- * is not drawn; a count of zero leads nowhere.
+ * is not drawn; a count of zero leads nowhere. The counts read every instance, while
+ * the pressed one narrows the rows that the other filters of the list left: a card can
+ * read 7 above 2 rows. The section says so to assistive technology.
  */
 export function SignalCounts({
   active,
@@ -75,54 +74,41 @@ export function SignalCounts({
 }: SignalCountsProps) {
   const { t } = useTranslation();
   const rows = instances.map(signals.rowOf);
+  const scopeId = useId();
 
   return (
-    <section aria-label={t('Pages.Customers.Instances.Signals.label')}>
+    <section
+      aria-describedby={scopeId}
+      aria-label={t('Pages.Customers.Instances.Signals.label')}
+    >
+      <p className="sr-only" id={scopeId}>
+        {t('Pages.Customers.Instances.Signals.scope')}
+      </p>
       <StatCard.Row columnsClassName={COLUMNS[signals.keys.length]} dense>
         {signals.keys.map((key) => {
           const count = countSignal(rows, key);
           const pressed = active === key;
           const Icon = ICONS[key];
-          const tone = count > 0 ? TONES[key] : undefined;
 
           return (
-            <StatCard
-              className={cn(
-                'relative transition-colors',
-                (count > 0 || pressed) && 'hover:bg-muted/40',
-                'has-[button:focus-visible]:ring-[3px] has-[button:focus-visible]:ring-ring/50',
-                pressed && 'border-primary bg-primary-subtle/40',
-              )}
+            <ToggleStatCard
               data-count={count}
               data-signal={key}
               data-testid={`instance-signal-${key}`}
+              disabled={count === 0 && !pressed}
+              helper={
+                key === 'soon'
+                  ? t('Features.InstanceSignals.signals.soonHelper')
+                  : undefined
+              }
+              icon={<Icon aria-hidden />}
               key={key}
-            >
-              <StatCard.Label>
-                <button
-                  aria-pressed={pressed}
-                  className={BUTTON}
-                  disabled={count === 0 && !pressed}
-                  onClick={() => onChange(pressed ? undefined : key)}
-                  type="button"
-                >
-                  {t(`Features.InstanceSignals.signals.${key}`, { count })}
-                </button>
-              </StatCard.Label>
-              <StatCard.Icon className={tone}>
-                <Icon aria-hidden />
-              </StatCard.Icon>
-              <StatCard.Value
-                className={cn(count === 0 && 'text-muted-foreground', tone)}
-              >
-                {count}
-              </StatCard.Value>
-              {key === 'soon' ? (
-                <StatCard.Helper>
-                  {t('Features.InstanceSignals.signals.soonHelper')}
-                </StatCard.Helper>
-              ) : null}
-            </StatCard>
+              label={t(`Features.InstanceSignals.signals.${key}`, { count })}
+              onPress={() => onChange(pressed ? undefined : key)}
+              pressed={pressed}
+              tone={count > 0 ? TONES[key] : undefined}
+              value={count}
+            />
           );
         })}
       </StatCard.Row>

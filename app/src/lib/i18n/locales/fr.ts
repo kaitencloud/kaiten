@@ -1244,6 +1244,8 @@ export default {
           label: 'Instances à suivre',
           filters: {
             term: 'Fin de terme',
+          scope:
+            'Ces compteurs portent sur toutes les instances de l\'organisation, quels que soient les autres filtres de la liste : un compteur peut donc dépasser le nombre de lignes affichées. Appuyer sur l\'un réduit la liste à ses instances.',
             trial: 'Essai en cours',
             pastDue: 'Impayé',
             standing: 'Situation',
@@ -1253,20 +1255,6 @@ export default {
             soon: 'Sous 30 jours',
             later: 'Plus tard',
             open: 'Sans date de fin',
-          },
-          period: {
-            label: 'Période lue pour la situation',
-            '7d': '7 jours',
-            '30d': '30 jours',
-            '90d': '90 jours',
-            read: {
-              full: 'Relevés et lectures lus depuis le {{from}}',
-              usageShort:
-                'Lectures et refus lus depuis le {{from}} ; relevés depuis le {{usage}} seulement : l’historique d’usage n’est pas conservé au-delà.',
-              auditShort:
-                'Relevés lus depuis le {{from}} ; lectures et refus depuis le {{audit}} seulement : la piste d’audit n’est pas conservée au-delà.',
-              both: 'Relevés depuis le {{usage}} seulement : l’historique d’usage n’est pas conservé au-delà ; lectures et refus depuis le {{audit}} seulement : la piste d’audit n’est pas conservée au-delà.',
-            },
           },
         },
         Table: {
@@ -8569,6 +8557,20 @@ export default {
         noneSame: 'Ni relevé accepté ni lecture depuis le {{date}}',
         noneApart:
           'Ni relevé accepté depuis le {{usage}}, ni lecture depuis le {{audit}}',
+      },
+      period: {
+        label: 'Période lue pour la situation',
+        '7d': '7 jours',
+        '30d': '30 jours',
+        '90d': '90 jours',
+        read: {
+          full: 'Relevés et lectures lus depuis le {{from}}',
+          usageShort:
+            'Lectures et refus lus depuis le {{from}} ; relevés depuis le {{usage}} seulement : l’historique d’usage n’est pas conservé au-delà.',
+          auditShort:
+            'Relevés lus depuis le {{from}} ; lectures et refus depuis le {{audit}} seulement : la piste d’audit n’est pas conservée au-delà.',
+          both: 'Relevés depuis le {{usage}} seulement : l’historique d’usage n’est pas conservé au-delà ; lectures et refus depuis le {{audit}} seulement : la piste d’audit n’est pas conservée au-delà.',
+        },
       },
       meter: {
         none: 'Aucun droit mesuré',

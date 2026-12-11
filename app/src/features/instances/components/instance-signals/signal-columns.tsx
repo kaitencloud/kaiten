@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import {
   dateSortKey,
   type InstanceSignals,
+  TermEndCell,
   termSortKey,
 } from '@/domains/instance-signals';
 import { lastActivityAt, STANDING_ORDER } from '@/domains/instance-standing';
@@ -11,7 +12,6 @@ import {
   LastActivityCell,
   NextDueCell,
   StandingCell,
-  TermEndCell,
   TrialEndCell,
 } from './signal-cells';
 
@@ -29,7 +29,7 @@ export function termEndColumn(
   return {
     ...SORT,
     accessorFn: (instance) => termSortKey(signals.rowOf(instance).term),
-    cell: ({ row }) => <TermEndCell row={signals.rowOf(row.original)} />,
+    cell: ({ row }) => <TermEndCell term={signals.rowOf(row.original).term} />,
     header: dataTableSortableHeader(t(`${COLUMNS}.term`, 'Term end')),
     id: 'termEnd',
   };

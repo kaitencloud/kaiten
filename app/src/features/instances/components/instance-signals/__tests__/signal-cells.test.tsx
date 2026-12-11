@@ -7,7 +7,6 @@ import {
   LastActivityCell,
   NextDueCell,
   StandingCell,
-  TermEndCell,
   TrialEndCell,
 } from '../signal-cells';
 import {
@@ -36,44 +35,6 @@ const row = (
       subscription: options.subscription ?? null,
     },
   );
-
-describe('TermEndCell', () => {
-  it('says an expired term in days gone by, and tones it as a failure', () => {
-    const { container } = render(<TermEndCell row={row({ endsAt: day(-6) })} />);
-
-    expect(screen.getByText('Oct 1, 2026')).toBeVisible();
-    expect(screen.getByText('expired 6 days ago')).toBeVisible();
-    expect(container.querySelector('[data-term]')).toHaveAttribute(
-      'data-term',
-      'expired',
-    );
-  });
-
-  it('says a term still to run in days, and tones it as a warning only when it is soon', () => {
-    const { unmount } = render(<TermEndCell row={row({ endsAt: day(30) })} />);
-    expect(screen.getByText('in 30 days')).toHaveClass('bg-warning-subtle');
-    unmount();
-    render(<TermEndCell row={row({ endsAt: day(31) })} />);
-    expect(screen.getByText('in 31 days')).not.toHaveClass('bg-warning-subtle');
-  });
-
-  it('says today for a term that ends later the same UTC day, and an expired one that ended today', () => {
-    const { unmount } = render(
-      <TermEndCell row={row({ endsAt: '2026-10-07T20:00:00.000Z' })} />,
-    );
-    expect(screen.getByText('today')).toBeVisible();
-    unmount();
-    render(<TermEndCell row={row({ endsAt: '2026-10-07T08:00:00.000Z' })} />);
-    expect(screen.getByText('expired today')).toBeVisible();
-  });
-
-  it('says nothing but a dash, for a screen reader to read as "no end date", of a term with none', () => {
-    render(<TermEndCell row={row({ endsAt: null })} />);
-
-    expect(screen.getByText('No end date')).toHaveClass('sr-only');
-    expect(screen.queryByText(/days/)).toBeNull();
-  });
-});
 
 describe('TrialEndCell and NextDueCell', () => {
   const signals = signalsOf([]);

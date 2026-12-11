@@ -6,6 +6,11 @@
 // `@/domains/billing`, its standing in `@/domains/instance-standing`). Keep
 // imports to this module going through this barrel (module public API), never
 // via subpaths.
+export { EmptyCell } from './components/empty-cell';
+export { HeadlineMeter } from './components/headline-meter';
+export { LastActivityText } from './components/last-activity-text';
+export { StandingPeriodControl } from './components/standing-period-control';
+export { TermEndCell } from './components/term-end-cell';
 export {
   type InstanceSignals,
   useDistanceFrom,

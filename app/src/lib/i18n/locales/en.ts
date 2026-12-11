@@ -1213,6 +1213,8 @@ export default {
           label: 'Instances to follow',
           filters: {
             term: 'Term end',
+          scope:
+            'These counts cover every instance of the organization, whatever the other filters of the list say, so a count can be higher than the rows shown. Pressing one narrows the list to its instances.',
             trial: 'Trial running',
             pastDue: 'Past due',
             standing: 'Standing',
@@ -1222,20 +1224,6 @@ export default {
             soon: 'Ending within 30 days',
             later: 'Later',
             open: 'No end date',
-          },
-          period: {
-            label: 'Period read for the standing',
-            '7d': '7 days',
-            '30d': '30 days',
-            '90d': '90 days',
-            read: {
-              full: 'Reports and reads from {{from}}',
-              usageShort:
-                'Reads and refusals from {{from}}; reports from {{usage}} only, as the usage history is not kept further back.',
-              auditShort:
-                'Reports from {{from}}; reads and refusals from {{audit}} only, as the audit trail is not kept further back.',
-              both: 'Reports from {{usage}} only, as the usage history is not kept further back; reads and refusals from {{audit}} only, as the audit trail is not kept further back.',
-            },
           },
         },
         Table: {
@@ -8428,6 +8416,20 @@ export default {
         noneSame: 'No accepted report or read since {{date}}',
         noneApart:
           'No accepted report since {{usage}}, no read since {{audit}}',
+      },
+      period: {
+        label: 'Period read for the standing',
+        '7d': '7 days',
+        '30d': '30 days',
+        '90d': '90 days',
+        read: {
+          full: 'Reports and reads from {{from}}',
+          usageShort:
+            'Reads and refusals from {{from}}; reports from {{usage}} only, as the usage history is not kept further back.',
+          auditShort:
+            'Reports from {{from}}; reads and refusals from {{audit}} only, as the audit trail is not kept further back.',
+          both: 'Reports from {{usage}} only, as the usage history is not kept further back; reads and refusals from {{audit}} only, as the audit trail is not kept further back.',
+        },
       },
       meter: {
         none: 'No metered entitlement',

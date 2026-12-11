@@ -11,8 +11,8 @@ import {
   WINDOW,
 } from '@/test-fixtures/instance-signals-fixtures';
 import { storyInstanceRows } from '@/test-fixtures/storybook-fixtures';
+import { StandingPeriodControl } from '@/domains/instance-signals';
 import { SignalCounts } from '../instance-signals/signal-counts';
-import { StandingPeriodControl } from '../instance-signals/standing-period-control';
 import { InstancesTable } from '../instance-table';
 
 // The dates and the standing of the list of instances. The clock of the stories is

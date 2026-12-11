@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { useBillingTexts } from '@/test-fixtures/billing-test-support';
-import { StandingPeriodControl } from '../standing-period-control';
+import { StandingPeriodControl } from '../components/standing-period-control';
 import { WINDOW } from '@/test-fixtures/instance-signals-fixtures';
 
 useBillingTexts();
@@ -90,5 +90,34 @@ describe('StandingPeriodControl', () => {
     expect(screen.getByTestId('standing-window')).toHaveTextContent(
       'Reports from Sep 28, 2026 only, as the usage history is not kept further back; reads and refusals from Sep 26, 2026 only',
     );
+  });
+
+  it('is drawn from the period of the address alone: with no window known there are the buttons and no sentence', () => {
+    const onChange = vi.fn();
+    render(<StandingPeriodControl onChange={onChange} value="90d" window={null} />);
+
+    expect(screen.getByRole('button', { name: '90 days' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.queryByTestId('standing-window')).toBeNull();
+  });
+
+  it('marks itself busy while a period is read, and keeps its buttons, enabled and focusable', async () => {
+    const { rerender } = render(
+      <StandingPeriodControl onChange={() => {}} value="30d" window={WINDOW} />,
+    );
+    const button = screen.getByRole('button', { name: '90 days' });
+    button.focus();
+
+    rerender(
+      <StandingPeriodControl isPending onChange={() => {}} value="90d" window={WINDOW} />,
+    );
+
+    expect(screen.getByRole('button', { name: '90 days' })).toBe(button);
+    expect(button).toHaveFocus();
+    expect(button).toBeEnabled();
+    expect(screen.getByRole('group')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByTestId('standing-period-pending')).toBeInTheDocument();
   });
 });

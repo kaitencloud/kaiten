@@ -13,14 +13,17 @@ import {
   useCustomersSectionTabs,
   useInstancesWithRelations,
 } from '@/domains/customer-management';
-import { type SignalKey, useInstanceSignals } from '@/domains/instance-signals';
+import {
+  type SignalKey,
+  StandingPeriodControl,
+  useInstanceSignals,
+} from '@/domains/instance-signals';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import {
   DEFAULT_INSTANCES_SEARCH,
   type InstancesSearch,
 } from '../schemas/instances-search.schema';
 import { SignalCounts } from './instance-signals/signal-counts';
-import { StandingPeriodControl } from './instance-signals/standing-period-control';
 import { InstancesTable } from './instance-table';
 
 type InstancesPageContentProps = {
@@ -90,8 +93,9 @@ export function InstancesPageContent({
         </Page.Header>
         <RouteTabs tabs={tabs} />
         <div className="mt-4 flex shrink-0 flex-col gap-3">
-          {signals.standing.window ? (
+          {signals.standing.canChoosePeriod ? (
             <StandingPeriodControl
+              isPending={signals.standing.isRefreshing}
               onChange={(range) => onSearchChange?.({ range })}
               value={search.range}
               window={signals.standing.window}

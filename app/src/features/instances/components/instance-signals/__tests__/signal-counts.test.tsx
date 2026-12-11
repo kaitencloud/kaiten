@@ -1,11 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vite-plus/test';
-import {
-  countSignal,
-  matchesSignal,
-  SIGNAL_KEYS,
-} from '@/domains/instance-signals';
+import { SIGNAL_KEYS, type SignalKey } from '@/domains/instance-signals';
 import { useBillingTexts } from '@/test-fixtures/billing-test-support';
 import { SignalCounts } from '../signal-counts';
 import {
@@ -94,25 +91,65 @@ describe('SignalCounts', () => {
   });
 
   it.each(SIGNAL_KEYS)(
-    'counts %s as the rows the same predicate filters to',
+    'counts %s as the instances the signal is raised for, written out',
     (key) => {
-      const { signals } = renderCounts();
-      const rows = SEEDS.map(signals.rowOf);
+      renderCounts();
 
-      expect(card(key)).toHaveAttribute(
-        'data-count',
-        String(rows.filter((row) => matchesSignal(row, key)).length),
-      );
-      expect(countSignal(rows, key)).toBe(Number(card(key).dataset.count));
+      // Each figure is the one a reader of the seeds works out by hand: the rows the
+      // table renders for it are checked against it in the table's own tests.
+      const expected = {
+        atLimit: 1,
+        expired: 2,
+        pastDue: 1,
+        silent: 1,
+        soon: 1,
+        trial: 1,
+        watch: 1,
+      } as const;
+      expect(Number(card(key).dataset.count)).toBe(expected[key]);
     },
   );
 
   it('narrows the list to a count when it is pressed, and takes the narrowing off when it is pressed again', async () => {
     const user = userEvent.setup();
-    const first = renderCounts();
+    const seen: Array<string | undefined> = [];
+    function Narrowed() {
+      const [active, setActive] = useState<SignalKey | undefined>();
 
-    await user.click(within(card('expired')).getByRole('button'));
-    expect(first.onChange).toHaveBeenCalledWith('expired');
+      return (
+        <SignalCounts
+          active={active}
+          instances={SEEDS}
+          onChange={(next) => {
+            seen.push(next);
+            setActive(next);
+          }}
+          signals={signalsOf(SEEDS)}
+        />
+      );
+    }
+    render(<Narrowed />);
+    const expired = () => within(card('expired')).getByRole('button');
+
+    await user.click(expired());
+    expect(seen).toEqual(['expired']);
+    expect(expired()).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(expired());
+    expect(seen).toEqual(['expired', undefined]);
+    expect(expired()).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('puts the figure in the name of each card, and says the counts cover every instance whatever the other filters say', () => {
+    renderCounts();
+
+    expect(
+      within(card('expired')).getByRole('button', { name: '2 Terms expired' }),
+    ).toBeVisible();
+    const section = screen.getByRole('region', { name: 'Instances to follow' });
+    expect(section).toHaveAccessibleDescription(
+      /every instance of the organization, whatever the other filters/,
+    );
   });
 
   it('shows the count the list is narrowed to as pressed', async () => {
@@ -150,6 +187,23 @@ describe('SignalCounts', () => {
       />,
     );
     expect(within(card('expired')).getByRole('button')).toBeEnabled();
+  });
+
+  it('has a count of zero that leads nowhere, with its figure in its name', () => {
+    const none = [{ endLicenseDate: day(90), slug: 'z' }];
+    render(
+      <SignalCounts
+        active={undefined}
+        instances={none}
+        onChange={() => {}}
+        signals={signalsOf(none)}
+      />,
+    );
+
+    expect(card('expired')).toHaveAttribute('data-count', '0');
+    expect(
+      within(card('expired')).getByRole('button', { name: '0 Terms expired' }),
+    ).toBeDisabled();
   });
 
   it('does not draw the counts of billing without billing, nor those of the standing without the summary', () => {
