@@ -184,7 +184,13 @@ Some UI settings belong to the whole frontend and must survive a refresh: the th
 - Components read and write them through `useAppSettings` (`app/src/hooks/use-app-settings.ts`), not through direct `localStorage` calls.
 - To add a setting, extend the schema and expose a setter next to the existing ones.
 
+The values of the AI pricing screens are kept the same way (`app/src/domains/ai-credits/pricing-local-settings.ts`).
+
 Business or API data, state of one component and feature-specific UI orchestration do not belong there.
+
+### A collection over `localStorage`
+
+A browser-side choice with a key of its own is a TanStack DB collection built with `localStorageCollectionOptions`. What the collections share lives in `app/src/lib/local-storage.ts`: `probeLocalStorage(probeKey)` gives the collection `window.localStorage` itself when a write to it works, and a memory storage otherwise (a blocked or a full storage: the choice then holds for the page only), and `createMemoryStorage` is that fallback. Give the collection the storage the probe returns and `storageEventApi: window`, so that the tabs of a browser follow each other. The pricing settings and the recoverable input of creation forms use it. A collection that is created on first use reads no storage until a screen needs it. A test that reads a collection over `localStorage` resets it: `src/__tests__/setup.ts` does it after each test for the form recovery (`resetFormRecoveryForTests`). The storage key and the shape of a record are contracts with what people already have in their browsers: they do not change.
 
 ## Recoverable input of a creation form
 

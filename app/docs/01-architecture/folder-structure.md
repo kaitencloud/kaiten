@@ -200,6 +200,7 @@ A hook used by one feature stays in `features/<name>/hooks/` and moves here when
 | `errors/` | `ApiError`, `handleApiError`, `getApiErrorMessage`, error codes |
 | `i18n/` | i18next configuration and the `en` and `fr` locales |
 | `settings/` | Settings persisted in `localStorage` through TanStack DB |
+| `local-storage.ts` | What the TanStack DB collections over `localStorage` share: the probe that gives them the storage, or a memory storage where the browser refuses it |
 | `form-recovery/`, `session-identity.ts` | The storage of what a person typed in a creation form and did not send (a TanStack DB collection in `localStorage`, Web Locks, housekeeping), with no React; and the signed-in user and organization, read synchronously, that it keys on |
 | `detail/`, `navigation/` | Helpers for detail pages and breadcrumbs. `getAuditDisplayName` (`detail/audit.ts`) names who created or last changed a record, and reads the platform user (`system:kaiten`, the actor of what no person of the organization did, such as the customer an anonymous checkout creates) as "Kaiten (system)" |
 | `feature-flags.ts` | Evaluation of the flags the app gates its own features on, through OpenFeature and its OFREP web provider |
