@@ -21,6 +21,12 @@ const COLUMNS = 'Pages.Customers.Instances.Table.Columns';
 // is sorted. The first press sorts ascending: the soonest, the worst first.
 const SORT = { sortDescFirst: false, sortUndefined: 'last' } as const;
 
+// Trial end and Last activity are the columns of the list that tell the least at a
+// glance: the counts and the filters say who is on a trial and who is silent, and the
+// next due date says what a subscription does next. They show once the person chooses
+// them from the Columns menu, which keeps the choice.
+const HIDDEN_BY_DEFAULT = { hiddenByDefault: true } as const;
+
 /** The end of the license term: the instance's own, so it is there whatever else was read. */
 export function termEndColumn(
   t: TFunction,
@@ -50,6 +56,7 @@ export function subscriptionDateColumns(
       ),
       header: dataTableSortableHeader(t(`${COLUMNS}.trialEnd`, 'Trial end')),
       id: 'trialEnd',
+      meta: HIDDEN_BY_DEFAULT,
     },
     {
       ...SORT,
@@ -103,6 +110,7 @@ export function standingColumns(
         t(`${COLUMNS}.lastActivity`, 'Last activity'),
       ),
       id: 'lastActivity',
+      meta: HIDDEN_BY_DEFAULT,
     },
   ];
 }

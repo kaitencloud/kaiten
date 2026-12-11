@@ -12,6 +12,11 @@ import {
 } from '@/test-fixtures/instance-signals-fixtures';
 import { storyInstanceRows } from '@/test-fixtures/storybook-fixtures';
 import { StandingPeriodControl } from '@/domains/instance-signals';
+import {
+  columnChoiceId,
+  resetColumnVisibilityForTests,
+  writeColumnChoice,
+} from '@/lib/column-choice-store';
 import { SignalCounts } from '../instance-signals/signal-counts';
 import { InstancesTable } from '../instance-table';
 
@@ -103,6 +108,16 @@ export const Columns: Story = {
 };
 
 export const WithoutTheStanding: Story = {
+  // Trial end is hidden until the person shows it: this story shows it.
+  beforeEach: () => {
+    resetColumnVisibilityForTests();
+    writeColumnChoice(columnChoiceId('', 'instances'), {
+      hidden: [],
+      shown: ['trialEnd'],
+    });
+
+    return () => resetColumnVisibilityForTests();
+  },
   render: () => (
     <StorybookRouter>
       <div className="min-h-screen p-6">

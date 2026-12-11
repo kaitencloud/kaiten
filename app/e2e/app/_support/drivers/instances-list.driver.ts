@@ -72,6 +72,24 @@ export class InstancesListDriver {
     return this.instanceRow(name).locator('td').nth(index);
   }
 
+  /**
+   * Shows columns that are hidden until the person chooses them (the trial end, the
+   * last activity), from the Columns menu, and closes the menu.
+   */
+  async showColumns(...names: string[]) {
+    await this.page
+      .getByRole('button', { name: /^(Columns|Colonnes)/ })
+      .click();
+    for (const name of names) {
+      const item = this.page.getByRole('menuitemcheckbox', { name });
+      if ((await item.getAttribute('aria-checked')) !== 'true') {
+        await item.click();
+      }
+    }
+    await this.page.keyboard.press('Escape');
+    await expect(this.page.getByRole('menu')).toHaveCount(0);
+  }
+
   /** The header of a column of the dates and the standing, absent where its read is. */
   header(name: string): Locator {
     return this.page.getByRole('columnheader', { name });

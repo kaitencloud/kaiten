@@ -1,8 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { InstanceStatus } from '@/domains/customer-management';
-import type { InstanceSignals } from '@/domains/instance-signals';
+import {
+  type InstanceSignals,
+  SIGNAL_KEYS,
+  type SignalInstance,
+} from '@/domains/instance-signals';
+import { SignalCounts } from '../instance-signals/signal-counts';
+import {
+  columnChoiceId,
+  writeColumnChoice,
+} from '@/lib/column-choice-store';
 import { InstancesTable } from '../instance-table';
 import {
   day,
@@ -128,6 +138,13 @@ function renderTable(
   );
 }
 
+// Trial end and Last activity are hidden until the person shows them.
+const showHiddenColumns = () =>
+  writeColumnChoice(columnChoiceId('', 'instances'), {
+    hidden: [],
+    shown: ['trialEnd', 'lastActivity'],
+  });
+
 const headers = () =>
   screen.getAllByRole('columnheader').map((header) => header.textContent);
 const names = () =>
@@ -148,7 +165,27 @@ describe('the dates and the standing of the table', () => {
     expect(headers().join('|')).not.toMatch(/Term end|Trial end|Standing/);
   });
 
+  it('hides the trial end and the last activity until the person shows them, and lists them in the column chooser', async () => {
+    renderTable(signalsOf(SEEDS));
+
+    await screen.findByText('Late');
+    expect(headers()).toContain('Term end');
+    expect(headers()).toContain('Next due date');
+    expect(headers()).toContain('Standing');
+    expect(headers()).not.toContain('Trial end');
+    expect(headers()).not.toContain('Last activity');
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: /TableColumns\.button/ }));
+    const menu = within(await screen.findByRole('menu'));
+    expect(menu.getByRole('menuitemcheckbox', { name: 'Trial end' })).toHaveAttribute('aria-checked', 'false');
+    expect(menu.getByRole('menuitemcheckbox', { name: 'Last activity' })).toHaveAttribute('aria-checked', 'false');
+    expect(menu.getByRole('menuitemcheckbox', { name: 'Standing' })).toHaveAttribute('aria-checked', 'true');
+  });
+
   it('has the end of the term, the dates of the subscription and the standing when every read is there', async () => {
+    showHiddenColumns();
     renderTable(signalsOf(SEEDS));
 
     await screen.findByText('Late');
@@ -180,6 +217,7 @@ describe('the dates and the standing of the table', () => {
   });
 
   it('drops the standing and the last activity where the summary cannot be read, and keeps the rest', async () => {
+    showHiddenColumns();
     renderTable(signalsOf(SEEDS, { billing: true, standing: false }));
 
     await screen.findByText('Late');
@@ -227,6 +265,35 @@ describe('the dates and the standing of the table', () => {
 
     await waitFor(() => expect(names()).toEqual(expected));
   });
+
+  it.each(SIGNAL_KEYS)(
+    'narrows to as many rows as the %s count says, and to those rows',
+    async (key) => {
+      // What the count card reads, over the same instances...
+      const signals = signalsOf(SEEDS);
+      const counts = render(
+        <SignalCounts
+          active={undefined}
+          instances={ROWS as unknown as SignalInstance[]}
+          onChange={() => {}}
+          signals={signals}
+        />,
+      );
+      const count = Number(
+        screen.getByTestId(`instance-signal-${key}`).getAttribute('data-count'),
+      );
+      counts.unmount();
+
+      // ...and what the table renders when it is narrowed to it.
+      renderTable(signals, { activeSignal: key });
+      await screen.findAllByRole('columnheader');
+      const rendered = () =>
+        names().filter((name) => ROWS.some((candidate) => candidate.name === name));
+
+      await waitFor(() => expect(rendered()).toHaveLength(count));
+      expect(rendered()).toHaveLength(count);
+    },
+  );
 
   it('narrows nothing for a count whose read is missing', async () => {
     renderTable(signalsOf(SEEDS, { billing: true, standing: false }), {

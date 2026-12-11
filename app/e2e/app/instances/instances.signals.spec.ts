@@ -4,6 +4,7 @@ import {
   useLightTheme,
 } from '../_support/assertions/accessibility';
 import { CustomerDetailDriver } from '../_support/drivers/customer-detail.driver';
+import { FilterToolbarDriver } from '../_support/drivers/filter-toolbar.driver';
 import { InstancesListDriver } from '../_support/drivers/instances-list.driver';
 import { startInLanguage } from '../_support/language';
 import { installBillingAppMocks } from '../_support/mocks/install-billing-app-mocks';
@@ -70,6 +71,7 @@ test.describe('the dates and the standing of the list of instances', () => {
 
     await list.goto();
     await list.showRowsPerPage(20);
+    await list.showColumns('Trial end');
 
     await expect(list.billingHeader()).toBeVisible();
     const trial = await list.cell('Initech Trial', 'Trial end');
@@ -106,6 +108,7 @@ test.describe('the dates and the standing of the list of instances', () => {
     await list.goto();
     await list.showRowsPerPage(20);
 
+    await list.showColumns('Last activity');
     const standing = (name: string) => list.cell(name, /^Standing/);
     const production = await standing('Initech Production');
     await expect(production.locator('[data-standing]')).toHaveAttribute(
@@ -212,6 +215,7 @@ test.describe('the dates and the standing of the list of instances', () => {
 
     await list.goto();
     await list.showRowsPerPage(20);
+    await list.showColumns('Trial end');
 
     await list.header('Term end').getByRole('button').click();
     const byTerm = await list.rowNames();
@@ -248,18 +252,81 @@ test.describe('the dates and the standing of the list of instances', () => {
     const list = new InstancesListDriver(page);
 
     await list.goto();
+    // Trial end and Last activity are hidden until they are chosen.
+    await expect(list.header('Term end')).toBeVisible();
+    await expect(list.header('Trial end')).toHaveCount(0);
+    await expect(list.header('Last activity')).toHaveCount(0);
     await page.getByRole('button', { name: 'Columns' }).click();
-    for (const column of [
-      'Term end',
-      'Trial end',
-      'Next due date',
-      'Standing',
-      'Last activity',
-    ]) {
+    for (const [column, checked] of [
+      ['Term end', 'true'],
+      ['Trial end', 'false'],
+      ['Next due date', 'true'],
+      ['Standing', 'true'],
+      ['Last activity', 'false'],
+    ] as const) {
       await expect(
         page.getByRole('menuitemcheckbox', { name: column }),
+        column,
+      ).toHaveAttribute('aria-checked', checked);
+    }
+    await page.keyboard.press('Escape');
+
+    // The same fields are in the Filter menu, whether their column is shown or not.
+    await page.getByRole('button', { exact: true, name: 'Filter' }).click();
+    for (const field of ['Term end', 'Trial running', 'Past due', 'Standing']) {
+      await expect(
+        page.getByRole('option', { exact: true, name: field }),
+        field,
       ).toBeVisible();
     }
+    await page.keyboard.press('Escape');
+
+    // One of them narrows the rows, through the predicate of its count.
+    const toolbar = new FilterToolbarDriver(page);
+    await toolbar.addFilter('Standing');
+    await toolbar.pick('At limit');
+    await toolbar.closeEditor();
+    await expect(list.rows()).toHaveCount(1);
+    await expect(list.instanceRow('Initech Production')).toBeVisible();
+  });
+
+  test('remembers the columns the person chose, across a reload, until Reset', async ({
+    page,
+  }) => {
+    await install(page);
+    const list = new InstancesListDriver(page);
+
+    await list.goto();
+    await list.showColumns('Trial end', 'Last activity');
+    await expect(list.header('Trial end')).toBeVisible();
+    await page.reload();
+    await list.expectLoaded();
+    await expect(list.header('Trial end')).toBeVisible();
+    await expect(list.header('Last activity')).toBeVisible();
+
+    await page.getByRole('button', { name: /^Columns/ }).click();
+    await page.getByRole('menuitem', { name: 'Reset' }).click();
+    await expect(list.header('Trial end')).toHaveCount(0);
+    await expect(list.header('Last activity')).toHaveCount(0);
+    await page.reload();
+    await list.expectLoaded();
+    await expect(list.header('Trial end')).toHaveCount(0);
+  });
+
+  test('has the trial count and its filter work with the trial end hidden', async ({
+    page,
+  }) => {
+    await install(page);
+    const list = new InstancesListDriver(page);
+
+    await list.goto();
+    await list.showRowsPerPage(20);
+    await expect(list.header('Trial end')).toHaveCount(0);
+
+    await list.signalToggle('trial').click();
+
+    await expect.poll(() => list.rowNames()).toEqual(['Initech Trial']);
+    await expect(list.header('Trial end')).toHaveCount(0);
   });
 
   test('says the window really read, and moves with the period', async ({
@@ -289,6 +356,7 @@ test.describe('the dates and the standing of the list of instances', () => {
     const list = new InstancesListDriver(page);
 
     await list.goto();
+    await list.showColumns('Last activity');
 
     await expect(list.windowSentence()).toContainText(
       'reports from Sep 28, 2026 only',
@@ -326,7 +394,9 @@ test.describe('the reads that are missing', () => {
     await expect(list.windowSentence()).toHaveCount(0);
     // What does not need the summary is still there.
     await expect(list.header('Term end')).toBeVisible();
-    await expect(list.header('Trial end')).toBeVisible();
+    await expect(list.header('Next due date')).toBeVisible();
+    // The trial count and its filter do not depend on its column being shown.
+    await expect(list.header('Trial end')).toHaveCount(0);
     await expect(list.signalCard('expired')).toHaveAttribute('data-count', '2');
     await expect(list.signalCard('trial')).toHaveAttribute('data-count', '1');
     // No error, and no note about it.
