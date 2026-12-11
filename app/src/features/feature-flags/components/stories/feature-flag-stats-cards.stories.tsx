@@ -4,6 +4,10 @@ import { I18nextProvider } from 'react-i18next';
 import type { FeatureFlag } from '@/api-client';
 import i18n from '@/lib/i18n/config';
 import { FeatureFlagStatsCards } from '../feature-flag-stats-cards';
+import { readFlag, SIGNAL_FILTERS } from '../../logic/flag-signals';
+
+const NOW = new Date('2026-12-11T10:00:00Z');
+const rowsOf = (flags: FeatureFlag[]) => flags.map((flag) => readFlag({ flag, now: NOW, vouchers: [] }));
 
 // --- Mock Data ---
 
@@ -93,13 +97,15 @@ type Story = StoryObj<typeof FeatureFlagStatsCards>;
 
 export const Default: Story = {
   args: {
-    featureFlags: mockFlags,
+    rows: rowsOf(mockFlags),
+    keys: SIGNAL_FILTERS,
+    onChange: () => {},
   },
   parameters: {
     docs: {
       description: {
         story:
-          'Stats cards with a mix of enabled/disabled flags, some with targeting rules.',
+          'Signal counts over the complete flag catalogue, each narrowing to what it counts.',
       },
     },
   },
@@ -107,12 +113,14 @@ export const Default: Story = {
 
 export const Empty: Story = {
   args: {
-    featureFlags: [],
+    rows: [],
+    keys: SIGNAL_FILTERS,
+    onChange: () => {},
   },
   parameters: {
     docs: {
       description: {
-        story: 'Stats cards when no feature flags exist (all zeros).',
+        story: 'All-zero signal counts are disabled when the catalogue is empty.',
       },
     },
   },
@@ -120,12 +128,14 @@ export const Empty: Story = {
 
 export const AllEnabled: Story = {
   args: {
-    featureFlags: mockFlags.map((f) => ({ ...f, enabled: true })),
+    rows: rowsOf(mockFlags.map((f) => ({ ...f, enabled: true }))),
+    keys: SIGNAL_FILTERS,
+    onChange: () => {},
   },
   parameters: {
     docs: {
       description: {
-        story: 'Stats cards when all flags are enabled.',
+        story: 'Signal counts when no flag is disabled.',
       },
     },
   },

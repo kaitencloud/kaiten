@@ -1,24 +1,14 @@
 import { useTranslation } from 'react-i18next';
-import type { FeatureFlag } from '@/api-client';
+import type { ComponentProps } from 'react';
 import { Page } from '@/functionals/page';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import { FeatureFlagList } from './feature-flag-list';
-import { FeatureFlagStatsCards } from './feature-flag-stats-cards';
 
-type FeatureFlagsPageContentProps = {
-  featureFlags: FeatureFlag[];
-  viewMode: 'list' | 'table';
-  onViewModeChange: (nextView: 'list' | 'table') => void;
-};
+type FeatureFlagsPageContentProps = ComponentProps<typeof FeatureFlagList>;
 
-export function FeatureFlagsPageContent({
-  featureFlags,
-  viewMode,
-  onViewModeChange,
-}: FeatureFlagsPageContentProps) {
+export function FeatureFlagsPageContent(props: FeatureFlagsPageContentProps) {
   const { t } = useTranslation();
   const FeatureFlagIcon = dataModelIcons.featureFlag;
-
   return (
     <Page className="h-full min-h-0 overflow-hidden">
       <Page.Header>
@@ -32,15 +22,8 @@ export function FeatureFlagsPageContent({
           </Page.Heading>
         </Page.Leading>
       </Page.Header>
-      <div className="mt-6 shrink-0">
-        <FeatureFlagStatsCards featureFlags={featureFlags} />
-      </div>
       <div className="flex-1 min-h-0">
-        <FeatureFlagList
-          featureFlags={featureFlags}
-          viewMode={viewMode}
-          onViewModeChange={onViewModeChange}
-        />
+        <FeatureFlagList {...props} />
       </div>
     </Page>
   );
