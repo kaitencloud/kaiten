@@ -50,6 +50,30 @@ describe('flag signals', () => {
   });
 });
 describe('attention and counts', () => {
+  it.each([
+    ['rollout-running', '2026-11-20T09:00:00Z', 40.01, 'rollout'],
+    ['rollout-complete', '2026-12-01T09:00:00Z', 80.01, 'cleanup'],
+    ['rollout-scheduled', '2026-11-01T09:00:00Z', 30.01, undefined],
+  ] as const)('counts each rule for %s in the rank, but the flag only once', (kind, instant, rank, filter) => {
+    const row = readFlag({ ...context, now: new Date(instant), flag: { ...flag, targetings: [ramp, { ...ramp, name: 'Second ramp' }] } });
+    expect(row.signals).toEqual([kind, kind]);
+    expect(row.attention).toBe(rank);
+    if (filter) expect(countSignal([row], filter)).toBe(1);
+  });
+  it('ranks each licence-version rule, including on a disabled flag', () => {
+    const rules = ['First', 'Second'].map((name) => ({ type: 'basic' as const, name, rule: "__kaiten.license.slug == 'premium-v3'", variant: 'new' }));
+    const row = readFlag({ ...context, flag: { ...flag, targetings: rules } });
+    expect(row.attention).toBe(70.01);
+    expect(row.reasons['names-licence-version']).toEqual(['First', 'Second']);
+    expect(readFlag({ ...context, flag: { ...flag, targetings: rules, enabled: false } }).attention).toBe(70.02);
+  });
+  it('ranks valid active voucher grants individually and excludes removed variants from reasons', () => {
+    const row = readFlag({ ...context, vouchers: [voucher, { ...voucher, id: 'second', name: 'Second boost' }, { ...voucher, id: 'unknown', name: 'Unknown boost', flagGrants: [{ flagSlug: 'flag', variant: 'removed' }] }] });
+    expect(row.signals).toEqual(['voucher-grant', 'voucher-grant']);
+    expect(row.attention).toBe(20.01);
+    expect(row.reasons['voucher-grant']).toEqual(['Boost', 'Second boost']);
+    expect(countSignal([row], 'voucher')).toBe(1);
+  });
   it('uses the heaviest weight, a hundredth for extra signals, zero for none', () => {
     expect(attentionRank([])).toBe(0);
     expect(attentionRank(['disabled', 'unused-variant', 'no-rule'])).toBe(60.02);
