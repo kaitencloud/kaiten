@@ -52,20 +52,32 @@ test.describe('the licence matrix', () => {
     // Where the switch sits, and that it does not move between the views, is in
     // view-switch.layout.spec.ts.
     await expect(page.getByRole('tab')).toHaveCount(0);
-    await expect(licenses.viewButton('list')).toHaveAttribute('aria-pressed', 'true');
-    await expect(licenses.viewButton('matrix')).toHaveAttribute('aria-pressed', 'false');
+    await expect(licenses.viewButton('list')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(licenses.viewButton('matrix')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
 
     await licenses.openMatrix();
 
     await expect(page).toHaveURL(/\/catalog\/licenses\?view=matrix$/);
     await expect(columnHeads(page)).toHaveCount(2);
-    await expect(licenses.viewButton('matrix')).toHaveAttribute('aria-pressed', 'true');
+    await expect(licenses.viewButton('matrix')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await expect(licenses.viewButton('matrix')).toBeFocused();
 
     await licenses.openList();
 
     await expect(page).toHaveURL(/\/catalog\/licenses$/);
-    await expect(licenses.viewButton('list')).toHaveAttribute('aria-pressed', 'true');
+    await expect(licenses.viewButton('list')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await expect(licenses.viewButton('list')).toBeFocused();
   });
 

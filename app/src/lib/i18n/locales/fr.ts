@@ -1246,7 +1246,7 @@ export default {
         counts: {
           label: 'Clients par niveau',
           scope:
-            'Ces compteurs portent sur tous les clients, quelle que soit la recherche. Appuyer sur l\'un réduit le tableau à ses clients.',
+            "Ces compteurs portent sur tous les clients, quelle que soit la recherche. Appuyer sur l'un réduit le tableau à ses clients.",
           act_one: 'Client à traiter',
           act_other: 'Clients à traiter',
           look_one: 'Client à regarder',
@@ -1292,7 +1292,7 @@ export default {
         Signals: {
           label: 'Instances à suivre',
           scope:
-            'Ces compteurs portent sur toutes les instances de l\'organisation, quels que soient les autres filtres de la liste : un compteur peut donc dépasser le nombre de lignes affichées. Appuyer sur l\'un réduit la liste à ses instances.',
+            "Ces compteurs portent sur toutes les instances de l'organisation, quels que soient les autres filtres de la liste : un compteur peut donc dépasser le nombre de lignes affichées. Appuyer sur l'un réduit la liste à ses instances.",
           filters: {
             term: 'Fin de terme',
             trial: 'Essai en cours',

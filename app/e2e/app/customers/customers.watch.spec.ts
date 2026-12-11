@@ -296,7 +296,9 @@ test.describe('the customers to watch', () => {
     // The title, the tabs and the switch do not move, and the focus is where it was.
     expect(await watch.viewSwitch().boundingBox()).toEqual(switchBox);
     await expect(watch.viewButton('watch')).toBeFocused();
-    await expect(page.getByRole('link', { name: 'New Customer' })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'New Customer' }),
+    ).toBeVisible();
 
     await watch.choose('table');
 
@@ -316,7 +318,9 @@ test.describe('the customers to watch', () => {
     const watch = new CustomersWatchDriver(page);
 
     await watch.goto('?range=90d&level=act');
-    await expect(page).toHaveURL(/\/customers\?view=watch&range=90d&level=act$/);
+    await expect(page).toHaveURL(
+      /\/customers\?view=watch&range=90d&level=act$/,
+    );
     await expect
       .poll(() => watch.customerNames())
       .toEqual(['Initech', 'Hooli']);
@@ -339,18 +343,28 @@ test.describe('the customers to watch', () => {
     const watch = new CustomersWatchDriver(page);
     await page.goto('/customers');
 
-    await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { exact: true, name: 'Filter' })).toBeVisible();
+    await expect(
+      page.getByRole('textbox', { name: 'Name', exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { exact: true, name: 'Filter' }),
+    ).toBeVisible();
     await expect(page.getByRole('button', { name: /^Columns/ })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'New Customer' })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'New Customer' }),
+    ).toBeVisible();
 
     await watch.choose('watch');
     await watch.expectLoaded();
 
     await expect(page.getByRole('textbox', { name: 'Customer' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Columns/ })).toBeVisible();
-    await expect(page.getByRole('button', { exact: true, name: 'Filter' })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'New Customer' })).toBeVisible();
+    await expect(
+      page.getByRole('button', { exact: true, name: 'Filter' }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('link', { name: 'New Customer' }),
+    ).toBeVisible();
   });
 });
 
