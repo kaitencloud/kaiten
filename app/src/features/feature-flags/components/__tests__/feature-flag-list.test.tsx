@@ -16,7 +16,7 @@ const state = vi.hoisted(() => ({ evaluations: { status: 'unavailable' } as Flag
 vi.mock('../../hooks/use-flag-evaluations', () => ({ useFlagEvaluations: () => state.evaluations }));
 vi.mock('@/domains/billing', async (original) => ({ ...await original<object>(), useVouchers: () => state.vouchers ? { status: 'ready', vouchers: [] } : { status: 'unavailable' } }));
 vi.mock('@/domains/instance-standing', async (original) => ({ ...await original<object>(), useDashboardSummaryAccess: () => ({ allowed: true, isPending: false }) }));
-vi.mock('../feature-flag-card', () => ({ FeatureFlagCard: ({ flag }: { flag: FeatureFlag }) => <div>{flag.name}</div> }));
+vi.mock('../feature-flag-card', () => ({ FeatureFlagCard: ({ flag }: { flag: FeatureFlag }) => <div data-testid="test-flag-card">{flag.name}</div> }));
 useBillingTexts();
 useFixedDate('2026-12-11T10:00:00Z');
 const flags: FeatureFlag[] = [
@@ -37,7 +37,11 @@ describe('optional readings on the flag list', () => {
     expect(screen.queryByTestId('flag-signal-voucher')).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Evaluation period' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: /Evaluations/ })).not.toBeInTheDocument();
-    expect(screen.getByText('Disabled flag')).toBeInTheDocument();
+    if (view === 'list') {
+      expect(screen.getAllByTestId('test-flag-card').find((card) => card.textContent === 'Disabled flag')).toBeVisible();
+    } else {
+      expect(screen.getByText('Disabled flag')).toBeVisible();
+    }
   });
   it('uses attention by default, every table column still sorts', () => {
     mount();

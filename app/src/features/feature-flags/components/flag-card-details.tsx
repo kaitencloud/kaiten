@@ -78,7 +78,9 @@ function FlagVariantsReading({
           {rules.map(renderRule)}
           {granting.map(renderVoucher)}
           {!servedByDefault && !rules.length && !granting.length ? (
-            <Badge variant="secondary">{t(`${TEXT}.unused`)}</Badge>
+            <Badge variant="secondary">
+              {t(`${TEXT}.${vouchers ? 'unused' : 'unknownUse'}`)}
+            </Badge>
           ) : null}
         </div>
       </li>

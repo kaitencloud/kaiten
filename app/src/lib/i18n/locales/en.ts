@@ -4282,6 +4282,8 @@ export default {
           served: 'Served by rule {{position}}',
           voucher: 'Granted by {{name}}',
           unused: 'Served by nothing',
+          unknownUse:
+            'No rule or default serves this variant; voucher grants are unavailable.',
           value: 'Value',
           vouchers: 'Vouchers granting a variant',
           grants: '{{name}} grants {{variant}}',

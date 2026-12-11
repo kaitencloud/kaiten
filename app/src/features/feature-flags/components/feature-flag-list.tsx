@@ -191,14 +191,14 @@ export function FeatureFlagList({
       <FilterTableLayout.Content
         className={viewMode === 'table' ? undefined : 'overflow-auto pr-1'}
       >
-        {viewMode === 'table' ? (
-          <FeatureFlagsTable
-            rows={filtered}
-            now={instant}
-            evaluationsAvailable={evaluations.status === 'ready'}
-            className="h-full"
-          />
-        ) : (
+        {/* Keep column registration and toolbar geometry when the card view is chosen. */}
+        <FeatureFlagsTable
+          rows={filtered}
+          now={instant}
+          evaluationsAvailable={evaluations.status === 'ready'}
+          className={viewMode === 'table' ? 'h-full' : 'hidden'}
+        />
+        {viewMode === 'list' ? (
           <div className="space-y-4">
             {filtered.length ? (
               filtered.map(renderCard)
@@ -208,7 +208,7 @@ export function FeatureFlagList({
               </div>
             )}
           </div>
-        )}
+        ) : null}
       </FilterTableLayout.Content>
     </FilterTableLayout>
   );

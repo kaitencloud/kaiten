@@ -4347,6 +4347,8 @@ export default {
           served: 'Servie par la règle {{position}}',
           voucher: 'Accordée par {{name}}',
           unused: 'Servie par rien',
+          unknownUse:
+            'Ni règle ni défaut ne sert cette variante ; les codes promo sont indisponibles.',
           value: 'Valeur',
           vouchers: 'Codes promo qui accordent une variante',
           grants: '{{name}} accorde {{variant}}',

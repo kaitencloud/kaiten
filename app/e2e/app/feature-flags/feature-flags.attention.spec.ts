@@ -141,6 +141,33 @@ test('cards unfold expressions, values and voucher facts with the keyboard, keep
   await expect(page).toHaveURL('/feature-flags/voucher-access');
 });
 
+test('toolbar, period, counts and actions stay in place at 1280 px across views', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const list = await install(page);
+  await list.expectSignalCount('voucher', 1);
+  const positions = async () => ({
+    toolbar: await page
+      .locator('[data-slot="filter-table-toolbar"]')
+      .boundingBox(),
+    counts: await page
+      .locator('[data-slot="filter-table-controls"]')
+      .boundingBox(),
+    view: await page
+      .getByRole('group', { name: 'Feature flags view', exact: true })
+      .boundingBox(),
+    period: await page
+      .getByRole('group', { name: 'Evaluation period', exact: true })
+      .boundingBox(),
+    primary: await list.createLink().boundingBox(),
+  });
+  const before = await positions();
+  await list.switchToListView();
+  await list.expectFlagVisibleInList('Quiet Access');
+  expect(await positions()).toEqual(before);
+});
+
 test('the card switch still asks before it changes a flag', async ({
   page,
 }) => {
