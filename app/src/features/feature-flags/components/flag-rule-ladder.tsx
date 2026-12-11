@@ -18,10 +18,22 @@ const utcDate = (date: string) =>
     timeZone: 'UTC',
   });
 
-export function FlagServingDisplay({ serving }: { serving: FlagServing }) {
+export function FlagServingDisplay({
+  serving,
+  source = 'rule',
+}: {
+  serving: FlagServing;
+  source?: 'rule' | 'default';
+}) {
   const { t } = useTranslation();
   if (serving.kind === 'single')
-    return <span>{t(`${TEXT}.single`, { variant: serving.variant })}</span>;
+    return (
+      <span>
+        {t(`${TEXT}.${source === 'default' ? 'defaultSingle' : 'ruleSingle'}`, {
+          variant: serving.variant,
+        })}
+      </span>
+    );
   const renderShare = ({
     variant,
     percent,
@@ -68,7 +80,11 @@ export function FlagServingDisplay({ serving }: { serving: FlagServing }) {
       {serving.shares.length ? (
         serving.shares.map(renderShare)
       ) : (
-        <span>{t(`${TEXT}.skipped`)}</span>
+        <span>
+          {t(
+            `${TEXT}.${source === 'default' ? 'noDefaultVariant' : 'skipped'}`,
+          )}
+        </span>
       )}
     </span>
   );
@@ -126,7 +142,7 @@ export function FlagRuleLadder({
       <div className="flex flex-wrap items-center gap-2 border-l-2 border-border pl-2">
         <span className="text-xs font-semibold">{t(`${TEXT}.otherwise`)}</span>
         <span aria-hidden>→</span>
-        <FlagServingDisplay serving={ladder.fallback} />
+        <FlagServingDisplay serving={ladder.fallback} source="default" />
       </div>
     </section>
   );

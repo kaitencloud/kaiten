@@ -21,7 +21,7 @@ import type { SignalKind } from '../logic/flag-signals';
 export const FLAG_SIGNAL_ICONS = {
   'never-evaluated': CircleAlert,
   'rollout-complete': CircleAlert,
-  'names-licence-version': TriangleAlert,
+  'names-license-version': TriangleAlert,
   'unused-variant': Unplug,
   disabled: Moon,
   'rollout-running': Activity,

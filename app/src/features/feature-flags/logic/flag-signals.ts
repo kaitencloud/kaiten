@@ -8,7 +8,7 @@ import {
 export type SignalKind =
   | 'never-evaluated'
   | 'rollout-complete'
-  | 'names-licence-version'
+  | 'names-license-version'
   | 'unused-variant'
   | 'disabled'
   | 'rollout-running'
@@ -30,8 +30,8 @@ export type SignalContext = {
 };
 
 /** A reading of text, not a CEL parse: literals/comments can also name this key. */
-export const namesLicenceVersion = (context: SignalContext) =>
-  licenceVersionRuleNames(context).length > 0;
+export const namesLicenseVersion = (context: SignalContext) =>
+  licenseVersionRuleNames(context).length > 0;
 export const isDisabled = ({ flag }: SignalContext) => !flag.enabled;
 export const hasNoRule = ({ flag }: SignalContext) =>
   (flag.targetings?.length ?? 0) === 0;
@@ -50,6 +50,7 @@ export function activeVariantGrants(
   flag: FeatureFlag,
   vouchers: readonly Voucher[],
 ) {
+  if (!flag.enabled) return [];
   const variants = new Set(
     (flag.variants ?? []).map((variant) => variant.name),
   );
@@ -103,7 +104,7 @@ export const SIGNALS: Record<
 > = {
   'never-evaluated': { weight: 90, predicate: isNeverEvaluated },
   'rollout-complete': { weight: 80, predicate: isRolloutComplete },
-  'names-licence-version': { weight: 70, predicate: namesLicenceVersion },
+  'names-license-version': { weight: 70, predicate: namesLicenseVersion },
   'unused-variant': { weight: 60, predicate: hasUnusedVariant },
   disabled: { weight: 50, predicate: isDisabled },
   'rollout-running': { weight: 40, predicate: isRolloutRunning },
@@ -115,8 +116,8 @@ export function flagSignals(context: SignalContext): SignalKind[] {
   return (Object.keys(SIGNALS) as SignalKind[]).flatMap((kind) => {
     if (!SIGNALS[kind].predicate(context)) return [];
     switch (kind) {
-      case 'names-licence-version':
-        return licenceVersionRuleNames(context).map(() => kind);
+      case 'names-license-version':
+        return licenseVersionRuleNames(context).map(() => kind);
       case 'rollout-running':
         return rolloutRuleNames(context, 'running').map(() => kind);
       case 'rollout-scheduled':
@@ -154,7 +155,7 @@ export function readFlag(context: SignalContext): FlagReading {
     evaluation: context.evaluation,
     reasons: {
       'unused-variant': unusedVariants(context).map((variant) => variant.name),
-      'names-licence-version': licenceVersionRuleNames(context),
+      'names-license-version': licenseVersionRuleNames(context),
       'rollout-running': rolloutRuleNames(context, 'running'),
       'rollout-scheduled': rolloutRuleNames(context, 'scheduled'),
       'rollout-complete': rolloutRuleNames(context, 'complete'),
@@ -166,7 +167,7 @@ export function readFlag(context: SignalContext): FlagReading {
     },
   };
 }
-function licenceVersionRuleNames(context: SignalContext) {
+function licenseVersionRuleNames(context: SignalContext) {
   return (context.flag.targetings ?? [])
     .filter((rule) => /__kaiten\s*\.\s*license\s*\.\s*slug\b/.test(rule.rule))
     .map((rule) => rule.name);

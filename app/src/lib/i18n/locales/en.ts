@@ -4217,7 +4217,7 @@ export default {
         signals: {
           'never-evaluated': 'Not evaluated',
           'rollout-complete': 'Rollout complete',
-          'names-licence-version': 'Names a licence version',
+          'names-license-version': 'Names a license version',
           'unused-variant': 'Unused variant',
           disabled: 'Disabled',
           'rollout-running': 'Rollout running',
@@ -4230,7 +4230,7 @@ export default {
             'Enabled, but no evaluation recorded in this window.',
           'rollout-complete':
             'A dated rule has ended: everyone matching it receives its end variant. The rule can be simplified.',
-          'names-licence-version':
+          'names-license-version':
             'The rule text names __kaiten.license.slug. It can stop applying at the next version; the stable key is __kaiten.license.familySlug. This is a text reading, not a CEL parse.',
           'unused-variant':
             'No rule, default or known ACTIVE voucher serves this variant.',
@@ -4250,7 +4250,9 @@ export default {
           otherwise: 'else',
           disabled: 'Rules not evaluated',
           skipped: 'Skipped: no positive weight',
-          single: '{{variant}} for everyone',
+          ruleSingle: 'Serves {{variant}}',
+          defaultSingle: '{{variant}} to everyone else',
+          noDefaultVariant: 'No variant: the default has no positive weight',
           share: '{{variant}} {{percent}}%',
           scheduled: 'Scheduled from {{date}}',
           running: 'Running · {{percent}}% on {{variant}} today',
@@ -4268,9 +4270,12 @@ export default {
           '7d': '7 days',
           '30d': '30 days',
           '90d': '90 days',
-          last: 'Evaluations over the last {{count}} days',
+          last_one: 'Evaluations over the last {{count}} day',
+          last_other: 'Evaluations over the last {{count}} days',
           since: 'Evaluations counted since {{date}}.',
-          short:
+          short_one:
+            'Evaluations counted since {{date}}. The audit trail is retained for only {{count}} day, shortening this window.',
+          short_other:
             'Evaluations counted since {{date}}. The audit trail is retained for only {{count}} days, shortening this window.',
         },
         detail: {
@@ -4290,7 +4295,8 @@ export default {
           starts: 'Starts {{date}}',
           expires: 'Expires {{date}}',
           noEnd: 'No expiry date',
-          redemptions: '{{count}} redemptions',
+          redemptions_one: '{{count}} redemption',
+          redemptions_other: '{{count}} redemptions',
           ignored: 'This flag is disabled: voucher grants do not turn it on.',
           unknown:
             'This variant is no longer defined: the server ignores the grant.',
@@ -4302,12 +4308,6 @@ export default {
       },
       subtitle:
         'Manage feature releases with targeting rules and evaluation testing',
-      Stats: {
-        totalFlags: 'Total Flags',
-        enabled: 'Enabled',
-        disabled: 'Disabled',
-        withTargeting: 'With Targeting',
-      },
       Table: {
         Columns: {
           name: 'Name',

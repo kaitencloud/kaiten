@@ -4282,7 +4282,7 @@ export default {
         signals: {
           'never-evaluated': 'Sans évaluation',
           'rollout-complete': 'Rollout terminé',
-          'names-licence-version': 'Nomme une version de licence',
+          'names-license-version': 'Nomme une version de licence',
           'unused-variant': 'Variante inutilisée',
           disabled: 'Désactivé',
           'rollout-running': 'Rollout en cours',
@@ -4295,7 +4295,7 @@ export default {
             'Activé, mais aucune évaluation enregistrée sur cette période.',
           'rollout-complete':
             'Une règle par date est allée au bout : tous ceux qui la vérifient reçoivent sa variante de fin. La règle peut être simplifiée.',
-          'names-licence-version':
+          'names-license-version':
             'Le texte d’une règle nomme __kaiten.license.slug. Elle peut cesser de s’appliquer à la version suivante ; la clé stable est __kaiten.license.familySlug. C’est une lecture du texte, pas une analyse CEL.',
           'unused-variant':
             'Ni règle, ni défaut, ni code promo ACTIF connu ne sert cette variante.',
@@ -4315,7 +4315,10 @@ export default {
           otherwise: 'sinon',
           disabled: 'Règles non évaluées',
           skipped: 'Ignorée : aucun poids positif',
-          single: '{{variant}} pour tous',
+          ruleSingle: 'Sert {{variant}}',
+          defaultSingle: '{{variant}} pour tous les autres',
+          noDefaultVariant:
+            'Aucune variante : le défaut n’a aucun poids positif',
           share: '{{variant}} {{percent}} %',
           scheduled: 'Planifié dès le {{date}}',
           running: 'En cours · {{percent}} % sur {{variant}} aujourd’hui',
@@ -4333,9 +4336,12 @@ export default {
           '7d': '7 jours',
           '30d': '30 jours',
           '90d': '90 jours',
-          last: 'Évaluations sur les {{count}} derniers jours',
+          last_one: 'Évaluations sur {{count}} jour',
+          last_other: 'Évaluations sur les {{count}} derniers jours',
           since: 'Évaluations comptées depuis le {{date}}.',
-          short:
+          short_one:
+            'Évaluations comptées depuis le {{date}}. Le journal d’audit ne garde que {{count}} jour, ce qui raccourcit cette période.',
+          short_other:
             'Évaluations comptées depuis le {{date}}. Le journal d’audit ne garde que {{count}} jours, ce qui raccourcit cette période.',
         },
         detail: {
@@ -4355,7 +4361,8 @@ export default {
           starts: 'À partir du {{date}}',
           expires: 'Jusqu’au {{date}}',
           noEnd: 'Sans date de fin',
-          redemptions: '{{count}} utilisations',
+          redemptions_one: '{{count}} utilisation',
+          redemptions_other: '{{count}} utilisations',
           ignored: 'Ce flag est désactivé : un code promo ne le rallume pas.',
           unknown: 'Cette variante n’existe plus : le serveur ignore le code.',
         },
@@ -4366,12 +4373,6 @@ export default {
       },
       subtitle:
         'Bascules dynamiques pour la configuration en temps réel et le déploiement progressif',
-      Stats: {
-        totalFlags: 'Total',
-        enabled: 'Activés',
-        disabled: 'Désactivés',
-        withTargeting: 'Avec ciblage',
-      },
       Table: {
         Columns: {
           name: 'Nom',
