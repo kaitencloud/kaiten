@@ -106,4 +106,9 @@ test('exposes bar details on keyboard focus and contains horizontal scrolling on
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(flags.calendarAxis()).toBeVisible();
   await flags.expectCalendarFitsViewport();
+  await bar.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('tooltip')).toBeVisible();
+  await flags.expectCalendarFitsViewport();
 });

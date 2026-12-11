@@ -98,7 +98,10 @@ export function RolloutCalendarRow({
               </button>
             }
           />
-          <TooltipContent className="max-w-sm space-y-2" collisionPadding={12}>
+          <TooltipContent
+            className="max-w-[min(24rem,calc(100vw-24px))] space-y-2 break-words"
+            collisionPadding={12}
+          >
             {details.map(renderDetail)}
           </TooltipContent>
         </Tooltip>
