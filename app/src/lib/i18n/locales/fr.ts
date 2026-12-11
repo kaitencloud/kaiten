@@ -4268,6 +4268,9 @@ export default {
     },
     FeatureFlags: {
       title: 'Feature Flags',
+      Views: {
+        label: 'Affichage des feature flags',
+      },
       subtitle:
         'Bascules dynamiques pour la configuration en temps réel et le déploiement progressif',
       Stats: {

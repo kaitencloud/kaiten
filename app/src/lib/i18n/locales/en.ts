@@ -4203,6 +4203,9 @@ export default {
     },
     FeatureFlags: {
       title: 'Feature Flags',
+      Views: {
+        label: 'Feature flags view',
+      },
       subtitle:
         'Manage feature releases with targeting rules and evaluation testing',
       Stats: {
