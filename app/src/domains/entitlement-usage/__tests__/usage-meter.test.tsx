@@ -7,6 +7,24 @@ const segment = (container: HTMLElement, name: string) =>
 const percent = (value: string | undefined) => Number.parseFloat(value ?? '');
 
 describe('UsageMeter', () => {
+  it('puts the dashed warning at 64% of a 1,250 ceiling, and the grant at 80%', () => {
+    const { container } = render(<UsageMeter threshold={1000} value={900} limitCapExceededOveragePercent={25} warningThresholdPercent={80} />);
+    expect(segment(container, 'warning')?.style.left).toBe('64%');
+    expect(segment(container, 'warning')).toHaveClass('border-dashed');
+    expect(segment(container, 'grant')?.style.left).toBe('calc(80% - 0.5px)');
+    expect(container.firstElementChild).toHaveAttribute('aria-hidden', 'true');
+  });
+  it.each([undefined, 0])('preserves the existing meter without a warning (%s)', (warningThresholdPercent) => {
+    const { container } = render(<UsageMeter threshold={1000} value={900} warningThresholdPercent={warningThresholdPercent} />);
+    expect(segment(container, 'warning')).toBeNull();
+  });
+  it('has no marks when unlimited, even with a warning', () => {
+    expect(render(<UsageMeter threshold={-1} value={900} warningThresholdPercent={80} />).container.firstChild).toBeNull();
+  });
+  it('places a zero-grant warning at the start of the track', () => {
+    const { container } = render(<UsageMeter threshold={0} value={1} warningThresholdPercent={80} />);
+    expect(segment(container, 'warning')?.style.left).toBe('0%');
+  });
   it('ends the track at a hard limit, with no tick for the grant', () => {
     const { container } = render(<UsageMeter threshold={250} value={250} />);
 
