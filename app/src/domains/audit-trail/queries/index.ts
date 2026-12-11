@@ -9,3 +9,14 @@ export {
   globalAuditTrailQueryKey,
   globalAuditTrailQueryOptions,
 } from './global-audit-trail.query-options';
+export {
+  EVENT_AUDIT_TRAIL_PAGE_LIMIT,
+  EVENT_AUDIT_TRAIL_WALK_PAGE_LIMIT,
+  type EventAuditTrailPage,
+  eventAuditTrailBaseQueryKey,
+  eventAuditTrailPageQueryKey,
+  eventAuditTrailPageQueryOptions,
+  eventAuditTrailQueryKey,
+  eventAuditTrailQueryOptions,
+} from './event-audit-trail.query-options';
+export { GET_EVENT_AUDIT_TRAIL } from './event-audit-trail.queries';

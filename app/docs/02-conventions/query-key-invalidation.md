@@ -155,6 +155,12 @@ generated client builds for `getDashboardSummary`, so its key is the generated o
 with the period in it, and every page that reads a period shares one entry with the dashboard. No mutation invalidates it: it is a read over the whole
 organization that stays fresh for a minute and is read again on the next visit.
 
+The entries of one audit-trail event (`app/src/domains/audit-trail/queries/event-audit-trail.query-options.ts`)
+have no generated key either. `eventAuditTrailBaseQueryKey` is the prefix of the page of an
+event and of all of it, each under the event name, so one event or every event can be
+invalidated. Nothing invalidates them today: they are a read of a record the API appends to,
+read again on the next visit.
+
 ## Entities read through REST and GraphQL
 
 An entity that a screen reads through both REST and GraphQL has two sets of queries,

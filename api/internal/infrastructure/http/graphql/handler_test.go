@@ -622,6 +622,8 @@ var legitimateVariables = map[string]map[string]any{
 	"console/MetadataFields":            {"limit": consolePage},
 	// The most the audit trail asks for, once "load more" has been pressed.
 	"console/GetGlobalAuditTrail": {"limit": 1000},
+	// A walk of every page of one event asks for the largest page the feed serves.
+	"console/GetEventAuditTrail": {"limit": 1000},
 }
 
 // legitimateQueries is every GraphQL document a client of this service holds,
@@ -744,6 +746,16 @@ var legitimateQueries = map[string]string{
 				payload timestamp
 				actor { id name kind }
 			}
+		}
+	}`,
+	"console/GetEventAuditTrail": `query GetEventAuditTrail($eventName: String!, $limit: Int, $cursor: String) {
+		organizationAuditTrails(eventName: $eventName, limit: $limit, cursor: $cursor) {
+			items {
+				id eventName eventType instanceId instanceSlug instanceName customerName
+				payload timestamp
+				actor { id name kind }
+			}
+			nextCursor hasMore
 		}
 	}`,
 	heaviestClientQuery: `query GetReleaseManagementOverview($limit: Int, $cursor: String) {
