@@ -67,6 +67,52 @@ export function rolloutServedAt(rollout: DatedRollout, now: Date) {
   return { state, percentage, shares };
 }
 
+/** The served share of the end variant, including the unconditional boundary paths. */
+export function rolloutEndShareAt(rollout: DatedRollout, now: Date): number {
+  return (
+    rolloutServedAt(rollout, now).shares.find(
+      (share) => share.variant === rollout.end.variant,
+    )?.percent ?? 0
+  );
+}
+
+/** Inverts the ramp, not the unconditional jump after its end. Flat or invalid ramps have no crossing. */
+export function dateAtPercentage(
+  { start, end }: DatedRollout,
+  percent: number,
+): Date | null {
+  const from = Date.parse(start.date);
+  const to = Date.parse(end.date);
+  if (
+    !Number.isFinite(from) ||
+    !Number.isFinite(to) ||
+    to <= from ||
+    !Number.isFinite(percent) ||
+    percent < 0 ||
+    percent > 100 ||
+    start.variant === end.variant ||
+    start.percentage === end.percentage ||
+    percent <
+      Math.min(
+        clampPercentage(start.percentage),
+        clampPercentage(end.percentage),
+      ) ||
+    percent >
+      Math.max(
+        clampPercentage(start.percentage),
+        clampPercentage(end.percentage),
+      )
+  )
+    return null;
+  // Clamping can make the first share a plateau; its first instant is the start.
+  if (percent === clampPercentage(start.percentage)) return new Date(from);
+  const at =
+    from +
+    ((percent - start.percentage) / (end.percentage - start.percentage)) *
+      (to - from);
+  return Number.isFinite(at) ? new Date(at) : null;
+}
+
 /** Positive weights only, normalised and walked in the server's name order. */
 export function distributionShares(
   distribution: Readonly<Record<string, number>>,

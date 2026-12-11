@@ -730,6 +730,25 @@ describe('dev world', () => {
     expect(emails?.some((email) => !email)).toBe(true);
   });
 
+  it('keeps the attention and calendar flags unique and reflected in the dashboard', () => {
+    const flags = slot(config.featureFlags).featureFlags;
+    const slugs = flags.map(flag => flag.slug);
+    expect(slugs).toEqual([
+      'beta-access', 'homepage-redesign', 'new-checkout',
+      'webhooks-release', 'sandbox-release', 'audit-format', 'scim-provisioning',
+      'export-release', 'paused-release', 'default-release', 'dashboard-split',
+      'signed-webhooks', 'audit-format-v2', 'sandbox-access', 'default-split',
+      'unused-variant', 'quiet-access', 'license-version', 'voucher-access', 'rate-limit',
+    ]);
+    expect(new Set(slugs).size).toBe(20);
+    const reading = slot(slot(config.dashboard).summary.featureFlags);
+    expect(reading.perFlag.map(flag => flag.slug).sort()).toEqual([...slugs].sort());
+    expect(reading.total).toBe(20);
+    expect(reading.enabled).toBe(18);
+    expect(reading.evaluations).toBe(reading.perFlag.reduce((total, flag) => total + flag.evaluations, 0));
+    expect(reading.perFlag.filter(flag => flag.evaluations === 0).map(flag => flag.slug)).toEqual(['homepage-redesign', 'paused-release', 'quiet-access']);
+  });
+
   it('counts on the dashboard what the lists show', () => {
     const { summary } = slot(config.dashboard);
     expect(summary.figures.customers.total).toBe(customerIds.size);

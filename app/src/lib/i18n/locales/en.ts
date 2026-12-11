@@ -4202,6 +4202,91 @@ export default {
       },
     },
     FeatureFlags: {
+      Calendar: {
+        disabledDefault: 'Flag disabled: its default rollout still applies',
+        view: 'Calendar',
+        title: 'Dated rollout calendar',
+        today: 'Today',
+        default: 'Default rollout',
+        rule: '{{name}} · rule {{position}} of {{count}}',
+        flagRule: 'Flag and rule',
+        standing: 'State and share',
+        disabled: 'Flag disabled: the ramp does not apply',
+        states: {
+          running: 'Running',
+          scheduled: 'Scheduled',
+          complete: 'Complete',
+        },
+        counts: {
+          running: 'Running',
+          scheduled: 'Upcoming',
+          complete: 'Complete',
+        },
+        countsLabel: 'Dated rollouts by state',
+        countsScope:
+          'Counts include every dated rollout, including disabled flags, regardless of the name search and quick filters.',
+        share: '{{from}} → {{to}}, {{percent}} today',
+        variants: 'Variants: {{from}} → {{to}}',
+        dates: 'Start: {{from}}. End: {{to}} (UTC).',
+        halfway: '{{percent}} is reached on {{date}} (UTC).',
+        noHalfway:
+          'This ramp has no single date at which it reaches {{percent}}.',
+        above_zero: 'No rule above: this ramp is read first.',
+        above_one:
+          '{{count}} rule above: an instance it serves first never enters the ramp.',
+        above_other:
+          '{{count}} rules above: an instance they serve first never enters the ramp.',
+        defaultDetails:
+          'Default rollout: no condition of its own; it serves when no targeting rule resolves.',
+        population:
+          'Shares describe targeting keys allowed through by the condition, not the number or identity of instances.',
+        vouchers:
+          'A voucher granting a variant takes priority over targeting rules.',
+        condition: 'Condition: {{condition}}',
+        belowFull:
+          'The ramp ends at {{percent}}; immediately after its end date everyone moves to {{variant}}.',
+        sameVariant:
+          'Both steps serve the same variant: everyone receives it throughout.',
+        falling:
+          'Falling ramp: the end variant’s share shrinks between the dates.',
+        reversed:
+          'The end precedes the start: everyone keeps the start variant until the start, then moves to the end variant.',
+        days: {
+          starts_zero: 'starts today',
+          starts_one: 'starts in {{count}} day',
+          starts_other: 'starts in {{count}} days',
+          ends_zero: 'ends today',
+          ends_one: 'ends in {{count}} day',
+          ends_other: 'ends in {{count}} days',
+          since_zero: 'complete today',
+          since_one: 'complete for {{count}} day',
+          since_other: 'complete for {{count}} days',
+        },
+        summary_one: '{{count}} of {{total}} dated rollouts shown',
+        summary_other: '{{count}} of {{total}} dated rollouts shown',
+        asOf: 'Today: {{date}} (UTC)',
+        bar: '{{flag}}, {{rule}}, {{state}}',
+        scroll: 'Rollout time axis, scroll horizontally',
+        axis: 'Time axis from {{from}} to {{to}}; today {{today}} (UTC).',
+        upcoming: 'In the next 30 days',
+        noUpcoming:
+          'No enabled ramp starts or reaches its end in the next 30 days.',
+        events: {
+          starts: 'Starts',
+          ends: 'Reaches its end',
+        },
+        fixed: 'Fixed splits, no date',
+        fixedNote:
+          'A fixed split does not move by itself: its shares stay the same until someone edits them.',
+        fixedShare: '{{variant}}: {{percent}}',
+        noShares: 'No positive share configured.',
+        noFixed: 'No fixed split matches the current filters.',
+        empty: {
+          none: 'No dated rollout configured. Add a dated targeting rule or a dated default rollout to a flag.',
+          state: 'No dated rollout in this state.',
+          search: 'No dated rollout matches the name search and quick filters.',
+        },
+      },
       Attention: {
         counts: {
           label: 'Filter flags by signal',

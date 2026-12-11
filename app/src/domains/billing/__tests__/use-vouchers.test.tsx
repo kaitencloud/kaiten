@@ -12,10 +12,10 @@ const access = vi.hoisted(() => ({ billing: true, scope: true }));
 vi.mock('../queries/billing-capabilities', () => ({ useBillingCapabilities: () => ({ isEnabled: access.billing, isPending: false }) }));
 vi.mock('../hooks/use-can-perform', () => ({ useCanPerform: (action: string) => action === 'vouchers.list' && access.scope }));
 useFixedDate('2026-12-11T10:00:00Z');
-function render() {
+function render(enabled = true) {
   const client = new QueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  return renderHook(() => useVouchers(), { wrapper });
+  return renderHook(({ enabled }: { enabled: boolean }) => useVouchers({ enabled }), { initialProps: { enabled }, wrapper });
 }
 beforeEach(() => { access.billing = true; access.scope = true; });
 describe('optional vouchers', () => {
@@ -26,6 +26,18 @@ describe('optional vouchers', () => {
     const { result } = render();
     await waitFor(() => expect(result.current.status).toBe('unavailable'));
     expect(calls).not.toHaveBeenCalled();
+  });
+  it('sends nothing while disabled and loads when enabled', async () => {
+    const calls = vi.fn(() => HttpResponse.json({ items: [], hasMore: false }));
+    server.use(handleListVouchers(calls));
+    const { result, rerender } = render(false);
+    expect(result.current.status).toBe('unavailable');
+    expect(calls).not.toHaveBeenCalled();
+    rerender({ enabled: true });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(calls).toHaveBeenCalledTimes(1);
+    rerender({ enabled: false });
+    expect(result.current.status).toBe('unavailable');
   });
   it.each([403, 503])('drops a failed %s read without retry', async (status) => {
     const calls = vi.fn(() => HttpResponse.json({ status, title: 'Refused' }, { status }));

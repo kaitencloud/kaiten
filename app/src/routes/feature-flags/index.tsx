@@ -34,13 +34,13 @@ function FeatureFlagsComponent() {
   const navigate = Route.useNavigate();
   const search = Route.useSearch();
   const { data: featureFlags } = useSuspenseQuery(featureFlagsQueryOptions);
-  const handleViewModeChange = (view: 'list' | 'table') =>
+  const handleViewModeChange = (view: 'list' | 'table' | 'calendar') =>
     navigate({
       replace: true,
-      search: (previous) => ({
-        ...previous,
-        view,
-      }),
+      search: (previous) =>
+        view === 'calendar'
+          ? { view }
+          : { ...previous, view, state: undefined },
     });
   const handleRangeChange = (range: DashboardSummaryRange) =>
     navigate({
@@ -60,10 +60,14 @@ function FeatureFlagsComponent() {
       featureFlags={featureFlags?.items ?? []}
       viewMode={search.view}
       onViewModeChange={handleViewModeChange}
-      range={search.range}
+      range={search.range ?? '30d'}
       onRangeChange={handleRangeChange}
       signal={search.signal}
       onSignalChange={handleSignalChange}
+      rolloutState={search.state}
+      onRolloutStateChange={(state) =>
+        navigate({ replace: true, search: { view: 'calendar', state } })
+      }
     />
   );
 }

@@ -13,16 +13,16 @@ The variants editor, the targeting editor and the rollout controls are folders o
 
 ## Routes
 
-| Path                                                                                    | Route file                                                                                                                 |
-| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `/feature-flags` (search `view`, `range`, `signal`; defaults `table`, `30d`, no signal) | `app/src/routes/feature-flags/index.tsx`                                                                                   |
-| `/feature-flags/new`                                                                    | `app/src/routes/feature-flags/new/index.tsx`                                                                               |
-| `/feature-flags/$featureFlagSlug` (Overview tab)                                        | `app/src/routes/feature-flags/$featureFlagSlug/route.tsx` (layout) and `index.tsx`                                         |
-| `/feature-flags/$featureFlagSlug?mode=configure`                                        | the same layout, which renders the configure page (variants, default strategy, targeting rules) instead of the detail page |
-| `/feature-flags/$featureFlagSlug/variants`                                              | `app/src/routes/feature-flags/$featureFlagSlug/variants.tsx`                                                               |
-| `/feature-flags/$featureFlagSlug/targeting`                                             | `app/src/routes/feature-flags/$featureFlagSlug/targeting.tsx`                                                              |
-| `/feature-flags/$featureFlagSlug/evaluation`                                            | `app/src/routes/feature-flags/$featureFlagSlug/evaluation.tsx`                                                             |
-| `/feature-flags/$featureFlagSlug/audit-trail`                                           | `app/src/routes/feature-flags/$featureFlagSlug/audit-trail.tsx`, which redirects to the Overview                           |
+| Path                                                                 | Route file                                                                                       |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `/feature-flags` (search `view`: `list`, `table` or `calendar`, default `table`; table/list `range` and `signal`; calendar `state`: `running`, `scheduled` or `complete`) | `app/src/routes/feature-flags/index.tsx`                                                         |
+| `/feature-flags/new`                                                 | `app/src/routes/feature-flags/new/index.tsx`                                                     |
+| `/feature-flags/$featureFlagSlug` (Overview tab)                     | `app/src/routes/feature-flags/$featureFlagSlug/route.tsx` (layout) and `index.tsx`               |
+| `/feature-flags/$featureFlagSlug?mode=configure`                     | the same layout, which renders the configure page (variants, default strategy, targeting rules) instead of the detail page |
+| `/feature-flags/$featureFlagSlug/variants`                           | `app/src/routes/feature-flags/$featureFlagSlug/variants.tsx`                                     |
+| `/feature-flags/$featureFlagSlug/targeting`                          | `app/src/routes/feature-flags/$featureFlagSlug/targeting.tsx`                                    |
+| `/feature-flags/$featureFlagSlug/evaluation`                         | `app/src/routes/feature-flags/$featureFlagSlug/evaluation.tsx`                                   |
+| `/feature-flags/$featureFlagSlug/audit-trail`                        | `app/src/routes/feature-flags/$featureFlagSlug/audit-trail.tsx`, which redirects to the Overview |
 
 The detail layout loads the flag in `beforeLoad` and in `loader`, and sets the breadcrumb title to the flag name. `mode` accepts only `configure`. The API cannot filter audit events by flag, so a flag has no audit tab. The URL still resolves.
 
@@ -83,6 +83,32 @@ Text uses the `Pages.FeatureFlags.*` keys, plus `Features.Targeting.*` and `Feat
 
 ## Behaviour
 
+### Rollout calendar
+
+The Calendar view reads only the flags already loaded by the list. It shows every
+dated targeting rule and dated default rollout, ordered by time state, with
+global state counts that filter through the URL. The name search and quick filters
+narrow the flags; neither they nor a state count change the time axis. The clock
+is read once on mount and can be supplied with `now`; day differences and axis
+dates use UTC. Bars have focusable details, also available on hover and as an
+accessible description. On a narrow screen, only the axis scrolls horizontally.
+
+The share describes the end variant's targeting-key share, not an instance count
+or a CEL evaluation. Before the start everyone receives the start variant; after
+the end everyone receives the end variant, even if the ramp ends below 100%.
+Both boundary instants are running. Disabled flags retain their time state but
+their targeting ramps are muted and carry no active share. A disabled flag still
+evaluates its default rollout, which the calendar identifies explicitly. The next-30-days list excludes
+disabled flags; fixed splits are listed separately because they have no dates.
+The agenda and fixed splits follow the flag filters, independently of the state count.
+The calendar shows only its temporal counts: period and column controls, and the
+`range` and `signal` parameters, belong to the table and list views. Conversely,
+`state` is discarded outside the calendar.
+There is no historical replay: this reads the current configuration only.
+
+Implementation and tests are in `components/rollout-calendar/`. The date arithmetic
+extends `rollout/logic/flag-serving.ts` without changing its existing functions.
+
 ### Scopes
 
 The API requires `read:feature_flags` to list, read and evaluate flags and to read the targeting context, and `write:feature_flags` to create, update and delete flags and to lint and test a rule. No component of the feature checks scopes, so a screen stays visible when the token lacks one. The API's refusal then appears as follows:
@@ -103,7 +129,10 @@ The API requires `read:feature_flags` to list, read and evaluate flags and to re
 
 #### Optional activity and voucher reads
 
-`useFlagEvaluations(range)` shares `dashboardSummaryQueryOptions(range)` with the dashboard and Instances. It requires all three summary scopes through `useDashboardSummaryAccess`, sends no request without them, never retries a refusal and returns pending, unavailable or ready. Changing the period keeps the previous figures while loading; the reading's window says which period they belong to. A failed refresh of the same period keeps its successful figures. An unavailable summary removes evaluations, their sort and the recorded-zero count. A session allowed to read it keeps the period control so another period can recover the figures.
+The calendar disables both optional reads; returning to the table or list enables
+them again with the same shared query keys.
+
+`useFlagEvaluations(range, { enabled })` defaults to enabled and shares `dashboardSummaryQueryOptions(range)` with the dashboard and Instances. It requires all three summary scopes through `useDashboardSummaryAccess`, sends no request without them, never retries a refusal and returns pending, unavailable or ready. Changing the period keeps the previous figures while loading; the reading's window says which period they belong to. A failed refresh of the same period keeps its successful figures. An unavailable summary removes evaluations, their sort and the recorded-zero count. A session allowed to read it keeps the period control so another period can recover the figures.
 
 `?range=7d|30d|90d` chooses the window; `30d` is omitted. Invalid `view`, `range` or `signal` values fall back independently to table, thirty days or no signal, preserving the valid search fields. The period's segmented control sits in the search toolbar's trailing slot. Search yields width before the intrinsic-sized controls wrap; switching views keeps the toolbar and primary action in place. Each choice describes its cached audit-window start, with shortened retention when relevant, or the last N days until that window is known. It never fetches an unused period for its tooltip.
 

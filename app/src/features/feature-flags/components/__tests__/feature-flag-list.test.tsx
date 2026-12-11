@@ -28,7 +28,7 @@ const flags: FeatureFlag[] = [
   { id: 'disabled', name: 'Disabled flag', slug: 'disabled', type: 'boolean', enabled: false, metadata: {}, description: null, event_name: '', default_variant: { type: 'basic', value: 'off' }, variants: [{ name: 'off', value: false, description: '' }], targetings: [] },
 ];
 const onSignalChange = vi.fn();
-function mount(viewMode: 'list' | 'table' = 'table', signal?: SignalFilter) {
+function mount(viewMode: 'list' | 'table' | 'calendar' = 'table', signal?: SignalFilter) {
   const client = new QueryClient();
   return render(<QueryClientProvider client={client}><FeatureFlagList featureFlags={flags} viewMode={viewMode} onViewModeChange={vi.fn()} range="30d" onRangeChange={vi.fn()} onSignalChange={onSignalChange} signal={signal} /></QueryClientProvider>);
 }
@@ -45,6 +45,14 @@ describe('optional readings on the flag list', () => {
     state.allowed = false;
     mount();
     expect(screen.queryByRole('group', { name: 'Evaluation period' })).not.toBeInTheDocument();
+  });
+  it('shows only temporal controls on the calendar, even with list filters supplied', () => {
+    mount('calendar', 'disabled');
+    expect(screen.queryByRole('group', { name: 'Evaluation period' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Columns/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Filter flags by signal' })).not.toBeInTheDocument();
+    expect(screen.getAllByTestId(/^rollout-count-/)).toHaveLength(3);
+    expect(screen.getByRole('status')).toHaveTextContent('No dated rollout configured.');
   });
   it('a pressed zero count is enabled and releases its filter', async () => {
     mount('table', 'rollout');
