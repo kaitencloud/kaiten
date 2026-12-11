@@ -8,6 +8,11 @@ import {
   useActionAccess,
   useCanPerform,
 } from '@/domains/billing';
+import {
+  type InstanceSignals,
+  matchesSignal,
+  type SignalKey,
+} from '@/domains/instance-signals';
 import { metadataFieldsActiveQueryOptions } from '@/domains/metadata-fields';
 import {
   type FilterFieldDefinition,
@@ -22,6 +27,7 @@ import {
   getInstanceStatusFilterOptions,
   getLifecycleStageLabel,
 } from '@/domains/customer-management';
+import { signalFilterFields } from './instance-signals/signal-filters';
 import {
   createColumns,
   extraMetadataKeys,
@@ -30,9 +36,18 @@ import {
 } from './instance-table-columns';
 
 type InstancesTableProps = {
+  /** The signal the counts above the list narrowed it to, if any. */
+  activeSignal?: SignalKey;
   /** The subscription of each instance, where billing is on and the session may read it: adds the Billing column. */
   billing?: InstancesBilling;
   instances: InstanceRow[];
+  /**
+   * The dates and the standing of each instance: adds the end of the term, then,
+   * where billing and the dashboard summary can be read, the dates of the
+   * subscription, the standing and the last activity. Without it the list keeps
+   * the columns it had.
+   */
+  signals?: InstanceSignals;
 };
 
 // One array stands for "no field declared", while the list loads and once it
@@ -40,7 +55,12 @@ type InstancesTableProps = {
 // filters, and close a metadata dialog opened in the meantime.
 const NO_METADATA_FIELDS: MetadataFieldDescriptor[] = [];
 
-export const InstancesTable = ({ billing, instances }: InstancesTableProps) => {
+export const InstancesTable = ({
+  activeSignal,
+  billing,
+  instances,
+  signals,
+}: InstancesTableProps) => {
   const { t } = useTranslation();
   const mayCreate = useCanPerform('instances.create');
   const deploy = useActionAccess('instance.update');
@@ -78,8 +98,15 @@ export const InstancesTable = ({ billing, instances }: InstancesTableProps) => {
 
   const columns = useMemo(
     () =>
-      createColumns(t, metadataFields, showExtraMetadata, billing, withActions),
-    [t, metadataFields, showExtraMetadata, billing, withActions],
+      createColumns(
+        t,
+        metadataFields,
+        showExtraMetadata,
+        billing,
+        withActions,
+        signals,
+      ),
+    [t, metadataFields, showExtraMetadata, billing, withActions, signals],
   );
 
   const customerOptions = useMemo(() => {
@@ -171,12 +198,14 @@ export const InstancesTable = ({ billing, instances }: InstancesTableProps) => {
         accessor: (instance) => instance.lifecycleStage ?? '',
         options: lifecycleStageOptions,
       },
+      ...(signals ? signalFilterFields(t, signals) : []),
       ...buildFiltersFromSchema<InstanceRow>(
         metadataFields,
         instanceMetadataAccessor,
       ),
     ],
     [
+      signals,
       customerOptions,
       licenseOptions,
       metadataFields,
@@ -193,6 +222,18 @@ export const InstancesTable = ({ billing, instances }: InstancesTableProps) => {
     debounceMs: 200,
     resetOnDataChange: true,
   });
+
+  // The counts narrow the rows the filters left, through the predicate that counts
+  // them. One whose read is missing narrows nothing.
+  const rows = useMemo(
+    () =>
+      signals && activeSignal && signals.keys.includes(activeSignal)
+        ? filterController.filteredData.filter((instance) =>
+            matchesSignal(signals.rowOf(instance), activeSignal),
+          )
+        : filterController.filteredData,
+    [activeSignal, filterController.filteredData, signals],
+  );
 
   const getInstancePath = (instance: InstanceRow) =>
     router.buildLocation({
@@ -221,7 +262,7 @@ export const InstancesTable = ({ billing, instances }: InstancesTableProps) => {
         <DataTable
           className="h-full"
           columns={columns}
-          data={filterController.filteredData}
+          data={rows}
           getPath={getInstancePath}
           bodyScrollable
         />

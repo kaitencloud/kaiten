@@ -1075,6 +1075,13 @@ export default {
         },
       },
       Detail: {
+        figures: {
+          instances: 'Instances',
+          nearestTerm: 'Fin de terme la plus proche',
+          noDate: 'Aucune date',
+          trialNext: 'Prochaine fin le {{date}}',
+          trialEnded: 'Terminée le {{date}}',
+        },
         editName: 'Modifier le nom',
         inlineEdit: {
           editExternalId: "Modifier l'identifiant externe",
@@ -1233,6 +1240,35 @@ export default {
         confirmDeleteTitle: 'Supprimer cette instance ?',
         confirmDeleteDescription:
           'Cette action supprimera définitivement {{name}} ainsi que toutes les données associées — historique d’utilisation, métriques rapportées et liens d’intégration. Cette action est irréversible.',
+        Signals: {
+          label: 'Instances à suivre',
+          filters: {
+            term: 'Fin de terme',
+            trial: 'Essai en cours',
+            pastDue: 'Impayé',
+            standing: 'Situation',
+          },
+          termFacets: {
+            expired: 'Échu',
+            soon: 'Sous 30 jours',
+            later: 'Plus tard',
+            open: 'Sans date de fin',
+          },
+          period: {
+            label: 'Période lue pour la situation',
+            '7d': '7 jours',
+            '30d': '30 jours',
+            '90d': '90 jours',
+            read: {
+              full: 'Relevés et lectures lus depuis le {{from}}',
+              usageShort:
+                'Lectures et refus lus depuis le {{from}} ; relevés depuis le {{usage}} seulement : l’historique d’usage n’est pas conservé au-delà.',
+              auditShort:
+                'Relevés lus depuis le {{from}} ; lectures et refus depuis le {{audit}} seulement : la piste d’audit n’est pas conservée au-delà.',
+              both: 'Relevés depuis le {{usage}} seulement : l’historique d’usage n’est pas conservé au-delà ; lectures et refus depuis le {{audit}} seulement : la piste d’audit n’est pas conservée au-delà.',
+            },
+          },
+        },
         Table: {
           Columns: {
             name: 'Nom',
@@ -1243,6 +1279,11 @@ export default {
             status: 'Statut',
             billing: 'Facturation',
             lifecycleStage: 'Cycle de vie',
+            term: 'Fin de terme',
+            trialEnd: 'Fin d’essai',
+            nextDue: 'Prochaine échéance',
+            standing: 'Situation',
+            lastActivity: 'Dernière activité',
             metadata: 'Métadonnées',
             extraMetadata: 'Métadonnées hors schema',
             customerName: 'Nom du client',
@@ -8487,6 +8528,55 @@ export default {
         watch: 'À surveiller',
         healthy: 'Saine',
         silent: 'Silencieuse',
+      },
+    },
+    InstanceSignals: {
+      days: {
+        in_zero: 'aujourd’hui',
+        in_one: 'dans {{count}} jour',
+        in_other: 'dans {{count}} jours',
+        over_zero: 'échu aujourd’hui',
+        over_one: 'échu depuis {{count}} jour',
+        over_other: 'échu depuis {{count}} jours',
+      },
+      term: { open: 'Sans date de fin' },
+      nextDue: {
+        renewal: 'Renouvellement',
+        cancellation: 'Fin de l’abonnement',
+        pastDue: 'Impayé depuis le {{date}}',
+        pastDueUndated: 'Impayé',
+      },
+      signals: {
+        expired_one: 'Terme échu',
+        expired_other: 'Termes échus',
+        soon_one: 'Terme proche',
+        soon_other: 'Termes proches',
+        soonHelper: 'Sous 30 jours',
+        trial_one: 'Essai en cours',
+        trial_other: 'Essais en cours',
+        pastDue_one: 'Impayé',
+        pastDue_other: 'Impayés',
+        atLimit_one: 'À la limite',
+        atLimit_other: 'À la limite',
+        watch_one: 'À surveiller',
+        watch_other: 'À surveiller',
+        silent_one: 'Silencieuse',
+        silent_other: 'Silencieuses',
+      },
+      activity: {
+        report: 'Relevé',
+        read: 'Lecture',
+        noneSame: 'Ni relevé accepté ni lecture depuis le {{date}}',
+        noneApart:
+          'Ni relevé accepté depuis le {{usage}}, ni lecture depuis le {{audit}}',
+      },
+      meter: {
+        none: 'Aucun droit mesuré',
+        of: '{{used}} sur {{max}}',
+        unlimited: '{{used}} · illimité',
+        line: '{{name}} : {{reading}}',
+        limit: 'Limite atteinte',
+        warning: 'Seuil d’alerte dépassé',
       },
     },
     Targeting: {

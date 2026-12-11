@@ -1044,6 +1044,13 @@ export default {
         },
       },
       Detail: {
+        figures: {
+          instances: 'Instances',
+          nearestTerm: 'Nearest term end',
+          noDate: 'No date',
+          trialNext: 'Next ends {{date}}',
+          trialEnded: 'Ended {{date}}',
+        },
         editName: 'Edit name',
         inlineEdit: {
           editExternalId: 'Edit external ID',
@@ -1202,6 +1209,35 @@ export default {
         confirmDeleteTitle: 'Delete this instance?',
         confirmDeleteDescription:
           'This will permanently delete {{name}} and all data tied to it — usage history, reported metrics, and integration links. This cannot be undone.',
+        Signals: {
+          label: 'Instances to follow',
+          filters: {
+            term: 'Term end',
+            trial: 'Trial running',
+            pastDue: 'Past due',
+            standing: 'Standing',
+          },
+          termFacets: {
+            expired: 'Expired',
+            soon: 'Ending within 30 days',
+            later: 'Later',
+            open: 'No end date',
+          },
+          period: {
+            label: 'Period read for the standing',
+            '7d': '7 days',
+            '30d': '30 days',
+            '90d': '90 days',
+            read: {
+              full: 'Reports and reads from {{from}}',
+              usageShort:
+                'Reads and refusals from {{from}}; reports from {{usage}} only, as the usage history is not kept further back.',
+              auditShort:
+                'Reports from {{from}}; reads and refusals from {{audit}} only, as the audit trail is not kept further back.',
+              both: 'Reports from {{usage}} only, as the usage history is not kept further back; reads and refusals from {{audit}} only, as the audit trail is not kept further back.',
+            },
+          },
+        },
         Table: {
           Columns: {
             name: 'Name',
@@ -1212,6 +1248,11 @@ export default {
             status: 'Status',
             billing: 'Billing',
             lifecycleStage: 'Lifecycle',
+            term: 'Term end',
+            trialEnd: 'Trial end',
+            nextDue: 'Next due date',
+            standing: 'Standing',
+            lastActivity: 'Last activity',
             metadata: 'Metadata',
             extraMetadata: 'Extra metadata',
             customerName: 'Customer',
@@ -8346,6 +8387,55 @@ export default {
         watch: 'Watch',
         healthy: 'Healthy',
         silent: 'Silent',
+      },
+    },
+    InstanceSignals: {
+      days: {
+        in_zero: 'today',
+        in_one: 'in {{count}} day',
+        in_other: 'in {{count}} days',
+        over_zero: 'expired today',
+        over_one: 'expired {{count}} day ago',
+        over_other: 'expired {{count}} days ago',
+      },
+      term: { open: 'No end date' },
+      nextDue: {
+        renewal: 'Renewal',
+        cancellation: 'Subscription ends',
+        pastDue: 'Past due since {{date}}',
+        pastDueUndated: 'Past due',
+      },
+      signals: {
+        expired_one: 'Term expired',
+        expired_other: 'Terms expired',
+        soon_one: 'Term ending soon',
+        soon_other: 'Terms ending soon',
+        soonHelper: 'Within 30 days',
+        trial_one: 'Trial running',
+        trial_other: 'Trials running',
+        pastDue_one: 'Past due',
+        pastDue_other: 'Past due',
+        atLimit_one: 'At limit',
+        atLimit_other: 'At limit',
+        watch_one: 'To watch',
+        watch_other: 'To watch',
+        silent_one: 'Silent',
+        silent_other: 'Silent',
+      },
+      activity: {
+        report: 'Report',
+        read: 'Read',
+        noneSame: 'No accepted report or read since {{date}}',
+        noneApart:
+          'No accepted report since {{usage}}, no read since {{audit}}',
+      },
+      meter: {
+        none: 'No metered entitlement',
+        of: '{{used}} of {{max}}',
+        unlimited: '{{used}} · unlimited',
+        line: '{{name}}: {{reading}}',
+        limit: 'Limit reached',
+        warning: 'Warning threshold passed',
       },
     },
     Targeting: {

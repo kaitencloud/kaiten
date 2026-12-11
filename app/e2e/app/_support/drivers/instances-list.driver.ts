@@ -54,6 +54,58 @@ export class InstancesListDriver {
     return this.page.getByTestId('billing-cell-pending');
   }
 
+  /**
+   * The cell of an instance under a header, found by the header's name so that a
+   * column that is left out moves none of the others.
+   */
+  async cell(name: string, header: string | RegExp): Promise<Locator> {
+    const headers = await this.columnHeaders().allInnerTexts();
+    const index = headers.findIndex((text) =>
+      typeof header === 'string' ? text.trim() === header : header.test(text),
+    );
+    if (index < 0) {
+      throw new Error(
+        `The list has no column "${header}": ${headers.join(', ')}`,
+      );
+    }
+
+    return this.instanceRow(name).locator('td').nth(index);
+  }
+
+  /** The header of a column of the dates and the standing, absent where its read is. */
+  header(name: string): Locator {
+    return this.page.getByRole('columnheader', { name });
+  }
+
+  /** The names of the rows, in the order the table shows them. */
+  async rowNames(): Promise<string[]> {
+    return this.page.locator('tbody tr td:first-child').allInnerTexts();
+  }
+
+  /** The count card of a signal: `expired`, `soon`, `trial`, `pastDue`, `atLimit`, `watch` or `silent`. */
+  signalCard(signal: string): Locator {
+    return this.page.getByTestId(`instance-signal-${signal}`);
+  }
+
+  /** The button of a count card, which narrows the list to it. */
+  signalToggle(signal: string): Locator {
+    return this.signalCard(signal).getByRole('button');
+  }
+
+  /** The buttons of the period the standing is read over. */
+  period(label: string): Locator {
+    return this.page
+      .getByRole('group', {
+        name: /Period read for the standing|Période lue pour la situation/,
+      })
+      .getByRole('button', { name: label });
+  }
+
+  /** The line under the period that says which window was really read. */
+  windowSentence(): Locator {
+    return this.page.getByTestId('standing-window');
+  }
+
   searchField(): Locator {
     return this.page.getByRole('textbox', { name: 'Name', exact: true });
   }

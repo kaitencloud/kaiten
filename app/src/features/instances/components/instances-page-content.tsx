@@ -13,14 +13,40 @@ import {
   useCustomersSectionTabs,
   useInstancesWithRelations,
 } from '@/domains/customer-management';
+import { type SignalKey, useInstanceSignals } from '@/domains/instance-signals';
 import { dataModelIcons } from '@/lib/data-model-icons';
+import {
+  DEFAULT_INSTANCES_SEARCH,
+  type InstancesSearch,
+} from '../schemas/instances-search.schema';
+import { SignalCounts } from './instance-signals/signal-counts';
+import { StandingPeriodControl } from './instance-signals/standing-period-control';
 import { InstancesTable } from './instance-table';
 
-export function InstancesPageContent({ children }: { children?: ReactNode }) {
+type InstancesPageContentProps = {
+  children?: ReactNode;
+  /** Writes a change of the period or of the count to the URL, which the page follows. */
+  onSearchChange?: (change: Partial<InstancesSearch>) => void;
+  /** What the URL holds: the period of the standing, and the count the list is narrowed to. */
+  search?: InstancesSearch;
+};
+
+export function InstancesPageContent({
+  children,
+  onSearchChange,
+  search = DEFAULT_INSTANCES_SEARCH,
+}: InstancesPageContentProps) {
   const { data } = useInstancesWithRelations();
   const instances = data?.instances?.items ?? [];
   // The Billing column: asked for only when billing is on and the session may read it.
   const billing = useInstancesBilling();
+  // The dates and the standing of each instance, from what the list already reads
+  // and the dashboard summary of the period.
+  const signals = useInstanceSignals({ billing, range: search.range });
+  // A count whose read is missing is not drawn, and narrows nothing.
+  const activeSignal = signals.keys.includes(search.signal as SignalKey)
+    ? search.signal
+    : undefined;
   const { t } = useTranslation();
   const InstanceIcon = dataModelIcons.instance;
   const tabs = useCustomersSectionTabs({
@@ -63,8 +89,28 @@ export function InstancesPageContent({ children }: { children?: ReactNode }) {
           </Page.Actions>
         </Page.Header>
         <RouteTabs tabs={tabs} />
+        <div className="mt-4 flex shrink-0 flex-col gap-3">
+          {signals.standing.window ? (
+            <StandingPeriodControl
+              onChange={(range) => onSearchChange?.({ range })}
+              value={search.range}
+              window={signals.standing.window}
+            />
+          ) : null}
+          <SignalCounts
+            active={activeSignal}
+            instances={instances}
+            onChange={(signal) => onSearchChange?.({ signal })}
+            signals={signals}
+          />
+        </div>
         <div className="flex-1 min-h-0">
-          <InstancesTable billing={billing} instances={instances} />
+          <InstancesTable
+            activeSignal={activeSignal}
+            billing={billing}
+            instances={instances}
+            signals={signals}
+          />
         </div>
       </Page>
 

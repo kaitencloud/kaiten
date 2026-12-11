@@ -3,12 +3,15 @@ import { setupServer } from 'msw/node';
 import { handleGetBillingCapabilities } from '@/api-client/msw.gen';
 import { billingCapabilitiesProfiles } from '../../e2e/app/_support/model/billing-capabilities';
 import { emptyBillingDocuments } from '../../e2e/app/_support/model/graphql-operations';
+import { dashboardSummaryRefusal } from '../e2e/msw/dashboard-summary-refusal';
 import { graphqlOperationHandler } from '../e2e/msw/handler-factory';
 
 /**
  * The network of the unit tests. It answers nothing by default but the billing
  * capabilities, which the app shell reads on every page and which are off
- * (a test that wants billing on declares its own answer), and the two documents
+ * (a test that wants billing on declares its own answer), the dashboard summary,
+ * which a session without the scopes it needs is refused (a test that reads the
+ * standing declares its own answer), and the two documents
  * the lists read once billing is on, with a page with nothing in it
  * (`emptyBillingDocuments`). A request that no
  * handler answers is never sent on: it gets an error response and an `[MSW]`
@@ -30,5 +33,6 @@ export const server = setupServer(
   handleGetBillingCapabilities({
     body: billingCapabilitiesProfiles.disabled(),
   }),
+  dashboardSummaryRefusal(),
   graphqlOperationHandler(emptyBillingDocuments),
 );

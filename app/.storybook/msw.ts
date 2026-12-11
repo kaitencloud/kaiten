@@ -3,6 +3,7 @@ import { HttpResponse, http } from 'msw/http';
 import { handleGetBillingCapabilities } from '../src/api-client/msw.gen';
 import { billingCapabilitiesProfiles } from '../e2e/app/_support/model/billing-capabilities';
 import { emptyBillingDocuments } from '../e2e/app/_support/model/graphql-operations';
+import { dashboardSummaryRefusal } from '../src/e2e/msw/dashboard-summary-refusal';
 import { graphqlOperationHandler } from '../src/e2e/msw/handler-factory';
 import {
 	createProblemCodeRecorder,
@@ -21,10 +22,12 @@ export type MswParameters = {
 };
 
 // What every story's API answers unless it declares otherwise: the app shell
-// reads the billing capabilities, and billing is off by default; and the two
+// reads the billing capabilities, and billing is off by default; the dashboard
+// summary, which a session without the scopes it needs is refused; and the two
 // documents the lists read once billing is on, with a page with nothing in it.
 const defaultHandlers = [
 	handleGetBillingCapabilities({ body: billingCapabilitiesProfiles.disabled() }),
+	dashboardSummaryRefusal(),
 	graphqlOperationHandler(emptyBillingDocuments),
 ];
 

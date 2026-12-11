@@ -464,7 +464,11 @@ export function createLifecycleBillingModel(
  * them. Initech has an address its invoices go to, unless `billingEmail` says it has none.
  */
 export function createLifecycleInstancesModel(
-  options: { billingEmail?: string | null } = {},
+  options: {
+    billingEmail?: string | null;
+    /** The end of the license term of the instances that do not run to 2027-03-01, by slug. */
+    terms?: Record<string, string>;
+  } = {},
 ) {
   const customers: Customer[] = [
     buildCustomer({
@@ -510,7 +514,7 @@ export function createLifecycleInstancesModel(
       customerId: customer === INITECH ? 'customer-initech' : 'customer-hooli',
       customerSlug: customer.slug,
       description: `${name} environment`,
-      endLicenseDate: '2027-03-01T00:00:00.000Z',
+      endLicenseDate: options.terms?.[slug] ?? '2027-03-01T00:00:00.000Z',
       id: `instance-${slug}`,
       licenseId: PRO_V2_ID,
       licenseSlug: 'pro-v2',
