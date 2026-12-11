@@ -4202,6 +4202,98 @@ export default {
       },
     },
     FeatureFlags: {
+      Attention: {
+        counts: {
+          label: 'Filter flags by signal',
+          scope:
+            'Counts cover every flag in the organization, regardless of search and other filters.',
+          rollout: 'Rollouts running',
+          cleanup: 'To clean up',
+          'never-evaluated': 'Not evaluated',
+          disabled: 'Disabled',
+          'no-rule': 'No rule',
+          voucher: 'Granted by a voucher',
+        },
+        signals: {
+          'never-evaluated': 'Not evaluated',
+          'rollout-complete': 'Rollout complete',
+          'names-licence-version': 'Names a licence version',
+          'unused-variant': 'Unused variant',
+          disabled: 'Disabled',
+          'rollout-running': 'Rollout running',
+          'rollout-scheduled': 'Rollout scheduled',
+          'voucher-grant': 'Granted by a voucher',
+          'no-rule': 'No rule',
+        },
+        explanations: {
+          'never-evaluated':
+            'Enabled, but no evaluation recorded in this window.',
+          'rollout-complete':
+            'A dated rule has ended: everyone matching it receives its end variant. The rule can be simplified.',
+          'names-licence-version':
+            'The rule text names __kaiten.license.slug. It can stop applying at the next version; the stable key is __kaiten.license.familySlug. This is a text reading, not a CEL parse.',
+          'unused-variant':
+            'No rule, default or known ACTIVE voucher serves this variant.',
+          disabled:
+            'Rules are not evaluated. Everyone receives the default; a voucher never turns the flag on.',
+          'rollout-running':
+            'A dated rollout is between its dates, both bounds included.',
+          'rollout-scheduled': 'A dated rollout has not started.',
+          'voucher-grant':
+            'An ACTIVE voucher grants a defined variant. This is not a count of active redemptions.',
+          'no-rule':
+            'No targeting rule: everyone receives the default strategy.',
+        },
+        ladder: {
+          label: 'Decision ladder for {{name}}',
+          rule: 'Rule {{position}}: {{name}}',
+          otherwise: 'else',
+          disabled: 'Rules not evaluated',
+          skipped: 'Skipped: no positive weight',
+          single: '{{variant}} for everyone',
+          share: '{{variant}} {{percent}}%',
+          scheduled: 'Scheduled from {{date}}',
+          running: 'Running · {{percent}}% on {{variant}} today',
+          complete: 'Complete since {{date}}',
+        },
+        evaluations: {
+          title: 'Evaluations',
+          floor:
+            'Evaluation counts are floors: the publisher drops events under pressure. Zero means none recorded since the start of the window, not proof that nobody reads the flag.',
+          none: 'None since {{date}}',
+          since: 'Since {{date}}',
+        },
+        period: {
+          label: 'Evaluation period',
+          '7d': '7 days',
+          '30d': '30 days',
+          '90d': '90 days',
+          last: 'Evaluations over the last {{count}} days',
+          since: 'Evaluations counted since {{date}}.',
+          short:
+            'Evaluations counted since {{date}}. The audit trail is retained for only {{count}} days, shortening this window.',
+        },
+        detail: {
+          toggle: 'Read details of {{name}}',
+          region: 'Complete reading of {{name}}',
+          rules: 'Rules, in order',
+          variants: 'Variants',
+          default: 'Served by default',
+          served: 'Served by rule {{position}}',
+          voucher: 'Granted by {{name}}',
+          unused: 'Served by nothing',
+          value: 'Value',
+          vouchers: 'Vouchers granting a variant',
+          grants: '{{name}} grants {{variant}}',
+          starts: 'Starts {{date}}',
+          expires: 'Expires {{date}}',
+          noEnd: 'No expiry date',
+          redemptions: '{{count}} redemptions',
+          ignored: 'This flag is disabled: voucher grants do not turn it on.',
+          unknown:
+            'This variant is no longer defined: the server ignores the grant.',
+        },
+      },
       title: 'Feature Flags',
       Views: {
         label: 'Feature flags view',
@@ -4222,6 +4314,7 @@ export default {
           enabled: 'Enabled',
           variants: 'Variants',
           targetings: 'Targeting Rules',
+          signals: 'Signals',
           metadata: 'Metadata',
         },
         Dialogs: {

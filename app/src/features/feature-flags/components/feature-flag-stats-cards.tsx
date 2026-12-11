@@ -1,63 +1,67 @@
-import { CheckCircle, Target, XCircle } from 'lucide-react';
+import { Activity, CircleAlert, Moon, Ticket, Waypoints } from 'lucide-react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { FeatureFlag } from '@/api-client';
-import { StatCard } from '@/functionals/stat-card';
-import { dataModelIcons } from '@/lib/data-model-icons';
+import { StatCard, ToggleStatCard } from '@/functionals/stat-card';
+import {
+  countSignal,
+  type FlagReading,
+  type SignalFilter,
+} from '../logic/flag-signals';
+
+type FeatureFlagStatsCardsProps = {
+  rows: readonly FlagReading[];
+  keys: readonly SignalFilter[];
+  active?: SignalFilter;
+  onChange: (signal: SignalFilter | undefined) => void;
+};
+const ICONS = {
+  rollout: Activity,
+  cleanup: CircleAlert,
+  'never-evaluated': CircleAlert,
+  disabled: Moon,
+  'no-rule': Waypoints,
+  voucher: Ticket,
+};
 
 export function FeatureFlagStatsCards({
-  featureFlags,
-}: {
-  featureFlags: FeatureFlag[];
-}) {
+  rows,
+  keys,
+  active,
+  onChange,
+}: FeatureFlagStatsCardsProps) {
   const { t } = useTranslation();
-  const FeatureFlagIcon = dataModelIcons.featureFlag;
-
-  const enabled = featureFlags.filter((f) => f.enabled).length;
-  const disabled = featureFlags.filter((f) => !f.enabled).length;
-  const withTargeting = featureFlags.filter(
-    (f) => f.targetings && f.targetings.length > 0,
-  ).length;
-
+  const scopeId = useId();
+  const renderCount = (signal: SignalFilter) => {
+    const count = countSignal(rows, signal);
+    const pressed = active === signal;
+    const Icon = ICONS[signal];
+    return (
+      <ToggleStatCard
+        aria-describedby={scopeId}
+        data-count={count}
+        data-signal={signal}
+        data-testid={`flag-signal-${signal}`}
+        disabled={count === 0 && !pressed}
+        icon={<Icon aria-hidden />}
+        key={signal}
+        label={t(`Pages.FeatureFlags.Attention.counts.${signal}`)}
+        onPress={() => onChange(pressed ? undefined : signal)}
+        pressed={pressed}
+        value={count}
+      />
+    );
+  };
   return (
-    <StatCard.Row>
-      <StatCard>
-        <StatCard.Label>
-          {t('Pages.FeatureFlags.Stats.totalFlags')}
-        </StatCard.Label>
-        <StatCard.Icon>
-          <FeatureFlagIcon />
-        </StatCard.Icon>
-        <StatCard.Value>{featureFlags.length}</StatCard.Value>
-      </StatCard>
-      <StatCard>
-        <StatCard.Label>{t('Pages.FeatureFlags.Stats.enabled')}</StatCard.Label>
-        <StatCard.Icon className="text-success-subtle-foreground">
-          <CheckCircle />
-        </StatCard.Icon>
-        <StatCard.Value className="text-success-subtle-foreground">
-          {enabled}
-        </StatCard.Value>
-      </StatCard>
-      <StatCard>
-        <StatCard.Label>
-          {t('Pages.FeatureFlags.Stats.disabled')}
-        </StatCard.Label>
-        <StatCard.Icon>
-          <XCircle />
-        </StatCard.Icon>
-        <StatCard.Value>{disabled}</StatCard.Value>
-      </StatCard>
-      <StatCard>
-        <StatCard.Label>
-          {t('Pages.FeatureFlags.Stats.withTargeting')}
-        </StatCard.Label>
-        <StatCard.Icon className="text-primary-subtle-foreground">
-          <Target />
-        </StatCard.Icon>
-        <StatCard.Value className="text-primary-subtle-foreground">
-          {withTargeting}
-        </StatCard.Value>
-      </StatCard>
-    </StatCard.Row>
+    <section
+      aria-describedby={scopeId}
+      aria-label={t('Pages.FeatureFlags.Attention.counts.label')}
+    >
+      <p className="sr-only" id={scopeId}>
+        {t('Pages.FeatureFlags.Attention.counts.scope')}
+      </p>
+      <StatCard.Row columnsClassName="md:grid-cols-3 xl:grid-cols-6" dense>
+        {keys.map(renderCount)}
+      </StatCard.Row>
+    </section>
   );
 }
