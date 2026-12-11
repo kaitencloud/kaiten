@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from '../_support/app-test';
+import { startInLanguage } from '../_support/language';
 import { CustomersWatchDriver } from '../_support/drivers/customers-watch.driver';
 import { FeatureFlagsListDriver } from '../_support/drivers/feature-flags-list.driver';
 import { LicensesListDriver } from '../_support/drivers/licenses-list.driver';
@@ -93,7 +94,9 @@ async function expectPeriodTooltips(page: Page) {
 
 /** The period control is as tall as the controls beside it on the toolbar line, edge to edge. */
 async function expectPeriodAlignedWithColumns(page: Page) {
-  const columns = await box(page.getByRole('button', { name: /^Columns/ }));
+  const columns = await box(
+    page.getByRole('button', { name: /^(Columns|Colonnes)/ }),
+  );
   const period = await box(
     page.getByRole('group', { name: /Period read for the standing/ }),
   );
@@ -111,7 +114,7 @@ async function expectPeriodAlignedWithColumns(page: Page) {
 async function layoutOf(page: Page, primary: Locator) {
   const toolbar = page.locator('[data-slot="filter-table-toolbar"]').first();
   const group = page.getByRole('group', {
-    name: /(Customers|Licenses|Feature flags) view/,
+    name: /(Customers|Licenses|Feature flags) view|Affichage des feature flags/,
   });
   const toolbarBox = await box(toolbar);
   const below = await box(toolbar.locator('xpath=following-sibling::*[1]'));
@@ -125,13 +128,20 @@ async function layoutOf(page: Page, primary: Locator) {
 }
 
 test.describe('the pages with a view switch keep their toolbar in place', () => {
-  for (const width of [1440, 1280]) {
+  for (const [width, language] of [
+    [1440, 'en'],
+    [1280, 'en'],
+    [1440, 'fr'],
+    [1280, 'fr'],
+  ] as const) {
     test(
       'Feature Flags: all three views keep every toolbar box and the 16 px gap at ' +
         width +
-        ' px',
+        ' px in ' +
+        language,
       async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
+        await startInLanguage(page, language);
         await page.clock.setFixedTime(new Date(ROLLOUT_CALENDAR_NOW));
         await installFeatureFlagAppMocks(
           page,
@@ -139,36 +149,52 @@ test.describe('the pages with a view switch keep their toolbar in place', () => 
         );
         const flags = new FeatureFlagsListDriver(page);
         await flags.goto();
-        const primary = flags.createLink();
+        const primary = page.getByRole('link', {
+          name: /^(New Feature Flag|Nouveau Feature Flag)$/,
+        });
         await expect(
-          page.getByRole('group', { name: 'Evaluation period' }),
+          page.getByRole('group', {
+            name: /Evaluation period|Période des évaluations/,
+          }),
         ).toBeVisible();
         await expect(
-          page.getByRole('button', { name: /^Columns/ }),
+          page.getByRole('button', { name: /^(Columns|Colonnes)/ }),
         ).toBeVisible();
         const table = await layoutOf(page, primary);
         expect(
           (await box(page.locator('[data-slot="filter-table-toolbar"]')))
             .height,
         ).toBe(40);
-        await flags.switchToListView();
+        await page
+          .getByRole('button', { name: /^(List|Liste)$/, exact: true })
+          .click();
+        await expect(
+          page.getByTestId('feature-flag-card').first(),
+        ).toBeVisible();
         const list = await layoutOf(page, primary);
         expect(list).toEqual(table);
         await expect(
-          page.getByRole('group', { name: 'Evaluation period' }),
+          page.getByRole('group', {
+            name: /Evaluation period|Période des évaluations/,
+          }),
         ).toBeVisible();
         await expect(
-          page.getByRole('button', { name: /^Columns/ }),
+          page.getByRole('button', { name: /^(Columns|Colonnes)/ }),
         ).toBeVisible();
-        await flags.switchToCalendarView();
+        await page
+          .getByRole('button', { name: /^(Calendar|Calendrier)$/, exact: true })
+          .click();
+        await expect(page.getByTestId('rollout-calendar')).toBeVisible();
         const calendar = await layoutOf(page, primary);
         expect(calendar).toEqual(table);
         expect(table.gap).toBe(GAP);
         await expect(
-          page.getByRole('group', { name: 'Evaluation period' }),
+          page.getByRole('group', {
+            name: /Evaluation period|Période des évaluations/,
+          }),
         ).toHaveCount(0);
         await expect(
-          page.getByRole('button', { name: /^Columns/ }),
+          page.getByRole('button', { name: /^(Columns|Colonnes)/ }),
         ).toHaveCount(0);
         await expect(
           page.locator('[data-slot="filter-table-controls"] [data-signal]'),

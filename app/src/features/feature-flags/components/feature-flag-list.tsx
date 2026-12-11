@@ -175,7 +175,7 @@ export function FeatureFlagList({
         <FilterTableLayout.ToolbarRow className="md:items-center">
           <FilterTableLayout.Search
             filterId="name"
-            inputClassName="w-full min-w-0 sm:w-auto sm:min-w-[100px] sm:max-w-[300px] sm:flex-[1_1_100px]"
+            inputClassName="w-full min-w-0 sm:w-auto sm:min-w-[64px] sm:max-w-[300px] sm:flex-[1_1_64px]"
             trailing={
               period ? <div className="sm:shrink-0">{period}</div> : undefined
             }
