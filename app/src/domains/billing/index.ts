@@ -304,6 +304,8 @@ export {
   requireBillingCapability,
   useBillingCapabilities,
 } from './queries';
+export { vouchersQueryOptions } from './queries/vouchers-query-options';
+export { useVouchers, type VouchersReading } from './hooks/use-vouchers';
 export type {
   BillingCapabilitiesState,
   BillingFeatureKey,
