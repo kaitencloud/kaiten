@@ -41,6 +41,7 @@ describe('the calendar reading', () => {
   it('counts calendar days across UTC midnight and daylight saving transitions', () => {
     expect(utcDaysBetween(new Date('2026-03-29T23:59:59Z'), new Date('2026-03-30T00:00:00Z'))).toBe(1);
     expect(utcDaysBetween(new Date('2026-03-29T00:00:00Z'), new Date('2026-03-29T23:59:59Z'))).toBe(0);
+    expect(utcDaysBetween(new Date('0099-12-31T23:59:59Z'), new Date('0100-01-01T00:00:00Z'))).toBe(1);
   });
 });
 

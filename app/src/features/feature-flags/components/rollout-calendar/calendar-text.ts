@@ -52,6 +52,7 @@ export function standingText(row: CalendarRow, t: TFunction): string {
 export function rolloutDetails(row: CalendarRow, t: TFunction): string[] {
   const { start, end } = row.rollout;
   const half = dateAtPercentage(row.rollout, 50);
+  const halfwayPercent = formatRolloutPercentage(50);
   const details = [
     standingText(row, t),
     t('Pages.FeatureFlags.Calendar.variants', {
@@ -65,8 +66,9 @@ export function rolloutDetails(row: CalendarRow, t: TFunction): string[] {
     half
       ? t('Pages.FeatureFlags.Calendar.halfway', {
           date: formatCalendarDate(half),
+          percent: halfwayPercent,
         })
-      : t('Pages.FeatureFlags.Calendar.noHalfway'),
+      : t('Pages.FeatureFlags.Calendar.noHalfway', { percent: halfwayPercent }),
     row.position === null
       ? t('Pages.FeatureFlags.Calendar.defaultDetails')
       : t('Pages.FeatureFlags.Calendar.above', { count: row.rulesAbove }),

@@ -37,9 +37,9 @@ export type RolloutCalendarData = {
 
 /** Whole calendar days, independent of local time and daylight saving changes. */
 export function utcDaysBetween(from: Date, to: Date): number {
-  const day = (date: Date) =>
-    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
-  return (day(to) - day(from)) / DAY_MS;
+  return (
+    Math.floor(to.getTime() / DAY_MS) - Math.floor(from.getTime() / DAY_MS)
+  );
 }
 
 export function matchesRolloutState(

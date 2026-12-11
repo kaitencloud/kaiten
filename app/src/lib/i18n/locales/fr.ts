@@ -4294,9 +4294,9 @@ export default {
         share: '{{from}} → {{to}}, {{percent}} aujourd’hui',
         variants: 'Variantes : {{from}} → {{to}}',
         dates: 'Début : {{from}}. Fin : {{to}} (UTC).',
-        halfway: '50 % atteint le {{date}} (UTC).',
+        halfway: '{{percent}} atteint le {{date}} (UTC).',
         noHalfway:
-          'Cette rampe n’a pas de date unique à laquelle elle atteint 50 %.',
+          'Cette rampe n’a pas de date unique à laquelle elle atteint {{percent}}.',
         above_zero: 'Aucune règle au-dessus : cette rampe est lue la première.',
         above_one:
           '{{count}} règle au-dessus : une instance qu’elle sert d’abord n’entre pas dans la rampe.',

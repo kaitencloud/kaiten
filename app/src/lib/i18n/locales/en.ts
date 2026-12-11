@@ -4228,8 +4228,9 @@ export default {
         share: '{{from}} → {{to}}, {{percent}} today',
         variants: 'Variants: {{from}} → {{to}}',
         dates: 'Start: {{from}}. End: {{to}} (UTC).',
-        halfway: '50% is reached on {{date}} (UTC).',
-        noHalfway: 'This ramp has no single date at which it reaches 50%.',
+        halfway: '{{percent}} is reached on {{date}} (UTC).',
+        noHalfway:
+          'This ramp has no single date at which it reaches {{percent}}.',
         above_zero: 'No rule above: this ramp is read first.',
         above_one:
           '{{count}} rule above: an instance it serves first never enters the ramp.',
