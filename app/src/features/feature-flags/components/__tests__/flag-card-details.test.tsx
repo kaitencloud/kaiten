@@ -49,7 +49,7 @@ describe('a flag card reading', () => {
     expect(screen.queryByTestId('flag-evaluations') !== null).toBe(evaluations);
     await userEvent.click(screen.getByRole('button', { name: 'Read details of Checkout' }));
     expect(screen.queryByText('Vouchers granting a variant') !== null).toBe(vouchers);
-    if (!vouchers) expect(screen.getByText('Served by nothing')).toBeVisible();
+    if (!vouchers) expect(screen.getByText('No rule or default serves this variant; voucher grants are unavailable.')).toBeVisible();
   });
   it('shows voucher status and dates, not invented redemption windows, and explains disabled grants', async () => {
     const disabled = { ...flag, enabled: false };
