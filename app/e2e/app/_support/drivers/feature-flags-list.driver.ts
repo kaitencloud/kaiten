@@ -70,6 +70,53 @@ export class FeatureFlagsListDriver {
     await expect(featureFlagSwitch).not.toBeChecked();
   }
 
+  async expectOrder(names: string[]) {
+    const actual = await this.page
+      .locator('tbody tr td:first-child p.font-medium')
+      .allTextContents();
+    expect(actual.slice(0, names.length)).toEqual(names);
+  }
+
+  signalCount(signal: string) {
+    return this.page.getByTestId(`flag-signal-${signal}`);
+  }
+
+  async expectSignalCount(signal: string, count: number) {
+    await expect(this.signalCount(signal)).toHaveAttribute(
+      'data-count',
+      String(count),
+    );
+  }
+
+  async filterBySignal(signal: string) {
+    await this.signalCount(signal).getByRole('button').click();
+  }
+
+  async selectPeriod(days: number) {
+    await this.page
+      .getByRole('button', { name: `${days} days`, exact: true })
+      .click();
+  }
+
+  async disclose(name: string) {
+    const button = this.card(name).getByRole('button', {
+      name: `Read details of ${name}`,
+      exact: true,
+    });
+    await button.focus();
+    await this.page.keyboard.press('Enter');
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    return this.card(name).getByRole('region', {
+      name: `Complete reading of ${name}`,
+      exact: true,
+    });
+  }
+
+  async requestToggleFromCard(name: string) {
+    await this.card(name).getByRole('switch').click();
+    await expect(this.page.getByRole('alertdialog')).toBeVisible();
+  }
+
   private card(name: string) {
     // Cards expose `data-testid="feature-flag-card"` and a `name` text node.
     // Filtering on testid + exact text node is robust against future DOM

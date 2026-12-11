@@ -6,6 +6,13 @@ import type {
   Variant,
 } from '@/api-client';
 import { FeatureFlagAppModel } from '../_support/model/feature-flag-app-model';
+import { createFeatureFlagAttentionSeed } from '@/test-fixtures/feature-flag-list-fixtures';
+
+export function createFeatureFlagsAttentionModel(billingEnabled = true) {
+  return new FeatureFlagAppModel(
+    createFeatureFlagAttentionSeed(billingEnabled),
+  );
+}
 
 type FeatureFlagRecord = FeatureFlag & {
   createdAt: string;

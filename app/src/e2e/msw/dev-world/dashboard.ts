@@ -347,7 +347,9 @@ export function createDashboardSummary(
   const perFlag = world.featureFlags.map((flag) => ({
     enabled: flag.enabled,
     evaluations:
-      flag.enabled && !within(flag.createdAt, 7, now)
+      flag.enabled &&
+      flag.slug !== 'quiet-access' &&
+      !within(flag.createdAt, 7, now)
         ? 500 + (hash(flag.slug ?? flag.id) % 20_000)
         : 0,
     name: flag.name,
