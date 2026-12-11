@@ -1,4 +1,4 @@
-import { List, Table2 } from 'lucide-react';
+import { CalendarDays, List, Table2 } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FeatureFlag } from '@/api-client';
@@ -12,21 +12,32 @@ import {
 import { FilterTableLayout } from '@/functionals/table';
 import { FeatureFlagCard } from './feature-flag-card';
 import { FeatureFlagsTable } from './feature-flag-table';
+import type { RolloutState } from '../rollout/logic/flag-serving';
+import { CalendarCounts } from './rollout-calendar/calendar-counts';
+import { RolloutCalendarView } from './rollout-calendar/rollout-calendar-view';
+import { useRolloutCalendar } from './rollout-calendar/use-rollout-calendar';
 
 type FeatureFlagListProps = {
   featureFlags: FeatureFlag[];
   viewMode: FeatureFlagViewMode;
   onViewModeChange: (nextView: FeatureFlagViewMode) => void;
+  rolloutState?: RolloutState;
+  onRolloutStateChange?: (state: RolloutState | undefined) => void;
+  now?: Date;
 };
 
-type FeatureFlagViewMode = 'table' | 'list';
+type FeatureFlagViewMode = 'table' | 'list' | 'calendar';
 
 export function FeatureFlagList({
   featureFlags,
   viewMode,
   onViewModeChange,
+  rolloutState,
+  onRolloutStateChange,
+  now,
 }: FeatureFlagListProps) {
   const { t } = useTranslation();
+  const calendar = useRolloutCalendar(featureFlags, now);
 
   const typeOptions = useMemo(() => {
     const uniqueTypes = [...new Set(featureFlags.map((flag) => flag.type))];
@@ -86,7 +97,7 @@ export function FeatureFlagList({
           >
             <FilterToolbarQuickAccessFilters className="sm:shrink-0" />
           </FilterTableLayout.Search>
-          <FilterTableLayout.Actions className="gap-2">
+          <FilterTableLayout.Actions className="flex-wrap gap-2 md:flex-nowrap">
             <ViewSwitch
               label={t('Pages.FeatureFlags.Views.label')}
               onChange={onViewModeChange}
@@ -98,6 +109,11 @@ export function FeatureFlagList({
                   label: t('Common.table', 'Table'),
                 },
                 { icon: List, id: 'list', label: t('Common.list', 'List') },
+                {
+                  icon: CalendarDays,
+                  id: 'calendar',
+                  label: t('Pages.FeatureFlags.Calendar.view'),
+                },
               ]}
             />
             <GradientButton
@@ -109,11 +125,27 @@ export function FeatureFlagList({
         <FilterTableLayout.Filters />
       </FilterTableLayout.Toolbar>
 
+      {viewMode === 'calendar' ? (
+        <FilterTableLayout.Controls>
+          <CalendarCounts
+            counts={calendar.counts}
+            active={rolloutState}
+            onChange={onRolloutStateChange}
+          />
+        </FilterTableLayout.Controls>
+      ) : null}
+
       <FilterTableLayout.Content
         className={viewMode === 'table' ? undefined : 'overflow-auto pr-1'}
       >
         {viewMode === 'table' ? (
           <FeatureFlagsTable featureFlags={filteredData} className="h-full" />
+        ) : viewMode === 'calendar' ? (
+          <RolloutCalendarView
+            calendar={calendar}
+            visibleFlags={filteredData}
+            state={rolloutState}
+          />
         ) : (
           <div className="space-y-4">
             {filteredData.length === 0 ? (

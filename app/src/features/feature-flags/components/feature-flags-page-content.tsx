@@ -7,14 +7,22 @@ import { FeatureFlagStatsCards } from './feature-flag-stats-cards';
 
 type FeatureFlagsPageContentProps = {
   featureFlags: FeatureFlag[];
-  viewMode: 'list' | 'table';
-  onViewModeChange: (nextView: 'list' | 'table') => void;
+  viewMode: 'list' | 'table' | 'calendar';
+  onViewModeChange: (nextView: 'list' | 'table' | 'calendar') => void;
+  rolloutState?: 'running' | 'scheduled' | 'complete';
+  onRolloutStateChange?: (
+    state: 'running' | 'scheduled' | 'complete' | undefined,
+  ) => void;
+  now?: Date;
 };
 
 export function FeatureFlagsPageContent({
   featureFlags,
   viewMode,
   onViewModeChange,
+  rolloutState,
+  onRolloutStateChange,
+  now,
 }: FeatureFlagsPageContentProps) {
   const { t } = useTranslation();
   const FeatureFlagIcon = dataModelIcons.featureFlag;
@@ -40,6 +48,9 @@ export function FeatureFlagsPageContent({
           featureFlags={featureFlags}
           viewMode={viewMode}
           onViewModeChange={onViewModeChange}
+          rolloutState={rolloutState}
+          onRolloutStateChange={onRolloutStateChange}
+          now={now}
         />
       </div>
     </Page>

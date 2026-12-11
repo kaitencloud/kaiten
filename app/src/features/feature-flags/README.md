@@ -15,7 +15,7 @@ The variants editor, the targeting editor and the rollout controls are folders o
 
 | Path                                                                 | Route file                                                                                       |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `/feature-flags` (search `view`: `list` or `table`, default `table`) | `app/src/routes/feature-flags/index.tsx`                                                         |
+| `/feature-flags` (search `view`: `list`, `table` or `calendar`, default `table`; calendar `state`: `running`, `scheduled` or `complete`) | `app/src/routes/feature-flags/index.tsx`                                                         |
 | `/feature-flags/new`                                                 | `app/src/routes/feature-flags/new/index.tsx`                                                     |
 | `/feature-flags/$featureFlagSlug` (Overview tab)                     | `app/src/routes/feature-flags/$featureFlagSlug/route.tsx` (layout) and `index.tsx`               |
 | `/feature-flags/$featureFlagSlug?mode=configure`                     | the same layout, which renders the configure page (variants, default strategy, targeting rules) instead of the detail page |
@@ -77,6 +77,29 @@ Text uses the `Pages.FeatureFlags.*` keys, plus `Features.Targeting.*` and `Feat
 - **Not used.** The feature has no GraphQL document. The API also exposes `DELETE /feature-flags/{featureFlagSlug}`, which no screen calls.
 
 ## Behaviour
+
+### Rollout calendar
+
+The Calendar view reads only the flags already loaded by the list. It shows every
+dated targeting rule and dated default rollout, ordered by time state, with
+global state counts that filter through the URL. The name search and quick filters
+narrow the flags; neither they nor a state count change the time axis. The clock
+is read once on mount and can be supplied with `now`; day differences and axis
+dates use UTC. Bars have focusable details, also available on hover and as an
+accessible description. On a narrow screen, only the axis scrolls horizontally.
+
+The share describes the end variant's targeting-key share, not an instance count
+or a CEL evaluation. Before the start everyone receives the start variant; after
+the end everyone receives the end variant, even if the ramp ends below 100%.
+Both boundary instants are running. Disabled flags retain their time state but
+their targeting ramps are muted and carry no active share. A disabled flag still
+evaluates its default rollout, which the calendar identifies explicitly. The next-30-days list excludes
+disabled flags; fixed splits are listed separately because they have no dates.
+The agenda follows the displayed ramps; fixed splits follow the flag filters only.
+There is no historical replay: this reads the current configuration only.
+
+Implementation and tests are in `components/rollout-calendar/`. The date arithmetic
+extends `rollout/logic/flag-serving.ts` without changing its existing functions.
 
 ### Scopes
 

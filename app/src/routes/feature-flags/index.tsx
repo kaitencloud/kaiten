@@ -7,12 +7,16 @@ import {
 } from '@/features/feature-flags';
 
 const featureFlagsSearchSchema = z.object({
-  view: z.enum(['list', 'table']).optional(),
+  view: z.enum(['list', 'table', 'calendar']).optional(),
+  state: z.enum(['running', 'scheduled', 'complete']).optional(),
 });
 
 export const Route = createFileRoute('/feature-flags/')({
   component: FeatureFlagsComponent,
-  validateSearch: (search) => featureFlagsSearchSchema.parse(search),
+  validateSearch: (search) => {
+    const parsed = featureFlagsSearchSchema.parse(search);
+    return parsed.view === 'calendar' ? parsed : { view: parsed.view };
+  },
   loader: ({ context }) =>
     context.queryClient.ensureQueryData(featureFlagsQueryOptions),
 });
@@ -23,7 +27,7 @@ function FeatureFlagsComponent() {
   const { data: featureFlags } = useSuspenseQuery(featureFlagsQueryOptions);
   const viewMode = search.view ?? 'table';
 
-  const handleViewModeChange = (nextView: 'list' | 'table') => {
+  const handleViewModeChange = (nextView: 'list' | 'table' | 'calendar') => {
     navigate({
       replace: true,
       search: nextView === 'table' ? {} : { view: nextView },
@@ -35,6 +39,10 @@ function FeatureFlagsComponent() {
       featureFlags={featureFlags?.items ?? []}
       viewMode={viewMode}
       onViewModeChange={handleViewModeChange}
+      rolloutState={search.state}
+      onRolloutStateChange={(state) =>
+        navigate({ replace: true, search: { view: 'calendar', state } })
+      }
     />
   );
 }
