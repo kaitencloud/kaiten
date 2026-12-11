@@ -66,12 +66,22 @@ describe('the rollout calendar view', () => {
     expect(screen.getByRole('button', { name: '0 Upcoming' })).not.toBeDisabled();
     expect(screen.getByRole('button', { name: '0 Complete' })).toBeDisabled();
   });
-  it('mutes a disabled flag without losing its time state or showing an active share', () => {
-    render(<Calendar flags={[flag('off', [ramp()], { enabled: false })]} />);
-    expect(rows()[0]).toHaveTextContent('Running');
-    expect(rows()[0]).toHaveTextContent('Flag disabled: the ramp does not apply');
+  it.each([
+    { start: 11, end: 31, state: 'Scheduled', days: 'starts in 11 days' },
+    { start: -10, end: 10, state: 'Running', days: 'ends in 10 days' },
+    { start: -52, end: -32, state: 'Complete', days: 'complete for 32 days' },
+  ])('keeps the time state and days of a disabled $state ramp in the row and details', async ({ start, end, state, days }) => {
+    const user = userEvent.setup();
+    render(<Calendar flags={[flag('off', [ramp(start, end)], { enabled: false })]} />);
+    const standing = 'Flag disabled: the ramp does not apply · ' + days;
+    expect(rows()[0]).toHaveTextContent(state);
+    expect(within(rows()[0]!).getByText(standing, { selector: 'p' })).toBeInTheDocument();
     expect(rows()[0]).not.toHaveTextContent('% today');
-    expect(screen.getByTestId('rollout-calendar-bar')).toHaveClass('border-dashed');
+    const bar = screen.getByTestId('rollout-calendar-bar');
+    expect(bar).toHaveClass('border-dashed');
+    expect(bar).toHaveAccessibleDescription(expect.stringContaining(standing));
+    await user.hover(bar);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(standing);
     expect(screen.getByRole('region', { name: 'In the next 30 days' })).toHaveTextContent('No enabled ramp');
   });
   it('distinguishes no dated rollout from no search match', () => {

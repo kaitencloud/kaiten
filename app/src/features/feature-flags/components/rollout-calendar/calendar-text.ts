@@ -37,20 +37,21 @@ export function disabledSourceText(
 }
 
 export function standingText(row: CalendarRow, t: TFunction): string {
-  if (row.disabled) return disabledSourceText(row, t);
-  if (row.state === 'scheduled')
-    return t('Pages.FeatureFlags.Calendar.days.starts', { count: row.days });
+  const days = t(
+    row.state === 'scheduled'
+      ? 'Pages.FeatureFlags.Calendar.days.starts'
+      : row.state === 'running'
+        ? 'Pages.FeatureFlags.Calendar.days.ends'
+        : 'Pages.FeatureFlags.Calendar.days.since',
+    { count: row.days },
+  );
+  if (row.disabled) return disabledSourceText(row, t) + ' · ' + days;
+  if (row.state === 'scheduled') return days;
   const share = t('Pages.FeatureFlags.Calendar.share', {
     from: row.rollout.start.variant,
     to: row.rollout.end.variant,
     percent: formatRolloutPercentage(row.endShare),
   });
-  const days = t(
-    row.state === 'running'
-      ? 'Pages.FeatureFlags.Calendar.days.ends'
-      : 'Pages.FeatureFlags.Calendar.days.since',
-    { count: row.days },
-  );
   return share + ' · ' + days;
 }
 
