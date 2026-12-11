@@ -25,13 +25,19 @@ export function sourceName(row: CalendarSource, t: TFunction): string {
       });
 }
 
+export function disabledSourceText(
+  source: CalendarSource,
+  t: TFunction,
+): string {
+  return t(
+    source.position === null
+      ? 'Pages.FeatureFlags.Calendar.disabledDefault'
+      : 'Pages.FeatureFlags.Calendar.disabled',
+  );
+}
+
 export function standingText(row: CalendarRow, t: TFunction): string {
-  if (row.disabled)
-    return t(
-      row.position === null
-        ? 'Pages.FeatureFlags.Calendar.disabledDefault'
-        : 'Pages.FeatureFlags.Calendar.disabled',
-    );
+  if (row.disabled) return disabledSourceText(row, t);
   if (row.state === 'scheduled')
     return t('Pages.FeatureFlags.Calendar.days.starts', { count: row.days });
   const share = t('Pages.FeatureFlags.Calendar.share', {

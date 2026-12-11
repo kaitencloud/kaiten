@@ -55,6 +55,9 @@ test('opens by address, narrows with a count without changing the axis, and stri
   await flags.calendarCount('scheduled').click();
   await expect(page).toHaveURL('/feature-flags?view=calendar&state=scheduled');
   await expect(flags.calendarRows()).toHaveCount(1);
+  await expect(
+    page.getByRole('region', { name: 'In the next 30 days' }),
+  ).toContainText('Halfway Release');
   await expect(axis).toHaveAttribute('data-from', from!);
   await expect(axis).toHaveAttribute('data-to', to!);
   await expect(flags.calendarCount('running')).toHaveAccessibleName(

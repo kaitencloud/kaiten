@@ -95,7 +95,7 @@ Both boundary instants are running. Disabled flags retain their time state but
 their targeting ramps are muted and carry no active share. A disabled flag still
 evaluates its default rollout, which the calendar identifies explicitly. The next-30-days list excludes
 disabled flags; fixed splits are listed separately because they have no dates.
-The agenda follows the displayed ramps; fixed splits follow the flag filters only.
+The agenda and fixed splits follow the flag filters, independently of the state count.
 There is no historical replay: this reads the current configuration only.
 
 Implementation and tests are in `components/rollout-calendar/`. The date arithmetic

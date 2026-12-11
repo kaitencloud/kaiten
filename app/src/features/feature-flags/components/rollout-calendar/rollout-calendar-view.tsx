@@ -37,7 +37,7 @@ export function RolloutCalendarView({
         : 'search';
   const narrowed = {
     ...calendar,
-    rows,
+    rows: calendar.rows.filter((row) => ids.has(row.flag.id)),
     fixed: calendar.fixed.filter((split) => ids.has(split.flag.id)),
   };
   function renderRow(row: CalendarRow) {

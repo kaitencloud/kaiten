@@ -9,6 +9,7 @@ import {
 import {
   formatCalendarDate,
   formatRolloutPercentage,
+  disabledSourceText,
   sourceName,
 } from './calendar-text';
 
@@ -50,7 +51,7 @@ export function CalendarLists({ calendar }: { calendar: RolloutCalendarData }) {
         <p>{shares || t('Pages.FeatureFlags.Calendar.noShares')}</p>
         {split.disabled ? (
           <p className="text-xs text-muted-foreground">
-            {t('Pages.FeatureFlags.Calendar.disabled')}
+            {disabledSourceText(split, t)}
           </p>
         ) : null}
       </li>

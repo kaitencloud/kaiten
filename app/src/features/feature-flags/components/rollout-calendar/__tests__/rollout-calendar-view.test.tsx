@@ -53,6 +53,7 @@ describe('the rollout calendar view', () => {
     expect(count).toHaveAccessibleDescription(/regardless of the name search and quick filters/);
     await user.click(count);
     expect(rows()).toHaveLength(1);
+    expect(within(screen.getByRole('region', { name: 'In the next 30 days' })).getByRole('link', { name: 'half' })).toBeInTheDocument();
     expect(count).toHaveAttribute('aria-pressed', 'true');
     expect(axis).toHaveAttribute('data-from', from);
     expect(axis).toHaveAttribute('data-to', to);
@@ -108,6 +109,10 @@ describe('the rollout calendar view', () => {
     render(<Calendar flags={[flag('off-default', null, { enabled: false, default_variant: ramp() })]} />);
     expect(rows()[0]).toHaveTextContent('Flag disabled: its default rollout still applies');
     expect(rows()[0]).toHaveTextContent('Default rollout');
+  });
+  it('also identifies a fixed default split that applies on a disabled flag', () => {
+    render(<Calendar flags={[flag('off-default-split', null, { enabled: false, default_variant: { type: 'rollout_percentage', distribution: { standard: 1, premium: 3 } } })]} />);
+    expect(screen.getByRole('region', { name: 'Fixed splits, no date' })).toHaveTextContent('Flag disabled: its default rollout still applies');
   });
   it('reads the clock once on mount, but follows a supplied now prop', () => {
     const mounted = renderHook(() => useRolloutCalendar(FLAGS));
