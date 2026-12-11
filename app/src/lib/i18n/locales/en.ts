@@ -8416,6 +8416,9 @@ export default {
       outlook: {
         reached: 'Limit already reached',
         over: 'Limit already exceeded by {{amount}} {{unit}}',
+        ceilingReached: 'Tolerated ceiling already reached',
+        ceilingOver:
+          'Tolerated ceiling already exceeded by {{amount}} {{unit}}',
         grantOn_zero:
           'At the present pace, the limit will be reached on {{date}}, less than one day before the reset',
         grantOn_one:

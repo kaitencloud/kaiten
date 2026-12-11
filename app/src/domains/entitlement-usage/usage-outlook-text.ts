@@ -23,7 +23,11 @@ function crossingText(
   { t, locale, compact }: UsageOutlookTextOptions,
 ): string {
   if (crossing.kind === 'REACHED')
-    return t('Features.EntitlementUsage.outlook.reached');
+    return t(
+      target === 'ceiling'
+        ? 'Features.EntitlementUsage.outlook.ceilingReached'
+        : 'Features.EntitlementUsage.outlook.reached',
+    );
   if (crossing.kind === 'AFTER_RESET')
     return compact
       ? t('Features.EntitlementUsage.outlook.short.afterReset')
@@ -56,13 +60,17 @@ export function formatUsageOutlook(
   const { t, locale, compact, unitSingular, unitPlural } = options;
   if (outlook.kind === 'none') {
     // Suppress noise from an ended window, too little data or an aggregation without a pace.
-    return outlook.reason === 'lifetime'
+    return outlook.reason === 'lifetime' && !compact
       ? t('Features.EntitlementUsage.outlook.lifetime')
       : null;
   }
   if (outlook.kind === 'reached') {
     if (outlook.overBy === 0)
-      return t('Features.EntitlementUsage.outlook.reached');
+      return t(
+        outlook.target === 'ceiling'
+          ? 'Features.EntitlementUsage.outlook.ceilingReached'
+          : 'Features.EntitlementUsage.outlook.reached',
+      );
     const amount = outlook.overBy.toLocaleString(locale);
     const unit =
       unitSingular && unitPlural
@@ -70,7 +78,12 @@ export function formatUsageOutlook(
           ? unitSingular
           : unitPlural
         : '';
-    return t('Features.EntitlementUsage.outlook.over', { amount, unit }).trim();
+    return t(
+      outlook.target === 'ceiling'
+        ? 'Features.EntitlementUsage.outlook.ceilingOver'
+        : 'Features.EntitlementUsage.outlook.over',
+      { amount, unit },
+    ).trim();
   }
   const text = crossingText(outlook.target, outlook.crossing, options);
   if (compact || !outlook.ceilingAfterGrant) return text;

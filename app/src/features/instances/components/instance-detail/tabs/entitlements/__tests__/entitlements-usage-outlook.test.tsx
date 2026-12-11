@@ -63,11 +63,13 @@ describe.each(['card', 'column'] as const)('usage outlook in the %s', (mode) => 
   });
   it('still states a reached lifetime wall as a fact without a date', () => {
     renderReading(mode, row({ value: 1000, currentPeriodStart: null, currentPeriodEnd: null }));
-    expect(screen.getByTestId('usage-outlook')).toHaveTextContent('Limit already reached');
+    if (mode === 'card') expect(screen.getByTestId('usage-outlook')).toHaveTextContent('Limit already reached');
+    else expect(screen.queryByTestId('usage-outlook')).toBeNull();
   });
   it('explains lifetime instead of dating it, without removing its warning', () => {
     const { container } = renderReading(mode, row({ currentPeriodStart: null, currentPeriodEnd: null }));
-    expect(screen.getByTestId('usage-outlook')).toHaveTextContent('No projection: this counter has no window and never resets.');
+    if (mode === 'card') expect(screen.getByTestId('usage-outlook')).toHaveTextContent('No projection: this counter has no window and never resets.');
+    else expect(screen.queryByTestId('usage-outlook')).toBeNull();
     expect(container.querySelector('[data-segment="warning"]')).not.toBeNull();
   });
   it.each([
@@ -79,6 +81,15 @@ describe.each(['card', 'column'] as const)('usage outlook in the %s', (mode) => 
     const { container } = renderReading(mode, row(overrides));
     expect(container.querySelector('[data-segment="warning"]')).toBeNull();
     expect(screen.queryByTestId('usage-outlook')).toBeNull();
+  });
+  it.each([0, 1])('shows no warning mark or label for a zero grant with %s used', (value) => {
+    const { container } = renderReading(mode, row({ threshold: 0, value }));
+    expect(container.querySelector('[data-segment="warning"]')).toBeNull();
+    expect(screen.queryByText('Warning threshold 80 %')).toBeNull();
+  });
+  it.each([[125, 'Tolerated ceiling already reached'], [140, 'Tolerated ceiling already exceeded by 15 calls']] as const)('names a reached soft ceiling at %s', (value, text) => {
+    renderReading(mode, row({ threshold: 100, limitCapExceededOveragePercent: 25, value }));
+    expect(screen.getByTestId('usage-outlook')).toHaveTextContent(text);
   });
   it('keeps the resource summary', () => {
     renderReading(mode, row({ resources: { count: 3, atLimit: 1 } }));
@@ -98,5 +109,20 @@ describe.each(['card', 'column'] as const)('usage outlook in the %s', (mode) => 
     renderReading(mode, row(), 'fr');
     expect(screen.getByText('Seuil d’avertissement 80 %')).toBeInTheDocument();
     expect(screen.getByTestId('usage-outlook')).toHaveTextContent(mode === 'card' ? 'Au rythme actuel, la limite sera atteinte le 17 novembre, 13 jours avant la remise à zéro' : 'Limite le 17 nov.');
+  });
+});
+
+describe.each(['en', 'fr'] as const)('a soft ceiling beside the figures in %s', (locale) => {
+  it.each([125, 140])('names the ceiling, not the grant, with %s used', async (value) => {
+    await testI18n.changeLanguage(locale);
+    const { container } = renderReading('card', row({ threshold: 100, value, limitCapExceededOveragePercent: 25, unitSingular: locale === 'fr' ? 'appel' : 'call', unitPlural: locale === 'fr' ? 'appels' : 'calls' }), locale);
+    expect(screen.getByText(String(value))).toBeInTheDocument();
+    expect(screen.getByText('100')).toBeInTheDocument();
+    expect(container).toHaveTextContent(locale === 'fr' ? '(+25 % de dépassement)' : '(+25% overage)');
+    const sentence = value === 125
+      ? (locale === 'fr' ? 'Plafond toléré déjà atteint' : 'Tolerated ceiling already reached')
+      : (locale === 'fr' ? 'Plafond toléré déjà dépassé de 15 appels' : 'Tolerated ceiling already exceeded by 15 calls');
+    expect(screen.getByTestId('usage-outlook')).toHaveTextContent(sentence);
+    expect(screen.getByTestId('usage-outlook')).not.toHaveTextContent(locale === 'fr' ? 'Limite déjà' : 'Limit already');
   });
 });

@@ -2,6 +2,10 @@ import { expect, test } from '../_support/app-test';
 import { expectNoAccessibilityViolations } from '../_support/assertions/accessibility';
 import { InstanceEntitlementsDriver } from '../_support/drivers/instance-entitlements.driver';
 import { startInLanguage } from '../_support/language';
+import {
+  installAiCapability,
+  installFlagEvaluations,
+} from '../_support/mocks/install-app-mocks';
 import { installEntitlementAppMocks } from '../_support/mocks/install-entitlement-app-mocks';
 import { installInstanceAppMocks } from '../_support/mocks/install-instance-app-mocks';
 import {
@@ -13,6 +17,8 @@ test.describe('an entitlement usage gauge', () => {
   test.beforeEach(async ({ page }) => {
     await page.clock.setFixedTime(USAGE_GAUGE_NOW);
     const models = createUsageGaugeModels();
+    await installAiCapability(page, true);
+    await installFlagEvaluations(page, { 'ai-credits': true });
     await installInstanceAppMocks(page, models.instances);
     await installEntitlementAppMocks(page, models.entitlements);
   });
@@ -50,15 +56,30 @@ test.describe('an entitlement usage gauge', () => {
   }) => {
     const tab = new InstanceEntitlementsDriver(page);
     await tab.goto('acme-prod');
-    for (const name of ['Combined total', 'Sources per resource']) {
+    for (const [name, used] of [
+      ['Combined total', '1,650'],
+      ['Sources per resource', '600'],
+      ['AI credits', '600'],
+    ]) {
       await expect(tab.row(name)).toBeVisible();
+      await expect(tab.row(name)).toContainText(used);
+      const cardRow = tab
+        .usageCard()
+        .locator('.space-y-2')
+        .filter({ has: page.getByText(name, { exact: true }) });
+      await expect(cardRow).toHaveCount(1);
+      await expect(cardRow).toContainText(used);
+      await expect(cardRow.getByTestId('usage-outlook')).toHaveCount(0);
+      await expect(cardRow.locator('[data-segment="warning"]')).toHaveCount(0);
+      await expect(cardRow).not.toContainText('Warning threshold');
       await expect(tab.row(name).getByTestId('usage-outlook')).toHaveCount(0);
       await expect(
         tab.row(name).locator('[data-segment="warning"]'),
       ).toHaveCount(0);
     }
     await expect(tab.row('Sources per resource')).toContainText('1 resource');
-    await expect(tab.row('Seats').getByTestId('usage-outlook')).toHaveText(
+    await expect(tab.row('Seats').getByTestId('usage-outlook')).toHaveCount(0);
+    await expect(tab.usageCard()).toContainText(
       'No projection: this counter has no window and never resets.',
     );
   });

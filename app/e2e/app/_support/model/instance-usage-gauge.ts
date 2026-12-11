@@ -80,12 +80,24 @@ export function createUsageGaugeModels() {
     },
     {
       ...dates,
+      id: 'ent-ai-credits',
+      slug: 'ai-credits',
+      name: 'AI credits',
+      type: 'NUMBER_AI_CREDIT',
+      aggregationMethod: 'SUM',
+      warningThresholdPercent: 80,
+      resetPeriod: 'MONTH',
+      resetAnchor: 'CALENDAR',
+    },
+    {
+      ...dates,
       id: 'ent-combined',
       slug: 'combined',
       name: 'Combined total',
       type: 'NUMBER',
       aggregationMethod: 'SUM',
-      warningThresholdPercent: 0,
+      // A defensive read fixture: a warning on a sum must still never be drawn.
+      warningThresholdPercent: 80,
       resetPeriod: 'MONTH',
       resetAnchor: 'CALENDAR',
       usageSource: 'COMBINED_USAGE',
@@ -104,7 +116,8 @@ export function createUsageGaugeModels() {
       updatedBy: TEST_USER,
       entitlementSlug: definition.slug,
       entitlementName: definition.name,
-      entitlementType: 'NUMBER',
+      entitlementType:
+        definition.type === 'NUMBER_AI_CREDIT' ? 'NUMBER_AI_CREDIT' : 'NUMBER',
       licenseId: license.id,
       licenseSlug: license.slug!,
       limitCapExceededOveragePercent: definition.slug === 'exports' ? 10 : 0,
@@ -144,27 +157,29 @@ export function createUsageGaugeModels() {
     updatedAt: START,
     updatedBy: TEST_USER,
   };
-  return {
-    entitlements: new EntitlementAppModel({ entitlements: definitions }),
-    instances: new InstanceAppModel({
-      customers: [customer],
-      licenses: [license],
-      instances: [instance],
-      licenseEntitlements: grants,
-      entitlementUsagesByInstance: { 'acme-prod': usages },
-      perResource: { sources: { aggregationMethod: 'SUM' } },
-      resources: {
-        'acme-prod': {
-          sources: [
-            {
-              resourceKey: 'primary',
-              value: 600,
-              eventCount: 1,
-              periodStart: START,
-            },
-          ],
-        },
+  const instances = new InstanceAppModel({
+    customers: [customer],
+    licenses: [license],
+    instances: [instance],
+    licenseEntitlements: grants,
+    entitlementUsagesByInstance: { 'acme-prod': usages },
+    perResource: { sources: { aggregationMethod: 'SUM' } },
+    resources: {
+      'acme-prod': {
+        sources: [
+          {
+            resourceKey: 'primary',
+            value: 600,
+            eventCount: 1,
+            periodStart: START,
+          },
+        ],
       },
-    }),
-  };
+    },
+  });
+  const entitlements = new EntitlementAppModel({ entitlements: definitions });
+  // Resolve the sum before serialization as well as in the browser's mock wiring.
+  // Its computed value, effective limit and shared window are the API's usage row.
+  instances.setEntitlementCatalogue(() => entitlements.listEntitlements());
+  return { instances, entitlements };
 }

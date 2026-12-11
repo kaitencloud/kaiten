@@ -8557,6 +8557,8 @@ export default {
       outlook: {
         reached: 'Limite déjà atteinte',
         over: 'Limite déjà dépassée de {{amount}} {{unit}}',
+        ceilingReached: 'Plafond toléré déjà atteint',
+        ceilingOver: 'Plafond toléré déjà dépassé de {{amount}} {{unit}}',
         grantOn_zero:
           'Au rythme actuel, la limite sera atteinte le {{date}}, moins d’un jour avant la remise à zéro',
         grantOn_one:

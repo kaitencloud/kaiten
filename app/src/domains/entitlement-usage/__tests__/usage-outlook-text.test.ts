@@ -23,6 +23,19 @@ describe('usage outlook words', () => {
     expect(text({ ...pace(2), ceilingAfterGrant: { kind: 'AFTER_RESET' } })).toContain('The tolerated ceiling would not be reached before the reset.');
     expect(text({ kind: 'pace', target: 'grant', crossing: { kind: 'REACHED' }, ceilingAfterGrant: { kind: 'ON', at: '2026-11-30T12:00:00Z', daysBeforeReset: 0 } })).toBe('Limit already reached. The tolerated ceiling would be reached on November 30.');
   });
+  it.each([
+    ['en', 0, 'Tolerated ceiling already reached'],
+    ['en', 15, 'Tolerated ceiling already exceeded by 15'],
+    ['fr', 0, 'Plafond toléré déjà atteint'],
+    ['fr', 15, 'Plafond toléré déjà dépassé de 15'],
+  ] as const)('names a reached soft ceiling in %s with %s excess', (locale, overBy, expected) => {
+    expect(text({ kind: 'reached', target: 'ceiling', overBy }, locale)).toBe(expected);
+  });
+  it('keeps the lifetime reason in the card and omits it in compact text', () => {
+    expect(text({ kind: 'none', reason: 'lifetime' })).toBe('No projection: this counter has no window and never resets.');
+    expect(text({ kind: 'none', reason: 'lifetime' }, 'en', true)).toBeNull();
+    expect(text({ kind: 'none', reason: 'lifetime' }, 'fr', true)).toBeNull();
+  });
   it('has no words for unlimited, ended, early, unused or non-additive counters', () => {
     for (const reason of ['unlimited', 'window-ended', 'too-early', 'unused', 'not-additive', 'invalid-window'] as const) expect(text({ kind: 'none', reason })).toBeNull();
   });

@@ -113,7 +113,7 @@ export function UsageMeter({
           />
         ) : null}
       </div>
-      {warning !== null ? (
+      {warning !== null && warning > 0 ? (
         <div
           className="absolute -inset-y-0.5 border-l border-dashed border-foreground"
           data-segment="warning"

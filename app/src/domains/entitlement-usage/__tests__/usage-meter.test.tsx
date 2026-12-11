@@ -21,9 +21,10 @@ describe('UsageMeter', () => {
   it('has no marks when unlimited, even with a warning', () => {
     expect(render(<UsageMeter threshold={-1} value={900} warningThresholdPercent={80} />).container.firstChild).toBeNull();
   });
-  it('places a zero-grant warning at the start of the track', () => {
-    const { container } = render(<UsageMeter threshold={0} value={1} warningThresholdPercent={80} />);
-    expect(segment(container, 'warning')?.style.left).toBe('0%');
+  it.each([0, 1])('draws no warning on a zero grant with %s used', (value) => {
+    const { container } = render(<UsageMeter threshold={0} value={value} warningThresholdPercent={80} />);
+    expect(segment(container, 'warning')).toBeNull();
+    expect(container.firstElementChild).toHaveAttribute('data-status', value === 0 ? 'AT_LIMIT' : 'OVER_LIMIT');
   });
   it('ends the track at a hard limit, with no tick for the grant', () => {
     const { container } = render(<UsageMeter threshold={250} value={250} />);

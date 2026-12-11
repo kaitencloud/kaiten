@@ -102,7 +102,7 @@ export function projectUsage(input: UsageProjectionInput): UsageProjection {
 
 export type UsageOutlook =
   | { kind: 'none'; reason: NoUsageProjectionReason }
-  | { kind: 'reached'; overBy: number }
+  | { kind: 'reached'; target: 'grant' | 'ceiling'; overBy: number }
   | {
       kind: 'pace';
       target: 'grant' | 'ceiling';
@@ -121,7 +121,11 @@ export function getUsageOutlook(input: UsageProjectionInput): UsageOutlook {
     return projection;
   const maximum = maximumOf(input);
   if (maximum !== null && input.used >= maximum)
-    return { kind: 'reached', overBy: input.used - maximum };
+    return {
+      kind: 'reached',
+      target: maximum > (input.limit ?? maximum) ? 'ceiling' : 'grant',
+      overBy: input.used - maximum,
+    };
   if (projection.kind === 'none') return projection;
   if (projection.ceiling && input.used > (input.limit ?? 0)) {
     return {

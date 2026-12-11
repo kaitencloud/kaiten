@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import {
   formatUsageOutlook,
   getUsageOutlook,
+  isPeriodicEntitlement,
   warningBoundary,
 } from '@/domains/entitlement-usage';
 import { isCombinedRow } from '../../../../utils/combined-usage';
@@ -36,7 +37,9 @@ export function getEntitlementUsageReading(
   return {
     outlook,
     warningPercent:
-      warning === null ? undefined : (row.warningThresholdPercent ?? undefined),
+      warning === null || warning <= 0
+        ? undefined
+        : (row.warningThresholdPercent ?? undefined),
   };
 }
 
@@ -54,13 +57,16 @@ export function EntitlementUsageOutlook({
   const { t } = useTranslation();
   const reading = getEntitlementUsageReading(row, now);
   if (!reading) return null;
-  const text = formatUsageOutlook(reading.outlook, {
-    t,
-    locale,
-    compact,
-    unitSingular: row.unitSingular,
-    unitPlural: row.unitPlural,
-  });
+  const text =
+    compact && !isPeriodicEntitlement(row)
+      ? null
+      : formatUsageOutlook(reading.outlook, {
+          t,
+          locale,
+          compact,
+          unitSingular: row.unitSingular,
+          unitPlural: row.unitPlural,
+        });
   if (!text && reading.warningPercent === undefined) return null;
   return (
     <div className="space-y-1 text-xs text-muted-foreground">

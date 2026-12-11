@@ -54,7 +54,13 @@ describe('projectUsage', () => {
 
 describe('getUsageOutlook', () => {
   it.each([[1000, 0], [1030, 30]])('states the wall as a fact at %s', (used, overBy) => {
-    expect(getUsageOutlook({ ...base, used })).toEqual({ kind: 'reached', overBy });
+    expect(getUsageOutlook({ ...base, used })).toEqual({ kind: 'reached', target: 'grant', overBy });
+  });
+  it.each([[125, 0], [140, 15]])('names the tolerated ceiling at %s used against 100 granted', (used, overBy) => {
+    expect(getUsageOutlook({ ...base, limit: 100, limitCapExceededOveragePercent: 25, used })).toEqual({ kind: 'reached', target: 'ceiling', overBy });
+  });
+  it('keeps the grant and its next ceiling distinct exactly at a soft grant', () => {
+    expect(getUsageOutlook({ ...base, limit: 100, used: 100, limitCapExceededOveragePercent: 25 })).toMatchObject({ target: 'grant', crossing: { kind: 'REACHED' }, ceilingAfterGrant: { kind: 'ON' } });
   });
   it('aims at the ceiling inside tolerance', () => {
     expect(getUsageOutlook({ ...base, used: 1050, limitCapExceededOveragePercent: 10 })).toMatchObject({ kind: 'pace', target: 'ceiling', crossing: { kind: 'ON' }, ceilingAfterGrant: null });
@@ -72,7 +78,7 @@ describe('getUsageOutlook', () => {
     expect(getUsageOutlook({ ...base, used: 1200, now: Date.parse('2026-12-02T00:00:00Z') })).toEqual({ kind: 'none', reason: 'window-ended' });
   });
   it('states a lifetime wall as a fact, without projecting a date', () => {
-    expect(getUsageOutlook({ ...base, used: 1000, windowStart: null, windowEnd: null })).toEqual({ kind: 'reached', overBy: 0 });
+    expect(getUsageOutlook({ ...base, used: 1000, windowStart: null, windowEnd: null })).toEqual({ kind: 'reached', target: 'grant', overBy: 0 });
   });
   it('explains a lifetime counter instead of dating it', () => {
     expect(getUsageOutlook({ ...base, windowStart: null })).toEqual({ kind: 'none', reason: 'lifetime' });
