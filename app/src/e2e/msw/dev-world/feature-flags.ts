@@ -164,7 +164,7 @@ function createAttentionFlags(): FeatureFlagRecord[] {
       ],
     }),
     make('quiet-access', 'Quiet Access'),
-    make('license-version', 'Licence Version Access', {
+    make('license-version', 'License Version Access', {
       targetings: [
         {
           name: 'Enterprise v2',

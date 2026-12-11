@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { FeatureFlag } from '@/api-client';
+import { testI18n } from '@/__tests__/test-i18n';
 import { useState } from 'react';
 import type { DashboardSummaryRange } from '@/domains/instance-standing';
 import type { SignalFilter } from '../../logic/flag-signals';
@@ -31,9 +32,15 @@ function mount(viewMode: 'list' | 'table' = 'table', signal?: SignalFilter) {
   const client = new QueryClient();
   return render(<QueryClientProvider client={client}><FeatureFlagList featureFlags={flags} viewMode={viewMode} onViewModeChange={vi.fn()} range="30d" onRangeChange={vi.fn()} onSignalChange={onSignalChange} signal={signal} /></QueryClientProvider>);
 }
-beforeEach(() => { state.evaluations = { status: 'unavailable' }; state.vouchers = false; state.allowed = true; onSignalChange.mockReset(); });
+beforeEach(async () => { await testI18n.changeLanguage('en'); state.evaluations = { status: 'unavailable' }; state.vouchers = false; state.allowed = true; onSignalChange.mockReset(); });
 
 describe('optional readings on the flag list', () => {
+  it.each([['en', 'only 1 day,'], ['fr', 'que 1 jour,']])('uses the singular retained day in %s', async (language, text) => {
+    await testI18n.changeLanguage(language);
+    state.evaluations = { status: 'ready', isRefreshing: false, window: { range: '30d', days: 30, auditTrailDays: 1, auditTrailFrom: '2026-12-11T00:00:00Z', from: '', to: '', usageHistoryDays: 30, usageHistoryFrom: '' }, evaluationOf: () => undefined };
+    mount();
+    expect(screen.getByTestId('flag-period-30d')).toHaveTextContent(text);
+  });
   it('hides the period only when the session may not read the summary', () => {
     state.allowed = false;
     mount();

@@ -5,9 +5,9 @@ import type { Voucher } from '@/api-client';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { VoucherStatusBadge } from '@/domains/billing';
-import { formatDateTime } from '@/lib/format-date';
+import { formatDate } from '@/lib/format-date';
 import type { FlagReading } from '../logic/flag-signals';
-import { grantingVouchers } from '../logic/flag-signals';
+import { activeVariantGrants, grantingVouchers } from '../logic/flag-signals';
 import { variantsServedBy } from '../rollout/logic/flag-serving';
 import { FlagRuleLadder } from './flag-rule-ladder';
 import { FlagSignalBadges } from './flag-signal-badges';
@@ -15,9 +15,10 @@ import { FlagEvaluationDisplay } from './flag-evaluation-display';
 
 const TEXT = 'Pages.FeatureFlags.Attention.detail';
 const utcDate = (value: string) =>
-  formatDateTime(value, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
+  formatDate(value, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
     timeZone: 'UTC',
   });
 
@@ -30,9 +31,7 @@ function FlagVariantsReading({
 }) {
   const { t } = useTranslation();
   const { flag } = reading;
-  const grants = grantingVouchers(flag, vouchers ?? []).filter(
-    (voucher) => voucher.status === 'ACTIVE',
-  );
+  const grants = grantingVouchers(flag, vouchers ?? []);
   const renderVariant = (
     variant: NonNullable<typeof flag.variants>[number],
   ) => {
@@ -43,9 +42,8 @@ function FlagVariantsReading({
       variantsServedBy(rule).includes(variant.name) ? [index + 1] : [],
     );
     const granting = grants.filter((voucher) =>
-      voucher.flagGrants.some(
-        (grant) =>
-          grant.flagSlug === flag.slug && grant.variant === variant.name,
+      activeVariantGrants(flag, [voucher]).some(
+        (grant) => grant.variant === variant.name,
       ),
     );
     const renderRule = (position: number) => (

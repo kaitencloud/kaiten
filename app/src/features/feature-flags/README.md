@@ -13,16 +13,16 @@ The variants editor, the targeting editor and the rollout controls are folders o
 
 ## Routes
 
-| Path                                                                 | Route file                                                                                       |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `/feature-flags` (search `view`, `range`, `signal`; defaults `table`, `30d`, no signal) | `app/src/routes/feature-flags/index.tsx`                                                         |
-| `/feature-flags/new`                                                 | `app/src/routes/feature-flags/new/index.tsx`                                                     |
-| `/feature-flags/$featureFlagSlug` (Overview tab)                     | `app/src/routes/feature-flags/$featureFlagSlug/route.tsx` (layout) and `index.tsx`               |
-| `/feature-flags/$featureFlagSlug?mode=configure`                     | the same layout, which renders the configure page (variants, default strategy, targeting rules) instead of the detail page |
-| `/feature-flags/$featureFlagSlug/variants`                           | `app/src/routes/feature-flags/$featureFlagSlug/variants.tsx`                                     |
-| `/feature-flags/$featureFlagSlug/targeting`                          | `app/src/routes/feature-flags/$featureFlagSlug/targeting.tsx`                                    |
-| `/feature-flags/$featureFlagSlug/evaluation`                         | `app/src/routes/feature-flags/$featureFlagSlug/evaluation.tsx`                                   |
-| `/feature-flags/$featureFlagSlug/audit-trail`                        | `app/src/routes/feature-flags/$featureFlagSlug/audit-trail.tsx`, which redirects to the Overview |
+| Path                                                                                    | Route file                                                                                                                 |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `/feature-flags` (search `view`, `range`, `signal`; defaults `table`, `30d`, no signal) | `app/src/routes/feature-flags/index.tsx`                                                                                   |
+| `/feature-flags/new`                                                                    | `app/src/routes/feature-flags/new/index.tsx`                                                                               |
+| `/feature-flags/$featureFlagSlug` (Overview tab)                                        | `app/src/routes/feature-flags/$featureFlagSlug/route.tsx` (layout) and `index.tsx`                                         |
+| `/feature-flags/$featureFlagSlug?mode=configure`                                        | the same layout, which renders the configure page (variants, default strategy, targeting rules) instead of the detail page |
+| `/feature-flags/$featureFlagSlug/variants`                                              | `app/src/routes/feature-flags/$featureFlagSlug/variants.tsx`                                                               |
+| `/feature-flags/$featureFlagSlug/targeting`                                             | `app/src/routes/feature-flags/$featureFlagSlug/targeting.tsx`                                                              |
+| `/feature-flags/$featureFlagSlug/evaluation`                                            | `app/src/routes/feature-flags/$featureFlagSlug/evaluation.tsx`                                                             |
+| `/feature-flags/$featureFlagSlug/audit-trail`                                           | `app/src/routes/feature-flags/$featureFlagSlug/audit-trail.tsx`, which redirects to the Overview                           |
 
 The detail layout loads the flag in `beforeLoad` and in `loader`, and sets the breadcrumb title to the flag name. `mode` accepts only `configure`. The API cannot filter audit events by flag, so a flag has no audit tab. The URL still resolves.
 
@@ -73,6 +73,7 @@ Text uses the `Pages.FeatureFlags.*` keys, plus `Features.Targeting.*` and `Feat
 
 ## Data
 
+- **Serving.** Conditional rules and the default have separate outcome text. A zero-positive-weight rule is skipped; an empty default answers no variant. Disabled flags ignore voucher serving when reporting unused variants. Voucher dates are UTC calendar dates, without a clock time.
 - **List.** `featureFlagsQueryOptions` is `allFeatureFlagsOptions()` from `app/src/lib/api/all-pages-query-options.ts`: the query key of the generated `getFeatureFlagsOptions()`, with a `queryFn` that walks every page. The route loader calls `ensureQueryData` on it.
 - **Detail.** `featureFlagQueryOptions(featureFlagSlug)` is the generated `getFeatureFlagOptions`. The detail layout reads it in `beforeLoad` and `loader` and with `useSuspenseQuery`.
 - **Mutations.** `createFeatureFlagMutation` comes from `@/api-client/@tanstack/react-query.gen`. The update endpoint is a full `PUT`: the switch on a card, the fields edited in place on the detail page (`useSaveFeatureFlagFields`) and the configure form each go through `saveFeatureFlagOnFresh` (`queries/feature-flag-save.ts`), which reads the flag again and puts only what was changed on top of it, so a switch flipped from the list does not take back the rules another tab saved. The metadata is merged key by key (a beta stage set in place does not take back an owner or a codegen fallback written elsewhere meanwhile) (see [forms](../../../docs/03-patterns/forms.md#updating-an-object-the-api-replaces-as-a-whole)). `evaluateFlagMutation` (`POST /ofrep/v1/evaluate/flags/{key}`, where the key is the flag slug) backs the Try it dialog.
@@ -108,7 +109,7 @@ The API requires `read:feature_flags` to list, read and evaluate flags and to re
 
 The voucher catalogue is shared through `vouchersQueryOptions` and `useVouchers()` of `@/domains/billing`, across every page, gated by billing and `read:vouchers`. A refusal or failure silently removes voucher signals, their count and the detail block. Unused variants mean none of the rules, default or known ACTIVE vouchers serves them; unavailable grants cannot establish global non-use.
 
-`logic/flag-signals.ts` owns each named predicate and its weight. A disabled flag retains only configuration signals. The highest weight plus a hundredth per additional signal decides rank. Each affected rule or valid ACTIVE voucher contributes separately; badges group the categories and filter counts count a flag only once. A licence-version signal is a reading of the CEL text naming `__kaiten.license.slug`, not a parse or an evaluation; `familySlug` is the stable key.
+`logic/flag-signals.ts` owns each named predicate and its weight. A disabled flag retains only configuration signals. The highest weight plus a hundredth per additional signal decides rank. Each affected rule or valid ACTIVE voucher contributes separately; badges group the categories and filter counts count a flag only once. A license-version signal is a reading of the CEL text naming `__kaiten.license.slug`, not a parse or an evaluation; `familySlug` is the stable key.
 
 ### Detail page
 

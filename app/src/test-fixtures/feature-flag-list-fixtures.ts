@@ -79,7 +79,7 @@ export function createFeatureFlagAttentionSeed(
         { name: 'preview', value: true, description: 'Not served' },
       ],
     }),
-    makeFlag('license-version', 'Licence Version Access', {
+    makeFlag('license-version', 'License Version Access', {
       targetings: [
         {
           name: 'Enterprise v2',

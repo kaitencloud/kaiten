@@ -1,6 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vite-plus/test';
+import { beforeEach, describe, expect, it } from 'vite-plus/test';
+import { testI18n } from '@/__tests__/test-i18n';
+import { FlagRuleLadder } from '../flag-rule-ladder';
 import type { FeatureFlag, Voucher } from '@/api-client';
 import { useBillingTexts } from '@/test-fixtures/billing-test-support';
 import { useFixedDate } from '@/test-fixtures/fixed-date';
@@ -23,7 +25,27 @@ function mount(hasEvaluations: boolean, vouchers?: Voucher[]) {
   const reading = readFlag({ flag, now: NOW, vouchers: vouchers ?? [], evaluation: hasEvaluations ? { count: 0, since: '2026-11-12T00:00:00Z', ratio: 0 } : undefined });
   return render(<FlagCardReading reading={reading} now={NOW} vouchers={vouchers} />);
 }
+beforeEach(async () => { await testI18n.changeLanguage('en'); });
 describe('a flag card reading', () => {
+  it.each([['en', 'Serves on', 'off to everyone else'], ['fr', 'Sert on', 'off pour tous les autres']])('distinguishes a conditional rule from the default in %s', async (language, rule, fallback) => {
+    await testI18n.changeLanguage(language);
+    render(<FlagRuleLadder flag={flag} now={NOW} />);
+    expect(screen.getByText(rule)).toBeVisible();
+    expect(screen.getByText(fallback)).toBeVisible();
+  });
+  it.each([['en', 'Skipped: no positive weight', 'No variant: the default has no positive weight'], ['fr', 'Ignorée : aucun poids positif', 'Aucune variante : le défaut n’a aucun poids positif']])('distinguishes an empty rule from an empty default in %s', async (language, skipped, unanswered) => {
+    await testI18n.changeLanguage(language);
+    const empty = { type: 'rollout_percentage' as const, distribution: { on: 0, off: -1 } };
+    render(<FlagRuleLadder flag={{ ...flag, targetings: [{ ...empty, name: 'Empty', rule: 'true' }], default_variant: empty }} now={NOW} />);
+    expect(screen.getByText(skipped)).toBeVisible();
+    expect(screen.getByText(unanswered)).toBeVisible();
+  });
+  it.each([['en', 1, '1 redemption'], ['en', 2, '2 redemptions'], ['fr', 1, '1 utilisation'], ['fr', 2, '2 utilisations']] as const)('pluralizes voucher uses in %s for %s', async (language, count, text) => {
+    await testI18n.changeLanguage(language);
+    mount(true, [{ ...voucher, redemptionsCount: count }]);
+    await userEvent.click(screen.getByRole('button'));
+    expect(screen.getByText(text)).toBeVisible();
+  });
   it('shows the actual share when both dated steps serve the same variant', () => {
     const same = { ...flag, targetings: [{ type: 'rollout_date' as const, name: 'Same variant', rule: 'true', start: { variant: 'on', percentage: 20, date: '2026-12-01T10:00:00Z' }, end: { variant: 'on', percentage: 60, date: '2026-12-21T10:00:00Z' } }] };
     const reading = readFlag({ flag: same, now: NOW, vouchers: [] });
@@ -34,7 +56,7 @@ describe('a flag card reading', () => {
     const repeated = { ...flag, targetings: ['First', 'Second'].map((name) => ({ type: 'basic' as const, name, rule: "__kaiten.license.slug == 'premium-v3'", variant: 'on' })) };
     const reading = readFlag({ flag: repeated, now: NOW, vouchers: [] });
     render(<FlagCardReading reading={reading} now={NOW} vouchers={[]} />);
-    const badges = screen.getAllByText('Names a licence version');
+    const badges = screen.getAllByText('Names a license version');
     expect(badges).toHaveLength(1);
     await userEvent.hover(badges[0]);
     expect(await screen.findByRole('tooltip')).toHaveTextContent('First, Second');
@@ -75,5 +97,9 @@ describe('a flag card reading', () => {
     expect(screen.getByText('This flag is disabled: voucher grants do not turn it on.')).toBeVisible();
     expect(screen.getByText(/Starts Nov 1, 2026/)).toBeVisible();
     expect(screen.getByText(/Expires Dec 31, 2026/)).toBeVisible();
+    expect(screen.getByText(/Starts Nov 1, 2026/)).not.toHaveTextContent(/\d{1,2}:\d{2}/);
+    expect(screen.getByText(/Expires Dec 31, 2026/)).not.toHaveTextContent(/\d{1,2}:\d{2}/);
+    expect(screen.queryByText('Granted by Pilot boost')).not.toBeInTheDocument();
+    expect(screen.getByText('Served by nothing')).toBeVisible();
   });
 });

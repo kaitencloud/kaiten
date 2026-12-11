@@ -28,7 +28,7 @@ test('attention is the default order, with name ties and all headers sortable', 
     'Historical Access',
     'Quiet Access',
     'Audit Format v2',
-    'Licence Version Access',
+    'License Version Access',
     'Unused Variant',
   ]);
   await expect(
