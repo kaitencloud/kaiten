@@ -338,4 +338,3 @@ describe('useInstanceSignals when the period changes', () => {
     expect(result.current.standing.isRefreshing).toBe(false);
   });
 });
-

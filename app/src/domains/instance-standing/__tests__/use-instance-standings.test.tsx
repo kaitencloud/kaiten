@@ -356,4 +356,3 @@ describe('useInstanceStandings when the period changes', () => {
     });
   });
 });
-
