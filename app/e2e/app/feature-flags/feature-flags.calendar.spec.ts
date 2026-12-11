@@ -143,10 +143,18 @@ test('the combined model summary covers the exact flag catalogue', () => {
     expect(summary.evaluations).toBe(
       summary.perFlag.reduce((total, flag) => total + flag.evaluations, 0),
     );
-    expect(summary.notEvaluated).toBe(
-      summary.perFlag.filter((flag) => flag.enabled && flag.evaluations === 0)
-        .length,
+    const flagsWithoutEvaluations = flags.filter(
+      (flag) =>
+        !flag.enabled ||
+        flag.slug === 'quiet-access' ||
+        (flag.slug === 'historical-access' && range !== '90d'),
     );
+    expect(summary.notEvaluated).toBe(flagsWithoutEvaluations.length);
+    expect(
+      summary.perFlag
+        .filter((row) => row.evaluations === 0)
+        .map((row) => row.slug),
+    ).toEqual(flagsWithoutEvaluations.map((flag) => flag.slug));
   }
 });
 

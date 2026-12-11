@@ -537,9 +537,7 @@ export function createRolloutCalendarFeatureFlagsModel() {
     summary.featureFlags = {
       total: featureFlags.length,
       enabled: featureFlags.filter((flag) => flag.enabled).length,
-      notEvaluated: perFlag.filter(
-        (flag) => flag.enabled && flag.evaluations === 0,
-      ).length,
+      notEvaluated: perFlag.filter((flag) => flag.evaluations === 0).length,
       evaluations: perFlag.reduce((total, flag) => total + flag.evaluations, 0),
       perFlag,
     };

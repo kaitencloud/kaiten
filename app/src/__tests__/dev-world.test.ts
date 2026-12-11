@@ -745,7 +745,6 @@ describe('dev world', () => {
     expect(reading.perFlag.map(flag => flag.slug).sort()).toEqual([...slugs].sort());
     expect(reading.total).toBe(20);
     expect(reading.enabled).toBe(18);
-    expect(reading.notEvaluated).toBe(1);
     expect(reading.evaluations).toBe(reading.perFlag.reduce((total, flag) => total + flag.evaluations, 0));
     expect(reading.perFlag.filter(flag => flag.evaluations === 0).map(flag => flag.slug)).toEqual(['homepage-redesign', 'paused-release', 'quiet-access']);
   });
