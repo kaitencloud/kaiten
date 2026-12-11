@@ -1,6 +1,6 @@
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ConnectorMeta, ConnectorStatus } from '../types';
 
@@ -55,6 +55,15 @@ export function StatusBadge({ status }: { status: ConnectorStatus }) {
       <Badge className="gap-1 border-success-subtle-foreground/30 bg-success-subtle text-success-subtle-foreground">
         <CheckCircle2 className="size-3" />
         {t('Pages.Integrations.Connectors.Status.connected')}
+      </Badge>
+    );
+  }
+
+  if (status === 'lost') {
+    return (
+      <Badge className="gap-1 border-warning-subtle-foreground/30 bg-warning-subtle text-warning-subtle-foreground">
+        <TriangleAlert className="size-3" />
+        {t('Pages.Integrations.Connectors.Status.lost')}
       </Badge>
     );
   }

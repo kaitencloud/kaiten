@@ -79,6 +79,29 @@ describe('the Stripe tile of the catalog', () => {
     expect(open).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a lost connection among the connected ones, says it is lost and leads to its page to reconnect it', async () => {
+    standing('appLost');
+    const open = renderCatalog();
+
+    const section = (
+      await screen.findByRole('heading', { name: /Connected/ })
+    ).closest('section');
+    if (!(section instanceof HTMLElement)) {
+      throw new Error('The connected section is missing');
+    }
+    await within(section).findByText('Stripe');
+    const card = await stripeTile();
+    expect(within(card).getByText('Connection lost')).toBeInTheDocument();
+    expect(
+      within(card).getByText('Invoices wait until it is reconnected'),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      within(card).getByRole('button', { name: 'Reconnect' }),
+    );
+
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
   it('says under its name why Stripe cannot be connected, and offers no way to try', async () => {
     standing('vaultMissing');
     const open = renderCatalog();

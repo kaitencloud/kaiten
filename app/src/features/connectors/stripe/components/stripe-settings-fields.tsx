@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ProviderStanding } from '@/domains/billing';
 import { STRIPE_TAX_BEHAVIORS, type StripeTaxBehavior } from '../constants';
-import { getKeyMode } from '../utils/stripe-settings';
+import { getKeyMode, type StripeSettings } from '../utils/stripe-settings';
 
 // One word for each way Kaiten's amounts relate to tax: a way the connector adds
 // fails the type check until it reads in both languages.
@@ -14,24 +14,28 @@ const TAX_BEHAVIOR_LABEL_KEYS = {
 } as const satisfies Record<StripeTaxBehavior, string>;
 
 type StripeSettingsFieldsProps = {
+  /** What connects Stripe is stored (a key, or the Stripe App's authorization): an empty key keeps it. */
+  credentialOnFile: boolean;
   disabled: boolean;
   /** The form of the card, typed by `useAppForm`. */
   form: any;
-  /** A key is stored: the field says so, and an empty one keeps it. */
-  keyOnFile: boolean;
+  /** What is stored: says whether the credential on file is a key or the Stripe App. */
+  settings: StripeSettings;
   standing: ProviderStanding | undefined;
 };
 
 /**
  * The fields of the connection. The key is a password field (a secret typed once),
  * whose hint says which account the key being typed reaches, and which account the
- * stored one does when the connector is on; the options say how invoices are built
- * and pushed.
+ * stored one does when the connector is on; connected through the Stripe App, it says
+ * so, and that a key typed replaces it. The options say how invoices are built and
+ * pushed.
  */
 export function StripeSettingsFields({
+  credentialOnFile,
   disabled,
   form,
-  keyOnFile,
+  settings,
   standing,
 }: StripeSettingsFieldsProps) {
   const { t } = useTranslation();
@@ -43,8 +47,11 @@ export function StripeSettingsFields({
       : undefined;
 
   function keyPlaceholder() {
-    if (!keyOnFile) {
+    if (!credentialOnFile) {
       return t('Pages.Integrations.Connectors.Stripe.Settings.keyPlaceholder');
+    }
+    if (!settings.keyOnFile) {
+      return t('Pages.Integrations.Connectors.Stripe.Settings.appPlaceholder');
     }
 
     return storedMode
@@ -78,7 +85,7 @@ export function StripeSettingsFields({
             disabled={disabled}
             label={t('Pages.Integrations.Connectors.Stripe.Settings.keyLabel')}
             placeholder={keyPlaceholder()}
-            required={!keyOnFile}
+            required={!credentialOnFile}
             type="password"
           />
         )}

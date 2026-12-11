@@ -8,6 +8,7 @@ import { Page, PageActionsMenu, type PageMenuAction } from '@/functionals/page';
 import { cn } from '@/lib/utils';
 import { ConnectorTile, StatusBadge } from '../../components/connector-tile';
 import { STRIPE_CONNECTOR, stripeDashboardUrl } from '../constants';
+import { getStripeStatus } from '../utils/stripe-status';
 import { StripeDisconnectDialog } from './stripe-disconnect-dialog';
 
 type StripeHeaderProps = {
@@ -15,6 +16,8 @@ type StripeHeaderProps = {
   mayDisconnect?: boolean;
   /** Where Stripe stands; none while that is not known yet. */
   standing: ProviderStanding | undefined;
+  /** Connected through the Stripe App rather than with a key. */
+  throughApp?: boolean;
 };
 
 /** Which account the connection reaches, in words, beside the badge that says it is connected. */
@@ -47,43 +50,51 @@ function ModeBadge({ livemode }: { livemode: boolean | undefined }) {
 /**
  * The title of the Stripe page: the tile, whether it is connected and to which
  * account, what Kaiten and Stripe each do, and the actions of the session (a
- * link to the dashboard of that account, and the button that disconnects).
+ * link to the dashboard of that account, and the button that disconnects). A lost
+ * connection is still on: it can be disconnected, and reaches no account to open.
  */
-export function StripeHeader({ mayDisconnect, standing }: StripeHeaderProps) {
+export function StripeHeader({
+  mayDisconnect,
+  standing,
+  throughApp = false,
+}: StripeHeaderProps) {
   const { t } = useTranslation();
   const connected = standing?.state === 'connected';
+  const on = connected || standing?.state === 'lost';
   const livemode =
     standing?.state === 'connected' ? standing.livemode : undefined;
   const [disconnecting, setDisconnecting] = useState(false);
   // On a phone the actions sit in the top bar's menu instead of a line of
   // buttons of their own under the title.
-  const menuActions: PageMenuAction[] = connected
-    ? [
-        {
-          id: 'open-in-stripe',
-          label: t('Pages.Integrations.Connectors.Stripe.openInStripe'),
-          icon: ExternalLink,
-          onSelect: () => {
-            window.open(
-              stripeDashboardUrl(livemode),
-              '_blank',
-              'noopener,noreferrer',
-            );
+  const menuActions: PageMenuAction[] = [
+    ...(connected
+      ? [
+          {
+            id: 'open-in-stripe',
+            label: t('Pages.Integrations.Connectors.Stripe.openInStripe'),
+            icon: ExternalLink,
+            onSelect: () => {
+              window.open(
+                stripeDashboardUrl(livemode),
+                '_blank',
+                'noopener,noreferrer',
+              );
+            },
           },
-        },
-        ...(mayDisconnect
-          ? [
-              {
-                id: 'disconnect',
-                label: t('Pages.Integrations.Connectors.Stripe.disconnect'),
-                icon: Trash2,
-                destructive: true,
-                onSelect: () => setDisconnecting(true),
-              },
-            ]
-          : []),
-      ]
-    : [];
+        ]
+      : []),
+    ...(on && mayDisconnect
+      ? [
+          {
+            id: 'disconnect',
+            label: t('Pages.Integrations.Connectors.Stripe.disconnect'),
+            icon: Trash2,
+            destructive: true,
+            onSelect: () => setDisconnecting(true),
+          },
+        ]
+      : []),
+  ];
 
   return (
     <Page.Header>
@@ -95,15 +106,7 @@ export function StripeHeader({ mayDisconnect, standing }: StripeHeaderProps) {
           <Page.TitleRow>
             <Page.Title>{STRIPE_CONNECTOR.name}</Page.Title>
             {standing ? (
-              <StatusBadge
-                status={
-                  connected
-                    ? 'connected'
-                    : standing.state === 'available'
-                      ? 'available'
-                      : 'unavailable'
-                }
-              />
+              <StatusBadge status={getStripeStatus(standing).status} />
             ) : null}
             {connected ? <ModeBadge livemode={livemode} /> : null}
             <PageActionsMenu actions={menuActions} />
@@ -113,33 +116,38 @@ export function StripeHeader({ mayDisconnect, standing }: StripeHeaderProps) {
           </Page.Subtitle>
         </Page.Heading>
       </Page.Leading>
-      {connected ? (
+      {connected || (on && mayDisconnect) ? (
         <Page.Actions className="max-md:hidden">
           <div className="flex items-center gap-2">
-            <Button
-              nativeButton={false}
-              render={
-                <a
-                  href={stripeDashboardUrl(livemode)}
-                  rel="noopener noreferrer"
-                  target="_blank"
-                >
-                  <ExternalLink />
-                  {t('Pages.Integrations.Connectors.Stripe.openInStripe')}
-                </a>
-              }
-              role="link"
-              size="sm"
-              variant="outline"
-            />
-            {mayDisconnect ? <StripeDisconnectDialog /> : null}
+            {connected ? (
+              <Button
+                nativeButton={false}
+                render={
+                  <a
+                    href={stripeDashboardUrl(livemode)}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    <ExternalLink />
+                    {t('Pages.Integrations.Connectors.Stripe.openInStripe')}
+                  </a>
+                }
+                role="link"
+                size="sm"
+                variant="outline"
+              />
+            ) : null}
+            {mayDisconnect ? (
+              <StripeDisconnectDialog throughApp={throughApp} />
+            ) : null}
           </div>
         </Page.Actions>
       ) : null}
-      {connected && mayDisconnect ? (
+      {on && mayDisconnect ? (
         <StripeDisconnectDialog
           open={disconnecting}
           onOpenChange={setDisconnecting}
+          throughApp={throughApp}
         />
       ) : null}
     </Page.Header>

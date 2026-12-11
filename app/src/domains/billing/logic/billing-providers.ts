@@ -31,6 +31,10 @@ export type ProviderUnavailableReason =
 /**
  * Where a provider stands for the organization:
  * - `connected`: its connector is active, and `livemode` says which account it reaches;
+ * - `lost`: its connector is active and reaches nothing any more. Only a connection
+ *   made through OAuth, which Kaiten Cloud offers, is ever lost: the provider refused
+ *   to renew Kaiten's access (the app was uninstalled, or its access revoked), or the
+ *   renewed access could not be saved. Invoices wait until it is connected again;
  * - `available`: it can be connected here and is not;
  * - `unavailable`: it cannot be connected, for a reason the page says;
  * - `unlisted`: the API does not list it at all (a release older than the provider,
@@ -39,6 +43,7 @@ export type ProviderUnavailableReason =
 export type ProviderStanding =
   | { state: 'available' }
   | { livemode?: boolean; state: 'connected' }
+  | { state: 'lost' }
   | { reason: ProviderUnavailableReason; state: 'unavailable' }
   | { state: 'unlisted' };
 
@@ -53,7 +58,9 @@ export function findBillingProvider(
 /**
  * Whether the organization can use a provider: it is connected, or it may be.
  * A connected provider that is no longer available (the plan changed) stays
- * usable, since the invoices already issued through it still route there.
+ * usable, since the invoices already issued through it still route there. A lost
+ * one stays offered as well: it can be connected again, and is offered as one
+ * that is not connected is.
  */
 export function isProviderOffered(provider: BillingProvider | undefined) {
   return Boolean(provider && (provider.connected || provider.available));
@@ -68,6 +75,11 @@ export function getProviderStanding(
   }
   if (provider.connected) {
     return { livemode: provider.livemode ?? undefined, state: 'connected' };
+  }
+  // A lost connection is not connected, and is still where the organization's
+  // invoices go: it is no free slot to connect, whatever `available` says.
+  if (provider.connectionLost) {
+    return { state: 'lost' };
   }
   if (provider.available) {
     return { state: 'available' };

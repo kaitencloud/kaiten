@@ -1,4 +1,3 @@
-import { STRIPE_CONNECTOR_NAME } from '@/domains/billing';
 import type { GetAttioSyncedRecordsQuery } from '@/api-client/graphql/graphql';
 import { ATTIO_CONNECTOR_NAME } from '@/domains/crm-sync';
 import { AuditTrailAppModel } from '../../../../e2e/app/_support/model/audit-trail-app-model';
@@ -42,7 +41,11 @@ import {
   createAiUsages,
   withAiUsages,
 } from './ai';
-import { createBillingCapabilities, createBillingInvoices } from './billing';
+import {
+  createBillingCapabilities,
+  createBillingInvoices,
+  storedStripeConnection,
+} from './billing';
 import {
   createBillingBlocks,
   createBillingSubscriptions,
@@ -293,25 +296,10 @@ export function createDevMockConfig({
     ).serializeForMsw(),
     billing: billing.serializeForMsw(),
     connectors: new ConnectorAppModel({
-      // Saved with a restricted key of a test account, and active: what routes to
-      // Stripe (Acme US) keeps it from being disconnected.
-      stripe:
-        stripe === 'connected' || stripe === 'connectedLive'
-          ? {
-              activated: true,
-              livemode: stripe === 'connectedLive',
-              settings: {
-                configured: true,
-                connector_name: STRIPE_CONNECTOR_NAME,
-                settings: {
-                  autoFinalize: true,
-                  automaticTax: false,
-                  stripeSecretKey: '***',
-                  taxBehavior: 'EXCLUSIVE',
-                },
-              },
-            }
-          : undefined,
+      // Saved with a restricted key of a test account, or through Kaiten Cloud's
+      // Stripe App, and active: what routes to Stripe (Acme US) keeps it from
+      // being disconnected.
+      stripe: storedStripeConnection(stripe),
       syncedRecords: syncedWithAttio(world),
     }).serializeForMsw(),
     customers: new CustomerAppModel({
