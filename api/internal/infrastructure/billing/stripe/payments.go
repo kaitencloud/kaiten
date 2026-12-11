@@ -29,7 +29,7 @@ var requiresAction = map[string]bool{
 // unknown, and the same call (same key) is retried. An invoice already paid,
 // or a customer without a default payment method, answers without a charge.
 func (a *Adapter) Pay(ctx context.Context, ref provider.Ref, externalInvoiceID string, in provider.NormalizedInvoice) (provider.PaymentOutcome, error) {
-	sc, _, err := a.connect(ref)
+	sc, _, err := a.connect(ctx, ref)
 	if err != nil {
 		return provider.PaymentOutcome{}, err
 	}
@@ -114,7 +114,7 @@ func (a *Adapter) Pay(ctx context.Context, ref provider.Ref, externalInvoiceID s
 // Checkout creates it (customer_creation=always), with the e-mail given, and
 // the return URL is the caller's as it is (§12.9 step 1).
 func (a *Adapter) CreateSetupSession(ctx context.Context, ref provider.Ref, session provider.SetupSession) (provider.SetupSessionLink, error) {
-	sc, _, err := a.connect(ref)
+	sc, _, err := a.connect(ctx, ref)
 	if err != nil {
 		return provider.SetupSessionLink{}, err
 	}
@@ -157,7 +157,7 @@ func (a *Adapter) CreateSetupSession(ctx context.Context, ref provider.Ref, sess
 // StampCustomer implements provider.Adapter: the metadata is merged into the
 // customer's.
 func (a *Adapter) StampCustomer(ctx context.Context, ref provider.Ref, externalCustomerID string, metadata map[string]string, idempotencyKey string) error {
-	sc, _, err := a.connect(ref)
+	sc, _, err := a.connect(ctx, ref)
 	if err != nil {
 		return err
 	}
@@ -182,7 +182,7 @@ func withSessionID(returnURL string) string {
 
 // GetSetupSession implements provider.Adapter.
 func (a *Adapter) GetSetupSession(ctx context.Context, ref provider.Ref, sessionID string) (provider.SetupSessionResult, error) {
-	sc, _, err := a.connect(ref)
+	sc, _, err := a.connect(ctx, ref)
 	if err != nil {
 		return provider.SetupSessionResult{}, err
 	}
@@ -212,7 +212,7 @@ func (a *Adapter) GetSetupSession(ctx context.Context, ref provider.Ref, session
 // CreateBillingPortalSession implements provider.Adapter: Stripe's hosted
 // portal, where the customer manages payment methods and invoices.
 func (a *Adapter) CreateBillingPortalSession(ctx context.Context, ref provider.Ref, externalCustomerID, returnURL string) (string, error) {
-	sc, _, err := a.connect(ref)
+	sc, _, err := a.connect(ctx, ref)
 	if err != nil {
 		return "", err
 	}
@@ -228,7 +228,7 @@ func (a *Adapter) CreateBillingPortalSession(ctx context.Context, ref provider.R
 // DetachPaymentMethod implements provider.Adapter. A payment method already
 // detached, or unknown, is a success.
 func (a *Adapter) DetachPaymentMethod(ctx context.Context, ref provider.Ref, externalPaymentMethodID string) error {
-	sc, _, err := a.connect(ref)
+	sc, _, err := a.connect(ctx, ref)
 	if err != nil {
 		return err
 	}
@@ -240,7 +240,7 @@ func (a *Adapter) DetachPaymentMethod(ctx context.Context, ref provider.Ref, ext
 
 // DefaultPaymentMethod implements provider.Adapter.
 func (a *Adapter) DefaultPaymentMethod(ctx context.Context, ref provider.Ref, externalCustomerID string) (*provider.PaymentMethod, error) {
-	sc, _, err := a.connect(ref)
+	sc, _, err := a.connect(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -278,7 +278,7 @@ func (a *Adapter) defaultPaymentMethod(ctx context.Context, sc *stripego.Client,
 // SetDefaultPaymentMethod implements provider.Adapter: the payment method,
 // attached to the customer, becomes the one Stripe charges invoices to.
 func (a *Adapter) SetDefaultPaymentMethod(ctx context.Context, ref provider.Ref, externalCustomerID, externalPaymentMethodID string) (provider.PaymentMethod, error) {
-	sc, _, err := a.connect(ref)
+	sc, _, err := a.connect(ctx, ref)
 	if err != nil {
 		return provider.PaymentMethod{}, err
 	}

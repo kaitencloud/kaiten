@@ -52,6 +52,10 @@ type Options struct {
 	SendAfterFinalize bool
 	// Now is the adapter's clock; time.Now when nil.
 	Now func() time.Time
+	// OAuth supplies the access token of an OAUTH connection. Nil in Core,
+	// where such a connection is not connected (oauth_not_offered); the Cloud
+	// edition sets it through server.Dependencies.Stripe (CR-003).
+	OAuth OAuthTokens
 }
 
 // Adapter is the Stripe provider.
@@ -87,24 +91,30 @@ func (*Adapter) Capabilities() provider.Capabilities {
 
 // client is a Stripe client for one account. The library never retries:
 // billing owns retries, and a library retry would hide a fault from it.
-func (a *Adapter) client(settings *Settings) *stripego.Client {
+func (a *Adapter) client(bearer string, httpClient *http.Client) *stripego.Client {
 	config := &stripego.BackendConfig{
 		MaxNetworkRetries: stripego.Int64(0),
 		LeveledLogger:     &stripego.LeveledLogger{Level: stripego.LevelNull},
-		HTTPClient:        a.opts.HTTPClient,
+		HTTPClient:        httpClient,
 	}
 	if a.opts.BaseURL != "" {
 		config.URL = stripego.String(a.opts.BaseURL)
 	}
-	return stripego.NewClient(settings.SecretKey, stripego.WithBackends(stripego.NewBackendsWithConfig(config)))
+	return stripego.NewClient(bearer, stripego.WithBackends(stripego.NewBackendsWithConfig(config)))
 }
 
-func (a *Adapter) connect(ref provider.Ref) (*stripego.Client, *Settings, error) {
+// connect is a client for the connection ref names, with its bearer for this
+// call: the key, or an OAUTH connection's current access token.
+func (a *Adapter) connect(ctx context.Context, ref provider.Ref) (*stripego.Client, *Settings, error) {
 	settings, err := settingsOf(ref.Settings)
 	if err != nil {
 		return nil, nil, err
 	}
-	return a.client(settings), settings, nil
+	bearer, httpClient, err := a.bearer(ctx, ref.OrganizationID, settings)
+	if err != nil {
+		return nil, nil, err
+	}
+	return a.client(bearer, httpClient), settings, nil
 }
 
 func dashboardURL(livemode bool, kind, id string) string {
@@ -117,7 +127,7 @@ func dashboardURL(livemode bool, kind, id string) string {
 // EnsureCustomer implements provider.Adapter: it creates the Stripe customer,
 // or brings the e-mail of the one already mapped up to date.
 func (a *Adapter) EnsureCustomer(ctx context.Context, ref provider.Ref, customer provider.Customer) (provider.CustomerRecord, error) {
-	sc, settings, err := a.connect(ref)
+	sc, settings, err := a.connect(ctx, ref)
 	if err != nil {
 		return provider.CustomerRecord{}, err
 	}
@@ -201,7 +211,7 @@ func (a *Adapter) findCustomer(ctx context.Context, sc *stripego.Client, organiz
 // invoice created for the Kaiten invoice, when an earlier attempt's answer was
 // lost.
 func (a *Adapter) FindInvoice(ctx context.Context, ref provider.Ref, externalCustomerID string, kaitenInvoiceID uuid.UUID) (*provider.Invoice, error) {
-	sc, _, err := a.connect(ref)
+	sc, _, err := a.connect(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +239,7 @@ func (a *Adapter) FindInvoice(ctx context.Context, ref provider.Ref, externalCus
 // its metadata carries the tax behaviour its items are added with, so that a
 // settings change between two attempts never mixes behaviours on one invoice.
 func (a *Adapter) CreateDraft(ctx context.Context, ref provider.Ref, in provider.NormalizedInvoice) (provider.Invoice, error) {
-	sc, settings, err := a.connect(ref)
+	sc, settings, err := a.connect(ctx, ref)
 	if err != nil {
 		return provider.Invoice{}, err
 	}
@@ -274,7 +284,7 @@ func (a *Adapter) AddLine(ctx context.Context, ref provider.Ref, externalInvoice
 	if line.AmountMinor < 0 {
 		return "", fmt.Errorf("stripe: refusing a negative invoice item for line %d", line.Seq)
 	}
-	sc, settings, err := a.connect(ref)
+	sc, settings, err := a.connect(ctx, ref)
 	if err != nil {
 		return "", err
 	}
@@ -320,7 +330,7 @@ func (a *Adapter) AddLine(ctx context.Context, ref provider.Ref, externalInvoice
 // finalization that already happened (an answer lost, a human in the
 // dashboard) is applied as done, never attempted again.
 func (a *Adapter) Finalize(ctx context.Context, ref provider.Ref, externalInvoiceID string, in provider.NormalizedInvoice) (provider.Invoice, error) {
-	sc, _, err := a.connect(ref)
+	sc, _, err := a.connect(ctx, ref)
 	if err != nil {
 		return provider.Invoice{}, err
 	}
@@ -369,7 +379,7 @@ func (a *Adapter) Finalize(ctx context.Context, ref provider.Ref, externalInvoic
 
 // GetInvoice implements provider.Adapter: the invoice with every line.
 func (a *Adapter) GetInvoice(ctx context.Context, ref provider.Ref, externalInvoiceID string) (provider.Invoice, error) {
-	sc, _, err := a.connect(ref)
+	sc, _, err := a.connect(ctx, ref)
 	if err != nil {
 		return provider.Invoice{}, err
 	}
@@ -391,7 +401,7 @@ func (a *Adapter) GetInvoice(ctx context.Context, ref provider.Ref, externalInvo
 // deleted (Stripe cannot void a draft); one already void or deleted is a
 // success.
 func (a *Adapter) VoidInvoice(ctx context.Context, ref provider.Ref, externalInvoiceID string) error {
-	sc, _, err := a.connect(ref)
+	sc, _, err := a.connect(ctx, ref)
 	if err != nil {
 		return err
 	}
@@ -433,7 +443,7 @@ func (a *Adapter) VoidInvoice(ctx context.Context, ref provider.Ref, externalInv
 // created since since, oldest first. The cursor is the newest event read; an
 // event at or before it in this read is not returned again.
 func (a *Adapter) ListInvoiceEvents(ctx context.Context, ref provider.Ref, cursor string, since time.Time) ([]provider.Event, string, error) {
-	sc, _, err := a.connect(ref)
+	sc, _, err := a.connect(ctx, ref)
 	if err != nil {
 		return nil, "", err
 	}
@@ -470,16 +480,16 @@ func (a *Adapter) ListInvoiceEvents(ctx context.Context, ref provider.Ref, curso
 }
 
 // CheckCredentials implements provider.CredentialChecker: one read-only call
-// with the key about to be stored.
-func (a *Adapter) CheckCredentials(ctx context.Context, settings any) (provider.Account, error) {
-	s, err := settingsOf(settings)
+// with the credential about to be stored.
+func (a *Adapter) CheckCredentials(ctx context.Context, ref provider.Ref) (provider.Account, error) {
+	sc, s, err := a.connect(ctx, ref)
 	if err != nil {
 		return provider.Account{}, err
 	}
 	params := &stripego.CustomerListParams{}
 	params.Limit = stripego.Int64(1)
 	params.Single = true
-	for _, err := range a.client(s).V1Customers.List(ctx, params).All(ctx) {
+	for _, err := range sc.V1Customers.List(ctx, params).All(ctx) {
 		if err != nil {
 			return provider.Account{}, classify(err, objectNone)
 		}
@@ -489,13 +499,14 @@ func (a *Adapter) CheckCredentials(ctx context.Context, settings any) (provider.
 }
 
 // SameAccount implements provider.AccountVerifier: a customer Kaiten mapped
-// is visible, deleted or not, to a key of the same account only.
-func (a *Adapter) SameAccount(ctx context.Context, settings any, externalCustomerID string) (bool, error) {
-	s, err := settingsOf(settings)
+// is visible, deleted or not, to a credential of the same account and mode
+// only.
+func (a *Adapter) SameAccount(ctx context.Context, ref provider.Ref, externalCustomerID string) (bool, error) {
+	sc, _, err := a.connect(ctx, ref)
 	if err != nil {
 		return false, err
 	}
-	_, err = a.client(s).V1Customers.Retrieve(ctx, externalCustomerID, nil)
+	_, err = sc.V1Customers.Retrieve(ctx, externalCustomerID, nil)
 	if isMissing(err) {
 		return false, nil
 	}
