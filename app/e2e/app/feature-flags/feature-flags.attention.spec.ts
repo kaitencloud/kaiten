@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { FLAG_LIST_NOW } from '@/test-fixtures/feature-flag-list-fixtures';
 import { expect, test } from '../_support/app-test';
 import { FeatureFlagsListDriver } from '../_support/drivers/feature-flags-list.driver';
@@ -196,22 +197,35 @@ test('toolbar, period, counts and actions stay in place at 1280 px across views'
   await page.setViewportSize({ width: 1280, height: 900 });
   const list = await install(page);
   await list.expectSignalCount('voucher', 1);
+  const measured = async (element: Locator) => {
+    await expect(element).toBeVisible();
+    const box = await element.boundingBox();
+    expect(box).not.toBeNull();
+    return box!;
+  };
   const positions = async () => ({
-    toolbar: await page
-      .locator('[data-slot="filter-table-toolbar"]')
-      .boundingBox(),
-    counts: await page
-      .locator('[data-slot="filter-table-controls"]')
-      .boundingBox(),
-    view: await page
-      .getByRole('group', { name: 'Feature flags view', exact: true })
-      .boundingBox(),
-    period: await page
-      .getByRole('group', { name: 'Evaluation period', exact: true })
-      .boundingBox(),
-    primary: await list.createLink().boundingBox(),
+    toolbar: await measured(page.locator('[data-slot="filter-table-toolbar"]')),
+    counts: await measured(page.locator('[data-slot="filter-table-controls"]')),
+    view: await measured(
+      page.getByRole('group', { name: 'Feature flags view', exact: true }),
+    ),
+    period: await measured(
+      page.getByRole('group', { name: 'Evaluation period', exact: true }),
+    ),
+    primary: await measured(list.createLink()),
+    search: await measured(list.searchField()),
   });
   const before = await positions();
+  const center = (box: { y: number; height: number }) => box.y + box.height / 2;
+  expect(
+    Math.abs(center(before.period) - center(before.search)),
+  ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(center(before.period) - center(before.view)),
+  ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(center(before.period) - center(before.primary)),
+  ).toBeLessThanOrEqual(1);
   await list.switchToListView();
   await list.expectFlagVisibleInList('Quiet Access');
   expect(await positions()).toEqual(before);
