@@ -8412,6 +8412,39 @@ export default {
       },
     },
     EntitlementUsage: {
+      warning: 'Warning threshold {{percent}} %',
+      outlook: {
+        reached: 'Limit already reached',
+        over: 'Limit already exceeded by {{amount}} {{unit}}',
+        ceilingReached: 'Tolerated ceiling already reached',
+        ceilingOver:
+          'Tolerated ceiling already exceeded by {{amount}} {{unit}}',
+        grantOn_zero:
+          'At the present pace, the limit will be reached on {{date}}, less than one day before the reset',
+        grantOn_one:
+          'At the present pace, the limit will be reached on {{date}}, {{count}} day before the reset',
+        grantOn_other:
+          'At the present pace, the limit will be reached on {{date}}, {{count}} days before the reset',
+        grantAfterReset:
+          'At the present pace, the reset will arrive before the limit is reached',
+        ceilingOn_zero:
+          'At the present pace, the tolerated ceiling will be reached on {{date}}, less than one day before the reset',
+        ceilingOn_one:
+          'At the present pace, the tolerated ceiling will be reached on {{date}}, {{count}} day before the reset',
+        ceilingOn_other:
+          'At the present pace, the tolerated ceiling will be reached on {{date}}, {{count}} days before the reset',
+        ceilingAfterReset:
+          'At the present pace, the reset will arrive before the tolerated ceiling is reached',
+        thenCeilingOn: 'The tolerated ceiling would be reached on {{date}}.',
+        thenCeilingAfterReset:
+          'The tolerated ceiling would not be reached before the reset.',
+        lifetime: 'No projection: this counter has no window and never resets.',
+        short: {
+          grantOn: 'Limit on {{date}}',
+          ceilingOn: 'Ceiling on {{date}}',
+          afterReset: 'Holds until the reset',
+        },
+      },
       status: {
         healthy: 'Healthy',
         watch: 'Watch',

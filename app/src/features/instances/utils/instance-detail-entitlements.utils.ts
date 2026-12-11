@@ -19,6 +19,7 @@ import type {
 import {
   buildCatalogueLookups,
   buildUsageOnlyRow,
+  catalogueUsageFields,
 } from './usage-only-entitlement-row';
 
 export type {
@@ -73,8 +74,16 @@ export const buildEntitlementsRows = (
   unknownEntitlementLabel: string,
   entitlements: Entitlement[] = [],
 ): InstanceEntitlementRow[] => {
-  const { iconBySlug, nameBySlug, typeBySlug, usageSourceBySlug } =
-    buildCatalogueLookups(entitlements);
+  const {
+    definitionBySlug,
+    iconBySlug,
+    nameBySlug,
+    typeBySlug,
+    usageSourceBySlug,
+  } = buildCatalogueLookups(entitlements);
+  const definitionByName = new Map(
+    entitlements.map((definition) => [definition.name, definition]),
+  );
   const iconByName = new Map(
     entitlements.map((entitlement) => [
       entitlement.name,
@@ -141,6 +150,11 @@ export const buildEntitlementsRows = (
         (entitlement.entitlementType === 'NUMBER_AI_CREDIT'
           ? 'NUMBER_AI_CREDIT'
           : null),
+      ...catalogueUsageFields(
+        (entitlement.entitlementSlug
+          ? definitionBySlug.get(entitlement.entitlementSlug)
+          : undefined) ?? definitionByName.get(entitlement.entitlementName),
+      ),
       value:
         usage?.value?.type === 'number' ? (usage.value.value as number) : 0,
       currentPeriodStart: usage?.currentPeriodStart ?? null,
@@ -173,6 +187,7 @@ export const buildEntitlementsRows = (
     .filter((usage) => !usedUsageIds.has(usage.entitlementId))
     .map((usage) =>
       buildUsageOnlyRow(usage, {
+        definitionBySlug,
         iconBySlug,
         nameBySlug,
         typeBySlug,
