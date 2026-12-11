@@ -1,7 +1,6 @@
 package connectors
 
 import (
-	"github.com/kaitencloud/kaiten/api/internal/infrastructure/connectorhooks"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/services"
 	"github.com/kaitencloud/kaiten/api/internal/modules/connectors/activateconnector"
 	"github.com/kaitencloud/kaiten/api/internal/modules/connectors/activation"
@@ -45,11 +44,6 @@ type UseCases struct {
 	UpdateSettings *updatesettings.UseCase
 	DeleteSettings *deletesettings.UseCase
 
-	// Hooks are the connectors' own lifecycle rules, for an edition that makes a
-	// connection outside the settings routes (the Cloud edition's OAuth
-	// exchange, CR-003) and must run them too.
-	Hooks connectorhooks.Registry
-
 	// Attio is the built-in CDC consumer that mirrors customers and instances into
 	// Attio. It hangs off this module because the connector belongs to it, and it is
 	// handed to cdc.NewDispatcher rather than published as an endpoint: nothing calls
@@ -67,7 +61,6 @@ func NewUseCases(svc services.Container) *UseCases {
 	// no transaction and Ambient resolves to the pool, so nothing there changes.
 	queries := db.New(svc.Uof.Ambient())
 	return &UseCases{
-		Hooks:         svc.ConnectorHooks,
 		Register:      registerconnector.NewFromContainer(queries),
 		GetConnector:  getconnector.NewFromContainer(queries),
 		GetConnectors: getconnectors.NewFromContainer(queries),

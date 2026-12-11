@@ -2,9 +2,6 @@ package kaiten
 
 import (
 	"context"
-	"errors"
-
-	"github.com/google/uuid"
 
 	"github.com/kaitencloud/kaiten/api/internal/modules/connectors"
 	"github.com/kaitencloud/kaiten/api/internal/modules/connectors/activateconnector"
@@ -177,15 +174,9 @@ func (c Connectors) ActivateWithSettings(
 	return c.uc.Activate.ExecuteWithSettings(bindOrganization(ctx, cl), name, settings)
 }
 
-// credentialVerifier is the hooks of a connector whose credential can be
-// verified outside a settings write.
-type credentialVerifier interface {
-	VerifyCredential(ctx context.Context, organizationID uuid.UUID, settings any) error
-}
-
 // ErrCredentialNotVerifiable is a connector whose hooks cannot verify a
 // credential obtained outside a settings write.
-var ErrCredentialNotVerifiable = errors.New("the connector cannot verify a credential obtained outside a settings write")
+var ErrCredentialNotVerifiable = updatesettings.ErrCredentialNotVerifiable
 
 // VerifyCredential runs the connector's checks of a new credential the caller
 // obtained itself: the ones a new key passes on a settings write, under the
@@ -197,10 +188,6 @@ func (c Connectors) VerifyCredential(
 	if err := cl.Require(updatesettings.RequiredScope); err != nil {
 		return err
 	}
-	verifier, ok := c.uc.Hooks.For(name).(credentialVerifier)
-	if !ok {
-		return ErrCredentialNotVerifiable
-	}
 
-	return verifier.VerifyCredential(bindOrganization(ctx, cl), cl.OrganizationID(), settings)
+	return c.uc.UpdateSettings.VerifyCredential(bindOrganization(ctx, cl), cl.OrganizationID(), name, settings)
 }
