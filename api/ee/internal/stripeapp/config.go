@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/provider"
@@ -32,6 +33,21 @@ const (
 // stripeAPI is where the token exchange and the refresh are sent.
 const stripeAPI = "https://api.stripe.com"
 
+// allowedRedirectURIs are the manifest's allowed_redirect_uris
+// (api/ee/stripe-app/stripe-app.json): the console callback of each Kaiten
+// Cloud deployment. Stripe sends the user back only to one of them, matched
+// exactly, so a deployment configured with another URI fails startup rather
+// than every connection at Stripe. TestManifestRedirectURIsAreTheConfigOnes
+// keeps the two lists equal; a change is a new app version, reviewed again
+// once the app is published.
+var allowedRedirectURIs = []string{
+	"https://app.kaiten.sh/integrations/connectors/stripe/callback",
+	"https://demo.kaiten.sh/integrations/connectors/stripe/callback",
+	"https://kaiten-by.kaiten.sh/integrations/connectors/stripe/callback",
+	"https://npd.kaiten.cloud/integrations/connectors/stripe/callback",
+	"https://npd-kaiten-by.kaiten.cloud/integrations/connectors/stripe/callback",
+}
+
 // Mode is one of the app's two install links and keys.
 type Mode struct {
 	// InstallURL is the link from the app's page in the Stripe Dashboard
@@ -49,8 +65,7 @@ func (m Mode) offered() bool { return m.InstallURL != "" && m.KeyFile != "" }
 // Config is the app's configuration on this deployment.
 type Config struct {
 	Live, Test Mode
-	// RedirectURI is the console's callback, one of the manifest's
-	// allowed_redirect_uris.
+	// RedirectURI is the console's callback, one of allowedRedirectURIs.
 	RedirectURI string
 	// APIBase replaces Stripe's API URL; tests point it at a fake.
 	APIBase string
@@ -130,8 +145,8 @@ func (c Config) validate() error {
 	if !c.Live.offered() && !c.Test.offered() {
 		problems = append(problems, "no mode is configured: set an install link and its key file for live or test")
 	}
-	if !isHTTPS(c.RedirectURI) {
-		problems = append(problems, "KAITEN_EE_STRIPE_APP_REDIRECT_URI must be the console's callback, an https URL")
+	if !slices.Contains(allowedRedirectURIs, c.RedirectURI) {
+		problems = append(problems, "KAITEN_EE_STRIPE_APP_REDIRECT_URI must be this deployment's console callback, as listed in the app's allowed_redirect_uris (api/ee/stripe-app/stripe-app.json)")
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("stripe app configuration: %s", strings.Join(problems, "; "))

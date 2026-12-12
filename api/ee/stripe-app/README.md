@@ -25,20 +25,46 @@ SetupIntent.
 Changing a permission is a new app version, a new review, and a new consent
 from every installed account.
 
+## Redirect URIs
+
+`allowed_redirect_uris` holds the console callback of every Kaiten Cloud
+deployment. Each deployment sets its own in
+`KAITEN_EE_STRIPE_APP_REDIRECT_URI`. Stripe matches that URI exactly, and
+both install links share one list.
+
+| Console | Deployment |
+| --- | --- |
+| `app.kaiten.sh` | production |
+| `demo.kaiten.sh` | production, demo |
+| `kaiten-by.kaiten.sh` | production, Kaiten by Kaiten |
+| `npd.kaiten.cloud` | non-production |
+| `npd-kaiten-by.kaiten.cloud` | non-production, Kaiten by Kaiten |
+
+- **Startup check.** The list is also `allowedRedirectURIs` in
+  `internal/stripeapp/config.go`. A deployment whose redirect URI is not in
+  it fails startup, so a wrong value never reaches Stripe.
+  `TestManifestRedirectURIsAreTheConfigOnes` keeps the two lists equal.
+- **No local callback.** Stripe refuses `localhost` and placeholder URLs in
+  an uploaded manifest, so the flow is tried on `npd.kaiten.cloud`.
+- **Changes after publication.** Adding a deployment then means a new app
+  version and a new review. A deployment that never configures the app
+  leaves its entry unused, which costs nothing.
+
 ## Before the first upload
 
 These are settled by uploading for external testing (CR-003 §14), with the
 Stripe CLI logged into the account that publishes the app (CR-003 §17,
 point 1):
 
-- **`id` is permanent.** `sh.kaiten.billing-connector` is a proposal.
-- **The redirect URIs** list one console callback per environment that
-  uses the app. Only production's is here. The non-production consoles
-  connect through the test-mode link, so their callbacks are added too.
+- **`id`** is `sh.kaiten.billing-connector`. The first upload registers it,
+  and editing the manifest afterwards does not change it:
+  `stripe apps update-public-id` does, at most five times, and an id once
+  used stays reserved.
 - **`ui_extension`.** Stripe's publishing guide writes an app with no
-  interface as `"ui_extension": []`, and its manifest reference types the
-  member as an object. The object form is used; the upload says which is
-  right.
+  interface as `"ui_extension": []`, its manifest reference types the
+  member as an object, and the OAuth guide's sample manifest leaves it
+  out. The object form is used; if the upload refuses it, the member is
+  removed.
 - **Whether a write permission implies its read.** Stripe's reference does
   not say. Check 1 of CR-003 §14 runs every call the adapter makes on an
   access token; a refused read adds its `_read` permission here.

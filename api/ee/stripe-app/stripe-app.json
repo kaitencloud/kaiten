@@ -7,7 +7,11 @@
   "stripe_api_access_type": "oauth",
   "sandbox_install_compatible": false,
   "allowed_redirect_uris": [
-    "https://app.kaiten.sh/integrations/connectors/stripe/callback"
+    "https://app.kaiten.sh/integrations/connectors/stripe/callback",
+    "https://demo.kaiten.sh/integrations/connectors/stripe/callback",
+    "https://kaiten-by.kaiten.sh/integrations/connectors/stripe/callback",
+    "https://npd.kaiten.cloud/integrations/connectors/stripe/callback",
+    "https://npd-kaiten-by.kaiten.cloud/integrations/connectors/stripe/callback"
   ],
   "permissions": [
     {

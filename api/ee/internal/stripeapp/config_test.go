@@ -38,13 +38,25 @@ func TestConfigFromEnv(t *testing.T) {
 		require.Equal(t, stripeAPI, cfg.apiBase())
 	})
 
+	t.Run("every console callback of the manifest", func(t *testing.T) {
+		for _, redirectURI := range allowedRedirectURIs {
+			setEnv(t, map[string]string{envInstallURLTest: testLink, envKeyFileTest: "/k", envRedirectURI: redirectURI})
+			cfg, configured, err := ConfigFromEnv()
+			require.NoError(t, err, redirectURI)
+			require.True(t, configured)
+			require.Equal(t, redirectURI, cfg.RedirectURI)
+		}
+	})
+
 	for name, values := range map[string]map[string]string{
-		"a link without its key":    {envInstallURLLive: liveLink, envRedirectURI: callback},
-		"a key without its link":    {envKeyFileTest: "/k", envInstallURLLive: liveLink, envKeyFileLive: "/k", envRedirectURI: callback},
-		"no redirect URI":           {envInstallURLLive: liveLink, envKeyFileLive: "/k"},
-		"a redirect URI over http":  {envInstallURLLive: liveLink, envKeyFileLive: "/k", envRedirectURI: "http://app.kaiten.sh/cb"},
-		"a link that is not https":  {envInstallURLLive: "http://marketplace.stripe.com/x", envKeyFileLive: "/k", envRedirectURI: callback},
-		"only the redirect URI set": {envRedirectURI: callback},
+		"a link without its key":               {envInstallURLLive: liveLink, envRedirectURI: callback},
+		"a key without its link":               {envKeyFileTest: "/k", envInstallURLLive: liveLink, envKeyFileLive: "/k", envRedirectURI: callback},
+		"no redirect URI":                      {envInstallURLLive: liveLink, envKeyFileLive: "/k"},
+		"a redirect URI over http":             {envInstallURLLive: liveLink, envKeyFileLive: "/k", envRedirectURI: "http://app.kaiten.sh/integrations/connectors/stripe/callback"},
+		"a redirect URI the manifest lacks":    {envInstallURLLive: liveLink, envKeyFileLive: "/k", envRedirectURI: "https://staging.kaiten.sh/integrations/connectors/stripe/callback"},
+		"a redirect URI with a trailing slash": {envInstallURLLive: liveLink, envKeyFileLive: "/k", envRedirectURI: callback + "/"},
+		"a link that is not https":             {envInstallURLLive: "http://marketplace.stripe.com/x", envKeyFileLive: "/k", envRedirectURI: callback},
+		"only the redirect URI set":            {envRedirectURI: callback},
 	} {
 		t.Run(name+": startup fails", func(t *testing.T) {
 			setEnv(t, values)
