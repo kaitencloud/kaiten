@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { ConnectorSettings } from '@/api-client';
-import { getKeyMode, readStripeSettings } from './stripe-settings';
+import {
+  getKeyMode,
+  hasCredentialOnFile,
+  readStripeSettings,
+} from './stripe-settings';
 
 const stored = (settings: Record<string, unknown>): ConnectorSettings => ({
   configured: true,
@@ -53,6 +57,50 @@ describe('reading the settings of the Stripe connector', () => {
       keyOnFile: false,
       taxBehavior: 'EXCLUSIVE',
     });
+  });
+});
+
+describe('a connection made through the Stripe App', () => {
+  const app = stored({
+    autoFinalize: true,
+    automaticTax: false,
+    connectionKind: 'OAUTH',
+    livemode: true,
+    stripeAccountId: 'acct_1Live',
+    taxBehavior: 'EXCLUSIVE',
+  });
+
+  it('is read with the account and the mode the connector recorded, and no key', () => {
+    expect(readStripeSettings(app)).toMatchObject({
+      app: { accountId: 'acct_1Live', livemode: true },
+      keyOnFile: false,
+    });
+  });
+
+  it('is no app connection for a key, nor without the kind the connector writes', () => {
+    expect(readStripeSettings(stored({ stripeSecretKey: '***' })).app).toBe(
+      undefined,
+    );
+    expect(
+      readStripeSettings(stored({ stripeAccountId: 'acct_1Live' })).app,
+    ).toBe(undefined);
+  });
+
+  it('holds a credential while it works, and none once it is lost', () => {
+    const settings = readStripeSettings(app);
+
+    expect(hasCredentialOnFile(settings, false)).toBe(true);
+    expect(hasCredentialOnFile(settings, true)).toBe(false);
+  });
+
+  it('leaves a stored key a credential, lost or not, and nothing none', () => {
+    expect(
+      hasCredentialOnFile(
+        readStripeSettings(stored({ stripeSecretKey: '***' })),
+        true,
+      ),
+    ).toBe(true);
+    expect(hasCredentialOnFile(readStripeSettings(null), false)).toBe(false);
   });
 });
 

@@ -533,6 +533,135 @@ describe('disconnecting Stripe', () => {
   });
 });
 
+/**
+ * What the connector stores of a connection made through Kaiten's Stripe App: no
+ * key, and the account it reaches, which the connector writes itself.
+ */
+const storedApp = (
+  settings: Record<string, unknown> = {},
+): ConnectorSettings => ({
+  configured: true,
+  connector_name: STRIPE_CONNECTOR_NAME,
+  settings: {
+    autoFinalize: true,
+    automaticTax: false,
+    connectionKind: 'OAUTH',
+    livemode: false,
+    stripeAccountId: 'acct_1Test',
+    taxBehavior: 'EXCLUSIVE',
+    ...settings,
+  },
+});
+
+// What follows holds in either edition: what the Cloud edition adds to the page
+// (the Stripe App's own way to connect) is tested with it, under app/ee.
+describe('a connection made through the Stripe App (Kaiten Cloud)', () => {
+  it('names the account and saves the options with no key asked for', async () => {
+    standing('appConnected');
+    const saves = serveSaves();
+    renderWithClient(<StripeConnectorDetail stripeSettings={storedApp()} />);
+
+    expect(await screen.findByText('Account acct_1Test')).toBeInTheDocument();
+    expect(await keyField()).toHaveAttribute(
+      'placeholder',
+      'Stripe App authorization stored — enter a key to use it instead',
+    );
+    await userEvent.click(
+      await screen.findByLabelText('Compute tax automatically'),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]?.body.settings).toEqual({
+      autoFinalize: true,
+      automaticTax: true,
+      taxBehavior: 'EXCLUSIVE',
+    });
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Stripe settings saved.'),
+    );
+  });
+
+  it('is replaced by a key typed over it, and asks to uninstall the app, which Kaiten cannot', async () => {
+    standing('appConnected');
+    const saves = serveSaves();
+    renderWithClient(<StripeConnectorDetail stripeSettings={storedApp()} />);
+
+    await typeKey('rk_test_key');
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]?.body.settings).toHaveProperty(
+      'stripeSecretKey',
+      'rk_test_key',
+    );
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Stripe settings saved.', {
+        description:
+          'Kaiten cannot take back the access its Stripe App was given: uninstall the app from your Stripe account.',
+      }),
+    );
+  });
+
+  it('connects again with the authorization it still holds, without asking for a key', async () => {
+    standing('appOffered');
+    const saves = serveSaves();
+    renderWithClient(<StripeConnectorDetail stripeSettings={storedApp()} />);
+
+    const reconnect = await screen.findByRole('button', {
+      name: 'Connect Stripe with the stored authorization',
+    });
+    await waitFor(() => expect(reconnect).toBeEnabled());
+    await userEvent.click(reconnect);
+
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]?.body.settings).not.toHaveProperty('stripeSecretKey');
+  });
+
+  it('says, as it disconnects, that only uninstalling the app takes its access away', async () => {
+    standing('appConnected');
+    renderWithClient(<StripeConnectorDetail stripeSettings={storedApp()} />);
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Disconnect' }),
+    );
+
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+      'uninstall the app from your Stripe account for that',
+    );
+  });
+});
+
+describe('a lost connection', () => {
+  it('says it is lost and that invoices wait, and asks for a key to connect with one', async () => {
+    standing('appLost');
+    renderWithClient(<StripeConnectorDetail stripeSettings={storedApp()} />);
+
+    const notice = await screen.findByTestId('stripe-lost');
+    expect(notice).toHaveTextContent('The connection to Stripe was lost');
+    expect(notice).toHaveTextContent('invoices wait meanwhile');
+    expect(screen.getByText('Connection lost')).toBeInTheDocument();
+    // What the lost authorization held works no more: a save needs a key.
+    expect(await keyField()).toHaveAttribute('placeholder', 'rk_test_…');
+    const connect = await screen.findByRole('button', {
+      name: 'Connect Stripe',
+    });
+    expect(connect).toBeDisabled();
+    await typeKey('rk_test_key');
+    await waitFor(() => expect(connect).toBeEnabled());
+  });
+
+  it('can be disconnected, and has no account to open in Stripe', async () => {
+    standing('appLost');
+    renderWithClient(<StripeConnectorDetail stripeSettings={storedApp()} />);
+
+    expect(
+      await screen.findByRole('button', { name: 'Disconnect' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open in Stripe' })).toBeNull();
+  });
+});
+
 describe('where Stripe cannot be connected', () => {
   it('says that a self-hosted deployment needs a Vault, links to how, and offers no way to connect', async () => {
     standing('vaultMissing');

@@ -8,6 +8,7 @@ export type ArchitectureRule =
   | 'component-boundary'
   | 'cross-feature'
   | 'domain-boundary'
+  | 'edition-place'
   | 'feature-local-module'
   | 'feature-root-barrel'
   | 'feature-route-boundary'
@@ -80,6 +81,7 @@ export function checkReference(
   };
 
   checkLayerBoundaries(sourceLocation, targetLocation, addViolation);
+  checkEditionPlaces(sourceLocation, targetLocation, addViolation);
   checkFeatureBoundaries(sourceLocation, targetLocation, addViolation);
   checkFunctionalPublicApi(
     reference.specifier,
@@ -172,6 +174,30 @@ function checkLayerBoundaries(
     addViolation(
       'lib-boundary',
       '`lib` is the lowest layer: it cannot import components, hooks, functionals, domains, features or routes.',
+    );
+  }
+}
+
+/**
+ * `lib/edition` is where the Cloud edition comes in: in its build, the places it
+ * declares render the Cloud's own screens, mutations included. A feature or a
+ * route renders a place; a lower layer must not, or it would depend on screens
+ * through the lowest layer of all.
+ */
+function checkEditionPlaces(
+  source: ModuleLocation,
+  target: ModuleLocation,
+  addViolation: (rule: ArchitectureRule, message: string) => void,
+) {
+  if (
+    target.layer === 'lib' &&
+    target.scope === 'edition' &&
+    !(source.layer === 'lib' && source.scope === 'edition') &&
+    !['features', 'routes'].includes(source.layer)
+  ) {
+    addViolation(
+      'edition-place',
+      'Only a feature or a route renders a place of the edition (`@/lib/edition`): in the Cloud build it renders Cloud screens.',
     );
   }
 }

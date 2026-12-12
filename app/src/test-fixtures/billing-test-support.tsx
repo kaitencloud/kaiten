@@ -54,12 +54,14 @@ export function createRouterModule(
       activeOptions: _activeOptions,
       children,
       params,
+      replace: _replace,
       search,
       to,
       ...props
     }: AnchorHTMLAttributes<HTMLAnchorElement> & {
       activeOptions?: unknown;
       params?: Record<string, string>;
+      replace?: boolean;
       search?: Record<string, boolean | string | undefined>;
       to: string;
     }) => {

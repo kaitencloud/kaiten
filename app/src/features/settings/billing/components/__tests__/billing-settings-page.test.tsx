@@ -196,6 +196,20 @@ describe('the providers', () => {
     expect(within(stripe).queryByTestId('billing-provider-sync')).toBeNull();
   });
 
+  it('says a lost connection is lost, that invoices wait, and leads to its connector to reconnect it', async () => {
+    stripeIs('appLost');
+    renderPage();
+
+    const stripe = await screen.findByTestId('billing-provider-stripe');
+    expect(stripe).toHaveAttribute('data-standing', 'lost');
+    expect(stripe).toHaveTextContent('Connection lost');
+    expect(stripe).toHaveTextContent('Invoices wait until Stripe is connected again.');
+    expect(
+      await within(stripe).findByRole('link', { name: 'Reconnect Stripe' }),
+    ).toHaveAttribute('href', '/integrations/connectors/stripe');
+    expect(within(stripe).queryByTestId('billing-provider-sync')).toBeNull();
+  });
+
   it.each([
     ['vaultMissing', 'VAULT_NOT_CONFIGURED', 'Needs a Vault to store the key in'],
     ['notEntitled', 'NOT_ENTITLED', 'Not included in your plan.'],

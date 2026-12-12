@@ -5,6 +5,7 @@ import { ArrowRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CONNECTORS } from '../constants';
+import { getStripeStatus } from '../stripe/utils/stripe-status';
 import type { ConnectorMeta } from '../types';
 import { ConnectorTile, StatusBadge } from './connector-tile';
 
@@ -14,37 +15,6 @@ type ConnectorsIndexProps = {
   onOpenAttio: () => void;
   onOpenStripe: () => void;
 };
-
-/**
- * Where Stripe stands, from the billing capabilities that list it: connected, free
- * to be, or not usable here, in which case the tile says why under its name. A
- * deployment whose API does not list it at all gets the generic reason. Until the
- * capabilities are in, the tile keeps its catalog entry rather than claim that
- * Stripe is unavailable for the length of a request.
- */
-function getStripeStatus(
-  standing: ProviderStanding | undefined,
-): Pick<ConnectorMeta, 'note' | 'status'> {
-  if (!standing) {
-    return { status: 'available' };
-  }
-  switch (standing.state) {
-    case 'connected':
-      return { status: 'connected' };
-    case 'available':
-      return { status: 'available' };
-    case 'unavailable':
-      return {
-        note: `Pages.Integrations.Connectors.Stripe.Unavailable.${standing.reason}.tile`,
-        status: 'unavailable',
-      };
-    default:
-      return {
-        note: 'Pages.Integrations.Connectors.Stripe.Unavailable.UNKNOWN.tile',
-        status: 'unavailable',
-      };
-  }
-}
 
 function applyStatuses(
   isAttioConnected: boolean,
@@ -77,13 +47,12 @@ export function ConnectorsIndex({
     isAttioConnected,
     isPending ? undefined : listedStanding,
   );
-  const connected = catalog.filter((c) => c.status === 'connected');
-  const crm = catalog.filter(
-    (c) => c.group === 'CRM' && c.status !== 'connected',
-  );
-  const billing = catalog.filter(
-    (c) => c.group === 'Billing' && c.status !== 'connected',
-  );
+  // A lost connector is still on: it stays with the connected ones.
+  const isOn = (c: ConnectorMeta) =>
+    c.status === 'connected' || c.status === 'lost';
+  const connected = catalog.filter(isOn);
+  const crm = catalog.filter((c) => c.group === 'CRM' && !isOn(c));
+  const billing = catalog.filter((c) => c.group === 'Billing' && !isOn(c));
 
   function primaryHandler(connector: ConnectorMeta) {
     if (connector.id === 'stripe') {
@@ -95,18 +64,24 @@ export function ConnectorsIndex({
     return connector.status === 'connected' ? onOpenAttio : onConnectAttio;
   }
 
+  function primaryLabel(connector: ConnectorMeta) {
+    switch (connector.status) {
+      case 'connected':
+        return t('Pages.Integrations.Connectors.Card.manage');
+      case 'lost':
+        return t('Pages.Integrations.Connectors.Card.reconnect');
+      default:
+        return t('Pages.Integrations.Connectors.Card.connect');
+    }
+  }
+
   function renderCard(connector: ConnectorMeta) {
-    const isConnected = connector.status === 'connected';
     return (
       <ConnectorCard
         key={connector.id}
         connector={connector}
         onPrimary={primaryHandler(connector)}
-        primaryLabel={
-          isConnected
-            ? t('Pages.Integrations.Connectors.Card.manage')
-            : t('Pages.Integrations.Connectors.Card.connect')
-        }
+        primaryLabel={primaryLabel(connector)}
       />
     );
   }

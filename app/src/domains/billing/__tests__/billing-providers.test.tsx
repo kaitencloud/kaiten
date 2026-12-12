@@ -59,8 +59,22 @@ describe('what a provider stands for', () => {
     ['available', { state: 'available' }],
     ['notEntitled', { reason: 'NOT_ENTITLED', state: 'unavailable' }],
     ['vaultMissing', { reason: 'VAULT_NOT_CONFIGURED', state: 'unavailable' }],
+    ['appOffered', { state: 'available' }],
+    ['appConnected', { livemode: false, state: 'connected' }],
+    ['appLost', { state: 'lost' }],
   ] as const)('reads %s from its entry', (standing, expected) => {
     expect(getProviderStanding(stripeProvider(standing))).toEqual(expected);
+  });
+
+  it('reads a lost connection as lost, not as free to connect, though the plan still allows it', () => {
+    const lost = stripeProvider('appLost');
+
+    expect(lost.available).toBe(true);
+    expect(getProviderStanding(lost)).toEqual({ state: 'lost' });
+  });
+
+  it('keeps offering a lost connection, which can be connected again, as one that is not connected', () => {
+    expect(isProviderOffered(stripeProvider('appLost'))).toBe(true);
   });
 
   it('reads a reason it does not know as unknown, and a provider that is not listed as unlisted', () => {

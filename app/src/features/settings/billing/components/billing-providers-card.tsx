@@ -50,7 +50,8 @@ function NoopRow() {
 
 /**
  * Stripe as the capabilities list it: connected (to a test or a live account),
- * free to be connected, or unable to be here, and why. Connecting it is the
+ * lost (on, and to be connected again), free to be connected, or unable to be here,
+ * and why. Connecting it is the
  * connector's page, which the row leads to for a session that may read the settings
  * of the organization; where the connection is on, the row also says how the last pass
  * of Stripe went, since a pass that keeps failing means invoices that are not read back.
@@ -79,6 +80,12 @@ function StripeRow({ provider }: { provider: BillingProvider }) {
             )}
           </>
         );
+      case 'lost':
+        return (
+          <Badge className="border-transparent bg-warning-subtle text-warning-subtle-foreground">
+            {t('Pages.Settings.Billing.Providers.lost')}
+          </Badge>
+        );
       case 'available':
         return (
           <Badge variant="outline">
@@ -94,12 +101,13 @@ function StripeRow({ provider }: { provider: BillingProvider }) {
     }
   }
 
-  const connectorLabel =
-    standing.state === 'connected'
-      ? t(`${base}.manage`)
-      : standing.state === 'available'
-        ? t(`${base}.connect`)
-        : t(`${base}.why`);
+  const connectorLabel = {
+    available: t(`${base}.connect`),
+    connected: t(`${base}.manage`),
+    lost: t(`${base}.reconnect`),
+    unavailable: t(`${base}.why`),
+    unlisted: t(`${base}.why`),
+  }[standing.state];
 
   return (
     <li
@@ -121,6 +129,9 @@ function StripeRow({ provider }: { provider: BillingProvider }) {
         >
           {t(`${base}.Unavailable.${standing.reason}`)}
         </p>
+      ) : null}
+      {standing.state === 'lost' ? (
+        <p className="text-sm text-muted-foreground">{t(`${base}.lost`)}</p>
       ) : null}
       {standing.state === 'connected' ? (
         <ProviderSyncLine kind={provider.kind} />

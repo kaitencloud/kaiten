@@ -18,7 +18,11 @@ KAITEN_CONSOLE_EDITION=cloud pnpm run serve
 For the local-dev wrapper (`app/scripts/local-dev.mjs`), use `--edition cloud`.
 The wrapper defaults to `ce` and ignores an inherited `KAITEN_CONSOLE_EDITION`.
 
-Both editions discover the same physical routes and use the same root layout.
+Both editions discover the physical routes of `src/routes` and use the same
+root layout. The Cloud edition also merges in its own routes from `ee/routes`
+(a `virtualRouteConfig` in `console-edition.mts`): a Cloud route sits under the
+layouts of the shared routes its path names, and no shared route changes its id
+or its parent, so the Community tree stays the one `src/routeTree.gen.ts` holds.
 The shared entrypoint resolves the route tree selected by Vite and its matching
 TypeScript config. Cloud route generation, temporary files, Vite cache and
 build output stay in ignored `.kaiten-cloud/`. If running
@@ -26,6 +30,56 @@ build output stay in ignored `.kaiten-cloud/`. If running
 The shared REST and GraphQL codegen inputs are unchanged. Keep `public/`
 shared-only and import Cloud CSS/assets from Cloud
 source. The shared Tailwind entry does not scan the EE source or output tree.
+
+## What an edition adds to a shared screen
+
+A shared screen that the Cloud edition extends leaves a place for it, and
+renders that place in both editions. The places are declared once, in
+`src/lib/edition/types.ts` (`ConsoleEdition`), and the screen reads them from
+`@/lib/edition`:
+
+```tsx
+const { Connect } = edition.stripeConnector;
+// …
+<Connect />
+```
+
+`@edition`, which `@/lib/edition` re-exports, is resolved at build time like
+`@route-tree`: to `src/lib/edition/community.ts` for the Community edition,
+which fills every place with nothing, and to `ee/edition.ts` for the Cloud one,
+which fills them with its components (`satisfies ConsoleEdition`). Who may
+import what is written with the other rules, under
+[Import rules](../AI_CONTEXT.md#import-rules): only features and routes render a
+place (`edition-place`), and nothing but `src/lib/edition/index.ts` imports
+`@edition` (lint). Shared code never imports `ee/`: the Community build refuses
+to bundle it (`assertCommunityModule`, above). A place takes plain values as
+props: the component of an edition reads anything else where any screen would
+(a domain's hooks, the generated client), so the contract names no feature type
+and the shared code depends on no edition. `check:architecture` reads `src/`
+only: `ee/` keeps the same rules by review, and lint treats `ee/routes` as
+routes.
+
+To add one: declare the place in `ConsoleEdition`, fill it with nothing in
+`community.ts` and with the Cloud component in `ee/edition.ts`, and render it
+where the shared screen leaves it. `app/ee/README.md` describes the Cloud side.
+
+## Checks of the Cloud edition
+
+The App CI jobs check the Community console. Its `Cloud Console` job checks the
+other: the edition inputs (`node --test scripts/console-edition.test.mjs`), a
+Cloud build, which writes the Cloud route tree and type-checks with
+`ee/tsconfig.json`, the lint of `ee/` and the unit tests under `ee/`. Run the
+same from `app/`:
+
+```sh
+KAITEN_CONSOLE_EDITION=cloud pnpm run build
+KAITEN_CONSOLE_EDITION=cloud pnpm exec vp lint ee
+KAITEN_CONSOLE_EDITION=cloud pnpm exec vp test run --project=unit ee/
+```
+
+Unit tests under `ee/` run only in the Cloud edition (`vite.config.ts` includes
+them then). The shared tests run in either: they say nothing of what an edition
+renders in its places, which its own tests cover.
 
 The shared `app/Dockerfile` uses the same `KAITEN_BUILD_EDITION=cloud` build
 argument as the backend roles. The builder stages only the selected static

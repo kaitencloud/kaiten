@@ -5,9 +5,13 @@ import { createDevMockConfig } from './dev-world';
 import type { AiBilling, AiCatalogue, AiStanding } from './dev-world/ai';
 
 const STRIPE_STANDINGS: readonly StripeStanding[] = [
+  'appConnected',
+  'appLost',
+  'appOffered',
   'available',
   'connected',
   'connectedLive',
+  'keyConnectedAppOffered',
   'notEntitled',
   'vaultMissing',
 ];
@@ -17,6 +21,11 @@ const STRIPE_STANDINGS: readonly StripeStanding[] = [
  * address names another (`?stripe=vaultMissing`, `notEntitled`, `available` or
  * `connectedLive`), so that each state of its page can be looked at. It is read
  * when a tab starts, and what the tab changes lives in `sessionStorage` after that.
+ *
+ * Kaiten Cloud's Stripe App has four of its own (`appOffered`, `appConnected`,
+ * `keyConnectedAppOffered`, `appLost`), for the Cloud edition of the console
+ * (`KAITEN_CONSOLE_EDITION=cloud`). The mocks do not answer the app's own
+ * operations, which only the Cloud API serves.
  */
 const readStripeStanding = (): StripeStanding => {
   const asked = new URLSearchParams(window.location.search).get('stripe');

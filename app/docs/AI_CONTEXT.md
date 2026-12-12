@@ -14,7 +14,7 @@ Where to go next:
 
 | Layer | Holds | May import |
 | --- | --- | --- |
-| `lib/` | Infrastructure: API and auth wiring, error handling, i18n, logger, settings, feature-flag evaluation, small utilities. No feature screens or mutations. | `api-client/` |
+| `lib/` | Infrastructure: API and auth wiring, error handling, i18n, logger, settings, feature-flag evaluation, small utilities. No feature screens or mutations, but for `lib/edition`, whose places the Cloud edition fills with its own (see [Import rules](#import-rules)). | `api-client/` |
 | `hooks/` | Generic React hooks shared by several features, such as `useAppForm` and `useModal`. | `components/`, `lib/` |
 | `components/` | Generic UI: the primitives of `components/ui/`, the form system, dialogs, route error and pending components. No business vocabulary. | `hooks/`, `lib/` |
 | `functionals/` | Generic widgets and layouts with non-trivial logic and several independent consumers, such as `page`, `table` and `filters`. No business contract, no API client. | `components/`, `hooks/`, `lib/`, other functionals |
@@ -47,6 +47,7 @@ Errors fail the command. Warnings are printed and do not; the code has none toda
 | `feature-route-boundary` | error | a feature importing `routes/` |
 | `feature-root-barrel` | error | importing `features/<name>/index.ts` (`@/features/<name>`) from anywhere but `routes/`, including from the feature itself |
 | `feature-local-module` | error | importing `features/feature-flags/rollout`, `targeting` or `variants` from outside `features/feature-flags` |
+| `edition-place` | error | importing `lib/edition` (`@/lib/edition`) from anywhere but `features/` and `routes/`: in the Cloud build its places render Cloud screens |
 | `functional-public-api` | error | importing a functional from outside it through anything but `@/functionals/<name>` |
 | `internal-relative-import` | warning | a file of a feature, functional or domain importing its own module through an `@/` path |
 | `module-public-api` | warning | importing an internal file of another feature or domain (`@/features/<name>/...`, `@/domains/<name>/...`) instead of its `index.ts` |
@@ -58,12 +59,13 @@ The public entry points that follow from these rules:
 - A domain is imported as `@/domains/<name>`, its `index.ts`. Routes may use a domain's query options in a loader.
 - The three `feature-flags` submodules are private because the check hard-codes them in `FEATURE_LOCAL_MODULES` (`app/scripts/architecture-rules.ts`). To make another submodule private, add it to that list; nothing else declares it.
 
-`pnpm run lint` enforces three more rules, declared in `app/vite.config.ts` and mirrored in the root `vite.config.ts`. `check:lint-parity` compares their rule ASTs while preserving explicit scope differences. Lint does not scan tests, stories, `src/components/ui/`, the generated `src/api-client/` or `routeTree.gen.ts`.
+`pnpm run lint` enforces four more rules, declared in `app/vite.config.ts` and mirrored in the root `vite.config.ts`. `check:lint-parity` compares their rule ASTs while preserving explicit scope differences. Lint does not scan tests, stories, `src/components/ui/`, the generated `src/api-client/` or `routeTree.gen.ts`.
 
 | Rule | Where | Forbids |
 | --- | --- | --- |
 | `no-restricted-imports` | `src` and `e2e`, except `src/components/ui/` | importing `@base-ui/**`. Every other file uses the wrappers of `@/components/ui/`, or adds one there. |
-| `no-restricted-imports` | `src/routes/**` | importing `useMutation` from `@tanstack/react-query`, or `useState` or `useReducer` from `react`. Under `src/routes/-components/` only `useMutation` is refused: the app shell keeps local state. |
+| `no-restricted-imports` | `src` and `e2e`, except `src/lib/edition/index.ts` | importing `@edition`, the edition resolved at build time. Shared code reads its places from `@/lib/edition`, which `edition-place` keeps to features and routes. |
+| `no-restricted-imports` | `src/routes/**` and the Cloud edition's `ee/routes/**` | importing `useMutation` from `@tanstack/react-query`, or `useState` or `useReducer` from `react`. Under `src/routes/-components/` only `useMutation` is refused: the app shell keeps local state. |
 | `unicorn/filename-case` | `src` and `e2e` | file names that are not kebab-case. A leading `_` (`__root.tsx`) and `$param` route files are accepted; directory names are not checked. |
 
 For example, `src/components/ui/slider.tsx` imports `Slider` from `@base-ui/react/slider` and wraps it; `src/features/feature-flags/rollout/components/rollout-percentage-config-sliders.tsx` imports `Slider` from `@/components/ui/slider`.
@@ -103,7 +105,7 @@ Run from `app/`.
 
 | Command | What it verifies |
 | --- | --- |
-| `pnpm run check:architecture` | The 12 rules of [Import rules](#import-rules): 10 errors and 2 warnings. |
+| `pnpm run check:architecture` | The 13 rules of [Import rules](#import-rules): 11 errors and 2 warnings. |
 | `pnpm run check:lint-parity` | Root/app lint rule ASTs match; ignored source scopes intentionally differ. |
 | `pnpm run lint` | Oxlint on `src` and `e2e`, type-aware: correctness rules, the restricted imports and the file names of [Import rules](#import-rules). |
 | `pnpm run check:file-sizes` | Every `.ts` and `.tsx` file under `src` has at most 350 lines. Exempt: tests, stories, `__tests__/`, `components/ui/`, `lib/i18n/locales/`, `api-client/`, the generated `*.gen.ts` files (`routeTree.gen.ts`, `lib/api/*.gen.ts`) and `src/e2e/`. |

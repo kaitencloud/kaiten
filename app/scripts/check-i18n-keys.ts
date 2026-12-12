@@ -24,6 +24,10 @@
  * `` t(`Pages.${x}.title`) ``, `t(TABLE[x])`). The table entries behind
  * `t(TABLE[x])` are still checked as key tables above.
  *
+ * Scanned: `src/`, and `ee/` where it is there (the Cloud edition, which a
+ * Community source export leaves out), since the Cloud's screens read their
+ * text from the same locales.
+ *
  * Not scanned: the locale files themselves, generated code (`api-client/`,
  * `*.gen.ts`), unit tests and stories. A test or a story stubs `t` with its own
  * message table (`{ 'Common.next': 'Next' }`) whose keys are the ones the code
@@ -36,7 +40,7 @@
  *
  * Run with: `pnpm check:i18n-keys` (tsx scripts/check-i18n-keys.ts)
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, extname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSync, Visitor } from 'oxc-parser';
@@ -384,11 +388,15 @@ function collectSourceFiles(srcDir: string, directory = srcDir): string[] {
 function runCli() {
   const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const srcDir = resolve(appDir, 'src');
+  const eeDir = resolve(appDir, 'ee');
   const rootNamespaces = Object.keys(en);
 
   const usages: KeyUsage[] = [];
   let dynamicCount = 0;
-  const files = collectSourceFiles(srcDir);
+  const files = [
+    ...collectSourceFiles(srcDir),
+    ...(existsSync(eeDir) ? collectSourceFiles(eeDir) : []),
+  ];
   for (const filePath of files) {
     const extraction = extractTranslationKeys(
       filePath,

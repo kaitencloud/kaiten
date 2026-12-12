@@ -198,6 +198,7 @@ A hook used by one feature stays in `features/<name>/hooks/` and moves here when
 | `errors/` | `ApiError`, `handleApiError`, `getApiErrorMessage`, error codes |
 | `i18n/` | i18next configuration and the `en` and `fr` locales |
 | `settings/` | Settings persisted in `localStorage` through TanStack DB |
+| `edition/` | The places the shared screens leave for an edition of the console (`ConsoleEdition`), and the edition the console is built as, resolved at build time from `@edition`: the Community one fills them with nothing, the Cloud one (`app/ee`) with its components. See [console edition inputs](console-editions.md) |
 | `form-recovery/`, `session-identity.ts` | The storage of what a person typed in a creation form and did not send (a TanStack DB collection in `localStorage`, Web Locks, housekeeping), with no React; and the signed-in user and organization, read synchronously, that it keys on |
 | `detail/`, `navigation/` | Helpers for detail pages and breadcrumbs. `getAuditDisplayName` (`detail/audit.ts`) names who created or last changed a record, and reads the platform user (`system:kaiten`, the actor of what no person of the organization did, such as the customer an anonymous checkout creates) as "Kaiten (system)" |
 | `feature-flags.ts` | Evaluation of the flags the app gates its own features on, through OpenFeature and its OFREP web provider |
@@ -205,7 +206,7 @@ A hook used by one feature stays in `features/<name>/hooks/` and moves here when
 | `optimistic-mutations.ts`, `monaco-workers.ts` | Callbacks for optimistic deletes and invalidation on success; Monaco worker configuration |
 | `logger.ts`, `utils.ts`, `debounce.ts`, `app-locale.ts`, `format-date.ts`, `money.ts`, `decimal.ts`, `download-blob.ts`, ... | Cross-cutting utilities; `cn` is in `utils.ts`; `app-locale.ts` names the language that numbers, money and dates are written in; `money.ts` formats and converts amounts without a float (BigInt and decimal strings), with the minor-unit exponents of the API in `currency-exponents.ts`; `decimal.ts` writes and adds the decimal strings the API carries quantities in, digit for digit; `download-blob.ts` saves a file the page holds or an export the API streams; `file-stamp.ts` writes the UTC moment of a download into the name of its file |
 
-`lib/` is infrastructure plus a few bridges to the product. `data-model-icons.ts` maps each entity to an icon and `navigation/segment-labels.ts` maps URL segments to labels, because the whole app shares that vocabulary. `feature-flags.ts` names a product flag (`DEMO_SANDBOX_FLAG`) and `external-id.ts` repeats a server-side derivation. Feature screens and mutations stay out of `lib/`.
+`lib/` is infrastructure plus a few bridges to the product. `data-model-icons.ts` maps each entity to an icon and `navigation/segment-labels.ts` maps URL segments to labels, because the whole app shares that vocabulary. `feature-flags.ts` names a product flag (`DEMO_SANDBOX_FLAG`) and `external-id.ts` repeats a server-side derivation. Feature screens and mutations stay out of `lib/`, with one declared exception: in the Cloud build, the places of `edition/` render the Cloud's own screens. Only features and routes may import `@/lib/edition` (`edition-place`, see [Import rules](../AI_CONTEXT.md#import-rules)), so no lower layer depends on them.
 
 ## `routes/`: TanStack routes
 

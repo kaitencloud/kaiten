@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { ConnectorSettings } from '@/api-client';
 import { useActionAccess, useBillingProvider } from '@/domains/billing';
 import { Page } from '@/functionals/page';
+import { edition } from '@/lib/edition';
 import { readStripeSettings } from '../utils/stripe-settings';
 import { StripeHeader } from './stripe-header';
 import { StripeOverview } from './stripe-overview';
@@ -15,11 +16,15 @@ type StripeConnectorDetailProps = {
 
 /**
  * The page of the Stripe connector: where it stands for the organization (connected
- * to a test or a live account, or why it cannot be), the connection form and, once
- * connected, the way out. The standing is read from the billing capabilities, which
- * list Stripe with whether it is available, connected, and which account it reaches;
- * the settings are the connector's own and say whether a key is on file. The route
- * loads the capabilities before the page opens, so the standing is known on arrival.
+ * to a test or a live account, lost, or why it cannot be), the connection form and,
+ * once connected, the way out. The standing is read from the billing capabilities,
+ * which list Stripe with whether it is available, connected, and which account it
+ * reaches; the settings are the connector's own and say whether a key is on file, or
+ * the Stripe App connected it. The route loads the capabilities before the page
+ * opens, so the standing is known on arrival.
+ *
+ * The edition may offer another way to connect, above the key: Kaiten Cloud offers
+ * its Stripe App there.
  */
 export function StripeConnectorDetail({
   stripeSettings,
@@ -31,10 +36,15 @@ export function StripeConnectorDetail({
   // Until the capabilities are in, nothing is known of where Stripe stands: the page
   // claims neither that it is unavailable nor that it can be connected.
   const standing = isPending ? undefined : listed;
+  const { Connect } = edition.stripeConnector;
 
   return (
     <Page className="h-full min-h-0 overflow-hidden">
-      <StripeHeader mayDisconnect={mayDisconnect} standing={standing} />
+      <StripeHeader
+        mayDisconnect={mayDisconnect}
+        standing={standing}
+        throughApp={settings.app !== undefined}
+      />
       {/* The page scrolls here. Where nothing in it can be focused (a connector that
           cannot be connected), a keyboard reaches the rest only by focusing the region. */}
       <div
@@ -43,7 +53,11 @@ export function StripeConnectorDetail({
         role="region"
         tabIndex={0}
       >
-        <StripeStandingNotice standing={standing} />
+        <StripeStandingNotice
+          livemode={settings.app?.livemode}
+          standing={standing}
+        />
+        <Connect />
         <StripeSettingsCard settings={settings} standing={standing} />
         <StripeOverview />
       </div>
