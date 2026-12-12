@@ -1,0 +1,232 @@
+package stripeapp
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/provider"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/stripe"
+)
+
+// tokenSet is an OAUTH connection's credential: the access token every call
+// uses and the refresh token that replaces it, kept in Vault beside the
+// connector's settings and shared by every replica. Never logged.
+type tokenSet struct {
+	AccessToken          string
+	RefreshToken         string
+	AccessTokenExpiresAt time.Time
+}
+
+const (
+	// accessTokenLifetime is Stripe's documented lifetime of an access token;
+	// its answer carries none.
+	accessTokenLifetime = time.Hour
+	// refreshMargin: a token with less than this left is refreshed first.
+	refreshMargin = 10 * time.Minute
+	// saveAttempts bounds the writes of a refreshed pair, under the lock.
+	saveAttempts = 3
+)
+
+// Why a connection was lost, as organization_connector_oauth records it.
+const (
+	reasonRefreshRefused = "REFRESH_REFUSED"
+	reasonTokenNotSaved  = "TOKEN_NOT_SAVED"
+)
+
+// record is what the token store reads of a connection's record.
+type record struct {
+	Livemode bool
+	Lost     bool
+}
+
+// ledger is the token store's database side.
+type ledger interface {
+	// Record reads the organization's record; found is false when it has
+	// none.
+	Record(ctx context.Context, organizationID uuid.UUID) (rec record, found bool, err error)
+	// Locked runs fn in a transaction holding the organization's refresh
+	// lock. It commits when fn returns nil, whatever fn decided: a loss
+	// fn marked is kept even when the call that found it fails.
+	Locked(ctx context.Context, organizationID uuid.UUID, fn func(ctx context.Context) error) error
+	// MarkLost marks the connection LOST and announces it, in the
+	// transaction Locked runs; once per loss.
+	MarkLost(ctx context.Context, organizationID uuid.UUID, reason string) error
+}
+
+// tokenVault is where the token set is kept.
+type tokenVault interface {
+	// Read answers the set; found is false when there is none.
+	Read(ctx context.Context, organizationID uuid.UUID) (set tokenSet, found bool, err error)
+	Write(ctx context.Context, organizationID uuid.UUID, set tokenSet) error
+}
+
+// Tokens is the Cloud edition's OAuth token store (CR-003 §5): the
+// stripe.OAuthTokens Core's Stripe adapter asks for an access token.
+//
+//   - One token, shared: the pair lives in Vault, read on every call, so no
+//     replica refreshes on its own schedule and kills the refresh token the
+//     others hold.
+//   - One refresh at a time: a token close to its expiry is refreshed under an
+//     advisory lock on the organization, after reading Vault again in case
+//     another replica just did. The new pair is saved before it is used.
+//   - A lost connection is a state: a refresh Stripe refuses, or a refreshed
+//     pair that cannot be saved, marks the record LOST, once, and every call
+//     after answers connection_lost without calling Stripe.
+type Tokens struct {
+	cfg    Config
+	ledger ledger
+	vault  tokenVault
+	api    oauthAPI
+	now    func() time.Time
+	sleep  func(time.Duration)
+}
+
+var _ stripe.OAuthTokens = (*Tokens)(nil)
+
+// Modes implements stripe.OAuthTokens: the modes the app is configured for.
+func (t *Tokens) Modes() provider.OAuthModes { return t.cfg.Modes() }
+
+// AccessToken implements stripe.OAuthTokens.
+func (t *Tokens) AccessToken(ctx context.Context, organizationID uuid.UUID) (string, error) {
+	rec, err := t.active(ctx, organizationID)
+	if err != nil {
+		return "", err
+	}
+	set, found, err := t.vault.Read(ctx, organizationID)
+	if err != nil {
+		slog.WarnContext(ctx, "stripe app: the token set could not be read", "organization_id", organizationID, "error", err)
+		return "", unavailable("token_unavailable")
+	}
+	if found && t.fresh(set) {
+		return set.AccessToken, nil
+	}
+	return t.refresh(ctx, organizationID, rec, "")
+}
+
+// Renew implements stripe.OAuthTokens: Stripe refused rejected with a 401.
+func (t *Tokens) Renew(ctx context.Context, organizationID uuid.UUID, rejected string) (string, error) {
+	rec, err := t.active(ctx, organizationID)
+	if err != nil {
+		return "", err
+	}
+	return t.refresh(ctx, organizationID, rec, rejected)
+}
+
+// active is the organization's record, when its connection is usable.
+func (t *Tokens) active(ctx context.Context, organizationID uuid.UUID) (record, error) {
+	rec, found, err := t.ledger.Record(ctx, organizationID)
+	if err != nil {
+		slog.WarnContext(ctx, "stripe app: the connection record could not be read", "organization_id", organizationID, "error", err)
+		return record{}, unavailable("record_unavailable")
+	}
+	if !found || rec.Lost {
+		return record{}, lost()
+	}
+	return rec, nil
+}
+
+func (t *Tokens) fresh(set tokenSet) bool {
+	return set.AccessToken != "" && t.now().Add(refreshMargin).Before(set.AccessTokenExpiresAt)
+}
+
+// refresh obtains a new pair under the organization's lock, unless another
+// caller already replaced the token: one that is fresh and is not rejected,
+// the token Stripe just refused.
+func (t *Tokens) refresh(ctx context.Context, organizationID uuid.UUID, rec record, rejected string) (string, error) {
+	var token string
+	var outcome error
+	err := t.ledger.Locked(ctx, organizationID, func(ctx context.Context) error {
+		set, found, err := t.vault.Read(ctx, organizationID)
+		if err != nil {
+			slog.WarnContext(ctx, "stripe app: the token set could not be read", "organization_id", organizationID, "error", err)
+			outcome = unavailable("token_unavailable")
+			return nil
+		}
+		if !found {
+			// A record without its tokens: nothing Kaiten holds can obtain
+			// one again.
+			outcome = lost()
+			return t.ledger.MarkLost(ctx, organizationID, reasonTokenNotSaved)
+		}
+		if set.AccessToken != rejected && t.fresh(set) {
+			token = set.AccessToken
+			return nil
+		}
+		key, err := t.cfg.key(rec.Livemode)
+		if err != nil {
+			slog.ErrorContext(ctx, "stripe app: the key of the connection's mode cannot be read", "livemode", rec.Livemode, "error", err)
+			outcome = unavailable("app_key_unavailable")
+			return nil
+		}
+		issued, err := t.api.refresh(ctx, key, set.RefreshToken)
+		var refused *errRefused
+		var keyRefused *errKeyRefused
+		switch {
+		case errors.As(err, &refused):
+			slog.WarnContext(ctx, "stripe app: Stripe refused the refresh; the connection is lost",
+				"organization_id", organizationID, "stripe_code", refused.code, "stripe_request_id", refused.requestID)
+			outcome = lost()
+			return t.ledger.MarkLost(ctx, organizationID, reasonRefreshRefused)
+		case errors.As(err, &keyRefused):
+			slog.ErrorContext(ctx, "stripe app: Stripe refused the app's key", "livemode", rec.Livemode, "error", keyRefused)
+			outcome = unavailable("app_key_refused")
+			return nil
+		case err != nil:
+			outcome = unavailable("refresh_unavailable")
+			return nil
+		}
+		next := tokenSet{AccessToken: issued.AccessToken, RefreshToken: issued.RefreshToken, AccessTokenExpiresAt: t.now().Add(accessTokenLifetime)}
+		token = next.AccessToken // usable for this call, saved or not
+		if err := t.save(ctx, organizationID, next); err != nil {
+			// The only refresh token that works is in this process, and
+			// goes with it.
+			slog.ErrorContext(ctx, "stripe app: a refreshed token could not be saved; the connection is lost",
+				"organization_id", organizationID, "error", err)
+			return t.ledger.MarkLost(ctx, organizationID, reasonTokenNotSaved)
+		}
+		return nil
+	})
+	if err != nil {
+		if errors.Is(err, errLockTimeout) {
+			return "", unavailable("lock_timeout")
+		}
+		slog.WarnContext(ctx, "stripe app: the refresh could not run", "organization_id", organizationID, "error", err)
+		return "", unavailable("refresh_unavailable")
+	}
+	if outcome != nil {
+		return "", outcome
+	}
+	return token, nil
+}
+
+// save writes the pair, retrying while the lock is held.
+func (t *Tokens) save(ctx context.Context, organizationID uuid.UUID, set tokenSet) error {
+	var err error
+	for attempt := range saveAttempts {
+		if attempt > 0 {
+			t.sleep(time.Duration(attempt) * 200 * time.Millisecond)
+		}
+		if err = t.vault.Write(ctx, organizationID, set); err == nil {
+			return nil
+		}
+	}
+	return err
+}
+
+func lost() error {
+	return &provider.Error{
+		Class: provider.ClassNotConnected, Code: provider.CodeConnectionLost, Param: "", RequestID: "",
+		Message: "the Stripe connection was lost: connect Stripe again",
+	}
+}
+
+func unavailable(code string) error {
+	return &provider.Error{
+		Class: provider.ClassUnavailable, Code: code, Param: "", RequestID: "",
+		Message: "the Stripe access token could not be obtained; retry in a moment",
+	}
+}
