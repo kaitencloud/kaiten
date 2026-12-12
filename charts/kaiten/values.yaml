@@ -680,6 +680,11 @@ app:
     # does not deploy it). The settings page shows it for AI clients to connect
     # to; left unset, the page says the deployment does not host one.
     # VITE_MCP_URL: ""
+    # Optional: "true" when the gateway in front of that MCP server offers
+    # OAuth sign-in to MCP clients. The settings page then says a client can
+    # sign in with the URL alone; left unset, it describes the service account
+    # token alone. Never inferred from VITE_MCP_URL.
+    # VITE_MCP_OAUTH: ""
   # Verbatim container env entries, substituted into the bundle at start like
   # configMap. For VITE_KAITEN_PLATFORM_FLAGS_TOKEN -- a read:feature_flags token
   # for the platform flag deployment above -- from a Secret. Public once served

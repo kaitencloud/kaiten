@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import {
   DEFAULT_LOCAL_API_URL,
   resolveApiUrl,
+  resolveRuntimeFlag,
   default as env,
 } from '../env';
 
@@ -33,8 +34,8 @@ describe('env', () => {
     });
   });
 
-  it('should export exactly 7 environment variables', () => {
-    expect(Object.keys(env)).toHaveLength(7);
+  it('should export exactly 8 environment variables', () => {
+    expect(Object.keys(env)).toHaveLength(8);
   });
 
   it('never reports an unsubstituted placeholder as a platform flag source', () => {
@@ -64,6 +65,34 @@ describe('env', () => {
     expect(typeof env.MCP_URL).toBe('string');
     expect(env.MCP_URL).not.toContain('VITE_');
     expect(env.MCP_URL).not.toMatch(/\/$/);
+  });
+
+  it('exports MCP_OAUTH as a boolean', () => {
+    expect(typeof env.MCP_OAUTH).toBe('boolean');
+  });
+
+  describe('resolveRuntimeFlag (VITE_MCP_OAUTH)', () => {
+    it('is off when the variable is unset', () => {
+      expect(resolveRuntimeFlag('', undefined)).toBe(false);
+      expect(resolveRuntimeFlag('', '')).toBe(false);
+    });
+
+    it('is on when the resolved value is exactly true', () => {
+      expect(resolveRuntimeFlag('true', undefined)).toBe(true);
+      expect(resolveRuntimeFlag(' true ', undefined)).toBe(true);
+      expect(resolveRuntimeFlag('${VITE_MCP_OAUTH}', 'true')).toBe(true);
+    });
+
+    it.each(['false', 'TRUE', 'True', '1', 'yes', 'on'])(
+      'is off for any other value (%s)',
+      (value) => {
+        expect(resolveRuntimeFlag(value, undefined)).toBe(false);
+      },
+    );
+
+    it('is off when the placeholder was left unsubstituted', () => {
+      expect(resolveRuntimeFlag('${VITE_MCP_OAUTH}', undefined)).toBe(false);
+    });
   });
 
   it('should be an object', () => {

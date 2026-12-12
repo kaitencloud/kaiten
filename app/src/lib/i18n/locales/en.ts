@@ -7672,7 +7672,7 @@ export default {
       Mcp: {
         title: 'MCP server',
         description:
-          'Connect an AI agent, such as Claude, Cursor or VS Code, to this organization through the Kaiten MCP server. The agent acts with the token it is given, and can do nothing that token cannot.',
+          'Connect an AI agent, such as Claude, Cursor or VS Code, to this organization through the Kaiten MCP server. The agent can do what the person or the token behind it can, and nothing more.',
         docs: 'Read the documentation',
         urlLabel: 'MCP server URL',
         copy: 'Copy the MCP server URL',
@@ -7680,6 +7680,12 @@ export default {
         copyFailed: 'The URL could not be copied',
         auth: 'Each request carries a service account token in its header:',
         serviceAccounts: 'Create a token in Service accounts',
+        signInTitle: 'Sign in from your client',
+        signIn:
+          'Add this URL to a client that supports sign-in. It opens a Kaiten sign-in window, you choose the organization, and the agent acts with your role.',
+        tokenTitle: 'Or use a service account token',
+        tokenAuth:
+          'For automation, or a client that does not sign in, each request carries a service account token in its header:',
         notHosted:
           'This deployment does not host the MCP server. The server is open source: run it next to Kaiten, pointed at this deployment’s API.',
       },
