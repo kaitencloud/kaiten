@@ -6,6 +6,16 @@ import type {
   Variant,
 } from '@/api-client';
 import { FeatureFlagAppModel } from '../_support/model/feature-flag-app-model';
+import {
+  createFeatureFlagAttentionSeed,
+  FLAG_LIST_NOW,
+} from '@/test-fixtures/feature-flag-list-fixtures';
+
+export function createFeatureFlagsAttentionModel(billingEnabled = true) {
+  return new FeatureFlagAppModel(
+    createFeatureFlagAttentionSeed(billingEnabled),
+  );
+}
 
 type FeatureFlagRecord = FeatureFlag & {
   createdAt: string;
@@ -421,4 +431,116 @@ export function createEvaluableFeatureFlagModel() {
       }),
     ],
   });
+}
+
+export const ROLLOUT_CALENDAR_NOW = FLAG_LIST_NOW.toISOString();
+
+export function createRolloutCalendarFeatureFlagsModel() {
+  const now = Date.parse(ROLLOUT_CALENDAR_NOW);
+  const date = (days: number) =>
+    new Date(now + days * 86_400_000).toISOString();
+  const ramp = (start: number, end: number, endPercentage = 100) => ({
+    type: 'rollout_date' as const,
+    name: 'Release',
+    rule: 'true',
+    start: { variant: 'standard', percentage: 0, date: date(start) },
+    end: { variant: 'premium', percentage: endPercentage, date: date(end) },
+  });
+  const variants = [
+    buildVariant({
+      name: 'standard',
+      value: 'standard',
+      description: 'Existing experience',
+    }),
+    buildVariant({
+      name: 'premium',
+      value: 'premium',
+      description: 'New experience',
+    }),
+  ];
+  const configurations = [
+    { slug: 'half', name: 'Halfway Release', targetings: [ramp(-10, 10)] },
+    {
+      slug: 'scheduled',
+      name: 'Scheduled Release',
+      targetings: [ramp(11, 31)],
+    },
+    {
+      slug: 'complete',
+      name: 'Complete Release',
+      targetings: [ramp(-52, -32)],
+    },
+    {
+      slug: 'second',
+      name: 'Second Rule Release',
+      targetings: [
+        buildBasicTargeting({
+          name: 'Pilot',
+          rule: 'context.pilot == true',
+          variant: 'premium',
+        }),
+        ramp(-10, 10),
+      ],
+    },
+    {
+      slug: 'partial',
+      name: 'Partial Release',
+      targetings: [ramp(-10, 10, 60)],
+    },
+    {
+      slug: 'disabled',
+      name: 'Disabled Release',
+      targetings: [ramp(-10, 10)],
+      enabled: false,
+    },
+    {
+      slug: 'default',
+      name: 'Default Release',
+      targetings: null,
+      defaultVariant: ramp(-10, 10),
+    },
+    {
+      slug: 'fixed',
+      name: 'Fixed Split',
+      targetings: [
+        buildRolloutPercentageTargeting({
+          name: 'Experiment',
+          rule: 'true',
+          distribution: { standard: 1, premium: 3 },
+        }),
+      ],
+    },
+  ];
+  const calendarFlags = configurations.map((config) =>
+    buildFeatureFlag({
+      defaultVariant: { type: 'basic', value: 'standard' },
+      description: 'Dated release configuration',
+      id: 'feature-flag-' + config.slug,
+      type: 'string',
+      variants,
+      ...config,
+    }),
+  );
+  const attention = createFeatureFlagAttentionSeed();
+  const featureFlags = [...(attention.featureFlags ?? []), ...calendarFlags];
+  const listReadings = attention.listReadings!;
+  for (const summary of Object.values(listReadings.summaries)) {
+    const perFlag = [
+      ...summary.featureFlags!.perFlag,
+      ...calendarFlags.map((flag) => ({
+        slug: flag.slug!,
+        name: flag.name,
+        enabled: flag.enabled,
+        evaluations: flag.enabled ? 100 : 0,
+      })),
+    ];
+    summary.featureFlags = {
+      total: featureFlags.length,
+      enabled: featureFlags.filter((flag) => flag.enabled).length,
+      notEvaluated: perFlag.filter((flag) => flag.evaluations === 0).length,
+      evaluations: perFlag.reduce((total, flag) => total + flag.evaluations, 0),
+      perFlag,
+    };
+  }
+  return new FeatureFlagAppModel({ featureFlags, listReadings });
 }
