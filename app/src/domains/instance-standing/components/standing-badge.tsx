@@ -23,7 +23,7 @@ export function StandingBadge({ standing }: { standing: Standing }) {
       className={cn(STANDING_CLASS[standing])}
       data-standing={standing}
     >
-      {t(`Pages.Dashboard.standing.${standing}`)}
+      {t(`Features.InstanceStanding.standing.${standing}`)}
     </Badge>
   );
 }

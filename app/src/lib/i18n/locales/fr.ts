@@ -607,9 +607,6 @@ export default {
       },
       range: {
         label: 'Période',
-        '7d': '7 jours',
-        '30d': '30 jours',
-        '90d': '90 jours',
         asOf: 'Au {{time}}',
         cut: {
           usageHistory_one:
@@ -802,12 +799,6 @@ export default {
         noExpiry_one: '{{count}} sans expiration',
         noExpiry_other: '{{count}} sans expiration',
       },
-      standing: {
-        atLimit: 'À la limite',
-        watch: 'À surveiller',
-        healthy: 'Saine',
-        silent: 'Silencieuse',
-      },
       fleet: {
         title: 'Vos clients',
         description:
@@ -975,6 +966,11 @@ export default {
         checkoutSessions: 'Checkouts',
         hosts: 'Hôtes',
       },
+      Views: {
+        label: 'Affichage des clients',
+        table: 'Tableau',
+        watch: 'À surveiller',
+      },
       CheckoutSessions: {
         title: 'Checkouts',
         subtitle:
@@ -1081,6 +1077,13 @@ export default {
         },
       },
       Detail: {
+        figures: {
+          instances: 'Instances',
+          nearestTerm: 'Fin de terme la plus proche',
+          noDate: 'Aucune date',
+          trialNext: 'Prochaine fin le {{date}}',
+          trialEnded: 'Terminée le {{date}}',
+        },
         editName: 'Modifier le nom',
         inlineEdit: {
           editExternalId: "Modifier l'identifiant externe",
@@ -1233,12 +1236,76 @@ export default {
           updateButton: 'Mettre à jour le Client',
         },
       },
+      Watch: {
+        level: {
+          act: 'À traiter',
+          look: 'À regarder',
+          calm: 'Rien à signaler',
+          unknown: 'Aucun signal connu',
+        },
+        counts: {
+          label: 'Clients par niveau',
+          scope:
+            "Ces compteurs portent sur tous les clients, quelle que soit la recherche. Appuyer sur l'un réduit le tableau à ses clients.",
+          act_one: 'Client à traiter',
+          act_other: 'Clients à traiter',
+          look_one: 'Client à regarder',
+          look_other: 'Clients à regarder',
+          calm_one: 'Client sans signal',
+          calm_other: 'Clients sans signal',
+          unknown_one: 'Client sans signal connu',
+          unknown_other: 'Clients sans signal connu',
+        },
+        columns: {
+          customer: 'Client',
+          level: 'Niveau',
+          signals: 'Signaux',
+          status: 'Pire statut',
+          standing: 'Situation la plus grave',
+          term: 'Fin de terme la plus proche',
+          activity: 'Dernière activité',
+        },
+        instances_one: '{{count}} instance',
+        instances_other: '{{count}} instances',
+        instancesOf: 'Instances de {{name}}',
+        signal: {
+          incident: 'Incident',
+          atLimit: 'À la limite',
+          pastDue: 'Impayé',
+          termExpired: 'Terme échu',
+          degraded: 'Dégradée',
+          watch: 'À surveiller',
+          silent: 'Silencieuse',
+          termSoon: 'Terme sous 30 jours',
+          trial: 'Essai en cours',
+          archivedVersion: 'Version archivée',
+          noZone: 'Sans zone',
+        },
+        empty: 'Aucun client avec une instance pour le moment.',
+      },
       Instances: {
         title: 'Instances',
         subtitle: 'Instances déployées sur tous les clients',
         confirmDeleteTitle: 'Supprimer cette instance ?',
         confirmDeleteDescription:
           'Cette action supprimera définitivement {{name}} ainsi que toutes les données associées — historique d’utilisation, métriques rapportées et liens d’intégration. Cette action est irréversible.',
+        Signals: {
+          label: 'Instances à suivre',
+          scope:
+            "Ces compteurs portent sur toutes les instances de l'organisation, quels que soient les autres filtres de la liste : un compteur peut donc dépasser le nombre de lignes affichées. Appuyer sur l'un réduit la liste à ses instances.",
+          filters: {
+            term: 'Fin de terme',
+            trial: 'Essai en cours',
+            pastDue: 'Impayé',
+            standing: 'Situation',
+          },
+          termFacets: {
+            expired: 'Échu',
+            soon: 'Sous 30 jours',
+            later: 'Plus tard',
+            open: 'Sans date de fin',
+          },
+        },
         Table: {
           Columns: {
             name: 'Nom',
@@ -1249,6 +1316,11 @@ export default {
             status: 'Statut',
             billing: 'Facturation',
             lifecycleStage: 'Cycle de vie',
+            term: 'Fin de terme',
+            trialEnd: 'Fin d’essai',
+            nextDue: 'Prochaine échéance',
+            standing: 'Situation',
+            lastActivity: 'Dernière activité',
             metadata: 'Métadonnées',
             extraMetadata: 'Métadonnées hors schema',
             customerName: 'Nom du client',
@@ -2437,11 +2509,12 @@ export default {
     Licenses: {
       title: 'Licences',
       subtitle: 'Gérez les licences et les limites de droits',
+      Views: {
+        label: 'Affichage des licences',
+        list: 'Liste',
+        matrix: 'Matrice',
+      },
       Matrix: {
-        Tabs: {
-          list: 'Liste',
-          matrix: 'Matrice',
-        },
         region: 'Licences comparées, droit par droit',
         corner: 'Droit',
         group: '{{name}} · {{count}}',
@@ -4195,6 +4268,9 @@ export default {
     },
     FeatureFlags: {
       title: 'Feature Flags',
+      Views: {
+        label: 'Affichage des feature flags',
+      },
       subtitle:
         'Bascules dynamiques pour la configuration en temps réel et le déploiement progressif',
       Stats: {
@@ -8483,6 +8559,39 @@ export default {
       },
     },
     EntitlementUsage: {
+      warning: 'Seuil d’avertissement {{percent}} %',
+      outlook: {
+        reached: 'Limite déjà atteinte',
+        over: 'Limite déjà dépassée de {{amount}} {{unit}}',
+        ceilingReached: 'Plafond toléré déjà atteint',
+        ceilingOver: 'Plafond toléré déjà dépassé de {{amount}} {{unit}}',
+        grantOn_zero:
+          'Au rythme actuel, la limite sera atteinte le {{date}}, moins d’un jour avant la remise à zéro',
+        grantOn_one:
+          'Au rythme actuel, la limite sera atteinte le {{date}}, {{count}} jour avant la remise à zéro',
+        grantOn_other:
+          'Au rythme actuel, la limite sera atteinte le {{date}}, {{count}} jours avant la remise à zéro',
+        grantAfterReset:
+          'Au rythme actuel, la remise à zéro arrivera avant que la limite soit atteinte',
+        ceilingOn_zero:
+          'Au rythme actuel, le plafond toléré sera atteint le {{date}}, moins d’un jour avant la remise à zéro',
+        ceilingOn_one:
+          'Au rythme actuel, le plafond toléré sera atteint le {{date}}, {{count}} jour avant la remise à zéro',
+        ceilingOn_other:
+          'Au rythme actuel, le plafond toléré sera atteint le {{date}}, {{count}} jours avant la remise à zéro',
+        ceilingAfterReset:
+          'Au rythme actuel, la remise à zéro arrivera avant le plafond toléré',
+        thenCeilingOn: 'Le plafond toléré serait atteint le {{date}}.',
+        thenCeilingAfterReset:
+          'Le plafond toléré ne serait pas atteint avant la remise à zéro.',
+        lifetime:
+          'Pas de projection : ce compteur n’a pas de fenêtre, il ne se remet jamais à zéro.',
+        short: {
+          grantOn: 'Limite le {{date}}',
+          ceilingOn: 'Plafond le {{date}}',
+          afterReset: 'Tient jusqu’à la remise à zéro',
+        },
+      },
       status: {
         healthy: 'Sain',
         watch: 'À surveiller',
@@ -8491,6 +8600,79 @@ export default {
         atLimit: 'Limite atteinte',
         overLimit: 'Au-delà de la limite',
         unlimited: 'Illimité',
+      },
+    },
+    InstanceStanding: {
+      standing: {
+        atLimit: 'À la limite',
+        watch: 'À surveiller',
+        healthy: 'Saine',
+        silent: 'Silencieuse',
+      },
+    },
+    InstanceSignals: {
+      days: {
+        in_zero: 'aujourd’hui',
+        in_one: 'dans {{count}} jour',
+        in_other: 'dans {{count}} jours',
+        over_zero: 'échu aujourd’hui',
+        over_one: 'échu depuis {{count}} jour',
+        over_other: 'échu depuis {{count}} jours',
+      },
+      term: { open: 'Sans date de fin' },
+      nextDue: {
+        renewal: 'Renouvellement',
+        cancellation: 'Fin de l’abonnement',
+        pastDue: 'Impayé depuis le {{date}}',
+        pastDueUndated: 'Impayé',
+      },
+      signals: {
+        expired_one: 'Terme échu',
+        expired_other: 'Termes échus',
+        soon_one: 'Terme proche',
+        soon_other: 'Termes proches',
+        soonHelper: 'Sous 30 jours',
+        trial_one: 'Essai en cours',
+        trial_other: 'Essais en cours',
+        pastDue_one: 'Impayé',
+        pastDue_other: 'Impayés',
+        atLimit_one: 'À la limite',
+        atLimit_other: 'À la limite',
+        watch_one: 'À surveiller',
+        watch_other: 'À surveiller',
+        silent_one: 'Silencieuse',
+        silent_other: 'Silencieuses',
+      },
+      activity: {
+        report: 'Relevé',
+        read: 'Lecture',
+        noneSame: 'Ni relevé accepté ni lecture depuis le {{date}}',
+        noneApart:
+          'Ni relevé accepté depuis le {{usage}}, ni lecture depuis le {{audit}}',
+      },
+      period: {
+        label: 'Période lue pour la situation',
+        '7d': '7 jours',
+        '30d': '30 jours',
+        '90d': '90 jours',
+        last_one: 'Relevés et lectures sur le dernier jour',
+        last_other: 'Relevés et lectures sur les {{count}} derniers jours',
+        read: {
+          full: 'Relevés et lectures lus depuis le {{from}}',
+          usageShort:
+            'Lectures et refus lus depuis le {{from}} ; relevés depuis le {{usage}} seulement : l’historique d’usage n’est pas conservé au-delà.',
+          auditShort:
+            'Relevés lus depuis le {{from}} ; lectures et refus depuis le {{audit}} seulement : la piste d’audit n’est pas conservée au-delà.',
+          both: 'Relevés depuis le {{usage}} seulement : l’historique d’usage n’est pas conservé au-delà ; lectures et refus depuis le {{audit}} seulement : la piste d’audit n’est pas conservée au-delà.',
+        },
+      },
+      meter: {
+        none: 'Aucun droit mesuré',
+        of: '{{used}} sur {{max}}',
+        unlimited: '{{used}} · illimité',
+        line: '{{name}} : {{reading}}',
+        limit: 'Limite atteinte',
+        warning: 'Seuil d’alerte dépassé',
       },
     },
     Targeting: {

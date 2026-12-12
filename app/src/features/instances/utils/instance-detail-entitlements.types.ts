@@ -27,6 +27,10 @@ export type InstanceEntitlementRow = {
   // Keep the catalogue's original type for labels; numeric-family grants are
   // normalized to NUMBER in entitlementType for usage, status and history.
   catalogueEntitlementType?: NonNullable<Entitlement['type']> | null;
+  warningThresholdPercent?: Entitlement['warningThresholdPercent'] | null;
+  aggregationMethod?: Entitlement['aggregationMethod'] | null;
+  unitSingular?: string | null;
+  unitPlural?: string | null;
   value: number;
   // Bounds of the usage window this value belongs to; both absent for a
   // lifetime counter. Start is inclusive, end exclusive.

@@ -171,7 +171,7 @@ In the code:
 - the view mode of the feature flag list (`?view=list`);
 - the status filter of the notifications;
 - the scope of a list that the API applies, such as the customer or the instance of the invoices (`validateSearch` drops what does not read as a slug): see [tables](./tables.md#a-list-page). The filters of such a list stay in the browser and out of the URL, like those of any other list;
-- the active tab of a page, which is a child route or, where the tabs are one route, its search (`RouteTabs`, `DetailEntityLayout.Tabs`; the list of invoices has `?view=` for its status views: overdue, held, and the two parts of the handoff queue);
+- the active tab of a page, which is a child route or, where the tabs are one route, its search (`RouteTabs`, `DetailEntityLayout.Tabs`; the views of one list are chosen with the `ViewSwitch` (`@/components/view-switch`) and kept in `?view=`, as the customers (table or to watch), the licenses (list or matrix) and the feature flags do; the list of invoices has `?view=` for its status views: overdue, held, and the two parts of the handoff queue);
 - the configure page of a feature flag (`?mode=configure`, see [dialog via route](./dialog-via-route.md#editing-an-object-in-place-and-modeconfigure)).
 
 The sort and the page of a table live in the state of `DataTable`, not in the URL. Transient state, such as which dialog is open, stays in a store or in `useState`, unless a route renders the dialog.
@@ -184,7 +184,13 @@ Some UI settings belong to the whole frontend and must survive a refresh: the th
 - Components read and write them through `useAppSettings` (`app/src/hooks/use-app-settings.ts`), not through direct `localStorage` calls.
 - To add a setting, extend the schema and expose a setter next to the existing ones.
 
+The columns a person chose to show or hide on a table are kept the same way (one record per organization and table, in `app/src/lib/column-choice-store.ts`; see the [table functional](../../src/functionals/table/README.md#choosing-the-columns)), and so are the values of the AI pricing screens (`app/src/domains/ai-credits/pricing-local-settings.ts`).
+
 Business or API data, state of one component and feature-specific UI orchestration do not belong there.
+
+### A collection over `localStorage`
+
+A browser-side choice with a key of its own is a TanStack DB collection built with `localStorageCollectionOptions`. What the collections share lives in `app/src/lib/local-storage.ts`: `probeLocalStorage(probeKey)` gives the collection `window.localStorage` itself when a write to it works, and a memory storage otherwise (a blocked or a full storage: the choice then holds for the page only), and `createMemoryStorage` is that fallback. Give the collection the storage the probe returns and `storageEventApi: window`, so that the tabs of a browser follow each other. The pricing settings, the recoverable input of creation forms and the column chooser use it. A collection that is created on first use reads no storage until a screen needs it. A test that reads a collection over `localStorage` resets it: `src/__tests__/setup.ts` does it after each test for the form recovery and for the columns (`resetFormRecoveryForTests`, `resetColumnVisibilityForTests`). The storage key and the shape of a record are contracts with what people already have in their browsers: they do not change.
 
 ## Recoverable input of a creation form
 

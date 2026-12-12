@@ -872,6 +872,7 @@ export class InstanceAppModel {
       endLicenseDate: instance.endLicenseDate,
       license: {
         id: license.id,
+        lifecycleState: license.lifecycleState ?? 'PUBLISHED',
         name: license.name,
         type: toGraphqlLicenseType(license.type),
       },

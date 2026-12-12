@@ -17,6 +17,12 @@ import {
   InstanceLifecycleStageBadge,
   InstanceStatusBadge,
 } from '@/domains/customer-management';
+import type { InstanceSignals } from '@/domains/instance-signals';
+import {
+  standingColumns,
+  subscriptionDateColumns,
+  termEndColumn,
+} from './instance-signals/signal-columns';
 import { InstanceTableActions } from './instance-table-actions';
 
 export type InstanceRow =
@@ -118,6 +124,9 @@ export const createColumns = (
   billing?: InstancesBilling,
   // The Actions column is there only when the session may do one of them.
   withActions = true,
+  // The dates and the standing: the end of the term, then, where the reads are
+  // there, the dates of the subscription and the standing of each instance.
+  signals?: InstanceSignals,
 ): ColumnDef<InstanceRow>[] => {
   const baseColumns: ColumnDef<InstanceRow>[] = [
     {
@@ -176,8 +185,17 @@ export const createColumns = (
     },
   ];
 
+  if (signals) {
+    baseColumns.push(termEndColumn(t, signals));
+  }
   if (billing?.available) {
     baseColumns.push(buildBillingColumn(t, billing));
+    if (signals?.billing.columns) {
+      baseColumns.push(...subscriptionDateColumns(t, signals));
+    }
+  }
+  if (signals?.standing.columns) {
+    baseColumns.push(...standingColumns(t, signals));
   }
 
   if (metadataFields.length === 0) {

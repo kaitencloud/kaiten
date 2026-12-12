@@ -81,7 +81,7 @@ const buildInstance = ({
 
 /**
  * Seven instances. Acme Legacy waits for a zone after a migration, and its
- * license ends within the month; Beta's trial ends sooner still; Gamma
+ * license term ended twelve days ago; Beta's trial ends within the month; Gamma
  * Production was created this week and is not billed yet.
  */
 export const createInstances = (
@@ -131,7 +131,7 @@ export const createInstances = (
       customer: acme,
       description: 'Former production environment, waiting for a new zone',
       license: bySlug(licenses, 'enterprise'),
-      licenseDays: [345, 20],
+      licenseDays: [345, -12],
       metadata: { ...production('eu-west-3'), managed: false },
       name: 'Acme Legacy',
       slug: 'acme-legacy',
@@ -201,6 +201,7 @@ const USAGE: Record<string, Record<string, number>> = {
   // The instances' model reads it off the counters itself.
   'acme-production': {
     'api-calls': 412_350,
+    'report-exports': 600,
     seats: 238,
     'sources-per-competitor': 4,
     'storage-gb': 3_120,
@@ -237,7 +238,14 @@ export const createEntitlementUsages = (
           const entitlement = bySlug(entitlements, grant.entitlementSlug ?? '');
           return [
             {
-              ...(entitlement.resetPeriod === 'MONTH' ? currentMonth() : {}),
+              ...(entitlement.slug === 'report-exports'
+                ? {
+                    currentPeriodStart: daysAgo(10),
+                    currentPeriodEnd: daysFromNow(20),
+                  }
+                : entitlement.resetPeriod === 'MONTH'
+                  ? currentMonth()
+                  : {}),
               entitlementId: entitlement.id,
               entitlementSlug: grant.entitlementSlug ?? '',
               licenseId: grant.licenseId,

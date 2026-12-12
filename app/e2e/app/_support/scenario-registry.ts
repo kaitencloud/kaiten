@@ -2,6 +2,7 @@
  * Canonical browser-free inventory of scenario factories and explicit variants.
  * Consumers execute factories; model constructors validate their API seeds.
  */
+import { createUsageGaugeModels } from './model/instance-usage-gauge';
 import { aiScenarioChecks } from '../ai/ai.scenarios';
 import {
   createAddonsBillingModel,
@@ -121,6 +122,11 @@ import {
   createTypedMetadataInstanceModel,
 } from '../instances/instances.scenarios';
 import {
+  createSignalsBillingModel,
+  createSignalsDashboardModel,
+  createSignalsInstancesModel,
+} from '../instances/instances.signals.scenarios';
+import {
   createAccessAdministratorModel,
   createAccessModel,
   createAccessReaderModel,
@@ -173,6 +179,7 @@ import {
 export type ScenarioCheck = readonly [name: string, factory: () => unknown];
 
 export const e2eScenarioChecks: readonly ScenarioCheck[] = [
+  ['instances/createUsageGaugeModels', createUsageGaugeModels],
   ...aiScenarioChecks,
   ['addons/createAddonsBillingModel', createAddonsBillingModel],
   ['addons/createAddonsInstancesModel', createAddonsInstancesModel],
@@ -229,6 +236,9 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createReferencedLastEntitlementModel,
   ],
   ['instances/createBilledInstancesModel', createBilledInstancesModel],
+  ['instances/createSignalsBillingModel', createSignalsBillingModel],
+  ['instances/createSignalsDashboardModel', createSignalsDashboardModel],
+  ['instances/createSignalsInstancesModel', createSignalsInstancesModel],
   [
     'instances/createCombinedUsageInstancesModel',
     createCombinedUsageInstancesModel,

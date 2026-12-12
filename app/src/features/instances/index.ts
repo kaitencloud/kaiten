@@ -20,6 +20,12 @@ export {
   instanceInvoicesQueryOptions,
 } from './queries';
 export { readEntitlementsSearch } from './schemas/entitlements-search.schema';
+export {
+  DEFAULT_INSTANCES_RANGE,
+  type InstancesSearch,
+  instancesSearchSchema,
+  readInstancesSearch,
+} from './schemas/instances-search.schema';
 
 export {
   entitlementExceptionsQueryOptions,

@@ -12,6 +12,20 @@ import type { LicenseEntitlement } from '@/api-client';
 /** Granted value meaning "no cap at all". */
 export const UNLIMITED_THRESHOLD = -1;
 
+/** Early warning is a percentage of the grant, never of its tolerated ceiling. */
+export const warningBoundary = (
+  limit: number | null | undefined,
+  percent?: number | null,
+): number | null =>
+  limit == null ||
+  limit < 0 ||
+  !Number.isFinite(limit) ||
+  !percent ||
+  percent <= 0 ||
+  !Number.isFinite(percent)
+    ? null
+    : (limit * percent) / 100;
+
 /**
  * The percentage an unlimited grant must carry, and the only value the API
  * accepts there: with no cap there is nothing to exceed.

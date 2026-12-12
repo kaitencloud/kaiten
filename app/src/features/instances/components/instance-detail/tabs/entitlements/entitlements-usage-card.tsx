@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Card,
@@ -22,6 +23,10 @@ import {
   EntitlementLimitFigure,
   SoftLimitHint,
 } from './entitlement-limit';
+import {
+  EntitlementUsageOutlook,
+  getEntitlementUsageReading,
+} from './entitlement-usage-outlook';
 import { EntitlementResourcesSummary } from './entitlement-resources-summary';
 
 type InstanceEntitlementsMetrics = ReturnType<
@@ -63,11 +68,15 @@ const getUsageWindowLabel = (
 export function EntitlementsUsageCard({
   entitlementsMetrics,
   locale,
+  now: nowProp,
 }: {
   entitlementsMetrics: InstanceEntitlementsMetrics;
   locale: string;
+  now?: number;
 }) {
   const { t } = useTranslation();
+  const [clock] = useState(() => Date.now());
+  const now = nowProp ?? clock;
   const renderUsageRow = (entitlement: NumberEntitlement) => {
     // The percentage measures what the grant permits, so the granted figure
     // beside it needs its allowance spelled out or the two read as one
@@ -88,11 +97,12 @@ export function EntitlementsUsageCard({
       entitlement.limitCapExceededOveragePercent,
     );
     const tone = getUsageStatusTone(status);
+    const reading = getEntitlementUsageReading(entitlement, now);
 
     return (
       <div key={entitlement.entitlementId} className="space-y-2">
         <div className="space-y-0.5">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium">
               {entitlement.entitlementName}
             </span>
@@ -130,7 +140,9 @@ export function EntitlementsUsageCard({
           }
           threshold={entitlement.threshold}
           value={entitlement.value}
+          warningThresholdPercent={reading?.warningPercent}
         />
+        <EntitlementUsageOutlook row={entitlement} now={now} locale={locale} />
       </div>
     );
   };

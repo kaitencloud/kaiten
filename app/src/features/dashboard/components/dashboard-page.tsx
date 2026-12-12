@@ -1,6 +1,11 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { Gauge } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import {
+  dashboardSummaryQueryOptions,
+  readInstanceStandings,
+} from '@/domains/instance-standing';
+import { StandingPeriodControl } from '@/domains/instance-signals';
 import { Page } from '@/functionals/page';
 import { RouteTabs } from '@/functionals/route-tabs';
 import { getAppLocale } from '@/lib/app-locale';
@@ -10,7 +15,6 @@ import {
   buildCustomersAttention,
   buildIntegrationAttention,
 } from '../logic/attention';
-import { dashboardSummaryQueryOptions } from '../queries/dashboard-summary';
 import {
   type DashboardRange,
   type DashboardView,
@@ -18,7 +22,6 @@ import {
 } from '../search';
 import { CustomersView } from './customers-view';
 import { IntegrationView } from './integration-view';
-import { RangeControl } from './range-control';
 
 type DashboardPageProps = {
   view: DashboardView;
@@ -41,6 +44,7 @@ export function DashboardPage({
   const { data: summary } = useSuspenseQuery(
     dashboardSummaryQueryOptions(range),
   );
+  const standingWindow = readInstanceStandings(summary).window;
   const checkedAt = formatTimeOfDay(summary.asOf, locale);
   const cutLines = retentionCutLines(t, activityWindows(summary));
   const customersCount = buildCustomersAttention(
@@ -71,7 +75,14 @@ export function DashboardPage({
             </Page.Heading>
           </Page.Leading>
           <Page.Actions className="flex flex-wrap items-center gap-3">
-            <RangeControl value={range} onChange={onRangeChange} />
+            {/* The same control as the lists that read the standing, with the window this summary
+                was computed over as the tooltip of the period in use. */}
+            <StandingPeriodControl
+              label={t('Pages.Dashboard.range.label')}
+              onChange={onRangeChange}
+              value={range}
+              window={standingWindow}
+            />
             <span className="text-sm text-muted-foreground">
               {t('Pages.Dashboard.range.asOf', { time: checkedAt })}
             </span>

@@ -93,7 +93,11 @@ The layout of a list screen. It wraps a `FilterToolbarProvider` (from
 - `.Search` renders the pinned search input for `filterId` and the "Filter" button;
 - `.Actions` holds the page actions, aligned to the right;
 - `.Filters` renders the filters row;
-- `.Content` holds the table.
+- `.Search` takes a `trailing` control that goes on the same line after the Filter and Columns buttons (the period a page reads its standing over): the group wraps, and from `md` it takes the room the actions leave, so a control that does not fit goes to a line of its own in the group and never pushes the actions off the line (from `sm` it wraps; at 1440 px nothing wraps);
+- `.Controls` holds the blocks that go with the toolbar and are neither it nor the table (counts): one stack, with the layout's gap between the blocks;
+- `.Content` holds the table, the list or the grid.
+
+**The gap is the layout's.** The gap between the toolbar and what is under it, between the blocks of `.Controls` and between them and the block before is one value, 16 px, set once in `layout/filter-table-layout.tsx`: `.Content` and `.Controls` carry it, and a page does not write it. A page passes `.Content` a class for what else it needs (`overflow-auto pr-1` on a list of cards), never a margin. `stacked` on the layout says the toolbar comes under blocks of the page (the Instances page puts its period and its counts above it): the gap above it is then the same 16 px, where under the page header or the tabs it is the layout's 24 px of top padding. The pages that choose between views with the view switch (Customers, Licenses, Feature Flags) draw the same toolbar in every view, with the same top, the same switch and the same primary button, so that nothing moves when the view changes; the e2e test `app/e2e/app/navigation/view-switch.layout.spec.ts` measures it. The parts carry `data-slot` attributes (`filter-table-toolbar`, `filter-table-controls`, `filter-table-content`) for that.
 
 `showAdvancedOption` (advanced rules) is `false` by default. The screen builds the
 controller with `useFilterBuilder` and passes it as `controller`; the customer
@@ -103,8 +107,8 @@ table above shows the full assembly.
 
 `columnChooser` turns on a "Columns" button beside the "Filter" button of
 `.Search`: a menu with one checkbox per column the person may hide, named as
-its header, and "Reset", which shows every column again. The value names the
-table in what is stored (`instances`, `deployment-zones`):
+its header, and "Reset", which puts the columns back to their defaults. The
+value names the table in what is stored (`instances`, `deployment-zones`):
 
 ```tsx
 <FilterTableLayout columnChooser="instances" controller={filterController}>
@@ -116,19 +120,38 @@ table in what is stored (`instances`, `deployment-zones`):
   and the columns that set `enableHiding: false` (`createActionsColumn` does)
   are not listed and never hidden. A column whose header is not a text is not
   listed either.
-- **The default** is every column shown: nothing changes until the person
-  chooses, and the button reads as set (`secondary`) while a column is hidden.
-- **Where the choice is kept.** In this browser's local storage, like the
-  other display choices of the console (the side navigation, the theme), under
-  `kaiten:table-columns:<organization>:<table>`, as `{ "hidden": [column ids] }`.
-  The hidden columns are stored, not the shown ones: a column the table gains
-  later shows; a stored id the table no longer has changes nothing. A storage
-  that is blocked, full or unreadable gives the default and the choice holds
-  for the page only (`logic/column-visibility-storage.ts`).
+- **The default** is every column shown, but a column can be hidden by default:
+  it declares `meta: { hiddenByDefault: true }` on its definition, and the person
+  shows it from the menu. Nothing changes until the person chooses, and the button
+  reads as set (`secondary`) while the columns that show differ from their
+  defaults; "Reset" is enabled then, and puts every column back to its default,
+  the columns hidden by default hidden again. A `DataTable` outside a layout with
+  `columnChooser` shows every column, those hidden by default included.
+- **Where the choice is kept.** In a TanStack DB collection on this browser's local
+  storage, like the other display choices of the console (the side navigation, the
+  theme), under `kaiten:table-columns`: one record per organization and table,
+  `{ id: "<organization>:<table>", hidden: [ids], shown: [ids] }` (each part of
+  the id is URI-encoded), stored as `{ "s:<id>": { versionKey, data } }`. The
+  record holds what the person chose explicitly, in both directions: the columns
+  they hid and the columns they showed. A column's visibility is that choice if
+  there is one, else the default of its column, so a column the table gains later
+  takes its own default, and an id the table no longer has changes nothing. Reset
+  removes the record. The tabs of a browser follow each other through the
+  `storage` event. A storage that is blocked, full or unreadable gives the
+  defaults, and the choice holds for the page only (`@/lib/column-choice-store`,
+  over `probeLocalStorage` of `@/lib/local-storage`).
+- **What was kept before.** The choice was once kept in one entry for each table,
+  `kaiten:table-columns:<organization>:<table>`, holding `{ "hidden": [ids] }`. The
+  first time a table is read, its entry is carried into the record as explicit
+  hides and removed (`migrateLegacyColumnChoice`), once: a choice made since is
+  never overwritten, and an entry that cannot be read is dropped.
 - **Filters do not follow.** A hidden column keeps its filter in the Filter
   menu: the filters are declared apart from the columns (the instances filter
   on a description that has no column).
 - A `DataTable` outside a layout with `columnChooser` shows every column.
+- **Tests.** The store is a module singleton over `localStorage`:
+  `src/__tests__/setup.ts` resets it after each test (`resetColumnVisibilityForTests`),
+  and a story that draws a table with a chooser does the same in its `beforeEach`.
 
 ## `TableCard`
 
@@ -202,7 +225,7 @@ why.
 ```
 table/
 ├── components/   core/ (DataTable and its parts, dialogs), layout/ (TableCard, FilterTableLayout), actions/, column-chooser/ (the Columns button and its state)
-├── logic/        feature set, sorting and pagination helpers, the choosable columns and their storage
+├── logic/        feature set, sorting and pagination helpers, the choosable columns and the store of what a person chose to show or hide
 ├── types/        data-table.types.ts
 ├── stories/      Storybook
 └── index.ts      public API
