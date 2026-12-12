@@ -366,7 +366,7 @@ describe('the reports a line was measured from', () => {
     expect(view.reading.query.fetchNextPage).toHaveBeenCalledTimes(1);
   });
 
-  it('disables "Load more" while the next page is on the way', () => {
+  it('reads "Load more" as disabled while the next page is on the way', () => {
     render(
       sectionFor({
         hasNextPage: true,
@@ -375,7 +375,10 @@ describe('the reports a line was measured from', () => {
       }).ui,
     );
 
-    expect(screen.getByRole('button', { name: 'Load more reports' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Load more reports' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('keeps the reports read and says why the next page failed', () => {

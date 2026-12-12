@@ -525,7 +525,10 @@ page holds, or an export the API streams.
   stay paged by the API: `PagedListSkeleton` while the first page is on the way,
   `ListEmptyState` when there is no row, and `LoadMoreFooter` under the rows, as the
   notifications feed draws its own: a centred "Load more" while there is a next page,
-  and a refusal of the next page above it. It never says how many rows were read: the
+  and a refusal of the next page above it, in the alert of the billing domain or in the
+  `problem` a feed of another domain gives it. The button reads as disabled while a page is
+  on the way, with `aria-disabled` and not the `disabled` of the browser, so that a keyboard
+  keeps the focus on it. It never says how many rows were read: the
   API does not say how many there are, and the count of a page reads as the count of
   the list. The skeleton and the empty state also serve the card of invoices and the
   card of an instance that nobody bills.
@@ -668,7 +671,9 @@ page holds, or an export the API streams.
   the router (the `reset` of an error component only clears the boundary, which
   throws the same error again). `RetryableProblem` is the same for a read inside a
   page: the refusal and a way to ask again, none where it would change nothing (a
-  missing scope, a period whose usage is no longer kept).
+  missing scope, a period whose usage is no longer kept). A screen of another domain
+  gives it its own `alert`, and `retryable` when it knows better than billing's reading
+  of the error.
   `ProblemAlert` takes `autoFocus` for a dialog, whose confirmation is disabled
   while the API answers and drops the focus with it.
 - **Downloads are authenticated.** An export is a stream behind a bearer token, so

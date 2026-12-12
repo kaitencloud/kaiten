@@ -1,10 +1,7 @@
-import type { Page } from '@playwright/test';
 import { expect, test } from '../_support/app-test';
 import {
+  expectAccessibleInBothThemes,
   expectDialogAccessible,
-  expectNoAccessibilityViolations,
-  settle,
-  useLightTheme,
 } from '../_support/assertions/accessibility';
 import { PublishableKeysDriver } from '../_support/drivers/publishable-keys.driver';
 import { installBillingAppMocks } from '../_support/mocks/install-billing-app-mocks';
@@ -18,14 +15,6 @@ import {
 // on the list, on the dialogs and on the key shown once, in either theme; each dialog keeping
 // the focus inside while it is open and closing on Escape; the origins that are folded away
 // reachable from the keyboard, and a refusal said to whoever reads the form, on its field.
-
-async function expectAccessibleInBothThemes(page: Page) {
-  await settle(page);
-  await expectNoAccessibilityViolations(page);
-
-  await useLightTheme(page);
-  await expectNoAccessibilityViolations(page);
-}
 
 test.describe('accessibility of the list of publishable keys', () => {
   test.beforeEach(async ({ page }) => {

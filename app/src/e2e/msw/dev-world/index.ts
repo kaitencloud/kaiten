@@ -8,6 +8,7 @@ import { ConnectorAppModel } from '../../../../e2e/app/_support/model/connector-
 import { CustomerAppModel } from '../../../../e2e/app/_support/model/customer-app-model';
 import { DashboardAppModel } from '../../../../e2e/app/_support/model/dashboard-app-model';
 import { EntitlementAppModel } from '../../../../e2e/app/_support/model/entitlement-app-model';
+import { FeatureCatalogAppModel } from '../../../../e2e/app/_support/model/feature-catalog-app-model';
 import { FeatureFlagAppModel } from '../../../../e2e/app/_support/model/feature-flag-app-model';
 import { InstanceAppModel } from '../../../../e2e/app/_support/model/instance-app-model';
 import { LicenseAppModel } from '../../../../e2e/app/_support/model/license-app-model';
@@ -62,6 +63,7 @@ import { createCheckoutSessions } from './checkout-sessions';
 import { createDashboardSummary } from './dashboard';
 import { createPublishableKeys } from './publishable-keys';
 import { createVouchers } from './vouchers';
+import { createFeatureCatalog } from './feature-catalog';
 import { createFeatureFlags } from './feature-flags';
 import {
   createEntitlementResources,
@@ -272,6 +274,8 @@ export function createDevMockConfig({
   }
 
   const aiFlags = aiPlatform(ai);
+  // The Features are read once: the audit trail dates its events with the history they are told from.
+  const featureCatalog = createFeatureCatalog(world);
 
   return {
     ai: createAiModel({
@@ -289,7 +293,7 @@ export function createDevMockConfig({
     },
     betaFeatures: new BetaFeaturesAppModel().serializeForMsw(),
     auditTrail: new AuditTrailAppModel(
-      createAuditTrail(world),
+      createAuditTrail({ ...world, features: featureCatalog }),
     ).serializeForMsw(),
     billing: billing.serializeForMsw(),
     connectors: new ConnectorAppModel({
@@ -331,6 +335,9 @@ export function createDevMockConfig({
     entitlements: new EntitlementAppModel({
       entitlements: world.entitlements,
     }).serializeForMsw(),
+    featureCatalog: new FeatureCatalogAppModel(
+      featureCatalog,
+    ).serializeForMsw(),
     featureFlags: new FeatureFlagAppModel({
       featureFlags: world.featureFlags,
     }).serializeForMsw(),

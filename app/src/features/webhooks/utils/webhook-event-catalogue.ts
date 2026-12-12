@@ -1,6 +1,7 @@
 import type { Webhooks } from '@/api-client';
 import type { AuditEventName } from '@/domains/audit-trail';
 import { BILLING_WEBHOOK_EVENTS } from './webhook-billing-events';
+import { FEATURE_WEBHOOK_EVENTS } from './webhook-feature-events';
 
 /**
  * The type a subscription filters on, as the API publishes the event: the key
@@ -31,6 +32,7 @@ export const WEBHOOK_EVENT_GROUPS = [
   'voucher',
   'payment',
   'checkout',
+  'feature',
   'featureFlag',
   'release',
   'deploymentZone',
@@ -342,4 +344,6 @@ export const WEBHOOK_EVENTS = {
   },
   // The billing events, listed in a file of their own.
   ...BILLING_WEBHOOK_EVENTS,
+  // The Feature events, listed in a file of their own.
+  ...FEATURE_WEBHOOK_EVENTS,
 } as const satisfies WebhookEventEntries;

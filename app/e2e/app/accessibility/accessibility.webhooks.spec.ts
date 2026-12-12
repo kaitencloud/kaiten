@@ -1,6 +1,6 @@
-import type { Page } from '@playwright/test';
 import { expect, test } from '../_support/app-test';
 import {
+  expectAccessibleInBothThemes,
   expectDialogAccessible,
   expectNoAccessibilityViolations,
   settle,
@@ -24,14 +24,6 @@ import {
 // holds part of its group, and the list's Edit action named by the host. The
 // deliveries too: the list with its strips, the dialog with a body long enough
 // to scroll, and the History tab's detail, the focus held and given back.
-
-async function expectAccessibleInBothThemes(page: Page) {
-  await settle(page);
-  await expectNoAccessibilityViolations(page);
-
-  await useLightTheme(page);
-  await expectNoAccessibilityViolations(page);
-}
 
 test.describe('accessibility of the webhook form', () => {
   test.beforeEach(async ({ page }) => {

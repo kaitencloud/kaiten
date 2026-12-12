@@ -1,15 +1,18 @@
 import { expect, test } from '../_support/app-test';
 import { BillingNavDriver } from '../_support/drivers/billing-nav.driver';
 import { EntitlementsListDriver } from '../_support/drivers/entitlements-list.driver';
+import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
 import { LicensesListDriver } from '../_support/drivers/licenses-list.driver';
 import { installBillingAppMocks } from '../_support/mocks/install-billing-app-mocks';
 import { installEntitlementAppMocks } from '../_support/mocks/install-entitlement-app-mocks';
+import { installFeatureCatalogAppMocks } from '../_support/mocks/install-feature-catalog-app-mocks';
 import { installLicenseAppMocks } from '../_support/mocks/install-license-app-mocks';
 import { createBillingDisabledModel } from '../billing/billing.scenarios';
 import { createEmptyEntitlementsModel } from '../entitlements/entitlements.scenarios';
+import { createFeatureCatalogModel } from '../feature-catalog/feature-catalog.scenarios';
 import { createLicenseCatalogModel } from '../licenses/licenses.scenarios';
 
-// The licenses and the entitlements are the catalog: one entry of the side
+// The licenses, the entitlements and the Features are the catalog: one entry of the side
 // navigation, with the licenses first, on every deployment. The add-ons and the
 // vouchers join it where billing ships them (see `billing.navigation.spec.ts`).
 
@@ -24,9 +27,10 @@ test.describe('the catalog of the navigation', () => {
     );
     await installLicenseAppMocks(page, createLicenseCatalogModel());
     await installEntitlementAppMocks(page, createEmptyEntitlementsModel());
+    await installFeatureCatalogAppMocks(page, createFeatureCatalogModel());
   });
 
-  test('lists the licenses and the entitlements where billing is off, and nothing of billing', async ({
+  test('lists the licenses, the entitlements and the Features where billing is off, and nothing of billing', async ({
     page,
   }) => {
     const nav = new BillingNavDriver(page);
@@ -42,6 +46,15 @@ test.describe('the catalog of the navigation', () => {
       'href',
       '/catalog/entitlements',
     );
+    await expect(nav.entry('Features')).toHaveAttribute(
+      'href',
+      '/catalog/features',
+    );
+    expect(await nav.catalogEntries()).toEqual([
+      'Licenses',
+      'Entitlements',
+      'Features',
+    ]);
     await nav.expectNoBillingEntries();
   });
 
@@ -77,6 +90,30 @@ test.describe('the catalog of the navigation', () => {
       'aria-current',
       'page',
     );
+  });
+
+  test('leads to the Features and marks their entry, on the list and on a Feature', async ({
+    page,
+  }) => {
+    const nav = new BillingNavDriver(page);
+    const features = new FeatureCatalogDriver(page);
+    const licenses = new LicensesListDriver(page);
+
+    await licenses.goto();
+    await nav.entry('Features').click();
+
+    await expect(page).toHaveURL('/catalog/features');
+    await features.expectListLoaded();
+    await expect(nav.entry('Features')).toHaveAttribute('aria-current', 'page');
+    await expect(nav.entry('Licenses')).not.toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    await features.open('Dark mode');
+
+    await features.expectPageLoaded('Dark mode');
+    await expect(nav.entry('Features')).toHaveAttribute('aria-current', 'page');
   });
 
   test('opens on the licenses at /catalog', async ({ page }) => {

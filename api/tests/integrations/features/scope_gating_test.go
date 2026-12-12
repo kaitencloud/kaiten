@@ -1,0 +1,83 @@
+package features_test
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/schema"
+	"github.com/kaitencloud/kaiten/api/pkg/scope"
+	"github.com/kaitencloud/kaiten/api/tests"
+)
+
+// TestFeatureScopes pins the gate of every Feature operation: read:features
+// to read, write:features to write. The scope is checked in the facade,
+// after Huma has validated the body, so every write below sends a valid one;
+// and before the Feature is looked up, so an unknown one is refused alike.
+func TestFeatureScopes(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	created := newFeature(t, minimal("csv-export"))
+	row := featureRow(t, testDb.DefaultData.OrganizationID, "csv-export")
+	mark := markOutbox(t)
+
+	reads := []string{"/features", "/features/csv-export", "/features/csv-export/history"}
+	writes := []struct {
+		method, path string
+		body         any
+	}{
+		{http.MethodPost, "/features", minimal("pdf-export")},
+		{http.MethodPut, "/features/csv-export", with(minimal("csv-export"), map[string]any{"name": "Renamed"})},
+		{http.MethodPost, "/features/csv-export/change-stage", schema.FeatureStageChange{Stage: schema.Alpha}},
+		{http.MethodDelete, "/features/csv-export", nil},
+		{http.MethodDelete, "/features/pdf-export", nil},
+	}
+	requireRefused := func(t *testing.T, server *tests.TestServer, method, path string, body any, required string) {
+		t.Helper()
+		problem := requireProblem(t, callOn(t, server, method, path, body), http.StatusForbidden, scope.ErrCodeMissingScope)
+		require.Equal(t, scope.MissingScopeMessage(required), problem.Detail)
+	}
+
+	t.Run("AReadOnlyToken_ReadsButCannotWrite", func(t *testing.T) {
+		reader := tests.NewTestServer(testDb, tests.TestServerOptions{Scopes: []string{scope.Read(scope.Features)}})
+		t.Cleanup(func() { require.NoError(t, reader.Close()) })
+
+		for _, path := range reads {
+			response := callOn(t, reader, http.MethodGet, path, nil)
+			require.Equal(t, http.StatusOK, response.StatusCode, path)
+		}
+		for _, write := range writes {
+			t.Run(write.method+" "+write.path, func(t *testing.T) {
+				requireRefused(t, reader, write.method, write.path, write.body, scope.Write(scope.Features))
+			})
+		}
+	})
+
+	t.Run("ATokenWithoutReadFeatures_IsRefusedEverything", func(t *testing.T) {
+		// The feature flags' scopes belong to another module: they reach no
+		// Feature.
+		stranger := tests.NewTestServer(testDb, tests.TestServerOptions{
+			Scopes: []string{scope.Read(scope.FeatureFlags), scope.Write(scope.FeatureFlags)},
+		})
+		t.Cleanup(func() { require.NoError(t, stranger.Close()) })
+
+		for _, path := range reads {
+			t.Run("GET "+path, func(t *testing.T) {
+				requireRefused(t, stranger, http.MethodGet, path, nil, scope.Read(scope.Features))
+			})
+		}
+		for _, write := range writes {
+			t.Run(write.method+" "+write.path, func(t *testing.T) {
+				requireRefused(t, stranger, write.method, write.path, write.body, scope.Write(scope.Features))
+			})
+		}
+	})
+
+	t.Run("NothingRefusedWasWritten", func(t *testing.T) {
+		require.Equal(t, created, getFeature(t, "csv-export"))
+		require.Equal(t, row, featureRow(t, testDb.DefaultData.OrganizationID, "csv-export"))
+		require.Equal(t, []string{"csv-export"}, slugs(listFeatures(t, "")))
+		require.Len(t, history(t, "csv-export"), 1)
+		requireNoFeatureEventSince(t, mark)
+	})
+}

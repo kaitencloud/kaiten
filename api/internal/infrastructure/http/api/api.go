@@ -73,6 +73,7 @@ func Register(deps Deps) {
 	registerReleases(deps.Core, deps.App.Releases())
 	registerEntitlements(deps.Core, deps.App.Entitlements())
 	registerLicenses(deps.Core, deps.App.Licenses())
+	registerFeatures(deps.Core, deps.App.Features())
 	registerBilling(deps.Core, deps.Platform, deps.App.Billing(), platform)
 	registerAddons(deps.Core, deps.App.Addons())
 	registerVouchers(deps.Core, deps.App.Vouchers())

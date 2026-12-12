@@ -2,9 +2,16 @@ import { QueryClient } from '@tanstack/react-query';
 import { HttpResponse, http } from 'msw/http';
 import { describe, expect, it } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
-import type { Entitlement, InvoiceSummary, QueuedInvoice } from '@/api-client';
+import type {
+  Entitlement,
+  Feature,
+  InvoiceSummary,
+  QueuedInvoice,
+} from '@/api-client';
 import {
   listEntitlementsOptions,
+  listFeaturesOptions,
+  listFeaturesQueryKey,
   listHandoffOptions,
   listHandoffQueryKey,
   listInstanceInvoicesQueryKey,
@@ -13,18 +20,21 @@ import {
 } from '@/api-client/@tanstack/react-query.gen';
 import {
   handleListEntitlements,
+  handleListFeatures,
   handleListHandoff,
   handleListInstanceInvoices,
   handleListInvoices,
 } from '@/api-client/msw.gen';
 import {
   allEntitlementsOptions,
+  allFeaturesOptions,
   allHandoffOptions,
   allInstanceInvoicesOptions,
   allInvoicesOptions,
 } from '../all-pages-query-options';
 
 const entitlement = (id: string) => ({ id }) as Entitlement;
+const feature = (id: string) => ({ id }) as Feature;
 const invoice = (id: string) => ({ id }) as InvoiceSummary;
 const queued = (id: string) => ({ id }) as QueuedInvoice;
 const signal = () => ({ signal: new AbortController().signal }) as never;
@@ -72,6 +82,59 @@ describe('allEntitlementsOptions', () => {
     server.use(http.get('*/api/entitlements', () => HttpResponse.json(body)));
     const options = allEntitlementsOptions();
     await expect(options.queryFn({ signal: new AbortController().signal } as never)).rejects.toThrow('Invalid pagination response');
+  });
+});
+
+describe('allFeaturesOptions', () => {
+  it('reads every page of the Features under the generated first-page query key, asking for no stage and no tag', async () => {
+    const asked: Array<Record<string, string>> = [];
+    server.use(
+      handleListFeatures(({ request }) => {
+        const query = Object.fromEntries(new URL(request.url).searchParams);
+        asked.push(query);
+
+        return HttpResponse.json(
+          query.cursor === 'c1'
+            ? { hasMore: false, items: [feature('f2')] }
+            : { hasMore: true, items: [feature('f1')], nextCursor: 'c1' },
+        );
+      }),
+    );
+    const options = allFeaturesOptions();
+
+    expect(options.queryKey).toEqual(listFeaturesOptions().queryKey);
+    await expect(options.queryFn(signal())).resolves.toEqual({
+      hasMore: false,
+      items: [feature('f1'), feature('f2')],
+    });
+    expect(asked).toEqual([{ limit: '200' }, { cursor: 'c1', limit: '200' }]);
+  });
+
+  it('is reached by the invalidation of the list of Features', () => {
+    const client = new QueryClient();
+    client.setQueryData(allFeaturesOptions().queryKey, {
+      hasMore: false,
+      items: [],
+    });
+
+    expect(
+      client.getQueryCache().findAll({ queryKey: listFeaturesQueryKey() }),
+    ).toHaveLength(1);
+  });
+
+  it.each([
+    '<!doctype html>',
+    null,
+    {},
+    { items: [] },
+    { hasMore: true, items: [] },
+    { hasMore: false, items: 'bad' },
+  ])('rejects an invalid successful API response: %j', async (body) => {
+    server.use(http.get('*/api/features', () => HttpResponse.json(body)));
+
+    await expect(allFeaturesOptions().queryFn(signal())).rejects.toThrow(
+      'Invalid pagination response',
+    );
   });
 });
 

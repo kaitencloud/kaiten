@@ -10,6 +10,7 @@ import { ConnectorAppModel } from '../../../e2e/app/_support/model/connector-app
 import { CustomerAppModel } from '../../../e2e/app/_support/model/customer-app-model';
 import { DashboardAppModel } from '../../../e2e/app/_support/model/dashboard-app-model';
 import { EntitlementAppModel } from '../../../e2e/app/_support/model/entitlement-app-model';
+import { FeatureCatalogAppModel } from '../../../e2e/app/_support/model/feature-catalog-app-model';
 import { FeatureFlagAppModel } from '../../../e2e/app/_support/model/feature-flag-app-model';
 import { InstanceAppModel } from '../../../e2e/app/_support/model/instance-app-model';
 import { LicenseAppModel } from '../../../e2e/app/_support/model/license-app-model';
@@ -30,6 +31,7 @@ import { connectorHandlers } from './connector-handlers';
 import { customerHandlers } from './customer-handlers';
 import { dashboardHandlers } from './dashboard-handlers';
 import { entitlementHandlers } from './entitlement-handlers';
+import { featureCatalogHandlers } from './feature-catalog-handlers';
 import { featureFlagHandlers } from './feature-flag-handlers';
 import { flagEvaluationHandlers } from './flag-evaluation-handlers';
 import { withFallbacksLast } from './handler-factory';
@@ -91,6 +93,9 @@ export function createMockHandlers(
   const entitlements = effectiveConfig.entitlements
     ? EntitlementAppModel.fromSerialized(effectiveConfig.entitlements)
     : null;
+  const featureCatalog = effectiveConfig.featureCatalog
+    ? FeatureCatalogAppModel.fromSerialized(effectiveConfig.featureCatalog)
+    : null;
   const featureFlags = effectiveConfig.featureFlags
     ? FeatureFlagAppModel.fromSerialized(effectiveConfig.featureFlags)
     : null;
@@ -149,6 +154,11 @@ export function createMockHandlers(
   // entitlements, as the API does when it serves the usage.
   if (instances && entitlements) {
     instances.setEntitlementCatalogue(() => entitlements.listEntitlements());
+  }
+  // The Releases a change of stage may name are the organization's: when the page
+  // serves them too, a Release created or deleted there is seen by the Features.
+  if (featureCatalog && releaseManagement) {
+    featureCatalog.linkReleases(() => releaseManagement.listReleases());
   }
   // The preview of a license invoice names add-ons, instances and vouchers, which are
   // billing's and the instances': it reads them from the slots this page serves.
@@ -253,6 +263,11 @@ export function createMockHandlers(
     ...(entitlements
       ? entitlementHandlers(entitlements, () =>
           persist('entitlements', entitlements.serializeForMsw()),
+        )
+      : []),
+    ...(featureCatalog
+      ? featureCatalogHandlers(featureCatalog, () =>
+          persist('featureCatalog', featureCatalog.serializeForMsw()),
         )
       : []),
     ...(featureFlags

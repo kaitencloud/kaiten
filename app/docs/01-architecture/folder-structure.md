@@ -141,6 +141,7 @@ A domain typically has `queries/` (query keys, options, invalidation helpers), `
 - `domains/ai-credits/` holds what the AI screens of `ai`, `instances` and `entitlements` share: whether AI credits are on for the session, the pricing engine that mirrors the API's arithmetic and rule resolution, the rate-card read, and the settings the rate card keeps in the browser.
 - `domains/instance-signals/` holds the dates and the consumption of an instance as the list of instances and the page of a customer show them: the end of the license term, the trial end and next due date of its subscription, its standing and last activity, the counts over them, and the figures of a customer.
 - `domains/billing/` holds what the billing screens share: the capabilities every billing screen gates on, the scope each action needs, money, period and status components, the invoice preview, and how a refusal of the API is shown.
+- `domains/feature-catalog/` holds what every screen that shows a Feature shares: its stage and its look, the period of its target and how it reads in a language. The pages of the Features are in `features/feature-catalog/`.
 - `domains/instance-standing/` holds the standing of an instance as the dashboard summary computes it: the summary's query options, the reading of each instance and the window it covers, the badge, and the gate that tells a page whether the session may read the summary at all. The dashboard and the pages that show an instance beside something else read it.
 
 Put in a domain:
@@ -229,10 +230,11 @@ routes/
 │   ├── route.tsx              # layout route: Suspense around the Outlet
 │   ├── index.tsx
 │   └── $customerSlug/
-├── catalog/                   # a section: the routes of four features under one segment
+├── catalog/                   # a section: the routes of five features under one segment
 │   ├── index.tsx              # redirect to /catalog/licenses
 │   ├── licenses/              # renders features/licenses
 │   ├── entitlements/          # renders features/entitlements
+│   ├── features/              # renders features/feature-catalog
 │   ├── addons/                # renders features/addons
 │   └── vouchers/              # renders features/vouchers
 └── -components/               # app shell: side navigation, breadcrumbs
@@ -240,7 +242,7 @@ routes/
 
 - Dynamic segments are usually named after the slug they carry: `$customerSlug`, `$featureFlagSlug`, `$zoneSlug`. `integrations/connectors/$connectorId.tsx` carries a connector id.
 - A `route.tsx` is a layout route. Detail pages use one, with tab routes beside it.
-- A folder of `routes/` is a URL segment, not a feature. `catalog/` groups the routes of the licenses, the entitlements, the add-ons and the vouchers under one segment, the way the Catalog entry of the side navigation groups them; each of its folders renders its own feature, which keeps its folder in `features/`, and `catalog/index.tsx` only redirects to the first. Moving a route under another segment moves no feature.
+- A folder of `routes/` is a URL segment, not a feature. `catalog/` groups the routes of the licenses, the entitlements, the Features, the add-ons and the vouchers under one segment, the way the Catalog entry of the side navigation groups them; each of its folders renders its own feature, which keeps its folder in `features/`, and `catalog/index.tsx` only redirects to the first. Moving a route under another segment moves no feature.
 - The router ignores names that start with `-`. `routes/-components/` is the app shell, not a route.
 
 In a route: the `loader`, `beforeLoad` (for example the page title of the breadcrumb), `validateSearch`, `Route.useParams()`, `useSuspenseQuery` on the main query, and the render of the feature's root component.
