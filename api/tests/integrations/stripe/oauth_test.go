@@ -2,7 +2,9 @@ package stripe_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -21,10 +23,18 @@ import (
 
 // oauthTokens stands for the Cloud edition's token store (CR-003): one access
 // token, offered in test mode. A test changes the token as a new exchange
-// would.
+// would, and watches what it is asked to forget.
 type oauthTokens struct {
-	mu    sync.Mutex
-	token string
+	mu        sync.Mutex
+	token     string
+	forgotten []forgotten
+}
+
+// forgotten is one Forget: the organization, and the Stripe settings stored
+// when it was asked (nil when there were none).
+type forgotten struct {
+	organizationID uuid.UUID
+	stored         map[string]any
 }
 
 var tokens = &oauthTokens{token: "ek_test_OAuth1"}
@@ -40,6 +50,37 @@ func (s *oauthTokens) Renew(ctx context.Context, organizationID uuid.UUID, _ str
 }
 
 func (*oauthTokens) Modes() provider.OAuthModes { return provider.OAuthModes{Live: false, Test: true} }
+
+func (s *oauthTokens) Forget(ctx context.Context, organizationID uuid.UUID) error {
+	stored, err := connectorsettings.NewStore("kaiten/connectors").Get(ctx, organizationID, connector)
+	if errors.Is(err, connectorsettings.ErrNotFound) {
+		stored, err = nil, nil
+	}
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.forgotten = append(s.forgotten, forgotten{organizationID: organizationID, stored: stored})
+	return nil
+}
+
+// watchForgets answers what the token store is asked to forget from now on.
+func (s *oauthTokens) watchForgets(t *testing.T) func() []forgotten {
+	t.Helper()
+	reset := func() {
+		s.mu.Lock()
+		s.forgotten = nil
+		s.mu.Unlock()
+	}
+	reset()
+	t.Cleanup(reset)
+	return func() []forgotten {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return slices.Clone(s.forgotten)
+	}
+}
 
 func (s *oauthTokens) set(t *testing.T, token string) {
 	t.Helper()
@@ -195,6 +236,7 @@ func TestOAuthToKey(t *testing.T) {
 	connect(t, nil)
 	asOAuth(t, org)
 	require.Equal(t, provider.ConnectionOAuth, *capabilities(t).ConnectionKind)
+	forgets := tokens.watchForgets(t)
 
 	settings := connect(t, map[string]any{"stripeSecretKey": "rk_test_A2", "connectionKind": "OAUTH"})["settings"].(map[string]any)
 
@@ -205,8 +247,32 @@ func TestOAuthToKey(t *testing.T) {
 	require.True(t, stripe.Connected)
 	require.Equal(t, provider.ConnectionKey, *stripe.ConnectionKind)
 
-	// The OAuth record is still there (the Cloud edition clears it): a KEY
-	// connection never reads it, lost or not.
+	// The token store is asked to forget the OAuth connection once the key
+	// is stored. Forgetting is the Cloud edition's; the record this one
+	// leaves shows that a KEY connection never reads it, lost or not.
+	asked := forgets()
+	require.Len(t, asked, 1)
+	require.Equal(t, org, asked[0].organizationID)
+	require.Equal(t, "KEY", asked[0].stored["connectionKind"], "after the write")
 	setLost(t, org, true)
 	require.True(t, capabilities(t).Connected)
+}
+
+// CR-003 §6: options written over an OAUTH connection keep it; deleting the
+// settings forgets it, once they are gone.
+func TestOAuthForgottenWithTheSettings(t *testing.T) {
+	fresh(t)
+	org := testDb.DefaultData.OrganizationID
+	connect(t, nil)
+	asOAuth(t, org)
+	forgets := tokens.watchForgets(t)
+
+	settings := connect(t, map[string]any{"autoFinalize": false})["settings"].(map[string]any)
+	require.Equal(t, "OAUTH", settings["connectionKind"])
+	require.Equal(t, oauthAccount, settings["stripeAccountId"])
+	require.Empty(t, forgets(), "options written over an OAUTH connection keep it")
+
+	require.Equal(t, fiber.StatusNoContent, call(t, "DELETE", "/api/connectors/"+connector+"/settings", nil).StatusCode)
+	require.Equal(t, []forgotten{{organizationID: org, stored: nil}}, forgets())
+	require.False(t, capabilities(t).Connected)
 }

@@ -10,6 +10,8 @@
 //     subscriptions or unsettled invoices still route to the provider.
 //   - Connecting and disconnecting are announced, in the transaction that
 //     writes the activation, once per transition.
+//   - An OAuth connection's tokens and record go once the settings no
+//     longer describe it: a key written over it, or the settings deleted.
 //
 // Hooks satisfies infrastructure/connectorhooks.Hooks by shape; the
 // connectors module calls it without billing importing that module.
@@ -200,6 +202,30 @@ func (h *Hooks) secretsChanged(merged, stored map[string]any) bool {
 		}
 	}
 	return false
+}
+
+// SettingsStored forgets an OAuth connection the stored settings no longer
+// describe: a key written over it replaced it (CR-003 §6). It runs after
+// every write that leaves the connection not OAuth, not only the one that
+// replaced it, so a write after a failed one forgets it still.
+func (h *Hooks) SettingsStored(ctx context.Context, organizationID uuid.UUID, settings map[string]any) error {
+	forgetter, ok := h.binding.Adapter.(provider.OAuthForgetter)
+	if !ok {
+		return nil
+	}
+	parsed, err := h.binding.Parse(settings)
+	if err != nil || parsed.ConnectionKind == provider.ConnectionOAuth {
+		return nil
+	}
+	return forgetter.ForgetOAuth(ctx, organizationID)
+}
+
+// SettingsDeleted forgets the OAuth connection with the settings (CR-003 §6).
+func (h *Hooks) SettingsDeleted(ctx context.Context, organizationID uuid.UUID) error {
+	if forgetter, ok := h.binding.Adapter.(provider.OAuthForgetter); ok {
+		return forgetter.ForgetOAuth(ctx, organizationID)
+	}
+	return nil
 }
 
 // CanDeactivate refuses while subscriptions or unsettled invoices route to

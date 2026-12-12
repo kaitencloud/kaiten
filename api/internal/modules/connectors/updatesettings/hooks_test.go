@@ -2,6 +2,7 @@ package updatesettings
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -13,10 +14,16 @@ import (
 	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
 )
 
-// validatingHooks records what ValidateSettings saw, and refuses when told to.
+// validatingHooks records what ValidateSettings and SettingsStored saw, and
+// refuses or fails when told to.
 type validatingHooks struct {
 	merged, stored []map[string]any
 	err            error
+	// written are the settings SettingsStored saw; writtenErr is its error;
+	// onWritten runs inside it.
+	written    []map[string]any
+	writtenErr error
+	onWritten  func()
 }
 
 func (*validatingHooks) PrepareSettings(_ context.Context, _ uuid.UUID, merged, _ map[string]any) (map[string]any, error) {
@@ -28,6 +35,15 @@ func (h *validatingHooks) ValidateSettings(_ context.Context, _ uuid.UUID, merge
 	h.stored = append(h.stored, stored)
 	return h.err
 }
+
+func (h *validatingHooks) SettingsStored(_ context.Context, _ uuid.UUID, settings map[string]any) error {
+	h.written = append(h.written, settings)
+	if h.onWritten != nil {
+		h.onWritten()
+	}
+	return h.writtenErr
+}
+func (*validatingHooks) SettingsDeleted(context.Context, uuid.UUID) error             { return nil }
 func (*validatingHooks) CanDeactivate(context.Context, uuid.UUID, string) error       { return nil }
 func (*validatingHooks) Activated(context.Context, uuid.UUID, map[string]any) error   { return nil }
 func (*validatingHooks) Deactivated(context.Context, uuid.UUID, map[string]any) error { return nil }
@@ -52,6 +68,43 @@ func TestHandler_Handle_ConnectorValidationRefusesBeforeAnyWrite(t *testing.T) {
 	require.ErrorIs(t, err, connectorsettings.ErrNotFound)
 	require.Len(t, connectorHooks.merged, 1)
 	require.Nil(t, connectorHooks.stored[0], "a first configuration has nothing stored")
+	require.Empty(t, connectorHooks.written, "nothing stored, nothing for the connector to clear")
+}
+
+// What the connector clears once its settings changed runs after the write,
+// with the settings stored.
+func TestHandler_Handle_SettingsStoredRunsAfterTheWrite(t *testing.T) {
+	h := newTestHandler(t, defaultUserProvider(), defaultConnectorRegistry())
+	var storedThen map[string]any
+	connectorHooks := &validatingHooks{}
+	connectorHooks.onWritten = func() { storedThen = storedSettings(t, attio) }
+	h.deps.Hooks = connectorhooks.Registry{attio: connectorHooks}
+
+	_, err := h.Execute(context.Background(), attio, schema.ConnectorSettings{Settings: validAttioSettings()})
+
+	require.NoError(t, err)
+	require.Len(t, connectorHooks.written, 1)
+	require.Equal(t, "secret", connectorHooks.written[0]["attioApiKey"])
+	require.Equal(t, "secret", storedThen["attioApiKey"], "the settings were stored before the hook ran")
+}
+
+// A failure after the write fails the call, with the settings stored; the
+// next write runs the hook again.
+func TestHandler_Handle_ASettingsStoredFailureFailsTheWrite(t *testing.T) {
+	h := newTestHandler(t, defaultUserProvider(), defaultConnectorRegistry())
+	failure := errors.New("vault: connection refused")
+	connectorHooks := &validatingHooks{writtenErr: failure}
+	h.deps.Hooks = connectorhooks.Registry{attio: connectorHooks}
+
+	_, err := h.Execute(context.Background(), attio, schema.ConnectorSettings{Settings: validAttioSettings()})
+
+	require.ErrorIs(t, err, failure)
+	require.Equal(t, "secret", storedSettings(t, attio)["attioApiKey"], "the write stays")
+
+	connectorHooks.writtenErr = nil
+	_, err = h.Execute(context.Background(), attio, schema.ConnectorSettings{Settings: validAttioSettings()})
+	require.NoError(t, err)
+	require.Len(t, connectorHooks.written, 2)
 }
 
 // The hook sees the settings after the write-only fields are merged, and the

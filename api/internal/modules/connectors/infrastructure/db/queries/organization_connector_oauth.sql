@@ -53,3 +53,13 @@ SELECT EXISTS (SELECT 1
                  AND connector_name = sqlc.arg(connector_name)
                  AND status = 'ACTIVE'
                  AND organization_id <> sqlc.arg(organization_id))::bool AS taken;
+
+
+-- name: DeleteOrganizationConnectorOAuth :exec
+-- The record of an OAuth connection the connector's settings no longer
+-- describe (CR-003 §6): a key replaced it, or the settings were deleted. The
+-- Cloud edition's token store deletes it once the tokens are gone, so that a
+-- record left by a failure marks what is still to forget.
+DELETE FROM organization_connector_oauth
+WHERE organization_id = sqlc.arg(organization_id)
+  AND connector_name = sqlc.arg(connector_name);
