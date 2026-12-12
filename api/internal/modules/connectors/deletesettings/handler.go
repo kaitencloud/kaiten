@@ -95,6 +95,12 @@ func (h *UseCase) Execute(ctx context.Context, connectorName string) error {
 	if err := h.store.Delete(ctx, user.OrganizationID, normalizedName); err != nil {
 		return err
 	}
+	// What the connector keeps beside its settings (an OAuth connection's
+	// tokens) goes with them, still before the activation row, for the same
+	// reason.
+	if err := h.deps.Hooks.For(normalizedName).SettingsDeleted(ctx, user.OrganizationID); err != nil {
+		return err
+	}
 
 	return h.deactivator.ExecuteAs(ctx, normalizedName, "DeleteConnectorSettings", stored)
 }

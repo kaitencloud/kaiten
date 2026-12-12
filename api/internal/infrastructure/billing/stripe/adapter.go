@@ -75,6 +75,7 @@ var (
 	_ provider.Adapter           = (*Adapter)(nil)
 	_ provider.CredentialChecker = (*Adapter)(nil)
 	_ provider.AccountVerifier   = (*Adapter)(nil)
+	_ provider.OAuthForgetter    = (*Adapter)(nil)
 )
 
 // Kind implements provider.Adapter.

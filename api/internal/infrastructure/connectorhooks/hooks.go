@@ -31,6 +31,15 @@ type Hooks interface {
 	// merged and the schema validated, before the connector is activated and
 	// before anything is stored. stored is nil on a first configuration.
 	ValidateSettings(ctx context.Context, organizationID uuid.UUID, merged, stored map[string]any) error
+	// SettingsStored runs on PUT …/settings once the settings are stored,
+	// with the ones stored. An error fails the write, whose settings stay
+	// stored: what it does must be safe to do again on the next write.
+	SettingsStored(ctx context.Context, organizationID uuid.UUID, settings map[string]any) error
+	// SettingsDeleted runs on DELETE …/settings once the settings are
+	// deleted, before the deactivation. An error fails the deletion, whose
+	// settings stay deleted: what it does must be safe to do again on the
+	// next one.
+	SettingsDeleted(ctx context.Context, organizationID uuid.UUID) error
 	// CanDeactivate guards DELETE …/activation and DELETE …/settings.
 	// operation is the calling use case, the prefix of the code it refuses
 	// with ("DeactivateConnector", "DeleteConnectorSettings").
@@ -71,6 +80,8 @@ func (none) PrepareSettings(_ context.Context, _ uuid.UUID, merged, _ map[string
 func (none) ValidateSettings(context.Context, uuid.UUID, map[string]any, map[string]any) error {
 	return nil
 }
-func (none) CanDeactivate(context.Context, uuid.UUID, string) error       { return nil }
-func (none) Activated(context.Context, uuid.UUID, map[string]any) error   { return nil }
-func (none) Deactivated(context.Context, uuid.UUID, map[string]any) error { return nil }
+func (none) SettingsStored(context.Context, uuid.UUID, map[string]any) error { return nil }
+func (none) SettingsDeleted(context.Context, uuid.UUID) error                { return nil }
+func (none) CanDeactivate(context.Context, uuid.UUID, string) error          { return nil }
+func (none) Activated(context.Context, uuid.UUID, map[string]any) error      { return nil }
+func (none) Deactivated(context.Context, uuid.UUID, map[string]any) error    { return nil }
