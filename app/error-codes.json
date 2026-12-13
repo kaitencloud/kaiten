@@ -169,6 +169,7 @@
     {"code":"ConfirmCheckoutSession.LicenseNotPublished","status":422},
     {"code":"ConfirmCheckoutSession.NotFound","status":404},
     {"code":"ConfirmCheckoutSession.NotSelfServe","status":422},
+    {"code":"ConfirmCheckoutSession.OwnerLimitReached","status":409},
     {"code":"ConfirmCheckoutSession.PaymentMethodRequired","status":422},
     {"code":"ConfirmCheckoutSession.PriceDeprecated","status":422},
     {"code":"ConfirmCheckoutSession.PriceNotFlatFee","status":422},
