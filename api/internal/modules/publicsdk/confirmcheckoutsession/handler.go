@@ -381,6 +381,11 @@ func (u *UseCase) confirm(ctx context.Context, organizationID, sessionID uuid.UU
 			locked.PublishableKeyID != row.PublishableKeyID || !bytes.Equal(locked.Selection, row.Selection) {
 			return dueTodayChanged()
 		}
+		if free && plan.FamilySlug == starterFamilySlug {
+			if err := enforceStarterOwnerLimit(ctx, q, organizationID, locked.Email); err != nil {
+				return err
+			}
+		}
 		if trial {
 			if err := q.LockTrialEmail(ctx, db.LockTrialEmailParams{OrganizationID: organizationID.String(), Email: locked.Email}); err != nil {
 				return err
