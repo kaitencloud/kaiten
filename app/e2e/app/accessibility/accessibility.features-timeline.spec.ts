@@ -144,7 +144,7 @@ test.describe('the timeline of a Feature, used with the keyboard', () => {
     const features = new FeatureCatalogDriver(page);
     const model = createFeatureCatalogModel();
     model.setNextProblem('listFeatureHistory', {
-      code: 'ListFeatureHistory.Unavailable',
+      code: 'UNAVAILABLE',
       detail: 'The history could not be read right now.',
       status: 503,
     });

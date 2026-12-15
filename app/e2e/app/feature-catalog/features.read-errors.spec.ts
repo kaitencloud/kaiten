@@ -20,7 +20,7 @@ test.describe('a refused read of the Features', () => {
     const features = new FeatureCatalogDriver(page);
     const model = createFeatureCatalogModel();
     model.setNextProblem('listFeatures', {
-      code: 'ListFeatures.Unavailable',
+      code: 'UNAVAILABLE',
       detail: 'The Features could not be listed right now.',
       status: 503,
     });
@@ -69,7 +69,7 @@ test.describe('a refused read of the timeline', () => {
     const features = new FeatureCatalogDriver(page);
     const model = createFeatureCatalogModel();
     model.setNextProblem('listFeatureHistory', {
-      code: 'ListFeatureHistory.Unavailable',
+      code: 'UNAVAILABLE',
       detail: 'The history could not be read right now.',
       status: 503,
     });
@@ -103,7 +103,7 @@ test.describe('a refused read of the timeline', () => {
     // The first page goes through, and the next one is refused once.
     model.setNextProblem('listFeatureHistory', {
       after: 1,
-      code: 'ListFeatureHistory.Unavailable',
+      code: 'UNAVAILABLE',
       detail: 'The next entries could not be read right now.',
       status: 503,
     });

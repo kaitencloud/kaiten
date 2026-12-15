@@ -556,7 +556,7 @@ describe('the states of the timeline', () => {
           refused = false;
 
           return refusal(503, {
-            code: 'ListFeatureHistory.Unavailable',
+            code: 'UNAVAILABLE',
             detail: 'The history could not be read right now.',
           });
         }
@@ -590,7 +590,7 @@ describe('the states of the timeline', () => {
           refused = false;
 
           return refusal(503, {
-            code: 'ListFeatureHistory.Unavailable',
+            code: 'UNAVAILABLE',
             detail: 'The history could not be read right now.',
           });
         }
@@ -822,7 +822,7 @@ describe('"Load more" under the timeline', () => {
           refused = true;
 
           return refusal(503, {
-            code: 'ListFeatureHistory.Unavailable',
+            code: 'UNAVAILABLE',
             detail: 'The next entries could not be read right now.',
           });
         },
