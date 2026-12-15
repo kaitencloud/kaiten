@@ -28,6 +28,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/deploymentzones"
 	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements"
 	"github.com/kaitencloud/kaiten/api/internal/modules/featureflags"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features"
 	"github.com/kaitencloud/kaiten/api/internal/modules/identity"
 	"github.com/kaitencloud/kaiten/api/internal/modules/instances"
 	"github.com/kaitencloud/kaiten/api/internal/modules/integrations"
@@ -62,6 +63,7 @@ type modules struct {
 	DeploymentZones *deploymentzones.UseCases
 	Entitlements    *entitlements.UseCases
 	FeatureFlags    *featureflags.UseCases
+	Features        *features.UseCases
 	Notifications   *notifications.UseCases
 	Identity        *identity.UseCases
 	Instances       *instances.UseCases
@@ -236,6 +238,7 @@ func newModules(opts Options, workers *services.WorkerRegistry) (modules, error)
 		DeploymentZones: deploymentzones.NewUseCases(svc),
 		Entitlements:    entitlementModule,
 		FeatureFlags:    featureflags.NewUseCases(svc),
+		Features:        features.NewUseCases(svc),
 		Notifications:   notificationModule,
 		Identity:        identity.NewUseCases(svc),
 		Instances:       instanceModule,

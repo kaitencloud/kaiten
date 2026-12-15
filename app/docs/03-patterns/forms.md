@@ -181,10 +181,12 @@ Forms validate on change: `validators: { onChange: schema }`. Other timings appe
 A disabled button cannot hold the keyboard focus, so a person who sends a form with the keyboard, or by clicking the button in Chrome, would be dropped on `<body>` each time the button greys out while the form submits. `SubmitButton` remembers that it had the focus (`components/form/use-submit-focus.ts`) and, once the form has settled, puts the focus on the first control that shows an error (`aria-invalid="true"`), which is how the refusal of the API about a field is announced, or back on the button when the form is valid again. A person who moved the focus elsewhere keeps it. A form that builds its own button on `form.Subscribe` has to do the same itself.
 
 - `allowPristine` lets an untouched form submit. An edit form has nothing to save until something changes, so the default is right for it. A create form whose defaults already make a complete submission sets it: `features/licenses/components/forms/license-version-form-layout.tsx`.
+- `needsInputHint` replaces the sentence beside the button when "fill in the required fields" would be wrong: a form that can be invalid with nothing empty (a slug of the wrong shape, a refused tag left typed) words its own: `features/feature-catalog/components/form/feature-form.tsx`.
+- A submit that must send once, however fast it is pressed, goes through `useSingleFlight` (see below): `features/feature-catalog/hooks/use-feature-form.ts`.
 - `form="<id>"` associates the button with a `<form>` element it is not inside in the DOM, such as a dialog footer rendered through a portal: `features/customers/components/customer-form.tsx`.
 - A flow that needs more than this builds its own button on `form.Subscribe`: `FinalSubmitButton` in `features/feature-flags/components/feature-flag-form/create-stepper.tsx` also explains, in a tooltip, why it is disabled.
 
-A button that is not a form's submit, such as "Retry push", "Disconnect" or an export, runs a mutation on `onClick`. Keep `disabled={isPending}` on it for what the person sees, and put the request behind `useSingleFlight` or `useSingleFlightMutate` (`@/hooks/use-single-flight`): `isPending` reaches the screen a frame after the click, so two clicks of the same frame (a `dblclick()` of Playwright, a fast trackpad) would both send the request. The guard is a ref set before the request starts and released when it settles (`useSingleFlightMutate` takes `mutateAsync` and follows its promise, since TanStack Query drops the callbacks given to `mutate` when the mutation is fired again). When a toast offers to try again, give it the same guarded function as the button. A form needs none: `handleSubmit` already ignores a submit while one runs.
+A button that is not a form's submit, such as "Retry push", "Disconnect" or an export, runs a mutation on `onClick`. Keep `disabled={isPending}` on it for what the person sees, and put the request behind `useSingleFlight` or `useSingleFlightMutate` (`@/hooks/use-single-flight`): `isPending` reaches the screen a frame after the click, so two clicks of the same frame (a `dblclick()` of Playwright, a fast trackpad) would both send the request. The guard is a ref set before the request starts and released when it settles (`useSingleFlightMutate` takes `mutateAsync` and follows its promise, since TanStack Query drops the callbacks given to `mutate` when the mutation is fired again). When a toast offers to try again, give it the same guarded function as the button. A form's `handleSubmit` does not drop a second submit that arrives while one is running (TanStack Form returns early for the first attempt only), so a form that must send once wraps its save in `useSingleFlight`, as `useFeatureForm` in `features/feature-catalog` does.
 
 ## Create, then edit in place
 
@@ -265,26 +267,25 @@ The body of each entity is built twice, by the same function, from the same obje
 Each entity has one `save<Entity>OnFresh` that wires the helper to its generated `GET` and `PUT`, next to the entity's other queries (`queries/` of the feature or the domain), and a `<entity>ToUpdateBody` that restates an object as a body. A hook then uses it as the `mutationFn`:
 
 ```tsx
-// app/src/features/licenses/components/commercial/use-license-commercial-form.ts (abridged)
-const [opened] = useState(() => ({
-  license,
-  values: licenseToCommercialFormValues(license),
-}));
-const update = useMutation({
+// app/src/features/licenses/hooks/use-save-license-commercial-fields.ts (abridged)
+const { mutateAsync } = useMutation({
   mutationFn: saveLicenseOnFresh,
-  onSuccess: async () => { /* invalidate, as for any write */ },
+  onSuccess: () => invalidateLicenseQueries(queryClient, license.slug),
 });
 
-const form = useAppForm({
-  defaultValues: opened.values,
-  onSubmit: async ({ value }) => {
-    await update.mutateAsync({
-      edited: commercialFormValuesToUpdateBody(value, opened.license),
+return useCallback(
+  async (changes) => {
+    // The version as the card shows it builds both bodies, so they differ by `changes` only.
+    const shown = licenseToCommercialFormValues(license);
+
+    await mutateAsync({
+      edited: commercialFormValuesToUpdateBody({ ...shown, ...changes }, license),
       licenseSlug: license.slug ?? license.id,
-      opened: commercialFormValuesToUpdateBody(opened.values, opened.license),
+      opened: commercialFormValuesToUpdateBody(shown, license),
     });
   },
-});
+  [license, mutateAsync],
+);
 ```
 
 ```ts
@@ -310,7 +311,7 @@ Rules for a form that uses it:
 - **An editor in place** is such a form with one field: `opened` is the object as the page shows it, restated as a body, and `edited` the same body with the one change (see [editing in place](./editing-in-place.md#wiring-a-card)). It builds both when it saves, from the object of that render, so the toast's Undo, which runs after the page read the saved value, compares with what was saved.
 - **Tests.** Cover the helper with a unit test of the merge, and each form with two tests that serve the object through the mock API: one where the object changed on the server between the opening and the save, which proves that the other change survives and the form's is applied; one where the object was deleted meanwhile, which proves that the save says so and writes nothing.
 
-The writes that use the helper are the `save*OnFresh` functions: `saveCustomerOnFresh`, `saveLicenseOnFresh`, `saveAddonOnFresh`, `saveAddonGrantOnFresh`, `saveFeatureFlagOnFresh`, `saveVoucherOnFresh`, `saveInstanceOnFresh`, `saveDeploymentZoneOnFresh`, `saveEntitlementOnFresh`, `saveEntitlementGroupOnFresh`, `saveComponentOnFresh`, `saveBillingSettingsOnFresh`, `saveProfileOnFresh` and `saveWebhookOnFresh`.
+The writes that use the helper are the `save*OnFresh` functions: `saveCustomerOnFresh`, `saveLicenseOnFresh`, `saveAddonOnFresh`, `saveAddonGrantOnFresh`, `saveFeatureFlagOnFresh`, `saveVoucherOnFresh`, `saveInstanceOnFresh`, `saveDeploymentZoneOnFresh`, `saveEntitlementOnFresh`, `saveEntitlementGroupOnFresh`, `saveComponentOnFresh`, `saveBillingSettingsOnFresh`, `saveProfileOnFresh`, `saveWebhookOnFresh` and `saveFeatureOnFresh`.
 
 A `PUT` that stays as it was, and why:
 

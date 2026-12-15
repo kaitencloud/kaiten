@@ -128,3 +128,12 @@ export async function useLightTheme(page: Page) {
   });
   await settle(page);
 }
+
+/** The page has no violation in the dark theme the console starts in, and none in the light one. */
+export async function expectAccessibleInBothThemes(page: Page) {
+  await settle(page);
+  await expectNoAccessibilityViolations(page);
+
+  await useLightTheme(page);
+  await expectNoAccessibilityViolations(page);
+}
