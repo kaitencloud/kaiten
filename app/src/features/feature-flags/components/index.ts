@@ -14,7 +14,6 @@ export { FeatureFlagList } from './feature-flag-list';
 export { FeatureFlagStatsCards } from './feature-flag-stats-cards';
 export { FeatureFlagsTable } from './feature-flag-table';
 export { FeatureFlagsPageContent } from './feature-flags-page-content';
-export { TargetingDisplay, TargetingsListDisplay } from './targeting-display';
 export { TryItDialog } from './try-it-dialog';
 export { VariantDisplay, VariantsListDisplay } from './variant-display';
 

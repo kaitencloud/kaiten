@@ -15,7 +15,7 @@ The variants editor, the targeting editor and the rollout controls are folders o
 
 | Path                                                                 | Route file                                                                                       |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `/feature-flags` (search `view`: `list` or `table`, default `table`) | `app/src/routes/feature-flags/index.tsx`                                                         |
+| `/feature-flags` (search `view`: `list`, `table` or `calendar`, default `table`; table/list `range` and `signal`; calendar `state`: `running`, `scheduled` or `complete`) | `app/src/routes/feature-flags/index.tsx`                                                         |
 | `/feature-flags/new`                                                 | `app/src/routes/feature-flags/new/index.tsx`                                                     |
 | `/feature-flags/$featureFlagSlug` (Overview tab)                     | `app/src/routes/feature-flags/$featureFlagSlug/route.tsx` (layout) and `index.tsx`               |
 | `/feature-flags/$featureFlagSlug?mode=configure`                     | the same layout, which renders the configure page (variants, default strategy, targeting rules) instead of the detail page |
@@ -35,9 +35,12 @@ app/src/features/feature-flags/
 │   ├── feature-flag-list.tsx            # toolbar, filters, table or list switch
 │   ├── feature-flag-table.tsx           # table view
 │   ├── feature-flag-card.tsx            # list view: one card per flag, with the enable switch
-│   ├── feature-flag-stats-cards.tsx     # the four counters above the list
+│   ├── feature-flag-stats-cards.tsx     # counts that narrow the list by signal
 │   ├── variant-display.tsx              # variant badges for table cells
-│   ├── targeting-display.tsx            # targeting badges for table cells
+│   ├── flag-rule-ladder.tsx             # ordered outcomes and the default
+│   ├── flag-signal-badges.tsx            # named signals and their explanations
+│   ├── flag-period-control.tsx           # the period and its real audit window
+│   ├── flag-card-details.tsx             # inline rule, variant and voucher reading
 │   ├── try-it-dialog.tsx                # evaluates a flag for a context
 │   ├── feature-flag-configure-page.tsx  # the form in edit mode: variants, default strategy, rules
 │   ├── feature-flag-detail/             # detail layout, shared context, the four tabs, the in-place editors of the Overview
@@ -51,7 +54,8 @@ app/src/features/feature-flags/
 ├── store/       # TanStack Store factories for local UI state
 ├── types/       # form value and prop types
 ├── utils/       # `featureFlagFormOpts`, shared by the form and its steps
-├── rollout/     # date and percentage rollout controls
+├── logic/       # pure signals, predicates, counts and attention ranking
+├── rollout/     # pure serving arithmetic and date/percentage controls
 ├── targeting/   # targeting rules list, dialog and CEL field
 ├── variants/    # variants list and variant form
 └── index.ts     # what routes import
@@ -63,12 +67,13 @@ Each submodule follows the same layout, keeping only the folders it needs:
 
 - `variants/`: `components/`, `schemas/`, `types/`.
 - `targeting/`: `components/`, `hooks/` (`targeting/hooks/use-targeting-editor-support.ts`), `queries/`, `schemas/`, `types/`, `utils/`.
-- `rollout/`: `components/`, `logic/` (the arithmetic on distributions).
+- `rollout/`: `components/`, `logic/` (distribution editing and pure reading of serving strategies).
 
 Text uses the `Pages.FeatureFlags.*` keys, plus `Features.Targeting.*` and `Features.Variants.*` for the submodules. See [i18n](../../../docs/02-conventions/i18n.md).
 
 ## Data
 
+- **Serving.** Conditional rules and the default have separate outcome text. A zero-positive-weight rule is skipped; an empty default answers no variant. Disabled flags ignore voucher serving when reporting unused variants. Voucher dates are UTC calendar dates, without a clock time.
 - **List.** `featureFlagsQueryOptions` is `allFeatureFlagsOptions()` from `app/src/lib/api/all-pages-query-options.ts`: the query key of the generated `getFeatureFlagsOptions()`, with a `queryFn` that walks every page. The route loader calls `ensureQueryData` on it.
 - **Detail.** `featureFlagQueryOptions(featureFlagSlug)` is the generated `getFeatureFlagOptions`. The detail layout reads it in `beforeLoad` and `loader` and with `useSuspenseQuery`.
 - **Mutations.** `createFeatureFlagMutation` comes from `@/api-client/@tanstack/react-query.gen`. The update endpoint is a full `PUT`: the switch on a card, the fields edited in place on the detail page (`useSaveFeatureFlagFields`) and the configure form each go through `saveFeatureFlagOnFresh` (`queries/feature-flag-save.ts`), which reads the flag again and puts only what was changed on top of it, so a switch flipped from the list does not take back the rules another tab saved. The metadata is merged key by key (a beta stage set in place does not take back an owner or a codegen fallback written elsewhere meanwhile) (see [forms](../../../docs/03-patterns/forms.md#updating-an-object-the-api-replaces-as-a-whole)). `evaluateFlagMutation` (`POST /ofrep/v1/evaluate/flags/{key}`, where the key is the flag slug) backs the Try it dialog.
@@ -77,6 +82,32 @@ Text uses the `Pages.FeatureFlags.*` keys, plus `Features.Targeting.*` and `Feat
 - **Not used.** The feature has no GraphQL document. The API also exposes `DELETE /feature-flags/{featureFlagSlug}`, which no screen calls.
 
 ## Behaviour
+
+### Rollout calendar
+
+The Calendar view reads only the flags already loaded by the list. It shows every
+dated targeting rule and dated default rollout, ordered by time state, with
+global state counts that filter through the URL. The name search and quick filters
+narrow the flags; neither they nor a state count change the time axis. The clock
+is read once on mount and can be supplied with `now`; day differences and axis
+dates use UTC. Bars have focusable details, also available on hover and as an
+accessible description. On a narrow screen, only the axis scrolls horizontally.
+
+The share describes the end variant's targeting-key share, not an instance count
+or a CEL evaluation. Before the start everyone receives the start variant; after
+the end everyone receives the end variant, even if the ramp ends below 100%.
+Both boundary instants are running. Disabled flags retain their time state but
+their targeting ramps are muted and carry no active share. A disabled flag still
+evaluates its default rollout, which the calendar identifies explicitly. The next-30-days list excludes
+disabled flags; fixed splits are listed separately because they have no dates.
+The agenda and fixed splits follow the flag filters, independently of the state count.
+The calendar shows only its temporal counts: period and column controls, and the
+`range` and `signal` parameters, belong to the table and list views. Conversely,
+`state` is discarded outside the calendar.
+There is no historical replay: this reads the current configuration only.
+
+Implementation and tests are in `components/rollout-calendar/`. The date arithmetic
+extends `rollout/logic/flag-serving.ts` without changing its existing functions.
 
 ### Scopes
 
@@ -90,10 +121,24 @@ The API requires `read:feature_flags` to list, read and evaluate flags and to re
 ### List page
 
 - The default view is the table. `?view=list` shows one card per flag. The switch in the toolbar replaces the search parameter, so it adds no history entry.
-- The filters run in the browser over the whole list: a name search (the pinned text filter), a type filter built from the types present in the list, and an enabled or disabled filter. The four stats cards (total, enabled, disabled, with targeting) count the unfiltered list.
-- The table shows the name with its slug, the type, the status, the variants, the targeting rules and the metadata (opened in a JSON dialog). A row opens the detail page.
+- The filters run in the browser: a name search, a type filter, an enabled or disabled filter, and `?signal=`. Toggle counts in `FilterTableLayout.Controls` cover every flag, regardless of search and the other filters. The same predicates count and narrow the rows: rollouts running, to clean up (a completed targeting rollout or an unused variant), no recorded evaluations, disabled, no rule and granted by a voucher. A zero count is disabled unless pressed. Counts that need an unavailable read are absent.
+- The table shows the name and slug, type, status, variants, an ordered rule ladder followed by the default, signals and optional evaluations. All headers sort; attention descending is the default, with name ties. Evaluation bars are relative to the busiest flag of the complete catalogue. Zero reads “None since” the audit-window start; an unknown count stays blank. The header explains once that recorded figures are floors. The column chooser remembers visibility for `feature-flags`; metadata, opened in a JSON dialog, is hidden by default. A row still opens the detail page.
 - A card shows the name, an enable switch, the type, the slug, the variant and rule counts, and three buttons: Try it, View and Configure (`?mode=configure`, the variants, default strategy and rules). The switch asks for confirmation first, because it changes the flag for every evaluation. On confirmation it sends the flag with `enabled` flipped, then shows a success or an error toast. The table has no switch.
+- Cards add the same rule ladder, signals and evaluations, plus their own disclosure button (`aria-expanded`). Enter and Space open an inline reading: expressions in rule order, each variant's value and which rules/default/ACTIVE vouchers can serve it, and the granting vouchers' stored status, dates and redemption count. A voucher is not a redemption window; an unknown or disabled grant is explained. Without a voucher reading that block is absent.
 - In the list view, an empty organization shows an empty-state text, and filters that exclude every flag show "no results".
+
+#### Optional activity and voucher reads
+
+The calendar disables both optional reads; returning to the table or list enables
+them again with the same shared query keys.
+
+`useFlagEvaluations(range, { enabled })` defaults to enabled and shares `dashboardSummaryQueryOptions(range)` with the dashboard and Instances. It requires all three summary scopes through `useDashboardSummaryAccess`, sends no request without them, never retries a refusal and returns pending, unavailable or ready. Changing the period keeps the previous figures while loading; the reading's window says which period they belong to. A failed refresh of the same period keeps its successful figures. An unavailable summary removes evaluations, their sort and the recorded-zero count. A session allowed to read it keeps the period control so another period can recover the figures.
+
+`?range=7d|30d|90d` chooses the window; `30d` is omitted. Invalid `view`, `range` or `signal` values fall back independently to table, thirty days or no signal, preserving the valid search fields. The period's segmented control sits in the search toolbar's trailing slot. Search yields width before the intrinsic-sized controls wrap; switching views keeps the toolbar and primary action in place. Each choice describes its cached audit-window start, with shortened retention when relevant, or the last N days until that window is known. It never fetches an unused period for its tooltip.
+
+The voucher catalogue is shared through `vouchersQueryOptions` and `useVouchers()` of `@/domains/billing`, across every page, gated by billing and `read:vouchers`. A refusal or failure silently removes voucher signals, their count and the detail block. Unused variants mean none of the rules, default or known ACTIVE vouchers serves them; unavailable grants cannot establish global non-use.
+
+`logic/flag-signals.ts` owns each named predicate and its weight. A disabled flag retains only configuration signals. The highest weight plus a hundredth per additional signal decides rank. Each affected rule or valid ACTIVE voucher contributes separately; badges group the categories and filter counts count a flag only once. A license-version signal is a reading of the CEL text naming `__kaiten.license.slug`, not a parse or an evaluation; `familySlug` is the stable key.
 
 ### Detail page
 
@@ -110,7 +155,7 @@ The API requires `read:feature_flags` to list, read and evaluate flags and to re
 - The dialog takes a JSON evaluation context. The default is `{"targetingKey": "user-123"}`. Invalid JSON, or a context without `targetingKey`, shows an inline error and sends nothing.
 - The result shows the reason, the value, the variant and the metadata. An API error shows inline, through `getApiErrorMessage`.
 - On the detail page, each successful run adds a sample to the Evaluation tab. The page keeps the last ten in memory, and a reload clears them. From a card, the dialog records nothing.
-- A disabled flag still evaluates. The API answers with the default strategy and the reason `DISABLED` (`api/internal/modules/featureflags/evaluator/evaluator.go`).
+- A disabled flag evaluates no targeting rule. The API resolves its default strategy and answers with reason `DISABLED` (`api/internal/modules/featureflags/evaluator/evaluator.go`).
 
 ### Create and configure form
 
@@ -187,6 +232,7 @@ import { VariantList } from '../../variants';
 
 `rollout/` holds the two controls that edit a rollout, used by the default strategy and by the targeting forms.
 
+- `logic/flag-serving.ts` reads strategies without evaluating CEL or reading the clock. It normalizes only positive weights in variant-name order, marks a weightless rule skipped, and keeps rule order before the default. Dated bounds themselves are running: before the start everyone gets the start variant, after the end everyone gets the end variant regardless of its configured percentage. Between them the end share is interpolated and clamped. Equal variants merge. The same arithmetic reads defaults. Each function takes an explicit `Date`; components capture one instant per mount and accept `now` for deterministic rendering.
 - `RolloutPercentageConfig` edits a distribution of percentages per variant. With two variants, one slider moves both shares. With three or more, each variant has a slider and the shares are rescaled to whole percentages that total 100. Adding a variant splits the total evenly and gives the remainder to the new one. Removing one rescales the others in proportion. A button resets to an even split. The total is shown in the error colour when it is not 100. The arithmetic is in `rollout/logic/rollout-percentage-config-helpers.ts`.
 - `RolloutDateConfig` edits a start and an end, each with a date, a percentage and a variant. The percentage sliders keep the start at or below the end: raising the start above the end pulls the end up, and lowering the end below the start pulls the start down. The caller renders the variant selects (`renderSelectField`, required) and, optionally, the date pickers (`renderDatePicker`). The targeting form supplies TanStack Form fields for both.
 - The targeting form refuses a distribution that does not total 100. The default-strategy form does not check the sum, and the Overview tab styles the total as an error when it is not 100.
@@ -197,6 +243,9 @@ Run from `app/`.
 
 - **Unit** (`pnpm run test`):
   - `components/__tests__/feature-flag-card.test.tsx`: the confirmation before switching a flag.
+  - `components/__tests__/feature-flag-list.test.tsx`, `flag-card-details.test.tsx`: optional readings, attention order, counts and keyboard disclosure.
+  - `rollout/__tests__/flag-serving.test.ts`: dated boundary instants, positive weights, defaults and disabled rules.
+  - `logic/__tests__/flag-signals.test.ts`, `hooks/use-flag-evaluations.test.tsx`: signal policy, count/filter equivalence, rank ties and optional summary states.
   - `components/__tests__/feature-flag-detail-page-content.test.tsx`: the layout of the evaluation table for large payloads.
   - `components/__tests__/feature-flag-form.test.tsx`: the stepper in create mode, Next disabled until the step is valid, the configure tabs (no Basic Information), the blockers tooltip.
   - `components/__tests__/feature-flag-overview.inline-edit.test.tsx`: the Overview tab's editors: a name saved on top of the flag as the API holds it, an empty name refused, a flag deleted meanwhile, a beta stage set as a metadata key, the slug and type read only.
@@ -213,6 +262,7 @@ Run from `app/`.
   - `targeting/components/stories/targeting-form-dialog.stories.tsx`
   - `rollout/stories/rollout-percentage-config.stories.tsx`
 - **E2E** (`pnpm run test:e2e:app`), in `app/e2e/app/feature-flags/`:
+  - `feature-flags.attention.spec.ts`: attention order, count filtering, periods and retention, summary refusal, billing off, keyboard disclosure and switch confirmation.
   - `feature-flags.read.spec.ts`: list, filter, detail tabs. `feature-flags.read.number.spec.ts` and `feature-flags.read.object.spec.ts` read a `number` flag and an `object` flag (the second also evaluates it).
   - `feature-flags.create.spec.ts`: creating a flag.
   - `feature-flags.update.spec.ts`: a rename and a description edited in place, then a new targeting rule in configure mode.
@@ -225,6 +275,7 @@ Run from `app/`.
 
 `app/src/features/feature-flags/index.ts` exports the components and the query helpers that routes use:
 
+- Search: `SIGNAL_FILTERS`, `SignalFilter` for the route's validated signal search.
 - Components: `FeatureFlagsPageContent`, `FeatureFlagForm`, `FeatureFlagConfigurePage`, `FeatureFlagDetailPageContent`, `FeatureFlagDetailOverviewTab`, `FeatureFlagDetailVariantsTab`, `FeatureFlagDetailTargetingTab`, `FeatureFlagDetailEvaluationTab`, `FeatureFlagList` and `FeatureFlagStatsCards`.
 - Queries: `featureFlagsQueryOptions`, `featureFlagQueryOptions`, `mergeFeatureFlagIntoCache` and `revalidateFeatureFlagsListQuery`.
 

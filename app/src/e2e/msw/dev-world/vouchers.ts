@@ -66,6 +66,18 @@ export function createVouchers({
 
   const vouchers: Voucher[] = [
     buildVoucher({
+      id: 'voucher-flag-access',
+      name: 'Advanced access boost',
+      code: 'ADVANCED-ACCESS',
+      voucherType: 'FLAG_GRANT',
+      flagGrants: [{ flagSlug: 'voucher-access', variant: 'advanced' }],
+      startsAt: daysAgo(20),
+      expiresAt: daysFromNow(30),
+      duration: 'FOREVER',
+      status: 'ACTIVE',
+      redemptionsCount: 0,
+    }),
+    buildVoucher({
       applicableLicenseIds: [enterpriseV2],
       code: 'ACME-ENTERPRISE-2026',
       createdAt: daysAgo(200),

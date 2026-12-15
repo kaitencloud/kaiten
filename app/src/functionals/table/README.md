@@ -14,7 +14,7 @@ the way screens assemble a list page is in
 | Export | Role |
 | --- | --- |
 | `DataTable` | The table: client-side sorting, pagination, expandable rows, row links |
-| `dataTableSortableHeader(title)`, `DataTableSortHeader` | A column header that toggles the sort |
+| `dataTableSortableHeader(title, description?)`, `DataTableSortHeader` | A sortable column header; an optional description is its tooltip and accessible description |
 | `DataTableRowExpander` | The toggle that opens a row's children (`getSubRows`) |
 | `FilterTableLayout` | Page layout for a list: toolbar, filters row and table content; `columnChooser` adds the Columns button |
 | `TableCard` | Card with a header, an optional toolbar and a table |
