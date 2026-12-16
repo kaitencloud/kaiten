@@ -21,6 +21,7 @@ import {
   buildCustomersAttention,
   buildIntegrationAttention,
   buildOfferAttention,
+  customersQuietChecks,
 } from '../logic/attention';
 import {
   type DashboardRange,
@@ -111,7 +112,7 @@ export function DashboardPage({
             checkedAt={checkedAt}
             lines={lines.customers}
             billingOffered={billingOffered}
-            healthChecked={health.data !== undefined}
+            checked={customersQuietChecks(summary, t, health.data)}
           />
         );
     }

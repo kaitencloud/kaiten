@@ -177,15 +177,13 @@ type AttentionCheck =
  * The labels of the checks that ran and found nothing, for the "also checked"
  * line. A check the caller's scopes excluded is absent from `checked` and is
  * not named; one that found something has its lines above and is not repeated.
- * What a customer owes is a check of its own when the view read the health of billing.
  */
 export function quietChecks(
   summary: DashboardSummary,
   checks: readonly AttentionCheck[],
   t: TFunction,
-  billing?: { checked: boolean; quiet: boolean },
 ): string[] {
-  const labels = checks
+  return checks
     .filter(
       (check) =>
         summary.attention.checked.includes(check) &&
@@ -194,8 +192,4 @@ export function quietChecks(
     .map((check) =>
       t(`Pages.Dashboard.attention.checks.${check}`, { defaultValue: check }),
     );
-  if (billing?.checked && billing.quiet) {
-    labels.push(t('Pages.Dashboard.attention.checks.latePayments'));
-  }
-  return labels;
 }

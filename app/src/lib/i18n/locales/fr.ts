@@ -666,6 +666,7 @@ export default {
           tokensExpiring30d: 'tokens qui expirent (30 j)',
           zonesBehind: 'zones en retard',
           latePayments: 'paiements en retard',
+          cardsExpiring: 'cartes de paiement qui expirent (30 j)',
           held: 'factures retenues',
           pushFailures: 'factures refusées par le fournisseur de paiement',
           overdue: 'factures en retard',
@@ -742,7 +743,8 @@ export default {
             title_one: '{{count}} carte de paiement expire dans les 30 jours',
             title_other:
               '{{count}} cartes de paiement expirent dans les 30 jours',
-            detail: "Annoncées dans la piste d'audit, 30 jours avant",
+            detail:
+              "Dans la piste d'audit, cherchez « Moyen de paiement bientôt expiré »",
             action: "Piste d'audit",
           },
           archivedVersion: {
@@ -896,6 +898,7 @@ export default {
         more_one: '{{count}} autre client à surveiller',
         more_other: '{{count}} autres clients à surveiller',
         empty: 'Rien à signaler chez vos clients.',
+        unknown: 'Aucun signal connu chez vos clients.',
       },
       licenseMix: {
         title: 'Qui tourne sur quoi',

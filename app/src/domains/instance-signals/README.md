@@ -50,7 +50,7 @@ Three things are product choices and are in one named place each, with a comment
 
 ## Public API
 
-`app/src/domains/instance-signals/index.ts`: the components above (`StandingPeriodControl`, `TermEndCell`, `HeadlineMeter`, `LastActivityText`, `SignalBadges`, `EmptyCell`), `useInstanceSignals`, `useDistanceText`, `useDistanceFrom`, `termOf`, `termSortKey`, `nextDueOf`, `runningTrialOf`, `dateSortKey`, `buildSignalRow`, `matchesSignal`, `countSignal`, `availableSignals`, `termFacetOf`, `SIGNAL_KEYS`, `customerFigures`, `watchCustomers`, `instanceWatchSignals`, `WATCH_SIGNAL_KINDS`, `WATCH_SIGNAL_TONE`, `STATUS_SEVERITY`, `CUSTOMER_LEVELS`, `calendarDaysBetween`, `formatUtcDay`, `formatUtcMoment` and their types. Its text is under `Features.InstanceSignals`.
+`app/src/domains/instance-signals/index.ts`: the components above (`StandingPeriodControl`, `TermEndCell`, `HeadlineMeter`, `LastActivityText`, `SignalBadges`, `EmptyCell`), `useInstanceSignals`, `useDistanceText`, `useDistanceFrom`, `termOf`, `termSortKey`, `nextDueOf`, `runningTrialOf`, `dateSortKey`, `buildSignalRow`, `matchesSignal`, `countSignal`, `availableSignals`, `termFacetOf`, `SIGNAL_KEYS`, `customerFigures`, `watchCustomers`, `instanceWatchSignals`, `WATCH_SIGNAL_KINDS`, `WATCH_SIGNAL_TONE`, `STATUS_SEVERITY`, `CUSTOMER_LEVELS`, `calendarDaysBetween`, `formatUtcDay`, `formatUtcMoment` and their types. Its text is under `Features.InstanceSignals`, and that of `SignalBadges` under `Pages.Customers.Watch`, with the words of the view it was made for.
 
 ## Tests
 

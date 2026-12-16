@@ -50,7 +50,7 @@ Reasons for the `scroll` layout:
 
 ## Where it is used
 
-Four pages use `layout="scroll"`: the dashboard, whose tabs are cards and small tables, the notifications feed and the notification preferences (`app/src/features/notifications/components/`), and the billing settings (`app/src/features/settings/billing/components/billing-settings-page-content.tsx`), a stack of cards. Most list pages use `<Page className="h-full min-h-0 overflow-hidden">` around a table that scrolls its own body (see [Tables](#tables)) or a native `overflow-auto` container. Detail and form pages vary. Some use a plain `<Page>`, often with `space-y-*`. `DetailEntityLayout` (`app/src/functionals/detail-entity-layout/`) uses `h-full overflow-hidden`; its Content region scrolls while Top and Tabs stay fixed.
+Pages made of cards use `layout="scroll"`, among them the dashboard, the notifications feed and the notification preferences (`app/src/features/notifications/components/`), and the billing settings (`app/src/features/settings/billing/components/billing-settings-page-content.tsx`), a stack of cards. Most list pages use `<Page className="h-full min-h-0 overflow-hidden">` around a table that scrolls its own body (see [Tables](#tables)) or a native `overflow-auto` container. Detail and form pages vary. Some use a plain `<Page>`, often with `space-y-*`. `DetailEntityLayout` (`app/src/functionals/detail-entity-layout/`) uses `h-full overflow-hidden`; its Content region scrolls while Top and Tabs stay fixed.
 
 Use `layout="scroll"` for a new page with a scrolling body that is not a table.
 

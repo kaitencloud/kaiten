@@ -3,11 +3,7 @@ import type { DashboardSummary } from '@/api-client';
 import { buildFleet, countStandings } from '@/domains/instance-standing';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import { formatMoney } from '@/lib/money';
-import {
-  type AttentionLine,
-  CUSTOMERS_CHECKS,
-  quietChecks,
-} from '../logic/attention';
+import type { AttentionLine } from '../logic/attention';
 import { activeDefinition, activityWindows } from '../logic/activity';
 import { AttentionCard } from './attention-card';
 import { ComingUpCard } from './coming-up-card';
@@ -23,8 +19,8 @@ type CustomersViewProps = {
   lines: AttentionLine[];
   /** Billing is on and the session may read it. */
   billingOffered: boolean;
-  /** The health of billing was read, so what a customer owes is in the lines. */
-  healthChecked: boolean;
+  /** The checks that ran and found nothing, already worded. */
+  checked: string[];
 };
 
 /**
@@ -38,7 +34,7 @@ export function CustomersView({
   checkedAt,
   lines,
   billingOffered,
-  healthChecked,
+  checked,
 }: CustomersViewProps) {
   const { t } = useTranslation();
   const fleet = buildFleet(summary);
@@ -149,10 +145,7 @@ export function CustomersView({
       <AttentionCard
         description={t('Pages.Dashboard.attention.customersDescription')}
         lines={lines}
-        checked={quietChecks(summary, CUSTOMERS_CHECKS, t, {
-          checked: healthChecked,
-          quiet: !lines.some((line) => line.id.startsWith('billing-')),
-        })}
+        checked={checked}
         checkedAt={checkedAt}
       />
       <FiguresRow figures={figures} />

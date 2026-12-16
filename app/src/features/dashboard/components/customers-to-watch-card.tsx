@@ -9,7 +9,11 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { RetryableProblem, useInstancesBilling } from '@/domains/billing';
+import {
+  RetryableProblem,
+  useBillingCapabilities,
+  useInstancesBilling,
+} from '@/domains/billing';
 import { useInstancesWithRelations } from '@/domains/customer-management';
 import {
   SignalBadges,
@@ -32,15 +36,14 @@ export function CustomersToWatchCard({ range }: { range: DashboardRange }) {
   const { t } = useTranslation();
   const instances = useInstancesWithRelations();
   const billing = useInstancesBilling();
+  const capabilities = useBillingCapabilities();
   const signals = useInstanceSignals({ billing, range });
   const items = instances.data?.instances.items;
-  const rows = useMemo(
-    () =>
-      watchCustomers(items ?? [], signals.rowOf, signals.reads).rows.filter(
-        (row) => row.level !== 'calm',
-      ),
+  const watch = useMemo(
+    () => watchCustomers(items ?? [], signals.rowOf, signals.reads),
     [items, signals],
   );
+  const rows = watch.rows.filter((row) => row.level !== 'calm');
   const more = rows.length - ROWS;
 
   function renderCustomer({
@@ -79,20 +82,43 @@ export function CustomersToWatchCard({ range }: { range: DashboardRange }) {
         />
       );
     }
-    if (!items || billing.isPending || signals.standing.isPending) {
+    if (
+      !items ||
+      capabilities.isPending ||
+      billing.isPending ||
+      signals.standing.isPending
+    ) {
       return <CardLoading />;
     }
     if (rows.length === 0) {
       return (
         <p className="text-sm text-muted-foreground">
-          {t('Pages.Dashboard.toWatch.empty')}
+          {/* Without a read, as where billing is off, the view it opens says no more. */}
+          {t(
+            watch.complete
+              ? 'Pages.Dashboard.toWatch.empty'
+              : 'Pages.Dashboard.toWatch.unknown',
+          )}
         </p>
       );
     }
     return (
-      <ul className="divide-y divide-border">
-        {rows.slice(0, ROWS).map(renderCustomer)}
-      </ul>
+      <>
+        <ul className="divide-y divide-border">
+          {rows.slice(0, ROWS).map(renderCustomer)}
+        </ul>
+        {more > 0 ? (
+          <p className="mt-3 text-sm text-muted-foreground">
+            <Link
+              to="/customers"
+              search={{ range, view: 'watch' }}
+              className="hover:underline"
+            >
+              {t('Pages.Dashboard.toWatch.more', { count: more })}
+            </Link>
+          </p>
+        ) : null}
+      </>
     );
   }
 
@@ -116,17 +142,6 @@ export function CustomersToWatchCard({ range }: { range: DashboardRange }) {
       </CardHeader>
       <CardContent>
         {renderBody()}
-        {more > 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">
-            <Link
-              to="/customers"
-              search={{ range, view: 'watch' }}
-              className="hover:underline"
-            >
-              {t('Pages.Dashboard.toWatch.more', { count: more })}
-            </Link>
-          </p>
-        ) : null}
         {billing.failed ? (
           <p className="mt-3 text-sm text-muted-foreground">
             {t('Pages.Dashboard.trials.unavailable')}

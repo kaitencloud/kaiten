@@ -641,6 +641,7 @@ export default {
           tokensExpiring30d: 'tokens expiring (30 d)',
           zonesBehind: 'zones behind',
           latePayments: 'late payments',
+          cardsExpiring: 'payment cards expiring (30 d)',
           held: 'held invoices',
           pushFailures: 'invoices refused by the payment provider',
           overdue: 'overdue invoices',
@@ -713,7 +714,8 @@ export default {
           cardsExpiring: {
             title_one: '{{count}} payment card expires within 30 days',
             title_other: '{{count}} payment cards expire within 30 days',
-            detail: 'Announced in the audit trail, 30 days before each',
+            detail:
+              'In the audit trail, look for “Payment method about to expire”',
             action: 'Audit trail',
           },
           archivedVersion: {
@@ -863,6 +865,7 @@ export default {
         more_one: '{{count}} more customer to watch',
         more_other: '{{count}} more customers to watch',
         empty: 'Nothing to report on any customer.',
+        unknown: 'No known signal on any customer.',
       },
       licenseMix: {
         title: 'Who runs what',

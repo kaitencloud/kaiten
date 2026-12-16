@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { DashboardMeter } from '@/api-client';
-import { buildCustomersAttention } from '../attention-customers';
+import {
+  buildCustomersAttention,
+  customersQuietChecks,
+} from '../attention-customers';
 import { healthWith as health } from '@/test-fixtures/billing-health-fixtures';
 import { meter, none, summaryWith, t } from './summary-fixtures';
 
@@ -164,8 +167,23 @@ describe('the customers attention, with cards about to expire', () => {
 
     expect(lines.map(({ count, id, tone }) => [id, tone, count])).toEqual([
       ['billing-overdue', 'destructive', 1],
-      ['billing-cardsExpiring', 'warning', 2],
+      ['cardsExpiring', 'warning', 2],
     ]);
+  });
+});
+
+describe('what the customers view checked and found quiet', () => {
+  const PAYMENTS = 'Pages.Dashboard.attention.checks.latePayments';
+  const CARDS = 'Pages.Dashboard.attention.checks.cardsExpiring';
+
+  it.each([
+    ['nothing wrong', health(), [PAYMENTS, CARDS]],
+    // One check that found something does not hide that the other ran.
+    ['a card expiring', health({ paymentMethodsExpiring30d: 1 }), [PAYMENTS]],
+    ['a late invoice', health({ overdueInvoices: 1 }), [CARDS]],
+    ['no read of billing', undefined, []],
+  ])('with %s', (_label, read, labels) => {
+    expect(customersQuietChecks(summaryWith({}), t, read)).toEqual(labels);
   });
 });
 
