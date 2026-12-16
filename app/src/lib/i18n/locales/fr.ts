@@ -600,6 +600,7 @@ export default {
   Pages: {
     Dashboard: {
       title: 'Tableau de bord',
+      loading: 'Chargement',
       subtitle: 'Vos clients sur Kaiten',
       tabs: {
         customers: 'Clients',
@@ -642,7 +643,7 @@ export default {
         integrationDescription:
           "Des vérifications de l'intégration, faites à la lecture. Chaque ligne ouvre l'endroit où agir.",
         billingDescription:
-          "Ce qui est en retard, retenu ou décalé dans la facturation. Chaque ligne ouvre l'endroit où agir.",
+          'Ce qui est en retard, retenu ou décalé dans la facturation.',
         items_one: '{{count}} élément',
         items_other: '{{count}} éléments',
         allClear: 'Rien ne demande votre attention',
@@ -662,7 +663,7 @@ export default {
           zonesBehind: 'zones en retard',
           latePayments: 'paiements en retard',
           held: 'factures retenues',
-          pushFailures: 'factures refusées par le prestataire de paiement',
+          pushFailures: 'factures refusées par le fournisseur de paiement',
           overdue: 'factures en retard',
           handoff: 'factures en attente de votre comptabilité',
           mismatches: 'montants différents (30 j)',
@@ -752,15 +753,15 @@ export default {
             held_one: '{{count}} facture est retenue',
             held_other: '{{count}} factures sont retenues',
             pushFailures_one:
-              '{{count}} facture que le prestataire de paiement refuse encore',
+              '{{count}} facture que le fournisseur de paiement refuse encore',
             pushFailures_other:
-              '{{count}} factures que le prestataire de paiement refuse encore',
+              '{{count}} factures que le fournisseur de paiement refuse encore',
             handoff_one: '{{count}} facture attend votre comptabilité',
             handoff_other: '{{count}} factures attendent votre comptabilité',
             mismatches_one:
-              '{{count}} facture diffère de celle du prestataire de paiement',
+              '{{count}} facture diffère de celle du fournisseur de paiement',
             mismatches_other:
-              '{{count}} factures diffèrent de celles du prestataire de paiement',
+              '{{count}} factures diffèrent de celles du fournisseur de paiement',
             closeBacklog_one:
               "{{count}} période est terminée et n'est pas clôturée",
             closeBacklog_other:
@@ -772,7 +773,11 @@ export default {
               lastSuccess: 'Dernière réussite {{ago}}',
               neverSucceeded: "Elle n'a pas encore réussi",
             },
-            oldest: 'La plus ancienne : {{ago}}',
+            oldest: {
+              pushFailures: 'La plus ancienne a échoué {{ago}}',
+              handoff: 'La plus ancienne a été émise {{ago}}',
+              closeBacklog: 'La plus ancienne était due {{ago}}',
+            },
             details: {
               pastDue: 'Le paiement est en retard',
               overdue: 'Échéance dépassée, sans paiement',
@@ -920,28 +925,28 @@ export default {
           '{{count}} factures · {{paid}} payées · {{overdue}} en retard',
         nothingInvoiced: 'Rien de facturé ce mois-ci.',
         subscriptions: 'Abonnements',
-        noSubscription:
-          "Pas encore d'abonnement. Démarrez-en un depuis l'onglet Facturation d'une instance.",
         viewAll: 'Factures',
       },
       invoicesToHandle: {
         title: 'Factures à traiter',
         description:
-          'En retard, retenues ou refusées par le prestataire de paiement. Celles qui attendent depuis le plus longtemps en premier.',
+          'En retard, retenues ou refusées par le fournisseur de paiement. Celles qui attendent depuis le plus longtemps en premier.',
         due: 'échéance le {{date}}',
+        issued: 'émise le {{date}}',
         composed: 'composée le {{date}}',
-        more_one: '{{count}} autre à traiter',
-        more_other: '{{count}} autres à traiter',
+        more_one: '{{count}} autre, depuis les lignes ci-dessus',
+        more_other: '{{count}} autres, depuis les lignes ci-dessus',
         empty: 'Aucune facture ne vous attend.',
       },
       trials: {
         title: 'Essais qui se terminent',
         description:
           "Les instances en essai, celles qui se terminent le plus tôt d'abord.",
-        stops: "S'arrête",
+        stops: 'Ne continuera pas',
         more_one: '{{count}} autre en essai',
         more_other: '{{count}} autres en essai',
         empty: 'Aucun essai en cours.',
+        unavailable: "Les abonnements n'ont pas pu être lus.",
       },
       usage: {
         title: "Reports d'usage par jour",

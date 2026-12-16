@@ -576,6 +576,7 @@ export default {
   Pages: {
     Dashboard: {
       title: 'Dashboard',
+      loading: 'Loading',
       subtitle: 'Your customers on Kaiten',
       tabs: {
         customers: 'Customers',
@@ -617,8 +618,7 @@ export default {
           'What your customers need a decision on today. Each line opens where you act on it.',
         integrationDescription:
           'Checks on the integration, run on read. Each line opens where you act on it.',
-        billingDescription:
-          'What is late, held or out of step in billing. Each line opens where you act on it.',
+        billingDescription: 'What is late, held or out of step in billing.',
         items_one: '{{count}} item',
         items_other: '{{count}} items',
         allClear: 'Nothing needs your attention',
@@ -742,7 +742,11 @@ export default {
               lastSuccess: 'It last succeeded {{ago}}',
               neverSucceeded: 'It has not succeeded yet',
             },
-            oldest: 'The oldest: {{ago}}',
+            oldest: {
+              pushFailures: 'The oldest failed {{ago}}',
+              handoff: 'The oldest was issued {{ago}}',
+              closeBacklog: 'The oldest was due {{ago}}',
+            },
             details: {
               pastDue: 'The payment is late',
               overdue: 'Unpaid past the due date',
@@ -887,8 +891,6 @@ export default {
         invoices: '{{count}} invoices · {{paid}} paid · {{overdue}} overdue',
         nothingInvoiced: 'Nothing invoiced this month.',
         subscriptions: 'Subscriptions',
-        noSubscription:
-          'No subscription yet. Start one from the Billing tab of an instance.',
         viewAll: 'Invoices',
       },
       invoicesToHandle: {
@@ -896,18 +898,20 @@ export default {
         description:
           'Overdue, held, or refused by the payment provider. The longest waiting first.',
         due: 'due {{date}}',
+        issued: 'issued {{date}}',
         composed: 'composed {{date}}',
-        more_one: '{{count}} more to handle',
-        more_other: '{{count}} more to handle',
+        more_one: '{{count}} more, from the lines above',
+        more_other: '{{count}} more, from the lines above',
         empty: 'No invoice is waiting for you.',
       },
       trials: {
         title: 'Trials ending',
         description: 'The instances on trial, the soonest to end first.',
-        stops: 'Stops',
+        stops: 'Will not continue',
         more_one: '{{count}} more on trial',
         more_other: '{{count}} more on trial',
         empty: 'No trial is running.',
+        unavailable: 'The subscriptions could not be read.',
       },
       usage: {
         title: 'Usage reports per day',

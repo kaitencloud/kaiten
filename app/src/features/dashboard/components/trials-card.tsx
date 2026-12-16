@@ -10,17 +10,17 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useInstancesBilling } from '@/domains/billing';
 import { useDistanceFrom } from '@/domains/instance-signals';
 import { type TrialRow, trialsEnding } from '../logic/trials-ending';
+import { CardLoading } from './card-loading';
 
 const ROWS = 5;
 
 /**
  * The trials that run, the soonest to end first: who to call before the first
  * invoice. The dates come from the subscriptions, the names from the summary, which
- * lists every instance. Without a read of the subscriptions there is no card.
+ * lists every instance. A session that may not read the subscriptions has no card.
  */
 export function TrialsCard({
   instances,
@@ -32,7 +32,7 @@ export function TrialsCard({
   const [now] = useState(() => new Date(Date.now()));
   const distance = useDistanceFrom(now);
 
-  if (!billing.available) {
+  if (!billing.available && !billing.failed) {
     return null;
   }
 
@@ -49,6 +49,7 @@ export function TrialsCard({
           <Link
             to="/customers/instances/$instanceSlug/billing"
             params={{ instanceSlug: instance.instanceSlug }}
+            aria-label={`${instance.customerName}, ${instance.instanceName}`}
             className="font-medium hover:underline"
           >
             {instance.customerName}
@@ -69,17 +70,16 @@ export function TrialsCard({
 
   function renderBody() {
     if (billing.isPending) {
-      return (
-        <div className="space-y-2" aria-busy>
-          <Skeleton className="h-9 w-full" />
-          <Skeleton className="h-9 w-11/12" />
-        </div>
-      );
+      return <CardLoading />;
     }
     if (trials.length === 0) {
       return (
         <p className="text-sm text-muted-foreground">
-          {t('Pages.Dashboard.trials.empty')}
+          {t(
+            billing.failed
+              ? 'Pages.Dashboard.trials.unavailable'
+              : 'Pages.Dashboard.trials.empty',
+          )}
         </p>
       );
     }

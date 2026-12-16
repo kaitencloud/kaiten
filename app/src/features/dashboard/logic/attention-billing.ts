@@ -32,8 +32,14 @@ const TONES: Record<HealthItemId, AttentionTone> = {
 
 const TONE_ORDER: AttentionTone[] = ['destructive', 'warning', 'info', 'muted'];
 
-/** Where a count leads: the invoices it counts, the instances behind it, or the health itself. */
-function healthAction(item: HealthItem, t: TFunction): AttentionAction {
+/**
+ * Where a count leads: the invoices it counts, or the instances behind it. Nothing in
+ * the console lists the periods not closed and the amounts that differ.
+ */
+function healthAction(
+  item: HealthItem,
+  t: TFunction,
+): AttentionAction | undefined {
   if (item.link) {
     return {
       label: t(`${LINES}.actions.invoices`),
@@ -47,7 +53,7 @@ function healthAction(item: HealthItem, t: TFunction): AttentionAction {
         search: { signal: 'pastDue' },
         to: '/customers/instances',
       }
-    : { label: t(`${LINES}.actions.settings`), to: '/settings/billing' };
+    : undefined;
 }
 
 /** Why the invoices are held, how long the oldest has waited, or what the count means. */
@@ -60,7 +66,7 @@ function healthDetail(item: HealthItem, t: TFunction, locale: string): string {
       .join(' · ');
   }
   return item.oldestAt
-    ? t(`${LINES}.oldest`, {
+    ? t(`${LINES}.oldest.${item.id}`, {
         ago: formatRelativeTimeToNow(item.oldestAt, locale),
       })
     : t(`${LINES}.details.${item.id}`);

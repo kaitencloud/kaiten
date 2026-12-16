@@ -1,98 +1,96 @@
-import type { TFunction } from 'i18next';
-import { describe, expect, it } from 'vitest';
-import type { DashboardLicenseEnding, DashboardSummary } from '@/api-client';
-import { buildCustomersAttention, licensesEndingAtRisk } from '../attention';
+import { describe, expect, it } from 'vite-plus/test';
+import en from '@/lib/i18n/locales/en';
+import { healthWith, syncedStripe } from '@/test-fixtures/billing-health-fixtures';
+import { billingQuietChecks, buildBillingAttention } from '../attention';
+import { t } from './summary-fixtures';
 
-const t = ((key: string) => key) as unknown as TFunction;
-
-const empty = { count: 0, items: [] };
-
-function ending(
-  overrides: Partial<DashboardLicenseEnding>,
-): DashboardLicenseEnding {
-  return {
-    instanceSlug: 'acme-prod',
-    instanceName: 'Acme prod',
-    customerSlug: 'acme',
-    customerName: 'Acme',
-    licenseName: 'Pro',
-    endsAt: '2026-12-01T00:00:00Z',
-    cancelAtPeriodEnd: false,
-    ...overrides,
-  } as DashboardLicenseEnding;
-}
-
-function summaryWith(
-  items: DashboardLicenseEnding[],
-  billing: DashboardSummary['billing'],
-): DashboardSummary {
-  return {
-    billing,
-    licenses: { ending: { items } },
-    attention: {
-      limitsReached: empty,
-      nearThreshold: empty,
-      rejectedReports24h: empty,
-      silentInstances: empty,
-      instancesNotHealthy: empty,
-      licensesEnding30d: { count: items.length, items },
-      archivedVersions: empty,
-      tokensExpiring30d: empty,
-      zonesBehind: empty,
-      checked: [],
-    },
-  } as unknown as DashboardSummary;
-}
-
-const billing = {} as NonNullable<DashboardSummary['billing']>;
-
-describe('the Licenses ending, without read:billing', () => {
-  it('puts none at risk, since a blank status says nothing', () => {
-    const summary = summaryWith([ending({})], undefined);
-
-    expect(licensesEndingAtRisk(summary)).toEqual([]);
-  });
-
-  it('does not say the instance has no subscription', () => {
-    const summary = summaryWith([ending({})], undefined);
-
-    const [line] = buildCustomersAttention(summary, t, 'en');
-
-    expect(line.detail).toBe(
-      'Pages.Dashboard.attention.lines.licenseEnding.detailNoBilling',
-    );
-  });
+const EVERYTHING = healthWith({
+  closeBacklog: { count: 1, oldestDueAt: null },
+  handoff: { oldestPendingIssuedAt: null, pending: 2, reclaimedLast24h: 0 },
+  heldInvoices: { byReason: { LEDGER_SEQUENCE_GAP: 3 }, count: 3 },
+  overdueInvoices: 4,
+  pastDueSubscriptions: 5,
+  providerSync: [
+    syncedStripe({ consecutiveFailures: 3, lastSyncStatus: 'FAILED' }),
+  ],
+  pushFailures: { count: 6, oldestFailedAt: null },
+  reconciliationMismatches30d: 7,
 });
 
-describe('the Licenses ending, with read:billing', () => {
-  it.each([
-    ['no subscription', {}],
-    ['past due', { billingStatus: 'PAST_DUE' }],
-    ['canceled', { billingStatus: 'CANCELED' }],
-    ['incomplete', { billingStatus: 'INCOMPLETE' }],
-    ['ending with its period', { billingStatus: 'ACTIVE', cancelAtPeriodEnd: true }],
-  ])('puts one at risk when it has %s', (_label, overrides) => {
-    const summary = summaryWith([ending(overrides)], billing);
+describe('the billing attention', () => {
+  it('draws one line for each thing the health counts, the most serious first', () => {
+    const lines = buildBillingAttention(EVERYTHING, t, 'en');
 
-    expect(licensesEndingAtRisk(summary)).toHaveLength(1);
+    expect(lines.map(({ count, id, tone }) => [id, tone, count])).toEqual([
+      ['billing-sync-STRIPE', 'destructive', 1],
+      ['billing-pushFailures', 'destructive', 6],
+      ['billing-overdue', 'destructive', 4],
+      ['billing-pastDue', 'destructive', 5],
+      ['billing-held', 'warning', 3],
+      ['billing-mismatches', 'warning', 7],
+      ['billing-closeBacklog', 'warning', 1],
+      ['billing-handoff', 'info', 2],
+    ]);
   });
 
-  it('leaves out a subscription that renews', () => {
-    const summary = summaryWith(
-      [ending({ billingStatus: 'ACTIVE' })],
-      billing,
+  it('leads each line that something lists to it', () => {
+    const to = Object.fromEntries(
+      buildBillingAttention(EVERYTHING, t, 'en').map(({ action, id }) => [
+        id,
+        [action?.to, action?.search],
+      ]),
     );
 
-    expect(licensesEndingAtRisk(summary)).toEqual([]);
+    expect(to).toEqual({
+      'billing-closeBacklog': [undefined, undefined],
+      'billing-handoff': ['/invoices', { view: 'waiting' }],
+      'billing-held': ['/invoices', { view: 'held' }],
+      'billing-mismatches': [undefined, undefined],
+      'billing-overdue': ['/invoices', { view: 'overdue' }],
+      'billing-pastDue': ['/customers/instances', { signal: 'pastDue' }],
+      'billing-pushFailures': ['/invoices', { status: 'PUSH_FAILED' }],
+      'billing-sync-STRIPE': ['/settings/billing', undefined],
+    });
   });
 
-  it('says what the subscription says on the attention line', () => {
-    const summary = summaryWith([ending({})], billing);
-
-    const [line] = buildCustomersAttention(summary, t, 'en');
-
-    expect(line.detail).toBe(
-      'Pages.Dashboard.attention.lines.licenseEnding.detail',
+  it('warns of a sync that left invoices behind, and says nothing of one that went well', () => {
+    const [partial] = buildBillingAttention(
+      healthWith({ providerSync: [syncedStripe({ lastSyncStatus: 'PARTIAL' })] }),
+      t,
+      'en',
     );
+
+    expect(partial).toMatchObject({ id: 'billing-sync-STRIPE', tone: 'warning' });
+    expect(
+      buildBillingAttention(
+        healthWith({ providerSync: [syncedStripe()] }),
+        t,
+        'en',
+      ),
+    ).toEqual([]);
+  });
+
+  it('names what was counted at zero, and only that', () => {
+    expect(billingQuietChecks(EVERYTHING, t)).toEqual([]);
+    expect(
+      billingQuietChecks(healthWith({ overdueInvoices: 1 }), t),
+    ).toHaveLength(6);
+  });
+
+  // The keys are put together at run time, which check:i18n-keys does not read.
+  it('has words for each count', () => {
+    const { checks, lines } = en.Pages.Dashboard.attention;
+    const ids = buildBillingAttention(
+      { ...EVERYTHING, providerSync: [] },
+      t,
+      'en',
+    ).map((line) => line.id.replace('billing-', ''));
+
+    expect(Object.keys(lines.billing.details).sort()).toEqual([...ids].sort());
+    ids.forEach((id) => {
+      expect(checks).toHaveProperty(id);
+      expect(lines.billing).toHaveProperty(`${id}_one`);
+      expect(lines.billing).toHaveProperty(`${id}_other`);
+    });
   });
 });

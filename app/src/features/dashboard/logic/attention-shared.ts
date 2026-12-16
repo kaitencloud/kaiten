@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { HealthItemId } from '@/domains/billing';
+import type { HealthItemId, HealthLink } from '@/domains/billing';
 import type {
   DashboardLicenseEnding,
   DashboardMeter,
@@ -14,7 +14,7 @@ export type AttentionAction = {
   label: string;
   to: string;
   /** What the page opens on, when it is narrower than the path. */
-  search?: Record<string, string>;
+  search?: HealthLink['search'] | { signal: 'pastDue' };
 };
 
 export type AttentionLine = {

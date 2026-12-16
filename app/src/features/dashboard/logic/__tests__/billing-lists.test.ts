@@ -1,21 +1,52 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { DashboardInstanceReports, InvoiceSummary } from '@/api-client';
 import type { InstancesBilling } from '@/domains/billing';
-import { invoicesToHandle } from '../invoices-to-handle';
+import { byLongestWait, waitingSince } from '../invoices-to-handle';
 import { trialsEnding } from '../trials-ending';
 
-const invoice = (id: string, dueAt: string | null, createdAt: string) =>
-  ({ createdAt, dueAt, id }) as InvoiceSummary;
+const invoice = (id: string, overrides: Partial<InvoiceSummary>) =>
+  ({
+    collectionMethod: 'SEND_INVOICE',
+    createdAt: '2026-09-01T00:00:00Z',
+    dueAt: null,
+    id,
+    issuedAt: null,
+    overdue: false,
+    ...overrides,
+  }) as InvoiceSummary;
 
-describe('the invoices to handle', () => {
-  it('lists each once, the one that has waited longest first', () => {
-    const late = invoice('late', '2026-10-01T00:00:00Z', '2026-09-01T00:00:00Z');
-    const held = invoice('held', null, '2026-09-20T00:00:00Z');
-    const later = invoice('later', '2026-11-01T00:00:00Z', '2026-08-01T00:00:00Z');
+const ISSUED = '2026-09-10T00:00:00Z';
+const DUE = '2026-12-30T00:00:00Z';
 
-    expect(
-      invoicesToHandle([later, late, held, late]).map(({ id }) => id),
-    ).toEqual(['held', 'late', 'later']);
+describe('since when an invoice waits', () => {
+  it.each([
+    ['late', { dueAt: DUE, issuedAt: ISSUED, overdue: true }, 'due', DUE],
+    // Stuck now, whatever the date it is due.
+    ['a push that fails', { dueAt: DUE, issuedAt: ISSUED }, 'issued', ISSUED],
+    [
+      'a refused card',
+      {
+        collectionMethod: 'CHARGE_AUTOMATICALLY',
+        dueAt: DUE,
+        issuedAt: ISSUED,
+        overdue: true,
+      },
+      'issued',
+      ISSUED,
+    ],
+    ['held', {}, 'composed', '2026-09-01T00:00:00Z'],
+  ] satisfies [string, Partial<InvoiceSummary>, string, string][])(
+    'reads %s',
+    (_label, overrides, kind, at) => {
+      expect(waitingSince(invoice('one', overrides))).toEqual({ at, kind });
+    },
+  );
+
+  it('puts the longest wait first', () => {
+    const failing = invoice('failing', { dueAt: DUE, issuedAt: ISSUED });
+    const held = invoice('held', { createdAt: '2026-12-10T00:00:00Z' });
+
+    expect([held, failing].sort(byLongestWait)).toEqual([failing, held]);
   });
 });
 

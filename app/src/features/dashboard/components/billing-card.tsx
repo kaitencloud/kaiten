@@ -15,8 +15,6 @@ import { formatMoney } from '@/lib/money';
 export function BillingCard({ billing }: { billing: DashboardBilling }) {
   const { t } = useTranslation();
   const subs = billing.subscriptions;
-  const neverSubscribed =
-    subs.active + subs.trial + subs.pastDue + subs.canceled === 0;
 
   return (
     <Card data-testid="dashboard-billing">
@@ -63,25 +61,17 @@ export function BillingCard({ billing }: { billing: DashboardBilling }) {
             ))}
           </ul>
         )}
-        {neverSubscribed ? (
-          <p className="text-sm text-muted-foreground">
-            <Link to="/customers/instances" className="hover:underline">
-              {t('Pages.Dashboard.billing.noSubscription')}
-            </Link>
-          </p>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            <span className="font-medium text-foreground">
-              {t('Pages.Dashboard.billing.subscriptions')}
-            </span>
-            {' · '}
-            {t('Pages.Dashboard.figures.subscriptions', {
-              active: subs.active,
-              trial: subs.trial,
-              pastDue: subs.pastDue,
-            })}
-          </p>
-        )}
+        <p className="text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">
+            {t('Pages.Dashboard.billing.subscriptions')}
+          </span>
+          {' · '}
+          {t('Pages.Dashboard.figures.subscriptions', {
+            active: subs.active,
+            trial: subs.trial,
+            pastDue: subs.pastDue,
+          })}
+        </p>
       </CardContent>
     </Card>
   );

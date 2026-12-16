@@ -1,19 +1,30 @@
 import type { InvoiceSummary } from '@/api-client';
 
-/** Since when an invoice waits: its due date once it was issued, else the day it was composed. */
-export const waitingSince = (
-  invoice: Pick<InvoiceSummary, 'createdAt' | 'dueAt'>,
-): string => invoice.dueAt ?? invoice.createdAt;
+export type Waiting = { at: string; kind: 'due' | 'issued' | 'composed' };
 
 /**
- * The invoices of several reads as one list, the one that has waited longest
- * first. A refused payment past its due date comes back from two reads and is
- * listed once.
+ * Since when an invoice waits for a hand. Its due date when it was sent and is late;
+ * a card that was refused, or a push that fails, is stuck since the invoice was
+ * issued, whatever its due date; a held one was never issued.
  */
-export function invoicesToHandle(
-  invoices: readonly InvoiceSummary[],
-): InvoiceSummary[] {
-  return [
-    ...new Map(invoices.map((invoice) => [invoice.id, invoice])).values(),
-  ].sort((a, b) => Date.parse(waitingSince(a)) - Date.parse(waitingSince(b)));
+export function waitingSince(
+  invoice: Pick<
+    InvoiceSummary,
+    'collectionMethod' | 'createdAt' | 'dueAt' | 'issuedAt' | 'overdue'
+  >,
+): Waiting {
+  if (
+    invoice.overdue &&
+    invoice.dueAt &&
+    invoice.collectionMethod === 'SEND_INVOICE'
+  ) {
+    return { at: invoice.dueAt, kind: 'due' };
+  }
+  return invoice.issuedAt
+    ? { at: invoice.issuedAt, kind: 'issued' }
+    : { at: invoice.createdAt, kind: 'composed' };
 }
+
+/** The invoice that has waited longest first. */
+export const byLongestWait = (a: InvoiceSummary, b: InvoiceSummary) =>
+  Date.parse(waitingSince(a).at) - Date.parse(waitingSince(b).at);

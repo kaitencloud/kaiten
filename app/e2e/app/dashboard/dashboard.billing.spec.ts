@@ -131,9 +131,10 @@ test.describe('dashboard billing', () => {
     await expect(
       attention.getByText('Nothing needs your attention'),
     ).toHaveCount(0);
-    await expect(
-      page.getByTestId('dashboard-invoices-to-handle'),
-    ).toContainText('Ninja Osaka');
+    // The rest of the tab does not wait for it.
+    await expect(page.getByTestId('dashboard-trials')).toContainText(
+      'Demo Restaurant',
+    );
 
     await attention.getByRole('button').click();
     await expect(attention.getByText('1 invoice is overdue')).toBeVisible();
