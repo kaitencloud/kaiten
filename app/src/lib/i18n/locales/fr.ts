@@ -604,6 +604,7 @@ export default {
       tabs: {
         customers: 'Clients',
         integration: 'Intégration',
+        billing: 'Facturation',
       },
       range: {
         label: 'Période',
@@ -640,6 +641,8 @@ export default {
           "Ce que vos clients demandent comme décision aujourd'hui. Chaque ligne ouvre l'endroit où agir.",
         integrationDescription:
           "Des vérifications de l'intégration, faites à la lecture. Chaque ligne ouvre l'endroit où agir.",
+        billingDescription:
+          "Ce qui est en retard, retenu ou décalé dans la facturation. Chaque ligne ouvre l'endroit où agir.",
         items_one: '{{count}} élément',
         items_other: '{{count}} éléments',
         allClear: 'Rien ne demande votre attention',
@@ -657,7 +660,14 @@ export default {
           archivedVersions: 'versions archivées',
           tokensExpiring30d: 'tokens qui expirent (30 j)',
           zonesBehind: 'zones en retard',
-          billing: 'santé de la facturation',
+          latePayments: 'paiements en retard',
+          held: 'factures retenues',
+          pushFailures: 'factures refusées par le prestataire de paiement',
+          overdue: 'factures en retard',
+          handoff: 'factures en attente de votre comptabilité',
+          mismatches: 'montants différents (30 j)',
+          closeBacklog: 'périodes non clôturées',
+          pastDue: 'abonnements en impayé',
         },
         lines: {
           limitReached: {
@@ -745,8 +755,38 @@ export default {
               '{{count}} facture que le prestataire de paiement refuse encore',
             pushFailures_other:
               '{{count}} factures que le prestataire de paiement refuse encore',
-            detail: 'Depuis la santé de la facturation',
-            action: 'Factures',
+            handoff_one: '{{count}} facture attend votre comptabilité',
+            handoff_other: '{{count}} factures attendent votre comptabilité',
+            mismatches_one:
+              '{{count}} facture diffère de celle du prestataire de paiement',
+            mismatches_other:
+              '{{count}} factures diffèrent de celles du prestataire de paiement',
+            closeBacklog_one:
+              "{{count}} période est terminée et n'est pas clôturée",
+            closeBacklog_other:
+              '{{count}} périodes sont terminées et ne sont pas clôturées',
+            sync: {
+              failing: 'La synchronisation avec {{provider}} échoue',
+              partial:
+                'La dernière synchronisation avec {{provider}} a laissé des factures de côté',
+              lastSuccess: 'Dernière réussite {{ago}}',
+              neverSucceeded: "Elle n'a pas encore réussi",
+            },
+            oldest: 'La plus ancienne : {{ago}}',
+            details: {
+              pastDue: 'Le paiement est en retard',
+              overdue: 'Échéance dépassée, sans paiement',
+              held: "En attente d'une libération ou d'une recomposition",
+              pushFailures: "L'envoi a été tenté plusieurs fois",
+              handoff: 'À comptabiliser de votre côté',
+              mismatches: 'Sur les 30 derniers jours',
+              closeBacklog: "Aucune facture n'a encore été composée",
+            },
+            actions: {
+              invoices: 'Factures',
+              instances: 'Instances',
+              settings: 'Réglages',
+            },
           },
         },
       },
@@ -872,7 +912,7 @@ export default {
         empty: 'Aucune licence ne se termine sous 180 jours.',
       },
       billing: {
-        title: 'Facturation',
+        title: 'Ce mois-ci',
         description:
           'Ce que Kaiten a composé depuis le début du mois, et les abonnements derrière.',
         invoiced: '{{amount}} facturés',
@@ -880,7 +920,28 @@ export default {
           '{{count}} factures · {{paid}} payées · {{overdue}} en retard',
         nothingInvoiced: 'Rien de facturé ce mois-ci.',
         subscriptions: 'Abonnements',
+        noSubscription:
+          "Pas encore d'abonnement. Démarrez-en un depuis l'onglet Facturation d'une instance.",
         viewAll: 'Factures',
+      },
+      invoicesToHandle: {
+        title: 'Factures à traiter',
+        description:
+          'En retard, retenues ou refusées par le prestataire de paiement. Celles qui attendent depuis le plus longtemps en premier.',
+        due: 'échéance le {{date}}',
+        composed: 'composée le {{date}}',
+        more_one: '{{count}} autre à traiter',
+        more_other: '{{count}} autres à traiter',
+        empty: 'Aucune facture ne vous attend.',
+      },
+      trials: {
+        title: 'Essais qui se terminent',
+        description:
+          "Les instances en essai, celles qui se terminent le plus tôt d'abord.",
+        stops: "S'arrête",
+        more_one: '{{count}} autre en essai',
+        more_other: '{{count}} autres en essai',
+        empty: 'Aucun essai en cours.',
       },
       usage: {
         title: "Reports d'usage par jour",
@@ -946,6 +1007,7 @@ export default {
           'Licences, exceptions, bons et abonnements. La piste technique est sous Intégration.',
         integrationDescription:
           'Instances, releases, flags et tokens. La piste commerciale est sous Clients.',
+        billingDescription: 'Factures, paiements et abonnements.',
         empty: 'Aucun changement enregistré pour le moment.',
         unavailable: "La piste d'audit n'a pas pu être lue.",
         system: 'Kaiten',

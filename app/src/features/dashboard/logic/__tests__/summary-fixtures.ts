@@ -1,9 +1,5 @@
 import type { TFunction } from 'i18next';
-import type {
-  BillingHealth,
-  DashboardMeter,
-  DashboardSummary,
-} from '@/api-client';
+import type { DashboardMeter, DashboardSummary } from '@/api-client';
 
 /** Echoes the key, and the options it was given, so a test reads both. */
 export const t = ((key: string, options?: Record<string, unknown>) =>
@@ -64,15 +60,4 @@ export function summaryWith(
       ...attention,
     },
   } as unknown as DashboardSummary;
-}
-
-/** Billing health with nothing wrong, and one thing wrong at a time. */
-export function health(overrides: Partial<Record<string, unknown>> = {}) {
-  return {
-    heldInvoices: { count: 0 },
-    overdueInvoices: 0,
-    pastDueSubscriptions: 0,
-    pushFailures: { count: 0 },
-    ...overrides,
-  } as unknown as BillingHealth;
 }

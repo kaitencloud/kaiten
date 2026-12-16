@@ -1,4 +1,9 @@
-import { createFileRoute, stripSearchParams } from '@tanstack/react-router';
+import {
+  createFileRoute,
+  redirect,
+  stripSearchParams,
+} from '@tanstack/react-router';
+import { readBillingScreenOffered } from '@/domains/billing';
 import { dashboardSummaryQueryOptions } from '@/domains/instance-standing';
 import {
   DashboardPage,
@@ -27,6 +32,23 @@ export const Route = createFileRoute('/dashboard/')({
         view: DEFAULT_DASHBOARD_VIEW,
       }),
     ],
+  },
+  // Only the link that opens Billing waits to know whether it is there: the other
+  // views show its tab when the answer comes.
+  beforeLoad: async ({ context, search }) => {
+    if (
+      search.view === 'billing' &&
+      !(await readBillingScreenOffered(context.queryClient, 'health.read'))
+    ) {
+      throw redirect({
+        replace: true,
+        search: toDashboardSearch({
+          range: search.range,
+          view: DEFAULT_DASHBOARD_VIEW,
+        }),
+        to: '/dashboard',
+      });
+    }
   },
   loaderDeps: ({ search }) => ({ range: search.range }),
   loader: ({ context, deps }) =>

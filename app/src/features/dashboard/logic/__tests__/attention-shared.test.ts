@@ -188,7 +188,7 @@ describe('quietChecks', () => {
     const summary = summaryWith({ checked: [] });
 
     expect(quietChecks(summary, [], t, { checked: true, quiet: true })).toEqual([
-      'Pages.Dashboard.attention.checks.billing',
+      'Pages.Dashboard.attention.checks.latePayments',
     ]);
     expect(quietChecks(summary, [], t, { checked: true, quiet: false })).toEqual(
       [],

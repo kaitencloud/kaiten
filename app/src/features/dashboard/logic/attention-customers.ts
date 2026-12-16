@@ -1,9 +1,12 @@
 import type { TFunction } from 'i18next';
 import type { BillingHealth, DashboardSummary } from '@/api-client';
+import { getHealthItems } from '@/domains/billing';
 import { activityWindows, silenceDetail, windowPhrase } from './activity';
+import { healthLine } from './attention-billing';
 import {
   type AttentionLine,
   billingStatusLabel,
+  CUSTOMERS_HEALTH_CHECKS,
   instanceEntitlementsPath,
   instancePath,
   meterMax,
@@ -17,7 +20,8 @@ import { formatQuantity, percentOf } from './format';
 /**
  * The attention lines of the Customers view: one plain sentence per customer
  * situation, the lever beside it. The first few of each check are spelled out;
- * the rest is one line with the count.
+ * the rest is one line with the count. Of the health of billing it keeps what a
+ * customer owes; the rest is the Billing view's.
  */
 export function buildCustomersAttention(
   summary: DashboardSummary,
@@ -66,25 +70,11 @@ export function buildCustomersAttention(
   );
 
   if (health) {
-    const billingLines: Array<[string, number]> = [
-      ['pastDue', health.pastDueSubscriptions],
-      ['overdue', health.overdueInvoices],
-      ['held', health.heldInvoices.count],
-      ['pushFailures', health.pushFailures.count],
-    ];
-    billingLines.forEach(([key, count]) => {
-      if (count > 0) {
-        lines.push({
-          id: `billing-${key}`,
-          tone: key === 'held' ? 'warning' : 'destructive',
-          count,
-          title: t(`Pages.Dashboard.attention.lines.billing.${key}`, { count }),
-          detail: t('Pages.Dashboard.attention.lines.billing.detail'),
-          action: {
-            label: t('Pages.Dashboard.attention.lines.billing.action'),
-            to: '/invoices',
-          },
-        });
+    const items = getHealthItems(health);
+    CUSTOMERS_HEALTH_CHECKS.forEach((id) => {
+      const item = items.find((entry) => entry.id === id);
+      if (item && item.count > 0) {
+        lines.push(healthLine(item, t, locale));
       }
     });
   }
@@ -220,6 +210,5 @@ export function buildCustomersAttention(
   );
 
   pushNotHealthy(lines, summary, t);
-  void locale;
   return lines;
 }

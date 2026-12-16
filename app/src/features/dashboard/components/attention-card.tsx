@@ -112,6 +112,7 @@ export function AttentionCard({
                   {line.action ? (
                     <Link
                       to={line.action.to}
+                      search={line.action.search as never}
                       className={cn(
                         buttonVariants({ variant: 'outline', size: 'sm' }),
                       )}

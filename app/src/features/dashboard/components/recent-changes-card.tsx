@@ -19,17 +19,22 @@ import { formatRelativeTimeToNow } from '@/lib/feed-time';
 import type { DashboardView } from '../search';
 
 const ROWS = 6;
-const FEED_LIMIT = 100;
+// One feed for every view: a night of renewals is hundreds of invoice events, and
+// must not empty the other two.
+const FEED_LIMIT = 300;
+
+// The trail of the money. A subscription is also news for the people who follow the
+// customer, so its events are on both views; an invoice's are only here.
+const BILLING_HINTS = ['BILLING', 'INVOICE', 'PAYMENT', 'CHECKOUT'];
 
 // The commercial trail: customers, Licenses, grants, exceptions, vouchers,
-// subscriptions and invoices. Everything else is the technical one.
+// and subscriptions. Everything else is the technical one.
 const COMMERCIAL_HINTS = [
   'CUSTOMER_',
   'LICENSE',
   'ENTITLEMENT_EXCEPTION',
   'VOUCHER',
   'BILLING',
-  'INVOICE',
   'SUBSCRIPTION',
   'CHECKOUT',
   'PAYMENT',
@@ -37,20 +42,23 @@ const COMMERCIAL_HINTS = [
   'TRIAL',
 ];
 
-export function isCommercialEvent(eventName: string): boolean {
-  return COMMERCIAL_HINTS.some((hint) => eventName.includes(hint));
-}
+const hasHint = (hints: readonly string[], eventName: string) =>
+  hints.some((hint) => eventName.includes(hint));
+
+const BELONGS: Record<DashboardView, (eventName: string) => boolean> = {
+  billing: (eventName) => hasHint(BILLING_HINTS, eventName),
+  customers: (eventName) =>
+    hasHint(COMMERCIAL_HINTS, eventName) && !eventName.includes('INVOICE'),
+  integration: (eventName) =>
+    !hasHint([...COMMERCIAL_HINTS, ...BILLING_HINTS], eventName),
+};
 
 export function selectRecentChanges(
   entries: GlobalAuditEntry[],
   view: DashboardView,
 ): GlobalAuditEntry[] {
   return entries
-    .filter((entry) =>
-      view === 'customers'
-        ? isCommercialEvent(entry.eventName)
-        : !isCommercialEvent(entry.eventName),
-    )
+    .filter((entry) => BELONGS[view](entry.eventName))
     .slice(0, ROWS);
 }
 
@@ -74,9 +82,7 @@ export function RecentChangesCard({ view, locale }: RecentChangesCardProps) {
         <div className="min-w-0">
           <CardTitle>{t('Pages.Dashboard.changes.title')}</CardTitle>
           <CardDescription>
-            {view === 'customers'
-              ? t('Pages.Dashboard.changes.customersDescription')
-              : t('Pages.Dashboard.changes.integrationDescription')}
+            {t(`Pages.Dashboard.changes.${view}Description`)}
           </CardDescription>
         </div>
         <Link
