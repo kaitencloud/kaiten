@@ -2,11 +2,12 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useSearch } from '@tanstack/react-router';
 import { Suspense, useState } from 'react';
 import { expect, within } from 'storybook/test';
-import { handleGetDashboardSummary } from '@/api-client/msw.gen';
 import { billingHandlers } from '@/e2e/msw/billing-handlers';
+import { dashboardHandlers } from '@/e2e/msw/dashboard-handlers';
 import { featureFlagHandlers } from '@/e2e/msw/feature-flag-handlers';
 import { graphqlOperationHandler } from '@/e2e/msw/handler-factory';
 import { StorybookRouter } from '@/test-fixtures/storybook-router';
+import { DashboardAppModel } from '../../../../../e2e/app/_support/model/dashboard-app-model';
 import { auditTrailOperations } from '../../../../../e2e/app/_support/model/graphql-operations';
 import {
 	buildCalmDashboardSummary,
@@ -58,7 +59,7 @@ function DashboardFrame({
 }
 
 const summaryHandlers = (summary = buildDashboardSummary()) => [
-	handleGetDashboardSummary({ body: summary }),
+	...dashboardHandlers(new DashboardAppModel(summary)),
 	graphqlOperationHandler(
 		auditTrailOperations(createUsageEventsAuditTrailModel()),
 	),
@@ -98,6 +99,11 @@ export const Customers: Story = {
 		).toBeVisible();
 		await expect(
 			await canvas.findByText('Sakura Tokyo Production'),
+		).toBeVisible();
+		await expect(
+			await within(
+				await canvas.findByTestId('dashboard-to-watch'),
+			).findByText('Ninja Osaka'),
 		).toBeVisible();
 	},
 };

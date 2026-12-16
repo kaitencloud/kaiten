@@ -6,12 +6,14 @@ import { healthLine } from './attention-billing';
 import {
   type AttentionLine,
   billingStatusLabel,
+  CUSTOMERS_CHECKS,
   CUSTOMERS_HEALTH_CHECKS,
   instanceEntitlementsPath,
   instancePath,
   meterMax,
   pushMore,
   pushNotHealthy,
+  quietChecks,
   TOP,
   whenDays,
 } from './attention-shared';
@@ -77,6 +79,21 @@ export function buildCustomersAttention(
         lines.push(healthLine(item, t, locale));
       }
     });
+    if (health.paymentMethodsExpiring30d > 0) {
+      lines.push({
+        id: 'cardsExpiring',
+        tone: 'warning',
+        count: health.paymentMethodsExpiring30d,
+        title: t('Pages.Dashboard.attention.lines.cardsExpiring.title', {
+          count: health.paymentMethodsExpiring30d,
+        }),
+        detail: t('Pages.Dashboard.attention.lines.cardsExpiring.detail'),
+        action: {
+          label: t('Pages.Dashboard.attention.lines.cardsExpiring.action'),
+          to: '/audit-trail',
+        },
+      });
+    }
   }
 
   a.archivedVersions.items.slice(0, TOP).forEach((item) => {
@@ -211,4 +228,20 @@ export function buildCustomersAttention(
 
   pushNotHealthy(lines, summary, t);
   return lines;
+}
+
+/** The labels of what was looked at and found nothing, what a customer owes included once the health is read. */
+export function customersQuietChecks(
+  summary: DashboardSummary,
+  t: TFunction,
+  health?: BillingHealth | null,
+): string[] {
+  const labels = quietChecks(summary, CUSTOMERS_CHECKS, t);
+  if (health && health.pastDueSubscriptions + health.overdueInvoices === 0) {
+    labels.push(t('Pages.Dashboard.attention.checks.latePayments'));
+  }
+  if (health?.paymentMethodsExpiring30d === 0) {
+    labels.push(t('Pages.Dashboard.attention.checks.cardsExpiring'));
+  }
+  return labels;
 }

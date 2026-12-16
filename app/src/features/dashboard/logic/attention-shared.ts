@@ -1,10 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { HealthItemId, HealthLink } from '@/domains/billing';
-import type {
-  DashboardLicenseEnding,
-  DashboardMeter,
-  DashboardSummary,
-} from '@/api-client';
+import { getInstanceStatusLabel } from '@/domains/customer-management';
+import type { DashboardMeter, DashboardSummary, Instance } from '@/api-client';
 import type { DashboardRange } from '../search';
 import { daysUntil, formatQuantity } from './format';
 
@@ -67,7 +64,7 @@ export function pushNotHealthy(
       title: t('Pages.Dashboard.attention.lines.notHealthy.title', {
         instance: item.instanceName,
         customer: item.customerName,
-        status: (item.status ?? '').toLowerCase(),
+        status: getInstanceStatusLabel(t, item.status as Instance['status']),
       }),
       detail: t('Pages.Dashboard.attention.lines.notHealthy.detail'),
       action: {
@@ -146,29 +143,6 @@ export function billingStatusLabel(
     : t(`Pages.Dashboard.comingUp.${key}`);
 }
 
-const AT_RISK_STATUSES = ['CANCELED', 'INCOMPLETE', 'PAST_DUE'];
-
-/**
- * The Licenses ending whose subscription puts the renewal in doubt: none, one
- * that ends with its period, or one canceled, never completed or past due.
- * Without `read:billing` the API leaves every status blank and also leaves out
- * the `billing` block: that blank says nothing about the subscription, so no
- * License is at risk on its strength.
- */
-export function licensesEndingAtRisk(
-  summary: DashboardSummary,
-): DashboardLicenseEnding[] {
-  if (summary.billing === undefined) {
-    return [];
-  }
-  return summary.licenses.ending.items.filter(
-    (item) =>
-      !item.billingStatus ||
-      item.cancelAtPeriodEnd ||
-      AT_RISK_STATUSES.includes(item.billingStatus),
-  );
-}
-
 /** The checks of the billing health the Customers view repeats: what a customer owes. */
 export const CUSTOMERS_HEALTH_CHECKS = [
   'pastDue',
@@ -193,6 +167,7 @@ export const INTEGRATION_CHECKS = [
   'silentInstances',
   'zonesBehind',
   'tokensExpiring30d',
+  'instancesNotHealthy',
 ] as const;
 
 type AttentionCheck =
@@ -203,15 +178,13 @@ type AttentionCheck =
  * The labels of the checks that ran and found nothing, for the "also checked"
  * line. A check the caller's scopes excluded is absent from `checked` and is
  * not named; one that found something has its lines above and is not repeated.
- * What a customer owes is a check of its own when the view read the health of billing.
  */
 export function quietChecks(
   summary: DashboardSummary,
   checks: readonly AttentionCheck[],
   t: TFunction,
-  billing?: { checked: boolean; quiet: boolean },
 ): string[] {
-  const labels = checks
+  return checks
     .filter(
       (check) =>
         summary.attention.checked.includes(check) &&
@@ -220,8 +193,4 @@ export function quietChecks(
     .map((check) =>
       t(`Pages.Dashboard.attention.checks.${check}`, { defaultValue: check }),
     );
-  if (billing?.checked && billing.quiet) {
-    labels.push(t('Pages.Dashboard.attention.checks.latePayments'));
-  }
-  return labels;
 }

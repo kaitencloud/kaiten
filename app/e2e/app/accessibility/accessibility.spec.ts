@@ -36,7 +36,9 @@ test.describe('accessibility smoke', () => {
     await page.goto('/dashboard');
 
     await expect(
-      page.getByRole('heading', { name: 'Dashboard' }),
+      page
+        .getByTestId('dashboard-to-watch')
+        .getByRole('link', { name: 'Ninja Osaka' }),
     ).toBeVisible();
     await expectNoAccessibilityViolations(page);
   });

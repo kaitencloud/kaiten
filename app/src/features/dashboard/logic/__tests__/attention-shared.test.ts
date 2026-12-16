@@ -183,18 +183,4 @@ describe('quietChecks', () => {
 
     expect(quietChecks(summary, checks, t)).toHaveLength(1);
   });
-
-  it('adds billing when the view read it and found it quiet', () => {
-    const summary = summaryWith({ checked: [] });
-
-    expect(quietChecks(summary, [], t, { checked: true, quiet: true })).toEqual([
-      'Pages.Dashboard.attention.checks.latePayments',
-    ]);
-    expect(quietChecks(summary, [], t, { checked: true, quiet: false })).toEqual(
-      [],
-    );
-    expect(quietChecks(summary, [], t, { checked: false, quiet: true })).toEqual(
-      [],
-    );
-  });
 });

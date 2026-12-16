@@ -21,6 +21,7 @@ import {
   buildCustomersAttention,
   buildIntegrationAttention,
   buildOfferAttention,
+  customersQuietChecks,
 } from '../logic/attention';
 import {
   type DashboardRange,
@@ -111,7 +112,7 @@ export function DashboardPage({
             checkedAt={checkedAt}
             lines={lines.customers}
             billingOffered={billingOffered}
-            healthChecked={health.data !== undefined}
+            checked={customersQuietChecks(summary, t, health.data)}
           />
         );
     }
@@ -200,7 +201,11 @@ export function DashboardPage({
           </div>
         )}
       </Page.Fixed>
-      <Page.Scroll contentClassName="pt-2">{renderView()}</Page.Scroll>
+      {/* The scroll area lets its content grow to its natural width: contained, the
+          cards keep to the screen and a wide table scrolls inside its own. */}
+      <Page.Scroll contentClassName="pt-2 contain-inline-size">
+        {renderView()}
+      </Page.Scroll>
     </Page>
   );
 }

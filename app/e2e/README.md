@@ -200,7 +200,9 @@ structural split. See [browser mock adapter](../src/e2e/msw/README.md).
   page) and a 403 for the dashboard summary (a session without the scopes it
   needs, so that the lists that add the standing to their rows draw without it)
   only after those owners. A spec that reads the standing installs the
-  `dashboard` slot, as `instances/instances.signals.spec.ts` does. A spec that needs billing on installs the
+  `dashboard` slot, as `instances/instances.signals.spec.ts` does. That slot also answers the
+  instances of its own summary, for the customers to watch of the dashboard, unless the spec
+  installs the `instances` slot. A spec that needs billing on installs the
   `billing` slot (`installBillingAppMocks`, with a scenario of
   `billing/billing.scenarios.ts`). An undeclared `/api` call ends in a network error naming
   its method, URL and GraphQL operation; `app-test.ts` fails the test on it.

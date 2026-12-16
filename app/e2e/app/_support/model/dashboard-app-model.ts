@@ -1,4 +1,5 @@
 import type { DashboardSummary } from '@/api-client';
+import type { GetInstancesWithRelationsQuery } from '@/api-client/graphql/graphql';
 import { firstDay } from './dashboard-summary';
 
 /**
@@ -107,6 +108,59 @@ export class DashboardAppModel {
           accepted: perDay.reduce((sum, day) => sum + day.accepted, 0),
           rejected: perDay.reduce((sum, day) => sum + day.rejected, 0),
         },
+      },
+    };
+  }
+
+  /**
+   * The instances behind the summary, for the card that names the customers to watch:
+   * the same customers, Licenses, ends and statuses, so that the page tells one story.
+   * A spec that installs the instances has its own.
+   */
+  getInstancesWithRelations(): GetInstancesWithRelationsQuery {
+    const { asOf, attention, licenses, usageReports } = this.summary;
+    const later = new Date(Date.parse(asOf) + 300 * 86_400_000).toISOString();
+    const ends = new Map(
+      licenses.ending.items.map((item) => [item.instanceSlug, item.endsAt]),
+    );
+    const statuses = new Map(
+      attention.instancesNotHealthy.items.map((item) => [
+        item.instanceSlug,
+        item.status,
+      ]),
+    );
+
+    return {
+      instances: {
+        hasMore: false,
+        items: usageReports.byInstance.map((row) => ({
+          createdAt: asOf,
+          customer: {
+            id: row.customerSlug,
+            name: row.customerName,
+            slug: row.customerSlug,
+          },
+          customerId: row.customerSlug,
+          deploymentZoneId: 'eu-west-1',
+          description: '',
+          endLicenseDate: ends.get(row.instanceSlug) ?? later,
+          integrations: {},
+          license: {
+            id: row.licenseName,
+            lifecycleState: row.licenseState,
+            name: row.licenseName,
+            type: 'COMMUNITY',
+          },
+          licenseId: row.licenseName,
+          lifecycleStage: null,
+          metadata: {},
+          name: row.instanceName,
+          slug: row.instanceSlug,
+          startLicenseDate: asOf,
+          status: (statuses.get(row.instanceSlug) ??
+            'HEALTHY') as GetInstancesWithRelationsQuery['instances']['items'][number]['status'],
+        })),
+        nextCursor: null,
       },
     };
   }
