@@ -618,7 +618,7 @@ export default {
         customersDescription:
           'What your customers need a decision on today. Each line opens where you act on it.',
         offerDescription:
-          'License versions and flags that need tidying up. Each line opens where you act on it.',
+          'What needs tidying up in your offer. Each line opens where you act on it.',
         integrationDescription:
           'Checks on the integration, run on read. Each line opens where you act on it.',
         billingDescription: 'What is late, held or out of step in billing.',

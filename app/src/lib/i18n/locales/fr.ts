@@ -642,7 +642,7 @@ export default {
         customersDescription:
           "Ce que vos clients demandent comme décision aujourd'hui. Chaque ligne ouvre l'endroit où agir.",
         offerDescription:
-          "Les versions de licence et les flags à ranger. Chaque ligne ouvre l'endroit où agir.",
+          "Ce qui est à ranger dans votre offre. Chaque ligne ouvre l'endroit où agir.",
         integrationDescription:
           "Des vérifications de l'intégration, faites à la lecture. Chaque ligne ouvre l'endroit où agir.",
         billingDescription:
