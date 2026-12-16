@@ -38,7 +38,6 @@ app/src/features/feature-flags/
 │   ├── feature-flag-stats-cards.tsx     # counts that narrow the list by signal
 │   ├── variant-display.tsx              # variant badges for table cells
 │   ├── flag-rule-ladder.tsx             # ordered outcomes and the default
-│   ├── flag-signal-badges.tsx            # named signals and their explanations
 │   ├── flag-period-control.tsx           # the period and its real audit window
 │   ├── flag-card-details.tsx             # inline rule, variant and voucher reading
 │   ├── try-it-dialog.tsx                # evaluates a flag for a context
@@ -54,8 +53,7 @@ app/src/features/feature-flags/
 ├── store/       # TanStack Store factories for local UI state
 ├── types/       # form value and prop types
 ├── utils/       # `featureFlagFormOpts`, shared by the form and its steps
-├── logic/       # pure signals, predicates, counts and attention ranking
-├── rollout/     # pure serving arithmetic and date/percentage controls
+├── rollout/     # date/percentage controls
 ├── targeting/   # targeting rules list, dialog and CEL field
 ├── variants/    # variants list and variant form
 └── index.ts     # what routes import
@@ -107,7 +105,7 @@ The calendar shows only its temporal counts: period and column controls, and the
 There is no historical replay: this reads the current configuration only.
 
 Implementation and tests are in `components/rollout-calendar/`. The date arithmetic
-extends `rollout/logic/flag-serving.ts` without changing its existing functions.
+and the reading of the dated rollouts are in `@/domains/flag-signals`, which the dashboard reads too.
 
 ### Scopes
 
@@ -138,7 +136,7 @@ them again with the same shared query keys.
 
 The voucher catalogue is shared through `vouchersQueryOptions` and `useVouchers()` of `@/domains/billing`, across every page, gated by billing and `read:vouchers`. A refusal or failure silently removes voucher signals, their count and the detail block. Unused variants mean none of the rules, default or known ACTIVE vouchers serves them; unavailable grants cannot establish global non-use.
 
-`logic/flag-signals.ts` owns each named predicate and its weight. A disabled flag retains only configuration signals. The highest weight plus a hundredth per additional signal decides rank. Each affected rule or valid ACTIVE voucher contributes separately; badges group the categories and filter counts count a flag only once. A license-version signal is a reading of the CEL text naming `__kaiten.license.slug`, not a parse or an evaluation; `familySlug` is the stable key.
+`logic/flag-signals.ts` of `@/domains/flag-signals` owns each named predicate and its weight. A disabled flag retains only configuration signals. The highest weight plus a hundredth per additional signal decides rank. Each affected rule or valid ACTIVE voucher contributes separately; badges group the categories and filter counts count a flag only once. A license-version signal is a reading of the CEL text naming `__kaiten.license.slug`, not a parse or an evaluation; `familySlug` is the stable key.
 
 ### Detail page
 
@@ -232,7 +230,7 @@ import { VariantList } from '../../variants';
 
 `rollout/` holds the two controls that edit a rollout, used by the default strategy and by the targeting forms.
 
-- `logic/flag-serving.ts` reads strategies without evaluating CEL or reading the clock. It normalizes only positive weights in variant-name order, marks a weightless rule skipped, and keeps rule order before the default. Dated bounds themselves are running: before the start everyone gets the start variant, after the end everyone gets the end variant regardless of its configured percentage. Between them the end share is interpolated and clamped. Equal variants merge. The same arithmetic reads defaults. Each function takes an explicit `Date`; components capture one instant per mount and accept `now` for deterministic rendering.
+- `logic/flag-serving.ts` of `@/domains/flag-signals` reads strategies without evaluating CEL or reading the clock. It normalizes only positive weights in variant-name order, marks a weightless rule skipped, and keeps rule order before the default. Dated bounds themselves are running: before the start everyone gets the start variant, after the end everyone gets the end variant regardless of its configured percentage. Between them the end share is interpolated and clamped. Equal variants merge. The same arithmetic reads defaults. Each function takes an explicit `Date`; components capture one instant per mount and accept `now` for deterministic rendering.
 - `RolloutPercentageConfig` edits a distribution of percentages per variant. With two variants, one slider moves both shares. With three or more, each variant has a slider and the shares are rescaled to whole percentages that total 100. Adding a variant splits the total evenly and gives the remainder to the new one. Removing one rescales the others in proportion. A button resets to an even split. The total is shown in the error colour when it is not 100. The arithmetic is in `rollout/logic/rollout-percentage-config-helpers.ts`.
 - `RolloutDateConfig` edits a start and an end, each with a date, a percentage and a variant. The percentage sliders keep the start at or below the end: raising the start above the end pulls the end up, and lowering the end below the start pulls the start down. The caller renders the variant selects (`renderSelectField`, required) and, optionally, the date pickers (`renderDatePicker`). The targeting form supplies TanStack Form fields for both.
 - The targeting form refuses a distribution that does not total 100. The default-strategy form does not check the sum, and the Overview tab styles the total as an error when it is not 100.
@@ -244,8 +242,7 @@ Run from `app/`.
 - **Unit** (`pnpm run test`):
   - `components/__tests__/feature-flag-card.test.tsx`: the confirmation before switching a flag.
   - `components/__tests__/feature-flag-list.test.tsx`, `flag-card-details.test.tsx`: optional readings, attention order, counts and keyboard disclosure.
-  - `rollout/__tests__/flag-serving.test.ts`: dated boundary instants, positive weights, defaults and disabled rules.
-  - `logic/__tests__/flag-signals.test.ts`, `hooks/use-flag-evaluations.test.tsx`: signal policy, count/filter equivalence, rank ties and optional summary states.
+  - `hooks/use-flag-evaluations.test.tsx`: optional summary states. The signals, the rank and the serving arithmetic are tested with their domain.
   - `components/__tests__/feature-flag-detail-page-content.test.tsx`: the layout of the evaluation table for large payloads.
   - `components/__tests__/feature-flag-form.test.tsx`: the stepper in create mode, Next disabled until the step is valid, the configure tabs (no Basic Information), the blockers tooltip.
   - `components/__tests__/feature-flag-overview.inline-edit.test.tsx`: the Overview tab's editors: a name saved on top of the flag as the API holds it, an empty name refused, a flag deleted meanwhile, a beta stage set as a metadata key, the slug and type read only.

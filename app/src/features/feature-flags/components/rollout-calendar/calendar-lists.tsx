@@ -1,17 +1,15 @@
 import { CalendarFlagLink } from './calendar-flag-link';
 import { useTranslation } from 'react-i18next';
 import {
-  upcomingRollouts,
+  disabledSourceText,
   type FixedSplit,
-  type RolloutCalendarData,
-  type UpcomingEvent,
-} from './calendar-model';
-import {
   formatCalendarDate,
   formatRolloutPercentage,
-  disabledSourceText,
+  type RolloutCalendarData,
   sourceName,
-} from './calendar-text';
+  type UpcomingEvent,
+  upcomingRollouts,
+} from '@/domains/flag-signals';
 
 export function CalendarLists({ calendar }: { calendar: RolloutCalendarData }) {
   const { t } = useTranslation();

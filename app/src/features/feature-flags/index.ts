@@ -10,7 +10,7 @@ export {
   FeatureFlagStatsCards,
   FeatureFlagsPageContent,
 } from './components';
-export { SIGNAL_FILTERS, type SignalFilter } from './logic/flag-signals';
+export { SIGNAL_FILTERS, type SignalFilter } from '@/domains/flag-signals';
 export {
   readFeatureFlagsSearch,
   type FeatureFlagsSearch,

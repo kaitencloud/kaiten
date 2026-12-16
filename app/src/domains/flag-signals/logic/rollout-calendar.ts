@@ -6,7 +6,7 @@ import {
   type DatedRollout,
   type RolloutState,
   type VariantShare,
-} from '../../rollout/logic/flag-serving';
+} from './flag-serving';
 
 export const ROLLOUT_STATES = ['running', 'scheduled', 'complete'] as const;
 export const DAY_MS = 86_400_000;

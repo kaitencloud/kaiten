@@ -20,16 +20,16 @@ import {
   compareAttention,
   type FlagReading,
   readFlag,
+  rolloutCalendar,
+  type RolloutState,
   SIGNAL_FILTERS,
   SIGNAL_PREDICATES,
   type SignalFilter,
-} from '../logic/flag-signals';
+} from '@/domains/flag-signals';
 import { FeatureFlagCard } from './feature-flag-card';
 import { FeatureFlagsTable } from './feature-flag-table';
-import type { RolloutState } from '../rollout/logic/flag-serving';
 import { CalendarCounts } from './rollout-calendar/calendar-counts';
 import { RolloutCalendarView } from './rollout-calendar/rollout-calendar-view';
-import { rolloutCalendar } from './rollout-calendar/calendar-model';
 import { FeatureFlagStatsCards } from './feature-flag-stats-cards';
 import { FlagPeriodControl } from './flag-period-control';
 

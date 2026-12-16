@@ -4,7 +4,7 @@ import { I18nextProvider } from 'react-i18next';
 import type { FeatureFlag } from '@/api-client';
 import i18n from '@/lib/i18n/config';
 import { FeatureFlagStatsCards } from '../feature-flag-stats-cards';
-import { readFlag, SIGNAL_FILTERS } from '../../logic/flag-signals';
+import { readFlag, SIGNAL_FILTERS } from '@/domains/flag-signals';
 
 const NOW = new Date('2026-12-11T10:00:00Z');
 const rowsOf = (flags: FeatureFlag[]) => flags.map((flag) => readFlag({ flag, now: NOW, vouchers: [] }));

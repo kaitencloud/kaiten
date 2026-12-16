@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { calendarAxis, axisPosition } from '../calendar-axis';
-import { DAY_MS, matchesRolloutState, ROLLOUT_STATES, rolloutCalendar, upcomingRollouts, utcDaysBetween } from '../calendar-model';
+import { DAY_MS, matchesRolloutState, ROLLOUT_STATES, rolloutCalendar, upcomingRollouts, utcDaysBetween } from '@/domains/flag-signals';
 import { flag, FLAGS, NOW, ramp } from './calendar-fixtures';
 
 const calendar = rolloutCalendar(FLAGS, NOW);

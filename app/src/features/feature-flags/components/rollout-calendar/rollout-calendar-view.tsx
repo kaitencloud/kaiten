@@ -1,16 +1,16 @@
 import { useTranslation } from 'react-i18next';
 import type { FeatureFlag } from '@/api-client';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import type { RolloutState } from '../../rollout/logic/flag-serving';
+import {
+  type CalendarRow,
+  formatCalendarDate,
+  matchesRolloutState,
+  type RolloutCalendarData,
+  type RolloutState,
+} from '@/domains/flag-signals';
 import { calendarAxis } from './calendar-axis';
 import { CalendarLists } from './calendar-lists';
-import {
-  matchesRolloutState,
-  type CalendarRow,
-  type RolloutCalendarData,
-} from './calendar-model';
 import { RolloutCalendarRow } from './calendar-row';
-import { formatCalendarDate } from './calendar-text';
 import { CalendarTrack } from './calendar-track';
 
 export function RolloutCalendarView({

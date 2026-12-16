@@ -12,7 +12,7 @@ import { Eye, FlaskConical, Settings } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FeatureFlag, Voucher } from '@/api-client';
-import type { FlagReading } from '../logic/flag-signals';
+import type { FlagReading } from '@/domains/flag-signals';
 import { FlagCardReading } from './flag-card-details';
 import {
   AlertDialog,

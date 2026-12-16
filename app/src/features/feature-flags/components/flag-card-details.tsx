@@ -6,11 +6,14 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { VoucherStatusBadge } from '@/domains/billing';
 import { formatDate } from '@/lib/format-date';
-import type { FlagReading } from '../logic/flag-signals';
-import { activeVariantGrants, grantingVouchers } from '../logic/flag-signals';
-import { variantsServedBy } from '../rollout/logic/flag-serving';
+import {
+  activeVariantGrants,
+  type FlagReading,
+  FlagSignalBadges,
+  grantingVouchers,
+  variantsServedBy,
+} from '@/domains/flag-signals';
 import { FlagRuleLadder } from './flag-rule-ladder';
-import { FlagSignalBadges } from './flag-signal-badges';
 import { FlagEvaluationDisplay } from './flag-evaluation-display';
 
 const TEXT = 'Pages.FeatureFlags.Attention.detail';

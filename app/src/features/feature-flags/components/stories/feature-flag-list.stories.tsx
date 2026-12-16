@@ -6,7 +6,7 @@ import { handleGetBillingCapabilities, handleGetDashboardSummary, handleListVouc
 import { StorybookRouter } from '@/test-fixtures/storybook-router';
 import { createFeatureFlagAttentionSeed, FLAG_LIST_NOW } from '@/test-fixtures/feature-flag-list-fixtures';
 import { ALL_BILLING_FEATURES, billingCapabilities } from '../../../../../e2e/app/_support/model/billing-capabilities';
-import type { SignalFilter } from '../../logic/flag-signals';
+import type { SignalFilter } from '@/domains/flag-signals';
 import type { DashboardSummaryRange } from '@/domains/instance-standing';
 import { FeatureFlagsPageContent } from '../feature-flags-page-content';
 

@@ -6,7 +6,7 @@ import { FlagRuleLadder } from '../flag-rule-ladder';
 import type { FeatureFlag, Voucher } from '@/api-client';
 import { useBillingTexts } from '@/test-fixtures/billing-test-support';
 import { useFixedDate } from '@/test-fixtures/fixed-date';
-import { readFlag } from '../../logic/flag-signals';
+import { readFlag } from '@/domains/flag-signals';
 import { FlagCardReading } from '../flag-card-details';
 
 const NOW = new Date('2026-12-11T10:00:00Z');

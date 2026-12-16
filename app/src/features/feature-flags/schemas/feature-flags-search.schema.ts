@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DASHBOARD_SUMMARY_RANGES } from '@/domains/instance-standing';
-import { SIGNAL_FILTERS } from '../logic/flag-signals';
+import { SIGNAL_FILTERS } from '@/domains/flag-signals';
 
 /** Old or invalid addresses still open the default catalogue. */
 export const featureFlagsSearchSchema = z

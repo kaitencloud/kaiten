@@ -6,7 +6,7 @@ import type { FeatureFlag } from '@/api-client';
 import { testI18n } from '@/__tests__/test-i18n';
 import { useState } from 'react';
 import type { DashboardSummaryRange } from '@/domains/instance-standing';
-import type { SignalFilter } from '../../logic/flag-signals';
+import type { SignalFilter } from '@/domains/flag-signals';
 import { useBillingTexts } from '@/test-fixtures/billing-test-support';
 import { useFixedDate } from '@/test-fixtures/fixed-date';
 import type { FlagEvaluations } from '../../hooks/use-flag-evaluations';

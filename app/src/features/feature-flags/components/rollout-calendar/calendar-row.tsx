@@ -9,8 +9,12 @@ import {
 import { cn } from '@/lib/utils';
 import { axisPosition, type CalendarAxis } from './calendar-axis';
 import { STATE_ICONS } from './calendar-counts';
-import type { CalendarRow } from './calendar-model';
-import { rolloutDetails, sourceName, standingText } from './calendar-text';
+import {
+  type CalendarRow,
+  rolloutDetails,
+  sourceName,
+  standingText,
+} from '@/domains/flag-signals';
 import { CalendarTrack } from './calendar-track';
 
 export function RolloutCalendarRow({
