@@ -20,6 +20,7 @@ import {
 import { createCustomersListModel } from '../customers/customers.scenarios';
 import {
   createDashboardBillingModel,
+  createDashboardFlagsModel,
   createDashboardReadModel,
 } from '../dashboard/dashboard.scenarios';
 import { createEntitlementsListModel } from '../entitlements/entitlements.scenarios';
@@ -37,6 +38,19 @@ test.describe('accessibility smoke', () => {
     await expect(
       page.getByRole('heading', { name: 'Dashboard' }),
     ).toBeVisible();
+    await expectNoAccessibilityViolations(page);
+  });
+
+  test('the offer view of the dashboard has no WCAG A/AA violations', async ({
+    page,
+  }) => {
+    await installDashboardAppMocks(page, createDashboardReadModel());
+    await installFeatureFlagAppMocks(page, createDashboardFlagsModel());
+    await page.goto('/dashboard?view=offer');
+
+    await expect(page.getByTestId('dashboard-rollouts')).toContainText(
+      'New Ordering Flow',
+    );
     await expectNoAccessibilityViolations(page);
   });
 

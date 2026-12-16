@@ -104,6 +104,10 @@ export function LicenseMixCard({ mix }: { mix: DashboardLicenseFamilyMix[] }) {
             label={t('Pages.Dashboard.licenseMix.default')}
           />
           <Legend
+            className="bg-distribution-3"
+            label={t('Pages.Dashboard.licenseMix.published')}
+          />
+          <Legend
             className="bg-distribution-4"
             label={t('Pages.Dashboard.licenseMix.archived')}
           />

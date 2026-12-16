@@ -580,6 +580,7 @@ export default {
       subtitle: 'Your customers on Kaiten',
       tabs: {
         customers: 'Customers',
+        offer: 'Offer',
         integration: 'Integration',
         billing: 'Billing',
       },
@@ -616,6 +617,8 @@ export default {
         title: 'Needs attention',
         customersDescription:
           'What your customers need a decision on today. Each line opens where you act on it.',
+        offerDescription:
+          'What to tidy up in what you sell and in who it is opened to. Each line opens where you act on it.',
         integrationDescription:
           'Checks on the integration, run on read. Each line opens where you act on it.',
         billingDescription: 'What is late, held or out of step in billing.',
@@ -634,6 +637,7 @@ export default {
           instancesNotHealthy: 'instance status',
           licensesEnding30d: 'Licenses ending (30 d)',
           archivedVersions: 'archived versions',
+          neverEvaluated: 'flags nobody evaluates',
           tokensExpiring30d: 'tokens expiring (30 d)',
           zonesBehind: 'zones behind',
           latePayments: 'late payments',
@@ -705,6 +709,18 @@ export default {
             noDefault: 'the family has no published default version',
             defaultIs: '{{name}} is the default version',
             action: 'Change the License',
+          },
+          archivedVersion: {
+            title_one: '{{license}} is archived and {{count}} instance runs it',
+            title_other:
+              '{{license}} is archived and {{count}} instances run it',
+            action: 'Open the License',
+          },
+          neverEvaluated: {
+            title_one: '{{count}} enabled flag was not evaluated {{window}}',
+            title_other:
+              '{{count}} enabled flags were not evaluated {{window}}',
+            action: 'Feature flags',
           },
           tokenExpiring: {
             title: 'The token {{name}} expires {{when}}',
@@ -860,6 +876,7 @@ export default {
         description:
           'Instances per License family and version. A family serves its default version.',
         default: 'default',
+        published: 'published',
         archived: 'archived',
         draft: 'draft',
         instances_one: '{{count}} instance',
@@ -938,6 +955,22 @@ export default {
         viewAll: 'Feature flags',
         empty: 'No feature flag yet.',
       },
+      flagsToReview: {
+        title: 'Flags to review',
+        description:
+          'Flags with something to clean up or to fix, the most pressing first.',
+        more_one: '{{count}} more to review',
+        more_other: '{{count}} more to review',
+        empty: 'No flag has anything to clean up.',
+      },
+      rollouts: {
+        title: 'Rollouts',
+        description: 'Dated rollouts under way, then the ones to come.',
+        viewAll: 'Rollout calendar',
+        more_one: '{{count}} more rollout',
+        more_other: '{{count}} more rollouts',
+        empty: 'No dated rollout is under way or scheduled.',
+      },
       zones: {
         title: 'What runs where',
         description:
@@ -974,9 +1007,10 @@ export default {
       changes: {
         title: 'Recent changes',
         customersDescription:
-          'Licenses, exceptions, vouchers and subscriptions. The technical trail is under Integration.',
-        integrationDescription:
-          'Instances, releases, flags and tokens. The commercial trail is under Customers.',
+          'Customers, exceptions, redeemed vouchers and subscriptions.',
+        offerDescription:
+          'Licenses, entitlements, flags, add-ons and vouchers.',
+        integrationDescription: 'Instances, releases, flags and tokens.',
         billingDescription: 'Invoices, payments and subscriptions.',
         empty: 'No change recorded yet.',
         unavailable: 'The audit trail could not be read.',

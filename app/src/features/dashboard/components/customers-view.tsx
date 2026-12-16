@@ -13,7 +13,6 @@ import { AttentionCard } from './attention-card';
 import { ComingUpCard } from './coming-up-card';
 import { type Figure, FiguresRow } from './figures-row';
 import { FleetCard } from './fleet-card';
-import { LicenseMixCard } from './license-mix-card';
 import { RecentChangesCard } from './recent-changes-card';
 import { SignalsCards } from './signals-cards';
 
@@ -163,13 +162,10 @@ export function CustomersView({
         windows={activityWindows(summary)}
       />
       <SignalsCards summary={summary} />
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <LicenseMixCard mix={summary.licenses.mix} />
-        <ComingUpCard
-          ending={summary.licenses.ending}
-          billingVisible={summary.billing !== undefined}
-        />
-      </div>
+      <ComingUpCard
+        ending={summary.licenses.ending}
+        billingVisible={summary.billing !== undefined}
+      />
       <RecentChangesCard view="customers" locale={locale} />
     </div>
   );

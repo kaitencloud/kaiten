@@ -45,6 +45,7 @@ import {
 import {
   createCalmDashboardModel,
   createDashboardBillingModel,
+  createDashboardFlagsModel,
   createDashboardReadModel,
   createEmptyDashboardModel,
   createRetentionCutDashboardModel,
@@ -255,6 +256,7 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   ['dashboard/createDashboardReadModel', createDashboardReadModel],
   ['dashboard/createCalmDashboardModel', createCalmDashboardModel],
   ['dashboard/createDashboardBillingModel', createDashboardBillingModel],
+  ['dashboard/createDashboardFlagsModel', createDashboardFlagsModel],
   ['dashboard/createEmptyDashboardModel', createEmptyDashboardModel],
   [
     'dashboard/createRetentionCutDashboardModel',

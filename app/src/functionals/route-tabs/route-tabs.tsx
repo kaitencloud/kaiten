@@ -1,4 +1,5 @@
 import { Link, useLocation } from '@tanstack/react-router';
+import { useLayoutEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
 
 export type RouteTab = {
@@ -67,12 +68,27 @@ export function RouteTabs({
   });
   const search = JSON.parse(searchJson) as Record<string, unknown>;
   const activeTabId = findActiveTabId(tabs, pathname, search);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // Where the tabs are wider than the screen and the page lets them slide, the one it
+  // is on is brought into sight: a link may open the last. Again when the counts come,
+  // as they make the tabs wider.
+  const counts = tabs.map((tab) => tab.count).join();
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const active = list?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (list && active && list.scrollWidth > list.clientWidth) {
+      list.scrollLeft =
+        active.offsetLeft - (list.clientWidth - active.offsetWidth) / 2;
+    }
+  }, [activeTabId, counts]);
 
   return (
     <div className={cn('mt-6', className)}>
       <div
+        ref={listRef}
         className={cn(
-          'inline-flex h-11 items-center gap-1 rounded-xl border border-border/70 bg-secondary px-1 py-1 shadow-xs',
+          'relative inline-flex h-11 items-center gap-1 rounded-xl border border-border/70 bg-secondary px-1 py-1 shadow-xs',
           listClassName,
         )}
       >

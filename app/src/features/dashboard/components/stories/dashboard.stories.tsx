@@ -4,6 +4,7 @@ import { Suspense, useState } from 'react';
 import { expect, within } from 'storybook/test';
 import { handleGetDashboardSummary } from '@/api-client/msw.gen';
 import { billingHandlers } from '@/e2e/msw/billing-handlers';
+import { featureFlagHandlers } from '@/e2e/msw/feature-flag-handlers';
 import { graphqlOperationHandler } from '@/e2e/msw/handler-factory';
 import { StorybookRouter } from '@/test-fixtures/storybook-router';
 import { auditTrailOperations } from '../../../../../e2e/app/_support/model/graphql-operations';
@@ -12,7 +13,10 @@ import {
 	buildDashboardSummary,
 	buildEmptyDashboardSummary,
 } from '../../../../../e2e/app/_support/model/dashboard-summary';
-import { createDashboardBillingModel } from '../../../../../e2e/app/dashboard/dashboard.scenarios';
+import {
+	createDashboardBillingModel,
+	createDashboardFlagsModel,
+} from '../../../../../e2e/app/dashboard/dashboard.scenarios';
 import { createUsageEventsAuditTrailModel } from '../../../../../e2e/app/audit-trail/audit-trail.scenarios';
 import {
 	type DashboardRange,
@@ -115,6 +119,36 @@ export const Integration: Story = {
 			await canvas.findByText('7 usage reports refused in the last 24 hours'),
 		).toBeVisible();
 		await expect(await canvas.findByText('Usage reports per day')).toBeVisible();
+	},
+};
+
+export const Offer: Story = {
+	render: () => <DashboardFrame initialEntry="/dashboard?view=offer" />,
+	parameters: {
+		msw: {
+			handlers: [
+				...summaryHandlers(),
+				...featureFlagHandlers(createDashboardFlagsModel()),
+			],
+		},
+		docs: {
+			description: {
+				story:
+					'The Offer tab: the archived version an instance still runs, the flags nobody evaluates, the instances per License version, the flags to review and the rollouts under way.',
+			},
+		},
+	},
+	play: async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+
+		await expect(
+			await canvas.findByText('Premium v1 is archived and 1 instance runs it'),
+		).toBeVisible();
+		await expect(
+			await within(
+				await canvas.findByTestId('dashboard-rollouts'),
+			).findByText('New Ordering Flow'),
+		).toBeVisible();
 	},
 };
 

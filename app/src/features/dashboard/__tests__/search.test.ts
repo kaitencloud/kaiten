@@ -21,7 +21,7 @@ describe('readDashboardSearch', () => {
     expect(readDashboardSearch({ range }).range).toBe(range);
   });
 
-  it.each(['customers', 'integration', 'billing'])('keeps the view %s', (view) => {
+  it.each(['customers', 'offer', 'integration', 'billing'])('keeps the view %s', (view) => {
     expect(readDashboardSearch({ view }).view).toBe(view);
   });
 

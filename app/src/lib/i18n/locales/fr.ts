@@ -604,6 +604,7 @@ export default {
       subtitle: 'Vos clients sur Kaiten',
       tabs: {
         customers: 'Clients',
+        offer: 'Offre',
         integration: 'Intégration',
         billing: 'Facturation',
       },
@@ -640,6 +641,8 @@ export default {
         title: 'À traiter',
         customersDescription:
           "Ce que vos clients demandent comme décision aujourd'hui. Chaque ligne ouvre l'endroit où agir.",
+        offerDescription:
+          "Ce qu'il y a à ranger dans ce que vous vendez et dans ce que vous ouvrez. Chaque ligne ouvre l'endroit où agir.",
         integrationDescription:
           "Des vérifications de l'intégration, faites à la lecture. Chaque ligne ouvre l'endroit où agir.",
         billingDescription:
@@ -659,6 +662,7 @@ export default {
           instancesNotHealthy: 'statut des instances',
           licensesEnding30d: 'licences qui se terminent (30 j)',
           archivedVersions: 'versions archivées',
+          neverEvaluated: "flags que personne n'évalue",
           tokensExpiring30d: 'tokens qui expirent (30 j)',
           zonesBehind: 'zones en retard',
           latePayments: 'paiements en retard',
@@ -733,6 +737,19 @@ export default {
             noDefault: "la famille n'a pas de version publiée par défaut",
             defaultIs: '{{name}} est la version par défaut',
             action: 'Changer de licence',
+          },
+          archivedVersion: {
+            title_one:
+              '{{license}} est archivée et {{count}} instance la fait tourner',
+            title_other:
+              '{{license}} est archivée et {{count}} instances la font tourner',
+            action: 'Ouvrir la licence',
+          },
+          neverEvaluated: {
+            title_one: "{{count}} flag activé n'a pas été évalué {{window}}",
+            title_other:
+              "{{count}} flags activés n'ont pas été évalués {{window}}",
+            action: 'Feature flags',
           },
           tokenExpiring: {
             title: 'Le token {{name}} expire {{when}}',
@@ -892,6 +909,7 @@ export default {
         description:
           'Instances par famille de licences et par version. Une famille sert sa version par défaut.',
         default: 'par défaut',
+        published: 'publiée',
         archived: 'archivée',
         draft: 'brouillon',
         instances_one: '{{count}} instance',
@@ -973,6 +991,22 @@ export default {
         viewAll: 'Feature flags',
         empty: 'Pas encore de feature flag.',
       },
+      flagsToReview: {
+        title: 'Flags à revoir',
+        description:
+          "Les flags où il reste quelque chose à nettoyer ou à corriger, les plus pressants d'abord.",
+        more_one: '{{count}} autre à revoir',
+        more_other: '{{count}} autres à revoir',
+        empty: "Aucun flag n'a besoin d'être nettoyé.",
+      },
+      rollouts: {
+        title: 'Rollouts',
+        description: 'Les rollouts par date en cours, puis ceux à venir.',
+        viewAll: 'Calendrier des rollouts',
+        more_one: '{{count}} autre rollout',
+        more_other: '{{count}} autres rollouts',
+        empty: "Aucun rollout par date n'est en cours ni prévu.",
+      },
       zones: {
         title: 'Ce qui tourne où',
         description:
@@ -1009,9 +1043,9 @@ export default {
       changes: {
         title: 'Changements récents',
         customersDescription:
-          'Licences, exceptions, bons et abonnements. La piste technique est sous Intégration.',
-        integrationDescription:
-          'Instances, releases, flags et tokens. La piste commerciale est sous Clients.',
+          'Clients, exceptions, bons utilisés et abonnements.',
+        offerDescription: 'Licences, entitlements, flags, add-ons et bons.',
+        integrationDescription: 'Instances, releases, flags et tokens.',
         billingDescription: 'Factures, paiements et abonnements.',
         empty: 'Aucun changement enregistré pour le moment.',
         unavailable: "La piste d'audit n'a pas pu être lue.",

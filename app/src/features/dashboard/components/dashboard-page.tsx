@@ -20,6 +20,7 @@ import {
   buildBillingAttention,
   buildCustomersAttention,
   buildIntegrationAttention,
+  buildOfferAttention,
 } from '../logic/attention';
 import {
   type DashboardRange,
@@ -29,6 +30,7 @@ import {
 import { BillingView } from './billing-view';
 import { CustomersView } from './customers-view';
 import { IntegrationView } from './integration-view';
+import { OfferView } from './offer-view';
 
 type DashboardPageProps = {
   view: DashboardView;
@@ -41,8 +43,9 @@ const countOf = (lines: AttentionLine[]) =>
 
 /**
  * The console's home: one view per reader. Customers speaks to the people who sell
- * and support, Integration to the people who wired Kaiten in, Billing, where it is
- * on, to the people who follow the invoices. The lines that need attention are
+ * and support, Offer to the people who decide what is sold and who it is opened to,
+ * Integration to the people who wired Kaiten in, Billing, where it is on, to the
+ * people who follow the invoices. The lines that need attention are
  * built here, once, so that the count of a tab is the total of its card. The
  * route's loader has the summary ready; this reads it with Suspense.
  */
@@ -68,6 +71,7 @@ export function DashboardPage({
     billing: health.data ? buildBillingAttention(health.data, t, locale) : [],
     customers: buildCustomersAttention(summary, t, locale, health.data),
     integration: buildIntegrationAttention(summary, t, locale),
+    offer: buildOfferAttention(summary, t),
   } satisfies Record<DashboardView, AttentionLine[]>;
 
   function renderView() {
@@ -79,6 +83,15 @@ export function DashboardPage({
             locale={locale}
             health={health}
             lines={lines.billing}
+          />
+        );
+      case 'offer':
+        return (
+          <OfferView
+            summary={summary}
+            locale={locale}
+            checkedAt={checkedAt}
+            lines={lines.offer}
           />
         );
       case 'integration':
@@ -139,8 +152,8 @@ export function DashboardPage({
         </Page.Header>
         <RouteTabs
           className="mt-4"
-          // Three tabs and their counts are as wide as a phone.
-          listClassName="max-w-full overflow-x-auto"
+          // Four tabs and their counts are wider than a phone.
+          listClassName="no-scrollbar max-w-full overflow-x-auto"
           tabs={[
             {
               id: 'customers',
@@ -148,6 +161,13 @@ export function DashboardPage({
               to: '/dashboard',
               search: toDashboardSearch({ range, view: 'customers' }),
               count: countOf(lines.customers),
+            },
+            {
+              id: 'offer',
+              label: t('Pages.Dashboard.tabs.offer'),
+              to: '/dashboard',
+              search: toDashboardSearch({ range, view: 'offer' }),
+              count: countOf(lines.offer),
             },
             {
               id: 'integration',

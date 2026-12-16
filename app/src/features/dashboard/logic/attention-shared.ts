@@ -5,6 +5,7 @@ import type {
   DashboardMeter,
   DashboardSummary,
 } from '@/api-client';
+import type { DashboardRange } from '../search';
 import { daysUntil, formatQuantity } from './format';
 
 export type AttentionTone = 'destructive' | 'warning' | 'info' | 'muted';
@@ -14,7 +15,10 @@ export type AttentionAction = {
   label: string;
   to: string;
   /** What the page opens on, when it is narrower than the path. */
-  search?: HealthLink['search'] | { signal: 'pastDue' };
+  search?:
+    | HealthLink['search']
+    | { signal: 'pastDue' }
+    | { range: DashboardRange; signal: 'never-evaluated' };
 };
 
 export type AttentionLine = {
