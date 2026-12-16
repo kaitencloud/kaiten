@@ -106,6 +106,8 @@ app/src/domains/billing/
 │                     # invoice kinds, line types, whose price a line bills (invoice-line-source),
 │                     # invoice actions, the refusals of a
 │                     # recompose and of a deletion, handoff, export, retention, usage reports,
+│                     # what the health of billing counts, where each count leads and how the
+│                     # last pass of a provider went (billing-health),
 │                     # subscription actions, whether a subscription is live (isSubscriptionLive),
 │                     # billing periods, the trial of a subscription, the state of a voucher and of a
 │                     # redemption read from their window and their count (voucher-status), and what a

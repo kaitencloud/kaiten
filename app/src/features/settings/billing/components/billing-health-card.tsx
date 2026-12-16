@@ -6,6 +6,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   billingHealthQueryOptions,
+  getHealthItems,
+  isAllClear,
   ProblemAlert,
   RetryableProblem,
   useActionAccess,
@@ -14,7 +16,6 @@ import {
 import { StatCard } from '@/functionals/stat-card';
 import { SettingsCardHeader } from '../../components/settings-card-header';
 import { useSyncBilling } from '../hooks/use-sync-billing';
-import { getHealthItems, isAllClear } from '../utils/billing-health';
 import { BillingHealthTile } from './billing-health-tile';
 
 /**

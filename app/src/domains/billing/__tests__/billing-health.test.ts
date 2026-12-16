@@ -5,7 +5,7 @@ import {
   getHealthItems,
   getProviderSyncStanding,
   isAllClear,
-} from '../billing-health';
+} from '../logic/billing-health';
 
 const CLEAR = CLEAR_HEALTH;
 const health = healthWith;
