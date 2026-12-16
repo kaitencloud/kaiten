@@ -84,7 +84,9 @@ app/src/domains/billing/
 │                     # license grants (LicenseGrantWarning)
 ├── hooks/            # useCanPerform and useActionAccess, over the scopes of the session;
 │                     # useBillingScreenOffered, whether a link to a screen of billing is offered (billing,
-│                     # the feature of the release and the scope of its action), and useCheckoutSessionsOffered,
+│                     # the feature of the release and the scope of its action; `readBillingScreenOffered`, in
+│                     # queries/, answers the same to a route that must know before it draws), and
+│                     # useCheckoutSessionsOffered,
 │                     # that for the anonymous checkouts, which the tabs of the Customers section
 │                     # (`useCustomersSectionTabs`, in `@/domains/customer-management`) take as a flag;
 │                     # useLeaveRestrictedDialog, what a dialog does for a session that may not
@@ -106,6 +108,8 @@ app/src/domains/billing/
 │                     # invoice kinds, line types, whose price a line bills (invoice-line-source),
 │                     # invoice actions, the refusals of a
 │                     # recompose and of a deletion, handoff, export, retention, usage reports,
+│                     # what the health of billing counts, where each count leads and how the
+│                     # last pass of a provider went (billing-health),
 │                     # subscription actions, whether a subscription is live (isSubscriptionLive),
 │                     # billing periods, the trial of a subscription, the state of a voucher and of a
 │                     # redemption read from their window and their count (voucher-status), and what a

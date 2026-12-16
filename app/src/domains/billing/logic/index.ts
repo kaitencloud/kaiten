@@ -13,6 +13,15 @@ export {
   toBillingGate,
 } from './billing-availability';
 export {
+  getHealthItems,
+  getProviderSyncStanding,
+  type HealthItem,
+  type HealthItemId,
+  type HealthLink,
+  isAllClear,
+  type ProviderSyncStanding,
+} from './billing-health';
+export {
   type BillingProblem,
   type BillingProblemKind,
   DEFAULT_RETRY_AFTER_MS,

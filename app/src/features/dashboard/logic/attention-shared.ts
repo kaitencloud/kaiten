@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import type { HealthItemId, HealthLink } from '@/domains/billing';
 import type {
   DashboardLicenseEnding,
   DashboardMeter,
@@ -12,6 +13,8 @@ export type AttentionTone = 'destructive' | 'warning' | 'info' | 'muted';
 export type AttentionAction = {
   label: string;
   to: string;
+  /** What the page opens on, when it is narrower than the path. */
+  search?: HealthLink['search'] | { signal: 'pastDue' };
 };
 
 export type AttentionLine = {
@@ -162,6 +165,12 @@ export function licensesEndingAtRisk(
   );
 }
 
+/** The checks of the billing health the Customers view repeats: what a customer owes. */
+export const CUSTOMERS_HEALTH_CHECKS = [
+  'pastDue',
+  'overdue',
+] as const satisfies readonly HealthItemId[];
+
 /** The checks the Customers view runs, in the order the card reads them. */
 export const CUSTOMERS_CHECKS = [
   'instancesNotHealthy',
@@ -190,7 +199,7 @@ type AttentionCheck =
  * The labels of the checks that ran and found nothing, for the "also checked"
  * line. A check the caller's scopes excluded is absent from `checked` and is
  * not named; one that found something has its lines above and is not repeated.
- * Billing health is a check of its own when the view read it.
+ * What a customer owes is a check of its own when the view read the health of billing.
  */
 export function quietChecks(
   summary: DashboardSummary,
@@ -208,7 +217,7 @@ export function quietChecks(
       t(`Pages.Dashboard.attention.checks.${check}`, { defaultValue: check }),
     );
   if (billing?.checked && billing.quiet) {
-    labels.push(t('Pages.Dashboard.attention.checks.billing'));
+    labels.push(t('Pages.Dashboard.attention.checks.latePayments'));
   }
   return labels;
 }

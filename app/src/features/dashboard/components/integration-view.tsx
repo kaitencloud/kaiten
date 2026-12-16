@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { DashboardSummary } from '@/api-client';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import {
-  buildIntegrationAttention,
+  type AttentionLine,
   INTEGRATION_CHECKS,
   quietChecks,
 } from '../logic/attention';
@@ -20,6 +20,7 @@ type IntegrationViewProps = {
   summary: DashboardSummary;
   locale: string;
   checkedAt: string;
+  lines: AttentionLine[];
 };
 
 /**
@@ -30,9 +31,9 @@ export function IntegrationView({
   summary,
   locale,
   checkedAt,
+  lines,
 }: IntegrationViewProps) {
   const { t } = useTranslation();
-  const lines = buildIntegrationAttention(summary, t, locale);
   const EntitlementIcon = dataModelIcons.entitlement;
   const FlagIcon = dataModelIcons.featureFlag;
   const InstanceIcon = dataModelIcons.instance;

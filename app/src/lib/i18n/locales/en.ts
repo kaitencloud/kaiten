@@ -576,10 +576,12 @@ export default {
   Pages: {
     Dashboard: {
       title: 'Dashboard',
+      loading: 'Loading',
       subtitle: 'Your customers on Kaiten',
       tabs: {
         customers: 'Customers',
         integration: 'Integration',
+        billing: 'Billing',
       },
       range: {
         label: 'Period',
@@ -616,6 +618,7 @@ export default {
           'What your customers need a decision on today. Each line opens where you act on it.',
         integrationDescription:
           'Checks on the integration, run on read. Each line opens where you act on it.',
+        billingDescription: 'What is late, held or out of step in billing.',
         items_one: '{{count}} item',
         items_other: '{{count}} items',
         allClear: 'Nothing needs your attention',
@@ -633,7 +636,14 @@ export default {
           archivedVersions: 'archived versions',
           tokensExpiring30d: 'tokens expiring (30 d)',
           zonesBehind: 'zones behind',
-          billing: 'billing health',
+          latePayments: 'late payments',
+          held: 'held invoices',
+          pushFailures: 'invoices refused by the payment provider',
+          overdue: 'overdue invoices',
+          handoff: 'invoices waiting for your accounting system',
+          mismatches: 'amounts that differ (30 d)',
+          closeBacklog: 'periods not closed',
+          pastDue: 'subscriptions past due',
         },
         lines: {
           limitReached: {
@@ -718,8 +728,39 @@ export default {
               '{{count}} invoice the payment provider keeps refusing',
             pushFailures_other:
               '{{count}} invoices the payment provider keeps refusing',
-            detail: 'From the health of billing',
-            action: 'Invoices',
+            handoff_one: '{{count}} invoice waits for your accounting system',
+            handoff_other: '{{count}} invoices wait for your accounting system',
+            mismatches_one:
+              '{{count}} invoice differs from what the payment provider has',
+            mismatches_other:
+              '{{count}} invoices differ from what the payment provider has',
+            closeBacklog_one: '{{count}} period ended and has not closed',
+            closeBacklog_other: '{{count}} periods ended and have not closed',
+            sync: {
+              failing: 'The sync with {{provider}} is failing',
+              partial: 'The last sync with {{provider}} left invoices behind',
+              lastSuccess: 'It last succeeded {{ago}}',
+              neverSucceeded: 'It has not succeeded yet',
+            },
+            oldest: {
+              pushFailures: 'The oldest failed {{ago}}',
+              handoff: 'The oldest was issued {{ago}}',
+              closeBacklog: 'The oldest was due {{ago}}',
+            },
+            details: {
+              pastDue: 'The payment is late',
+              overdue: 'Unpaid past the due date',
+              held: 'Waiting to be released or recomposed',
+              pushFailures: 'The push was tried several times',
+              handoff: 'Issued, and not booked yet',
+              mismatches: 'Over the last 30 days',
+              closeBacklog: 'No invoice was composed yet',
+            },
+            actions: {
+              invoices: 'Invoices',
+              instances: 'Instances',
+              settings: 'Settings',
+            },
           },
         },
       },
@@ -843,7 +884,7 @@ export default {
         empty: 'No License ends within 180 days.',
       },
       billing: {
-        title: 'Billing',
+        title: 'This month',
         description:
           'What Kaiten composed since the start of the month, and the subscriptions behind it.',
         invoiced: '{{amount}} invoiced',
@@ -851,6 +892,26 @@ export default {
         nothingInvoiced: 'Nothing invoiced this month.',
         subscriptions: 'Subscriptions',
         viewAll: 'Invoices',
+      },
+      invoicesToHandle: {
+        title: 'Invoices to handle',
+        description:
+          'Overdue, held, or refused by the payment provider. The longest waiting first.',
+        due: 'due {{date}}',
+        issued: 'issued {{date}}',
+        composed: 'composed {{date}}',
+        more_one: '{{count}} more, from the lines above',
+        more_other: '{{count}} more, from the lines above',
+        empty: 'No invoice is waiting for you.',
+      },
+      trials: {
+        title: 'Trials ending',
+        description: 'The instances on trial, the soonest to end first.',
+        stops: 'Will not continue',
+        more_one: '{{count}} more on trial',
+        more_other: '{{count}} more on trial',
+        empty: 'No trial is running.',
+        unavailable: 'The subscriptions could not be read.',
       },
       usage: {
         title: 'Usage reports per day',
@@ -916,6 +977,7 @@ export default {
           'Licenses, exceptions, vouchers and subscriptions. The technical trail is under Integration.',
         integrationDescription:
           'Instances, releases, flags and tokens. The commercial trail is under Customers.',
+        billingDescription: 'Invoices, payments and subscriptions.',
         empty: 'No change recorded yet.',
         unavailable: 'The audit trail could not be read.',
         system: 'Kaiten',

@@ -10,15 +10,16 @@ import {
   Scale,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { getHoldReasonLabelKey, isKnownHoldReason } from '@/domains/billing';
+import {
+  getHoldReasonLabelKey,
+  type HealthItem,
+  type HealthItemId,
+  type HealthLink,
+  isKnownHoldReason,
+} from '@/domains/billing';
 import { StatCard } from '@/functionals/stat-card';
 import { formatRelativeTimeToNow } from '@/lib/feed-time';
 import { cn } from '@/lib/utils';
-import type {
-  HealthItem,
-  HealthItemId,
-  HealthLink,
-} from '../utils/billing-health';
 
 // One icon for each thing the health counts: a thing the API adds fails the type
 // check until it has one.

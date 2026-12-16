@@ -3,6 +3,7 @@ import { useSearch } from '@tanstack/react-router';
 import { Suspense, useState } from 'react';
 import { expect, within } from 'storybook/test';
 import { handleGetDashboardSummary } from '@/api-client/msw.gen';
+import { billingHandlers } from '@/e2e/msw/billing-handlers';
 import { graphqlOperationHandler } from '@/e2e/msw/handler-factory';
 import { StorybookRouter } from '@/test-fixtures/storybook-router';
 import { auditTrailOperations } from '../../../../../e2e/app/_support/model/graphql-operations';
@@ -11,6 +12,7 @@ import {
 	buildDashboardSummary,
 	buildEmptyDashboardSummary,
 } from '../../../../../e2e/app/_support/model/dashboard-summary';
+import { createDashboardBillingModel } from '../../../../../e2e/app/dashboard/dashboard.scenarios';
 import { createUsageEventsAuditTrailModel } from '../../../../../e2e/app/audit-trail/audit-trail.scenarios';
 import {
 	type DashboardRange,
@@ -113,6 +115,36 @@ export const Integration: Story = {
 			await canvas.findByText('7 usage reports refused in the last 24 hours'),
 		).toBeVisible();
 		await expect(await canvas.findByText('Usage reports per day')).toBeVisible();
+	},
+};
+
+export const Billing: Story = {
+	render: () => <DashboardFrame initialEntry="/dashboard?view=billing" />,
+	parameters: {
+		msw: {
+			handlers: [
+				...billingHandlers(createDashboardBillingModel()),
+				...summaryHandlers(),
+			],
+		},
+		docs: {
+			description: {
+				story:
+					'The Billing tab, where billing is on: what is overdue, past due or held, the invoices someone has to act on, what was invoiced this month and the trials about to end.',
+			},
+		},
+	},
+	play: async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+
+		await expect(
+			await canvas.findByText('1 invoice is overdue'),
+		).toBeVisible();
+		await expect(
+			await within(
+				await canvas.findByTestId('dashboard-trials'),
+			).findByText('Demo Restaurant'),
+		).toBeVisible();
 	},
 };
 

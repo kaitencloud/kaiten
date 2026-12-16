@@ -1,5 +1,5 @@
 import type { BillingHealth } from '@/api-client';
-import type { BillingProviderKind } from '@/domains/billing';
+import type { BillingProviderKind } from './billing-providers';
 
 /** What the health of billing counts, one for each thing that needs a person's attention. */
 export type HealthItemId =

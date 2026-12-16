@@ -98,7 +98,7 @@ export function AttentionCard({
                 <div className="min-w-0">
                   <p className="font-semibold">{line.title}</p>
                   {line.detail ? (
-                    <p className="truncate text-sm text-muted-foreground">
+                    <p className="text-sm text-muted-foreground sm:truncate">
                       {line.detail}
                     </p>
                   ) : null}
@@ -112,6 +112,10 @@ export function AttentionCard({
                   {line.action ? (
                     <Link
                       to={line.action.to}
+                      // The path is a plain string, so the router cannot tell which
+                      // search it takes: `AttentionAction` names the ones there are.
+                      search={line.action.search as never}
+                      aria-label={`${line.action.label}, ${line.title}`}
                       className={cn(
                         buttonVariants({ variant: 'outline', size: 'sm' }),
                       )}

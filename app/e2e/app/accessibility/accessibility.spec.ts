@@ -18,7 +18,10 @@ import {
   createBillingOutageModel,
 } from '../billing/billing.scenarios';
 import { createCustomersListModel } from '../customers/customers.scenarios';
-import { createDashboardReadModel } from '../dashboard/dashboard.scenarios';
+import {
+  createDashboardBillingModel,
+  createDashboardReadModel,
+} from '../dashboard/dashboard.scenarios';
 import { createEntitlementsListModel } from '../entitlements/entitlements.scenarios';
 import { createFeatureFlagsListModel } from '../feature-flags/feature-flags.scenarios';
 import { createInstancesListModel } from '../instances/instances.scenarios';
@@ -34,6 +37,19 @@ test.describe('accessibility smoke', () => {
     await expect(
       page.getByRole('heading', { name: 'Dashboard' }),
     ).toBeVisible();
+    await expectNoAccessibilityViolations(page);
+  });
+
+  test('the billing view of the dashboard has no WCAG A/AA violations', async ({
+    page,
+  }) => {
+    await installDashboardAppMocks(page, createDashboardReadModel());
+    await installBillingAppMocks(page, createDashboardBillingModel());
+    await page.goto('/dashboard?view=billing');
+
+    await expect(page.getByTestId('dashboard-trials')).toContainText(
+      'Demo Restaurant',
+    );
     await expectNoAccessibilityViolations(page);
   });
 
