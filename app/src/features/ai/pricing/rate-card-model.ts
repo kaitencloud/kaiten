@@ -244,6 +244,7 @@ export function versionsInView(
     .map((license) => toVersion(license, pool));
 }
 
+/** Which models a list shows: every one, or all but the archived ones. */
 export type ModelStatusFilter = 'active' | 'all';
 
 const shown = (model: Model, status: ModelStatusFilter) =>

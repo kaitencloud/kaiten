@@ -25,6 +25,7 @@ The search of `/ai/pricing` is read by `readPricingSearch` (`pricing/pricing-sea
 app/src/features/ai/
 ├── index.ts                  what the routes import
 ├── ai-catalogue-layout.tsx   the frame of the model pages, with the way back to an entitlement
+├── model-status-toggle.tsx   "All statuses" or "Hide archived": the status filter of the rate card and the model list
 ├── models/                   the catalogue, the model form, the OpenRouter import and source check
 └── pricing/
     ├── pricing-page.tsx      access states, skeleton, the page header
@@ -92,8 +93,8 @@ Every number on these screens comes out of the domain's pricing engine: no compo
 
 ### Model catalogue
 
-- The list searches the catalogue, filters it by status, and shows each model's identity, vendor, modality, status, vendor cost (USD per million tokens, or per unit) and the number of active rules that name it, which links to the rate card filtered on the model. The count comes from the rate card read: a dash where the session may not read it.
-- **Delete** on a model that rules name does not delete: the dialog says a referenced model cannot be deleted and offers to **archive** it, with what that does (no usage is authorized, wildcards included; its rules stay; reversible in its form). A model no rule names is deleted after the usual confirmation; when the API refuses all the same (409 `DeleteModel.InUse`, a rule the rate card does not list, such as an archived one), the dialog stays and makes the same offer.
+- The list is laid out as the other list pages (`FilterTableLayout` around a `DataTable`): the pinned search (name, identifier, vendor, and the words shown for the modality and the status), the status toggle of the rate card, a Filter menu for the vendor, the modality and one status, then Import from OpenRouter and the "New model" button. Each row shows the model's name and identifier, vendor, modality, status, vendor cost (USD per million tokens, or per unit) and the number of active rules that name it, which links to the rate card filtered on the model, and icon actions: source and pricing, edit, delete. The count comes from the rate card read: a dash where the session may not read it.
+- **Delete** opens a dialog the list holds, outside the table, so a search that narrows the rows does not close it, and the focus goes back to the row's button. A refetch that fails keeps the list on screen, with its search and filters. On a model that rules name it does not delete: the dialog says a referenced model cannot be deleted and offers to **archive** it, with what that does (no usage is authorized, wildcards included; its rules stay; reversible in its form). A model no rule names is deleted after the usual confirmation; when the API refuses all the same (409 `DeleteModel.InUse`, a rule the rate card does not list, such as an archived one), the dialog stays and makes the same offer.
 - The form puts identity first; description, aliases and vendor costs sit in disclosures that reopen on an invalid field. Vendor costs are optional USD rates, separate from the credit rules: changing one never changes what a customer is charged.
 - A new model lists the wildcard rules that will price it as soon as it exists, per licence version and pool, read from the rate card.
 - Opened from an entitlement (`?entitlementSlug=&licenseSlug=`), the model pages keep that context and offer the way back to the pool's Pricing tab.

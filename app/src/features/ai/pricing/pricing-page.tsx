@@ -14,7 +14,7 @@ type PricingPageProps = {
   search: PricingSearch;
 };
 
-const PricingIcon = dataModelIcons.ai;
+const PricingIcon = dataModelIcons.aiPricing;
 
 function RateCardSkeleton() {
   const { t } = useTranslation();

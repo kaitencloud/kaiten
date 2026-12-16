@@ -1,18 +1,20 @@
 import { Link } from '@tanstack/react-router';
-import { useState } from 'react';
+import { Pencil, RefreshCw, Trash } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Model } from '@/api-client';
+import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAiAccess, useAiNavigationContext } from '@/domains/ai-credits';
+import { TableActionButton, TableActions } from '@/functionals/table';
 import { formatDecimalQuantity } from '@/lib/decimal';
+import { cn } from '@/lib/utils';
 import { vendorCostSummary } from './model-list-model';
-import { ModelRemovalDialog } from './model-removal-dialog';
 
 export function ModelIdentity({ model }: { model: Model }) {
   return (
-    <div className="min-w-0 space-y-1">
+    <div className="min-w-0 space-y-0.5">
       <p className="font-medium wrap-anywhere">{model.name}</p>
-      <p className="text-xs text-muted-foreground wrap-anywhere">
+      <p className="font-mono text-xs text-muted-foreground wrap-anywhere">
         {model.slug}
       </p>
     </div>
@@ -22,7 +24,7 @@ export function ModelIdentity({ model }: { model: Model }) {
 export function ModelProvider({ model }: { model: Model }) {
   const { t } = useTranslation();
   return (
-    <div className="space-y-1">
+    <div className="space-y-0.5">
       <p>{model.vendor}</p>
       <p className="text-xs text-muted-foreground">
         {t(`AI.enums.${model.modality}`)}
@@ -31,12 +33,31 @@ export function ModelProvider({ model }: { model: Model }) {
   );
 }
 
+type Tone = { className?: string; variant: BadgeProps['variant'] };
+
+// The tones of the other status badges of the console (vouchers): green while
+// in use, amber on its way out, muted once archived.
+const STATUS_TONES: Record<Model['status'], Tone> = {
+  ACTIVE: { variant: 'success' },
+  DEPRECATED: {
+    className:
+      'border-transparent bg-warning-subtle text-warning-subtle-foreground',
+    variant: 'secondary',
+  },
+  ARCHIVED: { className: 'text-muted-foreground', variant: 'outline' },
+};
+
 export function ModelStatus({ model }: { model: Model }) {
   const { t } = useTranslation();
+  const tone = STATUS_TONES[model.status];
   return (
-    <span className="inline-flex rounded border bg-muted px-2 py-1 text-xs whitespace-nowrap">
+    <Badge
+      className={cn('whitespace-nowrap', tone.className)}
+      data-status={model.status}
+      variant={tone.variant}
+    >
       {t(`AI.enums.${model.status}`)}
-    </span>
+    </Badge>
   );
 }
 
@@ -67,7 +88,7 @@ export function ModelVendorCost({ model }: { model: Model }) {
           : null;
 
   return (
-    <div className="space-y-1 text-sm whitespace-nowrap tabular-nums">
+    <div className="space-y-0.5 text-sm whitespace-nowrap tabular-nums">
       {tokens ? <p>{tokens}</p> : null}
       {cost.unit ? (
         <p>{t('AI.Models.cost.unit', { unit: cost.unit })}</p>
@@ -97,7 +118,7 @@ export function ModelRulesCount({
       nativeButton={false}
       variant="link"
       size="sm"
-      className="h-auto min-h-11 px-0 tabular-nums sm:min-h-8"
+      className="h-auto px-0 tabular-nums"
       aria-label={t('AI.Models.rulesLink', {
         count,
         model: model.name,
@@ -118,68 +139,57 @@ export function ModelRulesCount({
   );
 }
 
+/**
+ * A row's actions, as icon buttons like every other table of the console: its
+ * source and vendor pricing, its form, and its deletion. The list opens the
+ * deletion's dialog, outside the table, so that neither a search that narrows
+ * the rows nor a refetch closes it.
+ */
 export function ModelActions({
   model,
-  rulesCount,
+  onDelete,
 }: {
   model: Model;
-  rulesCount: number | undefined;
+  onDelete: (model: Model) => void;
 }) {
   const context = useAiNavigationContext();
   const access = useAiAccess();
   const { t } = useTranslation();
-  const [removing, setRemoving] = useState(false);
   if (!access.allows('getModel')) return null;
+  const mayUpdate = access.allows('updateModel');
   return (
-    <div className="flex flex-wrap gap-2">
-      <Button
-        variant="outline"
-        size="sm"
-        nativeButton={false}
-        render={
+    <TableActions>
+      <TableActionButton asChild tooltip={t('AI.OpenRouter.sourcePricing')}>
+        <Link
+          to="/ai/models/$modelSlug/source"
+          params={{ modelSlug: model.slug }}
+          search={context}
+        >
+          <RefreshCw className="size-4" />
+        </Link>
+      </TableActionButton>
+      {mayUpdate ? (
+        <TableActionButton asChild tooltip={t('AI.Models.edit')}>
           <Link
-            to="/ai/models/$modelSlug/source"
-            params={{ modelSlug: model.slug }}
-            search={context}
-          />
-        }
-      >
-        {t('AI.OpenRouter.sourcePricing')}
-      </Button>
-      <Button
-        disabled={!access.allows('updateModel')}
-        nativeButton={false}
-        variant="outline"
-        size="sm"
-        className="min-h-11 sm:min-h-8"
-        render={
-          <Link
-            search={context}
             to="/ai/models/$modelSlug/edit"
             params={{ modelSlug: model.slug }}
-          />
-        }
-      >
-        {t('Common.edit')}
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="min-h-11 text-destructive-subtle-foreground sm:min-h-8"
+            search={context}
+          >
+            <Pencil className="size-4" />
+          </Link>
+        </TableActionButton>
+      ) : (
+        <TableActionButton disabled tooltip={t('AI.Models.edit')}>
+          <Pencil className="size-4" />
+        </TableActionButton>
+      )}
+      <TableActionButton
         disabled={!access.allows('deleteModel')}
-        aria-label={t('AI.Models.deleteModel', { model: model.name })}
-        onClick={() => setRemoving(true)}
+        tooltip={t('AI.Models.deleteModel', { model: model.name })}
+        onClick={() => onDelete(model)}
       >
-        {t('Common.delete')}
-      </Button>
-      {removing ? (
-        <ModelRemovalDialog
-          model={model}
-          rulesCount={rulesCount}
-          onClose={() => setRemoving(false)}
-        />
-      ) : null}
-    </div>
+        <Trash className="size-4" />
+      </TableActionButton>
+    </TableActions>
   );
 }

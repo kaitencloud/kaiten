@@ -17,13 +17,13 @@ export class AiModelsDriver {
 
   async search(text: string) {
     await this.page
-      .getByRole('searchbox', { name: 'Search models' })
+      .getByPlaceholder('Name, identifier, provider, modality or status')
       .fill(text);
   }
 
-  async chooseStatus(status: string) {
-    await this.page.getByRole('combobox', { name: 'Status' }).click();
-    await this.page.getByRole('option', { name: status, exact: true }).click();
+  /** The status toggle of the list: `All statuses` or `Hide archived`. */
+  async chooseStatus(status: 'All statuses' | 'Hide archived') {
+    await this.page.getByRole('button', { name: status, exact: true }).click();
   }
 
   row(name: string): Locator {
