@@ -54,3 +54,38 @@ func (q *Queries) GetOrganizationConnectorOAuth(ctx context.Context, arg GetOrga
 	)
 	return i, err
 }
+
+const markOrganizationConnectorOAuthLost = `-- name: MarkOrganizationConnectorOAuthLost :one
+UPDATE organization_connector_oauth
+SET status      = 'LOST',
+    lost_at     = $1,
+    lost_reason = $2,
+    updated_at  = $1
+WHERE organization_id = $3
+  AND connector_name = $4
+  AND status = 'ACTIVE'
+RETURNING livemode
+`
+
+type MarkOrganizationConnectorOAuthLostParams struct {
+	Now            pgtype.Timestamptz `json:"now"`
+	Reason         *string            `json:"reason"`
+	OrganizationID uuid.UUID          `json:"organization_id"`
+	ConnectorName  string             `json:"connector_name"`
+}
+
+// No credential Kaiten holds reaches the account any more (CR-003 §5). The
+// Cloud edition's token store writes it, in the transaction that announces
+// it. Only an ACTIVE connection becomes LOST: a loss is announced once, and
+// no row comes back when the connection was already lost or has no record.
+func (q *Queries) MarkOrganizationConnectorOAuthLost(ctx context.Context, arg MarkOrganizationConnectorOAuthLostParams) (bool, error) {
+	row := q.db.QueryRow(ctx, markOrganizationConnectorOAuthLost,
+		arg.Now,
+		arg.Reason,
+		arg.OrganizationID,
+		arg.ConnectorName,
+	)
+	var livemode bool
+	err := row.Scan(&livemode)
+	return livemode, err
+}

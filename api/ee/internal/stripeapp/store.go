@@ -1,0 +1,165 @@
+package stripeapp
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/provider"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/outbox"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/uow"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/vault"
+	"github.com/kaitencloud/kaiten/api/internal/modules/billing/events"
+	"github.com/kaitencloud/kaiten/api/internal/modules/billing/providerconnector"
+	connectorsdb "github.com/kaitencloud/kaiten/api/internal/modules/connectors/infrastructure/db"
+	connectorstripe "github.com/kaitencloud/kaiten/api/internal/modules/connectors/stripe"
+)
+
+// NewTokens is the token store of the Stripe connector's OAuth connections,
+// on Core's database and the connectors' Vault base path. timeout bounds the
+// wait for the refresh lock and each call to Stripe.
+func NewTokens(cfg Config, pool *pgxpool.Pool, vaultBasePath string, timeout time.Duration) *Tokens {
+	if timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	uof := uow.NewUnitOfWork(pool)
+	return &Tokens{
+		cfg:    cfg,
+		ledger: &pgLedger{uof: uof, outbox: outbox.NewScopedRepository(uof), connector: connectorstripe.Name, lockTimeout: timeout},
+		vault:  &vaultTokens{basePath: vaultBasePath, connector: connectorstripe.Name},
+		api:    oauthAPI{base: cfg.apiBase(), client: &http.Client{Timeout: timeout}},
+		now:    time.Now,
+		sleep:  time.Sleep,
+	}
+}
+
+// errLockTimeout is a refresh lock not obtained in time: another replica is
+// refreshing, or the database is slow. No verdict on the connection.
+var errLockTimeout = errors.New("stripe app: the refresh lock was not obtained in time")
+
+// pgLedger is the ledger on Core's database: the record in
+// organization_connector_oauth, owned by the connectors module.
+type pgLedger struct {
+	uof         *uow.UnitOfWork
+	outbox      *outbox.ScopedRepository
+	connector   string
+	lockTimeout time.Duration
+}
+
+func (l *pgLedger) queries(ctx context.Context) *connectorsdb.Queries {
+	return connectorsdb.New(l.uof.DBTX(ctx))
+}
+
+func (l *pgLedger) Record(ctx context.Context, organizationID uuid.UUID) (record, bool, error) {
+	row, err := l.queries(ctx).GetOrganizationConnectorOAuth(ctx, connectorsdb.GetOrganizationConnectorOAuthParams{
+		OrganizationID: organizationID, ConnectorName: l.connector,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return record{}, false, nil
+	}
+	if err != nil {
+		return record{}, false, err
+	}
+	return record{Livemode: row.Livemode, Lost: row.Status == "LOST"}, true, nil
+}
+
+// Locked holds a transaction-scoped advisory lock on (organization,
+// connector) for fn, waiting at most the lock timeout.
+func (l *pgLedger) Locked(ctx context.Context, organizationID uuid.UUID, fn func(ctx context.Context) error) error {
+	err := l.uof.Transact(ctx, func(ctx context.Context) error {
+		tx := l.uof.DBTX(ctx)
+		if _, err := tx.Exec(ctx, `SELECT set_config('lock_timeout', $1, true)`, fmt.Sprintf("%dms", l.lockTimeout.Milliseconds())); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+			organizationID.String()+":"+l.connector+":oauth"); err != nil {
+			return err
+		}
+		return fn(ctx)
+	})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "55P03" { // lock_not_available
+		return errLockTimeout
+	}
+	return err
+}
+
+// MarkLost writes LOST and, when this call made the transition, the
+// connection_lost event, in the transaction Locked runs.
+func (l *pgLedger) MarkLost(ctx context.Context, organizationID uuid.UUID, reason string) error {
+	livemode, err := l.queries(ctx).MarkOrganizationConnectorOAuthLost(ctx, connectorsdb.MarkOrganizationConnectorOAuthLostParams{
+		Now: pgtype.Timestamptz{Time: time.Now(), Valid: true, InfinityModifier: pgtype.Finite}, Reason: &reason,
+		OrganizationID: organizationID, ConnectorName: l.connector,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // already lost, or no record: announced before, or nothing to announce
+	}
+	if err != nil {
+		return err
+	}
+	event := events.BillingProviderConnectionLost
+	return l.outbox.CreateOutboxEvent(ctx, outbox.NewOutboxMessage(organizationID, event.Name, event.Type, providerconnector.ConnectionLost{
+		ProviderKind: string(provider.KindStripe), ConnectorName: l.connector, Livemode: livemode,
+		ConnectionKind: provider.ConnectionOAuth, Reason: reason,
+	}, nil))
+}
+
+// vaultTokens keeps the token set at <base>/<org>/<connector>/oauth, beside
+// the connector's settings and never inside them: a settings write rewrites
+// the settings, and would put back a refresh token Stripe already killed.
+type vaultTokens struct {
+	basePath  string
+	connector string
+}
+
+const (
+	vaultAccessToken  = "accessToken"
+	vaultRefreshToken = "refreshToken"
+	vaultExpiresAt    = "accessTokenExpiresAt"
+)
+
+func (v *vaultTokens) client(organizationID uuid.UUID) (*vault.Client, error) {
+	return vault.NewClientForPath(fmt.Sprintf("%s/%s/%s/oauth", strings.TrimRight(v.basePath, "/"), organizationID, v.connector))
+}
+
+func (v *vaultTokens) Read(ctx context.Context, organizationID uuid.UUID) (tokenSet, bool, error) {
+	c, err := v.client(organizationID)
+	if err != nil {
+		return tokenSet{}, false, err
+	}
+	data, err := c.ReadSecretAny(ctx)
+	if err != nil {
+		return tokenSet{}, false, err
+	}
+	refresh, _ := data[vaultRefreshToken].(string)
+	if refresh == "" {
+		return tokenSet{}, false, nil
+	}
+	set := tokenSet{RefreshToken: refresh}
+	set.AccessToken, _ = data[vaultAccessToken].(string)
+	if raw, _ := data[vaultExpiresAt].(string); raw != "" {
+		// An unreadable expiry reads as expired: the next call refreshes.
+		set.AccessTokenExpiresAt, _ = time.Parse(time.RFC3339Nano, raw)
+	}
+	return set, true, nil
+}
+
+func (v *vaultTokens) Write(ctx context.Context, organizationID uuid.UUID, set tokenSet) error {
+	c, err := v.client(organizationID)
+	if err != nil {
+		return err
+	}
+	return c.ReplaceSecretAny(ctx, map[string]any{
+		vaultAccessToken: set.AccessToken, vaultRefreshToken: set.RefreshToken,
+		vaultExpiresAt: set.AccessTokenExpiresAt.UTC().Format(time.RFC3339Nano),
+	})
+}
