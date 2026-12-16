@@ -47,7 +47,6 @@
       "purpose": "Read the account's invoice and payment events every few minutes, to keep Kaiten's invoices in step with Stripe."
     }
   ],
-  "ui_extension": {
-    "views": []
-  }
+  "ui_extension": {},
+  "$schema": "https://stripe.com/stripe-app.schema.json"
 }

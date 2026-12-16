@@ -12,6 +12,26 @@ Stripe".
 | --- | --- |
 | `stripe-app.json` | The manifest. `internal/stripeapp/manifest_test.go` holds its permissions to the calls the Stripe adapter makes. |
 | `icon.png` | 300 × 300 PNG, made from `app/public/images/logo-icon-color.svg`. A stand-in until design gives one. |
+| `package.json`, `package-lock.json` | No dependencies. `stripe apps upload` refuses to package an app without a lockfile (`pnpm-lock.yaml`, `yarn.lock` or `package-lock.json`). |
+| `.gitignore` | Ignores `.build/`, which the CLI writes at each upload. |
+
+## Uploading
+
+Run this from this directory, with the Stripe CLI and its `apps` plugin
+logged into the account that publishes the app (CR-003 §17, point 1):
+
+```bash
+stripe apps upload --live
+```
+
+- **`--live`.** Without it the upload goes to the account's test mode, a
+  sandbox. An app uploaded there installs only in other sandboxes, and
+  Stripe's docs start publication from a live upload, which records the
+  app's developer account.
+- **The manifest is rewritten.** The CLI writes `stripe-app.json` in its
+  own form: it adds `$schema`, and writes an empty `ui_extension` as `{}`.
+- **The version.** A new upload takes a new `version`, set in the manifest
+  or with `--app-version`.
 
 ## Permissions
 
@@ -50,25 +70,20 @@ both install links share one list.
   version and a new review. A deployment that never configures the app
   leaves its entry unused, which costs nothing.
 
-## Before the first upload
+## Open until the external test
 
-These are settled by uploading for external testing (CR-003 §14), with the
-Stripe CLI logged into the account that publishes the app (CR-003 §17,
-point 1):
+Version 0.1.0 was uploaded on 2026-12-16 from Kaiten's live account. That
+upload registered the id `sh.kaiten.billing-connector`, and gave the app an
+OAuth client in each of live mode, test mode and sandboxes.
 
-- **`id`** is `sh.kaiten.billing-connector`. The first upload registers it,
-  and editing the manifest afterwards does not change it:
-  `stripe apps update-public-id` does, at most five times, and an id once
-  used stays reserved.
-- **`ui_extension`.** Stripe's publishing guide writes an app with no
-  interface as `"ui_extension": []`, its manifest reference types the
-  member as an object, and the OAuth guide's sample manifest leaves it
-  out. The object form is used; if the upload refuses it, the member is
-  removed.
+App ids are global across Stripe. Editing the manifest's `id` changes
+nothing now: `stripe apps update-public-id` does, at most five times, and
+an id once used stays reserved.
+
+Check 1 of CR-003 §14 settles the rest:
+
 - **Whether a write permission implies its read.** Stripe's reference does
-  not say. Check 1 of CR-003 §14 runs every call the adapter makes on an
-  access token; a refused read adds its `_read` permission here.
+  not say. Check 1 runs every call the adapter makes on an access token;
+  a refused read adds its `_read` permission here.
 - **`customer_portal_write`** is described as the portal's settings. Check 1
   also tells whether it covers creating a portal session.
-- **What `stripe apps upload` needs besides the manifest** (a `package.json`,
-  for instance) for an app without an interface.

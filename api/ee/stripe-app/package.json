@@ -1,0 +1,6 @@
+{
+  "name": "kaiten-stripe-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Kaiten's Stripe App. No dependencies: stripe apps upload refuses to package an app without a lockfile, so this file and package-lock.json exist for it alone."
+}
