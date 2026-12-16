@@ -9,10 +9,9 @@ import {
   TableJsonDialog,
 } from '@/functionals/table';
 import { cn } from '@/lib/utils';
-import type { FlagReading } from '../logic/flag-signals';
+import { type FlagReading, FlagSignalBadges } from '@/domains/flag-signals';
 import { FlagRuleLadder } from './flag-rule-ladder';
 import { FlagEvaluationDisplay } from './flag-evaluation-display';
-import { FlagSignalBadges } from './flag-signal-badges';
 import { VariantsListDisplay } from './variant-display';
 
 type FeatureFlagsTableProps = {

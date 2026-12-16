@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { FeatureFlag, Voucher } from '@/api-client';
-import { attentionRank, compareAttention, countSignal, flagSignals, readFlag, SIGNAL_PREDICATES, unusedVariants, type SignalContext, type SignalKind } from '../flag-signals';
+import { attentionRank, compareAttention, countSignal, flagSignals, readFlag, SIGNAL_PREDICATES, unusedVariants, type SignalContext, type SignalKind } from '../logic/flag-signals';
 const now = new Date('2026-11-20T09:00:00Z');
 const flag: FeatureFlag = { id: 'f', name: 'Flag', slug: 'flag', type: 'string', enabled: true, description: null, event_name: '', metadata: {}, variants: [{ name: 'old', description: '', value: 'old' }, { name: 'new', description: '', value: 'new' }], default_variant: { type: 'basic', value: 'old' }, targetings: [{ name: 'Rule', rule: 'true', type: 'basic', variant: 'new' }] };
 const context: SignalContext = { flag, now, vouchers: [] };

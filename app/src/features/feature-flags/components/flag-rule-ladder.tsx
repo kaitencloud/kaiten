@@ -7,7 +7,7 @@ import {
 } from '@/components/ui/tooltip';
 import { formatDate, formatNumber } from '@/lib/format-date';
 import { useTranslation } from 'react-i18next';
-import { flagLadder, type FlagServing } from '../rollout/logic/flag-serving';
+import { flagLadder, type FlagServing } from '@/domains/flag-signals';
 
 const TEXT = 'Pages.FeatureFlags.Attention.ladder';
 const utcDate = (date: string) =>

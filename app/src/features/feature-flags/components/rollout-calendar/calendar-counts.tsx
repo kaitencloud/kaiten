@@ -1,8 +1,7 @@
 import { Activity, CalendarClock, CircleCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { StatCard, ToggleStatCard } from '@/functionals/stat-card';
-import type { RolloutState } from '../../rollout/logic/flag-serving';
-import { ROLLOUT_STATES } from './calendar-model';
+import { ROLLOUT_STATES, type RolloutState } from '@/domains/flag-signals';
 
 export const STATE_ICONS = {
   running: Activity,

@@ -1,4 +1,4 @@
-import { DAY_MS, type CalendarRow } from './calendar-model';
+import { DAY_MS, type CalendarRow } from '@/domains/flag-signals';
 
 export type CalendarAxis = {
   from: number;

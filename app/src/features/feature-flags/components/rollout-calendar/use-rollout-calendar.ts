@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { FeatureFlag } from '@/api-client';
-import { rolloutCalendar } from './calendar-model';
+import { rolloutCalendar } from '@/domains/flag-signals';
 
 export function useRolloutCalendar(flags: readonly FeatureFlag[], now?: Date) {
   const [mountedAt] = useState(() => now ?? new Date());

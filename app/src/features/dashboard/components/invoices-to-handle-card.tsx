@@ -155,7 +155,7 @@ export function InvoicesToHandleCard({
         </div>
         <Link
           to="/invoices"
-          className="inline-flex items-center gap-1 text-sm font-medium text-primary-subtle-foreground"
+          className="inline-flex shrink-0 items-center gap-1 text-sm font-medium whitespace-nowrap text-primary-subtle-foreground"
         >
           {t('Pages.Dashboard.billing.viewAll')}
           <ArrowRight className="size-3.5" aria-hidden />

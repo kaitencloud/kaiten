@@ -1,9 +1,6 @@
 import type { FeatureFlag, Voucher } from '@/api-client';
-import type { FlagEvaluation } from '../hooks/use-flag-evaluations';
-import {
-  rolloutStateAt,
-  variantsServedBy,
-} from '../rollout/logic/flag-serving';
+import type { FlagEvaluation } from './flag-evaluations';
+import { rolloutStateAt, variantsServedBy } from './flag-serving';
 
 export type SignalKind =
   | 'never-evaluated'

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { useState } from 'react';
 import { FeatureFlagList } from '../feature-flag-list';
-import { flag, FLAGS, NOW } from './__tests__/calendar-fixtures';
+import { flag, FLAGS, NOW } from '@/test-fixtures/rollout-fixtures';
 
 function InteractiveCalendar(args: Parameters<typeof FeatureFlagList>[0]) {
   const [viewMode, onViewModeChange] = useState(args.viewMode);

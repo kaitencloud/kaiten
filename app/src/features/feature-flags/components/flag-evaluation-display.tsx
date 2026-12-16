@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { formatDate, formatNumber } from '@/lib/format-date';
-import type { FlagEvaluation } from '../hooks/use-flag-evaluations';
+import type { FlagEvaluation } from '@/domains/flag-signals';
 
 export function FlagEvaluationDisplay({
   evaluation,

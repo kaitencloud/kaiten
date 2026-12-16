@@ -6,7 +6,7 @@ import {
   countSignal,
   type FlagReading,
   type SignalFilter,
-} from '../logic/flag-signals';
+} from '@/domains/flag-signals';
 
 type FeatureFlagStatsCardsProps = {
   rows: readonly FlagReading[];

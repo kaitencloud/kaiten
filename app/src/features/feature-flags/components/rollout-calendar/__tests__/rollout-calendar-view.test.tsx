@@ -8,13 +8,11 @@ import fr from '@/lib/i18n/locales/fr';
 import { createRouterModule } from '@/test-fixtures/billing-test-support';
 import { useFixedDate } from '@/test-fixtures/fixed-date';
 import type { FeatureFlag } from '@/api-client';
-import type { RolloutState } from '../../../rollout/logic/flag-serving';
+import { formatRolloutPercentage, rolloutCalendar, rolloutDetails, type RolloutState } from '@/domains/flag-signals';
 import { CalendarCounts } from '../calendar-counts';
-import { formatRolloutPercentage, rolloutDetails } from '../calendar-text';
-import { rolloutCalendar } from '../calendar-model';
 import { RolloutCalendarView } from '../rollout-calendar-view';
 import { useRolloutCalendar } from '../use-rollout-calendar';
-import { flag, FLAGS, NOW, ramp } from './calendar-fixtures';
+import { flag, FLAGS, NOW, ramp } from '@/test-fixtures/rollout-fixtures';
 
 vi.mock('@tanstack/react-router', () => createRouterModule(vi.fn()));
 useFixedDate(NOW);

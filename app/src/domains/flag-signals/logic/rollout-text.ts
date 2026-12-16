@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { formatDate, formatNumber } from '@/lib/format-date';
-import { dateAtPercentage } from '../../rollout/logic/flag-serving';
-import type { CalendarRow, CalendarSource } from './calendar-model';
+import { dateAtPercentage } from './flag-serving';
+import type { CalendarRow, CalendarSource } from './rollout-calendar';
 
 export const formatCalendarDate = (date: string | number | Date) =>
   formatDate(date, {
