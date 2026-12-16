@@ -950,7 +950,7 @@ export default {
         composed: 'composée le {{date}}',
         more_one: '{{count}} autre, depuis les lignes ci-dessus',
         more_other: '{{count}} autres, depuis les lignes ci-dessus',
-        empty: 'Aucune facture ne vous attend.',
+        empty: "Aucune facture n'est en retard, retenue ou refusée.",
       },
       trials: {
         title: 'Essais qui se terminent',

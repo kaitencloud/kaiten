@@ -167,6 +167,7 @@ export const INTEGRATION_CHECKS = [
   'silentInstances',
   'zonesBehind',
   'tokensExpiring30d',
+  'instancesNotHealthy',
 ] as const;
 
 type AttentionCheck =

@@ -25,7 +25,7 @@ const FEED_LIMIT = 300;
 
 // What is sold and to whom it is opened. An add-on or a voucher held by an instance is
 // the customer's (`INSTANCE_VOUCHER_REDEEMED`), not the catalogue's.
-const OFFER = /^(ADDON|ENTITLEMENT|FEATURE_FLAG|LICENSE|VOUCHER)_/;
+const OFFER = /^(ADDON|ENTITLEMENT|FEATURE|LICENSE|VOUCHER)_/;
 const CUSTOMER =
   /^CUSTOMER_|^INSTANCE_(ADDON|ENTITLEMENT_EXCEPTION|VOUCHER)_|BILLING|PAYMENT|CHECKOUT/;
 const MONEY = /BILLING|INVOICE|PAYMENT|CHECKOUT/;

@@ -915,7 +915,7 @@ export default {
         composed: 'composed {{date}}',
         more_one: '{{count}} more, from the lines above',
         more_other: '{{count}} more, from the lines above',
-        empty: 'No invoice is waiting for you.',
+        empty: 'No invoice is overdue, held or refused.',
       },
       trials: {
         title: 'Trials ending',
