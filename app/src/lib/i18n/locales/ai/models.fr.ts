@@ -1,7 +1,5 @@
 // AI.Models (fr). Owned by lot L9 (models); spread into fr.ts.
 export default {
-  identity: 'Identité',
-  provider: 'Détails fournisseur',
   slugHelp: 'Utilisez des lettres minuscules, chiffres et tirets.',
   slugLocked: 'L’identifiant ne peut plus changer après la création.',
   modalityLocked: 'La modalité ne peut plus changer après la création.',
@@ -9,14 +7,12 @@ export default {
     'Modèles que vos licences peuvent autoriser via les règles de conversion des crédits.',
   search: 'Rechercher des modèles',
   searchPlaceholder: 'Nom, identifiant, fournisseur, modalité ou état',
-  count: '{{count}} modèles sur {{total}}',
   empty: 'Aucun modèle. Créez-en un pour configurer les tarifs en crédits.',
   noMatches:
     'Aucun modèle ne correspond. Essayez un autre nom, fournisseur ou état.',
   loading: 'Chargement du catalogue de modèles…',
   vendorCost: 'Coût fournisseur',
   rules: 'Règles',
-  allStatuses: 'Tous les états',
   cost: {
     tokens: '{{input}} $ en entrée · {{output}} $ en sortie / 1 M de jetons',
     inputOnly: '{{input}} $ / 1 M de jetons d’entrée',
@@ -53,6 +49,7 @@ export default {
   },
   title: 'Modèles',
   create: 'Créer un modèle',
+  new: 'Nouveau modèle',
   edit: 'Modifier le modèle',
   externalIds: 'Identifiants fournisseur (un par ligne)',
   modelImpact:

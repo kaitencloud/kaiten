@@ -17,7 +17,7 @@ export function AiCatalogueLayout({
   if (!access.available) return null;
   return (
     <AiNavigationProvider context={context}>
-      <div className="space-y-5">
+      <div className="flex h-full min-h-0 flex-col gap-5">
         <BackToEntitlement />
         <AiAvailability
           access={access}

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
-import type { Model } from '@/api-client';
 import type { RateCardLicense } from '@/domains/ai-credits';
-import { filterModels, ruleCountsByModel, vendorCostSummary } from '../model-list-model';
+import { ruleCountsByModel, vendorCostSummary } from '../model-list-model';
 
 describe('vendorCostSummary', () => {
   it('shows token costs per million tokens, by an exact shift of the decimal', () => {
@@ -40,29 +39,5 @@ describe('ruleCountsByModel', () => {
     expect(counts.get('sonnet')).toBe(1);
     expect(counts.has('opus')).toBe(false);
     expect(counts.size).toBe(2);
-  });
-});
-
-describe('filterModels', () => {
-  const models = [
-    { name: 'GPT-5', slug: 'gpt-5', vendor: 'OpenAI', status: 'ACTIVE' },
-    { name: 'Whisper', slug: 'whisper-large-v3', vendor: 'OpenAI', status: 'ARCHIVED' },
-    { name: 'Voyage 3', slug: 'voyage-3', vendor: 'Voyage AI', status: 'ACTIVE' },
-  ] as Model[];
-  const labels = (model: Model) => [model.status === 'ARCHIVED' ? 'Archivé' : 'Actif'];
-  const slugs = (search: string, status: 'all' | Model['status']) =>
-    filterModels(models, { labels, search, status }).map((model) => model.slug);
-
-  it('keeps one status, or all of them', () => {
-    expect(slugs('', 'all')).toHaveLength(3);
-    expect(slugs('', 'ARCHIVED')).toEqual(['whisper-large-v3']);
-    expect(slugs('', 'DEPRECATED')).toEqual([]);
-  });
-
-  it('searches the name, the slug, the vendor and the labels shown, together with the status', () => {
-    expect(slugs('openai', 'all')).toEqual(['gpt-5', 'whisper-large-v3']);
-    expect(slugs('openai', 'ACTIVE')).toEqual(['gpt-5']);
-    expect(slugs('archivé', 'all')).toEqual(['whisper-large-v3']);
-    expect(slugs(' VOYAGE ', 'all')).toEqual(['voyage-3']);
   });
 });

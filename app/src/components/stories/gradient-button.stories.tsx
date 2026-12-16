@@ -35,3 +35,16 @@ export const LinkAction: Story = {
     to: '/',
   },
 };
+
+/** A link with its search, as the Models page gives `New model` the entitlement it was opened from. */
+export const LinkWithSearch: Story = {
+  render: () => (
+    <GradientButton
+      label="New model"
+      link={{
+        to: '/ai/models/new',
+        search: { entitlementSlug: 'ai-credits' },
+      }}
+    />
+  ),
+};
