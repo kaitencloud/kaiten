@@ -12,6 +12,7 @@ export {
   LastActivityText,
   NoActivityInWindow,
 } from './components/last-activity-text';
+export { SignalBadges } from './components/signal-badges';
 export { StandingPeriodControl } from './components/standing-period-control';
 export { TermEndCell } from './components/term-end-cell';
 export {

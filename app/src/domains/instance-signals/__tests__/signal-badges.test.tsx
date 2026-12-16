@@ -1,10 +1,10 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vite-plus/test';
-import { watchCustomers } from '@/domains/instance-signals';
+import { watchCustomers } from '../logic/customer-watch';
 import { watched, watchSignals, WATCH_INSTANCES } from '@/test-fixtures/customer-watch-fixtures';
 import { reading, signalsOf } from '@/test-fixtures/instance-signals-fixtures';
 import { useBillingTexts } from '@/test-fixtures/billing-test-support';
-import { SignalBadges } from '../signal-badges';
+import { SignalBadges } from '../components/signal-badges';
 
 useBillingTexts();
 

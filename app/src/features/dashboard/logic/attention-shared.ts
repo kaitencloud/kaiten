@@ -1,10 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { HealthItemId, HealthLink } from '@/domains/billing';
-import type {
-  DashboardLicenseEnding,
-  DashboardMeter,
-  DashboardSummary,
-} from '@/api-client';
+import { getInstanceStatusLabel } from '@/domains/customer-management';
+import type { DashboardMeter, DashboardSummary, Instance } from '@/api-client';
 import type { DashboardRange } from '../search';
 import { daysUntil, formatQuantity } from './format';
 
@@ -67,7 +64,7 @@ export function pushNotHealthy(
       title: t('Pages.Dashboard.attention.lines.notHealthy.title', {
         instance: item.instanceName,
         customer: item.customerName,
-        status: (item.status ?? '').toLowerCase(),
+        status: getInstanceStatusLabel(t, item.status as Instance['status']),
       }),
       detail: t('Pages.Dashboard.attention.lines.notHealthy.detail'),
       action: {
@@ -144,29 +141,6 @@ export function billingStatusLabel(
   return key === 'other'
     ? t('Pages.Dashboard.comingUp.other', { status })
     : t(`Pages.Dashboard.comingUp.${key}`);
-}
-
-const AT_RISK_STATUSES = ['CANCELED', 'INCOMPLETE', 'PAST_DUE'];
-
-/**
- * The Licenses ending whose subscription puts the renewal in doubt: none, one
- * that ends with its period, or one canceled, never completed or past due.
- * Without `read:billing` the API leaves every status blank and also leaves out
- * the `billing` block: that blank says nothing about the subscription, so no
- * License is at risk on its strength.
- */
-export function licensesEndingAtRisk(
-  summary: DashboardSummary,
-): DashboardLicenseEnding[] {
-  if (summary.billing === undefined) {
-    return [];
-  }
-  return summary.licenses.ending.items.filter(
-    (item) =>
-      !item.billingStatus ||
-      item.cancelAtPeriodEnd ||
-      AT_RISK_STATUSES.includes(item.billingStatus),
-  );
 }
 
 /** The checks of the billing health the Customers view repeats: what a customer owes. */

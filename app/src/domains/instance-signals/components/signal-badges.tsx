@@ -14,13 +14,13 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 import {
   type CustomerSignal,
   WATCH_SIGNAL_TONE,
   type WatchSignalKind,
   type WatchTone,
-} from '@/domains/instance-signals';
-import { cn } from '@/lib/utils';
+} from '../logic/customer-watch';
 
 const ICONS = {
   archivedVersion: Archive,

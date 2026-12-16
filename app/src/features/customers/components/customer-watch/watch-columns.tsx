@@ -5,6 +5,7 @@ import {
   STATUS_SEVERITY,
   termSortKey,
   dateSortKey,
+  SignalBadges,
   WATCH_SIGNAL_TONE,
   type WatchSignalKind,
 } from '@/domains/instance-signals';
@@ -18,7 +19,6 @@ import {
   StatusCell,
   TermCell,
 } from './watch-cells';
-import { SignalBadges } from './signal-badges';
 import type { WatchEntry } from './watch-entries';
 
 const COLUMNS = 'Pages.Customers.Watch.columns';

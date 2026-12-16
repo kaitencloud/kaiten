@@ -720,7 +720,7 @@ export default {
             action: 'Instances',
           },
           notHealthy: {
-            title: '{{instance}} de {{customer}} est {{status}}',
+            title: '{{instance}} de {{customer}} : {{status}}',
             detail: "Statut posé sur l'instance",
             action: "Ouvrir l'instance",
           },
@@ -737,6 +737,13 @@ export default {
             noDefault: "la famille n'a pas de version publiée par défaut",
             defaultIs: '{{name}} est la version par défaut',
             action: 'Changer de licence',
+          },
+          cardsExpiring: {
+            title_one: '{{count}} carte de paiement expire dans les 30 jours',
+            title_other:
+              '{{count}} cartes de paiement expirent dans les 30 jours',
+            detail: "Annoncées dans la piste d'audit, 30 jours avant",
+            action: "Piste d'audit",
           },
           archivedVersion: {
             title_one:
@@ -881,28 +888,14 @@ export default {
         empty:
           "Pas encore d'instance. Créez un client, puis une instance sous une licence, et ce tableau se remplit de ce que Kaiten enregistre.",
       },
-      signals: {
-        growthTitle: 'Signaux de croissance',
-        growthDescription: "Les clients qui ont dépassé ce qu'ils ont acheté.",
-        riskTitle: 'Signaux de risque',
-        riskDescription:
-          'Les clients qui pourraient ne pas rester le trimestre prochain.',
-        empty: 'Rien à signaler sur la période.',
-        upgrade: '{{customer}} · {{entitlement}} sur {{license}}',
-        upgradeDetail: '{{used}} sur {{max}} · {{instance}}',
-        archived: '{{customer}} · {{license}} est archivée',
-        archivedDetail: 'Version {{version}} · {{default}} · {{instance}}',
-        silent: '{{customer}} · {{instance}} est silencieuse',
-        ending: '{{customer}} · la licence se termine {{when}}',
-        endingDetail: "{{license}} · {{instance}} · pas d'abonnement",
-        rules: {
-          atLimit: 'Règle : à une limite ferme',
-          nearLimit: "Règle : au-dessus du seuil d'alerte",
-          archived: 'Règle : sur une version archivée',
-          silent: 'Règle : aucune activité {{window}}',
-          ending: 'Règle : licence qui se termine sans abonnement',
-        },
-        open: 'Ouvrir',
+      toWatch: {
+        title: 'Clients à surveiller',
+        description:
+          "Les clients où il y a quelque chose à faire ou à regarder, les plus urgents d'abord.",
+        viewAll: 'À surveiller',
+        more_one: '{{count}} autre client à surveiller',
+        more_other: '{{count}} autres clients à surveiller',
+        empty: 'Rien à signaler chez vos clients.',
       },
       licenseMix: {
         title: 'Qui tourne sur quoi',

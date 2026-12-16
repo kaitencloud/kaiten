@@ -7,6 +7,7 @@ import {
   pushNotHealthy,
 } from './attention-shared';
 import { activityWindows, windowPhrase } from './activity';
+import { neverEvaluatedLines } from './attention-offer';
 import { listNames } from './format';
 
 /**
@@ -131,6 +132,7 @@ export function buildIntegrationAttention(
       },
     });
   }
+  lines.push(...neverEvaluatedLines(summary, t, locale));
   pushNotHealthy(lines, summary, t);
   return lines;
 }

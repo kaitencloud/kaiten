@@ -77,6 +77,21 @@ export function buildCustomersAttention(
         lines.push(healthLine(item, t, locale));
       }
     });
+    if (health.paymentMethodsExpiring30d > 0) {
+      lines.push({
+        id: 'billing-cardsExpiring',
+        tone: 'warning',
+        count: health.paymentMethodsExpiring30d,
+        title: t('Pages.Dashboard.attention.lines.cardsExpiring.title', {
+          count: health.paymentMethodsExpiring30d,
+        }),
+        detail: t('Pages.Dashboard.attention.lines.cardsExpiring.detail'),
+        action: {
+          label: t('Pages.Dashboard.attention.lines.cardsExpiring.action'),
+          to: '/audit-trail',
+        },
+      });
+    }
   }
 
   a.archivedVersions.items.slice(0, TOP).forEach((item) => {

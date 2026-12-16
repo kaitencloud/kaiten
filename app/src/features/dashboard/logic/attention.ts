@@ -3,7 +3,12 @@
 export { billingQuietChecks, buildBillingAttention } from './attention-billing';
 export { buildCustomersAttention } from './attention-customers';
 export { buildIntegrationAttention } from './attention-integration';
-export { buildOfferAttention, offerQuietChecks } from './attention-offer';
+export {
+  buildOfferAttention,
+  flagsQuietChecks,
+  neverEvaluated,
+  offerQuietChecks,
+} from './attention-offer';
 export {
   type AttentionAction,
   type AttentionLine,
@@ -16,5 +21,4 @@ export {
   quietChecks,
   instanceEntitlementsPath,
   instancePath,
-  licensesEndingAtRisk,
 } from './attention-shared';

@@ -11,10 +11,10 @@ import {
 import { activeDefinition, activityWindows } from '../logic/activity';
 import { AttentionCard } from './attention-card';
 import { ComingUpCard } from './coming-up-card';
+import { CustomersToWatchCard } from './customers-to-watch-card';
 import { type Figure, FiguresRow } from './figures-row';
 import { FleetCard } from './fleet-card';
 import { RecentChangesCard } from './recent-changes-card';
-import { SignalsCards } from './signals-cards';
 
 type CustomersViewProps = {
   summary: DashboardSummary;
@@ -161,11 +161,13 @@ export function CustomersView({
         locale={locale}
         windows={activityWindows(summary)}
       />
-      <SignalsCards summary={summary} />
-      <ComingUpCard
-        ending={summary.licenses.ending}
-        billingVisible={summary.billing !== undefined}
-      />
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <CustomersToWatchCard range={summary.range.range} />
+        <ComingUpCard
+          ending={summary.licenses.ending}
+          billingVisible={summary.billing !== undefined}
+        />
+      </div>
       <RecentChangesCard view="customers" locale={locale} />
     </div>
   );

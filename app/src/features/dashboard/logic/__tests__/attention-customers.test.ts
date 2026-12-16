@@ -153,6 +153,22 @@ describe('the customers attention, with the health of billing', () => {
   });
 });
 
+describe('the customers attention, with cards about to expire', () => {
+  it('says how many, after what is already late', () => {
+    const lines = buildCustomersAttention(
+      summaryWith({}),
+      t,
+      'en',
+      health({ overdueInvoices: 1, paymentMethodsExpiring30d: 2 }),
+    );
+
+    expect(lines.map(({ count, id, tone }) => [id, tone, count])).toEqual([
+      ['billing-overdue', 'destructive', 1],
+      ['billing-cardsExpiring', 'warning', 2],
+    ]);
+  });
+});
+
 describe('the customers attention, in order', () => {
   it('reads the checks in the order of the card', () => {
     const summary = summaryWith({

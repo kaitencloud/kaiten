@@ -18,10 +18,55 @@ const archivedInUse = (summary: DashboardSummary) =>
   );
 
 /** The flags that are on and that nothing evaluated, as the flags page counts them. */
-const neverEvaluated = (summary: DashboardSummary) =>
+export const neverEvaluated = (summary: DashboardSummary) =>
   (summary.featureFlags?.perFlag ?? []).filter(
     (flag) => flag.enabled && flag.evaluations === 0,
   );
+
+/** One line for the flags nobody evaluates, and none when there is none. */
+export function neverEvaluatedLines(
+  summary: DashboardSummary,
+  t: TFunction,
+  locale: string,
+): AttentionLine[] {
+  const unused = neverEvaluated(summary);
+  if (unused.length === 0) {
+    return [];
+  }
+  const windows = activityWindows(summary);
+  const names = unused.slice(0, TOP).map((flag) => flag.name);
+  if (unused.length > TOP) {
+    names.push(
+      t('Pages.Dashboard.attention.more', { count: unused.length - TOP }),
+    );
+  }
+  return [
+    {
+      id: 'never-evaluated',
+      tone: 'info',
+      count: unused.length,
+      title: t(`${LINES}.neverEvaluated.title`, {
+        count: unused.length,
+        window: windowPhrase(t, windows.auditTrail, windows.period),
+      }),
+      detail: listNames(names, locale),
+      action: {
+        label: t(`${LINES}.neverEvaluated.action`),
+        search: { range: summary.range.range, signal: 'never-evaluated' },
+        to: '/feature-flags',
+      },
+    },
+  ];
+}
+
+/** What is checked of the flags, to name when it finds nothing: no word for a session that may not read them. */
+export const flagsQuietChecks = (
+  summary: DashboardSummary,
+  t: TFunction,
+): string[] =>
+  summary.featureFlags && neverEvaluated(summary).length === 0
+    ? [t('Pages.Dashboard.attention.checks.neverEvaluated')]
+    : [];
 
 /**
  * The attention lines of the Offer view: one per archived version still in use, with
@@ -54,31 +99,7 @@ export function buildOfferAttention(
       };
     },
   );
-  const unused = neverEvaluated(summary);
-  if (unused.length > 0) {
-    const windows = activityWindows(summary);
-    const names = unused.slice(0, TOP).map((flag) => flag.name);
-    if (unused.length > TOP) {
-      names.push(
-        t('Pages.Dashboard.attention.more', { count: unused.length - TOP }),
-      );
-    }
-    lines.push({
-      id: 'never-evaluated',
-      tone: 'info',
-      count: unused.length,
-      title: t(`${LINES}.neverEvaluated.title`, {
-        count: unused.length,
-        window: windowPhrase(t, windows.auditTrail, windows.period),
-      }),
-      detail: listNames(names, locale),
-      action: {
-        label: t(`${LINES}.neverEvaluated.action`),
-        search: { range: summary.range.range, signal: 'never-evaluated' },
-        to: '/feature-flags',
-      },
-    });
-  }
+  lines.push(...neverEvaluatedLines(summary, t, locale));
   return lines;
 }
 
@@ -91,8 +112,5 @@ export function offerQuietChecks(
   if (archivedInUse(summary).length === 0) {
     labels.push(t('Pages.Dashboard.attention.checks.archivedVersions'));
   }
-  if (summary.featureFlags && neverEvaluated(summary).length === 0) {
-    labels.push(t('Pages.Dashboard.attention.checks.neverEvaluated'));
-  }
-  return labels;
+  return [...labels, ...flagsQuietChecks(summary, t)];
 }

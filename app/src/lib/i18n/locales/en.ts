@@ -693,7 +693,7 @@ export default {
             action: 'Instances',
           },
           notHealthy: {
-            title: '{{instance}} of {{customer}} is {{status}}',
+            title: '{{instance}} of {{customer}}: {{status}}',
             detail: 'Status set on the instance',
             action: 'Open the instance',
           },
@@ -709,6 +709,12 @@ export default {
             noDefault: 'the family has no published default version',
             defaultIs: '{{name}} is the default version',
             action: 'Change the License',
+          },
+          cardsExpiring: {
+            title_one: '{{count}} payment card expires within 30 days',
+            title_other: '{{count}} payment cards expire within 30 days',
+            detail: 'Announced in the audit trail, 30 days before each',
+            action: 'Audit trail',
           },
           archivedVersion: {
             title_one: '{{license}} is archived and {{count}} instance runs it',
@@ -849,27 +855,14 @@ export default {
         empty:
           'No instance yet. Create a customer, then an instance under a License, and this table fills from what Kaiten records.',
       },
-      signals: {
-        growthTitle: 'Growth signals',
-        growthDescription: 'Customers who have outgrown what they bought.',
-        riskTitle: 'Risk signals',
-        riskDescription: 'Customers who may not be with you next quarter.',
-        empty: 'Nothing to report over the period.',
-        upgrade: '{{customer}} · {{entitlement}} on {{license}}',
-        upgradeDetail: '{{used}} of {{max}} · {{instance}}',
-        archived: '{{customer}} · {{license}} is archived',
-        archivedDetail: 'Version {{version}} · {{default}} · {{instance}}',
-        silent: '{{customer}} · {{instance}} is silent',
-        ending: '{{customer}} · License ends {{when}}',
-        endingDetail: '{{license}} · {{instance}} · no subscription',
-        rules: {
-          atLimit: 'Rule: at a hard limit',
-          nearLimit: 'Rule: above the warning threshold',
-          archived: 'Rule: on an archived version',
-          silent: 'Rule: no activity {{window}}',
-          ending: 'Rule: License ending without a subscription',
-        },
-        open: 'Open',
+      toWatch: {
+        title: 'Customers to watch',
+        description:
+          'The customers with something to act on or to look at, the most urgent first.',
+        viewAll: 'To watch',
+        more_one: '{{count}} more customer to watch',
+        more_other: '{{count}} more customers to watch',
+        empty: 'Nothing to report on any customer.',
       },
       licenseMix: {
         title: 'Who runs what',
