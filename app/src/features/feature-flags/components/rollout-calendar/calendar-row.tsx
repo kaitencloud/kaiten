@@ -1,4 +1,3 @@
-import { CalendarFlagLink } from './calendar-flag-link';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -10,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { axisPosition, type CalendarAxis } from './calendar-axis';
 import { STATE_ICONS } from './calendar-counts';
 import {
+  FlagLink,
   type CalendarRow,
   rolloutDetails,
   sourceName,
@@ -51,7 +51,7 @@ export function RolloutCalendarRow({
       data-state={row.state}
     >
       <th scope="row" className="p-4 text-left font-normal">
-        <CalendarFlagLink flag={row.flag} />
+        <FlagLink flag={row.flag} />
         <p className="mt-1 text-xs text-muted-foreground">{name}</p>
       </th>
       <td className="p-4">

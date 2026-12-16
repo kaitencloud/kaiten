@@ -1,6 +1,6 @@
-import { CalendarFlagLink } from './calendar-flag-link';
 import { useTranslation } from 'react-i18next';
 import {
+  FlagLink,
   disabledSourceText,
   type FixedSplit,
   formatCalendarDate,
@@ -21,7 +21,7 @@ export function CalendarLists({ calendar }: { calendar: RolloutCalendarData }) {
         className="flex flex-wrap items-baseline justify-between gap-2 border-t py-3 text-sm"
       >
         <span>
-          <CalendarFlagLink flag={event.row.flag} />
+          <FlagLink flag={event.row.flag} />
           <span className="block text-xs text-muted-foreground">
             {sourceName(event.row, t)}
           </span>
@@ -44,7 +44,7 @@ export function CalendarLists({ calendar }: { calendar: RolloutCalendarData }) {
       .join(' · ');
     return (
       <li key={split.key} className="border-t py-3 text-sm">
-        <CalendarFlagLink flag={split.flag} />
+        <FlagLink flag={split.flag} />
         <p className="text-xs text-muted-foreground">{sourceName(split, t)}</p>
         <p>{shares || t('Pages.FeatureFlags.Calendar.noShares')}</p>
         {split.disabled ? (

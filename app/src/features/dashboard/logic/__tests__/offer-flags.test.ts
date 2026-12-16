@@ -44,12 +44,13 @@ describe('the flags to review', () => {
   ];
   const review = (
     evaluationOf?: Parameters<typeof flagsToReview>[1]['evaluationOf'],
+    vouchers: Parameters<typeof flagsToReview>[1]['vouchers'] = [],
   ) =>
     flagsToReview(flags, {
       evaluationOf,
       locale: 'en',
       now,
-      vouchers: [],
+      vouchers,
     }).map((reading) => [reading.flag.slug, reading.signals]);
 
   it('keeps what leaves something to do, the most pressing first, and drops the rest', () => {
@@ -68,6 +69,10 @@ describe('the flags to review', () => {
 
   it('does not take a missing count for a zero', () => {
     expect(review().map(([slug]) => slug)).toEqual(['finished', 'no-rule']);
+  });
+
+  it('does not call a variant unused when a voucher it could not read may serve it', () => {
+    expect(review(undefined, null).map(([slug]) => slug)).toEqual(['finished']);
   });
 });
 

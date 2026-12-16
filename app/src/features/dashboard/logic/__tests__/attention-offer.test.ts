@@ -40,6 +40,7 @@ describe('the offer attention', () => {
         version('pro-v3', 'PUBLISHED', 5, true),
       ]),
       t,
+      'en',
     );
 
     expect(lines).toMatchObject([
@@ -61,6 +62,7 @@ describe('the offer attention', () => {
         7,
       ),
       t,
+      'en',
     );
 
     expect(lines).toMatchObject([
@@ -76,6 +78,22 @@ describe('the offer attention', () => {
     ]);
     // The days the trail keeps, not the period asked for.
     expect(lines[0].title).toContain('lastDays');
+  });
+
+  it('names three flags and counts the rest', () => {
+    const [line] = buildOfferAttention(
+      offerSummary(
+        [],
+        ['a', 'b', 'c', 'd', 'e'].map((name) => flag(name, true, 0)),
+      ),
+      t,
+      'en',
+    );
+
+    expect(line.count).toBe(5);
+    expect(line.detail).toBe(
+      'a, b, c, and Pages.Dashboard.attention.more {"count":2}',
+    );
   });
 
   it('names the checks that found nothing, and not the flags it could not read', () => {

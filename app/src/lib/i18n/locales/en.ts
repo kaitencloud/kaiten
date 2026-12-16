@@ -618,7 +618,7 @@ export default {
         customersDescription:
           'What your customers need a decision on today. Each line opens where you act on it.',
         offerDescription:
-          'What to tidy up in what you sell and in who it is opened to. Each line opens where you act on it.',
+          'License versions and flags that need tidying up. Each line opens where you act on it.',
         integrationDescription:
           'Checks on the integration, run on read. Each line opens where you act on it.',
         billingDescription: 'What is late, held or out of step in billing.',
@@ -637,7 +637,7 @@ export default {
           instancesNotHealthy: 'instance status',
           licensesEnding30d: 'Licenses ending (30 d)',
           archivedVersions: 'archived versions',
-          neverEvaluated: 'flags nobody evaluates',
+          neverEvaluated: 'flags with no evaluation recorded',
           tokensExpiring30d: 'tokens expiring (30 d)',
           zonesBehind: 'zones behind',
           latePayments: 'late payments',
@@ -961,7 +961,7 @@ export default {
           'Flags with something to clean up or to fix, the most pressing first.',
         more_one: '{{count}} more to review',
         more_other: '{{count}} more to review',
-        empty: 'No flag has anything to clean up.',
+        empty: 'Nothing to clean up or fix.',
       },
       rollouts: {
         title: 'Rollouts',
@@ -1007,7 +1007,7 @@ export default {
       changes: {
         title: 'Recent changes',
         customersDescription:
-          'Customers, exceptions, redeemed vouchers and subscriptions.',
+          'Customers, exceptions, vouchers and subscriptions.',
         offerDescription:
           'Licenses, entitlements, flags, add-ons and vouchers.',
         integrationDescription: 'Instances, releases, flags and tokens.',

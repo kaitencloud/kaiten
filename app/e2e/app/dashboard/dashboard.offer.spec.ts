@@ -1,13 +1,11 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../_support/app-test';
 import { startInLanguage } from '../_support/language';
-import { installBillingAppMocks } from '../_support/mocks/install-billing-app-mocks';
 import { installDashboardAppMocks } from '../_support/mocks/install-dashboard-app-mocks';
 import { installFeatureFlagAppMocks } from '../_support/mocks/install-feature-flag-app-mocks';
 import { buildDashboardSummary } from '../_support/model/dashboard-summary';
 import { DashboardAppModel } from '../_support/model/dashboard-app-model';
 import {
-  createDashboardBillingModel,
   createDashboardFlagsModel,
   createDashboardReadModel,
 } from './dashboard.scenarios';
@@ -83,13 +81,12 @@ test.describe('dashboard offer', () => {
     await expect(page.getByTestId('dashboard-rollouts')).toHaveCount(0);
   });
 
-  test('on a phone in French the cards keep to the screen, and the last tab a link opens is in sight', async ({
+  test('on a phone in French the cards keep to the screen', async ({
     page,
   }) => {
     await page.setViewportSize({ height: 800, width: 375 });
     await startInLanguage(page, 'fr');
     await installShop(page);
-    await installBillingAppMocks(page, createDashboardBillingModel());
     await page.goto('/dashboard?view=offer');
 
     await expect(page.getByTestId('dashboard-rollouts')).toContainText(
@@ -99,9 +96,5 @@ test.describe('dashboard offer', () => {
       const box = await card.boundingBox();
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(375);
     }
-
-    await page.goto('/dashboard?view=billing');
-    // The count comes after the tab, and makes it wider.
-    await expect(tab(page, /^Facturation 3$/)).toBeInViewport({ ratio: 1 });
   });
 });

@@ -146,11 +146,10 @@ test.describe('dashboard billing', () => {
     await page.setViewportSize({ height: 800, width: 375 });
     await startInLanguage(page, 'fr');
     await installShop(page);
-    await page.goto('/dashboard');
-
-    await tab(page, /^Facturation/).click();
-    await expect(page).toHaveURL(/view=billing$/);
-    await expect(tab(page, /^Facturation/)).toBeInViewport({ ratio: 1 });
+    // The last of four tabs, off the screen until it is brought into sight; its count
+    // comes after it and makes it wider.
+    await page.goto('/dashboard?view=billing');
+    await expect(tab(page, /^Facturation 3$/)).toBeInViewport({ ratio: 1 });
     await expect(
       page.getByTestId('dashboard-attention').getByText('À traiter'),
     ).toBeVisible();

@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { ArrowRight } from 'lucide-react';
+import { Archive, ArrowRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DashboardLicenseFamilyMix } from '@/api-client';
 import {
@@ -80,9 +80,22 @@ export function LicenseMixCard({ mix }: { mix: DashboardLicenseFamilyMix[] }) {
                           VERSION_FILL[fillOf(version)],
                         )}
                         style={{ flex: version.instances }}
-                        title={`${version.name} · v${version.version}`}
+                        title={`${version.name} · v${version.version} · ${t(`Pages.Dashboard.licenseMix.${fillOf(version)}`)}`}
                       >
-                        v{version.version} · {version.instances}
+                        <span>
+                          {version.lifecycleState === 'ARCHIVED' ? (
+                            <Archive
+                              className="mr-1 inline size-3 align-[-2px]"
+                              aria-hidden
+                            />
+                          ) : null}
+                          v{version.version} · {version.instances}
+                          {/* The colour says it to the eye alone. */}
+                          <span className="sr-only">
+                            {' '}
+                            {t(`Pages.Dashboard.licenseMix.${fillOf(version)}`)}
+                          </span>
+                        </span>
                       </span>
                     ))}
                   <span

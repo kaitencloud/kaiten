@@ -3,13 +3,13 @@
 // rollouts of a set of flags. Pure readings of the configuration, with the
 // evaluations and the vouchers the caller brings: no CEL is evaluated. Keep imports
 // to this module going through this barrel (module public API), never via subpaths.
+export { FlagLink } from './components/flag-link';
 export { FlagSignalBadges } from './components/flag-signal-badges';
 export {
   type FlagEvaluation,
   readFlagEvaluations,
 } from './logic/flag-evaluations';
 export {
-  type DatedRollout,
   flagLadder,
   type FlagServing,
   type RolloutState,
@@ -37,7 +37,6 @@ export {
   type RolloutCalendarData,
   type UpcomingEvent,
   upcomingRollouts,
-  utcDaysBetween,
 } from './logic/rollout-calendar';
 export {
   disabledSourceText,

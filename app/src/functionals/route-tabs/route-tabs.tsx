@@ -71,9 +71,9 @@ export function RouteTabs({
   const listRef = useRef<HTMLDivElement>(null);
 
   // Where the tabs are wider than the screen and the page lets them slide, the one it
-  // is on is brought into sight: a link may open the last. Again when the counts come,
-  // as they make the tabs wider.
-  const counts = tabs.map((tab) => tab.count).join();
+  // is on is brought into sight: a link may open the last. Again when a count comes or
+  // goes, which changes the widths, and not when one changes: the reader may have slid them.
+  const counted = tabs.map((tab) => tab.count !== undefined).join();
   useLayoutEffect(() => {
     const list = listRef.current;
     const active = list?.querySelector<HTMLElement>('[aria-current="page"]');
@@ -81,7 +81,7 @@ export function RouteTabs({
       list.scrollLeft =
         active.offsetLeft - (list.clientWidth - active.offsetWidth) / 2;
     }
-  }, [activeTabId, counts]);
+  }, [activeTabId, counted]);
 
   return (
     <div className={cn('mt-6', className)}>

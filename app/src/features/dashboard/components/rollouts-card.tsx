@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/card';
 import {
   type CalendarRow,
+  FlagLink,
   sourceName,
   standingText,
 } from '@/domains/flag-signals';
@@ -24,14 +25,10 @@ export function RolloutsCard({ rollouts }: { rollouts: CalendarRow[] }) {
   function renderRollout(row: CalendarRow) {
     return (
       <li key={row.key} className="py-2.5 first:pt-0 last:pb-0">
-        <Link
-          to="/feature-flags/$featureFlagSlug"
-          params={{ featureFlagSlug: row.flag.slug ?? row.flag.id ?? '' }}
-          aria-label={`${row.flag.name}, ${sourceName(row, t)}`}
-          className="font-medium hover:underline"
-        >
-          {row.flag.name}
-        </Link>
+        <FlagLink
+          flag={row.flag}
+          label={`${row.flag.name}, ${sourceName(row, t)}`}
+        />
         <p className="text-sm">{standingText(row, t)}</p>
         <p className="text-xs text-muted-foreground">{sourceName(row, t)}</p>
       </li>
@@ -50,7 +47,7 @@ export function RolloutsCard({ rollouts }: { rollouts: CalendarRow[] }) {
         <Link
           to="/feature-flags"
           search={{ view: 'calendar' }}
-          className="inline-flex items-center gap-1 text-sm font-medium text-primary-subtle-foreground"
+          className="inline-flex shrink-0 items-center gap-1 text-sm font-medium whitespace-nowrap text-primary-subtle-foreground"
         >
           {t('Pages.Dashboard.rollouts.viewAll')}
           <ArrowRight className="size-3.5" aria-hidden />

@@ -7,6 +7,7 @@ What the console says of a feature flag beyond what the flag is: what it serves 
 ```txt
 app/src/domains/flag-signals/
 ├── components/
+│   ├── flag-link.tsx           # the name of a flag, as a link to its page
 │   └── flag-signal-badges.tsx  # the named signals and their explanations
 ├── logic/
 │   ├── flag-serving.ts         # what a rule or a default serves at an instant
@@ -21,7 +22,7 @@ app/src/domains/flag-signals/
 
 - **An instant is given, never read.** Each function takes a `Date`; a page captures one when it opens.
 - **A signal has one predicate and one weight** (`SIGNALS`). The count of a filter and the rows it keeps come from the same predicate. [Feature flags](../../features/feature-flags/README.md) says what each reading means.
-- **A missing read is not a zero.** Without the evaluations no flag is "never evaluated"; without the vouchers none is granted by one, and a variant only a voucher serves then reads as unused.
+- **A missing read is not a zero.** Without the evaluations no flag is "never evaluated"; without the vouchers none is granted by one, and a variant only a voucher serves then reads as unused: say so beside the signal, or leave it out, where the vouchers could not be read.
 
 ## Public API
 
@@ -29,4 +30,4 @@ app/src/domains/flag-signals/
 
 ## Tests
 
-`__tests__/`: `flag-serving.test.ts` and `dated-rollout.test.ts` (boundary instants, weights, defaults, disabled rules), `flag-signals.test.ts` (the policy, counts equal to the rows they filter to, rank ties). The calendar's reading is tested with the view that draws it, in `features/feature-flags/components/rollout-calendar/__tests__/`.
+`__tests__/`: `flag-serving.test.ts` and `dated-rollout.test.ts` (boundary instants, weights, defaults, disabled rules), `flag-signals.test.ts` (the policy, counts equal to the rows they filter to, rank ties), `rollout-calendar.test.ts` (the order of the rollouts, the days, the next thirty). The fixtures are `@/test-fixtures/rollout-fixtures`, which the calendar's view shares.

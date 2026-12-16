@@ -65,7 +65,7 @@ Each submodule follows the same layout, keeping only the folders it needs:
 
 - `variants/`: `components/`, `schemas/`, `types/`.
 - `targeting/`: `components/`, `hooks/` (`targeting/hooks/use-targeting-editor-support.ts`), `queries/`, `schemas/`, `types/`, `utils/`.
-- `rollout/`: `components/`, `logic/` (distribution editing and pure reading of serving strategies).
+- `rollout/`: `components/`, `logic/` (distribution editing).
 
 Text uses the `Pages.FeatureFlags.*` keys, plus `Features.Targeting.*` and `Features.Variants.*` for the submodules. See [i18n](../../../docs/02-conventions/i18n.md).
 
@@ -104,7 +104,7 @@ The calendar shows only its temporal counts: period and column controls, and the
 `state` is discarded outside the calendar.
 There is no historical replay: this reads the current configuration only.
 
-Implementation and tests are in `components/rollout-calendar/`. The date arithmetic
+The view and its tests are in `components/rollout-calendar/`. The date arithmetic
 and the reading of the dated rollouts are in `@/domains/flag-signals`, which the dashboard reads too.
 
 ### Scopes

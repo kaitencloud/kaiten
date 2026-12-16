@@ -642,7 +642,7 @@ export default {
         customersDescription:
           "Ce que vos clients demandent comme décision aujourd'hui. Chaque ligne ouvre l'endroit où agir.",
         offerDescription:
-          "Ce qu'il y a à ranger dans ce que vous vendez et dans ce que vous ouvrez. Chaque ligne ouvre l'endroit où agir.",
+          "Les versions de licence et les flags à ranger. Chaque ligne ouvre l'endroit où agir.",
         integrationDescription:
           "Des vérifications de l'intégration, faites à la lecture. Chaque ligne ouvre l'endroit où agir.",
         billingDescription:
@@ -662,7 +662,7 @@ export default {
           instancesNotHealthy: 'statut des instances',
           licensesEnding30d: 'licences qui se terminent (30 j)',
           archivedVersions: 'versions archivées',
-          neverEvaluated: "flags que personne n'évalue",
+          neverEvaluated: 'flags sans évaluation enregistrée',
           tokensExpiring30d: 'tokens qui expirent (30 j)',
           zonesBehind: 'zones en retard',
           latePayments: 'paiements en retard',
@@ -997,7 +997,7 @@ export default {
           "Les flags où il reste quelque chose à nettoyer ou à corriger, les plus pressants d'abord.",
         more_one: '{{count}} autre à revoir',
         more_other: '{{count}} autres à revoir',
-        empty: "Aucun flag n'a besoin d'être nettoyé.",
+        empty: 'Rien à nettoyer ni à corriger.',
       },
       rollouts: {
         title: 'Rollouts',
@@ -1043,8 +1043,8 @@ export default {
       changes: {
         title: 'Changements récents',
         customersDescription:
-          'Clients, exceptions, bons utilisés et abonnements.',
-        offerDescription: 'Licences, entitlements, flags, add-ons et bons.',
+          'Clients, exceptions, codes promo et abonnements.',
+        offerDescription: 'Licences, droits, flags, add-ons et codes promo.',
         integrationDescription: 'Instances, releases, flags et tokens.',
         billingDescription: 'Factures, paiements et abonnements.',
         empty: 'Aucun changement enregistré pour le moment.',

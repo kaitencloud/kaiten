@@ -14,7 +14,8 @@ export const DEFAULT_DASHBOARD_VIEW = 'customers' satisfies DashboardView;
 
 /**
  * What a link can open the dashboard on: the period its rates and lists cover
- * (`?range=7d|30d|90d`) and the view (`?view=customers|offer|integration|billing`). A value
+ * (`?range=7d|30d|90d`) and the view
+ * (`?view=customers|offer|integration|billing`). A value
  * that reads as neither falls back to the default rather than failing the
  * page; the route strips the defaults from the address, so `/dashboard` stays
  * `/dashboard`.

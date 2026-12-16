@@ -12,7 +12,7 @@ import { formatRolloutPercentage, rolloutCalendar, rolloutDetails, type RolloutS
 import { CalendarCounts } from '../calendar-counts';
 import { RolloutCalendarView } from '../rollout-calendar-view';
 import { useRolloutCalendar } from '../use-rollout-calendar';
-import { flag, FLAGS, NOW, ramp } from './calendar-fixtures';
+import { flag, FLAGS, NOW, ramp } from '@/test-fixtures/rollout-fixtures';
 
 vi.mock('@tanstack/react-router', () => createRouterModule(vi.fn()));
 useFixedDate(NOW);

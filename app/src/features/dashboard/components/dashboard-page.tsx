@@ -71,7 +71,7 @@ export function DashboardPage({
     billing: health.data ? buildBillingAttention(health.data, t, locale) : [],
     customers: buildCustomersAttention(summary, t, locale, health.data),
     integration: buildIntegrationAttention(summary, t, locale),
-    offer: buildOfferAttention(summary, t),
+    offer: buildOfferAttention(summary, t, locale),
   } satisfies Record<DashboardView, AttentionLine[]>;
 
   function renderView() {

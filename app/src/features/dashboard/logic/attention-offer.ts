@@ -1,7 +1,8 @@
 import type { TFunction } from 'i18next';
 import type { DashboardSummary } from '@/api-client';
 import { activityWindows, windowPhrase } from './activity';
-import type { AttentionLine } from './attention-shared';
+import { listNames } from './format';
+import { type AttentionLine, TOP } from './attention-shared';
 
 const LINES = 'Pages.Dashboard.attention.lines';
 
@@ -30,6 +31,7 @@ const neverEvaluated = (summary: DashboardSummary) =>
 export function buildOfferAttention(
   summary: DashboardSummary,
   t: TFunction,
+  locale: string,
 ): AttentionLine[] {
   const lines: AttentionLine[] = archivedInUse(summary).map(
     ({ family, version }) => {
@@ -55,6 +57,12 @@ export function buildOfferAttention(
   const unused = neverEvaluated(summary);
   if (unused.length > 0) {
     const windows = activityWindows(summary);
+    const names = unused.slice(0, TOP).map((flag) => flag.name);
+    if (unused.length > TOP) {
+      names.push(
+        t('Pages.Dashboard.attention.more', { count: unused.length - TOP }),
+      );
+    }
     lines.push({
       id: 'never-evaluated',
       tone: 'info',
@@ -63,7 +71,7 @@ export function buildOfferAttention(
         count: unused.length,
         window: windowPhrase(t, windows.auditTrail, windows.period),
       }),
-      detail: unused.map((flag) => flag.name).join(', '),
+      detail: listNames(names, locale),
       action: {
         label: t(`${LINES}.neverEvaluated.action`),
         search: { range: summary.range.range, signal: 'never-evaluated' },

@@ -21,7 +21,8 @@ type FlagsContext = {
   evaluationOf?: (slug: string) => FlagEvaluation | undefined;
   locale: string;
   now: Date;
-  vouchers: readonly Voucher[];
+  /** Null where there may be some that could not be read. */
+  vouchers: readonly Voucher[] | null;
 };
 
 /** The flags with something to clean up or to fix, ranked as the flags page ranks them. */
@@ -35,13 +36,16 @@ export function flagsToReview(
         evaluation: evaluationOf?.(flag.slug ?? ''),
         flag,
         now,
-        vouchers,
+        vouchers: vouchers ?? [],
       }),
     )
     .sort((a, b) => compareAttention(a, b, locale))
     .flatMap((reading) => {
-      const signals = reading.signals.filter((signal) =>
-        REVIEW_SIGNALS.includes(signal),
+      const signals = reading.signals.filter(
+        (signal) =>
+          REVIEW_SIGNALS.includes(signal) &&
+          // A voucher nobody could read may serve it: never ask to remove it.
+          (signal !== 'unused-variant' || vouchers !== null),
       );
       return signals.length > 0 ? [{ ...reading, signals }] : [];
     });
