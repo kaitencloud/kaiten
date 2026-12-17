@@ -34,16 +34,17 @@ type Account struct {
 }
 
 // CredentialChecker is implemented by an adapter that can validate a
-// connector's settings with a read-only call, before they are stored.
+// connector's settings with a read-only call, before they are stored. The
+// Ref names the organization, which a credential issued by OAuth is found by.
 type CredentialChecker interface {
-	CheckCredentials(ctx context.Context, settings any) (Account, error)
+	CheckCredentials(ctx context.Context, ref Ref) (Account, error)
 }
 
 // AccountVerifier is implemented by an adapter that can tell whether settings
 // reach the account a known provider customer lives in. A customer deleted in
 // the provider still proves the account; only "no such customer" disproves it.
 type AccountVerifier interface {
-	SameAccount(ctx context.Context, settings any, externalCustomerID string) (bool, error)
+	SameAccount(ctx context.Context, ref Ref, externalCustomerID string) (bool, error)
 }
 
 // ParsedSettings are a connector's stored settings as billing uses them.
@@ -63,6 +64,10 @@ type ConnectorBinding struct {
 	Adapter         Adapter
 	// Parse turns the stored settings into ParsedSettings.
 	Parse func(stored map[string]any) (ParsedSettings, error)
+	// Prepare derives the settings members the connector owns (readOnly in
+	// its schema) from a settings write, before it is checked; nil when it
+	// owns none.
+	Prepare func(merged, stored map[string]any) map[string]any
 }
 
 // Kind is the provider the binding configures.

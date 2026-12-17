@@ -121,9 +121,10 @@ func (h *UseCase) Execute(ctx context.Context, connectorName string, body schema
 	}
 
 	secretFields := common.SecretFields(connector.SettingsSchema)
+	readOnlyFields := common.ReadOnlyFields(connector.SettingsSchema)
 	settings := body.Settings
 	var stored map[string]any
-	if len(secretFields) > 0 || h.deps.Hooks.Has(normalizedName) {
+	if len(secretFields) > 0 || len(readOnlyFields) > 0 || h.deps.Hooks.Has(normalizedName) {
 		stored, err = h.store.Get(ctx, user.OrganizationID, normalizedName)
 		if err != nil && !errors.Is(err, connectorsettings.ErrNotFound) {
 			return nil, err
@@ -131,6 +132,13 @@ func (h *UseCase) Execute(ctx context.Context, connectorName string, body schema
 	}
 	if len(secretFields) > 0 {
 		settings = common.MergeStoredSecrets(settings, stored, secretFields)
+	}
+	// readOnly members are the server's: never taken from the body, kept as
+	// stored, and then derived by the connector's own rules.
+	settings = common.KeepServerOwned(settings, stored, readOnlyFields)
+	settings, err = h.deps.Hooks.For(normalizedName).PrepareSettings(ctx, user.OrganizationID, settings, stored)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := common.ValidateConnectorSettings(normalizedName, connector.SettingsSchema, settings, "UpdateConnectorSettings.InvalidPayloadSchema"); err != nil {
