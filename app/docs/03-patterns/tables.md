@@ -68,6 +68,8 @@ A page that shows the same data in more than one way, a table or a list of cards
 
 The toolbar is the same in every view of a page: the same top edge, the same switch and primary button, and the same gap to what is under it. That gap is one value for every list page, 16 px, and belongs to `FilterTableLayout` (`.Content` and `.Controls` carry it, `stacked` carries it above the toolbar): a page does not override it, and a list that is not a table (the cards of the licenses and the add-ons, the audit trail's feed, the matrix) uses the same parts. A page whose filters are labelled fields inside a panel (the access users) keeps the rhythm of its panel.
 
+The Webhooks Events page uses this pattern for Table and Matrix: `?view=matrix` compares events with webhooks from the same list read, and `?unheard=true` belongs only to that view. The matrix's row search is separate from the table's webhook search. Its read-only grid is `MatrixGrid` (`@/functionals/matrix-grid`), which pins the head and row headings and scrolls inside its own frame.
+
 The sections of an area (Customers, Instances and Checkouts; the tabs of a detail page) are pages of their own and are chosen with tabs (`RouteTabs`, `Tabs`). The question to ask is whether the other choice shows the same rows (a view) or other things (a section).
 
 ## Columns

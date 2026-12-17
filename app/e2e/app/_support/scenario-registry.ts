@@ -66,6 +66,7 @@ import {
   createWebhooksDeliveriesUnavailableModel,
   createWebhooksFormModel,
   createWebhooksLegacyHistoryModel,
+  createWebhooksMatrixModel,
   createWebhookWithOtherEventsModel,
   createWebhookWithoutFilterModel,
 } from '../webhooks/webhooks.scenarios';
@@ -488,6 +489,7 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   ],
   ['plan/createPlanUnavailableOnceModel', createPlanUnavailableOnceModel],
   ['webhooks/createWebhooksFormModel', createWebhooksFormModel],
+  ['webhooks/createWebhooksMatrixModel', createWebhooksMatrixModel],
   [
     'webhooks/createWebhookWithOtherEventsModel',
     createWebhookWithOtherEventsModel,

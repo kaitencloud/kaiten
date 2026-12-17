@@ -83,6 +83,35 @@ export function createWebhookWithoutFilterModel() {
   });
 }
 
+/** Distinct reception patterns, repeated chat hosts and a newer event type. */
+export function createWebhooksMatrixModel() {
+  return new WebhooksAppModel({
+    webhooks: [
+      {
+        id: 'ep_matrix_customers',
+        url: 'https://crm.example.com/events?key=synthetic',
+        createdAt: '2026-11-20T10:00:00Z',
+        eventTypes: ['com.kaiten.customer.v1.created'],
+      },
+      {
+        id: 'ep_matrix_slack1',
+        url: 'https://hooks.slack.com/services/T000/B000/synthetic1234',
+        createdAt: '2026-11-21T10:00:00Z',
+        eventTypes: [
+          'com.kaiten.customer.v1.updated',
+          'com.kaiten.future_object.v1.created',
+        ],
+      },
+      {
+        id: 'ep_matrix_slack2',
+        url: 'https://hooks.slack.com/services/T000/B000/synthetic5678',
+        createdAt: '2026-11-22T10:00:00Z',
+        eventTypes: ['com.kaiten.instance.v1.created'],
+      },
+    ],
+  });
+}
+
 // The deliveries scenarios: a fixed clock, the time the specs freeze the
 // browser at, and messages counted back from it.
 

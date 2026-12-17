@@ -8,10 +8,13 @@ import {
 } from '../_support/assertions/layout';
 import { WebhooksDeliveriesDriver } from '../_support/drivers/webhooks-deliveries.driver';
 import { WebhooksFormDriver } from '../_support/drivers/webhooks-form.driver';
+import { WebhooksMatrixDriver } from '../_support/drivers/webhooks-matrix.driver';
+import { startInLanguage } from '../_support/language';
 import { installWebhooksAppMocks } from '../_support/mocks/install-webhooks-app-mocks';
 import {
   createWebhooksDeliveriesModel,
   createWebhooksFormModel,
+  createWebhooksMatrixModel,
   OPS_WEBHOOK_URL,
   WEBHOOKS_DELIVERIES_NOW,
 } from '../webhooks/webhooks.scenarios';
@@ -93,6 +96,53 @@ test.describe('the webhook form, on the narrowest phone', () => {
     await expectOnScreen(page, form.url());
     await expectOnScreen(page, form.selection());
   });
+});
+
+test.describe('the webhook matrix, on the narrowest phone', () => {
+  for (const language of ['en', 'fr'] as const) {
+    test(`wraps the toolbar and legend and scrolls only inside the grid (${language})`, async ({
+      page,
+    }) => {
+      await startInLanguage(page, language);
+      await installWebhooksAppMocks(page, createWebhooksMatrixModel());
+      const matrix = new WebhooksMatrixDriver(page);
+      await page.goto('/integrations/webhooks');
+      await expect(matrix.view()).toBeVisible();
+      const actionsTop = await top(matrix.view());
+      const newWebhook = page.getByRole('link', {
+        name: /^(New Webhook|Nouveau webhook)$/,
+      });
+      const primaryTop = await top(newWebhook);
+      await matrix.view().click();
+      await expect(matrix.grid()).toBeVisible();
+      expect(await top(matrix.view())).toBe(actionsTop);
+      expect(await top(newWebhook)).toBe(primaryTop);
+      const headingsFit = await matrix
+        .grid()
+        .evaluate((table) =>
+          [...table.querySelectorAll('button[aria-expanded]')].every(
+            (button) =>
+              button.getBoundingClientRect().width <=
+              (button.closest('th')?.getBoundingClientRect().width ?? 0),
+          ),
+        );
+      expect(headingsFit).toBe(true);
+      await matrix.openGroup(language === 'fr' ? 'Clients' : 'Customers');
+      await settle(page);
+      await expectNoHorizontalScroll(page, WIDTH);
+      await expectScrollsInside(matrix.grid());
+      await expectOnScreen(page, matrix.searchField());
+      await expectOnScreen(page, matrix.view());
+      await expectOnScreen(page, matrix.onlyUnheard());
+      await expectOnScreen(
+        page,
+        page.getByRole('link', { name: /^(New Webhook|Nouveau webhook)$/ }),
+      );
+      await matrix.onlyUnheard().click();
+      await expect(matrix.row('CUSTOMER_DELETED')).toBeVisible();
+      await expectNoHorizontalScroll(page, WIDTH);
+    });
+  }
 });
 
 test.describe('the deliveries, on the narrowest phone', () => {
