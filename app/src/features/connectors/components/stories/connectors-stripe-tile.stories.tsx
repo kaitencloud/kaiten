@@ -22,6 +22,7 @@ const meta = {
         <ConnectorsPageContent
           attioSettings={null}
           onOpenDetail={() => {}}
+          onOpenMcpServer={() => {}}
           onOpenStripe={() => {}}
         />
       </ConnectorsPageShell>

@@ -1,17 +1,24 @@
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { type ProviderStanding, useBillingProvider } from '@/domains/billing';
-import { ArrowRight } from 'lucide-react';
+import env from '@/env';
+import { ArrowRight, ExternalLink } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CONNECTORS } from '../constants';
-import type { ConnectorMeta } from '../types';
+import {
+  AI_ASSISTANT_DOCS_URLS,
+  AI_ASSISTANTS,
+  claudeAddConnectorUrl,
+  CONNECTORS,
+} from '../constants';
+import type { AiAssistantMeta, ConnectorMeta, ConnectorStatus } from '../types';
 import { ConnectorTile, StatusBadge } from './connector-tile';
 
 type ConnectorsIndexProps = {
   isAttioConnected: boolean;
   onConnectAttio: () => void;
   onOpenAttio: () => void;
+  onOpenMcpServer: () => void;
   onOpenStripe: () => void;
 };
 
@@ -68,6 +75,7 @@ export function ConnectorsIndex({
   isAttioConnected,
   onConnectAttio,
   onOpenAttio,
+  onOpenMcpServer,
   onOpenStripe,
 }: ConnectorsIndexProps) {
   const { t } = useTranslation();
@@ -97,17 +105,70 @@ export function ConnectorsIndex({
 
   function renderCard(connector: ConnectorMeta) {
     const isConnected = connector.status === 'connected';
+    const onPrimary = primaryHandler(connector);
     return (
       <ConnectorCard
         key={connector.id}
         connector={connector}
-        onPrimary={primaryHandler(connector)}
-        primaryLabel={
-          isConnected
+        description={t(connector.note ?? connector.tagline)}
+        name={connector.name}
+        status={connector.status}
+      >
+        <Button
+          variant={isConnected ? 'outline' : 'default'}
+          size="sm"
+          className="w-full"
+          disabled={!onPrimary}
+          onClick={onPrimary}
+        >
+          {isConnected
             ? t('Pages.Integrations.Connectors.Card.manage')
-            : t('Pages.Integrations.Connectors.Card.connect')
-        }
-      />
+            : t('Pages.Integrations.Connectors.Card.connect')}
+          {onPrimary && <ArrowRight />}
+        </Button>
+      </ConnectorCard>
+    );
+  }
+
+  function renderAssistant(assistant: AiAssistantMeta) {
+    const name = t(assistant.name);
+    return (
+      <ConnectorCard
+        key={assistant.id}
+        connector={assistant}
+        description={t(assistant.tagline)}
+        name={name}
+      >
+        {assistant.id === 'mcp-server' ? (
+          <Button size="sm" className="w-full" onClick={onOpenMcpServer}>
+            {t('Pages.Integrations.Connectors.Card.connect')}
+            <ArrowRight />
+          </Button>
+        ) : (
+          <Button
+            aria-label={t(
+              'Pages.Integrations.Connectors.Card.connectExternal',
+              {
+                name,
+              },
+            )}
+            className="w-full"
+            nativeButton={false}
+            render={
+              <a
+                href={aiAssistantHref(assistant.id)}
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                {t('Pages.Integrations.Connectors.Card.connect')}
+                <ExternalLink aria-hidden />
+              </a>
+            }
+            role="link"
+            size="sm"
+          />
+        )}
+      </ConnectorCard>
     );
   }
 
@@ -136,8 +197,29 @@ export function ConnectorsIndex({
       >
         <ConnectorGrid>{billing.map(renderCard)}</ConnectorGrid>
       </ConnectorSection>
+
+      <ConnectorSection
+        title={t('Pages.Integrations.Connectors.Sections.aiAssistants')}
+      >
+        <ConnectorGrid>{AI_ASSISTANTS.map(renderAssistant)}</ConnectorGrid>
+      </ConnectorSection>
     </div>
   );
+}
+
+/**
+ * Where an assistant's Connect leads. Claude has a dialog of its own that takes the
+ * server's URL, worth opening only where a client can sign in with the URL alone;
+ * everywhere else, and for the others, the documentation says how to add it.
+ */
+function aiAssistantHref(
+  id: Exclude<AiAssistantMeta['id'], 'mcp-server'>,
+): string {
+  if (id === 'claude' && env.MCP_URL && env.MCP_OAUTH) {
+    return claudeAddConnectorUrl(env.MCP_URL);
+  }
+
+  return AI_ASSISTANT_DOCS_URLS[id];
 }
 
 function ConnectorSection({
@@ -164,44 +246,38 @@ function ConnectorGrid({ children }: { children: ReactNode }) {
 }
 
 type ConnectorCardProps = {
-  connector: ConnectorMeta;
-  onPrimary?: () => void;
-  primaryLabel: string;
+  /** What the tile draws: the logo, or the initial on its tone. */
+  connector: Pick<ConnectorMeta, 'initial' | 'logo' | 'tile'>;
+  name: string;
+  description: string;
+  /** Left out for an entry Kaiten keeps no state of, which shows no badge. */
+  status?: ConnectorStatus;
+  /** The action of the card, at its foot. */
+  children: ReactNode;
 };
 
 function ConnectorCard({
   connector,
-  onPrimary,
-  primaryLabel,
+  name,
+  description,
+  status,
+  children,
 }: ConnectorCardProps) {
-  const { t } = useTranslation();
-  const disabled = !onPrimary;
   return (
     <Card className="h-full gap-3 py-4">
       <div className="flex items-start gap-3 px-4">
         <ConnectorTile connector={connector} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-sm font-semibold leading-none">
-            {connector.name}
+            {name}
           </span>
           <span className="line-clamp-2 min-h-8 text-xs text-muted-foreground">
-            {t(connector.note ?? connector.tagline)}
+            {description}
           </span>
         </div>
-        <StatusBadge status={connector.status} />
+        {status ? <StatusBadge status={status} /> : null}
       </div>
-      <CardContent className="mt-auto px-4">
-        <Button
-          variant={connector.status === 'connected' ? 'outline' : 'default'}
-          size="sm"
-          className="w-full"
-          disabled={disabled}
-          onClick={onPrimary}
-        >
-          {primaryLabel}
-          {!disabled && <ArrowRight />}
-        </Button>
-      </CardContent>
+      <CardContent className="mt-auto px-4">{children}</CardContent>
     </Card>
   );
 }

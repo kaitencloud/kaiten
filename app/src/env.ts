@@ -105,8 +105,8 @@ export default {
     import.meta.env.VITE_KAITEN_PLATFORM_PUBLISHABLE_KEY,
   ),
   // Where this deployment serves the Kaiten MCP server to AI agents, such as
-  // `https://app.kaiten.sh/mcp`: the settings page shows it, to copy into a
-  // client. Never derived from API_URL: the API's gateway has no /mcp of its
+  // `https://app.kaiten.sh/mcp`: the MCP server page of the connectors shows
+  // it, to copy into a client. Never derived from API_URL: the API's gateway has no /mcp of its
   // own, and only a deployment that runs the server next to it has one to
   // give. Unset, the page says this deployment does not host it.
   MCP_URL: resolveRuntimeValue(
@@ -117,7 +117,7 @@ export default {
   // sign-in to MCP clients: a client given only the URL then opens a sign-in
   // window and acts with the person's role. Never inferred from MCP_URL:
   // serving the server and offering sign-in are two separate things. Unset,
-  // the settings page describes the service account token alone.
+  // the MCP server page describes the service account token alone.
   MCP_OAUTH: resolveRuntimeFlag(
     runtimeEnv.VITE_MCP_OAUTH,
     import.meta.env.VITE_MCP_OAUTH,

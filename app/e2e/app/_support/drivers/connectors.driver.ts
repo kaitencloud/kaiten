@@ -49,4 +49,32 @@ export class ConnectorsDriver {
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Disconnect' }).click();
   }
+
+  /** The section of the AI assistants: links, never counted as connected. */
+  aiAssistants(): Locator {
+    return this.page
+      .getByRole('heading', { name: 'AI assistants' })
+      .locator('xpath=ancestor::section[1]');
+  }
+
+  /** The Connect of an assistant that opens elsewhere: Claude, ChatGPT or Gemini. */
+  assistantLink(name: 'ChatGPT' | 'Claude' | 'Gemini'): Locator {
+    return this.aiAssistants().getByRole('link', {
+      name: `Connect ${name} (opens in a new tab)`,
+    });
+  }
+
+  async openMcpServer() {
+    await this.aiAssistants()
+      .locator('[data-slot="card"]')
+      .filter({ hasText: 'MCP server' })
+      .getByRole('button', { name: 'Connect' })
+      .click();
+    await expect(this.page).toHaveURL(
+      /\/integrations\/connectors\/mcp-server$/,
+    );
+    await expect(
+      this.page.getByRole('heading', { level: 1, name: 'MCP server' }),
+    ).toBeVisible();
+  }
 }

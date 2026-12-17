@@ -60,7 +60,7 @@ describe('env', () => {
 
   it('never reports an unsubstituted placeholder as the MCP endpoint', () => {
     // A deployment that runs no MCP server leaves VITE_MCP_URL unset, and the
-    // settings page must then say so rather than offer `${VITE_MCP_URL}` to
+    // MCP server page must then say so rather than offer `${VITE_MCP_URL}` to
     // copy. Asserted as "not a placeholder" for the reason given above.
     expect(typeof env.MCP_URL).toBe('string');
     expect(env.MCP_URL).not.toContain('VITE_');

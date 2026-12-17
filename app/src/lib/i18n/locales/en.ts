@@ -5064,7 +5064,7 @@ export default {
       Connectors: {
         title: 'Connectors',
         pageDescription:
-          'Sync Kaiten data with your CRM and billing tools. Each connector runs independently and can be configured per organization.',
+          'Connect your CRM, your billing tools and AI assistants to Kaiten. Each connector runs independently and can be configured per organization.',
         Status: {
           connected: 'Connected',
           available: 'Available',
@@ -5075,6 +5075,7 @@ export default {
           connected: 'Connected ({{count}})',
           crm: 'CRM',
           billing: 'Billing',
+          aiAssistants: 'AI assistants',
           noConnectors: 'No active connectors.',
         },
         Taglines: {
@@ -5082,9 +5083,50 @@ export default {
           hubspot: 'CRM platform',
           stripe: 'Subscription billing',
         },
+        Assistants: {
+          claude: {
+            name: 'Claude',
+            tagline:
+              'Ask about Customers, usage and Licenses, and make changes, from Claude.',
+          },
+          chatgpt: {
+            name: 'ChatGPT',
+            tagline:
+              'Work on Customers, Instances and Licenses from ChatGPT or Codex.',
+          },
+          gemini: {
+            name: 'Gemini',
+            tagline:
+              'Ask about Instances, usage and Entitlements, and act on them, from Gemini.',
+          },
+          mcpServer: {
+            name: 'MCP server',
+            tagline: 'Connect any other MCP client to your organization.',
+          },
+        },
         Card: {
           connect: 'Connect',
           manage: 'Manage',
+          connectExternal: 'Connect {{name}} (opens in a new tab)',
+        },
+        McpServer: {
+          description:
+            'Connect an AI agent, such as Claude or VS Code, to this organization through the Kaiten MCP server. The agent can do what the person or the token behind it can, and nothing more.',
+          docs: 'Read the documentation',
+          urlLabel: 'MCP server URL',
+          copy: 'Copy the MCP server URL',
+          copied: 'MCP server URL copied',
+          copyFailed: 'The URL could not be copied',
+          auth: 'Each request carries a service account token in its header:',
+          serviceAccounts: 'Create a token in Service accounts',
+          signInTitle: 'Sign in from your client',
+          signIn:
+            'Add this URL to a client that supports sign-in. It opens a Kaiten sign-in window, you choose the organization, and the agent acts with your role.',
+          tokenTitle: 'Or use a service account token',
+          tokenAuth:
+            'For automation, or a client that does not sign in, each request carries a service account token in its header:',
+          notHosted:
+            'This deployment does not host the MCP server. The server is open source: run it next to Kaiten, pointed at this deployment’s API.',
         },
         Toast: {
           connected: 'Attio connector connected.',
@@ -7940,26 +7982,6 @@ export default {
           idempotency_other:
             'A report sent again with the same transaction id is ignored for {{count}} days.',
         },
-      },
-      Mcp: {
-        title: 'MCP server',
-        description:
-          'Connect an AI agent, such as Claude, Cursor or VS Code, to this organization through the Kaiten MCP server. The agent can do what the person or the token behind it can, and nothing more.',
-        docs: 'Read the documentation',
-        urlLabel: 'MCP server URL',
-        copy: 'Copy the MCP server URL',
-        copied: 'MCP server URL copied',
-        copyFailed: 'The URL could not be copied',
-        auth: 'Each request carries a service account token in its header:',
-        serviceAccounts: 'Create a token in Service accounts',
-        signInTitle: 'Sign in from your client',
-        signIn:
-          'Add this URL to a client that supports sign-in. It opens a Kaiten sign-in window, you choose the organization, and the agent acts with your role.',
-        tokenTitle: 'Or use a service account token',
-        tokenAuth:
-          'For automation, or a client that does not sign in, each request carries a service account token in its header:',
-        notHosted:
-          'This deployment does not host the MCP server. The server is open source: run it next to Kaiten, pointed at this deployment’s API.',
       },
       DataExport: {
         title: 'Export your data',

@@ -12,7 +12,11 @@ const TILE_CLASS: Record<ConnectorMeta['tile'], string> = {
   warning: 'bg-warning-subtle text-warning-subtle-foreground',
 };
 
-export function ConnectorTile({ connector }: { connector: ConnectorMeta }) {
+export function ConnectorTile({
+  connector,
+}: {
+  connector: Pick<ConnectorMeta, 'initial' | 'logo' | 'tile'>;
+}) {
   const logo = connector.logo;
 
   return (

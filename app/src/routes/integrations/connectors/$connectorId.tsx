@@ -9,10 +9,13 @@ import {
   ATTIO_CONNECTOR,
   AttioConnectorDetail,
   attioSettingsQueryOptions,
+  MCP_SERVER_ASSISTANT,
+  McpServerDetail,
   STRIPE_CONNECTOR,
   StripeConnectorDetail,
   stripeSettingsQueryOptions,
 } from '@/features/connectors';
+import i18n from '@/lib/i18n/config';
 
 export const Route = createFileRoute('/integrations/connectors/$connectorId')({
   component: IntegrationsConnectorDetailRoute,
@@ -25,10 +28,14 @@ export const Route = createFileRoute('/integrations/connectors/$connectorId')({
     }
 
     return {
-      getTitle: () =>
-        params.connectorId === STRIPE_CONNECTOR_ROUTE_ID
-          ? STRIPE_CONNECTOR.name
-          : ATTIO_CONNECTOR.name,
+      getTitle: () => {
+        if (params.connectorId === STRIPE_CONNECTOR_ROUTE_ID) {
+          return STRIPE_CONNECTOR.name;
+        }
+        return params.connectorId === MCP_SERVER_ASSISTANT.id
+          ? i18n.t(MCP_SERVER_ASSISTANT.name)
+          : ATTIO_CONNECTOR.name;
+      },
     };
   },
   loader: async ({ context, params }) => {
@@ -36,6 +43,10 @@ export const Route = createFileRoute('/integrations/connectors/$connectorId')({
     if (params.connectorId === STRIPE_CONNECTOR_ROUTE_ID) {
       await context.queryClient.ensureQueryData(stripeSettingsQueryOptions);
 
+      return;
+    }
+    // The MCP server's page reads the deployment's configuration and nothing of the API.
+    if (params.connectorId === MCP_SERVER_ASSISTANT.id) {
       return;
     }
     // Attio is connected by the wizard of the index: the detail page needs it connected,
@@ -55,6 +66,10 @@ export const Route = createFileRoute('/integrations/connectors/$connectorId')({
 
 function IntegrationsConnectorDetailRoute() {
   const { connectorId } = Route.useParams();
+
+  if (connectorId === MCP_SERVER_ASSISTANT.id) {
+    return <McpServerDetail />;
+  }
 
   return connectorId === STRIPE_CONNECTOR_ROUTE_ID ? (
     <StripeConnectorRoute />

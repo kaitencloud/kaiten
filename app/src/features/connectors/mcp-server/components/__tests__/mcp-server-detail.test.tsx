@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import '@/lib/i18n/config';
 import { MCP_DOCS_URL } from '../../constants';
-import { McpServerCard } from '../mcp-server-card';
+import { McpServerDetail } from '../mcp-server-detail';
 
 // What the container substituted for VITE_MCP_URL and VITE_MCP_OAUTH: each
 // test sets its own.
@@ -33,7 +33,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 const HOSTED = 'https://app.kaiten.test/mcp';
 
-describe('McpServerCard', () => {
+describe('McpServerDetail', () => {
   afterEach(() => {
     mockEnv.MCP_URL = '';
     mockEnv.MCP_OAUTH = false;
@@ -48,9 +48,11 @@ describe('McpServerCard', () => {
     const writeText = vi
       .spyOn(navigator.clipboard, 'writeText')
       .mockResolvedValue(undefined);
-    render(<McpServerCard />);
+    render(<McpServerDetail />);
 
-    expect(screen.getByText('MCP server')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'MCP server' }),
+    ).toBeInTheDocument();
     const field = screen.getByRole('textbox', { name: 'MCP server URL' });
     expect(field).toHaveValue(HOSTED);
     expect(field).toHaveAttribute('readonly');
@@ -81,7 +83,7 @@ describe('McpServerCard', () => {
   it('describes the token alone when the gateway offers no sign-in, even with an endpoint', () => {
     mockEnv.MCP_URL = HOSTED;
     mockEnv.MCP_OAUTH = false;
-    render(<McpServerCard />);
+    render(<McpServerDetail />);
 
     expect(screen.queryByTestId('mcp-sign-in')).not.toBeInTheDocument();
     expect(screen.queryByTestId('mcp-token')).not.toBeInTheDocument();
@@ -99,7 +101,7 @@ describe('McpServerCard', () => {
   it('offers sign-in first, then the token, when the gateway offers sign-in', () => {
     mockEnv.MCP_URL = HOSTED;
     mockEnv.MCP_OAUTH = true;
-    render(<McpServerCard />);
+    render(<McpServerDetail />);
 
     expect(
       screen.getByRole('textbox', { name: 'MCP server URL' }),
@@ -148,7 +150,7 @@ describe('McpServerCard', () => {
     'says the deployment does not host the server when no endpoint is named (sign-in %s)',
     (oauth) => {
       mockEnv.MCP_OAUTH = oauth;
-      render(<McpServerCard />);
+      render(<McpServerDetail />);
 
       expect(screen.queryByTestId('mcp-sign-in')).not.toBeInTheDocument();
       expect(screen.queryByTestId('mcp-token')).not.toBeInTheDocument();
@@ -163,7 +165,7 @@ describe('McpServerCard', () => {
   );
 
   it('says the deployment does not host the server when no endpoint is named', () => {
-    render(<McpServerCard />);
+    render(<McpServerDetail />);
 
     expect(
       screen.getByText(/This deployment does not host the MCP server/),
@@ -179,7 +181,7 @@ describe('McpServerCard', () => {
     ['without one', ''],
   ])('links to the documentation in a new tab, %s', (_, url) => {
     mockEnv.MCP_URL = url;
-    render(<McpServerCard />);
+    render(<McpServerDetail />);
 
     const docs = screen.getByRole('link', { name: /Read the documentation/ });
     expect(docs).toHaveAttribute('href', MCP_DOCS_URL);

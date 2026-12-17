@@ -33,3 +33,20 @@ export type ConnectorMeta = {
   /** Why an `unavailable` connector is, written under its tagline: a translation key. */
   note?: string;
 };
+
+export type AiAssistantId = 'claude' | 'chatgpt' | 'gemini' | 'mcp-server';
+
+/**
+ * An AI assistant that works on the organization through the Kaiten MCP server.
+ * Kaiten holds no credential and no state for it: its tile is a link, and never
+ * has a status.
+ */
+export type AiAssistantMeta = Pick<
+  ConnectorMeta,
+  'initial' | 'logo' | 'tile'
+> & {
+  id: AiAssistantId;
+  /** A translation key, like the tagline: "MCP server" is translated. */
+  name: string;
+  tagline: string;
+};

@@ -91,6 +91,7 @@ export const Catalog: Story = {
       <ConnectorsPageContent
         attioSettings={null}
         onOpenDetail={() => {}}
+        onOpenMcpServer={() => {}}
         onOpenStripe={() => {}}
       />,
     ),
@@ -98,6 +99,12 @@ export const Catalog: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Attio')).toBeVisible();
     await expect(enabledConnectButton(canvas)).toBeEnabled();
+    await expect(
+      canvas.getByRole('heading', { name: 'AI assistants' }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('link', { name: 'Connect Claude (opens in a new tab)' }),
+    ).toBeVisible();
   },
 };
 
@@ -111,6 +118,7 @@ export const SetupWizard: Story = {
       <ConnectorsPageContent
         attioSettings={null}
         onOpenDetail={() => {}}
+        onOpenMcpServer={() => {}}
         onOpenStripe={() => {}}
       />,
     ),

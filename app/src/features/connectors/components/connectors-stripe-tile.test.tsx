@@ -32,6 +32,7 @@ function renderCatalog(onOpenStripe = vi.fn()) {
     <ConnectorsPageContent
       attioSettings={null}
       onOpenDetail={() => {}}
+      onOpenMcpServer={() => {}}
       onOpenStripe={onOpenStripe}
     />,
   );
