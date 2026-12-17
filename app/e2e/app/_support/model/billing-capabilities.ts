@@ -38,16 +38,46 @@ const STRIPE_PROVIDER: Provider = {
  * - `available`: it can be connected here and is not;
  * - `notEntitled`: the plan of the organization does not include the connector (Cloud);
  * - `vaultMissing`: a self-hosted deployment without the Vault that stores the key.
+ *
+ * Kaiten Cloud also offers to connect it through Kaiten's Stripe App (`oauth`):
+ * - `appOffered`: it can be connected, with a key or through the app, in either mode;
+ * - `appConnected`: connected through the app, to a test account;
+ * - `keyConnectedAppOffered`: connected with a key, where the app is offered too;
+ * - `appLost`: connected through the app, and lost: Stripe refused to renew the access.
  */
 export type StripeStanding =
+  | 'appConnected'
+  | 'appLost'
+  | 'appOffered'
   | 'available'
   | 'connected'
   | 'connectedLive'
+  | 'keyConnectedAppOffered'
   | 'notEntitled'
   | 'vaultMissing';
 
+/** The modes a Cloud deployment offers the Stripe App in. */
+const APP_OFFERED = { live: true, test: true } as const;
+
 export function stripeProvider(standing: StripeStanding): Provider {
   switch (standing) {
+    case 'appOffered':
+      return { ...stripeProvider('available'), oauth: APP_OFFERED };
+    case 'appConnected':
+      return {
+        ...STRIPE_PROVIDER,
+        connectionKind: 'OAUTH',
+        oauth: APP_OFFERED,
+      };
+    case 'keyConnectedAppOffered':
+      return { ...STRIPE_PROVIDER, connectionKind: 'KEY', oauth: APP_OFFERED };
+    case 'appLost':
+      return {
+        ...stripeProvider('available'),
+        connectionKind: 'OAUTH',
+        connectionLost: true,
+        oauth: APP_OFFERED,
+      };
     case 'connected':
       return STRIPE_PROVIDER;
     case 'connectedLive':

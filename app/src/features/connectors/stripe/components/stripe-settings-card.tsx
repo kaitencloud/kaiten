@@ -17,7 +17,10 @@ import {
   STRIPE_SETTINGS_REFUSAL_FIELDS,
   stripeSettingsToFormValues,
 } from '../schemas/stripe-settings.schema';
-import { type StripeSettings } from '../utils/stripe-settings';
+import {
+  hasCredentialOnFile,
+  type StripeSettings,
+} from '../utils/stripe-settings';
 import { StripeSettingsFields } from './stripe-settings-fields';
 
 type StripeSettingsCardProps = {
@@ -28,12 +31,39 @@ type StripeSettingsCardProps = {
 };
 
 /**
+ * What the button does: saves the options of a connection that is on, connects again
+ * with what is stored (the key, or the Stripe App's authorization), or connects with
+ * the key typed.
+ */
+function submitLabelKey(
+  connected: boolean,
+  settings: StripeSettings,
+  credentialOnFile: boolean,
+) {
+  if (connected) {
+    return 'Pages.Integrations.Connectors.Stripe.Settings.save';
+  }
+  if (!credentialOnFile) {
+    return 'Pages.Integrations.Connectors.Stripe.Settings.connect';
+  }
+
+  return settings.keyOnFile
+    ? 'Pages.Integrations.Connectors.Stripe.Settings.reconnect'
+    : 'Pages.Integrations.Connectors.Stripe.Settings.reconnectApp';
+}
+
+/**
  * The connection: the restricted key and how invoices are pushed to Stripe. The
  * key is write-only: it is typed once, stored in Vault and never read back, so the
  * field opens empty and says there is one on file, and an empty field keeps it. A save
  * also connects. A refusal is shown where the person is looking: Stripe rejecting the
  * key on the field, an account that changed or a Stripe that cannot be reached above
  * the button, in the API's own words, with what was typed kept.
+ *
+ * Connected through the Stripe App (Kaiten Cloud), the card edits the options of that
+ * connection, and a key typed here replaces it: Kaiten cannot take back the access the
+ * app was given, so the toast asks to uninstall the app from the Stripe account. A lost
+ * connection keeps nothing that works, and the card asks for a key.
  *
  * Nothing can be saved where Stripe cannot be connected (no Vault, a plan that
  * leaves it out): the button is there and off, beside the notice that says why. A
@@ -52,6 +82,12 @@ export function StripeSettingsCard({
   );
   const [failure, setFailure] = useState<unknown>(null);
   const connected = standing?.state === 'connected';
+  const credentialOnFile = hasCredentialOnFile(
+    settings,
+    standing?.state === 'lost',
+  );
+  // The app connects Stripe now: not once lost, nor after a disconnection.
+  const throughApp = settings.app !== undefined && connected;
   const blocked =
     !standing ||
     standing.state === 'unavailable' ||
@@ -63,15 +99,25 @@ export function StripeSettingsCard({
     listeners: { onChange: () => setFailure(null) },
     onSubmit: async ({ formApi, value }) => {
       setFailure(null);
+      // A key typed over a connection made through the app replaces it.
+      const replacesApp =
+        settings.app !== undefined && value.stripeSecretKey.trim() !== '';
       try {
         await connector.save(value);
-        toast.success(
-          t(
-            connected
-              ? 'Pages.Integrations.Connectors.Stripe.Toast.saved'
-              : 'Pages.Integrations.Connectors.Stripe.Toast.connected',
-          ),
+        const saved = t(
+          connected
+            ? 'Pages.Integrations.Connectors.Stripe.Toast.saved'
+            : 'Pages.Integrations.Connectors.Stripe.Toast.connected',
         );
+        if (replacesApp) {
+          toast.success(saved, {
+            description: t(
+              'Pages.Integrations.Connectors.Stripe.Toast.uninstallApp',
+            ),
+          });
+        } else {
+          toast.success(saved);
+        }
         // The key was typed once: the form opens again on the options, with none.
         formApi.reset({ ...value, stripeSecretKey: '' });
       } catch (error) {
@@ -82,7 +128,7 @@ export function StripeSettingsCard({
         }
       }
     },
-    validators: { onChange: createStripeSettingsSchema(settings.keyOnFile) },
+    validators: { onChange: createStripeSettingsSchema(credentialOnFile) },
   });
 
   const readOnly = !mayWrite && !isReadingScopes;
@@ -100,9 +146,24 @@ export function StripeSettingsCard({
                 </h2>
                 <p className="text-sm text-muted-foreground">
                   {t(
-                    'Pages.Integrations.Connectors.Stripe.Settings.description',
+                    throughApp
+                      ? 'Pages.Integrations.Connectors.Stripe.Settings.descriptionApp'
+                      : 'Pages.Integrations.Connectors.Stripe.Settings.description',
                   )}
                 </p>
+                {throughApp && settings.app?.accountId ? (
+                  <p
+                    className="font-mono text-xs text-muted-foreground"
+                    data-testid="stripe-app-account"
+                  >
+                    {t(
+                      'Pages.Integrations.Connectors.Stripe.Settings.appAccount',
+                      {
+                        account: settings.app.accountId,
+                      },
+                    )}
+                  </p>
+                ) : null}
               </div>
             </div>
             {readOnly ? (
@@ -113,9 +174,10 @@ export function StripeSettingsCard({
               </Alert>
             ) : null}
             <StripeSettingsFields
+              credentialOnFile={credentialOnFile}
               disabled={!mayWrite || blocked || connector.isSaving}
               form={form}
-              keyOnFile={settings.keyOnFile}
+              settings={settings}
               standing={standing}
             />
             {failure ? (
@@ -132,15 +194,11 @@ export function StripeSettingsCard({
                   route's loading screen while it does. */}
               <Suspense fallback={null}>
                 <form.SubmitButton
-                  allowPristine={!connected && settings.keyOnFile}
+                  allowPristine={!connected && credentialOnFile}
                   disabled={blocked}
                   form={formId}
                   label={t(
-                    connected
-                      ? 'Pages.Integrations.Connectors.Stripe.Settings.save'
-                      : settings.keyOnFile
-                        ? 'Pages.Integrations.Connectors.Stripe.Settings.reconnect'
-                        : 'Pages.Integrations.Connectors.Stripe.Settings.connect',
+                    submitLabelKey(connected, settings, credentialOnFile),
                   )}
                 />
               </Suspense>

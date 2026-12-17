@@ -16,6 +16,8 @@ import {
   billingCapabilitiesProfiles,
   type StripeStanding,
 } from '../../../../e2e/app/_support/model/billing-capabilities';
+import type { StripeConnectorState } from '../../../../e2e/app/_support/model/connector-app-model';
+import { STRIPE_CONNECTOR_NAME } from '@/domains/billing';
 import { bySlug } from './by-slug';
 import { createAgreementDiscountLine } from './vouchers';
 import { stableUuid as uuidFor } from '../../../../e2e/app/_support/model/stable-uuid';
@@ -31,6 +33,51 @@ import { stableUuid as uuidFor } from '../../../../e2e/app/_support/model/stable
 export const createBillingCapabilities = (
   stripe: StripeStanding = 'connected',
 ): BillingCapabilities => billingCapabilitiesProfiles.stackWithStripe(stripe);
+
+const STRIPE_OPTIONS = {
+  autoFinalize: true,
+  automaticTax: false,
+  taxBehavior: 'EXCLUSIVE',
+} as const;
+
+/**
+ * What the Stripe connector stores for a standing: a restricted key, or what the
+ * connector records of a connection made through Kaiten Cloud's Stripe App (no key,
+ * the account it reaches), which a lost connection keeps. Nothing where it is not
+ * connected.
+ */
+export const storedStripeConnection = (
+  stripe: StripeStanding,
+): StripeConnectorState | undefined => {
+  const settings = (stored: Record<string, unknown>) => ({
+    configured: true,
+    connector_name: STRIPE_CONNECTOR_NAME,
+    settings: { ...STRIPE_OPTIONS, ...stored },
+  });
+  switch (stripe) {
+    case 'connected':
+    case 'connectedLive':
+    case 'keyConnectedAppOffered':
+      return {
+        activated: true,
+        livemode: stripe === 'connectedLive',
+        settings: settings({ stripeSecretKey: '***' }),
+      };
+    case 'appConnected':
+    case 'appLost':
+      return {
+        activated: true,
+        livemode: false,
+        settings: settings({
+          connectionKind: 'OAUTH',
+          livemode: false,
+          stripeAccountId: 'acct_1KaitenDemoTest',
+        }),
+      };
+    default:
+      return undefined;
+  }
+};
 
 // A usage report names the records it was made for by UUID. The world refers to
 // itself by slug, so the id of a record in a report is derived from it, the same

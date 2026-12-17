@@ -415,8 +415,8 @@ page holds, or an export the API streams.
 - **Who collects is read from the providers.** `useBillingProvider(kind)` and the
   helpers of `logic/billing-providers.ts` (`findBillingProvider`, `getProviderStanding`,
   `isProviderOffered`, `canChargeAutomatically`) answer from the `providers` of the
-  capabilities, with `connected`, `available`, `unavailableReason`, `livemode` and
-  `capabilities.automaticCollection`, and never from `features.stripe` or
+  capabilities, with `connected`, `connectionLost`, `available`, `unavailableReason`,
+  `livemode` and `capabilities.automaticCollection`, and never from `features.stripe` or
   `features.chargeAutomatically`: those say what the release ships and the API answers
   them `true` whatever a provider can do here, where `providers` says what this
   organization can connect (its plan, a Vault), so a gate on them would offer what the
@@ -431,6 +431,12 @@ page holds, or an export the API streams.
   Nothing is offered where billing is off, but `listedStanding` reads the entry
   whether it is on or not: the tile of the connectors says that the plan leaves Stripe
   out, or that it needs a Vault, where billing is off for that very reason.
+  A connection made through Kaiten Cloud's Stripe App can be lost (`connectionLost`:
+  Stripe refused to renew Kaiten's access): its standing is then `lost`, not connected
+  and not free to connect either, whatever `available` says, since the organization's
+  invoices still go there and wait. It stays offered (`isProviderOffered`): it can be
+  connected again, so a choice of it is shown off, with the way to connect it, as for
+  any provider that is offered and not connected.
   `STRIPE_CONNECTOR_NAME` is the connector Stripe is configured through.
 - **What an invoice allows is decided here.** `getInvoiceActions(invoice, context)`
   answers, from the status, the hold, the provider and the replacement of an invoice,

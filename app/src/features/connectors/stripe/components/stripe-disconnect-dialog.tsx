@@ -58,7 +58,9 @@ function RoutingList({
  * settled, still routes to Stripe: they would be stranded, impossible to push or to
  * read back. The dialog then stays open on the API's own words, with how many there
  * are, and the connector stays connected. The key stays stored, so that connecting
- * again does not ask for it.
+ * again does not ask for it. Connected through the Stripe App, the dialog says how
+ * to take Kaiten's access away instead: Kaiten cannot, only uninstalling the app from
+ * the Stripe account does.
  *
  * Given `open`, it has no button of its own: the header's menu on a phone opens
  * it, and `onOpenChange` hears it close.
@@ -66,9 +68,12 @@ function RoutingList({
 export function StripeDisconnectDialog({
   open: openProp,
   onOpenChange,
+  throughApp = false,
 }: {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Connected through the Stripe App rather than with a key. */
+  throughApp?: boolean;
 } = {}) {
   const { t } = useTranslation();
   const connector = useStripeConnector();
@@ -131,7 +136,11 @@ export function StripeDisconnectDialog({
             {t('Pages.Integrations.Connectors.Stripe.Disconnect.title')}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {t('Pages.Integrations.Connectors.Stripe.Disconnect.description')}
+            {t(
+              throughApp
+                ? 'Pages.Integrations.Connectors.Stripe.Disconnect.descriptionApp'
+                : 'Pages.Integrations.Connectors.Stripe.Disconnect.description',
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {failure ? (

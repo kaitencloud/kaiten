@@ -65,6 +65,23 @@ export const StripeConnected: Story = {
   },
 };
 
+// A lost connection (Kaiten Cloud) stays with the connected ones, says so, and leads
+// to its page to connect it again.
+export const StripeLost: Story = {
+  parameters: { msw: { handlers: standing('appLost') } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await whenTileSays(canvas, 'Connection lost');
+    await expect(stripeTile(canvas)).toHaveTextContent(
+      'Invoices wait until it is reconnected',
+    );
+    await expect(
+      within(stripeTile(canvas)).getByRole('button', { name: 'Reconnect' }),
+    ).toBeEnabled();
+  },
+};
+
 // Where Stripe cannot be connected the tile says why under its name and offers no way to try.
 export const StripeUnavailable: Story = {
   parameters: { msw: { handlers: standing('vaultMissing') } },

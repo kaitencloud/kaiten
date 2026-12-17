@@ -2,6 +2,8 @@ export type ConnectorId = 'attio' | 'hubspot' | 'stripe';
 
 export type ConnectorStatus =
   | 'connected'
+  /** Still on, and reaching nothing: its connection must be made again. */
+  | 'lost'
   | 'available'
   /** Shipped, and not usable here: the organization cannot connect it. */
   | 'unavailable'
@@ -30,6 +32,6 @@ export type ConnectorMeta = {
   tile: ConnectorTileTone;
   initial: string;
   logo?: ConnectorLogo;
-  /** Why an `unavailable` connector is, written under its tagline: a translation key. */
+  /** Why an `unavailable` or a `lost` connector is, written under its tagline: a translation key. */
   note?: string;
 };

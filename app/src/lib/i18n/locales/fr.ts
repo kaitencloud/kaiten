@@ -4751,6 +4751,7 @@ export default {
           'Synchronisez les données Kaiten avec vos outils CRM et de facturation. Chaque connecteur fonctionne indépendamment et se configure par organisation.',
         Status: {
           connected: 'Connecté',
+          lost: 'Connexion perdue',
           available: 'Disponible',
           unavailable: 'Indisponible',
           comingSoon: 'Bientôt disponible',
@@ -4769,6 +4770,7 @@ export default {
         Card: {
           connect: 'Connecter',
           manage: 'Gérer',
+          reconnect: 'Reconnecter',
         },
         Toast: {
           connected: 'Connecteur Attio connecté.',
@@ -4784,6 +4786,40 @@ export default {
           Mode: {
             test: 'Mode test',
             live: 'Mode production',
+          },
+          Lost: {
+            title: 'La connexion à Stripe a été perdue',
+            description:
+              'L’accès de Kaiten à votre compte Stripe ne fonctionne plus : Stripe a refusé de le renouveler, comme il le fait quand l’app est désinstallée ou son accès révoqué, ou l’accès renouvelé n’a pas pu être enregistré. Rien n’atteint Stripe tant qu’il n’est pas reconnecté, et les factures attendent d’ici là.',
+            tile: 'Les factures attendent sa reconnexion',
+          },
+          App: {
+            title: 'Connecter avec l’app Stripe',
+            recommended: 'Recommandé',
+            description:
+              'Choisissez votre compte Stripe et autorisez-y l’accès de Kaiten : aucune clé à créer, à coller ni à renouveler. L’app de Kaiten ne demande que ce dont la facturation a besoin.',
+            replaceTitle: 'Utiliser l’app Stripe plutôt que la clé',
+            replaceDescription:
+              'L’app Stripe remplace la clé restreinte : plus de clé à conserver ni à renouveler. Une fois connecté, supprimez la clé dans Stripe, ce que Kaiten ne peut pas faire.',
+            modeLabel: 'Compte',
+            modeHint:
+              'Un compte en mode test n’encaisse rien : de quoi essayer la facturation.',
+            connect: 'Connecter avec Stripe',
+            reconnect: 'Reconnecter avec Stripe',
+            Callback: {
+              breadcrumb: 'Connexion',
+              connecting: 'Connexion de Stripe…',
+              title: 'Stripe n’a pas été connecté',
+              declined:
+                'Vous avez quitté Stripe sans autoriser l’accès de Kaiten. Rien n’a changé.',
+              appInstalled:
+                'L’app de Kaiten reste installée sur ce compte Stripe : vous pouvez la désinstaller depuis Stripe.',
+              back: 'Retour au connecteur Stripe',
+            },
+            Toast: {
+              deleteKey:
+                'Kaiten n’utilise plus la clé restreinte : supprimez-la dans Stripe, sous Développeurs → Clés API.',
+            },
           },
           Unavailable: {
             VAULT_NOT_CONFIGURED: {
@@ -4810,10 +4846,14 @@ export default {
             title: 'Connexion',
             description:
               'La clé restreinte de votre compte Stripe, et la façon dont Kaiten construit et envoie les factures.',
+            descriptionApp:
+              'Connecté par l’app Stripe de Kaiten : la façon dont Kaiten construit et envoie les factures. Une clé restreinte saisie ici remplace la connexion de l’app.',
+            appAccount: 'Compte {{account}}',
             readOnly:
               'Vous pouvez lire ces paramètres sans les modifier : le connecteur est configuré par quelqu’un qui peut écrire les paramètres de l’organisation.',
             connect: 'Connecter Stripe',
             reconnect: 'Connecter Stripe avec la clé enregistrée',
+            reconnectApp: 'Connecter Stripe avec l’autorisation enregistrée',
             save: 'Enregistrer les modifications',
             keyLabel: 'Clé API restreinte',
             keyPlaceholder: 'rk_test_…',
@@ -4821,6 +4861,8 @@ export default {
               'Clé enregistrée ({{mode}}) — saisissez-en une nouvelle pour la remplacer',
             keyOnFilePlaceholderNoMode:
               'Clé enregistrée — saisissez-en une nouvelle pour la remplacer',
+            appPlaceholder:
+              'Autorisation de l’app Stripe enregistrée — saisissez une clé pour l’utiliser à la place',
             keyHint:
               'Créez-la dans Stripe, sous Développeurs → Clés API. Kaiten la stocke dans Vault, la vérifie par un appel en lecture seule et ne l’affiche plus jamais.',
             keyReaches: 'Cette clé atteint un compte Stripe en {{mode}}.',
@@ -4877,11 +4919,15 @@ export default {
             connected: 'Stripe est connecté.',
             saved: 'Paramètres Stripe enregistrés.',
             disconnected: 'Stripe est déconnecté.',
+            uninstallApp:
+              'Kaiten ne peut pas reprendre l’accès donné à son app Stripe : désinstallez l’app de votre compte Stripe.',
           },
           Disconnect: {
             title: 'Déconnecter Stripe ?',
             description:
               'Kaiten cesse d’envoyer les factures à Stripe et de les relire. La clé reste enregistrée, pour que se reconnecter ne la redemande pas. Les factures déjà dans Stripe ne sont pas touchées.',
+            descriptionApp:
+              'Kaiten cesse d’envoyer les factures à Stripe et de les relire. Les factures déjà dans Stripe ne sont pas touchées. Kaiten ne peut pas reprendre l’accès donné à son app : désinstallez l’app de votre compte Stripe pour cela.',
             confirm: 'Déconnecter',
             subscriptions_one:
               '{{count}} abonnement non annulé est encore encaissé par Stripe.',
@@ -7529,6 +7575,7 @@ export default {
           description: 'Qui encaisse les factures de votre organisation.',
           available: 'Disponible',
           connected: 'Connecté',
+          lost: 'Connexion perdue',
           notConnected: 'Non connecté',
           Noop: {
             title: 'Transmission manuelle',
@@ -7542,7 +7589,9 @@ export default {
               'Encaisse les factures des abonnements qui l’utilisent.',
             connect: 'Connecter Stripe',
             manage: 'Gérer la connexion',
+            reconnect: 'Reconnecter Stripe',
             why: 'Voir pourquoi',
+            lost: 'L’accès de Kaiten au compte Stripe ne fonctionne plus. Les factures attendent que Stripe soit reconnecté.',
             Mode: {
               test: 'Mode test',
               live: 'Mode production',

@@ -1,7 +1,20 @@
 import { existsSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { physical, rootRoute } from '@tanstack/virtual-file-routes';
 
 const sharedRouter = { target: 'react', autoCodeSplitting: true } as const;
+
+/**
+ * The Cloud route tree: every route of `src/routes`, where the Community tree
+ * finds them, and the Cloud's own from `ee/routes`, merged into the same tree.
+ * A Cloud route sits under the layouts of the shared routes its path names, and
+ * no shared route changes its id or its parent. Directories are relative to
+ * `src/routes`, the router's routes directory.
+ */
+const cloudRoutes = rootRoute('__root.tsx', [
+  physical('', '.'),
+  physical('', '../../ee/routes'),
+]);
 
 export function assertCommunityModule(root: string, id: string) {
   const filename = id.split('?', 1)[0];
@@ -19,6 +32,7 @@ export function consoleInputs(
   if (edition === undefined || edition === 'ce') {
     return {
       cloud: false as const,
+      edition: resolve(root, 'src/lib/edition/community.ts'),
       router: { ...sharedRouter },
       routeTree: resolve(root, 'src/routeTree.gen.ts'),
       tsconfig: resolve(root, 'tsconfig.json'),
@@ -39,6 +53,7 @@ export function consoleInputs(
   const routeTree = resolve(work, 'routeTree.gen.ts');
   return {
     cloud: true as const,
+    edition: resolve(root, 'ee/edition.ts'),
     routeTree,
     tsconfig,
     cacheDir: resolve(work, 'vite'),
@@ -47,6 +62,7 @@ export function consoleInputs(
       ...sharedRouter,
       generatedRouteTree: routeTree,
       tmpDir: resolve(work, 'router-tmp'),
+      virtualRouteConfig: cloudRoutes,
     },
   };
 }

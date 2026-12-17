@@ -83,7 +83,7 @@ test.describe('creating a webhook', () => {
       'aria-pressed',
       'true',
     );
-    await expect(form.selectionCount()).toHaveText('30 events selected');
+    await expect(form.selectionCount()).toHaveText('31 events selected');
     await expect(form.groupCheckbox('Subscriptions')).toHaveAttribute(
       'aria-checked',
       'true',

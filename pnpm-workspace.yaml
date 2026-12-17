@@ -17,6 +17,9 @@ catalog:
   '@tanstack/react-router': ^1.170.46
   '@tanstack/react-router-devtools': ^1.167.4
   '@tanstack/router-plugin': ^1.170.0
+  # The route helpers of the Cloud console's tree (app/console-edition.mts):
+  # router-plugin depends on it already.
+  '@tanstack/virtual-file-routes': ^1.162.0
   '@types/node': ^26.6.11
   '@types/react': ^19.3.3
   '@types/react-dom': ^19.3.0

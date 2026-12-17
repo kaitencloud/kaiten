@@ -38,7 +38,7 @@ test.describe('the webhook form, read in French', () => {
     await expect(form.preset('Cycle de vie des instances')).toBeVisible();
     await expect(form.preset("Alertes d'usage")).toBeVisible();
     await expect(form.preset('Facturation')).toHaveAccessibleName(
-      'Facturation 30 événements',
+      'Facturation 31 événements',
     );
     await expect(form.groupCheckbox('Clients')).toHaveAccessibleName(
       'Sélectionner tous les événements « Clients »',
@@ -48,7 +48,7 @@ test.describe('the webhook form, read in French', () => {
     await form.preset('Facturation').click();
 
     await expect(form.selectionCount()).toHaveText(
-      '30 événements sélectionnés',
+      '31 événements sélectionnés',
     );
     await expect(form.group('Abonnements')).toContainText('13 / 13');
     await expect(form.chip('Les 13 événements').first()).toBeVisible();
