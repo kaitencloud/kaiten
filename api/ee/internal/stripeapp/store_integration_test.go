@@ -21,9 +21,8 @@ import (
 	connectorstripe "github.com/kaitencloud/kaiten/api/internal/modules/connectors/stripe"
 )
 
-// coreDatabase is Core's schema on a disposable PostgreSQL, with one
-// organization whose Stripe connection is OAUTH and ACTIVE.
-func coreDatabase(t *testing.T) (*pgxpool.Pool, uuid.UUID) {
+// coreSchema is Core's schema, migrated, on a disposable PostgreSQL.
+func coreSchema(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	image := os.Getenv("KAITEN_TEST_LOCAL_CORE_POSTGRES_IMAGE")
 	if image == "" {
@@ -40,7 +39,14 @@ func coreDatabase(t *testing.T) (*pgxpool.Pool, uuid.UUID) {
 	pool, err := pgxpool.New(t.Context(), dsn)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
+	return pool
+}
 
+// coreDatabase is Core's schema with one organization whose Stripe
+// connection is OAUTH and ACTIVE.
+func coreDatabase(t *testing.T) (*pgxpool.Pool, uuid.UUID) {
+	t.Helper()
+	pool := coreSchema(t)
 	org := uuid.New()
 	for _, statement := range []struct {
 		sql  string

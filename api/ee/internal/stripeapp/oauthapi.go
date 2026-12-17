@@ -47,6 +47,11 @@ type oauthAPI struct {
 	client *http.Client
 }
 
+// exchange trades the code Stripe's redirect carried for a first pair.
+func (a oauthAPI) exchange(ctx context.Context, key, code string) (grant, error) {
+	return a.grant(ctx, key, url.Values{"grant_type": {"authorization_code"}, "code": {code}})
+}
+
 // refresh exchanges a refresh token for a new pair.
 func (a oauthAPI) refresh(ctx context.Context, key, refreshToken string) (grant, error) {
 	return a.grant(ctx, key, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refreshToken}})

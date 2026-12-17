@@ -34,13 +34,16 @@ func NewTokens(cfg Config, pool *pgxpool.Pool, vaultBasePath string, timeout tim
 	uof := uow.NewUnitOfWork(pool)
 	return &Tokens{
 		cfg:    cfg,
-		ledger: &pgLedger{uof: uof, outbox: outbox.NewScopedRepository(uof), connector: connectorstripe.Name, lockTimeout: timeout},
-		vault:  &vaultTokens{basePath: vaultBasePath, connector: connectorstripe.Name},
+		ledger: &pgLedger{uof: uof, outbox: outbox.NewScopedRepository(uof), connector: stripeConnector, lockTimeout: timeout},
+		vault:  &vaultTokens{basePath: vaultBasePath, connector: stripeConnector},
 		api:    oauthAPI{base: cfg.apiBase(), client: &http.Client{Timeout: timeout}},
 		now:    time.Now,
 		sleep:  time.Sleep,
 	}
 }
+
+// stripeConnector is the connector whose connections the app makes.
+const stripeConnector = connectorstripe.Name
 
 // errLockTimeout is a refresh lock not obtained in time: another replica is
 // refreshing, or the database is slow. No verdict on the connection.

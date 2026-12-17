@@ -153,6 +153,27 @@ func NewServer(ctx context.Context, deps server.Dependencies, cfg config.Config)
 			deps.RegisterTenantRoutes = registerDemoStatus(ctx, os.Getenv("SAAS_API_DATABASE_CONNECTION_STRING"))
 		}
 	}
+	if stripeAppOffered {
+		// The connect routes need the Core facade: bound with whatever else
+		// binds it, and registered beside the other tenant routes.
+		connector := stripeapp.NewConnector(stripeApp, deps.DB, cfg.Connectors.VaultBasePath, cfg.Billing.Provider.Timeout)
+		bind := deps.BindEditionCore
+		deps.BindEditionCore = func(app *kaiten.Kaiten, credentials func(auth.ProviderJWTVerifier) *auth.OrganizationCredentials) {
+			if bind != nil {
+				bind(app, credentials)
+			}
+			connector.Bind(app)
+		}
+		register := deps.RegisterTenantRoutes
+		deps.RegisterTenantRoutes = func(router fiber.Router, flags services.PlatformFlags) func() {
+			var stop func()
+			if register != nil {
+				stop = register(router, flags)
+			}
+			connector.Register(router)
+			return stop
+		}
+	}
 	s, err := server.New(ctx, deps, cfg)
 	if err != nil {
 		if deps.EditionListener != nil && deps.EditionListener.Close != nil {

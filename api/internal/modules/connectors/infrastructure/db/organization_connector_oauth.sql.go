@@ -89,3 +89,73 @@ func (q *Queries) MarkOrganizationConnectorOAuthLost(ctx context.Context, arg Ma
 	err := row.Scan(&livemode)
 	return livemode, err
 }
+
+const otherOrganizationOnOAuthAccount = `-- name: OtherOrganizationOnOAuthAccount :one
+SELECT EXISTS (SELECT 1
+               FROM organization_connector_oauth
+               WHERE external_account_id = $1
+                 AND livemode = $2
+                 AND connector_name = $3
+                 AND status = 'ACTIVE'
+                 AND organization_id <> $4)::bool AS taken
+`
+
+type OtherOrganizationOnOAuthAccountParams struct {
+	ExternalAccountID string    `json:"external_account_id"`
+	Livemode          bool      `json:"livemode"`
+	ConnectorName     string    `json:"connector_name"`
+	OrganizationID    uuid.UUID `json:"organization_id"`
+}
+
+// Whether another organization holds an ACTIVE OAuth connection to the same
+// provider account in the same mode (CR-003 §4 step 6).
+func (q *Queries) OtherOrganizationOnOAuthAccount(ctx context.Context, arg OtherOrganizationOnOAuthAccountParams) (bool, error) {
+	row := q.db.QueryRow(ctx, otherOrganizationOnOAuthAccount,
+		arg.ExternalAccountID,
+		arg.Livemode,
+		arg.ConnectorName,
+		arg.OrganizationID,
+	)
+	var taken bool
+	err := row.Scan(&taken)
+	return taken, err
+}
+
+const upsertOrganizationConnectorOAuth = `-- name: UpsertOrganizationConnectorOAuth :exec
+INSERT INTO organization_connector_oauth (organization_id, connector_name, external_account_id, livemode, status,
+                                          connected_at, connected_by, created_at, updated_at)
+VALUES ($1, $2, $3, $4, 'ACTIVE',
+        $5, $6, $5, $5)
+ON CONFLICT (organization_id, connector_name)
+DO UPDATE SET external_account_id = EXCLUDED.external_account_id,
+              livemode            = EXCLUDED.livemode,
+              status              = 'ACTIVE',
+              lost_at             = NULL,
+              lost_reason         = NULL,
+              connected_at        = EXCLUDED.connected_at,
+              connected_by        = EXCLUDED.connected_by,
+              updated_at          = EXCLUDED.updated_at
+`
+
+type UpsertOrganizationConnectorOAuthParams struct {
+	OrganizationID    uuid.UUID          `json:"organization_id"`
+	ConnectorName     string             `json:"connector_name"`
+	ExternalAccountID string             `json:"external_account_id"`
+	Livemode          bool               `json:"livemode"`
+	Now               pgtype.Timestamptz `json:"now"`
+	ConnectedBy       *uuid.UUID         `json:"connected_by"`
+}
+
+// The record of a connection the Cloud edition's exchange just made (CR-003
+// §4): ACTIVE on its account and mode, whatever it was before.
+func (q *Queries) UpsertOrganizationConnectorOAuth(ctx context.Context, arg UpsertOrganizationConnectorOAuthParams) error {
+	_, err := q.db.Exec(ctx, upsertOrganizationConnectorOAuth,
+		arg.OrganizationID,
+		arg.ConnectorName,
+		arg.ExternalAccountID,
+		arg.Livemode,
+		arg.Now,
+		arg.ConnectedBy,
+	)
+	return err
+}
