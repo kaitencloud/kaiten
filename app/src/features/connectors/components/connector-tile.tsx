@@ -61,7 +61,7 @@ export function StatusBadge({ status }: { status: ConnectorStatus }) {
 
   if (status === 'lost') {
     return (
-      <Badge className="gap-1 border-warning-subtle-foreground/30 bg-warning-subtle text-warning-subtle-foreground">
+      <Badge className="gap-1" variant="warning">
         <TriangleAlert className="size-3" />
         {t('Pages.Integrations.Connectors.Status.lost')}
       </Badge>

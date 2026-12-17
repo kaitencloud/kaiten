@@ -82,7 +82,7 @@ function StripeRow({ provider }: { provider: BillingProvider }) {
         );
       case 'lost':
         return (
-          <Badge className="border-transparent bg-warning-subtle text-warning-subtle-foreground">
+          <Badge variant="warning">
             {t('Pages.Settings.Billing.Providers.lost')}
           </Badge>
         );
