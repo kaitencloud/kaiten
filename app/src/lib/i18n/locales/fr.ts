@@ -5172,7 +5172,7 @@ export default {
           claude: {
             name: 'Claude',
             tagline:
-              'Consultez clients, usage et licences, et faites des changements, depuis Claude.',
+              'Travaillez sur vos clients, instances et licences depuis Claude.',
           },
           chatgpt: {
             name: 'ChatGPT',
@@ -5182,7 +5182,7 @@ export default {
           gemini: {
             name: 'Gemini',
             tagline:
-              'Consultez instances, usage et droits, et agissez dessus, depuis Gemini.',
+              'Travaillez sur vos clients, instances et licences depuis Gemini.',
           },
           mcpServer: {
             name: 'Serveur MCP',

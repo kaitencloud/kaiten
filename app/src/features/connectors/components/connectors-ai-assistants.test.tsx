@@ -40,12 +40,7 @@ function renderCatalog(onOpenMcpServer = vi.fn()) {
 }
 
 function section(name: string | RegExp) {
-  const element = screen.getByRole('heading', { name }).closest('section');
-  if (!(element instanceof HTMLElement)) {
-    throw new Error(`The section ${String(name)} is missing`);
-  }
-
-  return element;
+  return screen.getByRole('region', { name });
 }
 
 function card(name: string) {

@@ -3,8 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Page } from '@/functionals/page';
 import { ConnectorTile } from '../../components/connector-tile';
-import { MCP_SERVER_ASSISTANT } from '../../constants';
-import { MCP_DOCS_URL } from '../constants';
+import { MCP_DOCS_URL, MCP_SERVER_ASSISTANT } from '../constants';
 import { McpServerCard } from './mcp-server-card';
 
 /**
@@ -16,37 +15,43 @@ export function McpServerDetail() {
   const { t } = useTranslation();
 
   return (
-    <Page className="h-full min-h-0 overflow-hidden">
-      <Page.Header>
-        <Page.Leading>
-          <Page.Icon>
-            <ConnectorTile connector={MCP_SERVER_ASSISTANT} />
-          </Page.Icon>
-          <Page.Heading>
-            <Page.Title>{t(MCP_SERVER_ASSISTANT.name)}</Page.Title>
-            <Page.Subtitle>
-              {t('Pages.Integrations.Connectors.McpServer.description')}
-            </Page.Subtitle>
-          </Page.Heading>
-        </Page.Leading>
-        <Page.Actions>
-          <Button
-            nativeButton={false}
-            render={
-              <a href={MCP_DOCS_URL} rel="noopener noreferrer" target="_blank">
-                {t('Pages.Integrations.Connectors.McpServer.docs')}
-                <ExternalLink aria-hidden className="size-3.5" />
-              </a>
-            }
-            role="link"
-            size="sm"
-            variant="outline"
-          />
-        </Page.Actions>
-      </Page.Header>
-      <div className="mt-6 min-h-0 flex-1 overflow-y-auto">
+    <Page layout="scroll">
+      <Page.Fixed>
+        <Page.Header>
+          <Page.Leading>
+            <Page.Icon>
+              <ConnectorTile connector={MCP_SERVER_ASSISTANT} />
+            </Page.Icon>
+            <Page.Heading>
+              <Page.Title>{t(MCP_SERVER_ASSISTANT.nameKey)}</Page.Title>
+              <Page.Subtitle>
+                {t('Pages.Integrations.Connectors.McpServer.description')}
+              </Page.Subtitle>
+            </Page.Heading>
+          </Page.Leading>
+          <Page.Actions>
+            <Button
+              nativeButton={false}
+              render={
+                <a
+                  href={MCP_DOCS_URL}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  {t('Pages.Integrations.Connectors.McpServer.docs')}
+                  <ExternalLink aria-hidden className="size-3.5" />
+                </a>
+              }
+              role="link"
+              size="sm"
+              variant="outline"
+            />
+          </Page.Actions>
+        </Page.Header>
+      </Page.Fixed>
+      <Page.Scroll className="mt-6">
         <McpServerCard />
-      </div>
+      </Page.Scroll>
     </Page>
   );
 }

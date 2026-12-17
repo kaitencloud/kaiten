@@ -1,9 +1,9 @@
 import { ATTIO_LOGO_ASSETS } from '@/domains/crm-sync';
-import { MCP_DOCS_URL } from './mcp-server/constants';
+import { MCP_DOCS_URL, MCP_SERVER_ASSISTANT } from './mcp-server/constants';
 import { STRIPE_CONNECTOR } from './stripe/constants';
 import type { AiAssistantMeta, ConnectorMeta } from './types';
 
-export { STRIPE_CONNECTOR };
+export { MCP_SERVER_ASSISTANT, STRIPE_CONNECTOR };
 
 /** Curated connector catalog. Attio and Stripe are wired; HubSpot is announced. */
 export const ATTIO_CONNECTOR: ConnectorMeta = {
@@ -31,23 +31,11 @@ export const CONNECTORS: ConnectorMeta[] = [
   STRIPE_CONNECTOR,
 ];
 
-export const MCP_SERVER_ASSISTANT: AiAssistantMeta = {
-  id: 'mcp-server',
-  name: 'Pages.Integrations.Connectors.Assistants.mcpServer.name',
-  tagline: 'Pages.Integrations.Connectors.Assistants.mcpServer.tagline',
-  tile: 'muted',
-  initial: 'M',
-  logo: {
-    light: '/images/connectors/mcp-server/logo-black.svg',
-    dark: '/images/connectors/mcp-server/logo-white.svg',
-  },
-};
-
 /** The assistants of the AI assistants section, in its order. Claude and Gemini keep their colours in both themes. */
 export const AI_ASSISTANTS: AiAssistantMeta[] = [
   {
     id: 'claude',
-    name: 'Pages.Integrations.Connectors.Assistants.claude.name',
+    nameKey: 'Pages.Integrations.Connectors.Assistants.claude.name',
     tagline: 'Pages.Integrations.Connectors.Assistants.claude.tagline',
     tile: 'muted',
     initial: 'C',
@@ -58,7 +46,7 @@ export const AI_ASSISTANTS: AiAssistantMeta[] = [
   },
   {
     id: 'chatgpt',
-    name: 'Pages.Integrations.Connectors.Assistants.chatgpt.name',
+    nameKey: 'Pages.Integrations.Connectors.Assistants.chatgpt.name',
     tagline: 'Pages.Integrations.Connectors.Assistants.chatgpt.tagline',
     tile: 'muted',
     initial: 'C',
@@ -69,7 +57,7 @@ export const AI_ASSISTANTS: AiAssistantMeta[] = [
   },
   {
     id: 'gemini',
-    name: 'Pages.Integrations.Connectors.Assistants.gemini.name',
+    nameKey: 'Pages.Integrations.Connectors.Assistants.gemini.name',
     tagline: 'Pages.Integrations.Connectors.Assistants.gemini.tagline',
     tile: 'muted',
     initial: 'G',

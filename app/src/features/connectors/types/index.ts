@@ -46,7 +46,11 @@ export type AiAssistantMeta = Pick<
   'initial' | 'logo' | 'tile'
 > & {
   id: AiAssistantId;
-  /** A translation key, like the tagline: "MCP server" is translated. */
-  name: string;
+  /**
+   * The name, as a translation key ("MCP server" is translated), where a
+   * connector's `name` is the text itself.
+   */
+  nameKey: string;
+  /** What the assistant is for, in a few words, under its name: a translation key. */
   tagline: string;
 };

@@ -6,12 +6,11 @@ import {
   STRIPE_CONNECTOR_ROUTE_ID,
 } from '@/domains/billing';
 import {
-  ATTIO_CONNECTOR,
   AttioConnectorDetail,
   attioSettingsQueryOptions,
+  connectorPageTitle,
   MCP_SERVER_ASSISTANT,
   McpServerDetail,
-  STRIPE_CONNECTOR,
   StripeConnectorDetail,
   stripeSettingsQueryOptions,
 } from '@/features/connectors';
@@ -28,14 +27,7 @@ export const Route = createFileRoute('/integrations/connectors/$connectorId')({
     }
 
     return {
-      getTitle: () => {
-        if (params.connectorId === STRIPE_CONNECTOR_ROUTE_ID) {
-          return STRIPE_CONNECTOR.name;
-        }
-        return params.connectorId === MCP_SERVER_ASSISTANT.id
-          ? i18n.t(MCP_SERVER_ASSISTANT.name)
-          : ATTIO_CONNECTOR.name;
-      },
+      getTitle: () => connectorPageTitle(params.connectorId, i18n.t),
     };
   },
   loader: async ({ context, params }) => {

@@ -1,17 +1,12 @@
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { type ProviderStanding, useBillingProvider } from '@/domains/billing';
-import env from '@/env';
-import { ArrowRight, ExternalLink } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ArrowRight } from 'lucide-react';
+import { type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  AI_ASSISTANT_DOCS_URLS,
-  AI_ASSISTANTS,
-  claudeAddConnectorUrl,
-  CONNECTORS,
-} from '../constants';
+import { AI_ASSISTANTS, CONNECTORS } from '../constants';
 import type { AiAssistantMeta, ConnectorMeta, ConnectorStatus } from '../types';
+import { AiAssistantAction } from './ai-assistant-action';
 import { ConnectorTile, StatusBadge } from './connector-tile';
 
 type ConnectorsIndexProps = {
@@ -131,7 +126,7 @@ export function ConnectorsIndex({
   }
 
   function renderAssistant(assistant: AiAssistantMeta) {
-    const name = t(assistant.name);
+    const name = t(assistant.nameKey);
     return (
       <ConnectorCard
         key={assistant.id}
@@ -139,35 +134,11 @@ export function ConnectorsIndex({
         description={t(assistant.tagline)}
         name={name}
       >
-        {assistant.id === 'mcp-server' ? (
-          <Button size="sm" className="w-full" onClick={onOpenMcpServer}>
-            {t('Pages.Integrations.Connectors.Card.connect')}
-            <ArrowRight />
-          </Button>
-        ) : (
-          <Button
-            aria-label={t(
-              'Pages.Integrations.Connectors.Card.connectExternal',
-              {
-                name,
-              },
-            )}
-            className="w-full"
-            nativeButton={false}
-            render={
-              <a
-                href={aiAssistantHref(assistant.id)}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                {t('Pages.Integrations.Connectors.Card.connect')}
-                <ExternalLink aria-hidden />
-              </a>
-            }
-            role="link"
-            size="sm"
-          />
-        )}
+        <AiAssistantAction
+          assistant={assistant}
+          name={name}
+          onOpenMcpServer={onOpenMcpServer}
+        />
       </ConnectorCard>
     );
   }
@@ -207,21 +178,6 @@ export function ConnectorsIndex({
   );
 }
 
-/**
- * Where an assistant's Connect leads. Claude has a dialog of its own that takes the
- * server's URL, worth opening only where a client can sign in with the URL alone;
- * everywhere else, and for the others, the documentation says how to add it.
- */
-function aiAssistantHref(
-  id: Exclude<AiAssistantMeta['id'], 'mcp-server'>,
-): string {
-  if (id === 'claude' && env.MCP_URL && env.MCP_OAUTH) {
-    return claudeAddConnectorUrl(env.MCP_URL);
-  }
-
-  return AI_ASSISTANT_DOCS_URLS[id];
-}
-
 function ConnectorSection({
   title,
   children,
@@ -229,9 +185,14 @@ function ConnectorSection({
   title: string;
   children: ReactNode;
 }) {
+  // Named by its heading, the section is a region a reader can jump to.
+  const headingId = useId();
+
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-sm font-medium text-muted-foreground">{title}</h2>
+    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+      <h2 className="text-sm font-medium text-muted-foreground" id={headingId}>
+        {title}
+      </h2>
       {children}
     </section>
   );

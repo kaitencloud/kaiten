@@ -52,9 +52,7 @@ export class ConnectorsDriver {
 
   /** The section of the AI assistants: links, never counted as connected. */
   aiAssistants(): Locator {
-    return this.page
-      .getByRole('heading', { name: 'AI assistants' })
-      .locator('xpath=ancestor::section[1]');
+    return this.page.getByRole('region', { name: 'AI assistants' });
   }
 
   /** The Connect of an assistant that opens elsewhere: Claude, ChatGPT or Gemini. */
@@ -65,10 +63,10 @@ export class ConnectorsDriver {
   }
 
   async openMcpServer() {
+    // The other assistants' Connect are links named after them: the one
+    // button of the section is the MCP server's.
     await this.aiAssistants()
-      .locator('[data-slot="card"]')
-      .filter({ hasText: 'MCP server' })
-      .getByRole('button', { name: 'Connect' })
+      .getByRole('button', { name: 'Connect', exact: true })
       .click();
     await expect(this.page).toHaveURL(
       /\/integrations\/connectors\/mcp-server$/,

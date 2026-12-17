@@ -164,7 +164,7 @@ A typed field that an organization declares for a resource type, `DEPLOYMENT_ZON
 
 ### Connector
 
-A registered integration with an external system, identified by a stable name such as `kaiten.integration.crm.attio`. An organization activates a connector and stores its settings, validated against the connector's settings schema. The console sets up the Attio connector, which syncs customers and instances with a CRM. Feature: `app/src/features/connectors/`.
+A registered integration with an external system, identified by a stable name such as `kaiten.integration.crm.attio`. An organization activates a connector and stores its settings, validated against the connector's settings schema. The console sets up the Attio connector, which syncs customers and instances with a CRM. The Connectors page also lists the AI assistants that work on the organization through the Kaiten MCP server: they are links, and Kaiten keeps no settings and no state for them. Feature: `app/src/features/connectors/`.
 
 ### Integration
 

@@ -38,7 +38,7 @@ describe('the connector catalog', () => {
 
   it.each(
     AI_ASSISTANTS.flatMap((assistant) => [
-      [assistant.id, assistant.name] as const,
+      [assistant.id, assistant.nameKey] as const,
       [assistant.id, assistant.tagline] as const,
     ]),
   )('has the name and the line of the assistant %s in English and in French (%s)', (_id, key) => {

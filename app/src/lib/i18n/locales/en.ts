@@ -5087,17 +5087,17 @@ export default {
           claude: {
             name: 'Claude',
             tagline:
-              'Ask about Customers, usage and Licenses, and make changes, from Claude.',
+              'Work on your customers, instances and licenses from Claude.',
           },
           chatgpt: {
             name: 'ChatGPT',
             tagline:
-              'Work on Customers, Instances and Licenses from ChatGPT or Codex.',
+              'Work on your customers, instances and licenses from ChatGPT or Codex.',
           },
           gemini: {
             name: 'Gemini',
             tagline:
-              'Ask about Instances, usage and Entitlements, and act on them, from Gemini.',
+              'Work on your customers, instances and licenses from Gemini.',
           },
           mcpServer: {
             name: 'MCP server',
