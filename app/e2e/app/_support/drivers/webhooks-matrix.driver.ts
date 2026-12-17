@@ -37,11 +37,9 @@ export class WebhooksMatrixDriver {
   }
 
   edit(host: string): Locator {
-    return this.grid().getByRole('link', {
-      name: new RegExp(
-        `^(Edit webhook|Modifier le webhook) ${host.replaceAll('.', '\\.')}$`,
-      ),
-    });
+    const link = (name: string) =>
+      this.grid().getByRole('link', { name, exact: true });
+    return link(`Edit webhook ${host}`).or(link(`Modifier le webhook ${host}`));
   }
 
   async gotoMatrix(unheard = false) {
