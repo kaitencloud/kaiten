@@ -1,8 +1,9 @@
 import { ATTIO_LOGO_ASSETS } from '@/domains/crm-sync';
+import { MCP_DOCS_URL, MCP_SERVER_ASSISTANT } from './mcp-server/constants';
 import { STRIPE_CONNECTOR } from './stripe/constants';
-import type { ConnectorMeta } from './types';
+import type { AiAssistantMeta, ConnectorMeta } from './types';
 
-export { STRIPE_CONNECTOR };
+export { MCP_SERVER_ASSISTANT, STRIPE_CONNECTOR };
 
 /** Curated connector catalog. Attio and Stripe are wired; HubSpot is announced. */
 export const ATTIO_CONNECTOR: ConnectorMeta = {
@@ -29,3 +30,48 @@ export const CONNECTORS: ConnectorMeta[] = [
   },
   STRIPE_CONNECTOR,
 ];
+
+/** The assistants of the AI assistants section, in its order. Claude and Gemini keep their colours in both themes. */
+export const AI_ASSISTANTS: AiAssistantMeta[] = [
+  {
+    id: 'claude',
+    nameKey: 'Pages.Integrations.Connectors.Assistants.claude.name',
+    tagline: 'Pages.Integrations.Connectors.Assistants.claude.tagline',
+    tile: 'muted',
+    initial: 'C',
+    logo: {
+      light: '/images/connectors/claude/logo.svg',
+      dark: '/images/connectors/claude/logo.svg',
+    },
+  },
+  {
+    id: 'chatgpt',
+    nameKey: 'Pages.Integrations.Connectors.Assistants.chatgpt.name',
+    tagline: 'Pages.Integrations.Connectors.Assistants.chatgpt.tagline',
+    tile: 'muted',
+    initial: 'C',
+    logo: {
+      light: '/images/connectors/chatgpt/logo-black.svg',
+      dark: '/images/connectors/chatgpt/logo-white.svg',
+    },
+  },
+  {
+    id: 'gemini',
+    nameKey: 'Pages.Integrations.Connectors.Assistants.gemini.name',
+    tagline: 'Pages.Integrations.Connectors.Assistants.gemini.tagline',
+    tile: 'muted',
+    initial: 'G',
+    logo: {
+      light: '/images/connectors/gemini/logo.svg',
+      dark: '/images/connectors/gemini/logo.svg',
+    },
+  },
+  MCP_SERVER_ASSISTANT,
+];
+
+/** Where each assistant's documentation says how to add the Kaiten MCP server to it. */
+export const AI_ASSISTANT_DOCS_URLS = {
+  claude: `${MCP_DOCS_URL}/claude`,
+  chatgpt: `${MCP_DOCS_URL}/chatgpt`,
+  gemini: `${MCP_DOCS_URL}/gemini`,
+} as const;

@@ -5,6 +5,7 @@ import {
   attioSettingsQueryOptions,
   ConnectorsPageContent,
   ConnectorsPageShell,
+  MCP_SERVER_ASSISTANT,
 } from '@/features/connectors';
 
 export const Route = createFileRoute('/integrations/connectors/')({
@@ -25,6 +26,12 @@ function IntegrationsConnectorsIndexRoute() {
           navigate({
             to: '/integrations/connectors/$connectorId',
             params: { connectorId: 'attio' },
+          });
+        }}
+        onOpenMcpServer={() => {
+          navigate({
+            to: '/integrations/connectors/$connectorId',
+            params: { connectorId: MCP_SERVER_ASSISTANT.id },
           });
         }}
         onOpenStripe={() => {

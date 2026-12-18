@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import en from '@/lib/i18n/locales/en';
 import fr from '@/lib/i18n/locales/fr';
-import { CONNECTORS } from './constants';
+import { AI_ASSISTANTS, CONNECTORS } from './constants';
 
 function translationAt(locale: object, key: string): unknown {
   return key
@@ -35,4 +35,18 @@ describe('the connector catalog', () => {
       }
     },
   );
+
+  it.each(
+    AI_ASSISTANTS.flatMap((assistant) => [
+      [assistant.id, assistant.nameKey] as const,
+      [assistant.id, assistant.tagline] as const,
+    ]),
+  )('has the name and the line of the assistant %s in English and in French (%s)', (_id, key) => {
+    for (const locale of [en, fr]) {
+      const text = translationAt(locale, key);
+
+      expect(text).toEqual(expect.any(String));
+      expect(text).not.toBe('');
+    }
+  });
 });

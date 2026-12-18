@@ -5149,7 +5149,7 @@ export default {
       Connectors: {
         title: 'Connecteurs',
         pageDescription:
-          'Synchronisez les données Kaiten avec vos outils CRM et de facturation. Chaque connecteur fonctionne indépendamment et se configure par organisation.',
+          'Connectez à Kaiten votre CRM, vos outils de facturation et des assistants IA. Chaque connecteur fonctionne indépendamment et se configure par organisation.',
         Status: {
           connected: 'Connecté',
           available: 'Disponible',
@@ -5160,6 +5160,7 @@ export default {
           connected: 'Connectés ({{count}})',
           crm: 'CRM',
           billing: 'Facturation',
+          aiAssistants: 'Assistants IA',
           noConnectors: 'Aucun connecteur actif.',
         },
         Taglines: {
@@ -5167,9 +5168,50 @@ export default {
           hubspot: 'Plateforme CRM',
           stripe: 'Facturation d’abonnements',
         },
+        Assistants: {
+          claude: {
+            name: 'Claude',
+            tagline:
+              'Travaillez sur vos clients, instances et licences depuis Claude.',
+          },
+          chatgpt: {
+            name: 'ChatGPT',
+            tagline:
+              'Travaillez sur vos clients, instances et licences depuis ChatGPT ou Codex.',
+          },
+          gemini: {
+            name: 'Gemini',
+            tagline:
+              'Travaillez sur vos clients, instances et licences depuis Gemini.',
+          },
+          mcpServer: {
+            name: 'Serveur MCP',
+            tagline: 'Connectez tout autre client MCP à votre organisation.',
+          },
+        },
         Card: {
           connect: 'Connecter',
           manage: 'Gérer',
+          connectExternal: 'Connecter {{name}} (s’ouvre dans un nouvel onglet)',
+        },
+        McpServer: {
+          description:
+            'Connectez un agent IA, comme Claude ou VS Code, à cette organisation par le serveur MCP de Kaiten. L’agent peut faire ce que peut la personne ou le jeton derrière lui, et rien de plus.',
+          docs: 'Lire la documentation',
+          urlLabel: 'URL du serveur MCP',
+          copy: 'Copier l’URL du serveur MCP',
+          copied: 'URL du serveur MCP copiée',
+          copyFailed: 'L’URL n’a pas pu être copiée',
+          auth: 'Chaque requête porte un jeton de compte de service dans son en-tête :',
+          serviceAccounts: 'Créer un jeton dans Comptes de service',
+          signInTitle: 'Se connecter depuis votre client',
+          signIn:
+            'Ajoutez cette URL à un client qui prend en charge la connexion. Il ouvre une fenêtre de connexion Kaiten, vous choisissez l’organisation, et l’agent agit avec votre rôle.',
+          tokenTitle: 'Ou utiliser un jeton de compte de service',
+          tokenAuth:
+            'Pour une automatisation, ou un client sans connexion, chaque requête porte un jeton de compte de service dans son en-tête :',
+          notHosted:
+            'Ce déploiement n’héberge pas le serveur MCP. Le serveur est open source : faites-le tourner à côté de Kaiten, pointé sur l’API de ce déploiement.',
         },
         Toast: {
           connected: 'Connecteur Attio connecté.',
@@ -8118,26 +8160,6 @@ export default {
           idempotency_other:
             'Un rapport renvoyé avec le même identifiant de transaction est ignoré pendant {{count}} jours.',
         },
-      },
-      Mcp: {
-        title: 'Serveur MCP',
-        description:
-          'Connectez un agent IA, comme Claude, Cursor ou VS Code, à cette organisation par le serveur MCP de Kaiten. L’agent peut faire ce que peut la personne ou le jeton derrière lui, et rien de plus.',
-        docs: 'Lire la documentation',
-        urlLabel: 'URL du serveur MCP',
-        copy: 'Copier l’URL du serveur MCP',
-        copied: 'URL du serveur MCP copiée',
-        copyFailed: 'L’URL n’a pas pu être copiée',
-        auth: 'Chaque requête porte un jeton de compte de service dans son en-tête :',
-        serviceAccounts: 'Créer un jeton dans Comptes de service',
-        signInTitle: 'Se connecter depuis votre client',
-        signIn:
-          'Ajoutez cette URL à un client qui prend en charge la connexion. Il ouvre une fenêtre de connexion Kaiten, vous choisissez l’organisation, et l’agent agit avec votre rôle.',
-        tokenTitle: 'Ou utiliser un jeton de compte de service',
-        tokenAuth:
-          'Pour une automatisation, ou un client sans connexion, chaque requête porte un jeton de compte de service dans son en-tête :',
-        notHosted:
-          'Ce déploiement n’héberge pas le serveur MCP. Le serveur est open source : faites-le tourner à côté de Kaiten, pointé sur l’API de ce déploiement.',
       },
       DataExport: {
         title: 'Exportez vos données',

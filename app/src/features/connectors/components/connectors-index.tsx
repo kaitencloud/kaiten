@@ -2,16 +2,18 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { type ProviderStanding, useBillingProvider } from '@/domains/billing';
 import { ArrowRight } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CONNECTORS } from '../constants';
-import type { ConnectorMeta } from '../types';
+import { AI_ASSISTANTS, CONNECTORS } from '../constants';
+import type { AiAssistantMeta, ConnectorMeta, ConnectorStatus } from '../types';
+import { AiAssistantAction } from './ai-assistant-action';
 import { ConnectorTile, StatusBadge } from './connector-tile';
 
 type ConnectorsIndexProps = {
   isAttioConnected: boolean;
   onConnectAttio: () => void;
   onOpenAttio: () => void;
+  onOpenMcpServer: () => void;
   onOpenStripe: () => void;
 };
 
@@ -68,6 +70,7 @@ export function ConnectorsIndex({
   isAttioConnected,
   onConnectAttio,
   onOpenAttio,
+  onOpenMcpServer,
   onOpenStripe,
 }: ConnectorsIndexProps) {
   const { t } = useTranslation();
@@ -97,17 +100,46 @@ export function ConnectorsIndex({
 
   function renderCard(connector: ConnectorMeta) {
     const isConnected = connector.status === 'connected';
+    const onPrimary = primaryHandler(connector);
     return (
       <ConnectorCard
         key={connector.id}
         connector={connector}
-        onPrimary={primaryHandler(connector)}
-        primaryLabel={
-          isConnected
+        description={t(connector.note ?? connector.tagline)}
+        name={connector.name}
+        status={connector.status}
+      >
+        <Button
+          variant={isConnected ? 'outline' : 'default'}
+          size="sm"
+          className="w-full"
+          disabled={!onPrimary}
+          onClick={onPrimary}
+        >
+          {isConnected
             ? t('Pages.Integrations.Connectors.Card.manage')
-            : t('Pages.Integrations.Connectors.Card.connect')
-        }
-      />
+            : t('Pages.Integrations.Connectors.Card.connect')}
+          {onPrimary && <ArrowRight />}
+        </Button>
+      </ConnectorCard>
+    );
+  }
+
+  function renderAssistant(assistant: AiAssistantMeta) {
+    const name = t(assistant.nameKey);
+    return (
+      <ConnectorCard
+        key={assistant.id}
+        connector={assistant}
+        description={t(assistant.tagline)}
+        name={name}
+      >
+        <AiAssistantAction
+          assistant={assistant}
+          name={name}
+          onOpenMcpServer={onOpenMcpServer}
+        />
+      </ConnectorCard>
     );
   }
 
@@ -136,6 +168,12 @@ export function ConnectorsIndex({
       >
         <ConnectorGrid>{billing.map(renderCard)}</ConnectorGrid>
       </ConnectorSection>
+
+      <ConnectorSection
+        title={t('Pages.Integrations.Connectors.Sections.aiAssistants')}
+      >
+        <ConnectorGrid>{AI_ASSISTANTS.map(renderAssistant)}</ConnectorGrid>
+      </ConnectorSection>
     </div>
   );
 }
@@ -147,9 +185,14 @@ function ConnectorSection({
   title: string;
   children: ReactNode;
 }) {
+  // Named by its heading, the section is a region a reader can jump to.
+  const headingId = useId();
+
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-sm font-medium text-muted-foreground">{title}</h2>
+    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+      <h2 className="text-sm font-medium text-muted-foreground" id={headingId}>
+        {title}
+      </h2>
       {children}
     </section>
   );
@@ -164,44 +207,38 @@ function ConnectorGrid({ children }: { children: ReactNode }) {
 }
 
 type ConnectorCardProps = {
-  connector: ConnectorMeta;
-  onPrimary?: () => void;
-  primaryLabel: string;
+  /** What the tile draws: the logo, or the initial on its tone. */
+  connector: Pick<ConnectorMeta, 'initial' | 'logo' | 'tile'>;
+  name: string;
+  description: string;
+  /** Left out for an entry Kaiten keeps no state of, which shows no badge. */
+  status?: ConnectorStatus;
+  /** The action of the card, at its foot. */
+  children: ReactNode;
 };
 
 function ConnectorCard({
   connector,
-  onPrimary,
-  primaryLabel,
+  name,
+  description,
+  status,
+  children,
 }: ConnectorCardProps) {
-  const { t } = useTranslation();
-  const disabled = !onPrimary;
   return (
     <Card className="h-full gap-3 py-4">
       <div className="flex items-start gap-3 px-4">
         <ConnectorTile connector={connector} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-sm font-semibold leading-none">
-            {connector.name}
+            {name}
           </span>
           <span className="line-clamp-2 min-h-8 text-xs text-muted-foreground">
-            {t(connector.note ?? connector.tagline)}
+            {description}
           </span>
         </div>
-        <StatusBadge status={connector.status} />
+        {status ? <StatusBadge status={status} /> : null}
       </div>
-      <CardContent className="mt-auto px-4">
-        <Button
-          variant={connector.status === 'connected' ? 'outline' : 'default'}
-          size="sm"
-          className="w-full"
-          disabled={disabled}
-          onClick={onPrimary}
-        >
-          {primaryLabel}
-          {!disabled && <ArrowRight />}
-        </Button>
-      </CardContent>
+      <CardContent className="mt-auto px-4">{children}</CardContent>
     </Card>
   );
 }
