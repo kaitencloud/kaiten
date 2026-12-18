@@ -75,17 +75,3 @@ export const AI_ASSISTANT_DOCS_URLS = {
   chatgpt: `${MCP_DOCS_URL}/chatgpt`,
   gemini: `${MCP_DOCS_URL}/gemini`,
 } as const;
-
-/**
- * Claude's own dialog that adds a custom connector, filled with the name and the
- * URL of this deployment's MCP server. The person still confirms it in Claude.
- */
-export function claudeAddConnectorUrl(mcpUrl: string): string {
-  const params = new URLSearchParams({
-    modal: 'add-custom-connector',
-    connectorName: 'Kaiten',
-    connectorUrl: mcpUrl,
-  });
-
-  return `https://claude.ai/customize/connectors?${params.toString()}`;
-}

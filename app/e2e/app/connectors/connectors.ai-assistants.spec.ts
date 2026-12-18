@@ -3,8 +3,6 @@ import { ConnectorsDriver } from '../_support/drivers/connectors.driver';
 import { installConnectorAppMocks } from '../_support/mocks/install-connector-app-mocks';
 import { createDisconnectedAttioModel } from './connectors.scenarios';
 
-// The suite's build names no MCP server, so every assistant leads to its page of
-// the documentation; Claude's own dialog is covered by the unit tests.
 test('lists the AI assistants as links and opens the page of the MCP server', async ({
   page,
 }) => {

@@ -1,8 +1,7 @@
 import { ArrowRight, ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import env from '@/env';
-import { AI_ASSISTANT_DOCS_URLS, claudeAddConnectorUrl } from '../constants';
+import { AI_ASSISTANT_DOCS_URLS } from '../constants';
 import type { AiAssistantMeta } from '../types';
 
 type AiAssistantActionProps = {
@@ -14,7 +13,8 @@ type AiAssistantActionProps = {
 
 /**
  * The Connect of an AI assistant. The MCP server's opens its page in the console;
- * the others' are links that open in a new tab, named after the assistant.
+ * the others' are links to the assistant's page of the documentation, which says
+ * how to add Kaiten to it. They open in a new tab and are named after the assistant.
  */
 export function AiAssistantAction({
   assistant,
@@ -41,7 +41,7 @@ export function AiAssistantAction({
       nativeButton={false}
       render={
         <a
-          href={aiAssistantHref(assistant.id)}
+          href={AI_ASSISTANT_DOCS_URLS[assistant.id]}
           rel="noopener noreferrer"
           target="_blank"
         >
@@ -53,19 +53,4 @@ export function AiAssistantAction({
       size="sm"
     />
   );
-}
-
-/**
- * Where an assistant's Connect leads. Claude has a dialog of its own that takes the
- * server's URL, worth opening only where a client can sign in with the URL alone;
- * everywhere else, and for the others, the documentation says how to add it.
- */
-function aiAssistantHref(
-  id: Exclude<AiAssistantMeta['id'], 'mcp-server'>,
-): string {
-  if (id === 'claude' && env.MCP_URL && env.MCP_OAUTH) {
-    return claudeAddConnectorUrl(env.MCP_URL);
-  }
-
-  return AI_ASSISTANT_DOCS_URLS[id];
 }
