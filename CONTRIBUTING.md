@@ -107,7 +107,7 @@ the pull request template and the `pr-check` skill point here.
 
 You need a Task runner, Docker with the Compose plugin, Go, Node and pnpm. Then
 follow the README's [Quickstart](./README.md#quickstart): copy `.env.example` to
-`.env`, and `task dev` starts the stack and the frontend.
+`.env`, run `task setup` once, and `task dev` starts the stack and the frontend.
 
 ### macOS
 
