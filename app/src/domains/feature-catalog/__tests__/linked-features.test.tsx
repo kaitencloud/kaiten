@@ -245,6 +245,27 @@ describe('the Features linked to a flag or an entitlement', () => {
       expect(screen.queryByRole('button')).toBeNull();
     });
 
+    it('gives the focus to the first Feature it adds when the button that unfolds it goes away', async () => {
+      const user = userEvent.setup();
+      serve(many);
+      renderLinked({ entitlement: 'seats' }, { previewSize: 5 });
+      await screen.findByRole('link', { name: 'Feature 1' });
+
+      await user.click(
+        screen.getByRole('button', { name: 'Show 2 more features' }),
+      );
+
+      expect(screen.getByRole('link', { name: 'Feature 6' })).toHaveFocus();
+    });
+
+    it('does not take the focus when the list opens unfolded', async () => {
+      serve(many.slice(0, 3));
+      renderLinked({ entitlement: 'seats' }, { previewSize: 5 });
+
+      await screen.findByRole('link', { name: 'Feature 3' });
+      expect(document.body).toHaveFocus();
+    });
+
     it('says "one more" in the singular', async () => {
       serve(many.slice(0, 6));
       renderLinked({ entitlement: 'seats' }, { previewSize: 5 });

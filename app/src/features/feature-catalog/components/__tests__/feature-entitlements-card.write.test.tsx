@@ -19,6 +19,16 @@ import {
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 
 vi.mock('sonner', () => ({ toast }));
+const rollout = vi.hoisted(() => ({ available: true }));
+
+vi.mock('@/domains/ai-credits/use-ai-access', () => ({
+  useAiAccess: () => ({
+    allows: () => rollout.available,
+    available: rollout.available,
+    isPending: false,
+  }),
+}));
+
 vi.mock('@tanstack/react-router', async () =>
   (await import('./feature-catalog-test-support')).createRouterModule(),
 );
@@ -27,6 +37,7 @@ useBillingTexts();
 useTimeZone('UTC');
 
 beforeEach(() => {
+  rollout.available = true;
   toast.error.mockReset();
   toast.success.mockReset();
 });
@@ -73,6 +84,20 @@ describe('linking an entitlement', () => {
     expect(await offeredEntitlements(user)).toEqual([
       'Audit retention (audit-retention)',
       'AI credits (ai-credits)',
+      'API calls (api-calls)',
+      'Import rows (import-rows)',
+    ]);
+  });
+
+  it('leaves out the AI credit entitlements while AI is not available, as the API does not list them then', async () => {
+    const user = userEvent.setup();
+    rollout.available = false;
+    serveEntitlementLinks({ links: [SEATS, SSO] });
+    renderEntitlementsCard();
+    await openDialog(user);
+
+    expect(await offeredEntitlements(user)).toEqual([
+      'Audit retention (audit-retention)',
       'API calls (api-calls)',
       'Import rows (import-rows)',
     ]);
@@ -157,7 +182,7 @@ describe('linking an entitlement', () => {
     expect(served.writes).toEqual([]);
   });
 
-  it('keeps an AI credit entitlement refused while AI is off in the dialog, in the API words, which stays open', async () => {
+  it('keeps an AI credit entitlement refused because AI was switched off since the picker was read in the dialog, in the API words, which stays open', async () => {
     const user = userEvent.setup();
     const served = serveEntitlementLinks({ links: [SEATS] });
     server.use(

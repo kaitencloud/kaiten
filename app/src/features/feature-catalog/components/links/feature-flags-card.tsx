@@ -125,13 +125,14 @@ export function FeatureFlagsCard({ featureSlug }: FeatureFlagsCardProps) {
       <LinkFeatureFlagDialog
         featureSlug={featureSlug}
         flags={linkable}
+        finalFocus={focus.focusInCard}
         onOpenChange={setLinking}
         open={linking}
       />
       {unlinking ? (
         <UnlinkFeatureFlagDialog
           featureSlug={featureSlug}
-          focusAfterUnlink={focus.focusAfterUnlink}
+          focusAfterUnlink={focus.focusInCard}
           link={unlinking}
           onClose={() => setUnlinking(null)}
         />

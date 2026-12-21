@@ -13,11 +13,16 @@ type LinkFeatureEntitlementDialogProps = {
   featureSlug: string;
   /** The entitlements of the organization the Feature can be linked to. */
   entitlements: LinkableEntitlement[];
+  /** The control that takes the focus when the dialog closes and the one that opened it is gone. */
+  finalFocus: () => HTMLElement | null;
   onOpenChange: (open: boolean) => void;
   open: boolean;
 };
 
-type BodyProps = Omit<LinkFeatureEntitlementDialogProps, 'open'> & {
+type BodyProps = Omit<
+  LinkFeatureEntitlementDialogProps,
+  'finalFocus' | 'open'
+> & {
   formRef: RefObject<HTMLFormElement | null>;
   onHold: (held: boolean) => void;
 };
@@ -96,6 +101,7 @@ function LinkFeatureEntitlementDialogBody({
  * the entitlement can be changed and sent again. It opens on the entitlement picker.
  */
 export function LinkFeatureEntitlementDialog({
+  finalFocus,
   open,
   ...bodyProps
 }: LinkFeatureEntitlementDialogProps) {
@@ -107,6 +113,7 @@ export function LinkFeatureEntitlementDialog({
   return (
     <FormDialog
       disablePointerDismissal={held}
+      finalFocus={() => finalFocus() ?? true}
       initialFocus={() => pickerOf(formRef.current)}
       onOpenChange={handleOpenChange}
       open={open}

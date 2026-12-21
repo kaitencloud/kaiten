@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FeatureEntitlementLink } from '@/api-client';
+import { useAiAccess } from '@/domains/ai-credits';
 import { TableCard } from '@/functionals/table';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import { useFeatureEntitlementLinks } from '../../hooks/use-feature-entitlement-links';
@@ -42,6 +43,7 @@ export function FeatureEntitlementsCard({
 }: FeatureEntitlementsCardProps) {
   const { t } = useTranslation();
   const access = useFeatureWriteAccess();
+  const ai = useAiAccess();
   const focus = useLinksCardFocus();
   const [showEnded, setShowEnded] = useState(false);
   const [linking, setLinking] = useState(false);
@@ -56,8 +58,12 @@ export function FeatureEntitlementsCard({
   );
   const linkable = useMemo(
     () =>
-      linkableEntitlements(organization.entitlements ?? [], links.data ?? []),
-    [links.data, organization.entitlements],
+      linkableEntitlements(
+        organization.entitlements ?? [],
+        links.data ?? [],
+        ai.available,
+      ),
+    [ai.available, links.data, organization.entitlements],
   );
   const offer = linkOffer({
     linkableCount: linkable.length,
@@ -134,13 +140,14 @@ export function FeatureEntitlementsCard({
       <LinkFeatureEntitlementDialog
         entitlements={linkable}
         featureSlug={featureSlug}
+        finalFocus={focus.focusInCard}
         onOpenChange={setLinking}
         open={linking}
       />
       {unlinking ? (
         <UnlinkFeatureEntitlementDialog
           featureSlug={featureSlug}
-          focusAfterUnlink={focus.focusAfterUnlink}
+          focusAfterUnlink={focus.focusInCard}
           link={unlinking}
           onClose={() => setUnlinking(null)}
         />

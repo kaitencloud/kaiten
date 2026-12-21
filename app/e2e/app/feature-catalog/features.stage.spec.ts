@@ -400,8 +400,19 @@ test.describe('archiving a Feature', () => {
     await expect(
       features.header().locator('[data-stage="ARCHIVED"]'),
     ).toBeVisible();
-    // The warning is not recorded: the timeline holds the move and nothing of it.
-    await expect(features.entries().first()).not.toContainText('granted');
+    // The warning is not recorded: the timeline gained the move to Archived, as its newest entry,
+    // and no entry of it says a word of the Instances.
+    await features.expectEntryCount(6);
+    const moved = features.entriesOfKind('moved').first();
+    await expect(moved).toContainText('Moved from');
+    await expect(moved.locator('[data-stage="ARCHIVED"]')).toBeVisible();
+    await expect(features.entries().first()).toHaveAttribute(
+      'data-kind',
+      'moved',
+    );
+    for (const text of await features.entryTexts()) {
+      expect(text).not.toMatch(/instance|granted/i);
+    }
   });
 
   test('raises no such warning for a Feature that no Instance is granted anything of', async ({

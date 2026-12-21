@@ -108,7 +108,11 @@ import {
   createLinkableEntitlementsModel,
   createLinkableFlagsModel,
   createLongHistoryFeatureCatalogModel,
+  createLongLinkedEntitlementsModel,
+  createLongLinkedFlagsModel,
+  createLongLinksFeatureCatalogModel,
   createManyFeaturesCatalogModel,
+  createSevenLinkedFeaturesCatalogModel,
   createUnusualValuesFeatureCatalogModel,
 } from '../feature-catalog/feature-catalog.scenarios';
 import {
@@ -446,6 +450,19 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createLinkableEntitlementsModel,
   ],
   ['feature-catalog/createLinkableFlagsModel', createLinkableFlagsModel],
+  [
+    'feature-catalog/createLongLinkedEntitlementsModel',
+    createLongLinkedEntitlementsModel,
+  ],
+  ['feature-catalog/createLongLinkedFlagsModel', createLongLinkedFlagsModel],
+  [
+    'feature-catalog/createLongLinksFeatureCatalogModel',
+    createLongLinksFeatureCatalogModel,
+  ],
+  [
+    'feature-catalog/createSevenLinkedFeaturesCatalogModel',
+    createSevenLinkedFeaturesCatalogModel,
+  ],
   [
     'feature-catalog/createEmptyFeatureCatalogModel',
     createEmptyFeatureCatalogModel,

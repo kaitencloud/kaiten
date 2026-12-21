@@ -23,12 +23,10 @@ import {
   betaCopyOf,
   betaStageOf,
   isListedBetaStage,
+  NOT_A_BETA,
   withBetaCopy,
   withBetaStage,
 } from '@/domains/flag-signals';
-
-/** The select has no empty value: a flag that is not a beta picks this option. */
-const NOT_A_BETA = 'none';
 
 type BetaStageCardProps = {
   metadata: Record<string, unknown>;

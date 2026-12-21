@@ -67,7 +67,9 @@ export const getComboboxTriggerClassName = ({
 } = {}) =>
   cn(
     buttonVariants({ size: 'default', variant: 'outline' }),
-    'w-full justify-between',
+    // `min-w-0`: a field lays its control out in a grid, which a long value would widen past the
+    // field it is in, as a flex item would.
+    'w-full min-w-0 justify-between',
     !hasValue && 'text-muted-foreground',
     multiLine &&
       'h-auto min-h-9 flex-wrap justify-start whitespace-normal px-3 py-1.5 text-left',
@@ -214,7 +216,7 @@ export const Combobox = <TOption,>({
               hasValue: Boolean(value),
             })}
           >
-            {displayValue}
+            <span className="min-w-0 truncate">{displayValue}</span>
             <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
           </Button>
         }

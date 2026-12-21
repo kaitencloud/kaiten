@@ -35,6 +35,21 @@ a Release or an Instance shows a Feature.
   have any number. Each is a key of the list of Features with the filter in it, so the
   invalidation of the lists of Features, and of the lists narrowed by that slug, reaches it.
   It needs `read:features`, which the screen that reads it checks.
+- **What draws them**: `useLinkedFeatures(filter)` reads them for the page of a flag or of an
+  entitlement, only for a session whose token holds the scope of listing Features, and is
+  never retried; it answers `needsScope`, `loading`, `failed` or `ready`. `LinkedFeatures`
+  draws that read: a skeleton, one sentence for a session that may not list Features, the
+  problem with a way to ask again, the sentence of the page when there is none, and the list,
+  each Feature by its name as a link to its page with the badge of its stage. Given a
+  `previewSize` it folds the rest behind "Show n more", which hands the focus to the first
+  Feature it adds. It only shows: a link is made and ended from the page of the Feature.
+  `ReadProblem` and `ReadProblemAlert` say a refusal of a read in the API's words, and are
+  what the cards of the Feature's own links use too.
+- **What a deletion refreshes**: `invalidateFeaturesOfDeletedObject(queryClient, { flag } |
+  { entitlement })`, called by the delete of an entitlement (no screen deletes a flag yet; the
+  one that does calls it with `{ flag }`). The links of the object end with it
+  and each Feature that held one gets an entry in its history, so the links and the history
+  of every Feature read are marked stale and the lists narrowed by the object are read again.
 
 The icon of the entity is not here: it is `dataModelIcons.feature` in
 `@/lib/data-model-icons`, as for every entity.
@@ -53,18 +68,20 @@ The icon of the entity is not here: it is `dataModelIcons.feature` in
   API's word, so that it does not fail the page; `FeatureStageMark` and the tables keyed by
   stage take the six only.
 - Anything that knows a Release or an Instance, and anything that knows a flag or an
-  entitlement but the slug that narrows the read of the Features linked to it. The links
-  themselves, their roles, the writes that make and end them and how the Feature's page
-  shows them are for `features/feature-catalog`.
+  entitlement but the slug that narrows the read of the Features linked to it, and the
+  invalidation after one is deleted. The links themselves, their roles, the writes that make
+  and end them and how the Feature's page shows them are for `features/feature-catalog`.
 
 ## Structure
 
 ```txt
 app/src/domains/feature-catalog/
 ├── components/   # FeatureStageBadge, FeatureStageMark, FeatureTargetLabel, and the look of each
-│                 # stage (feature-stage-looks.ts); stories/ shows them in both themes
-├── hooks/        # useFeaturePeriodFormatter
-├── queries/      # the Features linked to a flag, and to an entitlement
+│                 # stage (feature-stage-looks.ts); LinkedFeatures and ReadProblem; stories/ shows
+│                 # the badge and the label in both themes
+├── hooks/        # useFeaturePeriodFormatter, useLinkedFeatures
+├── queries/      # the Features linked to a flag, and to an entitlement, and what the deletion
+│                 # of either refreshes
 ├── logic/        # feature-stage.ts (the stages, their rank, the keys of their names),
 │                 # feature-period.ts (reading, spelling, dates, order of a period),
 │                 # feature-period-format.ts (how a period reads in a language)
@@ -129,9 +146,11 @@ of each in both languages), of the periods (every shape read and spelled back, w
 refused, the dates of each unit including December and the fourth quarter, the order of
 periods whose ends meet, the agreement with the contract's pattern), of how a period reads
 in English and in French (and in a time zone west of Greenwich), and of the three
-components and the hook, and of the two reads of the linked Features: the filter each puts in
+components and the hook, of the two reads of the linked Features (the filter each puts in
 the request and in its key, the pages walked to the end, and the invalidation of the list of
-Features that reaches them. `components/stories/feature-stage-badge.stories.tsx` and
+Features that reaches them) and of `LinkedFeatures` (`__tests__/linked-features.test.tsx`: each
+state of the read, what a session that may not list Features is not asked for, the fold behind
+"Show n more" and the focus it hands on). `components/stories/feature-stage-badge.stories.tsx` and
 `feature-target-label.stories.tsx` show the six stages, the marks, the badge on each surface,
 the four period shapes, a Feature with no target and the longest stage with the longest
 month. They run as tests with a blocking accessibility check, in the dark theme of the
@@ -140,7 +159,8 @@ the surfaces and the targets in the light theme too.
 
 ## Public API
 
-`index.ts` exports the three components, `useFeaturePeriodFormatter`, the two query options
-of the linked Features, and the logic and the types above. Features and routes import it as
+`index.ts` exports the three components, `LinkedFeatures`, `ReadProblem` and `ReadProblemAlert`,
+`useFeaturePeriodFormatter`, `useLinkedFeatures`, the two query options of the linked Features,
+`invalidateFeaturesOfDeletedObject`, and the logic and the types above. Features and routes import it as
 `@/domains/feature-catalog`. The domain imports the generated types and the client of `@/api-client`, `@/lib/api` for the reads of whole lists,
 `@/lib/app-locale` for the language, and no feature.

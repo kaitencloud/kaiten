@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Feature } from '@/api-client';
 import { Button } from '@/components/ui/button';
@@ -46,7 +46,8 @@ function LinkedFeatureRow({ feature }: { feature: Feature }) {
  * while it waits, a sentence when the session may not list Features, the problem with a way to ask
  * again when the read fails, the sentence of the page when there is none, and the list. The page
  * that holds it stays whole whatever the read does. It only shows: a link is made and ended from
- * the page of the Feature.
+ * the page of the Feature. When the list is folded, "Show n more" unfolds it and gives the focus
+ * to the first Feature it adds.
  */
 export function LinkedFeatures({
   emptyText,
@@ -57,6 +58,15 @@ export function LinkedFeatures({
   const { t } = useTranslation();
   const { error, features, retry, state } = useLinkedFeatures(filter);
   const [expanded, setExpanded] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+
+  // "Show n more" goes away once it is pressed, with the focus: it goes to the first Feature
+  // that was not shown before.
+  useEffect(() => {
+    if (expanded && previewSize !== undefined) {
+      list.current?.querySelectorAll('a')[previewSize]?.focus();
+    }
+  }, [expanded, previewSize]);
 
   if (state === 'loading') {
     return (
@@ -108,7 +118,7 @@ export function LinkedFeatures({
 
   return (
     <>
-      <ul className="grid gap-3" data-testid="linked-features">
+      <ul className="grid gap-3" data-testid="linked-features" ref={list}>
         {shown.map((feature) => (
           <LinkedFeatureRow feature={feature} key={feature.id} />
         ))}

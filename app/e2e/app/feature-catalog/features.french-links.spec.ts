@@ -1,0 +1,340 @@
+import { expect, expectToast, test } from '../_support/app-test';
+import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
+import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
+import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
+import { FeatureLifecycleDriver } from '../_support/drivers/feature-lifecycle.driver';
+import { LinkedFeaturesCardDriver } from '../_support/drivers/linked-features-card.driver';
+import { startInLanguage } from '../_support/language';
+import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
+import { expectReadInFrench, writtenByTheApi } from './feature-catalog.french';
+import { LINKED_FEATURES } from './feature-catalog.links-world';
+import { createFeatureLinksCatalogModel } from './feature-catalog.scenarios';
+
+// The links of a Feature, flags and entitlements, read in French: the two cards with their rows,
+// their ended links and their states, the two dialogs that link, the confirmation that unlinks, the
+// toasts, the warning on archiving with its plural, the timeline rows that name a role, and the
+// cards of the page of a flag and of an entitlement. Each is read with no key and no English
+// left but what the API wrote: the names of the flags and the entitlements, and the words of a
+// refusal. The French of the roles is quoted in the sentences of the timeline.
+
+test.use({ timezoneId: 'UTC' });
+
+const CHECKOUT = LINKED_FEATURES.severalFlags;
+const BULK_IMPORT = LINKED_FEATURES.endedLinks;
+const WORKSPACES = LINKED_FEATURES.entitlementsOnly;
+
+test.beforeEach(async ({ page }) => {
+  await startInLanguage(page, 'fr');
+});
+
+async function openFeature(
+  page: Parameters<typeof installFeatureCatalogWorld>[0],
+  feature: { name: string; slug: string },
+) {
+  const model = createFeatureLinksCatalogModel();
+  const features = new FeatureCatalogDriver(page, 'fr');
+  await installFeatureCatalogWorld(page, model);
+  await features.gotoFeature(feature.slug, feature.name);
+
+  return {
+    entitlements: new FeatureEntitlementLinksDriver(page, 'fr'),
+    features,
+    flags: new FeatureFlagLinksDriver(page, 'fr'),
+    lifecycle: new FeatureLifecycleDriver(page, 'fr'),
+    written: writtenByTheApi(model),
+  };
+}
+
+test.describe('the cards of the links of a Feature, in French', () => {
+  test('the flags: the columns, the role and the stage of each flag, the type, and the date of the link', async ({
+    page,
+  }) => {
+    const { flags, written } = await openFeature(page, CHECKOUT);
+
+    await expect(flags.card()).toContainText('Les flags qui déploient');
+    await expect(flags.card().getByRole('columnheader')).toHaveText([
+      'Flag',
+      'Type',
+      'Rôle',
+      'Étape de la bêta',
+      'Lié le',
+      'Actions',
+    ]);
+    expect(await flags.cells('Checkout rollout')).toEqual([
+      'Checkout rollout checkout-rollout',
+      'String',
+      'Déploiement progressif',
+      'Bêta publique',
+      '4 mars 2026',
+      'Délier',
+    ]);
+    expect((await flags.cells('Checkout banner'))[2]).toBe('Aucun');
+    await expect(flags.linkButton()).toHaveText('Lier un flag');
+    await expectReadInFrench(flags.card(), written);
+  });
+
+  test('the entitlements and the links that ended: the dates, and why each ended', async ({
+    page,
+  }) => {
+    const { entitlements, flags, written } = await openFeature(
+      page,
+      BULK_IMPORT,
+    );
+
+    await flags.showEnded();
+    await entitlements.showEnded();
+
+    await expect(flags.row('Legacy importer')).toContainText(
+      'Flag supprimé le 25 févr. 2026',
+    );
+    await expect(flags.row('Import wizard')).toContainText(
+      'Lien retiré le 20 févr. 2026',
+    );
+    await expect(entitlements.row('Import quota')).toContainText(
+      'Droit supprimé le 26 févr. 2026',
+    );
+    await expect(entitlements.row('Import rows')).toContainText(
+      'Lien retiré le 5 mars 2026',
+    );
+    // An ended link names the role it had, in the words of the console.
+    await expect(flags.row('Legacy importer')).toContainText(
+      'Contrôle d’accès',
+    );
+    await expectReadInFrench(flags.card(), written);
+    await expectReadInFrench(entitlements.card(), written);
+  });
+
+  test('the states: no link yet, for a session that may write, and for one that may not link', async ({
+    page,
+  }) => {
+    const { entitlements, flags, written } = await openFeature(page, CHECKOUT);
+
+    // New checkout is linked to no entitlement.
+    await expect(entitlements.empty()).toContainText('Aucun droit lié');
+    await expect(entitlements.empty()).toContainText(
+      'Liez-en un pour dire quel droit l’accorde.',
+    );
+    await expect(
+      entitlements.empty().getByRole('button', { name: 'Lier un droit' }),
+    ).toBeVisible();
+    await expectReadInFrench(entitlements.card(), written);
+    await expect(flags.card()).not.toContainText('Aucun flag lié');
+  });
+});
+
+test.describe('the dialogs of the links of a Feature, in French', () => {
+  test('the dialog that links a flag, a refusal naming the Feature that has the flag, the role, and the toast of the link', async ({
+    page,
+  }) => {
+    const { features, flags, written } = await openFeature(page, BULK_IMPORT);
+
+    const dialog = await flags.openLinkDialog();
+    await expect(dialog).toContainText(
+      'Choisissez un flag de votre organisation à lier à cette fonctionnalité',
+    );
+    await expect(flags.roleSelect()).toBeVisible();
+    await expectReadInFrench(dialog, written);
+
+    // The flag serves another Feature: the API's sentence is its own, in English.
+    const refused =
+      'Feature flag "new-checkout-flow" is already linked to Feature "new-checkout"';
+    await flags.chooseFlag('new checkout flow', /New checkout flow/);
+    await flags.submitLinkButton().click();
+    await expect(dialog).toContainText(refused);
+    await expectReadInFrench(dialog, [refused, ...written]);
+
+    await flags.chooseFlag('csv', /CSV columns/);
+    await flags.chooseRoleInDialog('Coupe-circuit');
+    await flags.submitLinkButton().click();
+
+    await expectToast(page, 'Lié au flag CSV columns');
+    await expect(flags.row('CSV columns')).toContainText('Coupe-circuit');
+    expect((await features.entryTexts())[0]).toContain(
+      'Lié au flag CSV columns avec le rôle « Coupe-circuit »',
+    );
+  });
+
+  test('the dialog that links an entitlement, and the toast of the link', async ({
+    page,
+  }) => {
+    const { entitlements, written } = await openFeature(page, WORKSPACES);
+
+    const dialog = await entitlements.openLinkDialog();
+    await expect(dialog).toContainText(
+      'Choisissez un droit de votre organisation',
+    );
+    await expectReadInFrench(dialog, written);
+
+    await entitlements.chooseEntitlement('api', /API calls/);
+    await entitlements.submitLinkButton().click();
+
+    await expectToast(page, 'Lié au droit API calls');
+    await expect(entitlements.row('API calls')).toBeVisible();
+  });
+
+  test('the confirmation that unlinks, and the toast of each unlink', async ({
+    page,
+  }) => {
+    const { entitlements, flags, written } = await openFeature(
+      page,
+      BULK_IMPORT,
+    );
+
+    const flagDialog = await flags.openUnlinkDialog('Import beta');
+    await expect(flagDialog).toContainText('Le lien prend fin.');
+    await expect(flagDialog).toContainText('reste dans l’historique');
+    await expectReadInFrench(flagDialog, written);
+    await flags.confirmUnlinkButton('Import beta').click();
+    await expectToast(page, 'Flag Import beta délié');
+    await expect(flags.row('Import beta')).toHaveCount(0);
+
+    // The entitlements of Bulk import have none live: link one, then unlink it.
+    await entitlements.openLinkDialog();
+    await entitlements.chooseEntitlement('seats', /Seats/);
+    await entitlements.submitLinkButton().click();
+    const entitlementDialog = await entitlements.openUnlinkDialog('Seats');
+    await expectReadInFrench(entitlementDialog, written);
+    await entitlements.confirmUnlinkButton('Seats').click();
+    await expectToast(page, 'Droit Seats délié');
+  });
+
+  test('the role changed where it is shown: the editor, the options and the toast', async ({
+    page,
+  }) => {
+    const { features, flags, written } = await openFeature(page, CHECKOUT);
+
+    const editor = await flags
+      .inline()
+      .open('Modifier le rôle de Checkout banner');
+    await expectReadInFrench(editor, written);
+    await editor
+      .getByRole('group')
+      .getByRole('button', { name: 'Test A/B', exact: true })
+      .click();
+
+    await expectToast(page, 'Modification enregistrée');
+    await expect(flags.row('Checkout banner')).toContainText('Test A/B');
+    expect((await features.entryTexts())[0]).toContain(
+      'Rôle « Test A/B » attribué au flag Checkout banner',
+    );
+  });
+});
+
+test.describe('the archiving warning, in French', () => {
+  test('counts the Instances still granted an entitlement the Feature is linked to, in the plural', async ({
+    page,
+  }) => {
+    const { lifecycle, written } = await openFeature(page, WORKSPACES);
+
+    await lifecycle.archiveButton().click();
+    await lifecycle.saveStageButton().click();
+
+    await expect(lifecycle.stageWarnings().getByRole('listitem')).toHaveText([
+      'Un droit auquel cette fonctionnalité est liée est encore accordé à 3 instances.',
+    ]);
+    await expectReadInFrench(lifecycle.stageResult(), written);
+  });
+
+  test('and in the singular, once only one Instance is left', async ({
+    page,
+  }) => {
+    const { entitlements, lifecycle } = await openFeature(page, WORKSPACES);
+
+    // Seats is what three Instances are granted; Single sign-on, one.
+    await entitlements.openUnlinkDialog('Seats');
+    await entitlements.confirmUnlinkButton('Seats').click();
+    await expect(entitlements.row('Seats')).toHaveCount(0);
+    await lifecycle.archiveButton().click();
+    await lifecycle.saveStageButton().click();
+
+    await expect(lifecycle.stageWarnings().getByRole('listitem')).toHaveText([
+      'Un droit auquel cette fonctionnalité est liée est encore accordé à 1 instance.',
+    ]);
+  });
+});
+
+test.describe('the timeline of a Feature with links, in French', () => {
+  test('names the role in each row that has one, between quotation marks, and keeps one sentence for the rest', async ({
+    page,
+  }) => {
+    const { features, written } = await openFeature(page, CHECKOUT);
+
+    const texts = await features.entryTexts();
+    for (const sentence of [
+      'Lié au flag New checkout flow avec le rôle « Contrôle d’accès »',
+      'Rôle modifié sur le flag Checkout rollout : de « Contrôle d’accès » à « Déploiement progressif »',
+      'Lié au flag Checkout experiment avec le rôle « Test A/B »',
+      'Lié au flag Checkout kill switch avec le rôle « Coupe-circuit »',
+    ]) {
+      expect(
+        texts.some((text) => text.includes(sentence)),
+        sentence,
+      ).toBe(true);
+    }
+    // A link with no role has no role to say.
+    expect(
+      texts.some((text) => text.includes('Lié au flag Checkout banner')),
+    ).toBe(true);
+    await expectReadInFrench(features.timeline(), written);
+  });
+
+  test('says what was unlinked or deleted with the role it had', async ({
+    page,
+  }) => {
+    const { features, written } = await openFeature(page, BULK_IMPORT);
+
+    const texts = await features.entryTexts();
+    for (const sentence of [
+      'Lien avec le flag Import wizard retiré (rôle : « Déploiement progressif »)',
+      'Flag Legacy importer supprimé alors qu’il était lié (rôle : « Contrôle d’accès »)',
+      'Droit Import quota supprimé alors qu’il était lié',
+    ]) {
+      expect(
+        texts.some((text) => text.includes(sentence)),
+        sentence,
+      ).toBe(true);
+    }
+    await expectReadInFrench(features.timeline(), written);
+  });
+});
+
+test.describe('the cards of a flag and of an entitlement, in French', () => {
+  test('the Feature of a flag, and the sentence of a flag that releases none', async ({
+    page,
+  }) => {
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    const written = writtenByTheApi(createFeatureLinksCatalogModel());
+    const card = new LinkedFeaturesCardDriver(page, 'flag', 'fr');
+
+    await page.goto('/feature-flags/new-checkout-flow');
+    await card.expectNames(['New checkout']);
+    await expect(card.stage('New checkout')).toHaveText('Bêta');
+    await expect(card.card()).toContainText(
+      'La fonctionnalité que ce flag déploie auprès des clients.',
+    );
+    await expectReadInFrench(card.card(), written);
+
+    await page.goto('/feature-flags/dark-theme-toggle');
+    await expect(card.empty()).toHaveText(
+      'Ce flag ne déploie aucune fonctionnalité.',
+    );
+    await expectReadInFrench(card.card(), written);
+  });
+
+  test('the Features of an entitlement, and the sentence of one that grants none', async ({
+    page,
+  }) => {
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    const written = writtenByTheApi(createFeatureLinksCatalogModel());
+    const card = new LinkedFeaturesCardDriver(page, 'entitlement', 'fr');
+
+    await page.goto('/catalog/entitlements/seats');
+    await card.expectNames(['Team workspaces']);
+    await expect(card.stage('Team workspaces')).toHaveText('Disponible');
+    await expectReadInFrench(card.card(), written);
+
+    await page.goto('/catalog/entitlements/api-calls');
+    await expect(card.empty()).toBeVisible();
+    await expectReadInFrench(card.card(), written);
+  });
+});

@@ -1,6 +1,10 @@
 import { expect, expectToast, recordWrites, test } from '../_support/app-test';
 import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
 import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
+import {
+  installAiCapability,
+  installFlagEvaluations,
+} from '../_support/mocks/install-app-mocks';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
 import { createFeatureLinksCatalogModel } from './feature-catalog.scenarios';
 import { LINKED_FEATURES } from './feature-catalog.links-world';
@@ -85,7 +89,7 @@ test.describe('the entitlements of a Feature', () => {
     );
   });
 
-  test('offers the entitlements that can be linked: not the ones the Feature has, not a combined one', async ({
+  test('offers the entitlements that can be linked: not the ones the Feature has, not a combined one, not an AI credit one while AI is off', async ({
     page,
   }) => {
     const { entitlements } = await openFeature(page, WORKSPACES);
@@ -93,7 +97,7 @@ test.describe('the entitlements of a Feature', () => {
     await entitlements.openLinkDialog();
     await entitlements.entitlementField().click();
 
-    for (const name of [/API calls/, /AI credits/, /Import rows/]) {
+    for (const name of [/API calls/, /Import rows/]) {
       await expect(page.getByRole('option', { name })).toBeVisible();
     }
     // Linked to this Feature already.
@@ -105,6 +109,26 @@ test.describe('the entitlements of a Feature', () => {
     await expect(page.getByRole('option', { name: /Total usage/ })).toHaveCount(
       0,
     );
+    // AI is off for the organization: the API does not list its credits, and the picker does not
+    // offer them.
+    await expect(page.getByRole('option', { name: /AI credits/ })).toHaveCount(
+      0,
+    );
+  });
+
+  test('offers the AI credit entitlement once AI is available to the organization', async ({
+    page,
+  }) => {
+    await installAiCapability(page, true);
+    await installFlagEvaluations(page, { 'ai-credits': true });
+    const { entitlements } = await openFeature(page, WORKSPACES);
+
+    await entitlements.openLinkDialog();
+    await entitlements.entitlementField().click();
+
+    await expect(
+      page.getByRole('option', { name: /AI credits/ }),
+    ).toBeVisible();
   });
 
   test('keeps a refusal of the API in the dialog, in its words, and sends another entitlement from the same dialog', async ({

@@ -1,9 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vite-plus/test';
-import { useBillingTexts } from '@/test-fixtures/billing-test-support';
+import { server } from '@/__tests__/msw-server';
+import { handleUnlinkFeatureFromFlag } from '@/api-client/msw.gen';
+import { refusal, useBillingTexts } from '@/test-fixtures/billing-test-support';
 import { useTimeZone } from '@/test-fixtures/time-zone';
 import {
+  FLAGS,
   GATE,
   renderFlagsCard,
   ROLLOUT,
@@ -100,5 +103,90 @@ describe('the focus after a flag is unlinked', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Unlink Checkout rollout' })).toHaveFocus(),
     );
+  });
+});
+
+describe('the focus when the button that links a flag goes away', () => {
+  it('goes to the switch of the ended links once the last flag there was to link is linked', async () => {
+    const user = userEvent.setup();
+    // Two flags in the organization, one of them linked already: linking the other leaves nothing
+    // to link, so the button that opened the dialog is gone when the dialog closes.
+    serveFlagLinks({ flags: [FLAGS[0]!, FLAGS[1]!], links: [GATE] });
+    renderFlagsCard();
+    await press(user, await screen.findByRole('button', { name: 'Link a flag' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Link a flag' });
+    await user.click(
+      await within(dialog).findByRole('button', { name: /^Flag / }),
+    );
+    await user.click(
+      await screen.findByRole('option', { name: /Checkout rollout/ }),
+    );
+
+    await user.click(within(dialog).getByRole('button', { name: 'Link' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Link a flag' })).toBeNull(),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Link a flag' })).toBeNull(),
+    );
+    expect(
+      screen.getByRole('switch', { name: 'Show ended links' }),
+    ).toHaveFocus();
+  });
+
+  it('goes to the button that links a flag when a flag is linked and others are left', async () => {
+    const user = userEvent.setup();
+    serveFlagLinks({ links: [GATE] });
+    renderFlagsCard();
+    await press(user, await screen.findByRole('button', { name: 'Link a flag' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Link a flag' });
+    await user.click(
+      await within(dialog).findByRole('button', { name: /^Flag / }),
+    );
+    await user.click(
+      await screen.findByRole('option', { name: /Checkout rollout/ }),
+    );
+
+    await user.click(within(dialog).getByRole('button', { name: 'Link' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Link a flag' })).toBeNull(),
+    );
+    expect(screen.getByRole('button', { name: 'Link a flag' })).toHaveFocus();
+  });
+});
+
+describe('the focus after an unlink refused because the link was gone', () => {
+  it('goes to the control of the card that stays when the confirmation is cancelled, for the row that had the button is gone', async () => {
+    const user = userEvent.setup();
+    serveFlagLinks({ links: [GATE, ROLLOUT] });
+    renderFlagsCard();
+    await press(user, await unlinkButton('Checkout gate'));
+    // Someone else unlinked it first: the list no longer holds it.
+    serveFlagLinks({ links: [ROLLOUT] });
+    server.use(
+      handleUnlinkFeatureFromFlag(() =>
+        refusal(404, {
+          code: 'UnlinkFeatureFromFlag.NotLinked',
+          detail: 'Feature "new-checkout" is not linked to flag "checkout-gate"',
+        }),
+      ),
+    );
+    const dialog = await screen.findByRole('alertdialog');
+    await press(user, within(dialog).getByRole('button', { name: 'Unlink' }));
+    await within(dialog).findByText(
+      'Feature "new-checkout" is not linked to flag "checkout-gate"',
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: 'Unlink Checkout gate' }),
+      ).toBeNull(),
+    );
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Link a flag' })).toHaveFocus();
   });
 });

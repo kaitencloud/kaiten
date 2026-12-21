@@ -1,0 +1,437 @@
+import type { Page } from '@playwright/test';
+import { expect, expectToast, recordWrites, test } from '../_support/app-test';
+import { expectFocusTrapped } from '../_support/assertions/focus';
+import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
+import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
+import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
+import { LinkedFeaturesCardDriver } from '../_support/drivers/linked-features-card.driver';
+import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
+import { updateMswMocks } from '../_support/mocks/install-app-mocks';
+import { SESSION_SCOPES, signInWithScopes } from '../_support/session-scopes';
+import {
+  createLinkableEntitlementsModel,
+  createLinkableFlagsModel,
+  createLongLinkedEntitlementsModel,
+  createLongLinkedFlagsModel,
+  createLongLinksFeatureCatalogModel,
+  createSevenLinkedFeaturesCatalogModel,
+  createFeatureLinksCatalogModel,
+} from '../feature-catalog/feature-catalog.scenarios';
+import { LINKED_FEATURES } from '../feature-catalog/feature-catalog.links-world';
+import { LONG_LINKS_FEATURE } from '../feature-catalog/feature-catalog.links-long-world';
+
+// The links of a Feature without a mouse: a flag is linked with a role, the role is changed where it
+// is shown, a link is ended and the ended ones are shown, and the same for an entitlement, each
+// from the keyboard alone, and the focus is where it must be after each dialog closes and after
+// each row goes away: back on the control that opened it, or, when that control is gone, on the
+// switch of the ended links, which the card always has.
+
+test.use({ locale: 'en-US', timezoneId: 'UTC' });
+
+const FLAG_LINKS = /^\/api\/features\/[^/]+\/feature-flags(\/.*)?$/;
+const ENTITLEMENT_LINKS = /^\/api\/features\/[^/]+\/entitlements(\/.*)?$/;
+
+const BULK_IMPORT = LINKED_FEATURES.endedLinks;
+const WORKSPACES = LINKED_FEATURES.entitlementsOnly;
+
+async function openFeature(
+  page: Page,
+  feature: { name: string; slug: string },
+  setup: Parameters<typeof installFeatureCatalogWorld> extends [
+    unknown,
+    ...infer Rest,
+  ]
+    ? Rest
+    : never = [createFeatureLinksCatalogModel()],
+) {
+  const features = new FeatureCatalogDriver(page);
+  await installFeatureCatalogWorld(page, ...setup);
+  await features.gotoFeature(feature.slug, feature.name);
+
+  return {
+    entitlements: new FeatureEntitlementLinksDriver(page),
+    features,
+    flags: new FeatureFlagLinksDriver(page),
+  };
+}
+
+/**
+ * From the picker that has the focus: Enter opens its list, the search field takes the focus, the
+ * text narrows the list to one option, and the arrow and Enter choose it.
+ */
+async function searchAndChoose(page: Page, text: string) {
+  await page.keyboard.press('Enter');
+  await expect(page.getByPlaceholder('Search by name or slug')).toBeFocused();
+  await page.keyboard.type(text);
+  await expect(page.getByRole('option')).toHaveCount(1);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+}
+
+test.describe('the flags of a Feature, from the keyboard alone', () => {
+  test('links a flag with a role: the dialog opens on the flag, the role is the next stop, and the focus goes back to the button', async ({
+    page,
+  }) => {
+    const { flags } = await openFeature(page, BULK_IMPORT);
+    const writes = recordWrites(page, FLAG_LINKS);
+
+    await flags.linkButton().focus();
+    await page.keyboard.press('Enter');
+    await expect(flags.linkDialog()).toBeVisible();
+    await expect(flags.flagField()).toBeFocused();
+    await searchAndChoose(page, 'csv');
+    await expect(flags.flagField()).toContainText('CSV columns');
+    await expect(flags.flagField()).toBeFocused();
+
+    await page.keyboard.press('Tab');
+    await expect(flags.roleSelect()).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page
+      .getByRole('option', { name: 'Kill switch', exact: true })
+      .focus();
+    await page.keyboard.press('Enter');
+    await expect(flags.roleSelect()).toContainText('Kill switch');
+    // The buttons come next, Cancel and then Link.
+    await expect(flags.roleSelect()).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(
+      flags.linkDialog().getByRole('button', { name: 'Cancel' }),
+    ).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(flags.submitLinkButton()).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expectToast(page, 'Linked to CSV columns');
+    await expect(flags.linkDialog()).toBeHidden();
+    await expect(flags.row('CSV columns')).toContainText('Kill switch');
+    await expect(flags.linkButton()).toBeFocused();
+    expect(writes).toEqual([
+      {
+        body: { role: 'KILL_SWITCH' },
+        method: 'PUT',
+        pathname: '/api/features/bulk-import/feature-flags/csv-columns',
+      },
+    ]);
+  });
+
+  test('holds the focus in the dialog, and gives it back to the button on Escape and on Cancel', async ({
+    page,
+  }) => {
+    const { flags } = await openFeature(page, BULK_IMPORT);
+
+    await flags.linkButton().focus();
+    await page.keyboard.press('Enter');
+    await expectFocusTrapped(page, flags.linkDialog());
+    await page.keyboard.press('Escape');
+    await expect(flags.linkDialog()).toBeHidden();
+    await expect(flags.linkButton()).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(flags.linkDialog()).toBeVisible();
+    await flags.linkDialog().getByRole('button', { name: 'Cancel' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(flags.linkDialog()).toBeHidden();
+    await expect(flags.linkButton()).toBeFocused();
+  });
+
+  test('changes the role where it is shown: Enter opens the editor, a choice saves it, and the focus stays on the role', async ({
+    page,
+  }) => {
+    const { flags } = await openFeature(page, BULK_IMPORT);
+    const writes = recordWrites(page, FLAG_LINKS);
+    const editor = flags.inline().editor('Edit the role of Import beta');
+
+    await flags.roleTrigger('Import beta').focus();
+    await page.keyboard.press('Enter');
+    await expect(editor).toBeVisible();
+    // Escape leaves the role as it was, on the value, with nothing sent.
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeHidden();
+    await expect(flags.roleTrigger('Import beta')).toBeFocused();
+    expect(writes).toEqual([]);
+
+    await page.keyboard.press('Enter');
+    await expect(editor).toBeVisible();
+    await editor
+      .getByRole('group')
+      .getByRole('button', { name: 'Gating', exact: true })
+      .focus();
+    await page.keyboard.press('Enter');
+
+    await expect(editor).toBeHidden();
+    await expect(flags.row('Import beta')).toContainText('Gating');
+    await expect(flags.roleTrigger('Import beta')).toBeFocused();
+    expect(writes.map(({ body }) => body)).toEqual([{ role: 'GATING' }]);
+  });
+
+  test('unlinks a flag: the confirmation starts on Cancel, Escape keeps the row and its button, and a confirmed unlink gives the focus to the button that links', async ({
+    page,
+  }) => {
+    const { flags } = await openFeature(page, BULK_IMPORT);
+    const writes = recordWrites(page, FLAG_LINKS);
+
+    await flags.unlinkButton('Import beta').focus();
+    await page.keyboard.press('Enter');
+    await expect(flags.unlinkDialog('Import beta')).toBeVisible();
+    await expect(flags.cancelUnlinkButton('Import beta')).toBeFocused();
+    await expectFocusTrapped(page, flags.unlinkDialog('Import beta'));
+    await page.keyboard.press('Escape');
+    await expect(flags.unlinkDialog('Import beta')).toBeHidden();
+    await expect(flags.unlinkButton('Import beta')).toBeFocused();
+    expect(writes).toEqual([]);
+
+    await page.keyboard.press('Enter');
+    await expect(flags.cancelUnlinkButton('Import beta')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(flags.confirmUnlinkButton('Import beta')).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expectToast(page, 'Unlinked from Import beta');
+    await expect(flags.row('Import beta')).toHaveCount(0);
+    // The row that had the focus is gone: it is on the button that links, which the card still offers.
+    await expect(flags.linkButton()).toBeFocused();
+    expect(writes).toEqual([
+      {
+        body: null,
+        method: 'DELETE',
+        pathname: '/api/features/bulk-import/feature-flags/import-beta',
+      },
+    ]);
+  });
+
+  test('shows the links that ended with the switch, Space turning it on and off, and keeps the focus on it', async ({
+    page,
+  }) => {
+    const { flags } = await openFeature(page, BULK_IMPORT);
+
+    await flags.showEndedSwitch().focus();
+    await page.keyboard.press('Space');
+    await expect(flags.showEndedSwitch()).toBeChecked();
+    await expect(flags.row('Legacy importer')).toBeVisible();
+    // An ended link has no control: nothing to reach in its row.
+    await expect(flags.row('Legacy importer').getByRole('button')).toHaveCount(
+      0,
+    );
+    await expect(flags.showEndedSwitch()).toBeFocused();
+
+    await page.keyboard.press('Space');
+    await expect(flags.row('Legacy importer')).toHaveCount(0);
+    await expect(flags.showEndedSwitch()).toBeFocused();
+  });
+
+  test('gives the focus to the switch once the last flag there was to link is linked, for the button that opened the dialog is gone', async ({
+    page,
+  }) => {
+    const { flags } = await openFeature(page, LONG_LINKS_FEATURE, [
+      createLongLinksFeatureCatalogModel(),
+      {
+        entitlements: createLongLinkedEntitlementsModel(),
+        flags: createLongLinkedFlagsModel(),
+      },
+    ]);
+
+    await flags.linkButton().focus();
+    await page.keyboard.press('Enter');
+    await expect(flags.flagField()).toBeFocused();
+    await searchAndChoose(page, 'wallet');
+    await expect(flags.flagField()).toContainText('Offer the new wallet');
+    await flags.submitLinkButton().focus();
+    await page.keyboard.press('Enter');
+
+    await expect(flags.linkDialog()).toBeHidden();
+    await expect(flags.linkButton()).toHaveCount(0);
+    await expect(flags.showEndedSwitch()).toBeFocused();
+  });
+
+  test('gives the focus to the button that links when an unlink is refused because the link was gone already, and the confirmation is cancelled', async ({
+    page,
+  }) => {
+    const model = createFeatureLinksCatalogModel();
+    const { flags } = await openFeature(page, BULK_IMPORT, [model]);
+
+    // Someone else ended the link while the confirmation is open.
+    await flags.unlinkButton('Import beta').focus();
+    await page.keyboard.press('Enter');
+    await expect(flags.unlinkDialog('Import beta')).toBeVisible();
+    model.unlinkFeatureFromFlag(BULK_IMPORT.slug, 'import-beta');
+    await updateMswMocks(page, 'featureCatalog', model);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+
+    await expect(flags.unlinkDialog('Import beta')).toContainText(
+      'is not linked to feature flag "import-beta"',
+    );
+    await expect(flags.row('Import beta')).toHaveCount(0);
+    await flags.cancelUnlinkButton('Import beta').focus();
+    await page.keyboard.press('Enter');
+
+    await expect(flags.unlinkDialog('Import beta')).toBeHidden();
+    await expect(flags.linkButton()).toBeFocused();
+  });
+
+  test('and to the switch when the session offers no button that links, for the same refusal', async ({
+    page,
+  }) => {
+    const model = createFeatureLinksCatalogModel();
+    await signInWithScopes(page, SESSION_SCOPES.featuresWriteOnly);
+    const { flags } = await openFeature(page, BULK_IMPORT, [model]);
+
+    await flags.unlinkButton('Import beta').focus();
+    await page.keyboard.press('Enter');
+    await expect(flags.unlinkDialog('Import beta')).toBeVisible();
+    model.unlinkFeatureFromFlag(BULK_IMPORT.slug, 'import-beta');
+    await updateMswMocks(page, 'featureCatalog', model);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(flags.unlinkDialog('Import beta')).toContainText(
+      'is not linked to feature flag "import-beta"',
+    );
+    await expect(flags.row('Import beta')).toHaveCount(0);
+    await flags.cancelUnlinkButton('Import beta').focus();
+    await page.keyboard.press('Enter');
+
+    await expect(flags.unlinkDialog('Import beta')).toBeHidden();
+    await expect(flags.linkButton()).toHaveCount(0);
+    await expect(flags.showEndedSwitch()).toBeFocused();
+  });
+});
+
+test.describe('the entitlements of a Feature, from the keyboard alone', () => {
+  test('links an entitlement: the dialog opens on the picker, Enter on a choice links it, and the focus goes back to the button', async ({
+    page,
+  }) => {
+    const { entitlements } = await openFeature(page, WORKSPACES);
+    const writes = recordWrites(page, ENTITLEMENT_LINKS);
+
+    await entitlements.linkButton().focus();
+    await page.keyboard.press('Enter');
+    await expect(entitlements.linkDialog()).toBeVisible();
+    await expect(entitlements.entitlementField()).toBeFocused();
+    await expectFocusTrapped(page, entitlements.linkDialog());
+    await searchAndChoose(page, 'import');
+    await expect(entitlements.entitlementField()).toContainText('Import rows');
+    await entitlements.submitLinkButton().focus();
+    await page.keyboard.press('Enter');
+
+    await expectToast(page, 'Linked to Import rows');
+    await expect(entitlements.row('Import rows')).toBeVisible();
+    await expect(entitlements.linkButton()).toBeFocused();
+    expect(writes).toEqual([
+      {
+        body: null,
+        method: 'PUT',
+        pathname: '/api/features/team-workspaces/entitlements/import-rows',
+      },
+    ]);
+  });
+
+  test('unlinks an entitlement: Escape keeps its button, and a confirmed unlink gives the focus to the button that links', async ({
+    page,
+  }) => {
+    const { entitlements } = await openFeature(page, WORKSPACES);
+
+    await entitlements.unlinkButton('Seats').focus();
+    await page.keyboard.press('Enter');
+    await expect(entitlements.cancelUnlinkButton('Seats')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(entitlements.unlinkDialog('Seats')).toBeHidden();
+    await expect(entitlements.unlinkButton('Seats')).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(entitlements.confirmUnlinkButton('Seats')).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expectToast(page, 'Unlinked from Seats');
+    await expect(entitlements.row('Seats')).toHaveCount(0);
+    await expect(entitlements.linkButton()).toBeFocused();
+  });
+
+  test('shows the links that ended with the switch, and keeps the focus on it', async ({
+    page,
+  }) => {
+    const { entitlements } = await openFeature(page, BULK_IMPORT);
+
+    await entitlements.showEndedSwitch().focus();
+    await page.keyboard.press('Space');
+
+    await expect(entitlements.row('Import quota')).toBeVisible();
+    await expect(entitlements.showEndedSwitch()).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(entitlements.row('Import quota')).toHaveCount(0);
+    await expect(entitlements.showEndedSwitch()).toBeFocused();
+  });
+
+  test('gives the focus to the switch once the last entitlement there was to link is linked', async ({
+    page,
+  }) => {
+    const { entitlements } = await openFeature(page, LONG_LINKS_FEATURE, [
+      createLongLinksFeatureCatalogModel(),
+      {
+        entitlements: createLongLinkedEntitlementsModel(),
+        flags: createLongLinkedFlagsModel(),
+      },
+    ]);
+
+    await entitlements.linkButton().focus();
+    await page.keyboard.press('Enter');
+    await expect(entitlements.entitlementField()).toBeFocused();
+    await searchAndChoose(page, 'months');
+    await entitlements.submitLinkButton().focus();
+    await page.keyboard.press('Enter');
+
+    await expect(entitlements.linkDialog()).toBeHidden();
+    await expect(entitlements.linkButton()).toHaveCount(0);
+    await expect(entitlements.showEndedSwitch()).toBeFocused();
+  });
+
+  test('gives the focus to the button that links when an unlink is refused because the link was gone already, and the confirmation is cancelled', async ({
+    page,
+  }) => {
+    const model = createFeatureLinksCatalogModel();
+    const { entitlements } = await openFeature(page, WORKSPACES, [model]);
+
+    await entitlements.unlinkButton('Seats').focus();
+    await page.keyboard.press('Enter');
+    await expect(entitlements.unlinkDialog('Seats')).toBeVisible();
+    model.unlinkFeatureFromEntitlement(WORKSPACES.slug, 'seats');
+    await updateMswMocks(page, 'featureCatalog', model);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(entitlements.unlinkDialog('Seats')).toContainText(
+      'is not linked to entitlement "seats"',
+    );
+    await expect(entitlements.row('Seats')).toHaveCount(0);
+    await entitlements.cancelUnlinkButton('Seats').focus();
+    await page.keyboard.press('Enter');
+
+    await expect(entitlements.unlinkDialog('Seats')).toBeHidden();
+    await expect(entitlements.linkButton()).toBeFocused();
+  });
+});
+
+test.describe('the Features of an entitlement, from the keyboard alone', () => {
+  test('puts the focus on the first Feature that "Show 2 more features" adds, for the button goes away when it is pressed', async ({
+    page,
+  }) => {
+    await installFeatureCatalogWorld(
+      page,
+      createSevenLinkedFeaturesCatalogModel(),
+      {
+        entitlements: createLinkableEntitlementsModel(),
+        flags: createLinkableFlagsModel(),
+      },
+    );
+    await page.goto('/catalog/entitlements/seats');
+    const card = new LinkedFeaturesCardDriver(page, 'entitlement');
+    await expect(card.rows()).toHaveCount(5);
+
+    await card.moreButton().focus();
+    await page.keyboard.press('Enter');
+
+    await expect(card.rows()).toHaveCount(7);
+    await expect(card.moreButton()).toHaveCount(0);
+    // The sixth row is the first the button added.
+    await expect(card.rows().nth(5).getByRole('link')).toBeFocused();
+  });
+});

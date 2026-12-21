@@ -22,6 +22,16 @@ import {
   WRITER_WITHOUT_ENTITLEMENTS,
 } from './feature-entitlements-card-test-support';
 
+const rollout = vi.hoisted(() => ({ available: true }));
+
+vi.mock('@/domains/ai-credits/use-ai-access', () => ({
+  useAiAccess: () => ({
+    allows: () => rollout.available,
+    available: rollout.available,
+    isPending: false,
+  }),
+}));
+
 vi.mock('@tanstack/react-router', async () =>
   (await import('./feature-catalog-test-support')).createRouterModule(),
 );

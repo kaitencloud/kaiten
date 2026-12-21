@@ -1,0 +1,268 @@
+import { expect, test } from '../_support/app-test';
+import {
+  expectAccessibleInBothThemes,
+  expectDialogAccessible,
+} from '../_support/assertions/accessibility';
+import { EntitlementDetailDriver } from '../_support/drivers/entitlement-detail.driver';
+import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
+import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
+import { FeatureFlagDetailDriver } from '../_support/drivers/feature-flag-detail.driver';
+import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
+import { LinkedFeaturesCardDriver } from '../_support/drivers/linked-features-card.driver';
+import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
+import { SESSION_SCOPES, signInWithScopes } from '../_support/session-scopes';
+import { FEATURES } from '../feature-catalog/feature-catalog.world';
+import { LINKED_FEATURES } from '../feature-catalog/feature-catalog.links-world';
+import {
+  createFeatureLinksCatalogModel,
+  createLinkableEntitlementsModel,
+  createLinkableFlagsModel,
+  createSevenLinkedFeaturesCatalogModel,
+} from '../feature-catalog/feature-catalog.scenarios';
+
+// The cards of a Feature's links as a person who cannot use a mouse or a screen meets them: no
+// violation on the page of a Feature with live links, with the links that ended shown, with no
+// link at all, or for a session that may only read; none in the two dialogs that link or in the
+// confirmation that unlinks; and none on the cards of the page of a flag and of an entitlement.
+// Each in both themes.
+
+test.use({ locale: 'en-US', timezoneId: 'UTC' });
+
+const CHECKOUT = LINKED_FEATURES.severalFlags;
+const BULK_IMPORT = LINKED_FEATURES.endedLinks;
+const WORKSPACES = LINKED_FEATURES.entitlementsOnly;
+// A Feature that is linked to nothing.
+const UNLINKED = FEATURES.backToPlanned;
+
+async function openFeature(
+  page: Parameters<typeof installFeatureCatalogWorld>[0],
+  feature: { name: string; slug: string },
+) {
+  const features = new FeatureCatalogDriver(page);
+  await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+  await features.gotoFeature(feature.slug, feature.name);
+
+  return {
+    entitlements: new FeatureEntitlementLinksDriver(page),
+    features,
+    flags: new FeatureFlagLinksDriver(page),
+  };
+}
+
+test.describe('accessibility of the cards of the links of a Feature', () => {
+  test('has no WCAG A/AA violations with live links in the flags card, in either theme', async ({
+    page,
+  }) => {
+    const { flags } = await openFeature(page, CHECKOUT);
+    await expect(flags.rows()).toHaveCount(5);
+
+    await expectAccessibleInBothThemes(page);
+  });
+
+  test('has none with live links in the entitlements card, in either theme', async ({
+    page,
+  }) => {
+    const { entitlements } = await openFeature(page, WORKSPACES);
+    await expect(entitlements.rows()).toHaveCount(3);
+
+    await expectAccessibleInBothThemes(page);
+  });
+
+  test('has none with the links that ended shown, muted, after the live ones, in either theme', async ({
+    page,
+  }) => {
+    const { entitlements, flags } = await openFeature(page, BULK_IMPORT);
+
+    await flags.showEnded();
+    await entitlements.showEnded();
+    await expect(flags.row('Legacy importer')).toBeVisible();
+    await expect(entitlements.row('Import quota')).toBeVisible();
+
+    await expectAccessibleInBothThemes(page);
+  });
+
+  test('has none with the empty states of the two cards, in either theme', async ({
+    page,
+  }) => {
+    const { entitlements, flags } = await openFeature(page, UNLINKED);
+
+    await expect(flags.empty()).toBeVisible();
+    await expect(entitlements.empty()).toBeVisible();
+    await expectAccessibleInBothThemes(page);
+  });
+
+  test('has none for a session that may only read, in either theme', async ({
+    page,
+  }) => {
+    await signInWithScopes(page, SESSION_SCOPES.featuresReaderOfLinks);
+    const { flags } = await openFeature(page, CHECKOUT);
+    await expect(flags.rows()).toHaveCount(5);
+    await flags.showEnded();
+
+    await expectAccessibleInBothThemes(page);
+  });
+
+  test('has none for a session that may write and may not read the flags, which is told so, in either theme', async ({
+    page,
+  }) => {
+    await signInWithScopes(page, SESSION_SCOPES.featuresWriteOnly);
+    const { flags } = await openFeature(page, CHECKOUT);
+    await expect(flags.rows()).toHaveCount(5);
+    await expect(flags.card().getByRole('status')).toBeVisible();
+
+    await expectAccessibleInBothThemes(page);
+  });
+
+  test('names each control of a row by what it acts on or does, and the switch by what it shows', async ({
+    page,
+  }) => {
+    const { flags } = await openFeature(page, CHECKOUT);
+
+    for (const name of await flags.names()) {
+      await expect(flags.unlinkButton(name)).toHaveAccessibleName(
+        `Unlink ${name}`,
+      );
+      // As the other values edited in place: the button is named by the value, and described by
+      // what it does.
+      await expect(flags.roleTrigger(name)).toHaveAccessibleDescription(
+        `Edit the role of ${name}`,
+      );
+    }
+    await expect(flags.showEndedSwitch()).toHaveAccessibleName(
+      'Show ended links',
+    );
+    // A table with a header for each column, and the actions column named for a reader of the page.
+    await expect(
+      flags.card().getByRole('columnheader', { name: 'Actions' }),
+    ).toHaveCount(1);
+  });
+});
+
+test.describe('accessibility of the dialogs of the links of a Feature', () => {
+  test('has none in the dialog that links a flag, with a role and with the refusal of a flag another Feature has, in either theme', async ({
+    page,
+  }) => {
+    const { flags } = await openFeature(page, BULK_IMPORT);
+
+    await flags.openLinkDialog();
+    await flags.chooseRoleInDialog('Gating');
+    await expectAccessibleInBothThemes(page);
+
+    await flags.chooseFlag('new checkout flow', /New checkout flow/);
+    await flags.submitLinkButton().click();
+    await expect(flags.linkDialog()).toContainText('is already linked');
+    await expectDialogAccessible(page, flags.linkDialog());
+  });
+
+  test('has none in the dialog that links an entitlement, in either theme', async ({
+    page,
+  }) => {
+    const { entitlements } = await openFeature(page, WORKSPACES);
+
+    await entitlements.openLinkDialog();
+    await expectAccessibleInBothThemes(page);
+
+    await expectDialogAccessible(page, entitlements.linkDialog());
+    await expect(entitlements.linkButton()).toBeFocused();
+  });
+
+  test('has none in the list of choices of a picker that is open, in either theme', async ({
+    page,
+  }) => {
+    const { entitlements } = await openFeature(page, WORKSPACES);
+
+    await entitlements.openLinkDialog();
+    await entitlements.entitlementField().click();
+    await expect(page.getByRole('option').first()).toBeVisible();
+
+    await expectAccessibleInBothThemes(page);
+  });
+
+  test('has none in the confirmation that unlinks a flag, nor in the one that unlinks an entitlement, in either theme', async ({
+    page,
+  }) => {
+    const { entitlements, flags } = await openFeature(page, CHECKOUT);
+
+    await flags.openUnlinkDialog('Checkout rollout');
+    await expectAccessibleInBothThemes(page);
+    await expectDialogAccessible(page, flags.unlinkDialog('Checkout rollout'));
+    await expect(flags.unlinkButton('Checkout rollout')).toBeFocused();
+
+    await page.goto(`/catalog/features/${WORKSPACES.slug}`);
+    await entitlements.openUnlinkDialog('Seats');
+    await expectAccessibleInBothThemes(page);
+    await expectDialogAccessible(page, entitlements.unlinkDialog('Seats'));
+  });
+
+  test('has none in the editor of a role that is open, in either theme', async ({
+    page,
+  }) => {
+    const { flags } = await openFeature(page, CHECKOUT);
+
+    // Opened from the keyboard: a pointer over the value dims it, which is the editors' own hover.
+    await flags.roleTrigger('Checkout banner').focus();
+    await page.keyboard.press('Enter');
+    await expect(
+      flags.inline().editor('Edit the role of Checkout banner'),
+    ).toBeVisible();
+
+    await expectAccessibleInBothThemes(page);
+  });
+});
+
+test.describe('accessibility of the cards of the Features on the page of a flag and of an entitlement', () => {
+  test('has none on the card of the Feature a flag releases, nor on the one of a flag that releases none, in either theme', async ({
+    page,
+  }) => {
+    const flag = new FeatureFlagDetailDriver(page);
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    await flag.goto('new-checkout-flow');
+    await flag.expectLoaded('New checkout flow');
+    const card = new LinkedFeaturesCardDriver(page, 'flag');
+    await card.expectNames(['New checkout']);
+    await expectAccessibleInBothThemes(page);
+
+    await flag.goto('dark-theme-toggle');
+    await flag.expectLoaded('Dark theme toggle');
+    await expect(card.empty()).toBeVisible();
+    await expectAccessibleInBothThemes(page);
+  });
+
+  test('has none on the card of the Features an entitlement grants, folded and unfolded, in either theme', async ({
+    page,
+  }) => {
+    const entitlement = new EntitlementDetailDriver(page);
+    await installFeatureCatalogWorld(
+      page,
+      createSevenLinkedFeaturesCatalogModel(),
+      {
+        entitlements: createLinkableEntitlementsModel(),
+        flags: createLinkableFlagsModel(),
+      },
+    );
+    await entitlement.goto('seats');
+    await entitlement.expectLoaded('Seats');
+    const card = new LinkedFeaturesCardDriver(page, 'entitlement');
+    await expect(card.rows()).toHaveCount(5);
+    await expectAccessibleInBothThemes(page);
+
+    await card.moreButton().click();
+    await expect(card.rows()).toHaveCount(7);
+    await expectAccessibleInBothThemes(page);
+  });
+
+  test('has none on the card of a session that may not read the Features, in either theme', async ({
+    page,
+  }) => {
+    await signInWithScopes(page, SESSION_SCOPES.flagsReader);
+    const flag = new FeatureFlagDetailDriver(page);
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    await flag.goto('new-checkout-flow');
+    await flag.expectLoaded('New checkout flow');
+    await expect(
+      new LinkedFeaturesCardDriver(page, 'flag').needsScope(),
+    ).toBeVisible();
+
+    await expectAccessibleInBothThemes(page);
+  });
+});

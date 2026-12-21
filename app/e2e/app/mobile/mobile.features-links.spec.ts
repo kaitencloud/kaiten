@@ -1,0 +1,341 @@
+import { devices } from '@playwright/test';
+import { expect, expectToast, recordWrites, test } from '../_support/app-test';
+import { settle } from '../_support/assertions/accessibility';
+import {
+  expectInside,
+  expectNoHorizontalScroll,
+  expectOnScreen,
+  expectReachable,
+  expectScrollsInside,
+} from '../_support/assertions/layout';
+import { EntitlementDetailDriver } from '../_support/drivers/entitlement-detail.driver';
+import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
+import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
+import { FeatureFlagDetailDriver } from '../_support/drivers/feature-flag-detail.driver';
+import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
+import { LinkedFeaturesCardDriver } from '../_support/drivers/linked-features-card.driver';
+import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
+import {
+  LONG_LINK_ENTITLEMENTS,
+  LONG_LINK_FLAGS,
+  LONG_LINKS_FEATURE,
+} from '../feature-catalog/feature-catalog.links-long-world';
+import {
+  createLongLinkedEntitlementsModel,
+  createLongLinkedFlagsModel,
+  createLongLinksFeatureCatalogModel,
+} from '../feature-catalog/feature-catalog.scenarios';
+
+// The links of a Feature on the narrowest phone the screens are checked at: the page of a Feature
+// whose two cards hold links with names no phone has room for keeps the width of the screen, each
+// table scrolling inside its card; the two dialogs that link and the confirmation that unlinks fit
+// the screen with their buttons within reach and a tap does what a click does; and the cards of the
+// page of a flag and of an entitlement, with a Feature whose name is as long, do not widen their page.
+
+const WIDTH = 375;
+
+test.use({
+  ...devices['Pixel 5'],
+  locale: 'en-US',
+  timezoneId: 'UTC',
+  viewport: { height: 812, width: WIDTH },
+});
+
+const [WORDY_FLAG, UNBROKEN_FLAG, FREE_FLAG] = LONG_LINK_FLAGS as [
+  (typeof LONG_LINK_FLAGS)[number],
+  (typeof LONG_LINK_FLAGS)[number],
+  (typeof LONG_LINK_FLAGS)[number],
+];
+const [WORDY_ENTITLEMENT, UNBROKEN_ENTITLEMENT] = LONG_LINK_ENTITLEMENTS as [
+  (typeof LONG_LINK_ENTITLEMENTS)[number],
+  (typeof LONG_LINK_ENTITLEMENTS)[number],
+];
+
+async function openFeature(
+  page: Parameters<typeof installFeatureCatalogWorld>[0],
+) {
+  const features = new FeatureCatalogDriver(page);
+  await installFeatureCatalogWorld(page, createLongLinksFeatureCatalogModel(), {
+    entitlements: createLongLinkedEntitlementsModel(),
+    flags: createLongLinkedFlagsModel(),
+  });
+  await features.gotoFeature(LONG_LINKS_FEATURE.slug, LONG_LINKS_FEATURE.name);
+  await settle(page);
+
+  return {
+    entitlements: new FeatureEntitlementLinksDriver(page),
+    features,
+    flags: new FeatureFlagLinksDriver(page),
+  };
+}
+
+test.describe('the cards of the links of a Feature, on the narrowest phone', () => {
+  test('keep the width of the screen with long names, each table scrolling inside its card', async ({
+    page,
+  }) => {
+    const { entitlements, features, flags } = await openFeature(page);
+    await expect(flags.rows()).toHaveCount(2);
+    await expect(entitlements.rows()).toHaveCount(2);
+
+    await expectNoHorizontalScroll(page, WIDTH);
+    for (const card of [flags.card(), entitlements.card()]) {
+      await expectOnScreen(page, card);
+      await expectScrollsInside(card.getByRole('table'));
+    }
+    await expectOnScreen(page, features.timeline());
+    // The buttons of the headers are in the cards, on the screen.
+    for (const [button, card] of [
+      [flags.linkButton(), flags.card()],
+      [entitlements.linkButton(), entitlements.card()],
+    ] as const) {
+      await expectReachable(page, button);
+      await expectInside(card, button);
+    }
+    await expectReachable(page, flags.showEndedSwitch());
+    await expectReachable(page, entitlements.showEndedSwitch());
+  });
+
+  test('keep the width of the screen with the links that ended shown', async ({
+    page,
+  }) => {
+    const { entitlements, flags } = await openFeature(page);
+
+    await flags.showEnded();
+    await entitlements.showEnded();
+    await settle(page);
+
+    await expectNoHorizontalScroll(page, WIDTH);
+    await expectScrollsInside(flags.card().getByRole('table'));
+  });
+
+  test('bring the controls of a row within reach by scrolling its table, and a tap on them does what a click does', async ({
+    page,
+  }) => {
+    const { flags } = await openFeature(page);
+    const writes = recordWrites(
+      page,
+      /^\/api\/features\/[^/]+\/feature-flags(\/.*)?$/,
+    );
+
+    // The role and the unlink of a row are in columns the card scrolls to.
+    await expectReachable(page, flags.roleTrigger(UNBROKEN_FLAG.name));
+    await expectReachable(page, flags.unlinkButton(UNBROKEN_FLAG.name));
+    await expectNoHorizontalScroll(page, WIDTH);
+
+    await flags.roleTrigger(UNBROKEN_FLAG.name).tap();
+    const editor = flags
+      .inline()
+      .editor(`Edit the role of ${UNBROKEN_FLAG.name}`);
+    await expect(editor).toBeVisible();
+    await expectOnScreen(page, editor);
+    await editor
+      .getByRole('group')
+      .getByRole('button', { name: 'Gating', exact: true })
+      .tap();
+    await expectToast(page, 'Change saved: Role');
+    expect(writes.map(({ body }) => body)).toEqual([{ role: 'GATING' }]);
+    await expectNoHorizontalScroll(page, WIDTH);
+  });
+});
+
+test.describe('the dialogs of the links of a Feature, on the narrowest phone', () => {
+  test('the dialog that links a flag fits the screen with a flag whose name is long, its controls within reach, and a tap links it', async ({
+    page,
+  }) => {
+    const { flags } = await openFeature(page);
+    const writes = recordWrites(
+      page,
+      /^\/api\/features\/[^/]+\/feature-flags(\/.*)?$/,
+    );
+
+    await flags.linkButton().tap();
+    await expect(flags.linkDialog()).toBeVisible();
+    await settle(page);
+    await expectOnScreen(page, flags.linkDialog());
+    await expectNoHorizontalScroll(page, WIDTH);
+
+    await flags.flagField().tap();
+    const option = page.getByRole('option', { name: /Offer the new wallet/ });
+    await expect(option).toBeVisible();
+    await settle(page);
+    await expectOnScreen(page, option);
+    await expectNoHorizontalScroll(page, WIDTH);
+    await option.tap();
+    await expect(flags.flagField()).toContainText('Offer the new wallet');
+    await settle(page);
+
+    await expectOnScreen(page, flags.linkDialog());
+    await expectNoHorizontalScroll(page, WIDTH);
+    for (const control of [
+      flags.flagField(),
+      flags.roleSelect(),
+      flags.linkDialog().getByRole('button', { name: 'Cancel' }),
+      flags.submitLinkButton(),
+    ]) {
+      await expectReachable(page, control);
+    }
+    await flags.submitLinkButton().tap();
+
+    await expectToast(page, `Linked to ${FREE_FLAG.name}`);
+    await expect(flags.linkDialog()).toBeHidden();
+    expect(writes).toEqual([
+      {
+        body: null,
+        method: 'PUT',
+        pathname: `/api/features/${LONG_LINKS_FEATURE.slug}/feature-flags/${FREE_FLAG.slug}`,
+      },
+    ]);
+    await expectNoHorizontalScroll(page, WIDTH);
+  });
+
+  test('the dialog that links an entitlement fits the screen the same way, and shows the refusal of a link within reach', async ({
+    page,
+  }) => {
+    const model = createLongLinksFeatureCatalogModel();
+    model.setNextProblem('linkFeatureToEntitlement', {
+      code: 'LinkFeatureToEntitlement.NotFound',
+      detail: 'Feature "checkout-redesign" not found',
+      status: 404,
+    });
+    const features = new FeatureCatalogDriver(page);
+    const entitlements = new FeatureEntitlementLinksDriver(page);
+    await installFeatureCatalogWorld(page, model, {
+      entitlements: createLongLinkedEntitlementsModel(),
+      flags: createLongLinkedFlagsModel(),
+    });
+    await features.gotoFeature(
+      LONG_LINKS_FEATURE.slug,
+      LONG_LINKS_FEATURE.name,
+    );
+
+    await entitlements.linkButton().tap();
+    await expect(entitlements.linkDialog()).toBeVisible();
+    await entitlements.entitlementField().tap();
+    const option = page.getByRole('option', { name: /Months of payment/ });
+    await expect(option).toBeVisible();
+    await expectOnScreen(page, option);
+    await option.tap();
+    await entitlements.submitLinkButton().tap();
+
+    await expect(entitlements.linkDialog()).toContainText(
+      'Feature "checkout-redesign" not found',
+    );
+    await settle(page);
+    await expectOnScreen(page, entitlements.linkDialog());
+    await expectNoHorizontalScroll(page, WIDTH);
+    await expectReachable(page, entitlements.submitLinkButton());
+    await expectReachable(
+      page,
+      entitlements.linkDialog().getByRole('button', { name: 'Cancel' }),
+    );
+  });
+
+  test('the confirmation that unlinks fits the screen with a long name, its two buttons within reach, and a tap unlinks', async ({
+    page,
+  }) => {
+    const { flags } = await openFeature(page);
+    const writes = recordWrites(
+      page,
+      /^\/api\/features\/[^/]+\/feature-flags(\/.*)?$/,
+    );
+
+    await expectReachable(page, flags.unlinkButton(WORDY_FLAG.name));
+    await flags.unlinkButton(WORDY_FLAG.name).tap();
+    const dialog = flags.unlinkDialog(WORDY_FLAG.name);
+    await expect(dialog).toBeVisible();
+    await settle(page);
+
+    await expectOnScreen(page, dialog);
+    await expectNoHorizontalScroll(page, WIDTH);
+    await expectReachable(page, flags.cancelUnlinkButton(WORDY_FLAG.name));
+    await expectReachable(page, flags.confirmUnlinkButton(WORDY_FLAG.name));
+    await flags.confirmUnlinkButton(WORDY_FLAG.name).tap();
+
+    await expectToast(page, `Unlinked from ${WORDY_FLAG.name}`);
+    await expect(flags.row(WORDY_FLAG.name)).toHaveCount(0);
+    expect(writes).toEqual([
+      {
+        body: null,
+        method: 'DELETE',
+        pathname: `/api/features/${LONG_LINKS_FEATURE.slug}/feature-flags/${WORDY_FLAG.slug}`,
+      },
+    ]);
+    await expectNoHorizontalScroll(page, WIDTH);
+  });
+
+  test('the confirmation of an entitlement with a name in one word fits the screen', async ({
+    page,
+  }) => {
+    const { entitlements } = await openFeature(page);
+
+    await expectReachable(
+      page,
+      entitlements.unlinkButton(UNBROKEN_ENTITLEMENT.name),
+    );
+    await entitlements.unlinkButton(UNBROKEN_ENTITLEMENT.name).tap();
+    const dialog = entitlements.unlinkDialog(UNBROKEN_ENTITLEMENT.name);
+    await expect(dialog).toBeVisible();
+    await settle(page);
+
+    await expectOnScreen(page, dialog);
+    await expectNoHorizontalScroll(page, WIDTH);
+    await expectReachable(
+      page,
+      entitlements.confirmUnlinkButton(UNBROKEN_ENTITLEMENT.name),
+    );
+    await expectReachable(
+      page,
+      entitlements.cancelUnlinkButton(UNBROKEN_ENTITLEMENT.name),
+    );
+  });
+});
+
+test.describe('the cards of the Features on the page of a flag and of an entitlement, on the narrowest phone', () => {
+  test('the page of a flag keeps the width of the screen with a Feature whose name is long', async ({
+    page,
+  }) => {
+    const flag = new FeatureFlagDetailDriver(page);
+    await installFeatureCatalogWorld(
+      page,
+      createLongLinksFeatureCatalogModel(),
+      {
+        entitlements: createLongLinkedEntitlementsModel(),
+        flags: createLongLinkedFlagsModel(),
+      },
+    );
+    await flag.goto(WORDY_FLAG.slug);
+    await flag.expectLoaded(WORDY_FLAG.name);
+    const card = new LinkedFeaturesCardDriver(page, 'flag');
+    await card.expectNames([LONG_LINKS_FEATURE.name]);
+    await settle(page);
+
+    await expectNoHorizontalScroll(page, WIDTH);
+    await expectOnScreen(page, card.card());
+    await expectReachable(page, card.link(LONG_LINKS_FEATURE.name));
+    await expectInside(card.card(), card.stage(LONG_LINKS_FEATURE.name));
+  });
+
+  test('the page of an entitlement keeps the width of the screen with a Feature whose name is long', async ({
+    page,
+  }) => {
+    const entitlement = new EntitlementDetailDriver(page);
+    await installFeatureCatalogWorld(
+      page,
+      createLongLinksFeatureCatalogModel(),
+      {
+        entitlements: createLongLinkedEntitlementsModel(),
+        flags: createLongLinkedFlagsModel(),
+      },
+    );
+    await entitlement.goto(WORDY_ENTITLEMENT.slug);
+    await entitlement.expectLoaded(WORDY_ENTITLEMENT.name);
+    const card = new LinkedFeaturesCardDriver(page, 'entitlement');
+    await card.expectNames([LONG_LINKS_FEATURE.name]);
+    await settle(page);
+
+    await expectNoHorizontalScroll(page, WIDTH);
+    await expectOnScreen(page, card.card());
+    await expectReachable(page, card.link(LONG_LINKS_FEATURE.name));
+    await expectInside(card.card(), card.stage(LONG_LINKS_FEATURE.name));
+  });
+});

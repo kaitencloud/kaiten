@@ -24,6 +24,7 @@ app/src/domains/flag-signals/
 
 - **An instant is given, never read.** Each function takes a `Date`; a page captures one when it opens.
 - **A signal has one predicate and one weight** (`SIGNALS`). The count of a filter and the rows it keeps come from the same predicate. [Feature flags](../../features/feature-flags/README.md) says what each reading means.
+- **A select of stages has one "not a beta" choice, `NOT_A_BETA`.** The flag's form and its Overview card import it from here, and no feature declares a copy of it.
 - **A missing read is not a zero.** Without the evaluations no flag is "never evaluated"; without the vouchers none is granted by one, and a variant only a voucher serves then reads as unused: say so beside the signal, or leave it out, where the vouchers could not be read.
 
 ## Public API

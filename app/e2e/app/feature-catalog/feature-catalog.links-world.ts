@@ -376,8 +376,8 @@ export function linkedFeatureRecords(): FeatureRecord[] {
 
 /** The same flags as the model of the flags serves them, for a page that serves both. */
 export const linkableFlagRecords = () =>
-  LINKABLE_FLAGS.map(({ id, name, slug, type }) =>
-    buildFeatureFlag({
+  LINKABLE_FLAGS.map(({ id, name, slug, type }) => ({
+    ...buildFeatureFlag({
       id,
       metadata:
         slug in FLAG_BETA_STAGES
@@ -387,7 +387,8 @@ export const linkableFlagRecords = () =>
       slug,
       type,
     }),
-  );
+    description: `What ${name} switches on.`,
+  }));
 
 /** The same entitlements as the model of the entitlements serves them. */
 export const linkableEntitlementRecords = () =>

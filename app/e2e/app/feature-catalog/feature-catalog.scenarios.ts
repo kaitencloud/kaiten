@@ -19,6 +19,14 @@ import {
   linkedFeatureRecords,
 } from './feature-catalog.links-world';
 import {
+  LONG_LINK_ENTITLEMENTS,
+  LONG_LINK_FLAGS,
+  longLinkEntitlementRecords,
+  longLinkFlagRecords,
+  longLinksFeatureRecords,
+  sevenLinkedFeatureRecords,
+} from './feature-catalog.links-long-world';
+import {
   defaultFeatureRecords,
   FEATURE_CATALOG_CLOCK,
   FEATURE_CATALOG_RELEASES,
@@ -77,6 +85,43 @@ export function createLinkableFlagsModel() {
 export function createLinkableEntitlementsModel() {
   return new EntitlementAppModel({
     entitlements: linkableEntitlementRecords(),
+  });
+}
+
+/**
+ * One Feature linked to two flags and two entitlements whose names no phone has room for, two of
+ * them in one word with no place to break, and a flag and an entitlement free to be linked with
+ * names as long. `createLongLinkedFlagsModel` and `createLongLinkedEntitlementsModel` serve the
+ * same flags and entitlements.
+ */
+export function createLongLinksFeatureCatalogModel() {
+  return new FeatureCatalogAppModel({
+    ...world,
+    ...featureSeedOf(longLinksFeatureRecords()),
+    entitlements: LONG_LINK_ENTITLEMENTS,
+    flags: LONG_LINK_FLAGS,
+  });
+}
+
+/** Seven Features granting the entitlement `seats`, which its page folds behind "Show 2 more features". */
+export function createSevenLinkedFeaturesCatalogModel() {
+  return new FeatureCatalogAppModel({
+    ...world,
+    ...featureSeedOf(sevenLinkedFeatureRecords()),
+    entitlements: LINKABLE_ENTITLEMENTS,
+    flags: LINKABLE_FLAGS,
+  });
+}
+
+/** The feature flags of `createLongLinksFeatureCatalogModel`, as the flags serve them. */
+export function createLongLinkedFlagsModel() {
+  return new FeatureFlagAppModel({ featureFlags: longLinkFlagRecords() });
+}
+
+/** The entitlements of `createLongLinksFeatureCatalogModel`, as the entitlements serve them. */
+export function createLongLinkedEntitlementsModel() {
+  return new EntitlementAppModel({
+    entitlements: longLinkEntitlementRecords(),
   });
 }
 

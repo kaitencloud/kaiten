@@ -1,0 +1,254 @@
+import { expect, recordWrites, test } from '../_support/app-test';
+import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
+import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
+import { FeatureFlagDetailDriver } from '../_support/drivers/feature-flag-detail.driver';
+import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
+import { EntitlementDetailDriver } from '../_support/drivers/entitlement-detail.driver';
+import { LinkedFeaturesCardDriver } from '../_support/drivers/linked-features-card.driver';
+import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
+import { SESSION_SCOPES, signInWithScopes } from '../_support/session-scopes';
+import { LINKED_FEATURES } from './feature-catalog.links-world';
+import { createFeatureLinksCatalogModel } from './feature-catalog.scenarios';
+
+// What the cards of a Feature's links offer a session, by the scopes of its token: a reader sees
+// the links and is offered nothing to write; a writer that may not read the flags or the
+// entitlements is told why it cannot link and is asked for nothing it may not read; and the card of
+// a flag's page and of an entitlement's page, which list the Features, say so to a session that may
+// not read them. What the API refuses a session that the console offered is the Feature's other
+// access specs.
+
+test.use({ locale: 'en-US', timezoneId: 'UTC' });
+
+const FLAG_READS = /^\/api\/feature-flags(\?.*)?$/;
+const ENTITLEMENT_READS = /^\/api\/entitlements(\?.*)?$/;
+const FEATURE_READS = /^\/api\/features(\?.*)?$/;
+const LINK_WRITES =
+  /^\/api\/features\/[^/]+\/(feature-flags|entitlements)(\/.*)?$/;
+
+const CHECKOUT = LINKED_FEATURES.severalFlags;
+const WORKSPACES = LINKED_FEATURES.entitlementsOnly;
+
+const NEEDS_FLAGS =
+  'Linking a flag needs the right to read feature flags, which your session does not have.';
+const NEEDS_ENTITLEMENTS =
+  'Linking an entitlement needs the right to read entitlements, which your session does not have.';
+
+async function openFeature(
+  page: Parameters<typeof installFeatureCatalogWorld>[0],
+  feature: { name: string; slug: string },
+  scopes: readonly string[],
+) {
+  const features = new FeatureCatalogDriver(page);
+  const flags = new FeatureFlagLinksDriver(page);
+  const entitlements = new FeatureEntitlementLinksDriver(page);
+  await signInWithScopes(page, scopes);
+  await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+  await features.gotoFeature(feature.slug, feature.name);
+
+  return { entitlements, features, flags };
+}
+
+test.describe('a session that holds read:features only, on the cards of the links', () => {
+  test('reads the flags with their role as text and the stage of the flag as a dash, offered no button, no editor and no unlink, and asks for no flag', async ({
+    page,
+  }) => {
+    const flagReads = recordWrites(page, FLAG_READS, ['GET']);
+    const writes = recordWrites(page, LINK_WRITES);
+    const { flags } = await openFeature(
+      page,
+      CHECKOUT,
+      SESSION_SCOPES.featuresReader,
+    );
+
+    await flags.expectNames([
+      'Checkout banner',
+      'Checkout kill switch',
+      'Checkout experiment',
+      'Checkout rollout',
+      'New checkout flow',
+    ]);
+    // The role is a word, the stage of the flag is not read, and the last column is not drawn.
+    expect(await flags.cells('Checkout rollout')).toEqual([
+      'Checkout rollout checkout-rollout',
+      'String',
+      'Rollout',
+      '—',
+      'Mar 4, 2026',
+    ]);
+    for (const name of await flags.names()) {
+      expect((await flags.cells(name))[3]).toBe('—');
+      await expect(flags.roleTrigger(name)).toHaveCount(0);
+      await expect(flags.unlinkButton(name)).toHaveCount(0);
+    }
+    await expect(flags.linkButton()).toHaveCount(0);
+    await expect(flags.card()).not.toContainText(NEEDS_FLAGS);
+    await expect(
+      flags.card().getByRole('columnheader', { name: 'Actions' }),
+    ).toHaveCount(0);
+    // The links ended are one switch away, for a reader as for anyone.
+    await flags.showEnded();
+    await expect(flags.card().getByRole('button')).toHaveCount(0);
+    expect(flagReads).toEqual([]);
+    expect(writes).toEqual([]);
+  });
+
+  test('reads the entitlements the same way: no button, no unlink, and no entitlement asked for', async ({
+    page,
+  }) => {
+    const entitlementReads = recordWrites(page, ENTITLEMENT_READS, ['GET']);
+    const writes = recordWrites(page, LINK_WRITES);
+    const { entitlements } = await openFeature(
+      page,
+      WORKSPACES,
+      SESSION_SCOPES.featuresReader,
+    );
+
+    await entitlements.expectNames([
+      'Audit retention',
+      'Single sign-on',
+      'Seats',
+    ]);
+    expect(await entitlements.cells('Seats')).toEqual([
+      'Seats seats',
+      'Number',
+      'Jan 5, 2026',
+    ]);
+    await expect(entitlements.linkButton()).toHaveCount(0);
+    await expect(entitlements.card().getByRole('button')).toHaveCount(0);
+    await expect(entitlements.card()).not.toContainText(NEEDS_ENTITLEMENTS);
+    expect(entitlementReads).toEqual([]);
+    expect(writes).toEqual([]);
+  });
+
+  test('reads the beta stage of each flag once it may read the flags, and is still offered nothing that writes', async ({
+    page,
+  }) => {
+    const flagReads = recordWrites(page, FLAG_READS, ['GET']);
+    const { flags } = await openFeature(
+      page,
+      CHECKOUT,
+      SESSION_SCOPES.featuresReaderOfLinks,
+    );
+
+    await expect
+      .poll(async () => (await flags.cells('Checkout rollout'))[3])
+      .toBe('Public beta');
+    expect((await flags.cells('Checkout banner'))[3]).toBe('limited_preview');
+    expect((await flags.cells('New checkout flow'))[3]).toBe('—');
+    await expect(flags.linkButton()).toHaveCount(0);
+    await expect(flags.card().getByRole('button')).toHaveCount(0);
+    expect(flagReads.length).toBeGreaterThan(0);
+  });
+});
+
+test.describe('a session that writes the Features and may not read the flags', () => {
+  test('sees the flags it is linked to, says why it cannot link one, and asks for no flag', async ({
+    page,
+  }) => {
+    const flagReads = recordWrites(page, FLAG_READS, ['GET']);
+    const { flags } = await openFeature(
+      page,
+      CHECKOUT,
+      SESSION_SCOPES.featuresWriteOnly,
+    );
+
+    await flags.expectNames([
+      'Checkout banner',
+      'Checkout kill switch',
+      'Checkout experiment',
+      'Checkout rollout',
+      'New checkout flow',
+    ]);
+    await expect(flags.linkButton()).toHaveCount(0);
+    await expect(flags.card().getByText(NEEDS_FLAGS)).toBeVisible();
+    // The stage of the flags is theirs to read: dashes, and nothing else of the card is lost.
+    for (const name of await flags.names()) {
+      expect((await flags.cells(name))[3]).toBe('—');
+    }
+    await expect(flags.unlinkButton('Checkout rollout')).toBeVisible();
+    await expect(flags.roleTrigger('Checkout rollout')).toBeVisible();
+    expect(flagReads).toEqual([]);
+  });
+
+  test('has the entitlements of the Feature whole, button included, when it may read them', async ({
+    page,
+  }) => {
+    const { entitlements } = await openFeature(
+      page,
+      WORKSPACES,
+      SESSION_SCOPES.featuresWriterWithEntitlements,
+    );
+
+    await entitlements.expectNames([
+      'Audit retention',
+      'Single sign-on',
+      'Seats',
+    ]);
+    await expect(entitlements.linkButton()).toBeVisible();
+    await expect(entitlements.card()).not.toContainText(NEEDS_ENTITLEMENTS);
+  });
+});
+
+test.describe('a session that writes the Features and may not read the entitlements', () => {
+  test('sees the entitlements it is linked to, says why it cannot link one, and asks for no entitlement', async ({
+    page,
+  }) => {
+    const entitlementReads = recordWrites(page, ENTITLEMENT_READS, ['GET']);
+    const { entitlements, flags } = await openFeature(
+      page,
+      WORKSPACES,
+      SESSION_SCOPES.featuresWriterWithFlags,
+    );
+
+    await entitlements.expectNames([
+      'Audit retention',
+      'Single sign-on',
+      'Seats',
+    ]);
+    await expect(entitlements.linkButton()).toHaveCount(0);
+    await expect(
+      entitlements.card().getByText(NEEDS_ENTITLEMENTS),
+    ).toBeVisible();
+    await expect(entitlements.unlinkButton('Seats')).toBeVisible();
+    // The flags it may read are offered as usual.
+    await expect(flags.linkButton()).toBeVisible();
+    expect(entitlementReads).toEqual([]);
+  });
+});
+
+test.describe('the pages of a flag and of an entitlement, for a session that may not read the Features', () => {
+  test('the page of a flag says it may not, keeps its other cards, and asks for no Feature', async ({
+    page,
+  }) => {
+    const reads = recordWrites(page, FEATURE_READS, ['GET']);
+    const flag = new FeatureFlagDetailDriver(page);
+    await signInWithScopes(page, SESSION_SCOPES.flagsReader);
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    await flag.goto('new-checkout-flow');
+    await flag.expectLoaded('New checkout flow');
+    const card = new LinkedFeaturesCardDriver(page, 'flag');
+
+    await expect(card.needsScope()).toBeVisible();
+    await expect(card.rows()).toHaveCount(0);
+    await expect(card.card().getByRole('link')).toHaveCount(0);
+    await expect(page.getByText('General Information')).toBeVisible();
+    expect(reads).toEqual([]);
+  });
+
+  test('the page of an entitlement says it may not, keeps its other cards, and asks for no Feature', async ({
+    page,
+  }) => {
+    const reads = recordWrites(page, FEATURE_READS, ['GET']);
+    const entitlement = new EntitlementDetailDriver(page);
+    await signInWithScopes(page, SESSION_SCOPES.entitlementsReader);
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    await entitlement.goto('seats');
+    await entitlement.expectLoaded('Seats');
+    const card = new LinkedFeaturesCardDriver(page, 'entitlement');
+
+    await expect(card.needsScope()).toBeVisible();
+    await expect(card.rows()).toHaveCount(0);
+    await expect(card.card().getByRole('link')).toHaveCount(0);
+    expect(reads).toEqual([]);
+  });
+});

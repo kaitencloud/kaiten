@@ -15,7 +15,11 @@ import { ProblemAlert } from '@/domains/billing';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 
 type UnlinkLinkDialogProps = {
-  /** The control that takes the focus once the link is gone, since the row that held it is gone too. */
+  /**
+   * The control of the card that is always there: it takes the focus once the link is gone, since
+   * the row that held the button that asked is gone too, and when that button is gone behind the
+   * dialog.
+   */
   focusAfterUnlink: () => HTMLElement | null;
   onClose: () => void;
   /** The texts of the confirmation, in the language it is read in. */
@@ -34,7 +38,8 @@ type UnlinkLinkDialogProps = {
  * where it was asked for, and the dialog stays open; a link someone unlinked first is refused as
  * not linked, and the card shows it gone behind the dialog. Once the link is ended the focus goes
  * to the control the card names, for the button that opened the dialog went with its row; a
- * dialog that is cancelled gives it back to that button.
+ * dialog that is cancelled gives it back to that button, unless the row went away meanwhile, which
+ * a refusal as not linked does.
  */
 export function UnlinkLinkDialog({
   focusAfterUnlink,
@@ -46,6 +51,9 @@ export function UnlinkLinkDialog({
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
   const unlinked = useRef(false);
+  // What had the focus when the dialog opened is the button that asked: it is read while the
+  // dialog is drawn for the first time, before the focus moves into it.
+  const [opener] = useState(() => document.activeElement);
 
   async function confirm() {
     setError(null);
@@ -68,11 +76,15 @@ export function UnlinkLinkDialog({
     <AlertDialog onOpenChange={(open) => !open && onClose()} open>
       <AlertDialogContent
         finalFocus={() =>
-          (unlinked.current ? focusAfterUnlink() : null) ?? true
+          !unlinked.current && opener?.isConnected && opener !== document.body
+            ? true
+            : (focusAfterUnlink() ?? true)
         }
       >
         <AlertDialogHeader>
-          <AlertDialogTitle>{texts.title}</AlertDialogTitle>
+          <AlertDialogTitle className="wrap-anywhere">
+            {texts.title}
+          </AlertDialogTitle>
           <AlertDialogDescription>{texts.description}</AlertDialogDescription>
         </AlertDialogHeader>
         {error ? (

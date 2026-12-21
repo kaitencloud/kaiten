@@ -74,7 +74,7 @@ describe('the French of the Feature screens and of the Feature domain', () => {
       'Lié au droit {{name}}',
     );
     expect(fr.Pages.Features.Detail.Timeline.FlagLink.linkedWithRole).toBe(
-      'Lié au flag {{name}} avec le rôle {{role}}',
+      'Lié au flag {{name}} avec le rôle « {{role}} »',
     );
     expect(fr.Pages.Features.Stage.Warnings.ARCHIVED_WITH_GRANTED_INSTANCES).toEqual({
       counted_one:

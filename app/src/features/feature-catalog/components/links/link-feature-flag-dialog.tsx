@@ -13,11 +13,13 @@ type LinkFeatureFlagDialogProps = {
   featureSlug: string;
   /** The flags of the organization the Feature is not linked to. */
   flags: LinkableFlag[];
+  /** The control that takes the focus when the dialog closes and the one that opened it is gone. */
+  finalFocus: () => HTMLElement | null;
   onOpenChange: (open: boolean) => void;
   open: boolean;
 };
 
-type BodyProps = Omit<LinkFeatureFlagDialogProps, 'open'> & {
+type BodyProps = Omit<LinkFeatureFlagDialogProps, 'finalFocus' | 'open'> & {
   formRef: RefObject<HTMLFormElement | null>;
   onHold: (held: boolean) => void;
 };
@@ -93,6 +95,7 @@ function LinkFeatureFlagDialogBody({
  * the flag, the one field that is required.
  */
 export function LinkFeatureFlagDialog({
+  finalFocus,
   open,
   ...bodyProps
 }: LinkFeatureFlagDialogProps) {
@@ -104,6 +107,7 @@ export function LinkFeatureFlagDialog({
   return (
     <FormDialog
       disablePointerDismissal={held}
+      finalFocus={() => finalFocus() ?? true}
       initialFocus={() => pickerOf(formRef.current)}
       onOpenChange={handleOpenChange}
       open={open}
