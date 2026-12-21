@@ -258,14 +258,15 @@ test.describe('the flags of a Feature, from the keyboard alone', () => {
     // Someone else ended the link while the confirmation is open.
     await flags.unlinkButton('Import beta').focus();
     await page.keyboard.press('Enter');
-    await expect(flags.unlinkDialog('Import beta')).toBeVisible();
+    // The focus is in the confirmation before a key is sent to it.
+    await expect(flags.cancelUnlinkButton('Import beta')).toBeFocused();
     model.unlinkFeatureFromFlag(BULK_IMPORT.slug, 'import-beta');
     await updateMswMocks(page, 'featureCatalog', model);
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
 
     await expect(flags.unlinkDialog('Import beta')).toContainText(
-      'is not linked to feature flag "import-beta"',
+      'This flag is no longer linked to this feature.',
     );
     await expect(flags.row('Import beta')).toHaveCount(0);
     await flags.cancelUnlinkButton('Import beta').focus();
@@ -284,13 +285,14 @@ test.describe('the flags of a Feature, from the keyboard alone', () => {
 
     await flags.unlinkButton('Import beta').focus();
     await page.keyboard.press('Enter');
-    await expect(flags.unlinkDialog('Import beta')).toBeVisible();
+    // The focus is in the confirmation before a key is sent to it.
+    await expect(flags.cancelUnlinkButton('Import beta')).toBeFocused();
     model.unlinkFeatureFromFlag(BULK_IMPORT.slug, 'import-beta');
     await updateMswMocks(page, 'featureCatalog', model);
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
     await expect(flags.unlinkDialog('Import beta')).toContainText(
-      'is not linked to feature flag "import-beta"',
+      'This flag is no longer linked to this feature.',
     );
     await expect(flags.row('Import beta')).toHaveCount(0);
     await flags.cancelUnlinkButton('Import beta').focus();
@@ -344,6 +346,9 @@ test.describe('the entitlements of a Feature, from the keyboard alone', () => {
     await expect(entitlements.unlinkButton('Seats')).toBeFocused();
 
     await page.keyboard.press('Enter');
+    // A Tab sent before the confirmation has taken the focus would be spent on the page behind it,
+    // where the timeline has links after this card.
+    await expect(entitlements.cancelUnlinkButton('Seats')).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(entitlements.confirmUnlinkButton('Seats')).toBeFocused();
     await page.keyboard.press('Enter');
@@ -402,13 +407,13 @@ test.describe('the entitlements of a Feature, from the keyboard alone', () => {
 
     await entitlements.unlinkButton('Seats').focus();
     await page.keyboard.press('Enter');
-    await expect(entitlements.unlinkDialog('Seats')).toBeVisible();
+    await expect(entitlements.cancelUnlinkButton('Seats')).toBeFocused();
     model.unlinkFeatureFromEntitlement(WORKSPACES.slug, 'seats');
     await updateMswMocks(page, 'featureCatalog', model);
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
     await expect(entitlements.unlinkDialog('Seats')).toContainText(
-      'is not linked to entitlement "seats"',
+      'This entitlement is no longer linked to this feature.',
     );
     await expect(entitlements.row('Seats')).toHaveCount(0);
     await entitlements.cancelUnlinkButton('Seats').focus();

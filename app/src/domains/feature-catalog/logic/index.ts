@@ -1,6 +1,7 @@
 export {
   ENTITLEMENT_IS_COMBINED,
   FLAG_LINKED_ELSEWHERE,
+  refusalSaying,
 } from './feature-link-refusals';
 export {
   FEATURE_STAGE_LABEL_KEYS,

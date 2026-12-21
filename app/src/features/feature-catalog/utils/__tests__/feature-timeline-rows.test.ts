@@ -3,6 +3,7 @@ import type { FeatureHistoryEntry, FeatureTarget } from '@/api-client';
 import {
   ADA,
   aimedAt,
+  buildFeatureFlag,
   buildFeatureHistoryEntry,
   DELETED_RELEASE,
 } from '../../../../../e2e/app/_support/fixtures';
@@ -230,7 +231,7 @@ describe('toTimelineRow, for a change of target', () => {
 
 const flagEntry = (
   action: NonNullable<FeatureHistoryEntry['flagLink']>['action'],
-  flag: { name?: string; slug?: string } = {},
+  flag: { id?: null; name?: string; slug?: string } = {},
   role: { from?: string | null; to?: string | null } = {},
 ) =>
   buildFeatureHistoryEntry({
@@ -247,7 +248,7 @@ const flagEntry = (
 
 const entitlementEntry = (
   action: string,
-  entitlement: { name?: string; slug?: string } = {},
+  entitlement: { id?: null; name?: string; slug?: string } = {},
 ) =>
   buildFeatureHistoryEntry({
     by: ADA,
@@ -273,6 +274,7 @@ describe('toTimelineRow, for a change of a link', () => {
       kind: 'flagLink',
       name: 'New dashboard',
       occurredAt: AT,
+      pageSlug: 'new-dashboard',
     });
   });
 
@@ -288,6 +290,55 @@ describe('toTimelineRow, for a change of a link', () => {
       kind: 'entitlementLink',
       name: 'Seats',
       occurredAt: AT,
+      pageSlug: 'seats',
+    });
+  });
+
+  describe('with the page of what was linked', () => {
+    // The flag as the organization has it now, under another slug than the one of the fact.
+    const renamed = [
+      buildFeatureFlag({ id: 'flag-1', name: 'Dashboard', slug: 'dashboard' }),
+    ];
+
+    it('takes the slug a flag has now, found by its id, and keeps the name of the fact', () => {
+      expect(toTimelineRow(flagEntry('LINKED'), renamed)).toMatchObject({
+        name: 'New dashboard',
+        pageSlug: 'dashboard',
+      });
+    });
+
+    it.each([
+      ['are not read', undefined],
+      ['do not hold it', []],
+    ])('takes the slug of the entry when the flags %s', (_how, flags) => {
+      expect(toTimelineRow(flagEntry('LINKED'), flags)).toMatchObject({
+        pageSlug: 'new-dashboard',
+      });
+    });
+
+    it('has no page for a flag that was deleted, whatever a flag of its slug is now', () => {
+      const flags = [
+        buildFeatureFlag({ name: 'Again', slug: 'new-dashboard' }),
+      ];
+
+      expect(
+        toTimelineRow(flagEntry('LINKED', { id: null }), flags),
+      ).toMatchObject({ pageSlug: null });
+    });
+
+    it('keeps the page of a flag on a change of role it cannot word', () => {
+      expect(
+        toTimelineRow(flagEntry('ROLE_CHANGED', {}, { to: 'CANARY' }), renamed),
+      ).toMatchObject({ action: 'changed', pageSlug: 'dashboard' });
+    });
+
+    it('takes the slug of the entry for an entitlement, and has no page once it was deleted', () => {
+      expect(toTimelineRow(entitlementEntry('UNLINKED'))).toMatchObject({
+        pageSlug: 'seats',
+      });
+      expect(
+        toTimelineRow(entitlementEntry('LINKED', { id: null })),
+      ).toMatchObject({ pageSlug: null });
     });
   });
 

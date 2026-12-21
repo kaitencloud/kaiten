@@ -4512,7 +4512,6 @@ export default {
               },
               Errors: {
                 flagRequired: 'Choisissez un flag.',
-                flagGone: 'Ce flag n’existe plus.',
               },
             },
             Unlink: {
@@ -4578,7 +4577,6 @@ export default {
               },
               Errors: {
                 entitlementRequired: 'Choisissez un droit.',
-                entitlementGone: 'Ce droit n’existe plus.',
               },
             },
             Unlink: {
@@ -4629,26 +4627,26 @@ export default {
             becoming: 'devenant',
           },
           FlagLink: {
-            linked: 'Lié au flag {{name}}',
-            unlinked: 'Lien avec le flag {{name}} retiré',
-            deleted: 'Flag {{name}} supprimé alors qu’il était lié',
-            roleChanged: 'Rôle modifié sur le flag {{name}}',
-            changed: 'Lien avec le flag {{name}} modifié',
-            linkedWithRole: 'Lié au flag {{name}} avec le rôle « {{role}} »',
+            linked: 'Lié au flag <object/>',
+            unlinked: 'Lien avec le flag <object/> retiré',
+            deleted: 'Flag <object/> supprimé alors qu’il était lié',
+            roleChanged: 'Rôle modifié sur le flag <object/>',
+            changed: 'Lien avec le flag <object/> modifié',
+            linkedWithRole: 'Lié au flag <object/> avec le rôle « {{role}} »',
             unlinkedWithRole:
-              'Lien avec le flag {{name}} retiré (rôle : « {{role}} »)',
+              'Lien avec le flag <object/> retiré (rôle : « {{role}} »)',
             deletedWithRole:
-              'Flag {{name}} supprimé alors qu’il était lié (rôle : « {{role}} »)',
+              'Flag <object/> supprimé alors qu’il était lié (rôle : « {{role}} »)',
             roleChangedFromTo:
-              'Rôle modifié sur le flag {{name}} : de « {{from}} » à « {{role}} »',
-            roleGiven: 'Rôle « {{role}} » attribué au flag {{name}}',
-            roleRemoved: 'Rôle « {{from}} » retiré du flag {{name}}',
+              'Rôle modifié sur le flag <object/> : de « {{from}} » à « {{role}} »',
+            roleGiven: 'Rôle « {{role}} » attribué au flag <object/>',
+            roleRemoved: 'Rôle « {{from}} » retiré du flag <object/>',
           },
           EntitlementLink: {
-            linked: 'Lié au droit {{name}}',
-            unlinked: 'Lien avec le droit {{name}} retiré',
-            deleted: 'Droit {{name}} supprimé alors qu’il était lié',
-            changed: 'Lien avec le droit {{name}} modifié',
+            linked: 'Lié au droit <object/>',
+            unlinked: 'Lien avec le droit <object/> retiré',
+            deleted: 'Droit <object/> supprimé alors qu’il était lié',
+            changed: 'Lien avec le droit <object/> modifié',
           },
         },
       },
@@ -9439,6 +9437,20 @@ export default {
       roleField: {
         label: 'Rôle',
         edit: 'Modifier le rôle de {{name}}',
+      },
+      linkRefusals: {
+        flagLinkedElsewhere:
+          'Ce flag sert déjà la fonctionnalité « {{name}} ».',
+        flagLinkedElsewhereUnnamed:
+          'Ce flag sert déjà une autre fonctionnalité.',
+        featureGone: 'Cette fonctionnalité n’existe plus.',
+        flagGone: 'Ce flag n’existe plus.',
+        entitlementGone: 'Ce droit n’existe plus.',
+        flagNotLinked: 'Ce flag n’est plus lié à cette fonctionnalité.',
+        entitlementNotLinked: 'Ce droit n’est plus lié à cette fonctionnalité.',
+        entitlementCombined:
+          'Ce droit est combiné : il n’est jamais accordé, liez les droits qu’il additionne.',
+        invalidRole: 'Une fonctionnalité ne peut pas donner ce rôle à un flag.',
       },
       linked: {
         loading: 'Chargement des fonctionnalités liées',

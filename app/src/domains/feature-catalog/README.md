@@ -61,8 +61,11 @@ shows a Feature or one of its links is built against.
 - **What a write refreshes**: `invalidateFeatureLists`, `invalidateFeatureQueries` and
   `invalidateFeatureHistory`, which the writes of a Feature in `features/feature-catalog` use
   too, and, for a link, `invalidateFlagLink` and `invalidateEntitlementLink`, which the writes
-  above call. `FLAG_LINKED_ELSEWHERE` and `ENTITLEMENT_IS_COMBINED` are the refusals a dialog
-  places on a field of its own.
+  above call.
+- **The words of a refusal of a link**: `useLinkRefusalSentence` gives the console's sentence
+  for one, already translated, and `refusalSaying` puts it on the problem for what shows its
+  `detail`. `FLAG_LINKED_ELSEWHERE` and `ENTITLEMENT_IS_COMBINED` are the two codes a dialog
+  that picks a flag or an entitlement places on that field.
 - **The role of a flag's link**: the roles, their words (`ROLE_LABEL_KEYS`), the body that
   writes one (`roleBodyOf`), `FlagRoleText`, and `FeatureFlagRoleField`, the role edited where
   it is shown.
@@ -182,11 +185,22 @@ app/src/domains/feature-catalog/
   (`logic/feature-link-refusals.ts`). A refusal that is only about the request (a role, a
   combined entitlement, AI usage off) refreshes nothing. No hook toasts: the control that
   asked says what happened.
+- **A refusal of a link is said in the console's words.** The API's sentences name the records by
+  their slugs, in quotes and in English, so each code of the four writes has a sentence of the
+  console (`logic/feature-link-refusals.ts`): a Feature, a flag or an entitlement that is gone, a
+  pair that is not linked, a combined entitlement, a role the API does not take, and AI usage off,
+  in the words the console has for it everywhere. A flag that another Feature serves names that
+  Feature: the problem carries no name, so it is read after the refusal from the Features the flag
+  serves (`featuresLinkedToFlagQueryOptions`), and the sentence names none when that read fails,
+  as for a session that may not list Features, finds none, or does not answer in ten seconds, after
+  which it is aborted: a dialog waits for it. A sentence is translated before it is shown, since a
+  field and a toast take no values. Any other failure (a missing scope, a failure of the API) is
+  shown as every error of the console is.
 - **The role of a link** is one of four, or none. A write restates the link, so a body with no
   role is how a link is left with none. `FeatureFlagRoleField` saves a pick at once, and reads
   as `FlagRoleText` for a session that may not write.
 - **A link is ended after a confirmation.** `UnlinkLinkDialog` takes the words of the screen
-  and the request: a refusal is read in it and it stays open; once the link is ended the focus
+  and the request: a refusal is read in it, in the console's words, and it stays open; once the link is ended the focus
   goes to the control the screen names, since the one that asked is gone with what it was on.
 
 ## Tests
@@ -202,8 +216,9 @@ list Features is not asked for, the fold behind "Show n more" and the focus it h
 the roles and of what each refusal of a link says has changed. `queries/__tests__/` holds the
 two reads of the linked Features (the filter each puts in the request and in its key, the
 pages walked to the end, and the invalidation of the list of Features that reaches them), the
-keys of the links of a Feature and what each write refreshes; `hooks/__tests__/` the gate and
-the four writes of a link against mocked requests. The role editor and the confirmation are
+keys of the links of a Feature and what each write refreshes; `hooks/__tests__/` the gate, the
+four writes of a link against mocked requests, and the sentence of each refusal of a link in
+English and in French, with the read of the Feature that has a flag. The role editor and the confirmation are
 read through the cards of the page of a Feature, and what the dialogs that link share through
 those dialogs, in `features/feature-catalog`. `components/stories/feature-stage-badge.stories.tsx` and
 `feature-target-label.stories.tsx` show the six stages, the marks, the badge on each surface,
@@ -216,8 +231,8 @@ the surfaces and the targets in the light theme too.
 
 `index.ts` exports what is listed above: the components of a stage and of a target,
 `LinkedFeatures`, `ReadProblem` and `ReadProblemAlert`, `FeatureFlagRoleField`,
-`FlagRoleText`, `UnlinkLinkDialog`, `useHeldLinkDialog` and `pickerOf`, the dash of an absent
-value, the hooks, the query options, the invalidations of a Feature's reads, and the logic and
+`FlagRoleText`, `UnlinkLinkDialog`, `useHeldLinkDialog` and `pickerOf`, `refusalSaying`, the
+dash of an absent value, the hooks, the query options, the invalidations of a Feature's reads, and the logic and
 the types. `useSetFlagLinkRole`, `invalidateFlagLink` and `invalidateEntitlementLink` stay
 inside the domain: the role field and the link hooks are their only users. Features and routes
 import it as `@/domains/feature-catalog`. The domain imports the generated types

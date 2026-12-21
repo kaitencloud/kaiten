@@ -108,6 +108,24 @@ export const EveryKindOfRow: Story = {
       'Role on feature flag New login changed from Gating to Kill switch',
       'Linked to feature flag New login as Gating',
     ]);
+    // An object that exists is named by a link to its page, one that was deleted in plain text:
+    // the fourth entry is the deletion of a flag, whose name leads nowhere there.
+    const links = entriesOf(canvas)
+      .slice(0, 9)
+      .map((entry) =>
+        within(entry).queryByRole('link')?.getAttribute('href') ?? null,
+      );
+    await expect(links).toEqual([
+      '/catalog/entitlements/sso-seats',
+      '/catalog/entitlements/sso-seats',
+      '/feature-flags/sso-banner',
+      null,
+      '/feature-flags/sso-banner',
+      '/feature-flags/sso-banner',
+      '/feature-flags/sso-banner',
+      '/feature-flags/new-login',
+      '/feature-flags/new-login',
+    ]);
     await expect(canvas.getByRole('link', { name: 'v1.4.0' })).toHaveAttribute(
       'href',
       '/releases/release-1-4-0',

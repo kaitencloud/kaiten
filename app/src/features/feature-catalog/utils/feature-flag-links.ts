@@ -19,7 +19,7 @@ export type FlagLinkRow = {
  * link names. A flag the API says is gone is none, whatever a flag of the same slug is now.
  */
 export function flagOfLink(
-  link: FeatureFlagLink,
+  link: { flag: Pick<FeatureFlagLink['flag'], 'id'> },
   flags: readonly FeatureFlag[] | undefined,
 ): FeatureFlag | undefined {
   if (!flags || link.flag.id === null) {
@@ -27,6 +27,19 @@ export function flagOfLink(
   }
 
   return flags.find((flag) => flag.id === link.flag.id);
+}
+
+/**
+ * Where the page of a flag named by a link, or by an entry of the history, is: at the slug the flag
+ * has now, or else at the one recorded; nowhere once the flag is deleted.
+ */
+export function flagPageSlugOf(
+  linked: Pick<FeatureFlagLink['flag'], 'id' | 'slug'>,
+  flags: readonly FeatureFlag[] | undefined,
+): string | null {
+  return linked.id === null
+    ? null
+    : (flagOfLink({ flag: linked }, flags)?.slug ?? linked.slug);
 }
 
 /**
@@ -63,7 +76,7 @@ export function flagLinkRows(
       flag,
       link,
       live: isLiveLink(link),
-      pageSlug: link.flag.id === null ? null : (flag?.slug ?? link.flag.slug),
+      pageSlug: flagPageSlugOf(link.flag, flags),
     };
   });
 }

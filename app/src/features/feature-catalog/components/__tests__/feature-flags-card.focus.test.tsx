@@ -107,7 +107,7 @@ describe('the focus after an unlink refused because the link was gone', () => {
     const dialog = await screen.findByRole('alertdialog');
     await press(user, within(dialog).getByRole('button', { name: 'Unlink' }));
     await within(dialog).findByText(
-      'Feature "new-checkout" is not linked to flag "checkout-gate"',
+      'This flag is no longer linked to this feature.',
     );
     await waitFor(() =>
       expect(

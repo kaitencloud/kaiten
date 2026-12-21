@@ -14,8 +14,9 @@ import { createFeatureLinksCatalogModel } from './feature-catalog.scenarios';
 // their ended links and their states, the two dialogs that link, the confirmation that unlinks, the
 // toasts, the warning on archiving with its plural, the timeline rows that name a role, and the
 // cards of the page of a flag and of an entitlement. Each is read with no key and no English
-// left but what the API wrote: the names of the flags and the entitlements, and the words of a
-// refusal. The French of the roles is quoted in the sentences of the timeline.
+// left but what the API wrote: the names of the Features, the flags and the entitlements. A
+// refusal of a link is in the console's words. The French of the roles is quoted in the sentences
+// of the timeline.
 
 test.use({ timezoneId: 'UTC' });
 
@@ -135,13 +136,13 @@ test.describe('the dialogs of the links of a Feature, in French', () => {
     await expect(flags.roleSelect()).toBeVisible();
     await expectReadInFrench(dialog, written);
 
-    // The flag serves another Feature: the API's sentence is its own, in English.
-    const refused =
-      'Feature flag "new-checkout-flow" is already linked to Feature "new-checkout"';
+    // The flag serves another Feature: the console says which, by its name, in French.
     await flags.chooseFlag('new checkout flow', /New checkout flow/);
     await flags.submitLinkButton().click();
-    await expect(dialog).toContainText(refused);
-    await expectReadInFrench(dialog, [refused, ...written]);
+    await expect(dialog).toContainText(
+      `Ce flag sert déjà la fonctionnalité « ${CHECKOUT.name} ».`,
+    );
+    await expectReadInFrench(dialog, written);
 
     await flags.chooseFlag('csv', /CSV columns/);
     await flags.chooseRoleInDialog('Coupe-circuit');
@@ -152,6 +153,10 @@ test.describe('the dialogs of the links of a Feature, in French', () => {
     expect((await features.entryTexts())[0]).toContain(
       'Lié au flag CSV columns avec le rôle « Coupe-circuit »',
     );
+    // The name alone is the link, wherever French puts it in the sentence.
+    const link = features.entryLinks(features.entries().first());
+    await expect(link).toHaveText('CSV columns');
+    await expect(link).toHaveAttribute('href', '/feature-flags/csv-columns');
   });
 
   test('the dialog that links an entitlement, and the toast of the link', async ({

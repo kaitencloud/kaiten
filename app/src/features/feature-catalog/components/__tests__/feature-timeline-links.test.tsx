@@ -1,14 +1,25 @@
-import { render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vite-plus/test';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import { HttpResponse } from 'msw';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { server } from '@/__tests__/msw-server';
 import { testI18n } from '@/__tests__/test-i18n';
 import type { FeatureHistoryEntry } from '@/api-client';
+import { handleGetFeatureFlags } from '@/api-client/msw.gen';
 import { useBillingTexts } from '@/test-fixtures/billing-test-support';
 import { useTimeZone } from '@/test-fixtures/time-zone';
 import {
   ADA,
+  buildFeature,
+  buildFeatureFlag,
   buildFeatureHistoryEntry,
 } from '../../../../../e2e/app/_support/fixtures';
 import { FeatureTimeline } from '../timeline/feature-timeline';
+import { FeatureTimelineCard } from '../timeline/feature-timeline-card';
+import { renderScreen, serveFeature } from './feature-catalog-test-support';
+
+vi.mock('@tanstack/react-router', async () =>
+  (await import('./feature-catalog-test-support')).createRouterModule(),
+);
 
 useBillingTexts();
 useTimeZone('UTC');
@@ -120,7 +131,7 @@ describe('the timeline, for the links of a Feature', () => {
     ]);
   });
 
-  it('reads an action or a role it does not know as a row that names the object, without a link', () => {
+  it('reads an action or a role it does not know as a row that names the object', () => {
     const unknownAction = flagEntry('LINKED', { to: 'GATING' });
     unknownAction.flagLink = {
       ...unknownAction.flagLink!,
@@ -142,7 +153,10 @@ describe('the timeline, for the links of a Feature', () => {
       'Linked to feature flag New dashboard',
       'Link to feature flag New dashboard changed',
     ]);
-    expect(screen.queryByRole('link')).toBeNull();
+    // The object is still named by a link to its page.
+    expect(
+      screen.getAllByRole('link', { name: 'New dashboard' }),
+    ).toHaveLength(3);
   });
 
   it('says it all in French, with the role words of the card', async () => {
@@ -173,5 +187,155 @@ describe('the timeline, for the links of a Feature', () => {
       'Flag New dashboard supprimé alors qu’il était lié',
       'Lié au droit Seats',
     ]);
+  });
+});
+
+// The entry of a link to an object that was deleted since: the API clears its id on every entry.
+const deletedObject = (entry: FeatureHistoryEntry): FeatureHistoryEntry => ({
+  ...entry,
+  ...(entry.flagLink
+    ? {
+        flagLink: {
+          ...entry.flagLink,
+          flag: { ...entry.flagLink.flag, id: null },
+        },
+      }
+    : {}),
+  ...(entry.entitlementLink
+    ? {
+        entitlementLink: {
+          ...entry.entitlementLink,
+          entitlement: { ...entry.entitlementLink.entitlement, id: null },
+        },
+      }
+    : {}),
+});
+
+const hrefOf = (name: string) =>
+  screen.getByRole('link', { name }).getAttribute('href');
+
+describe('the timeline, for the pages of what was linked', () => {
+  it('names a flag and an entitlement as links to their pages, the name alone', () => {
+    render(
+      <FeatureTimeline
+        entries={[
+          flagEntry('LINKED', { to: 'GATING' }),
+          entitlementEntry('LINKED'),
+        ]}
+      />,
+    );
+
+    expect(screen.getAllByRole('link')).toHaveLength(2);
+    expect(hrefOf('New dashboard')).toBe('/feature-flags/new-dashboard');
+    expect(hrefOf('Seats')).toBe('/catalog/entitlements/seats');
+  });
+
+  it('keeps the link of an object that was unlinked and still exists', () => {
+    render(
+      <FeatureTimeline
+        entries={[flagEntry('UNLINKED'), entitlementEntry('UNLINKED')]}
+      />,
+    );
+
+    expect(hrefOf('New dashboard')).toBe('/feature-flags/new-dashboard');
+    expect(hrefOf('Seats')).toBe('/catalog/entitlements/seats');
+  });
+
+  it('writes the name of an object that was deleted as plain text, on every entry of it', () => {
+    const entries = [
+      flagEntry('DELETED'),
+      flagEntry('LINKED', { to: 'GATING' }),
+      entitlementEntry('DELETED'),
+      entitlementEntry('LINKED'),
+    ].map(deletedObject);
+
+    expect(sentencesOf(entries)).toEqual([
+      'Feature flag New dashboard deleted while linked',
+      'Linked to feature flag New dashboard as Gating',
+      'Entitlement Seats deleted while linked',
+      'Linked to entitlement Seats',
+    ]);
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('leads to a renamed flag at the slug it has now, under the name of the fact', () => {
+    render(
+      <FeatureTimeline
+        entries={[flagEntry('LINKED')]}
+        flags={[
+          buildFeatureFlag({
+            id: 'flag-1',
+            name: 'Dashboard',
+            slug: 'dashboard',
+          }),
+        ]}
+      />,
+    );
+
+    expect(hrefOf('New dashboard')).toBe('/feature-flags/dashboard');
+    expect(screen.queryByText('Dashboard')).toBeNull();
+  });
+
+  // A name is shown as it was written, whatever it looks like to the translation.
+  const AWKWARD = 'x </object> <object/> <1>z</1> <b>bold</b> {{role}} {{- from}} &amp; $t(Common.cancel)';
+
+  it.each([
+    ['en', `Role on feature flag ${AWKWARD} changed from Gating to Rollout`, `Linked to entitlement ${AWKWARD}`],
+    [
+      'fr',
+      `Rôle modifié sur le flag ${AWKWARD} : de « Contrôle d’accès » à « Déploiement progressif »`,
+      `Lié au droit ${AWKWARD}`,
+    ],
+  ])(
+    'writes a name that holds tags and braces as it is, in %s',
+    async (language, flagSentence, entitlementSentence) => {
+      await testI18n.changeLanguage(language);
+      const flag = flagEntry('ROLE_CHANGED', { from: 'GATING', to: 'ROLLOUT' });
+      flag.flagLink = { ...flag.flagLink!, flag: { ...FLAG, name: AWKWARD } };
+      const entitlement = entitlementEntry('LINKED');
+      entitlement.entitlementLink = {
+        ...entitlement.entitlementLink!,
+        entitlement: { id: 'ent-1', name: AWKWARD, slug: 'seats' },
+      };
+
+      expect(sentencesOf([flag, entitlement])).toEqual([
+        flagSentence,
+        entitlementSentence,
+      ]);
+      expect(
+        screen.getAllByRole('link').map((link) => link.textContent),
+      ).toEqual([AWKWARD, AWKWARD]);
+    },
+  );
+});
+
+// The card reads the flags of the organization itself: an entry holds the slug of its day only.
+describe('the card of the timeline', () => {
+  it('leads to a renamed flag at the slug the organization lists for it now', async () => {
+    const feature = buildFeature({
+      name: 'New checkout',
+      slug: 'new-checkout',
+    });
+    serveFeature(feature, [flagEntry('LINKED')]);
+    server.use(
+      handleGetFeatureFlags(() =>
+        HttpResponse.json({
+          hasMore: false,
+          items: [
+            buildFeatureFlag({
+              id: 'flag-1',
+              name: 'Dashboard',
+              slug: 'dashboard',
+            }),
+          ],
+        }),
+      ),
+    );
+
+    renderScreen(<FeatureTimelineCard featureSlug="new-checkout" />);
+
+    await waitFor(() =>
+      expect(hrefOf('New dashboard')).toBe('/feature-flags/dashboard'),
+    );
   });
 });

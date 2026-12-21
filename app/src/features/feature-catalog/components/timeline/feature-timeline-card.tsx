@@ -11,6 +11,7 @@ import { DetailCard } from '@/functionals/detail-card';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import { useKeepFocus } from '../../hooks/use-keep-focus';
 import { useMoreEntriesAnnouncement } from '../../hooks/use-more-entries-announcement';
+import { useOrganizationFlags } from '../../hooks/use-organization-flags';
 import { featureHistoryQueryOptions } from '../../queries';
 import { FeatureTimeline } from './feature-timeline';
 import { TimelineProblem, TimelineProblemAlert } from './timeline-problems';
@@ -35,6 +36,8 @@ type FeatureTimelineCardProps = {
 export function FeatureTimelineCard({ featureSlug }: FeatureTimelineCardProps) {
   const { t } = useTranslation();
   const history = useInfiniteQuery(featureHistoryQueryOptions(featureSlug));
+  // A flag can be renamed, so the link of an entry to it takes the slug the flag has now.
+  const { flags } = useOrganizationFlags();
   const entries = history.data?.pages.flatMap((page) => page.items) ?? [];
   const announcement = useMoreEntriesAnnouncement(history.data?.pages ?? []);
   const keepFocus = useKeepFocus<HTMLDivElement>();
@@ -73,7 +76,7 @@ export function FeatureTimelineCard({ featureSlug }: FeatureTimelineCardProps) {
 
     return (
       <>
-        <FeatureTimeline entries={entries} />
+        <FeatureTimeline entries={entries} flags={flags} />
         <LoadMoreFooter
           loadMoreLabel={t('Pages.Features.Detail.Timeline.loadMore')}
           problem={<TimelineProblemAlert error={history.error} />}

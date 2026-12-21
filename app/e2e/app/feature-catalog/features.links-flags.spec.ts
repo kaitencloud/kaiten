@@ -1,6 +1,8 @@
 import { expect, expectToast, recordWrites, test } from '../_support/app-test';
+import { expectErrorToast } from '../_support/assertions/toast';
 import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
 import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
+import { updateMswMocks } from '../_support/mocks/install-app-mocks';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
 import { createFeatureLinksCatalogModel } from './feature-catalog.scenarios';
 import { LINKED_FEATURES } from './feature-catalog.links-world';
@@ -23,10 +25,13 @@ async function openFeature(
 ) {
   const features = new FeatureCatalogDriver(page);
   const flags = new FeatureFlagLinksDriver(page);
-  await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+  const model = await installFeatureCatalogWorld(
+    page,
+    createFeatureLinksCatalogModel(),
+  );
   await features.gotoFeature(feature.slug, feature.name);
 
-  return { features, flags };
+  return { features, flags, model };
 }
 
 test.describe('the feature flags of a Feature', () => {
@@ -134,10 +139,12 @@ test.describe('the feature flags of a Feature', () => {
     await flags.chooseFlag('new checkout flow', /New checkout flow/);
     await flags.submitLinkButton().click();
 
-    // The flag serves another Feature: the API says which, and the dialog stays open on it.
+    // The flag serves another Feature: the console says which, by its name, and the dialog stays
+    // open on it.
     await expect(flags.linkDialog()).toContainText(
-      'Feature flag "new-checkout-flow" is already linked to Feature "new-checkout"',
+      'This flag already serves the feature “New checkout”.',
     );
+    await expect(flags.linkDialog()).not.toContainText('already linked');
     await expect(flags.linkDialog()).toBeVisible();
     await expect(flags.row('New checkout flow')).toHaveCount(0);
 
@@ -209,6 +216,26 @@ test.describe('the feature flags of a Feature', () => {
     expect((await features.entryTexts()).join('\n')).toContain(
       'Role on feature flag Checkout rollout changed from Gating to Rollout',
     );
+  });
+
+  test('says which Feature has the flag when a role is changed on a link that moved', async ({
+    page,
+  }) => {
+    const { flags, model } = await openFeature(page, CHECKOUT);
+    await expect(flags.row('Checkout banner')).toBeVisible();
+    // Meanwhile the flag was unlinked here and linked to another Feature.
+    model.unlinkFeatureFromFlag(CHECKOUT.slug, 'checkout-banner');
+    model.linkFeatureToFlag(IMPORT.slug, 'checkout-banner');
+    await updateMswMocks(page, 'featureCatalog', model);
+
+    await flags.changeRole('Checkout banner', 'Rollout');
+
+    await expectErrorToast(
+      page,
+      `This flag already serves the feature “${IMPORT.name}”.`,
+    );
+    // The card is read again: the link is gone from this Feature.
+    await expect(flags.row('Checkout banner')).toHaveCount(0);
   });
 
   test('unlinks a flag after a confirmation that says the link stays in the history', async ({
@@ -286,6 +313,39 @@ test.describe('the feature flags of a Feature', () => {
 
     await flags.showEnded(false);
     await flags.expectNames(['Import beta']);
+  });
+});
+
+test.describe('the links of the timeline', () => {
+  const nameOfEntry = (features: FeatureCatalogDriver, sentence: string) =>
+    features.entryLinks(features.entries().filter({ hasText: sentence }));
+
+  test('leads from the name of a flag to its page', async ({ page }) => {
+    const { features } = await openFeature(page, IMPORT);
+    const link = nameOfEntry(
+      features,
+      'Unlinked from feature flag Import wizard',
+    );
+
+    // The flag was unlinked and exists still, so its name is a link, and only its name.
+    await expect(link).toHaveText('Import wizard');
+    await expect(link).toHaveAttribute('href', '/feature-flags/import-wizard');
+    await link.click();
+
+    await expect(page).toHaveURL('/feature-flags/import-wizard');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Import wizard' }),
+    ).toBeVisible();
+  });
+
+  test('writes the name of a deleted flag as plain text, on each of its entries', async ({
+    page,
+  }) => {
+    const { features } = await openFeature(page, IMPORT);
+    const entries = features.entries().filter({ hasText: 'Legacy importer' });
+
+    await expect(entries).not.toHaveCount(0);
+    await expect(features.entryLinks(entries)).toHaveCount(0);
   });
 });
 

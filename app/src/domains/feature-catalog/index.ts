@@ -26,6 +26,7 @@ export {
   useLinkedFeatures,
   useLinkFeatureEntitlement,
   useLinkFeatureFlag,
+  useLinkRefusalSentence,
   useUnlinkFeatureEntitlement,
   useUnlinkFeatureFlag,
 } from './hooks';
@@ -62,6 +63,7 @@ export {
   isFeatureStage,
   NO_ROLE,
   parseFeaturePeriod,
+  refusalSaying,
   ROLE_LABEL_KEYS,
   ROLE_OPTIONS,
   roleBodyOf,

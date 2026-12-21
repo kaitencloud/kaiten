@@ -128,7 +128,7 @@ describe('the focus after an unlink refused because the link was gone', () => {
     const dialog = await screen.findByRole('alertdialog');
     await press(user, within(dialog).getByRole('button', { name: 'Unlink' }));
     await within(dialog).findByText(
-      'Feature "new-checkout" is not linked to entitlement "seats"',
+      'This entitlement is no longer linked to this feature.',
     );
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Unlink Seats' })).toBeNull(),

@@ -201,7 +201,7 @@ function TimelineByLine({ row }: { row: TimelineRow }) {
  * One entry of the timeline: a marker on the rail, the date and what happened, then who did
  * it and the note it was given. A stage entry is marked by the fill of the stage it reached,
  * a target entry by a glyph, a change of a link by a neutral dot and a sentence that names
- * what it links, and any other kind by a neutral dot with its date and its author alone. The rail is drawn from each marker to the next entry.
+ * what it links, with a way to its page while it exists, and any other kind by a neutral dot with its date and its author alone. The rail is drawn from each marker to the next entry.
  */
 export function FeatureTimelineEntry({ row }: FeatureTimelineEntryProps) {
   const { i18n, t } = useTranslation();

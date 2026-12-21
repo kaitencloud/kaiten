@@ -172,7 +172,7 @@ describe('linking an entitlement', () => {
     expect(served.writes).toEqual([]);
   });
 
-  it('keeps an AI credit entitlement refused because AI was switched off since the picker was read in the dialog, in the API words, which stays open', async () => {
+  it('keeps an AI credit entitlement refused because AI was switched off since the picker was read in the dialog, in the console words, which stays open', async () => {
     const user = userEvent.setup();
     const served = serveEntitlementLinks({ links: [SEATS] });
     server.use(
@@ -193,9 +193,10 @@ describe('linking an entitlement', () => {
 
     expect(
       await within(dialog).findByText(
-        'AI usage is disabled for this organization',
+        'AI functionality is currently unavailable.',
       ),
     ).toBeVisible();
+    expect(dialog).not.toHaveTextContent('AI usage is disabled');
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
 
@@ -209,7 +210,7 @@ describe('linking an entitlement', () => {
     ]);
   });
 
-  it('shows a combined entitlement the API refuses on the field, in the API words', async () => {
+  it('shows a combined entitlement the API refuses on the field, in the console words', async () => {
     const user = userEvent.setup();
     serveEntitlementLinks({ links: [SEATS] });
     server.use(
@@ -229,7 +230,7 @@ describe('linking an entitlement', () => {
 
     expect(
       await within(dialog).findByText(
-        'a combined entitlement is not granted, so a Feature cannot be linked to it: link its sources',
+        'This entitlement is combined: it is never granted, so link the entitlements it sums.',
       ),
     ).toBeVisible();
     expect(onOpenChange).not.toHaveBeenCalled();
@@ -276,8 +277,9 @@ describe('linking an entitlement', () => {
     await user.click(submit());
 
     expect(
-      await within(dialog).findByText('Feature "new-checkout" not found'),
+      await within(dialog).findByText('This feature no longer exists.'),
     ).toBeVisible();
+    expect(dialog).not.toHaveTextContent('"new-checkout"');
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
@@ -303,6 +305,53 @@ describe('linking an entitlement', () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(screen.queryByText(NOTHING_LEFT)).toBeNull();
     expect(submit()).toBeInTheDocument();
+  });
+
+  it('shows nothing of a refusal under an entitlement picked while the write was out', async () => {
+    const user = userEvent.setup();
+    const served = serveEntitlementLinks({ links: [SEATS] });
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let asked = false;
+    server.use(
+      handleLinkFeatureToEntitlement(async ({ params }) => {
+        if (params.entitlementSlug !== 'audit-retention') {
+          return undefined;
+        }
+        asked = true;
+        await held;
+
+        return refusal(404, {
+          code: 'LinkFeatureToEntitlement.EntitlementNotFound',
+          detail: 'Entitlement "audit-retention" not found',
+        });
+      }),
+    );
+    const { onOpenChange } = renderDialog();
+    const dialog = await theDialog();
+    await chooseEntitlement(user, 'audit', /Audit retention/);
+    await user.click(submit());
+    await waitFor(() => expect(asked).toBe(true));
+
+    await chooseEntitlement(user, 'import-r', /Import rows/);
+    release();
+
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole('button', { name: 'Cancel' }),
+      ).toBeEnabled(),
+    );
+    expect(
+      within(dialog).queryByText('This entitlement no longer exists.'),
+    ).toBeNull();
+    expect(submit()).toBeEnabled();
+    await user.click(submit());
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(served.writes.map((write) => write.entitlement)).toEqual([
+      'import-rows',
+    ]);
   });
 
   it('tells by a toast of a refusal that comes once the back button has taken the dialog away', async () => {
@@ -332,7 +381,7 @@ describe('linking an entitlement', () => {
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        'Feature "new-checkout" not found',
+        'This feature no longer exists.',
       ),
     );
     expect(toast.success).not.toHaveBeenCalled();

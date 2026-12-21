@@ -4441,7 +4441,6 @@ export default {
               },
               Errors: {
                 flagRequired: 'Choose a flag.',
-                flagGone: 'This flag no longer exists.',
               },
             },
             Unlink: {
@@ -4506,7 +4505,6 @@ export default {
               },
               Errors: {
                 entitlementRequired: 'Choose an entitlement.',
-                entitlementGone: 'This entitlement no longer exists.',
               },
             },
             Unlink: {
@@ -4555,26 +4553,26 @@ export default {
             becoming: 'becoming',
           },
           FlagLink: {
-            linked: 'Linked to feature flag {{name}}',
-            unlinked: 'Unlinked from feature flag {{name}}',
-            deleted: 'Feature flag {{name}} deleted while linked',
-            roleChanged: 'Role changed on feature flag {{name}}',
-            changed: 'Link to feature flag {{name}} changed',
-            linkedWithRole: 'Linked to feature flag {{name}} as {{role}}',
+            linked: 'Linked to feature flag <object/>',
+            unlinked: 'Unlinked from feature flag <object/>',
+            deleted: 'Feature flag <object/> deleted while linked',
+            roleChanged: 'Role changed on feature flag <object/>',
+            changed: 'Link to feature flag <object/> changed',
+            linkedWithRole: 'Linked to feature flag <object/> as {{role}}',
             unlinkedWithRole:
-              'Unlinked from feature flag {{name}} (role: {{role}})',
+              'Unlinked from feature flag <object/> (role: {{role}})',
             deletedWithRole:
-              'Feature flag {{name}} deleted while linked (role: {{role}})',
+              'Feature flag <object/> deleted while linked (role: {{role}})',
             roleChangedFromTo:
-              'Role on feature flag {{name}} changed from {{from}} to {{role}}',
-            roleGiven: 'Role {{role}} given to feature flag {{name}}',
-            roleRemoved: 'Role {{from}} removed from feature flag {{name}}',
+              'Role on feature flag <object/> changed from {{from}} to {{role}}',
+            roleGiven: 'Role {{role}} given to feature flag <object/>',
+            roleRemoved: 'Role {{from}} removed from feature flag <object/>',
           },
           EntitlementLink: {
-            linked: 'Linked to entitlement {{name}}',
-            unlinked: 'Unlinked from entitlement {{name}}',
-            deleted: 'Entitlement {{name}} deleted while linked',
-            changed: 'Link to entitlement {{name}} changed',
+            linked: 'Linked to entitlement <object/>',
+            unlinked: 'Unlinked from entitlement <object/>',
+            deleted: 'Entitlement <object/> deleted while linked',
+            changed: 'Link to entitlement <object/> changed',
           },
         },
       },
@@ -9280,6 +9278,19 @@ export default {
       roleField: {
         label: 'Role',
         edit: 'Edit the role of {{name}}',
+      },
+      linkRefusals: {
+        flagLinkedElsewhere: 'This flag already serves the feature “{{name}}”.',
+        flagLinkedElsewhereUnnamed: 'This flag already serves another feature.',
+        featureGone: 'This feature no longer exists.',
+        flagGone: 'This flag no longer exists.',
+        entitlementGone: 'This entitlement no longer exists.',
+        flagNotLinked: 'This flag is no longer linked to this feature.',
+        entitlementNotLinked:
+          'This entitlement is no longer linked to this feature.',
+        entitlementCombined:
+          'This entitlement is combined: it is never granted, so link the entitlements it sums.',
+        invalidRole: 'A feature cannot give a flag this role.',
       },
       linked: {
         loading: 'Loading the linked features',

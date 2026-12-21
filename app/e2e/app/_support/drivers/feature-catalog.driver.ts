@@ -470,6 +470,14 @@ export class FeatureCatalogDriver extends FilterToolbarDriver {
     await expect(this.entries()).toHaveCount(count);
   }
 
+  /**
+   * The links of an entry, to what it names: the flag or the entitlement of a link, while it
+   * exists, or the Release of a move.
+   */
+  entryLinks(entry: Locator): Locator {
+    return entry.getByRole('link');
+  }
+
   loadMore(): Locator {
     return this.page.getByRole('button', { name: 'Load more' });
   }

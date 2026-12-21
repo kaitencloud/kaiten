@@ -1,13 +1,16 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
 import {
   handleLinkFeatureToFlag,
+  handleListFeatures,
   handleUnlinkFeatureFromFlag,
 } from '@/api-client/msw.gen';
 import { refusal, useBillingTexts } from '@/test-fixtures/billing-test-support';
 import { useTimeZone } from '@/test-fixtures/time-zone';
+import { buildFeature } from '../../../../../e2e/app/_support/fixtures';
 import {
   BANNER,
   GATE,
@@ -30,6 +33,24 @@ beforeEach(() => {
   toast.error.mockReset();
   toast.success.mockReset();
 });
+
+const refuseAsLinkedElsewhere = () =>
+  handleLinkFeatureToFlag(() =>
+    refusal(409, {
+      code: 'LinkFeatureToFlag.FlagLinkedElsewhere',
+      detail:
+        'Feature flag "checkout-gate" is already linked to Feature "bulk-import"',
+    }),
+  );
+
+// The Features the flag serves, which the refusal's words are read from.
+const serveHolder = () =>
+  handleListFeatures(() =>
+    HttpResponse.json({
+      hasMore: false,
+      items: [buildFeature({ name: 'Bulk import', slug: 'bulk-import' })],
+    }),
+  );
 
 describe('the role of a link, in its cell', () => {
   const trigger = (name: string) =>
@@ -109,7 +130,7 @@ describe('the role of a link, in its cell', () => {
     expect(served.writes[1]?.body).toBe('{"role":"GATING"}');
   });
 
-  it('shows the API reason in a toast when the change is refused, and keeps the role it had', async () => {
+  it('says in a toast why the change is refused, in the console words, and keeps the role it had', async () => {
     const user = userEvent.setup();
     serveFlagLinks({ links: [GATE] });
     server.use(
@@ -125,11 +146,62 @@ describe('the role of a link, in its cell', () => {
     await user.click(await screen.findByRole('button', { name: 'Rollout' }));
 
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        'Feature flag "checkout-gate" not found',
-      ),
+      expect(toast.error).toHaveBeenCalledWith('This flag no longer exists.'),
     );
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('names the Feature that has the flag meanwhile when the change is refused', async () => {
+    const user = userEvent.setup();
+    serveFlagLinks({ links: [GATE] });
+    server.use(refuseAsLinkedElsewhere(), serveHolder());
+    renderFlagsCard();
+    await user.click(await trigger('Checkout gate'));
+    await user.click(await screen.findByRole('button', { name: 'Rollout' }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'This flag already serves the feature “Bulk import”.',
+      ),
+    );
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('says the same of an Undo that is refused', async () => {
+    const user = userEvent.setup();
+    serveFlagLinks({ links: [GATE] });
+    renderFlagsCard();
+    await user.click(await trigger('Checkout gate'));
+    await user.click(await screen.findByRole('button', { name: 'Kill switch' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    // The flag was unlinked and linked to another Feature since the role was saved.
+    server.use(refuseAsLinkedElsewhere(), serveHolder());
+
+    toast.success.mock.calls[0]?.[1].action.onClick();
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'This flag already serves the feature “Bulk import”.',
+      ),
+    );
+  });
+
+  it('keeps the words of the API for a refusal the console has none for', async () => {
+    const user = userEvent.setup();
+    serveFlagLinks({ links: [GATE] });
+    server.use(
+      handleLinkFeatureToFlag(() =>
+        refusal(500, { detail: 'The database is away.' }),
+      ),
+    );
+    renderFlagsCard();
+    await user.click(await trigger('Checkout gate'));
+    await user.click(await screen.findByRole('button', { name: 'Rollout' }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('The database is away.'),
+    );
   });
 });
 
@@ -200,7 +272,7 @@ describe('unlinking a flag', () => {
 
     expect(
       await within(dialog).findByText(
-        'Feature "new-checkout" is not linked to flag "checkout-gate"',
+        'This flag is no longer linked to this feature.',
       ),
     ).toBeVisible();
     expect(screen.getByRole('alertdialog')).toBeVisible();

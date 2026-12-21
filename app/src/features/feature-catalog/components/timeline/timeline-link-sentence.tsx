@@ -1,9 +1,10 @@
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { ROLE_LABEL_KEYS } from '@/domains/feature-catalog';
 import type {
   LinkChange,
   TimelineRow,
 } from '../../utils/feature-timeline-rows';
+import { TimelineObjectReference } from './timeline-object-reference';
 
 type LinkRow = Extract<TimelineRow, { kind: 'entitlementLink' | 'flagLink' }>;
 type FlagLinkRow = Extract<TimelineRow, { kind: 'flagLink' }>;
@@ -44,10 +45,34 @@ const hasRoleSentence = (
 ): action is keyof typeof FLAG_LINK_WITH_ROLE_KEYS =>
   Object.hasOwn(FLAG_LINK_WITH_ROLE_KEYS, action);
 
+type SentenceProps = {
+  i18nKey: string;
+  row: LinkRow;
+  /** The roles the sentence names, in the words of the console. */
+  values?: { from?: string; role?: string };
+};
+
+// The text puts `<object/>` where the name goes. The name is never a value of the text: one that
+// held a tag or braces would be read as part of the sentence, and lose characters.
+function Sentence({ i18nKey, row, values }: SentenceProps) {
+  const { t } = useTranslation();
+
+  return (
+    <p className="text-sm wrap-anywhere">
+      <Trans
+        components={{ object: <TimelineObjectReference row={row} /> }}
+        i18nKey={i18nKey}
+        t={t}
+        values={values}
+      />
+    </p>
+  );
+}
+
 /** The sentence of a feature flag's link: the fact, the flag and, when it matters, the role. */
 function FlagLinkSentence({ row }: { row: FlagLinkRow }) {
   const { t } = useTranslation();
-  const { action, fromRole, name, role } = row;
+  const { action, fromRole, role } = row;
   const roleText = role ? t(ROLE_LABEL_KEYS[role]) : '';
   const fromRoleText = fromRole ? t(ROLE_LABEL_KEYS[fromRole]) : '';
 
@@ -59,37 +84,35 @@ function FlagLinkSentence({ row }: { row: FlagLinkRow }) {
         : ROLE_CHANGE_KEYS.fromRoleToRole;
 
     return (
-      <p className="text-sm">
-        {t(key, { from: fromRoleText, name, role: roleText })}
-      </p>
+      <Sentence
+        i18nKey={key}
+        row={row}
+        values={{ from: fromRoleText, role: roleText }}
+      />
     );
   }
   if (role && hasRoleSentence(action)) {
     return (
-      <p className="text-sm">
-        {t(FLAG_LINK_WITH_ROLE_KEYS[action], { name, role: roleText })}
-      </p>
+      <Sentence
+        i18nKey={FLAG_LINK_WITH_ROLE_KEYS[action]}
+        row={row}
+        values={{ role: roleText }}
+      />
     );
   }
 
-  return <p className="text-sm">{t(FLAG_LINK_KEYS[action], { name })}</p>;
+  return <Sentence i18nKey={FLAG_LINK_KEYS[action]} row={row} />;
 }
 
 /**
  * What happened to a link, in a sentence that names the object and, for a feature flag, the
- * role the link has, had or changed to. The name is the one the entry kept and is not a link:
- * the object may be gone, or called something else by now.
+ * role the link has, had or changed to. The name is the one the entry kept, since the object
+ * may be called something else by now, and leads to the object's page while it exists.
  */
 export function TimelineLinkSentence({ row }: { row: LinkRow }) {
-  const { t } = useTranslation();
-
   if (row.kind === 'flagLink') {
     return <FlagLinkSentence row={row} />;
   }
 
-  return (
-    <p className="text-sm">
-      {t(ENTITLEMENT_LINK_KEYS[row.action], { name: row.name })}
-    </p>
-  );
+  return <Sentence i18nKey={ENTITLEMENT_LINK_KEYS[row.action]} row={row} />;
 }

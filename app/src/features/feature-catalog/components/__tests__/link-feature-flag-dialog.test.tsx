@@ -1,15 +1,18 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
+import { testI18n } from '@/__tests__/test-i18n';
 import {
   handleGetFeatureFlags,
   handleLinkFeatureToFlag,
   handleListFeatureLinkedFlags,
+  handleListFeatures,
 } from '@/api-client/msw.gen';
 import { featureLinkedFlagsQueryOptions } from '@/domains/feature-catalog';
 import { grantedScopesQueryKey } from '@/lib/granted-scopes';
+import { buildFeature } from '../../../../../e2e/app/_support/fixtures';
 import {
   createTestClient,
   refusal,
@@ -41,6 +44,10 @@ vi.mock('@tanstack/react-router', async () =>
 );
 
 useBillingTexts();
+
+afterEach(async () => {
+  await testI18n.changeLanguage('en');
+});
 
 beforeEach(() => {
   toast.error.mockReset();
@@ -78,6 +85,38 @@ function hold() {
 
   return { held, release: () => release() };
 }
+
+/** Another Feature has the flag `import-wizard`: the refusal the API answers, in its words. */
+const refuseImportWizard = () =>
+  handleLinkFeatureToFlag(({ params }) =>
+    params.featureFlagSlug === 'import-wizard'
+      ? refusal(409, {
+          code: 'LinkFeatureToFlag.FlagLinkedElsewhere',
+          detail:
+            'Feature flag "import-wizard" is already linked to Feature "bulk-import"',
+        })
+      : undefined,
+  );
+
+/** Serves the Features a flag serves, and records the flag each read asked for. */
+function serveHolder(names: string[]): Array<string | null> {
+  const asked: Array<string | null> = [];
+  server.use(
+    handleListFeatures(({ request }) => {
+      asked.push(new URL(request.url).searchParams.get('flag'));
+
+      return HttpResponse.json({
+        hasMore: false,
+        items: names.map((name) => buildFeature({ name, slug: 'bulk-import' })),
+      });
+    }),
+  );
+
+  return asked;
+}
+
+const NAMED = 'This flag already serves the feature “Bulk import”.';
+const UNNAMED = 'This flag already serves another feature.';
 
 async function chooseFlag(user: User, search: string, name: RegExp) {
   await user.click(await picker());
@@ -172,21 +211,76 @@ describe('linking a flag', () => {
     expect(served.writes).toEqual([]);
   });
 
-  it('keeps a flag that serves another Feature refused in the dialog, in the API words, and sends the next one from it', async () => {
+  it('keeps a flag that serves another Feature refused in the dialog, naming that Feature, and sends the next one from it', async () => {
     const user = userEvent.setup();
     const served = serveFlagLinks({ links: [GATE] });
-    server.use(
-      handleLinkFeatureToFlag(({ params }) =>
-        params.featureFlagSlug === 'import-wizard'
-          ? refusal(409, {
-              code: 'LinkFeatureToFlag.FlagLinkedElsewhere',
-              detail:
-                'Feature flag "import-wizard" is already linked to Feature "bulk-import"',
-            })
-          : undefined,
-      ),
-    );
+    server.use(refuseImportWizard());
+    const asked = serveHolder(['Bulk import']);
     const { onOpenChange } = renderDialog();
+    const dialog = await theDialog();
+
+    await chooseFlag(user, 'import', /Import wizard/);
+    await user.click(submit());
+
+    expect(await within(dialog).findByText(NAMED)).toBeVisible();
+    // The name is read after the refusal, from the Features the flag serves.
+    expect(asked).toEqual(['import-wizard']);
+    // Neither the API's sentence nor the slug it quotes is shown.
+    expect(dialog).not.toHaveTextContent('already linked');
+    expect(dialog).not.toHaveTextContent('"bulk-import"');
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+
+    // The refusal goes with the flag it was about.
+    await chooseFlag(user, 'dark', /Dark theme toggle/);
+    expect(within(dialog).queryByText(NAMED)).toBeNull();
+    await user.click(submit());
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(served.writes.map((write) => write.flag)).toEqual([
+      'dark-theme-toggle',
+    ]);
+  });
+
+  it.each([
+    [
+      'fails',
+      () =>
+        handleListFeatures(() =>
+          refusal(503, { detail: 'The Features are down.' }),
+        ),
+    ],
+    [
+      'finds no Feature any more',
+      () =>
+        handleListFeatures(() =>
+          HttpResponse.json({ hasMore: false, items: [] }),
+        ),
+    ],
+  ])(
+    'names no Feature when the read of the one that has the flag %s',
+    async (_how, read) => {
+      const user = userEvent.setup();
+      serveFlagLinks({ links: [GATE] });
+      server.use(refuseImportWizard(), read());
+      renderDialog();
+      const dialog = await theDialog();
+
+      await chooseFlag(user, 'import', /Import wizard/);
+      await user.click(submit());
+
+      expect(await within(dialog).findByText(UNNAMED)).toBeVisible();
+      expect(dialog).not.toHaveTextContent('bulk-import');
+      expect(dialog).not.toHaveTextContent('The Features are down.');
+    },
+  );
+
+  it('keeps a name that holds braces and tags as it is written', async () => {
+    const user = userEvent.setup();
+    serveFlagLinks({ links: [GATE] });
+    server.use(refuseImportWizard());
+    serveHolder(['<b>Bulk</b> {{name}} {import}']);
+    renderDialog();
     const dialog = await theDialog();
 
     await chooseFlag(user, 'import', /Import wizard/);
@@ -194,20 +288,31 @@ describe('linking a flag', () => {
 
     expect(
       await within(dialog).findByText(
-        'Feature flag "import-wizard" is already linked to Feature "bulk-import"',
+        'This flag already serves the feature “<b>Bulk</b> {{name}} {import}”.',
       ),
     ).toBeVisible();
-    expect(onOpenChange).not.toHaveBeenCalled();
-    expect(toast.success).not.toHaveBeenCalled();
+  });
 
-    // The refusal goes with the flag it was about.
-    await chooseFlag(user, 'dark', /Dark theme toggle/);
-    await user.click(submit());
+  it('says in French that the flag serves another Feature', async () => {
+    await testI18n.changeLanguage('fr');
+    const user = userEvent.setup();
+    serveFlagLinks({ links: [GATE] });
+    server.use(refuseImportWizard());
+    serveHolder(['Bulk import']);
+    renderDialog();
+    const dialog = await screen.findByRole('dialog', { name: 'Lier un flag' });
 
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
-    expect(served.writes.map((write) => write.flag)).toEqual([
-      'dark-theme-toggle',
-    ]);
+    await user.click(await screen.findByRole('button', { name: /^Flag / }));
+    await user.click(
+      await screen.findByRole('option', { name: /Import wizard/ }),
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Lier' }));
+
+    expect(
+      await within(dialog).findByText(
+        'Ce flag sert déjà la fonctionnalité « Bulk import ».',
+      ),
+    ).toBeVisible();
   });
 
   it('says a flag that is gone no longer exists, in the console words, and reads the flags again', async () => {
@@ -251,8 +356,9 @@ describe('linking a flag', () => {
     await user.click(submit());
 
     expect(
-      await within(dialog).findByText('Feature "new-checkout" not found'),
+      await within(dialog).findByText('This feature no longer exists.'),
     ).toBeVisible();
+    expect(dialog).not.toHaveTextContent('"new-checkout"');
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
   });
@@ -308,6 +414,64 @@ describe('while the request that links a flag is out', () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
+  it.each(['the write', 'the read of the name'] as const)(
+    'shows nothing of a refusal under a flag picked during %s, and links that one',
+    async (during) => {
+      const user = userEvent.setup();
+      const served = serveFlagLinks({ links: [GATE] });
+      const answer = hold();
+      const asked: string[] = [];
+      const reach = async (step: typeof during) => {
+        asked.push(step);
+        if (step === during) {
+          await answer.held;
+        }
+      };
+      server.use(
+        handleLinkFeatureToFlag(async ({ params }) => {
+          if (params.featureFlagSlug !== 'import-wizard') {
+            return undefined;
+          }
+          await reach('the write');
+
+          return refusal(409, {
+            code: 'LinkFeatureToFlag.FlagLinkedElsewhere',
+            detail: 'Feature flag "import-wizard" is already linked',
+          });
+        }),
+        handleListFeatures(async () => {
+          await reach('the read of the name');
+
+          return HttpResponse.json({
+            hasMore: false,
+            items: [buildFeature({ name: 'Bulk import', slug: 'bulk-import' })],
+          });
+        }),
+      );
+      const { onOpenChange } = renderDialog();
+      const dialog = await theDialog();
+      await chooseFlag(user, 'import', /Import wizard/);
+      await user.click(submit());
+      await waitFor(() => expect(asked).toContain(during));
+
+      await chooseFlag(user, 'dark', /Dark theme toggle/);
+      answer.release();
+
+      await waitFor(() =>
+        expect(
+          within(dialog).getByRole('button', { name: 'Cancel' }),
+        ).toBeEnabled(),
+      );
+      expect(within(dialog).queryByText(NAMED)).toBeNull();
+      expect(submit()).toBeEnabled();
+      await user.click(submit());
+      await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+      expect(served.writes.map((write) => write.flag)).toEqual([
+        'dark-theme-toggle',
+      ]);
+    },
+  );
+
   it('tells by a toast of a refusal that comes once the back button has taken the dialog away', async () => {
     const user = userEvent.setup();
     serveFlagLinks({ links: [GATE] });
@@ -332,10 +496,37 @@ describe('while the request that links a flag is out', () => {
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        'Feature "new-checkout" not found',
+        'This feature no longer exists.',
       ),
     );
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('names the Feature that has the flag in the toast of a refusal that comes once the dialog is gone', async () => {
+    const user = userEvent.setup();
+    serveFlagLinks({ links: [GATE] });
+    const write = hold();
+    server.use(
+      handleLinkFeatureToFlag(async () => {
+        await write.held;
+
+        return refusal(409, {
+          code: 'LinkFeatureToFlag.FlagLinkedElsewhere',
+          detail:
+            'Feature flag "import-wizard" is already linked to Feature "bulk-import"',
+        });
+      }),
+    );
+    serveHolder(['Bulk import']);
+    const { rerender } = renderDialog();
+    await chooseFlag(user, 'import', /Import wizard/);
+    await user.click(submit());
+    await waitFor(() => expect(submit()).toBeDisabled());
+
+    rerender(<></>);
+    write.release();
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(NAMED));
   });
 });
 

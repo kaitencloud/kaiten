@@ -225,7 +225,7 @@ test.describe('the dialogs of the links of a Feature, on the narrowest phone', (
     await entitlements.submitLinkButton().tap();
 
     await expect(entitlements.linkDialog()).toContainText(
-      'Feature "checkout-redesign" not found',
+      'This feature no longer exists.',
     );
     await settle(page);
     await expectOnScreen(page, entitlements.linkDialog());
@@ -235,6 +235,44 @@ test.describe('the dialogs of the links of a Feature, on the narrowest phone', (
       page,
       entitlements.linkDialog().getByRole('button', { name: 'Cancel' }),
     );
+  });
+
+  test('the refusal of a flag that another Feature serves stays in the dialog, with a name in one word wrapped inside it', async ({
+    page,
+  }) => {
+    const holder = { name: `H${'y'.repeat(70)}`, slug: 'holder' };
+    const model = createLongLinksFeatureCatalogModel();
+    model.createFeature(holder);
+    model.linkFeatureToFlag(holder.slug, FREE_FLAG.slug);
+    const features = new FeatureCatalogDriver(page);
+    const flags = new FeatureFlagLinksDriver(page);
+    await installFeatureCatalogWorld(page, model, {
+      entitlements: createLongLinkedEntitlementsModel(),
+      flags: createLongLinkedFlagsModel(),
+    });
+    await features.gotoFeature(
+      LONG_LINKS_FEATURE.slug,
+      LONG_LINKS_FEATURE.name,
+    );
+
+    await flags.linkButton().tap();
+    await expect(flags.linkDialog()).toBeVisible();
+    await flags.flagField().tap();
+    const option = page.getByRole('option', { name: /Offer the new wallet/ });
+    await expect(option).toBeVisible();
+    await option.tap();
+    await flags.submitLinkButton().tap();
+
+    const refusal = flags
+      .linkDialog()
+      .getByText(`This flag already serves the feature “${holder.name}”.`);
+    await expect(refusal).toBeVisible();
+    await settle(page);
+    // The dialog scrolls inside itself with no scrollbar: what is wider than it is cut off.
+    await expectInside(flags.linkDialog(), refusal);
+    await expectInside(flags.linkDialog(), flags.flagField());
+    await expectOnScreen(page, flags.linkDialog());
+    await expectNoHorizontalScroll(page, WIDTH);
   });
 
   test('the confirmation that unlinks fits the screen with a long name, its two buttons within reach, and a tap unlinks', async ({

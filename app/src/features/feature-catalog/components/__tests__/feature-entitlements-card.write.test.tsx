@@ -105,7 +105,7 @@ describe('unlinking an entitlement', () => {
 
     expect(
       await within(dialog).findByText(
-        'Feature "new-checkout" is not linked to entitlement "seats"',
+        'This entitlement is no longer linked to this feature.',
       ),
     ).toBeVisible();
     expect(screen.getByRole('alertdialog')).toBeVisible();

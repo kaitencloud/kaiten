@@ -1,4 +1,9 @@
-import type { FeatureHistoryEntry, FeatureTarget, User } from '@/api-client';
+import type {
+  FeatureFlag,
+  FeatureHistoryEntry,
+  FeatureTarget,
+  User,
+} from '@/api-client';
 import {
   type FeatureStage,
   featurePeriodEnd,
@@ -7,6 +12,7 @@ import {
   isFeatureStage,
   parseFeaturePeriod,
 } from '@/domains/feature-catalog';
+import { flagPageSlugOf } from './feature-flag-links';
 
 /** The Release a change of stage came with, as the entry kept it. */
 export type TimelineRelease = {
@@ -56,6 +62,8 @@ type TimelineRowKind =
       kind: 'flagLink';
       /** The flag's name when the fact happened. */
       name: string;
+      /** Where the flag's page is now: none once the flag is deleted. */
+      pageSlug: string | null;
       /** The link's role after the fact, or the one it had when it ended. Absent when it has none, or one this build does not know. */
       role?: FlagLinkRole;
     }
@@ -64,6 +72,8 @@ type TimelineRowKind =
       kind: 'entitlementLink';
       /** The entitlement's name when the fact happened. */
       name: string;
+      /** Where the entitlement's page is: none once the entitlement is deleted. */
+      pageSlug: string | null;
     }
   | { kind: 'other' };
 
@@ -179,6 +189,7 @@ const isUnknownRole = (role: string | null | undefined) =>
 
 function flagLinkRowOf(
   move: NonNullable<FeatureHistoryEntry['flagLink']>,
+  flags: readonly FeatureFlag[] | undefined,
 ): TimelineRowKind {
   const action = linkChangeOf(move.action, [
     'linked',
@@ -187,12 +198,13 @@ function flagLinkRowOf(
     'roleChanged',
   ]);
   const name = linkedName(move.flag);
+  const pageSlug = flagPageSlugOf(move.flag, flags);
   const unreadable =
     action === 'roleChanged' &&
     (isUnknownRole(move.role) || isUnknownRole(move.fromRole));
   if (unreadable) {
     // A change from or to a role the sentence cannot name reads as a change of the link.
-    return { action: 'changed', kind: 'flagLink', name };
+    return { action: 'changed', kind: 'flagLink', name, pageSlug };
   }
   const role = knownRole(move.role);
   const fromRole =
@@ -203,11 +215,29 @@ function flagLinkRowOf(
     ...(fromRole ? { fromRole } : {}),
     kind: 'flagLink',
     name,
+    pageSlug,
     ...(role ? { role } : {}),
   };
 }
 
-function rowKindOf(entry: FeatureHistoryEntry): TimelineRowKind {
+// An entitlement keeps its slug for good, so the entry's is where its page is while it exists.
+function entitlementLinkRowOf(
+  move: NonNullable<FeatureHistoryEntry['entitlementLink']>,
+): TimelineRowKind {
+  const { entitlement } = move;
+
+  return {
+    action: linkChangeOf(move.action, ['linked', 'unlinked', 'deleted']),
+    kind: 'entitlementLink',
+    name: linkedName(entitlement),
+    pageSlug: entitlement.id === null ? null : entitlement.slug,
+  };
+}
+
+function rowKindOf(
+  entry: FeatureHistoryEntry,
+  flags: readonly FeatureFlag[] | undefined,
+): TimelineRowKind {
   if (entry.kind === 'STAGE' && entry.stage) {
     return stageRowOf(entry.stage);
   }
@@ -215,18 +245,10 @@ function rowKindOf(entry: FeatureHistoryEntry): TimelineRowKind {
     return targetRowOf(entry.target);
   }
   if (entry.kind === 'FLAG_LINK' && entry.flagLink) {
-    return flagLinkRowOf(entry.flagLink);
+    return flagLinkRowOf(entry.flagLink, flags);
   }
   if (entry.kind === 'ENTITLEMENT_LINK' && entry.entitlementLink) {
-    return {
-      action: linkChangeOf(entry.entitlementLink.action, [
-        'linked',
-        'unlinked',
-        'deleted',
-      ]),
-      kind: 'entitlementLink',
-      name: linkedName(entry.entitlementLink.entitlement),
-    };
+    return entitlementLinkRowOf(entry.entitlementLink);
   }
 
   return { kind: 'other' };
@@ -237,13 +259,18 @@ function rowKindOf(entry: FeatureHistoryEntry): TimelineRowKind {
  * creation (it left no stage) or a move between two stages, with the Release it came with
  * and the note it was given. A change of target is set, postponed, brought forward,
  * changed or removed, and carries both targets. A change of a link to a feature flag or to
- * an entitlement says what happened to it and the name of what it links; for a feature flag
- * it also carries the role the link has, had, or moved from. Any other kind, one
+ * an entitlement says what happened to it, the name of what it links and where its page is, for
+ * which `flags`, the flags of the organization when they are read, give the slug a flag has
+ * now; for a feature flag it also carries the role the link has, had, or moved from. Any other
+ * kind, one
  * the API records later than this build, and an entry without what its kind says it holds,
  * is a row with its date and its author and nothing the screen could word.
  */
-export function toTimelineRow(entry: FeatureHistoryEntry): TimelineRow {
-  const row = rowKindOf(entry);
+export function toTimelineRow(
+  entry: FeatureHistoryEntry,
+  flags?: readonly FeatureFlag[],
+): TimelineRow {
+  const row = rowKindOf(entry, flags);
 
   return {
     ...row,

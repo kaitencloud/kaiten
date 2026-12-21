@@ -15,12 +15,14 @@ function FormMessage({
 
   if (!body) return null;
 
+  // A message may quote what someone typed, such as a name in one long word: it breaks anywhere
+  // rather than widening the form past the screen.
   return (
     <p
       data-slot="form-message"
       id={formMessageId}
       className={cn(
-        'text-destructive-subtle-foreground text-[0.8rem] font-medium',
+        'text-destructive-subtle-foreground text-[0.8rem] font-medium wrap-anywhere',
         className,
       )}
       {...props}

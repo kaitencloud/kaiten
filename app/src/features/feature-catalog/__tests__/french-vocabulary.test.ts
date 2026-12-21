@@ -68,13 +68,13 @@ describe('the French of the Feature screens and of the Feature domain', () => {
       'Aucune fonctionnalité pour l’instant',
     );
     expect(fr.Pages.Features.Detail.Timeline.FlagLink.linked).toBe(
-      'Lié au flag {{name}}',
+      'Lié au flag <object/>',
     );
     expect(fr.Pages.Features.Detail.Timeline.EntitlementLink.linked).toBe(
-      'Lié au droit {{name}}',
+      'Lié au droit <object/>',
     );
     expect(fr.Pages.Features.Detail.Timeline.FlagLink.linkedWithRole).toBe(
-      'Lié au flag {{name}} avec le rôle « {{role}} »',
+      'Lié au flag <object/> avec le rôle « {{role}} »',
     );
     expect(fr.Pages.Features.Stage.Warnings.ARCHIVED_WITH_GRANTED_INSTANCES).toEqual({
       counted_one:

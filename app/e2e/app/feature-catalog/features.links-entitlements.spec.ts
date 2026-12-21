@@ -133,7 +133,7 @@ test.describe('the entitlements of a Feature', () => {
     ).toBeVisible();
   });
 
-  test('keeps a refusal of the API in the dialog, in its words, and sends another entitlement from the same dialog', async ({
+  test('keeps a refusal of the API in the dialog, in the console words, and sends another entitlement from the same dialog', async ({
     page,
   }) => {
     const model = createFeatureLinksCatalogModel();
@@ -151,7 +151,10 @@ test.describe('the entitlements of a Feature', () => {
     await entitlements.submitLinkButton().click();
 
     await expect(entitlements.linkDialog()).toContainText(
-      'Feature "team-workspaces" not found',
+      'This feature no longer exists.',
+    );
+    await expect(entitlements.linkDialog()).not.toContainText(
+      '"team-workspaces"',
     );
     await expect(entitlements.linkDialog()).toBeVisible();
     await expect(entitlements.row('API calls')).toHaveCount(0);
@@ -232,5 +235,40 @@ test.describe('the entitlements of a Feature', () => {
 
     await entitlements.showEnded(false);
     await expect(entitlements.empty()).toBeVisible();
+  });
+});
+
+test.describe('the links of the timeline to entitlements', () => {
+  const nameOfEntry = (features: FeatureCatalogDriver, sentence: string) =>
+    features.entryLinks(features.entries().filter({ hasText: sentence }));
+
+  test('leads from the name of an entitlement to its page', async ({
+    page,
+  }) => {
+    const { features } = await openFeature(page, IMPORT);
+    const link = nameOfEntry(features, 'Unlinked from entitlement Import rows');
+
+    // The entitlement was unlinked and exists still, so its name is a link, and only its name.
+    await expect(link).toHaveText('Import rows');
+    await expect(link).toHaveAttribute(
+      'href',
+      '/catalog/entitlements/import-rows',
+    );
+    await link.click();
+
+    await expect(page).toHaveURL('/catalog/entitlements/import-rows');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Import rows' }),
+    ).toBeVisible();
+  });
+
+  test('writes the name of a deleted entitlement as plain text, on each of its entries', async ({
+    page,
+  }) => {
+    const { features } = await openFeature(page, IMPORT);
+    const entries = features.entries().filter({ hasText: 'Import quota' });
+
+    await expect(entries).not.toHaveCount(0);
+    await expect(features.entryLinks(entries)).toHaveCount(0);
   });
 });

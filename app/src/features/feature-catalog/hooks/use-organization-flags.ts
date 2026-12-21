@@ -8,7 +8,7 @@ import {
 } from '../utils/feature-links';
 import { useMayRead } from './use-may-read';
 
-/** What the card of a Feature's flags knows of the flags of the organization. */
+/** What the screens of a Feature know of the flags of the organization. */
 type OrganizationFlags = {
   /** The flags, once they are read; none otherwise. */
   flags: readonly FeatureFlag[] | undefined;
@@ -20,12 +20,14 @@ type OrganizationFlags = {
 };
 
 /**
- * The flags of the organization, read whole as the other screens that list them do, for the two
- * things the card of a Feature's flags takes from them: the beta stage of each flag it is linked
- * to, which the link does not carry, and the flags a new link can be made to. The read is
- * secondary: nothing waits on it, it is not retried behind the card, and it is made only for a
- * session whose token holds the scope of listing flags. When it fails or is refused, the card
- * stays what it is without them.
+ * The flags of the organization, read whole as the other screens that list them do, for what the
+ * screens of a Feature take from them: the card of its flags, the beta stage of each flag it is
+ * linked to, which the link does not carry; that card and the dialog that links a flag, the flags
+ * a new link can be made to; the timeline card, the slug a flag has now, for the link of an entry
+ * to a flag renamed since. The read is not retried by itself, and it is made only for a session
+ * whose token holds the scope of listing flags. The cards are secondary to it: neither waits on
+ * it, and each stays what it is without the flags when it fails or is refused. The dialog has
+ * nothing to offer without them, so it waits, and says why when the read failed.
  */
 export function useOrganizationFlags(): OrganizationFlags {
   const { mayRead, scopesPending } = useMayRead(

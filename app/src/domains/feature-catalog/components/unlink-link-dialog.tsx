@@ -13,6 +13,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { ProblemAlert } from '@/domains/billing';
 import { useSingleFlight } from '@/hooks/use-single-flight';
+import { useLinkRefusalSentence } from '../hooks/use-link-refusal-sentence';
+import { refusalSaying } from '../logic/feature-link-refusals';
 
 type UnlinkLinkDialogProps = {
   /**
@@ -35,8 +37,8 @@ type UnlinkLinkDialogProps = {
 
 /**
  * Asks before a link is ended: it stays in the history of the Feature. A refusal is read here,
- * where it was asked for, and the dialog stays open; a link someone unlinked first is refused as
- * not linked, and the card shows it gone behind the dialog. Once the link is ended the focus goes
+ * where it was asked for, in the console's words, and the dialog stays open; a link someone
+ * unlinked first is refused as not linked, and the card shows it gone behind the dialog. Once the link is ended the focus goes
  * to the control the card names, for the button that opened the dialog went with its row; a
  * dialog that is cancelled gives it back to that button, unless the row went away meanwhile, which
  * a refusal as not linked does.
@@ -48,6 +50,7 @@ export function UnlinkLinkDialog({
   unlink,
 }: UnlinkLinkDialogProps) {
   const { t } = useTranslation();
+  const sentenceOf = useLinkRefusalSentence();
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
   const unlinked = useRef(false);
@@ -64,7 +67,7 @@ export function UnlinkLinkDialog({
       unlinked.current = true;
       onClose();
     } catch (failure) {
-      setError(failure);
+      setError(refusalSaying(failure, await sentenceOf(failure)));
     } finally {
       setPending(false);
     }

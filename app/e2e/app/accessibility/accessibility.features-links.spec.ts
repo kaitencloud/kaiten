@@ -154,7 +154,9 @@ test.describe('accessibility of the dialogs of the links of a Feature', () => {
 
     await flags.chooseFlag('new checkout flow', /New checkout flow/);
     await flags.submitLinkButton().click();
-    await expect(flags.linkDialog()).toContainText('is already linked');
+    await expect(flags.linkDialog()).toContainText(
+      'This flag already serves the feature',
+    );
     await expectDialogAccessible(page, flags.linkDialog());
   });
 

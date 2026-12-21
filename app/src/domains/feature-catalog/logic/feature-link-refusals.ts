@@ -1,4 +1,5 @@
-import { getProblemCode } from '@/domains/billing';
+import { getProblem, getProblemCode } from '@/domains/billing';
+import { lookupProblemCode, type ProblemCodeTable } from '@/lib/errors';
 
 /**
  * What a refusal of a write to a link says has changed since the screen read what it shows: a
@@ -23,7 +24,7 @@ const OBJECT_CHANGED = [
   'UnlinkFeatureFromEntitlement.NotLinked',
 ] as const;
 
-/** Another Feature has the flag: the refusal a person reads in the dialog, naming that Feature. */
+/** Another Feature has the flag: the refusal a person reads where they chose it, naming that Feature. */
 export const FLAG_LINKED_ELSEWHERE = 'LinkFeatureToFlag.FlagLinkedElsewhere';
 
 /** The entitlement is combined, so it is never granted and a Feature is never linked to it. */
@@ -38,4 +39,53 @@ export function linkRefusalOf(error: unknown): 'feature' | 'object' | null {
   }
 
   return OBJECT_CHANGED.some((known) => known === code) ? 'object' : null;
+}
+
+/*
+ * The console's words for each refusal of a link: the API's sentences name a Feature, a flag and
+ * an entitlement by their slugs, in quotes and in English. FLAG_LINKED_ELSEWHERE is not here: its
+ * words name the Feature that has the flag, which has to be read first
+ * (`useLinkRefusalSentence`). A code that is not listed, such as a failure of the API or a missing
+ * scope, is shown as any other error is.
+ */
+const FEATURE_GONE_KEY = 'Features.FeatureCatalog.linkRefusals.featureGone';
+const FLAG_GONE_KEY = 'Features.FeatureCatalog.linkRefusals.flagGone';
+const ENTITLEMENT_GONE_KEY =
+  'Features.FeatureCatalog.linkRefusals.entitlementGone';
+
+const REFUSAL_KEYS: ProblemCodeTable<string> = {
+  'AIUsage.Disabled': 'AI.Errors.unavailable',
+  'LinkFeatureToEntitlement.EntitlementIsCombined':
+    'Features.FeatureCatalog.linkRefusals.entitlementCombined',
+  'LinkFeatureToEntitlement.EntitlementNotFound': ENTITLEMENT_GONE_KEY,
+  'LinkFeatureToEntitlement.NotFound': FEATURE_GONE_KEY,
+  'LinkFeatureToFlag.FlagNotFound': FLAG_GONE_KEY,
+  'LinkFeatureToFlag.InvalidRole':
+    'Features.FeatureCatalog.linkRefusals.invalidRole',
+  'LinkFeatureToFlag.NotFound': FEATURE_GONE_KEY,
+  'UnlinkFeatureFromEntitlement.EntitlementNotFound': ENTITLEMENT_GONE_KEY,
+  'UnlinkFeatureFromEntitlement.NotFound': FEATURE_GONE_KEY,
+  'UnlinkFeatureFromEntitlement.NotLinked':
+    'Features.FeatureCatalog.linkRefusals.entitlementNotLinked',
+  'UnlinkFeatureFromFlag.FlagNotFound': FLAG_GONE_KEY,
+  'UnlinkFeatureFromFlag.NotFound': FEATURE_GONE_KEY,
+  'UnlinkFeatureFromFlag.NotLinked':
+    'Features.FeatureCatalog.linkRefusals.flagNotLinked',
+};
+
+/** The text key of the console's words for a refusal of a link, when it has one. */
+export const linkRefusalKeyOf = (error: unknown): string | undefined =>
+  lookupProblemCode(REFUSAL_KEYS, getProblemCode(error));
+
+/**
+ * A refusal with the console's sentence as what it says, for what shows the `detail` of a problem:
+ * an alert, a field of a form. A refusal the console has no sentence for is returned as it came.
+ */
+export function refusalSaying(
+  error: unknown,
+  sentence: string | undefined,
+): unknown {
+  return sentence === undefined
+    ? error
+    : { ...getProblem(error), detail: sentence };
 }
