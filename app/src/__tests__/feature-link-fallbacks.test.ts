@@ -1,6 +1,7 @@
 import { HttpResponse } from 'msw';
 import { describe, expect, it } from 'vite-plus/test';
 import {
+  getFeatureFlags,
   listFeatureLinkedEntitlements,
   listFeatureLinkedFlags,
   listFeatures,
@@ -34,6 +35,12 @@ describe('the reads of the links of a Feature, when the test declares none', () 
 
       expect(page.data).toEqual({ hasMore: false, items: [] });
     }
+  });
+
+  it('answer an empty page of the flags of the organization, which the card of a Feature reads', async () => {
+    const page = await getFeatureFlags({ throwOnError: true });
+
+    expect(page.data).toEqual({ hasMore: false, items: [] });
   });
 
   it('give way to the answer a test declares', async () => {

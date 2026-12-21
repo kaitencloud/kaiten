@@ -4375,6 +4375,87 @@ export default {
           },
           since: 'Since {{date}}',
         },
+        Links: {
+          showEnded: 'Show ended links',
+          Flags: {
+            title: 'Feature flags',
+            description:
+              'The flags that carry this feature, and the role each one plays.',
+            loading: 'Loading the feature flags',
+            Columns: {
+              flag: 'Flag',
+              type: 'Type',
+              role: 'Role',
+              betaStage: 'Beta stage',
+              linked: 'Linked',
+            },
+            Roles: {
+              none: 'None',
+              GATING: 'Gating',
+              ROLLOUT: 'Rollout',
+              AB_TEST: 'A/B test',
+              KILL_SWITCH: 'Kill switch',
+            },
+            Ended: {
+              UNLINKED: 'Unlinked {{date}}',
+              DELETED: 'Flag deleted {{date}}',
+            },
+            inlineEdit: {
+              editRole: 'Edit the role of {{name}}',
+            },
+            Actions: {
+              link: 'Link a flag',
+              unlink: 'Unlink',
+              unlinkAria: 'Unlink {{name}}',
+            },
+            needsFlagsScope:
+              'Linking a flag needs the right to read feature flags, which your session does not have.',
+            flagsFailed:
+              'The feature flags could not be read, so none can be linked for now.',
+            Problem: {
+              title: 'The linked feature flags could not be read',
+            },
+            Empty: {
+              title: 'No feature flag linked',
+              description: 'This feature is linked to no feature flag.',
+              descriptionWriter:
+                'This feature is linked to no feature flag. Link one to say which flag carries it.',
+            },
+            Dialog: {
+              title: 'Link a flag',
+              description:
+                'Choose a feature flag of your organization to link to this feature, and the role the feature gives it if it has one.',
+              submit: 'Link',
+              needsInput: 'Choose a flag to link.',
+              searchPlaceholder: 'Search by name or slug',
+              Labels: {
+                flag: 'Flag',
+                role: 'Role',
+              },
+              Placeholders: {
+                flag: 'Choose a flag',
+              },
+              Descriptions: {
+                flag: 'A flag serves one feature at a time: one that serves another is refused, and the refusal names that feature.',
+                role: 'How this feature uses the flag. Optional.',
+              },
+              Errors: {
+                flagRequired: 'Choose a flag.',
+                flagGone: 'This flag no longer exists.',
+              },
+            },
+            Unlink: {
+              title: 'Unlink {{name}}?',
+              description:
+                'The link ends. It stays in the history of this feature, and the flag can be linked again.',
+              confirm: 'Unlink',
+            },
+            Toasts: {
+              linked: 'Linked to {{name}}',
+              unlinked: 'Unlinked from {{name}}',
+            },
+          },
+        },
         Timeline: {
           title: 'Timeline',
           description:

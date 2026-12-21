@@ -7,6 +7,7 @@ export {
   aimedAt,
   buildFeature,
   buildFeatureEntitlementLink,
+  buildFeatureFlag,
   buildFeatureFlagLink,
   buildFeatureHistoryEntry,
   buildFeatureRecord,

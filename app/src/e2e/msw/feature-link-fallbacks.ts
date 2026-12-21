@@ -1,5 +1,6 @@
 import { HttpResponse } from 'msw/http';
 import {
+  handleGetFeatureFlags,
   handleListFeatureLinkedEntitlements,
   handleListFeatureLinkedFlags,
   handleListFeatures,
@@ -27,11 +28,19 @@ export const emptyLinkedFeaturesRead = () =>
   });
 
 /**
- * The three reads, for the network of the unit tests and of the stories, which a test or a story
+ * The flags of the organization: none. The card of a Feature's flags reads them, when the session may,
+ * for the beta stage of each flag it is linked to and for the flags a new link can be made to.
+ */
+export const emptyFlagsRead = () =>
+  handleGetFeatureFlags(() => HttpResponse.json({ hasMore: false, items: [] }));
+
+/**
+ * The four reads, for the network of the unit tests and of the stories, which a test or a story
  * that declares its own answer replaces.
  */
 export const emptyFeatureLinkReads = () => [
   handleListFeatureLinkedFlags(() => HttpResponse.json([])),
   handleListFeatureLinkedEntitlements(() => HttpResponse.json([])),
   emptyLinkedFeaturesRead(),
+  emptyFlagsRead(),
 ];

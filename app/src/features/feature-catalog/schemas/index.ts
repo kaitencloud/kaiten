@@ -8,6 +8,12 @@ export {
   initialFeatureFormValues,
   isReservedFeatureSlug,
 } from './feature-form.schema';
+export {
+  featureFlagLinkSchema,
+  type FeatureFlagLinkValues,
+  initialFeatureFlagLinkValues,
+} from './feature-flag-link.schema';
+export { featureFlagLinkFormOpts } from './feature-flag-link-form-options';
 export { featureFormOpts } from './feature-form-options';
 export {
   createFeatureStageChangeSchema,

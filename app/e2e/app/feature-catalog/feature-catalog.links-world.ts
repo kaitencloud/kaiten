@@ -79,6 +79,17 @@ export const LINKABLE_FLAGS: LinkableFlag[] = [
   },
 ];
 
+/**
+ * The beta stage some of the flags name in their metadata, by slug: the three stages of the console
+ * and one of the organization's own, shown as it is written. The other flags name none.
+ */
+export const FLAG_BETA_STAGES = {
+  'checkout-banner': 'limited_preview',
+  'checkout-experiment': 'private_beta',
+  'checkout-rollout': 'public_beta',
+  'import-beta': 'open_beta',
+} as const satisfies Record<string, string>;
+
 /** The flags no Feature is linked to, live: what a link to a Feature may be made to. */
 export const FREE_FLAGS = [
   'csv-columns',
@@ -366,7 +377,16 @@ export function linkedFeatureRecords(): FeatureRecord[] {
 /** The same flags as the model of the flags serves them, for a page that serves both. */
 export const linkableFlagRecords = () =>
   LINKABLE_FLAGS.map(({ id, name, slug, type }) =>
-    buildFeatureFlag({ id, name, slug, type }),
+    buildFeatureFlag({
+      id,
+      metadata:
+        slug in FLAG_BETA_STAGES
+          ? { stage: FLAG_BETA_STAGES[slug as keyof typeof FLAG_BETA_STAGES] }
+          : {},
+      name,
+      slug,
+      type,
+    }),
   );
 
 /** The same entitlements as the model of the entitlements serves them. */

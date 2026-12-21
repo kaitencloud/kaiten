@@ -38,12 +38,15 @@ const VARIANTS: Record<FeatureFlag['type'], Variant[]> = {
 export function buildFeatureFlag({
   createdAt = CREATED_AT,
   id,
+  metadata = {},
   name,
   slug,
   type = 'boolean',
 }: {
   createdAt?: string;
   id?: string;
+  /** What the flag's metadata says, a beta stage among it. */
+  metadata?: FeatureFlag['metadata'];
   name?: string;
   slug: string;
   type?: FeatureFlag['type'];
@@ -58,7 +61,7 @@ export function buildFeatureFlag({
     enabled: true,
     event_name: '',
     id: id ?? `feature-flag-${slug}`,
-    metadata: {},
+    metadata: { ...metadata },
     name: name ?? slug,
     slug,
     targetings: [],

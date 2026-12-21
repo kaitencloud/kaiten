@@ -32,10 +32,12 @@ const WRITTEN_ALIKE = new Set([
   '2027',
   'Alpha',
   'Description',
+  'Flag',
   'Note',
   'Release',
   'Slug',
   'Tags',
+  'Type',
 ]);
 
 describe('the French of the Feature screens and of the Feature domain', () => {

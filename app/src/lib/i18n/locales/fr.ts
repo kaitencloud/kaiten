@@ -4445,6 +4445,87 @@ export default {
           },
           since: 'Depuis le {{date}}',
         },
+        Links: {
+          showEnded: 'Afficher les liens terminés',
+          Flags: {
+            title: 'Flags',
+            description:
+              'Les flags qui portent cette fonctionnalité, et le rôle de chacun.',
+            loading: 'Chargement des flags',
+            Columns: {
+              flag: 'Flag',
+              type: 'Type',
+              role: 'Rôle',
+              betaStage: 'Étape de la bêta',
+              linked: 'Lié le',
+            },
+            Roles: {
+              none: 'Aucun',
+              GATING: 'Contrôle d’accès',
+              ROLLOUT: 'Déploiement progressif',
+              AB_TEST: 'Test A/B',
+              KILL_SWITCH: 'Coupe-circuit',
+            },
+            Ended: {
+              UNLINKED: 'Lien retiré le {{date}}',
+              DELETED: 'Flag supprimé le {{date}}',
+            },
+            inlineEdit: {
+              editRole: 'Modifier le rôle de {{name}}',
+            },
+            Actions: {
+              link: 'Lier un flag',
+              unlink: 'Délier',
+              unlinkAria: 'Délier {{name}}',
+            },
+            needsFlagsScope:
+              'Lier un flag demande le droit de lire les flags, que votre session n’a pas.',
+            flagsFailed:
+              'Les flags n’ont pas pu être lus : aucun ne peut être lié pour l’instant.',
+            Problem: {
+              title: 'Les flags liés n’ont pas pu être lus',
+            },
+            Empty: {
+              title: 'Aucun flag lié',
+              description: 'Cette fonctionnalité n’est liée à aucun flag.',
+              descriptionWriter:
+                'Cette fonctionnalité n’est liée à aucun flag. Liez-en un pour dire quel flag la porte.',
+            },
+            Dialog: {
+              title: 'Lier un flag',
+              description:
+                'Choisissez un flag de votre organisation à lier à cette fonctionnalité, et le rôle que la fonctionnalité lui donne s’il y en a un.',
+              submit: 'Lier',
+              needsInput: 'Choisissez un flag à lier.',
+              searchPlaceholder: 'Rechercher par nom ou slug',
+              Labels: {
+                flag: 'Flag',
+                role: 'Rôle',
+              },
+              Placeholders: {
+                flag: 'Choisir un flag',
+              },
+              Descriptions: {
+                flag: 'Un flag sert une seule fonctionnalité à la fois : celui d’une autre est refusé, et le refus nomme cette fonctionnalité.',
+                role: 'La façon dont cette fonctionnalité utilise le flag. Facultatif.',
+              },
+              Errors: {
+                flagRequired: 'Choisissez un flag.',
+                flagGone: 'Ce flag n’existe plus.',
+              },
+            },
+            Unlink: {
+              title: 'Délier {{name}} ?',
+              description:
+                'Le lien prend fin. Il reste dans l’historique de cette fonctionnalité, et le flag pourra être lié de nouveau.',
+              confirm: 'Délier',
+            },
+            Toasts: {
+              linked: 'Lié au flag {{name}}',
+              unlinked: 'Flag {{name}} délié',
+            },
+          },
+        },
         Timeline: {
           title: 'Chronologie',
           description:
