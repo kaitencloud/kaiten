@@ -379,6 +379,42 @@ describe('the timeline of a Feature', () => {
     expect(other.querySelector('[data-stage], [data-target-period]')).toBeNull();
   });
 
+  it('draws a change of a link as a sentence that names what it links, with its date and its author', async () => {
+    const flag = buildFeatureHistoryEntry({
+      by: ADA,
+      flagLink: {
+        action: 'LINKED',
+        flag: { id: 'flag-1', name: 'New dashboard', slug: 'new-dashboard' },
+        fromRole: null,
+        role: 'GATING',
+      },
+      id: 'entry-2',
+      occurredAt: '2026-03-12T09:00:00.000Z',
+    });
+    const entitlement = buildFeatureHistoryEntry({
+      by: ADA,
+      entitlementLink: {
+        action: 'DELETED',
+        entitlement: { id: null, name: 'Seats', slug: 'seats' },
+      },
+      id: 'entry-3',
+      occurredAt: '2026-03-13T09:00:00.000Z',
+    });
+    await renderPage(buildFeature({ name: 'Audit log', slug: 'audit-log', stage: 'GA' }), [
+      entitlement,
+      flag,
+    ]);
+
+    await waitFor(() => expect(entries()).toHaveLength(2));
+    expect(entries().map((entry) => entry.getAttribute('data-kind'))).toEqual([
+      'entitlementLink',
+      'flagLink',
+    ]);
+    expect(entries()[0]).toHaveTextContent('Entitlement Seats deleted while linked');
+    expect(entries()[1]).toHaveTextContent('Linked to feature flag New dashboard');
+    expect(entries()[1]).toHaveTextContent('by Ada Lovelace');
+  });
+
   it('names the author as the console names an actor: Kaiten itself is the system', async () => {
     const entry = buildFeatureHistoryEntry({
       by: { id: 'system:kaiten' },

@@ -4377,7 +4377,8 @@ export default {
         },
         Timeline: {
           title: 'Timeline',
-          description: 'Every change of stage and of target, newest first.',
+          description:
+            'Every change of stage, of target and of links, newest first.',
           loading: 'Loading the timeline',
           loadMore: 'Load more',
           loadedMore_one: '{{count}} more entry loaded. {{total}} in all.',
@@ -4388,7 +4389,7 @@ export default {
           Empty: {
             title: 'Nothing recorded yet',
             description:
-              'Each change of stage and of target is recorded here, with who made it.',
+              'Each change of stage, of target and of links is recorded here, with who made it.',
           },
           by: 'by {{name}}',
           withRelease: 'with release',
@@ -4406,6 +4407,19 @@ export default {
             removed: 'Target removed',
             was: 'was',
             becoming: 'becoming',
+          },
+          FlagLink: {
+            linked: 'Linked to feature flag {{name}}',
+            unlinked: 'Unlinked from feature flag {{name}}',
+            deleted: 'Feature flag {{name}} deleted while linked',
+            roleChanged: 'Role changed on feature flag {{name}}',
+            changed: 'Link to feature flag {{name}} changed',
+          },
+          EntitlementLink: {
+            linked: 'Linked to entitlement {{name}}',
+            unlinked: 'Unlinked from entitlement {{name}}',
+            deleted: 'Entitlement {{name}} deleted while linked',
+            changed: 'Link to entitlement {{name}} changed',
           },
         },
       },
@@ -8940,6 +8954,9 @@ export default {
         FEATURE_FLAG_DELETED: 'Feature flag deleted',
         FEATURE_FLAG_EVALUATED: 'Feature flag evaluated',
         FEATURE_FLAG_UPDATED: 'Feature flag updated',
+        FEATURE_LINKED_ENTITLEMENTS_CHANGED:
+          'Feature entitlement links changed',
+        FEATURE_LINKED_FLAGS_CHANGED: 'Feature flag links changed',
         FEATURE_STAGE_CHANGED: 'Feature stage changed',
         FEATURE_TARGET_CHANGED: 'Feature target changed',
         FEATURE_UPDATED: 'Feature updated',

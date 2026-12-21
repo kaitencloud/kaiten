@@ -65,6 +65,12 @@ describe('the French of the Feature screens and of the Feature domain', () => {
     expect(fr.Pages.Features.List.Empty.title).toBe(
       'Aucune fonctionnalité pour l’instant',
     );
+    expect(fr.Pages.Features.Detail.Timeline.FlagLink.linked).toBe(
+      'Lié au flag {{name}}',
+    );
+    expect(fr.Pages.Features.Detail.Timeline.EntitlementLink.linked).toBe(
+      'Lié au droit {{name}}',
+    );
     expect(fr.Pages.Features.Detail.Timeline.Stage).toEqual({
       created: 'Créée à l’étape',
       movedFrom: 'Passée de l’étape',

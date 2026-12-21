@@ -22,6 +22,17 @@ export type TargetChange =
   | 'changed'
   | 'removed';
 
+/**
+ * What happened to a link, as the screen words it. The API's set of actions is open, and the
+ * one a build does not know reads as a change.
+ */
+export type LinkChange =
+  | 'linked'
+  | 'unlinked'
+  | 'deleted'
+  | 'roleChanged'
+  | 'changed';
+
 type TimelineRowKind =
   | { kind: 'created'; stage: FeatureStage }
   | {
@@ -35,6 +46,18 @@ type TimelineRowKind =
       from: FeatureTarget | null;
       kind: 'target';
       to: FeatureTarget | null;
+    }
+  | {
+      action: LinkChange;
+      kind: 'flagLink';
+      /** The flag's name when the fact happened. */
+      name: string;
+    }
+  | {
+      action: LinkChange;
+      kind: 'entitlementLink';
+      /** The entitlement's name when the fact happened. */
+      name: string;
     }
   | { kind: 'other' };
 
@@ -118,12 +141,55 @@ function stageRowOf(
   };
 }
 
+const LINK_CHANGES: Record<string, LinkChange> = {
+  DELETED: 'deleted',
+  LINKED: 'linked',
+  ROLE_CHANGED: 'roleChanged',
+  UNLINKED: 'unlinked',
+};
+
+// The name an entry kept for what it linked, or its slug when the name is blank.
+function linkedName({ name, slug }: { name: string; slug: string }): string {
+  return name.trim() ? name : slug;
+}
+
+function linkChangeOf(action: string, allowed: readonly LinkChange[]) {
+  const change = Object.hasOwn(LINK_CHANGES, action)
+    ? LINK_CHANGES[action]
+    : undefined;
+
+  return change && allowed.includes(change) ? change : 'changed';
+}
+
 function rowKindOf(entry: FeatureHistoryEntry): TimelineRowKind {
   if (entry.kind === 'STAGE' && entry.stage) {
     return stageRowOf(entry.stage);
   }
   if (entry.kind === 'TARGET' && entry.target) {
     return targetRowOf(entry.target);
+  }
+  if (entry.kind === 'FLAG_LINK' && entry.flagLink) {
+    return {
+      action: linkChangeOf(entry.flagLink.action, [
+        'linked',
+        'unlinked',
+        'deleted',
+        'roleChanged',
+      ]),
+      kind: 'flagLink',
+      name: linkedName(entry.flagLink.flag),
+    };
+  }
+  if (entry.kind === 'ENTITLEMENT_LINK' && entry.entitlementLink) {
+    return {
+      action: linkChangeOf(entry.entitlementLink.action, [
+        'linked',
+        'unlinked',
+        'deleted',
+      ]),
+      kind: 'entitlementLink',
+      name: linkedName(entry.entitlementLink.entitlement),
+    };
   }
 
   return { kind: 'other' };
@@ -133,9 +199,10 @@ function rowKindOf(entry: FeatureHistoryEntry): TimelineRowKind {
  * What a row of the timeline shows for an entry of the history. A change of stage is the
  * creation (it left no stage) or a move between two stages, with the Release it came with
  * and the note it was given. A change of target is set, postponed, brought forward,
- * changed or removed, and carries both targets. Any other kind, one the API records later
- * than this build, and an entry without what its kind says it holds, is a row with its date
- * and its author and nothing the screen could word.
+ * changed or removed, and carries both targets. A change of a link to a feature flag or to
+ * an entitlement says what happened to it and the name of what it links. Any other kind, one
+ * the API records later than this build, and an entry without what its kind says it holds,
+ * is a row with its date and its author and nothing the screen could word.
  */
 export function toTimelineRow(entry: FeatureHistoryEntry): TimelineRow {
   const row = rowKindOf(entry);

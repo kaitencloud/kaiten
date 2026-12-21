@@ -20,7 +20,7 @@ type FeatureTimelineCardProps = {
 };
 
 /**
- * The history of a Feature in a card of its page: each change of stage and of target, newest
+ * The history of a Feature in a card of its page: each change of stage, of target and of links, newest
  * first, a page at a time. The card reads its own feed, so a refusal of it leaves the rest of
  * the page as it is. It draws the four states of a feed: a skeleton while the first page is
  * on the way, the refusal with the API's words and a Retry, the empty state, and the entries

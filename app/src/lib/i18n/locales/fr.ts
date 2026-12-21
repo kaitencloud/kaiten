@@ -4448,7 +4448,7 @@ export default {
         Timeline: {
           title: 'Chronologie',
           description:
-            'Chaque changement d’étape et de cible, du plus récent au plus ancien.',
+            'Chaque changement d’étape, de cible et de liens, du plus récent au plus ancien.',
           loading: 'Chargement de la chronologie',
           loadMore: 'Charger plus',
           loadedMore_one:
@@ -4461,7 +4461,7 @@ export default {
           Empty: {
             title: 'Rien d’enregistré pour l’instant',
             description:
-              'Chaque changement d’étape et de cible est consigné ici, avec son auteur.',
+              'Chaque changement d’étape, de cible et de liens est consigné ici, avec son auteur.',
           },
           by: 'par {{name}}',
           withRelease: 'avec la release',
@@ -4479,6 +4479,19 @@ export default {
             removed: 'Cible retirée',
             was: 'était',
             becoming: 'devenant',
+          },
+          FlagLink: {
+            linked: 'Lié au flag {{name}}',
+            unlinked: 'Lien avec le flag {{name}} retiré',
+            deleted: 'Flag {{name}} supprimé alors qu’il était lié',
+            roleChanged: 'Rôle modifié sur le flag {{name}}',
+            changed: 'Lien avec le flag {{name}} modifié',
+          },
+          EntitlementLink: {
+            linked: 'Lié au droit {{name}}',
+            unlinked: 'Lien avec le droit {{name}} retiré',
+            deleted: 'Droit {{name}} supprimé alors qu’il était lié',
+            changed: 'Lien avec le droit {{name}} modifié',
           },
         },
       },
@@ -9095,6 +9108,10 @@ export default {
         FEATURE_FLAG_DELETED: 'Feature flag supprimé',
         FEATURE_FLAG_EVALUATED: 'Feature flag évalué',
         FEATURE_FLAG_UPDATED: 'Feature flag mis à jour',
+        FEATURE_LINKED_ENTITLEMENTS_CHANGED:
+          'Droits liés à la fonctionnalité modifiés',
+        FEATURE_LINKED_FLAGS_CHANGED:
+          'Feature flags liés à la fonctionnalité modifiés',
         FEATURE_STAGE_CHANGED: 'Étape de la fonctionnalité modifiée',
         FEATURE_TARGET_CHANGED: 'Cible de la fonctionnalité modifiée',
         FEATURE_UPDATED: 'Fonctionnalité mise à jour',

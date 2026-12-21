@@ -432,8 +432,16 @@ export class FeatureCatalogDriver extends FilterToolbarDriver {
     return this.timeline().getByRole('listitem');
   }
 
-  /** The entries of one kind: `created`, `moved`, `target` or `other`. */
-  entriesOfKind(kind: 'created' | 'moved' | 'target' | 'other'): Locator {
+  /** The entries of one kind: `created`, `moved`, `target`, `flagLink`, `entitlementLink` or `other`. */
+  entriesOfKind(
+    kind:
+      | 'created'
+      | 'moved'
+      | 'target'
+      | 'flagLink'
+      | 'entitlementLink'
+      | 'other',
+  ): Locator {
     return this.timeline().locator(`li[data-kind="${kind}"]`);
   }
 

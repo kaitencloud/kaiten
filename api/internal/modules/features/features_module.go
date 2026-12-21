@@ -1,6 +1,7 @@
 // Package features is the feature catalogue: the capabilities of a vendor's
 // product, each declared once at a stage of its lifecycle, with an optional
-// target, flat tags, and a history of every change of stage and of target.
+// target, flat tags, its links to feature flags and to entitlements, and a
+// history of every change of stage, of target and of those links.
 package features
 
 import (

@@ -228,17 +228,108 @@ describe('toTimelineRow, for a change of target', () => {
   });
 });
 
-describe('toTimelineRow, for what the screen does not know', () => {
-  it.each(['FLAG_LINK', 'ENTITLEMENT_LINK', 'CARRIED'] as const)(
-    'reads %s, a kind the API lists and records later, as a row with its date and its author alone',
-    (kind) => {
-      expect(
-        toTimelineRow(
-          buildFeatureHistoryEntry({ by: ADA, id: 'entry-1', kind, occurredAt: AT }),
-        ),
-      ).toEqual({ by: ADA, id: 'entry-1', kind: 'other', occurredAt: AT });
+const flagEntry = (
+  action: NonNullable<FeatureHistoryEntry['flagLink']>['action'],
+  flag: { name?: string; slug?: string } = {},
+  role: { from?: 'GATING' | null; to?: 'ROLLOUT' | null } = {},
+) =>
+  buildFeatureHistoryEntry({
+    by: ADA,
+    flagLink: {
+      action,
+      flag: { id: 'flag-1', name: 'New dashboard', slug: 'new-dashboard', ...flag },
+      fromRole: role.from ?? null,
+      role: role.to ?? null,
     },
-  );
+    id: 'entry-1',
+    occurredAt: AT,
+  });
+
+const entitlementEntry = (
+  action: string,
+  entitlement: { name?: string; slug?: string } = {},
+) =>
+  buildFeatureHistoryEntry({
+    by: ADA,
+    entitlementLink: {
+      action: action as 'LINKED',
+      entitlement: { id: 'ent-1', name: 'Seats', slug: 'seats', ...entitlement },
+    },
+    id: 'entry-1',
+    occurredAt: AT,
+  });
+
+describe('toTimelineRow, for a change of a link', () => {
+  it.each([
+    ['LINKED', 'linked'],
+    ['UNLINKED', 'unlinked'],
+    ['DELETED', 'deleted'],
+    ['ROLE_CHANGED', 'roleChanged'],
+  ] as const)('reads %s on a feature flag as %s, with the name the entry kept', (action, change) => {
+    expect(toTimelineRow(flagEntry(action))).toEqual({
+      action: change,
+      by: ADA,
+      id: 'entry-1',
+      kind: 'flagLink',
+      name: 'New dashboard',
+      occurredAt: AT,
+    });
+  });
+
+  it.each([
+    ['LINKED', 'linked'],
+    ['UNLINKED', 'unlinked'],
+    ['DELETED', 'deleted'],
+  ] as const)('reads %s on an entitlement as %s, with the name the entry kept', (action, change) => {
+    expect(toTimelineRow(entitlementEntry(action))).toEqual({
+      action: change,
+      by: ADA,
+      id: 'entry-1',
+      kind: 'entitlementLink',
+      name: 'Seats',
+      occurredAt: AT,
+    });
+  });
+
+  it('reads a flag deleted while linked by the name it had, though its id is gone', () => {
+    const entry = flagEntry('DELETED');
+    entry.flagLink = { ...entry.flagLink!, flag: { ...entry.flagLink!.flag, id: null } };
+
+    expect(toTimelineRow(entry)).toMatchObject({ action: 'deleted', name: 'New dashboard' });
+  });
+
+  it('reads an action this build does not know as a change, and a role change of an entitlement too', () => {
+    expect(toTimelineRow(flagEntry('PAUSED' as never))).toMatchObject({ action: 'changed' });
+    expect(toTimelineRow(entitlementEntry('ROLE_CHANGED'))).toMatchObject({ action: 'changed' });
+    expect(toTimelineRow(entitlementEntry('toString'))).toMatchObject({ action: 'changed' });
+  });
+
+  it('falls back to the slug when the entry holds no name', () => {
+    expect(toTimelineRow(flagEntry('LINKED', { name: '  ' }))).toMatchObject({
+      name: 'new-dashboard',
+    });
+    expect(toTimelineRow(entitlementEntry('LINKED', { name: '' }))).toMatchObject({
+      name: 'seats',
+    });
+  });
+
+  it('reads an entry of a link kind that holds no link as a row with its date and its author alone', () => {
+    for (const kind of ['FLAG_LINK', 'ENTITLEMENT_LINK'] as const) {
+      expect(
+        toTimelineRow(buildFeatureHistoryEntry({ by: ADA, id: 'entry-1', kind, occurredAt: AT })),
+      ).toEqual({ by: ADA, id: 'entry-1', kind: 'other', occurredAt: AT });
+    }
+  });
+});
+
+describe('toTimelineRow, for what the screen does not know', () => {
+  it('reads CARRIED, a kind the API lists and records later, as a row with its date and its author alone', () => {
+    expect(
+      toTimelineRow(
+        buildFeatureHistoryEntry({ by: ADA, id: 'entry-1', kind: 'CARRIED', occurredAt: AT }),
+      ),
+    ).toEqual({ by: ADA, id: 'entry-1', kind: 'other', occurredAt: AT });
+  });
 
   it('reads a kind this build has never heard of the same way', () => {
     const entry = {

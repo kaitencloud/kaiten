@@ -86,11 +86,14 @@ export function buildFeature({
 /**
  * Build one entry of a Feature's history: a change of stage (`stage`, with the
  * stage it leaves, null on the entry that created the Feature, and the Release
- * it came with), a change of target (`target`, null on a side with none) or, for
- * a kind nothing records yet (CARRIED, FLAG_LINK, ENTITLEMENT_LINK), neither.
+ * it came with), a change of target (`target`, null on a side with none), a
+ * change of a link to a feature flag (`flagLink`) or to an entitlement
+ * (`entitlementLink`) or, for a kind nothing records yet (CARRIED), none of them.
  */
 export function buildFeatureHistoryEntry({
   by = TEST_USER,
+  entitlementLink,
+  flagLink,
   id,
   kind,
   note,
@@ -99,18 +102,30 @@ export function buildFeatureHistoryEntry({
   target,
 }: {
   by?: User;
+  entitlementLink?: FeatureHistoryEntry['entitlementLink'];
+  flagLink?: FeatureHistoryEntry['flagLink'];
   id: string;
-  /** Left out, it is STAGE with a `stage`, TARGET with a `target`. */
+  /** Left out, it is the kind of the member given: STAGE with a `stage`, TARGET with a `target`, FLAG_LINK with a `flagLink`, ENTITLEMENT_LINK with an `entitlementLink`. */
   kind?: FeatureHistoryEntry['kind'];
   note?: string;
   occurredAt?: string;
   stage?: { from: Stage | null; release?: FeatureRelease; to: Stage };
   target?: { from: FeatureTarget | null; to: FeatureTarget | null };
 }): FeatureHistoryEntry {
-  const entryKind = kind ?? (stage ? 'STAGE' : target ? 'TARGET' : undefined);
+  const entryKind =
+    kind ??
+    (stage
+      ? 'STAGE'
+      : target
+        ? 'TARGET'
+        : flagLink
+          ? 'FLAG_LINK'
+          : entitlementLink
+            ? 'ENTITLEMENT_LINK'
+            : undefined);
   if (entryKind === undefined) {
     throw new Error(
-      'buildFeatureHistoryEntry: an entry with neither a stage nor a target needs its kind',
+      'buildFeatureHistoryEntry: an entry with none of a stage, a target and a link needs its kind',
     );
   }
 
@@ -122,6 +137,8 @@ export function buildFeatureHistoryEntry({
     occurredAt,
     ...(stage ? { stage } : {}),
     ...(target ? { target } : {}),
+    ...(flagLink ? { flagLink } : {}),
+    ...(entitlementLink ? { entitlementLink } : {}),
   };
 }
 

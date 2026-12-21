@@ -11,6 +11,7 @@ import { formatDateTime } from '@/lib/detail';
 import { cn } from '@/lib/utils';
 import { authorNameOf } from '../../utils/feature-author';
 import type {
+  LinkChange,
   TargetChange,
   TimelineRow,
 } from '../../utils/feature-timeline-rows';
@@ -21,6 +22,7 @@ type FeatureTimelineEntryProps = {
 };
 
 type TargetRow = Extract<TimelineRow, { kind: 'target' }>;
+type LinkRow = Extract<TimelineRow, { kind: 'entitlementLink' | 'flagLink' }>;
 
 // Written out in full, since no check reads a key built from a value at run time.
 const TARGET_CHANGE_KEYS = {
@@ -30,6 +32,22 @@ const TARGET_CHANGE_KEYS = {
   changed: 'Pages.Features.Detail.Timeline.Target.changed',
   removed: 'Pages.Features.Detail.Timeline.Target.removed',
 } as const satisfies Record<TargetChange, string>;
+
+const FLAG_LINK_KEYS = {
+  linked: 'Pages.Features.Detail.Timeline.FlagLink.linked',
+  unlinked: 'Pages.Features.Detail.Timeline.FlagLink.unlinked',
+  deleted: 'Pages.Features.Detail.Timeline.FlagLink.deleted',
+  roleChanged: 'Pages.Features.Detail.Timeline.FlagLink.roleChanged',
+  changed: 'Pages.Features.Detail.Timeline.FlagLink.changed',
+} as const satisfies Record<LinkChange, string>;
+
+const ENTITLEMENT_LINK_KEYS = {
+  linked: 'Pages.Features.Detail.Timeline.EntitlementLink.linked',
+  unlinked: 'Pages.Features.Detail.Timeline.EntitlementLink.unlinked',
+  deleted: 'Pages.Features.Detail.Timeline.EntitlementLink.deleted',
+  roleChanged: 'Pages.Features.Detail.Timeline.EntitlementLink.changed',
+  changed: 'Pages.Features.Detail.Timeline.EntitlementLink.changed',
+} as const satisfies Record<LinkChange, string>;
 
 // The marker sits on the rail in a box of its own, so that a dot and a glyph line up.
 const MARKER_BOX = 'flex size-6 shrink-0 items-center justify-center';
@@ -58,6 +76,8 @@ function TimelineMarker({ row }: { row: TimelineRow }) {
           <Target className="size-3.5" />
         </span>
       );
+    case 'flagLink':
+    case 'entitlementLink':
     case 'other':
       return (
         <span aria-hidden className={MARKER_BOX}>
@@ -124,10 +144,17 @@ function TargetSentence({ row }: { row: TargetRow }) {
   );
 }
 
+function LinkSentence({ row }: { row: LinkRow }) {
+  const { t } = useTranslation();
+  const keys = row.kind === 'flagLink' ? FLAG_LINK_KEYS : ENTITLEMENT_LINK_KEYS;
+
+  return <p className="text-sm">{t(keys[row.action], { name: row.name })}</p>;
+}
+
 function StageSentence({
   row,
 }: {
-  row: Exclude<TimelineRow, { kind: 'target' | 'other' }>;
+  row: Extract<TimelineRow, { kind: 'created' | 'moved' }>;
 }) {
   const { t } = useTranslation();
 
@@ -157,6 +184,9 @@ function TimelineSentence({ row }: { row: TimelineRow }): ReactNode {
       return <StageSentence row={row} />;
     case 'target':
       return <TargetSentence row={row} />;
+    case 'flagLink':
+    case 'entitlementLink':
+      return <LinkSentence row={row} />;
     case 'other':
       return null;
   }
@@ -194,8 +224,8 @@ function TimelineByLine({ row }: { row: TimelineRow }) {
 /**
  * One entry of the timeline: a marker on the rail, the date and what happened, then who did
  * it and the note it was given. A stage entry is marked by the fill of the stage it reached,
- * a target entry by a glyph, and any other kind by a neutral dot with its date and its
- * author alone. The rail is drawn from each marker to the next entry.
+ * a target entry by a glyph, a change of a link by a neutral dot and a sentence that names
+ * what it links, and any other kind by a neutral dot with its date and its author alone. The rail is drawn from each marker to the next entry.
  */
 export function FeatureTimelineEntry({ row }: FeatureTimelineEntryProps) {
   const { i18n, t } = useTranslation();
