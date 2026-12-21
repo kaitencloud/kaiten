@@ -147,4 +147,23 @@ func TestLedgerOnCoreDatabase(t *testing.T) {
 			"connectionKind": "OAUTH", "reason": reasonRefreshRefused,
 		}}, lossEvents(t, pool, org))
 	})
+
+	t.Run("a deletion rolled back keeps the record, a committed one removes it", func(t *testing.T) {
+		failure := errors.New("vault down")
+		err := l.Locked(ctx, org, func(ctx context.Context) error {
+			require.NoError(t, l.Delete(ctx, org))
+			return failure
+		})
+		require.ErrorIs(t, err, failure)
+		_, found, err := l.Record(ctx, org)
+		require.NoError(t, err)
+		require.True(t, found, "what is still to forget stays marked")
+
+		for range 2 {
+			require.NoError(t, l.Locked(ctx, org, func(ctx context.Context) error { return l.Delete(ctx, org) }))
+		}
+		_, found, err = l.Record(ctx, org)
+		require.NoError(t, err)
+		require.False(t, found)
+	})
 }

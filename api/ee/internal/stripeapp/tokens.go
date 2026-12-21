@@ -3,6 +3,7 @@ package stripeapp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -55,6 +56,8 @@ type ledger interface {
 	// MarkLost marks the connection LOST and announces it, in the
 	// transaction Locked runs; once per loss.
 	MarkLost(ctx context.Context, organizationID uuid.UUID, reason string) error
+	// Delete deletes the record, in the transaction Locked runs.
+	Delete(ctx context.Context, organizationID uuid.UUID) error
 }
 
 // tokenVault is where the token set is kept.
@@ -62,6 +65,8 @@ type tokenVault interface {
 	// Read answers the set; found is false when there is none.
 	Read(ctx context.Context, organizationID uuid.UUID) (set tokenSet, found bool, err error)
 	Write(ctx context.Context, organizationID uuid.UUID, set tokenSet) error
+	// Delete deletes the set; none is no error.
+	Delete(ctx context.Context, organizationID uuid.UUID) error
 }
 
 // Tokens is the Cloud edition's OAuth token store (CR-003 §5): the
@@ -76,6 +81,9 @@ type tokenVault interface {
 //   - A lost connection is a state: a refresh Stripe refuses, or a refreshed
 //     pair that cannot be saved, marks the record LOST, once, and every call
 //     after answers connection_lost without calling Stripe.
+//   - A connection the settings no longer describe is forgotten: its tokens
+//     and its record are deleted when a key replaces it or the settings are
+//     deleted (CR-003 §6).
 type Tokens struct {
 	cfg    Config
 	ledger ledger
@@ -114,6 +122,20 @@ func (t *Tokens) Renew(ctx context.Context, organizationID uuid.UUID, rejected s
 		return "", err
 	}
 	return t.refresh(ctx, organizationID, rec, rejected)
+}
+
+// Forget implements stripe.OAuthTokens. Under the refresh lock, so that no
+// refresh writes the tokens back, the tokens go first and the record last: a
+// failure leaves the record, and the next settings write or deletion forgets
+// again. The tokens are deleted even without a record, which a failed
+// exchange may leave them without.
+func (t *Tokens) Forget(ctx context.Context, organizationID uuid.UUID) error {
+	return t.ledger.Locked(ctx, organizationID, func(ctx context.Context) error {
+		if err := t.vault.Delete(ctx, organizationID); err != nil {
+			return fmt.Errorf("stripe app: delete the OAuth tokens: %w", err)
+		}
+		return t.ledger.Delete(ctx, organizationID)
+	})
 }
 
 // active is the organization's record, when its connection is usable.

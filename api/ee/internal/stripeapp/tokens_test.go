@@ -59,13 +59,22 @@ func (l *memLedger) MarkLost(_ context.Context, org uuid.UUID, reason string) er
 	return nil
 }
 
-// memVault is a token vault in memory that can refuse its writes and reads.
+func (l *memLedger) Delete(_ context.Context, org uuid.UUID) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.records, org)
+	return nil
+}
+
+// memVault is a token vault in memory that can refuse its writes, reads and
+// deletions.
 type memVault struct {
-	mu        sync.Mutex
-	sets      map[uuid.UUID]tokenSet
-	writes    int
-	failWrite bool
-	failRead  bool
+	mu         sync.Mutex
+	sets       map[uuid.UUID]tokenSet
+	writes     int
+	failWrite  bool
+	failRead   bool
+	failDelete bool
 }
 
 func (v *memVault) Read(_ context.Context, org uuid.UUID) (tokenSet, bool, error) {
@@ -87,6 +96,24 @@ func (v *memVault) Write(_ context.Context, org uuid.UUID, set tokenSet) error {
 	}
 	v.sets[org] = set
 	return nil
+}
+
+func (v *memVault) Delete(_ context.Context, org uuid.UUID) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.failDelete {
+		return errors.New("vault: connection refused")
+	}
+	delete(v.sets, org)
+	return nil
+}
+
+// stored reports whether the organization has a token set.
+func (v *memVault) stored(org uuid.UUID) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	_, found := v.sets[org]
+	return found
 }
 
 // tokenServer is Stripe's POST /v1/oauth/token for one connection: it rotates
@@ -355,4 +382,76 @@ func TestModesAreTheConfiguredOnes(t *testing.T) {
 	require.Equal(t, provider.OAuthModes{Live: true, Test: true}, f.tokens.Modes())
 	f.tokens.cfg.Live = Mode{}
 	require.Equal(t, provider.OAuthModes{Live: false, Test: true}, f.tokens.Modes())
+}
+
+// CR-003 §6: once a key replaces the connection, or its settings are deleted,
+// neither its tokens nor its record are left, and nothing announces a loss.
+func TestForgetDeletesTheTokensAndTheRecord(t *testing.T) {
+	f := newFixture(t)
+
+	require.NoError(t, f.tokens.Forget(t.Context(), f.org))
+
+	require.False(t, f.vault.stored(f.org))
+	require.NotContains(t, f.ledger.records, f.org)
+	require.Empty(t, f.ledger.losses[f.org], "a connection replaced or deleted is not lost")
+	_, err := f.tokens.AccessToken(t.Context(), f.org)
+	_, c := code(t, err)
+	require.Equal(t, provider.CodeConnectionLost, c)
+	require.Zero(t, f.stripe.refreshes)
+
+	require.NoError(t, f.tokens.Forget(t.Context(), f.org), "nothing left to forget is no error")
+}
+
+// Tokens a failed exchange left without a record are forgotten too.
+func TestForgetDeletesTokensWithoutARecord(t *testing.T) {
+	f := newFixture(t)
+	delete(f.ledger.records, f.org)
+
+	require.NoError(t, f.tokens.Forget(t.Context(), f.org))
+
+	require.False(t, f.vault.stored(f.org))
+}
+
+// The record goes last: a forget that failed leaves it, and the next one
+// deletes both.
+func TestAFailedForgetKeepsTheRecord(t *testing.T) {
+	f := newFixture(t)
+	f.vault.failDelete = true
+
+	require.Error(t, f.tokens.Forget(t.Context(), f.org))
+	require.Contains(t, f.ledger.records, f.org)
+	require.True(t, f.vault.stored(f.org))
+
+	f.vault.failDelete = false
+	require.NoError(t, f.tokens.Forget(t.Context(), f.org))
+	require.False(t, f.vault.stored(f.org))
+	require.NotContains(t, f.ledger.records, f.org)
+}
+
+// Forget waits for a refresh holding the lock, so the pair the refresh saves
+// is not left behind.
+func TestForgetWaitsForARefreshInProgress(t *testing.T) {
+	f := newFixture(t)
+	locked, release := make(chan struct{}), make(chan struct{})
+	refreshed := make(chan error, 1)
+	go func() {
+		refreshed <- f.ledger.Locked(t.Context(), f.org, func(ctx context.Context) error {
+			close(locked)
+			<-release
+			return f.vault.Write(ctx, f.org, tokenSet{AccessToken: "ek_test_1", RefreshToken: "rt_1", AccessTokenExpiresAt: f.now.Add(time.Hour)})
+		})
+	}()
+	<-locked
+	forgot := make(chan error, 1)
+	go func() { forgot <- f.tokens.Forget(t.Context(), f.org) }()
+
+	select {
+	case <-forgot:
+		t.Fatal("Forget ran while a refresh held the lock")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	require.NoError(t, <-refreshed)
+	require.NoError(t, <-forgot)
+	require.False(t, f.vault.stored(f.org), "the refreshed pair is forgotten too")
 }

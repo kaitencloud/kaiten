@@ -12,6 +12,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteOrganizationConnectorOAuth = `-- name: DeleteOrganizationConnectorOAuth :exec
+DELETE FROM organization_connector_oauth
+WHERE organization_id = $1
+  AND connector_name = $2
+`
+
+type DeleteOrganizationConnectorOAuthParams struct {
+	OrganizationID uuid.UUID `json:"organization_id"`
+	ConnectorName  string    `json:"connector_name"`
+}
+
+// The record of an OAuth connection the connector's settings no longer
+// describe (CR-003 §6): a key replaced it, or the settings were deleted. The
+// Cloud edition's token store deletes it once the tokens are gone, so that a
+// record left by a failure marks what is still to forget.
+func (q *Queries) DeleteOrganizationConnectorOAuth(ctx context.Context, arg DeleteOrganizationConnectorOAuthParams) error {
+	_, err := q.db.Exec(ctx, deleteOrganizationConnectorOAuth, arg.OrganizationID, arg.ConnectorName)
+	return err
+}
+
 const getOrganizationConnectorOAuth = `-- name: GetOrganizationConnectorOAuth :one
 SELECT organization_id, connector_name, external_account_id, livemode, status,
        lost_at, lost_reason, connected_at

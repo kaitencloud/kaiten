@@ -24,6 +24,8 @@ type tokens struct {
 	renewErr   error
 	asked      []uuid.UUID
 	rejections []string
+	forgotten  []uuid.UUID
+	forgetErr  error
 	modes      provider.OAuthModes
 }
 
@@ -45,6 +47,13 @@ func (s *tokens) Renew(_ context.Context, _ uuid.UUID, rejected string) (string,
 	}
 	s.current = s.next
 	return s.current, nil
+}
+
+func (s *tokens) Forget(_ context.Context, organizationID uuid.UUID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.forgotten = append(s.forgotten, organizationID)
+	return s.forgetErr
 }
 
 var lost = &provider.Error{Class: provider.ClassNotConnected, Code: "connection_lost", Message: "the Stripe connection is lost"}
@@ -188,6 +197,18 @@ func TestOAuthIsOfferedInTheTokenSourcesModes(t *testing.T) {
 	require.Equal(t, provider.OAuthModes{}, stripe.New(stripe.Options{}).Capabilities().OAuth, "Community offers none")
 	offered := stripe.New(stripe.Options{OAuth: &tokens{modes: provider.OAuthModes{Test: true}}})
 	require.Equal(t, provider.OAuthModes{Test: true}, offered.Capabilities().OAuth)
+}
+
+// The adapter forgets an organization's OAuth connection through its token
+// source; with none, as in Core, there is nothing to forget.
+func TestForgetOAuth(t *testing.T) {
+	source := &tokens{forgetErr: errors.New("vault: connection refused")}
+	f := oauthFixture(t, source)
+
+	require.ErrorIs(t, f.adapter.ForgetOAuth(f.ctx, f.ref.OrganizationID), source.forgetErr)
+	require.Equal(t, []uuid.UUID{f.ref.OrganizationID}, source.forgotten)
+
+	require.NoError(t, oauthFixture(t, nil).adapter.ForgetOAuth(f.ctx, f.ref.OrganizationID))
 }
 
 func TestParseTellsTheConnectionKind(t *testing.T) {

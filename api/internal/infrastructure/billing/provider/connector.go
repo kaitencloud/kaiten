@@ -47,6 +47,15 @@ type AccountVerifier interface {
 	SameAccount(ctx context.Context, ref Ref, externalCustomerID string) (bool, error)
 }
 
+// OAuthForgetter is implemented by an adapter whose connections can be made
+// through OAuth. ForgetOAuth deletes what an organization's OAuth connection
+// keeps beside the connector's settings, its tokens and its record, once the
+// settings no longer describe one (CR-003 §6). It does nothing when there is
+// nothing to forget, so it can run again after a failure.
+type OAuthForgetter interface {
+	ForgetOAuth(ctx context.Context, organizationID uuid.UUID) error
+}
+
 // ParsedSettings are a connector's stored settings as billing uses them.
 type ParsedSettings struct {
 	// Settings is the adapter's Ref.Settings. Never logged.

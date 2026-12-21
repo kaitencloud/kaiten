@@ -177,6 +177,12 @@ func (h *UseCase) Execute(ctx context.Context, connectorName string, body schema
 	if err := h.write(ctx, user.OrganizationID, normalizedName, settings, stored, readOnlyFields); err != nil {
 		return nil, err
 	}
+	// What the connector clears once its settings changed (a credential the
+	// new settings replaced) comes after the write: a refused or failed
+	// write must leave the old connection whole.
+	if err := h.deps.Hooks.For(normalizedName).SettingsStored(ctx, user.OrganizationID, settings); err != nil {
+		return nil, err
+	}
 
 	updatedSettings, err := h.store.Get(ctx, user.OrganizationID, normalizedName)
 	if err != nil {

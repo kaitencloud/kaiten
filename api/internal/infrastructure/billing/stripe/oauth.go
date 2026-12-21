@@ -34,6 +34,20 @@ type OAuthTokens interface {
 	// Modes are the modes this deployment offers the connection in: the
 	// ones its Stripe App is configured for.
 	Modes() provider.OAuthModes
+	// Forget deletes the organization's tokens and its connection's record,
+	// once the connector's settings no longer describe an OAUTH connection
+	// (CR-003 §6). It cannot revoke the tokens: the app stays installed in
+	// the Stripe account. Nothing to forget is no error.
+	Forget(ctx context.Context, organizationID uuid.UUID) error
+}
+
+// ForgetOAuth implements provider.OAuthForgetter. Without a token source
+// there is no OAuth connection to forget.
+func (a *Adapter) ForgetOAuth(ctx context.Context, organizationID uuid.UUID) error {
+	if a.opts.OAuth == nil {
+		return nil
+	}
+	return a.opts.OAuth.Forget(ctx, organizationID)
 }
 
 // defaultHTTPTimeout is stripe-go's own default, kept for the client the

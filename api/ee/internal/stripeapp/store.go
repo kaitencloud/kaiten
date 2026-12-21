@@ -116,6 +116,13 @@ func (l *pgLedger) MarkLost(ctx context.Context, organizationID uuid.UUID, reaso
 	}, nil))
 }
 
+// Delete deletes the record, in the transaction Locked runs.
+func (l *pgLedger) Delete(ctx context.Context, organizationID uuid.UUID) error {
+	return l.queries(ctx).DeleteOrganizationConnectorOAuth(ctx, connectorsdb.DeleteOrganizationConnectorOAuthParams{
+		OrganizationID: organizationID, ConnectorName: l.connector,
+	})
+}
+
 // vaultTokens keeps the token set at <base>/<org>/<connector>/oauth, beside
 // the connector's settings and never inside them: a settings write rewrites
 // the settings, and would put back a refresh token Stripe already killed.
@@ -165,4 +172,12 @@ func (v *vaultTokens) Write(ctx context.Context, organizationID uuid.UUID, set t
 		vaultAccessToken: set.AccessToken, vaultRefreshToken: set.RefreshToken,
 		vaultExpiresAt: set.AccessTokenExpiresAt.UTC().Format(time.RFC3339Nano),
 	})
+}
+
+func (v *vaultTokens) Delete(ctx context.Context, organizationID uuid.UUID) error {
+	c, err := v.client(organizationID)
+	if err != nil {
+		return err
+	}
+	return c.DeleteSecret(ctx)
 }
