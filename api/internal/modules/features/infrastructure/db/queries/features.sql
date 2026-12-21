@@ -83,7 +83,11 @@ WHERE f.organization_id = sqlc.arg(organization_id)
 -- One page of the organization's Features, newest first, with GetFeature's
 -- deletion rule and authors. An empty stages list keeps every stage, ARCHIVED
 -- included; tags keeps the Features carrying every one of them, and the empty
--- list is contained in every list. Fetched one row past the page.
+-- list is contained in every list. flag_slug and entitlement_slug keep the
+-- Features that have a live link to the flag, and to the entitlement, of that
+-- slug in the organization: an unknown slug matches no Feature, and an ended
+-- link matches none. Each is read through the object's own row, so a renamed
+-- object is found by its new slug. Fetched one row past the page.
 SELECT sqlc.embed(f),
        (NOT EXISTS (SELECT 1
                     FROM feature_history h
@@ -99,6 +103,22 @@ FROM feature f
 WHERE f.organization_id = sqlc.arg(organization_id)
   AND (cardinality(sqlc.arg(stages)::text[]) = 0 OR f.stage::text = ANY (sqlc.arg(stages)::text[]))
   AND f.tags @> sqlc.arg(tags)::text[]
+  AND (sqlc.narg(flag_slug)::text IS NULL OR EXISTS (SELECT 1
+                                                     FROM feature_flag_link fl
+                                                       INNER JOIN feature_flags ff
+                                                         ON ff.id = fl.flag_id AND ff.organization_id = fl.organization_id
+                                                     WHERE fl.organization_id = f.organization_id
+                                                       AND fl.feature_id = f.id
+                                                       AND fl.ended_at IS NULL
+                                                       AND ff.slug = sqlc.narg(flag_slug)::text))
+  AND (sqlc.narg(entitlement_slug)::text IS NULL OR EXISTS (SELECT 1
+                                                            FROM feature_entitlement_link el
+                                                              INNER JOIN entitlement en
+                                                                ON en.id = el.entitlement_id AND en.organization_id = el.organization_id
+                                                            WHERE el.organization_id = f.organization_id
+                                                              AND el.feature_id = f.id
+                                                              AND el.ended_at IS NULL
+                                                              AND en.slug = sqlc.narg(entitlement_slug)::text))
   AND (sqlc.narg(cursor_at)::timestamp IS NULL
     OR (f.created_at, f.id) < (sqlc.narg(cursor_at)::timestamp, sqlc.narg(cursor_id)::uuid))
 ORDER BY f.created_at DESC, f.id DESC
@@ -163,3 +183,43 @@ SELECT r.id, r.slug, r.version
 FROM release r
 WHERE r.organization_id = sqlc.arg(organization_id)
   AND r.slug = sqlc.arg(slug);
+
+
+-- name: CountInstancesGrantedLinkedEntitlements :one
+-- The definition of "granted" for a Feature's linked entitlements: how many
+-- Instances of the organization are granted at least one entitlement the
+-- Feature has a live link to, each counted once.
+--
+-- Granted is read from instance_effective_entitlement, where the licence, the
+-- add-ons, the voucher boosts and the entitlement exceptions are already
+-- combined, and never from license_entitlement. A row exists for the Instance
+-- and the entitlement when the licence, an attached add-on or an exception in
+-- force grants it; a voucher boost alone gives none. The row then counts when:
+--   - a BOOLEAN is true;
+--   - a NUMBER, AI credits included, leaves something to use: unlimited (-1),
+--     a limit above zero, or a limit of zero with an overage allowed (an
+--     overage percent other than 0, which is the hard limit);
+--   - a CONFIG is present.
+-- Usage, the licence's state and term, the subscription and the Instance's
+-- status are not read: an Instance on an archived or a draft licence counts.
+-- Every cast sits in a CASE on the value's type, since SQL does not promise to
+-- skip a cast the other branch makes impossible.
+SELECT count(DISTINCT iee.instance_id)::integer AS instances
+FROM feature_entitlement_link l
+  INNER JOIN instance_effective_entitlement iee
+    ON iee.organization_id = l.organization_id AND iee.entitlement_id = l.entitlement_id
+WHERE l.organization_id = sqlc.arg(organization_id)
+  AND l.feature_id = sqlc.arg(feature_id)
+  AND l.ended_at IS NULL
+  AND CASE
+        WHEN iee.entitlement_type = 'BOOLEAN' THEN
+          COALESCE(CASE WHEN iee.value->>'type' = 'boolean' THEN (iee.value->>'value')::boolean END, FALSE)
+        WHEN iee.entitlement_type IN ('NUMBER', 'NUMBER_AI_CREDIT') THEN
+          COALESCE(CASE WHEN iee.value->>'type' = 'number'
+                        THEN (iee.value->>'value')::numeric = -1
+                          OR (iee.value->>'value')::numeric > 0
+                          OR ((iee.value->>'value')::numeric = 0
+                              AND COALESCE(iee.limit_cap_exceeded_overage_percent, 0) <> 0)
+                   END, FALSE)
+        ELSE iee.value IS NOT NULL
+      END;

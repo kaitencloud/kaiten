@@ -138,6 +138,12 @@ func TestFeatureEvents(t *testing.T) {
 			linkEntitlement(t, "scratch", "storage")
 			require.Equal(t, http.StatusNoContent, call(t, http.MethodDelete, "/features/scratch", nil).StatusCode)
 		}, []kaitenevents.Metadata{events.FeatureCreated, events.FeatureLinkedFlagsChanged, events.FeatureLinkedEntitlementsChanged, events.FeatureDeleted}},
+		{"ArchivingWhileInstancesAreGranted", func(t *testing.T) {
+			newFeature(t, minimal("granted"))
+			linkEntitlement(t, "granted", "seats")
+			newGrantedInstance(t, map[string]anyBody{"seats": number(5)})
+			requireGrantedWarning(t, archive(t, "granted"), 1)
+		}, []kaitenevents.Metadata{events.FeatureCreated, events.FeatureLinkedEntitlementsChanged, events.FeatureStageChanged}},
 	} {
 		t.Run(step.name, func(t *testing.T) {
 			mark := markOutbox(t)
@@ -154,6 +160,9 @@ func TestFeatureEvents(t *testing.T) {
 					require.NotContains(t, strings.ToLower(event.EventType), flagLike)
 				}
 				require.NotContains(t, string(event.Data), "warnings", "a warning is answered once and recorded nowhere")
+				for _, word := range []string{schema.WarningGAWithoutCarrier, schema.WarningArchivedWithGrantedInstances, "instanceCount"} {
+					require.NotContains(t, string(event.Data), word, "a warning is answered once and recorded nowhere")
+				}
 			}
 		})
 	}

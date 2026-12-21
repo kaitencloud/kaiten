@@ -89,14 +89,18 @@ const (
 	// WarningGAWithoutCarrier: the Feature moved to GA, and neither this move
 	// nor any earlier one names the Release it came with.
 	WarningGAWithoutCarrier = "GA_WITHOUT_CARRIER"
+	// WarningArchivedWithGrantedInstances: the Feature moved to ARCHIVED while
+	// Instances are still granted an entitlement it is linked to.
+	WarningArchivedWithGrantedInstances = "ARCHIVED_WITH_GRANTED_INSTANCES"
 )
 
 // FeatureWarning is something a change of stage noticed without refusing
-// it. Members later steps add (the Instances concerned, the Zones) are
-// optional, so the shape only grows.
+// it. Members later steps add (the Zones) are optional, so the shape only
+// grows.
 type FeatureWarning struct {
-	Code    string `json:"code" example:"GA_WITHOUT_CARRIER" doc:"What was noticed. An open set: clients must tolerate a code they do not know. GA_WITHOUT_CARRIER: the Feature moved to GA, and no change of its stage, this one or an earlier one, names the Release it came with (releaseSlug), so nothing records where it is carried. It is avoided by naming the Release with the move to GA; recording where a Feature is carried after the move arrives with a later step of the feature catalogue."`
-	Message string `json:"message" example:"Nothing records where this Feature is carried: no change of its stage names the Release it came with." doc:"The same, as an English sentence"`
+	Code          string `json:"code" example:"GA_WITHOUT_CARRIER" doc:"What was noticed. An open set: clients must tolerate a code they do not know. GA_WITHOUT_CARRIER: the Feature moved to GA, and no change of its stage, this one or an earlier one, names the Release it came with (releaseSlug), so nothing records where it is carried. It is avoided by naming the Release with the move to GA; recording where a Feature is carried after the move arrives with a later step of the feature catalogue. ARCHIVED_WITH_GRANTED_INSTANCES: the Feature moved to ARCHIVED, and Instances of the organization are still granted an entitlement it is linked to (instanceCount says how many)."`
+	Message       string `json:"message" example:"Nothing records where this Feature is carried: no change of its stage names the Release it came with." doc:"The same, as an English sentence"`
+	InstanceCount *int   `json:"instanceCount,omitempty" minimum:"1" example:"12" doc:"With ARCHIVED_WITH_GRANTED_INSTANCES: how many Instances are granted at least one of the entitlements the Feature is linked to, each counted once. An Instance is granted a BOOLEAN entitlement that is true, a NUMBER one that leaves something to use (unlimited, a limit above zero, or a limit of zero with an overage allowed), or a CONFIG one that is set, by its licence, an add-on or an exception in force; its usage, its licence's term and its status are not read."`
 }
 
 // HistoryKind is the kind of fact a history entry records.

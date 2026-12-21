@@ -7167,10 +7167,17 @@ components:
       additionalProperties: false
       properties:
         code:
-          description: "What was noticed. An open set: clients must tolerate a code they do not know. GA_WITHOUT_CARRIER: the Feature moved to GA, and no change of its stage, this one or an earlier one, names the Release it came with (releaseSlug), so nothing records where it is carried. It is avoided by naming the Release with the move to GA; recording where a Feature is carried after the move arrives with a later step of the feature catalogue."
+          description: "What was noticed. An open set: clients must tolerate a code they do not know. GA_WITHOUT_CARRIER: the Feature moved to GA, and no change of its stage, this one or an earlier one, names the Release it came with (releaseSlug), so nothing records where it is carried. It is avoided by naming the Release with the move to GA; recording where a Feature is carried after the move arrives with a later step of the feature catalogue. ARCHIVED_WITH_GRANTED_INSTANCES: the Feature moved to ARCHIVED, and Instances of the organization are still granted an entitlement it is linked to (instanceCount says how many)."
           examples:
             - GA_WITHOUT_CARRIER
           type: string
+        instanceCount:
+          description: "With ARCHIVED_WITH_GRANTED_INSTANCES: how many Instances are granted at least one of the entitlements the Feature is linked to, each counted once. An Instance is granted a BOOLEAN entitlement that is true, a NUMBER one that leaves something to use (unlimited, a limit above zero, or a limit of zero with an overage allowed), or a CONFIG one that is set, by its licence, an add-on or an exception in force; its usage, its licence's term and its status are not read."
+          examples:
+            - 12
+          format: int64
+          minimum: 1
+          type: integer
         message:
           description: The same, as an English sentence
           examples:
@@ -26463,7 +26470,7 @@ paths:
         - featureflags
   /features:
     get:
-      description: "The organization's Features, newest first. Every stage is listed, ARCHIVED included, unless stage narrows the list; tag keeps the Features carrying every tag given. A cursor is refused (400 ListFeatures.InvalidCursor) when it does not decode to a position in this list: a creation date and a Feature id, both set."
+      description: "The organization's Features, newest first. Every stage is listed, ARCHIVED included, unless stage narrows the list; tag keeps the Features carrying every tag given; flag and entitlement keep the Features with a live link to the feature flag, and to the entitlement, of that slug (an ended link does not count, and a slug nothing has gives an empty page). Every filter given must hold. A cursor is refused (400 ListFeatures.InvalidCursor) when it does not decode to a position in this list: a creation date and a Feature id, both set."
       operationId: listFeatures
       parameters:
         - description: "Only the Features at one of these stages; repeat the parameter for several (default: every stage, ARCHIVED included)"
@@ -26498,6 +26505,30 @@ paths:
             type:
               - array
               - "null"
+        - description: "Only the Features with a live link to the feature flag of this slug. A slug no feature flag has narrows the list to nothing: an empty page, not a 404."
+          explode: false
+          in: query
+          name: flag
+          schema:
+            description: "Only the Features with a live link to the feature flag of this slug. A slug no feature flag has narrows the list to nothing: an empty page, not a 404."
+            examples:
+              - new-dashboard
+            maxLength: 100
+            minLength: 2
+            pattern: ^[a-z0-9][a-z0-9-]*[a-z0-9]$
+            type: string
+        - description: "Only the Features with a live link to the entitlement of this slug. A slug no entitlement has narrows the list to nothing: an empty page, not a 404."
+          explode: false
+          in: query
+          name: entitlement
+          schema:
+            description: "Only the Features with a live link to the entitlement of this slug. A slug no entitlement has narrows the list to nothing: an empty page, not a 404."
+            examples:
+              - seats
+            maxLength: 100
+            minLength: 2
+            pattern: ^[a-z0-9][a-z0-9-]*[a-z0-9]$
+            type: string
         - description: Opaque pagination cursor from a previous response's nextCursor
           explode: false
           in: query
