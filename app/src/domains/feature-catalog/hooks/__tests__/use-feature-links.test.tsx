@@ -27,7 +27,7 @@ import {
 import {
   featureLinkedEntitlementsQueryOptions,
   featureLinkedFlagsQueryOptions,
-} from '../../queries';
+} from '../../queries/feature-link-query-options';
 import {
   useLinkFeatureEntitlement,
   useLinkFeatureFlag,

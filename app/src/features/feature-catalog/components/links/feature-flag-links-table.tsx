@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FeatureFlagLink } from '@/api-client';
+import { FeatureFlagRoleField, FlagRoleText } from '@/domains/feature-catalog';
 import {
   type ColumnDef,
   createActionsColumn,
@@ -12,7 +13,6 @@ import {
   FlagCell,
   FlagTypeCell,
 } from './feature-flag-link-cells';
-import { FeatureFlagRoleField, FlagRoleText } from './feature-flag-role-field';
 import { LinkedCell } from './shared/linked-cell';
 import { UnlinkLinkButton } from './shared/unlink-link-button';
 

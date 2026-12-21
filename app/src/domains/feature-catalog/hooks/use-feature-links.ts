@@ -10,7 +10,7 @@ import {
   invalidateFeatureQueries,
   invalidateFlagLink,
 } from '../queries';
-import { linkRefusalOf } from '../utils/feature-link-refusals';
+import { linkRefusalOf } from '../logic/feature-link-refusals';
 
 /** The refusal that says what the screen shows is out of date reads it again, and a Feature that is gone has its page read again too. */
 function useRefreshOnRefusal() {

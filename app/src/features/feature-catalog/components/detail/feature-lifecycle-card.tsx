@@ -1,8 +1,11 @@
 import { useTranslation } from 'react-i18next';
-import { FeatureStageBadge } from '@/domains/feature-catalog';
+import {
+  EMPTY_VALUE,
+  EMPTY_VALUE_CLASS_NAME,
+  FeatureStageBadge,
+} from '@/domains/feature-catalog';
 import { DetailCard } from '@/functionals/detail-card';
 import { formatDate } from '@/lib/detail';
-import { EMPTY_VALUE, EMPTY_VALUE_CLASS_NAME } from '../shared/empty-value';
 import type { FeatureFieldProps } from './feature-detail-fields';
 import { FeatureTargetField } from './feature-target-field';
 

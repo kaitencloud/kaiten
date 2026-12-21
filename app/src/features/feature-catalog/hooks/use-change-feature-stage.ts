@@ -2,12 +2,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { changeFeatureStageMutation } from '@/api-client/@tanstack/react-query.gen';
-import { FEATURE_STAGE_LABEL_KEYS } from '@/domains/feature-catalog';
 import {
-  featureQueryOptions,
+  FEATURE_STAGE_LABEL_KEYS,
   invalidateFeatureHistory,
   invalidateFeatureLists,
-} from '../queries';
+} from '@/domains/feature-catalog';
+import { featureQueryOptions } from '../queries';
 
 /**
  * The change of a Feature's stage. The answer is the Feature after the move, so it goes into

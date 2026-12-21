@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { NO_ROLE } from '../utils/feature-flag-links';
+import { NO_ROLE } from '@/domains/feature-catalog';
 
 // The texts of the refusals of the form, written out in full: no check reads a key built at run
 // time.

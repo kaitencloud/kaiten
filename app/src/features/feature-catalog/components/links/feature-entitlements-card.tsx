@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FeatureEntitlementLink } from '@/api-client';
 import { useAiAccess } from '@/domains/ai-credits';
+import { useFeatureWriteAccess } from '@/domains/feature-catalog';
 import { TableCard } from '@/functionals/table';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import { useFeatureEntitlementLinks } from '../../hooks/use-feature-entitlement-links';
-import { useFeatureWriteAccess } from '../../hooks/use-feature-write-access';
 import { useOrganizationEntitlements } from '../../hooks/use-organization-entitlements';
 import {
   entitlementLinkRows,

@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { featureLinkedEntitlementsQueryOptions } from '../queries';
+import { featureLinkedEntitlementsQueryOptions } from '@/domains/feature-catalog';
 
 /**
  * The links of a Feature to entitlements that the card shows: the live ones, and the ones that

@@ -2,8 +2,8 @@ import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import type { FeatureLinkedEntitlement } from '@/api-client';
 import { Badge } from '@/components/ui/badge';
+import { EMPTY_VALUE, EMPTY_VALUE_CLASS_NAME } from '@/domains/feature-catalog';
 import type { EntitlementLinkRow } from '../../utils/feature-entitlement-links';
-import { EMPTY_VALUE, EMPTY_VALUE_CLASS_NAME } from '../shared/empty-value';
 
 // The labels the entitlements feature gives its types, written out in full: no check reads a key
 // built from a type at run time.

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { getFeatureFlagsQueryKey } from '@/api-client/@tanstack/react-query.gen';
 import { getProblemCode } from '@/domains/billing';
+import { roleBodyOf, useLinkFeatureFlag } from '@/domains/feature-catalog';
 import { useAppForm } from '@/hooks/form';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import {
@@ -13,12 +14,10 @@ import {
   type FeatureFlagLinkValues,
   initialFeatureFlagLinkValues,
 } from '../schemas';
-import { roleBodyOf } from '../utils/feature-flag-links';
 import {
   FLAG_NOT_FOUND,
   placeFlagLinkRefusal,
 } from '../utils/feature-flag-link-refusals';
-import { useLinkFeatureFlag } from './use-feature-links';
 
 type UseLinkFeatureFlagFormOptions = {
   featureSlug: string;

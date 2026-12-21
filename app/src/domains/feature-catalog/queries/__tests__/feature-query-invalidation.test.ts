@@ -7,7 +7,6 @@ import {
 } from '@/api-client/@tanstack/react-query.gen';
 import { allFeaturesOptions } from '@/lib/api/all-pages-query-options';
 import {
-  forgetDeletedFeatureQueries,
   invalidateFeatureHistory,
   invalidateFeatureLists,
   invalidateFeatureQueries,
@@ -132,32 +131,5 @@ describe('when the lists are invalidated while none is on screen', () => {
       queryKey: listFeaturesQueryKey(),
       refetchType: 'all',
     });
-  });
-});
-
-describe('after a Feature is deleted', () => {
-  it('drops the page of the Feature and its history, whatever page size it was read with', () => {
-    const { client, history, one } = filledClient();
-    const other = listFeatureHistoryInfiniteQueryKey({
-      path: { featureSlug: 'dark-mode' },
-      query: { limit: 200 },
-    });
-    client.setQueryData(other, { pageParams: [], pages: [] });
-
-    forgetDeletedFeatureQueries(client, 'dark-mode');
-
-    expect(client.getQueryState(one)).toBeUndefined();
-    expect(client.getQueryState(history)).toBeUndefined();
-    expect(client.getQueryState(other)).toBeUndefined();
-  });
-
-  it('leaves the lists, which the delete marks stale, and another Feature alone', () => {
-    const { client, list, other, otherHistory } = filledClient();
-
-    forgetDeletedFeatureQueries(client, 'dark-mode');
-
-    for (const key of [list, other, otherHistory]) {
-      expect(client.getQueryState(key)).toBeDefined();
-    }
   });
 });

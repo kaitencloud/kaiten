@@ -1,7 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import type { FeatureEntitlementLink } from '@/api-client';
-import { useUnlinkFeatureEntitlement } from '../../hooks/use-feature-links';
-import { UnlinkLinkDialog } from './shared/unlink-link-dialog';
+import {
+  UnlinkLinkDialog,
+  useUnlinkFeatureEntitlement,
+} from '@/domains/feature-catalog';
 
 type UnlinkFeatureEntitlementDialogProps = {
   featureSlug: string;

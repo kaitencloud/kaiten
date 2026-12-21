@@ -1,6 +1,6 @@
 import type { AnyFormApi } from '@tanstack/react-form';
 import { handleBillingProblem, setProblemFieldError } from '@/domains/billing';
-import { FLAG_LINKED_ELSEWHERE } from './feature-link-refusals';
+import { FLAG_LINKED_ELSEWHERE } from '@/domains/feature-catalog';
 
 /** The flag was deleted since the list of flags was read. */
 export const FLAG_NOT_FOUND = 'LinkFeatureToFlag.FlagNotFound';

@@ -2,9 +2,9 @@ import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import type { FeatureFlag } from '@/api-client';
 import { Badge } from '@/components/ui/badge';
+import { EMPTY_VALUE, EMPTY_VALUE_CLASS_NAME } from '@/domains/feature-catalog';
 import { BetaStageLabel } from '@/domains/flag-signals';
 import type { FlagLinkRow } from '../../utils/feature-flag-links';
-import { EMPTY_VALUE, EMPTY_VALUE_CLASS_NAME } from '../shared/empty-value';
 
 // Written out in full: no check reads a key built from a type or an ending at run time.
 const TYPE_LABEL_KEYS = {

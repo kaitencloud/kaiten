@@ -1,12 +1,12 @@
 import { Signpost } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Feature } from '@/api-client';
+import { useFeatureWriteAccess } from '@/domains/feature-catalog';
 import {
   TableActionButton,
   TableActions,
   TableForbiddenDeleteButton,
 } from '@/functionals/table';
-import { useFeatureWriteAccess } from '../../hooks/use-feature-write-access';
 import { featureExit } from '../../utils/feature-list';
 import { FeatureDeleteAction } from '../actions/feature-delete-action';
 

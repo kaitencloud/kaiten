@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FeatureFlagLink } from '@/api-client';
+import { useFeatureWriteAccess } from '@/domains/feature-catalog';
 import { TableCard } from '@/functionals/table';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import { useFeatureFlagLinks } from '../../hooks/use-feature-flag-links';
-import { useFeatureWriteAccess } from '../../hooks/use-feature-write-access';
 import { useOrganizationFlags } from '../../hooks/use-organization-flags';
 import { flagLinkRows, linkableFlags } from '../../utils/feature-flag-links';
 import { linkOffer } from '../../utils/feature-links';

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { listEntitlementsQueryKey } from '@/api-client/@tanstack/react-query.gen';
 import { getProblemCode } from '@/domains/billing';
+import { useLinkFeatureEntitlement } from '@/domains/feature-catalog';
 import { useAppForm } from '@/hooks/form';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import {
@@ -17,7 +18,6 @@ import {
   ENTITLEMENT_NOT_FOUND,
   placeEntitlementLinkRefusal,
 } from '../utils/feature-entitlement-link-refusals';
-import { useLinkFeatureEntitlement } from './use-feature-links';
 
 type UseLinkFeatureEntitlementFormOptions = {
   featureSlug: string;

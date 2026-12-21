@@ -1,6 +1,6 @@
 import type { AnyFormApi } from '@tanstack/react-form';
 import { handleBillingProblem, setProblemFieldError } from '@/domains/billing';
-import { ENTITLEMENT_IS_COMBINED } from './feature-link-refusals';
+import { ENTITLEMENT_IS_COMBINED } from '@/domains/feature-catalog';
 
 /** The entitlement was deleted since the list of entitlements was read. */
 export const ENTITLEMENT_NOT_FOUND =

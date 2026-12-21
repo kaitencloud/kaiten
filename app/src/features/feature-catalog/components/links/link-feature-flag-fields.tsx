@@ -1,13 +1,15 @@
 import { useTranslation } from 'react-i18next';
+import {
+  ROLE_LABEL_KEYS,
+  ROLE_OPTIONS,
+  type RoleOption,
+} from '@/domains/feature-catalog';
 import { withForm } from '@/hooks/form';
 import { featureFlagLinkFormOpts } from '../../schemas';
 import {
   flagChoiceLabel,
   type LinkableFlag,
-  ROLE_OPTIONS,
-  type RoleOption,
 } from '../../utils/feature-flag-links';
-import { ROLE_LABEL_KEYS } from './flag-role-text';
 
 const flagSlugOf = (flag: LinkableFlag) => flag.slug;
 

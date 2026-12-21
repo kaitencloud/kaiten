@@ -3,11 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { FormDialog } from '@/components/dialog';
 import { Button } from '@/components/ui/button';
 import { ProblemAlert } from '@/domains/billing';
+import { pickerOf, useHeldLinkDialog } from '@/domains/feature-catalog';
 import { createFormSubmitHandler } from '@/hooks/form';
 import { useLinkFeatureEntitlementForm } from '../../hooks/use-link-feature-entitlement-form';
 import type { LinkableEntitlement } from '../../utils/feature-entitlement-links';
 import { LinkFeatureEntitlementFields } from './link-feature-entitlement-fields';
-import { pickerOf, useHeldLinkDialog } from './shared/link-dialog';
 
 type LinkFeatureEntitlementDialogProps = {
   featureSlug: string;

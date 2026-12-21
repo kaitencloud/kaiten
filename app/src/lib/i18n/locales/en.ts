@@ -4398,19 +4398,9 @@ export default {
               betaStage: 'Beta stage',
               linked: 'Linked',
             },
-            Roles: {
-              none: 'None',
-              GATING: 'Gating',
-              ROLLOUT: 'Rollout',
-              AB_TEST: 'A/B test',
-              KILL_SWITCH: 'Kill switch',
-            },
             Ended: {
               UNLINKED: 'Unlinked {{date}}',
               DELETED: 'Flag deleted {{date}}',
-            },
-            inlineEdit: {
-              editRole: 'Edit the role of {{name}}',
             },
             Actions: {
               link: 'Link a flag',
@@ -9277,6 +9267,17 @@ export default {
       },
       target: {
         none: 'No target',
+      },
+      roles: {
+        none: 'None',
+        GATING: 'Gating',
+        ROLLOUT: 'Rollout',
+        AB_TEST: 'A/B test',
+        KILL_SWITCH: 'Kill switch',
+      },
+      roleField: {
+        label: 'Role',
+        edit: 'Edit the role of {{name}}',
       },
       linked: {
         loading: 'Loading the linked features',

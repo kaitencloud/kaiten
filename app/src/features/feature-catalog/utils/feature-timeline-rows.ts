@@ -2,10 +2,11 @@ import type { FeatureHistoryEntry, FeatureTarget, User } from '@/api-client';
 import {
   type FeatureStage,
   featurePeriodEnd,
+  FLAG_LINK_ROLES,
+  type FlagLinkRole,
   isFeatureStage,
   parseFeaturePeriod,
 } from '@/domains/feature-catalog';
-import { FLAG_LINK_ROLES, type FlagLinkRole } from './feature-flag-links';
 
 /** The Release a change of stage came with, as the entry kept it. */
 export type TimelineRelease = {

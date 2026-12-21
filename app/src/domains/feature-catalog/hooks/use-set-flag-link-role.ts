@@ -1,5 +1,5 @@
 import type { FeatureFlagLink } from '@/api-client';
-import { roleBodyOf } from '../utils/feature-flag-links';
+import { roleBodyOf } from '../logic/flag-link-role';
 import { useLinkFeatureFlag } from './use-feature-links';
 
 /**

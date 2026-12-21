@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
+import { useFeatureWriteAccess } from '@/domains/feature-catalog';
 import { DetailEntityLayout } from '@/functionals/detail-entity-layout';
-import { useFeatureWriteAccess } from '../../hooks/use-feature-write-access';
 import { useSaveFeatureFields } from '../../hooks/use-save-feature-fields';
 import { featureQueryOptions } from '../../queries';
 import { FeatureEntitlementsCard } from '../links/feature-entitlements-card';

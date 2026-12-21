@@ -4468,19 +4468,9 @@ export default {
               betaStage: 'Étape de la bêta',
               linked: 'Lié le',
             },
-            Roles: {
-              none: 'Aucun',
-              GATING: 'Contrôle d’accès',
-              ROLLOUT: 'Déploiement progressif',
-              AB_TEST: 'Test A/B',
-              KILL_SWITCH: 'Coupe-circuit',
-            },
             Ended: {
               UNLINKED: 'Lien retiré le {{date}}',
               DELETED: 'Flag supprimé le {{date}}',
-            },
-            inlineEdit: {
-              editRole: 'Modifier le rôle de {{name}}',
             },
             Actions: {
               link: 'Lier un flag',
@@ -9434,6 +9424,17 @@ export default {
       },
       target: {
         none: 'Sans cible',
+      },
+      roles: {
+        none: 'Aucun',
+        GATING: 'Contrôle d’accès',
+        ROLLOUT: 'Déploiement progressif',
+        AB_TEST: 'Test A/B',
+        KILL_SWITCH: 'Coupe-circuit',
+      },
+      roleField: {
+        label: 'Rôle',
+        edit: 'Modifier le rôle de {{name}}',
       },
       linked: {
         loading: 'Chargement des fonctionnalités liées',

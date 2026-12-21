@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { featureLinkedFlagsQueryOptions } from '../queries';
+import { featureLinkedFlagsQueryOptions } from '@/domains/feature-catalog';
 
 /**
  * The links of a Feature to feature flags that the card shows: the live ones, and the ones that

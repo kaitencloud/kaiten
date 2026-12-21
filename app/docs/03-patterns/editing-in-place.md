@@ -20,7 +20,7 @@ pencil, a click opens a small popover. This page says how a feature wires them.
   the scope the update needs (`customers.update`, `instance.update`).
 - **A cell of a table may hold a field.** A row that has a property of its own
   and no page of its own (the role a Feature gives a flag it is linked to,
-  `features/feature-catalog/components/links/feature-flag-role-field.tsx`) edits
+  `domains/feature-catalog/components/feature-flag-role-field.tsx`) edits
   it in its cell with an `InlineSelect`, saved at once as in a card, with the
   same Undo. The editor opens over the row, a keyboard opens it with Enter and
   leaves it with Escape on the value, and the value is a button named by what

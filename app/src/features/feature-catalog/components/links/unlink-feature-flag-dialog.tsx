@@ -1,7 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import type { FeatureFlagLink } from '@/api-client';
-import { useUnlinkFeatureFlag } from '../../hooks/use-feature-links';
-import { UnlinkLinkDialog } from './shared/unlink-link-dialog';
+import {
+  UnlinkLinkDialog,
+  useUnlinkFeatureFlag,
+} from '@/domains/feature-catalog';
 
 type UnlinkFeatureFlagDialogProps = {
   featureSlug: string;

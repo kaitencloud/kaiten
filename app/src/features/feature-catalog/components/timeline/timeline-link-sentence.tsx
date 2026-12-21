@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
+import { ROLE_LABEL_KEYS } from '@/domains/feature-catalog';
 import type {
   LinkChange,
   TimelineRow,
 } from '../../utils/feature-timeline-rows';
-import { ROLE_LABEL_KEYS } from '../links/flag-role-text';
 
 type LinkRow = Extract<TimelineRow, { kind: 'entitlementLink' | 'flagLink' }>;
 type FlagLinkRow = Extract<TimelineRow, { kind: 'flagLink' }>;

@@ -2,15 +2,15 @@ import { useTranslation } from 'react-i18next';
 import type { FeatureFlagLink } from '@/api-client';
 import { Badge } from '@/components/ui/badge';
 import { InlineSelect } from '@/functionals/inline-edit';
-import { useSetFlagLinkRole } from '../../hooks/use-set-flag-link-role';
+import { useSetFlagLinkRole } from '../hooks/use-set-flag-link-role';
 import {
   NO_ROLE,
+  ROLE_LABEL_KEYS,
   ROLE_OPTIONS,
   type RoleOption,
   roleOptionOf,
-} from '../../utils/feature-flag-links';
-import { EMPTY_VALUE, EMPTY_VALUE_CLASS_NAME } from '../shared/empty-value';
-import { ROLE_LABEL_KEYS } from './flag-role-text';
+} from '../logic/flag-link-role';
+import { EMPTY_VALUE, EMPTY_VALUE_CLASS_NAME } from './empty-value';
 
 const getOptionValue = (option: RoleOption) => option;
 
@@ -73,10 +73,10 @@ export function FeatureFlagRoleField({
 
   return (
     <InlineSelect
-      fieldLabel={t('Pages.Features.Detail.Links.Flags.Columns.role')}
+      fieldLabel={t('Features.FeatureCatalog.roleField.label')}
       getOptionLabel={(option) => t(ROLE_LABEL_KEYS[option])}
       getOptionValue={getOptionValue}
-      label={t('Pages.Features.Detail.Links.Flags.inlineEdit.editRole', {
+      label={t('Features.FeatureCatalog.roleField.edit', {
         name,
       })}
       onSave={(option) => setRole(link, option)}

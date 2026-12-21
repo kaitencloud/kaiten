@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { linkRefusalOf } from '../feature-link-refusals';
+import { linkRefusalOf } from '../logic/feature-link-refusals';
 
 describe('linkRefusalOf', () => {
   it.each([
