@@ -25832,7 +25832,7 @@ paths:
         - entitlements
   /entitlements/{entitlementSlug}:
     delete:
-      description: "Delete an entitlement by its slug. Its usage is deleted with it. An entitlement that a license or an add-on still grants, a license or an add-on price still meters, a voucher boost still grants, or a combined entitlement still sums as one of its sources is refused with a 409 that counts each and names the combined entitlements: remove the grants and the sources first. A combined entitlement is deleted like any other, with its sources' links. A price and a voucher boost are never deleted, so the entitlement they hold stays."
+      description: "Delete an entitlement by its slug. Its usage is deleted with it. An entitlement that a license or an add-on still grants, a license or an add-on price still meters, a voucher boost still grants, or a combined entitlement still sums as one of its sources is refused with a 409 that counts each and names the combined entitlements: remove the grants and the sources first. A combined entitlement is deleted like any other, with its sources' links. A price and a voucher boost are never deleted, so the entitlement they hold stays. A Feature linked to the entitlement is not a use of it and never prevents the deletion: every live link ends in the same transaction, keeping the entitlement's slug and name, each Feature's history records that the entitlement was deleted while linked, and FEATURE_LINKED_ENTITLEMENTS_CHANGED is published once per Feature. A refused deletion leaves the links as they were."
       operationId: delete-entitlement
       parameters:
         - in: path
@@ -26295,7 +26295,7 @@ paths:
         - featureflags
   /feature-flags/{featureFlagSlug}:
     delete:
-      description: Delete a featureflag with the provided details. A flag a voucher grants a variant of cannot be deleted (409 DeleteFeatureFlag.InUseConflict); it can be disabled.
+      description: "Delete a featureflag with the provided details. A flag a voucher grants a variant of cannot be deleted (409 DeleteFeatureFlag.InUseConflict); it can be disabled. A Feature linked to the flag never prevents the deletion: the link ends in the same transaction, keeping the flag's slug and name, the Feature's history records that the flag was deleted while linked, and FEATURE_LINKED_FLAGS_CHANGED is published. A refused deletion leaves the link as it was."
       operationId: delete-feature-flag
       parameters:
         - in: path

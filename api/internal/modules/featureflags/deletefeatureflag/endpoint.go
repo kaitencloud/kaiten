@@ -29,7 +29,7 @@ func RegisterEndpoint(api huma.API, app Deleter) {
 		Method:      http.MethodDelete,
 		Path:        "/feature-flags/{featureFlagSlug}",
 		Summary:     "Delete a featureflag",
-		Description: "Delete a featureflag with the provided details. A flag a voucher grants a variant of cannot be deleted (409 DeleteFeatureFlag.InUseConflict); it can be disabled.",
+		Description: "Delete a featureflag with the provided details. A flag a voucher grants a variant of cannot be deleted (409 DeleteFeatureFlag.InUseConflict); it can be disabled. A Feature linked to the flag never prevents the deletion: the link ends in the same transaction, keeping the flag's slug and name, the Feature's history records that the flag was deleted while linked, and FEATURE_LINKED_FLAGS_CHANGED is published. A refused deletion leaves the link as it was.",
 		Tags:        []string{"featureflags"},
 		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusInternalServerError},
 	}, RequiredScope, func(ctx context.Context, request *Request) (*struct{}, error) {

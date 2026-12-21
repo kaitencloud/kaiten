@@ -14,13 +14,16 @@ import (
 
 // newFlagOn inserts a boolean feature flag of an organization, named "Flag
 // <slug>", and returns its id. The flags module has its own tests: the links
-// only need a flag to name.
+// only need a flag to name. Its variants and its default are the shapes the
+// flags module reads back, so that deleting it answers the flag its event
+// carries.
 func newFlagOn(t *testing.T, organizationID uuid.UUID, slug string) uuid.UUID {
 	t.Helper()
 	id := uuid.New()
 	_, err := testServer.Dependencies.DB.Exec(t.Context(),
-		`INSERT INTO feature_flags (id, type, variants, name, slug, enabled, event_name, organization_id, default_variant)
-		 VALUES ($1, 'boolean', '{}'::jsonb, $2, $3, true, $4, $5, 'false'::jsonb)`,
+		`INSERT INTO feature_flags (id, type, variants, name, slug, enabled, event_name, organization_id, default_variant, targeting_rules, metadata)
+		 VALUES ($1, 'boolean', '[{"name":"on","value":true},{"name":"off","value":false}]'::jsonb, $2, $3, true, $4, $5,
+		         '{"type":"basic","value":"off"}'::jsonb, '[]'::jsonb, '{}'::jsonb)`,
 		id, "Flag "+slug, slug, "flag."+slug, organizationID)
 	require.NoError(t, err)
 	return id

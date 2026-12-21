@@ -28,6 +28,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/featureflags/schema"
 	"github.com/kaitencloud/kaiten/api/internal/modules/featureflags/testtargetingrule"
 	"github.com/kaitencloud/kaiten/api/internal/modules/featureflags/updatefeatureflag"
+	featurelinks "github.com/kaitencloud/kaiten/api/internal/modules/features/links"
 	instancetargetingfacts "github.com/kaitencloud/kaiten/api/internal/modules/instances/targetingfacts"
 	licensecatalogue "github.com/kaitencloud/kaiten/api/internal/modules/licenses/catalogue"
 	"github.com/kaitencloud/kaiten/api/internal/modules/vouchers/flaggrants"
@@ -107,6 +108,9 @@ func NewUseCases(svc services.Container) *UseCases {
 			UserProvider:  svc.UserProvider,
 			Uof:           svc.Uof,
 			UsageReporter: svc.UsageReporter,
+			// A Feature's link to the flag ends with it, in the deletion's
+			// own transaction.
+			Links: featurelinks.New(featurelinks.Deps{UserProvider: svc.UserProvider, Uof: svc.Uof}),
 		}),
 		GetFeatureFlag: getfeatureflag.NewUseCase(getfeatureflag.Deps{
 			UserProvider: svc.UserProvider,
