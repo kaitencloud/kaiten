@@ -51,22 +51,26 @@ You need [Task](https://taskfile.dev), Docker, Go and Node 24
 ```bash
 cp .env.example .env   # working values for a local stack
 corepack enable        # once, for pnpm
-task dev               # the whole stack, demo data and the console
+task setup             # once: dependencies, the generated client and the local images
+task quickstart        # the stack, with the Kaiten Sushi Shop demo data
+task app               # the console
 ```
 
 Open the console at http://localhost:3000 and pick a seeded user in the dev
 auth switcher: no account with any provider is needed. The API answers on
 http://localhost:6060.
 
-Other ways to start the stack:
+`task setup` starts nothing: it installs, generates and builds what the other
+tasks expect to find. They differ in what they start and in the data they load:
 
 | Task | What it starts |
 | --- | --- |
-| `task dev` | Stack, demo data and the console. **Start here.** |
-| `task quickstart` | The same stack and data, without the console |
+| `task quickstart` | The stack with an organization, five users and the demo data, without the console. **Start here.** |
+| `task app` | The console, on a stack that is running |
+| `task dev` | The stack with an organization and five users, then the console. No demo data: `task seed` adds it |
 | `task up` | The stack with an organization and five users, no product data |
 | `task up:bare` | Infrastructure only: the first login creates the organization |
-| `task down` · `task reset` | Stop the stack · start again from an empty database |
+| `task down` · `task reset` | Stop the stack, keeping its data · throw the database away, then `task quickstart` again |
 
 `task --list` shows every task. Ports, a second stack side by side,
 authentication, the services and the environment are in
