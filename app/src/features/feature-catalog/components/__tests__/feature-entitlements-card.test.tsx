@@ -11,6 +11,7 @@ import { refusal, useBillingTexts } from '@/test-fixtures/billing-test-support';
 import { useTimeZone } from '@/test-fixtures/time-zone';
 import {
   DELETED,
+  ENTITLEMENTS,
   READER,
   renderEntitlementsCard,
   RETENTION,
@@ -278,23 +279,28 @@ describe('the states of the card', () => {
       'This feature is linked to no entitlement.',
     );
     expect(
-      screen.queryByRole('button', { name: 'Link an entitlement' }),
+      screen.queryByRole('link', { name: 'Link an entitlement' }),
     ).toBeNull();
   });
 
-  it('invites a writer to link one, from the empty state as from the header', async () => {
-    const user = userEvent.setup();
+  it('invites a writer to link one, from the empty state as from the header, by the same link', async () => {
     serveEntitlementLinks({ links: [] });
     renderEntitlementsCard();
 
     const empty = await screen.findByTestId('feature-entitlements-empty');
-    await user.click(
-      await within(empty).findByRole('button', { name: 'Link an entitlement' }),
-    );
+    const invited = await within(empty).findByRole('link', {
+      name: 'Link an entitlement',
+    });
+    const links = screen.getAllByRole('link', { name: 'Link an entitlement' });
 
-    expect(
-      await screen.findByRole('dialog', { name: 'Link an entitlement' }),
-    ).toBeVisible();
+    expect(links).toHaveLength(2);
+    expect(links).toContain(invited);
+    for (const link of links) {
+      expect(link).toHaveAttribute(
+        'href',
+        '/catalog/features/new-checkout/link-entitlement',
+      );
+    }
   });
 
   it('keeps the actions away from a session that may only read', async () => {
@@ -322,7 +328,7 @@ describe('the sentence of a session that may link and not read entitlements', ()
       ),
     ).toHaveAttribute('role', 'status');
     expect(
-      screen.queryByRole('button', { name: 'Link an entitlement' }),
+      screen.queryByRole('link', { name: 'Link an entitlement' }),
     ).toBeNull();
     // The links are read, and the rows can still be unlinked.
     await rowOf('Seats');
@@ -354,7 +360,7 @@ describe('the sentence of a session that may link and not read entitlements', ()
       ),
     ).toBeVisible();
     expect(
-      screen.queryByRole('button', { name: 'Link an entitlement' }),
+      screen.queryByRole('link', { name: 'Link an entitlement' }),
     ).toBeNull();
     expect(screen.queryByTestId('feature-entitlements-error')).toBeNull();
     await rowOf('Seats');
@@ -363,19 +369,32 @@ describe('the sentence of a session that may link and not read entitlements', ()
     await user.click(screen.getByRole('button', { name: 'Retry' }));
 
     expect(
-      await screen.findByRole('button', { name: 'Link an entitlement' }),
+      await screen.findByRole('link', { name: 'Link an entitlement' }),
     ).toBeVisible();
   });
 });
 
 describe('a writer', () => {
+  it.each([
+    ['every entitlement that can be linked is linked', ENTITLEMENTS.slice(0, 2), [SEATS, SSO]],
+    ['the only one left is a combined one', [ENTITLEMENTS[0]!, ENTITLEMENTS[6]!], [SEATS]],
+  ])('is offered no link once %s', async (_case, entitlements, links) => {
+    serveEntitlementLinks({ entitlements, links });
+    renderEntitlementsCard();
+
+    await rowOf('Seats');
+    expect(
+      screen.queryByRole('link', { name: 'Link an entitlement' }),
+    ).toBeNull();
+  });
+
   it('has the unlink and the link offered when the scopes are all there', async () => {
     serveEntitlementLinks();
     renderEntitlementsCard(WRITER);
 
     await rowOf('Seats');
     expect(
-      await screen.findByRole('button', { name: 'Link an entitlement' }),
+      await screen.findByRole('link', { name: 'Link an entitlement' }),
     ).toBeVisible();
     expect(screen.getByRole('button', { name: 'Unlink Seats' })).toBeVisible();
   });

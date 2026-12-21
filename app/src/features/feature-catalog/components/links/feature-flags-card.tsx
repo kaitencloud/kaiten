@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FeatureFlagLink } from '@/api-client';
@@ -9,7 +10,6 @@ import { useOrganizationFlags } from '../../hooks/use-organization-flags';
 import { flagLinkRows, linkableFlags } from '../../utils/feature-flag-links';
 import { linkOffer } from '../../utils/feature-links';
 import { FeatureFlagLinksTable } from './feature-flag-links-table';
-import { LinkFeatureFlagDialog } from './link-feature-flag-dialog';
 import { LinkOfferNotice } from './shared/link-offer-notice';
 import { LinksCardBody } from './shared/links-card-body';
 import { LinksCardHeader } from './shared/links-card-header';
@@ -30,18 +30,17 @@ type FeatureFlagsCardProps = {
  * only for a session that may read them, and a refusal of that read leaves dashes where the
  * stage would be and the rest of the card as it is.
  *
- * A session that may write a Feature changes the role where it is shown, links a flag from the
- * header, and unlinks one from its row after a confirmation; the dialogs are held here, not by
- * the rows, so that a refusal that makes a row go away is still read. The links that ended
- * (unlinked, or the flag was deleted) follow the live ones, muted, when the switch asks for
- * them.
+ * A session that may write a Feature changes the role where it is shown, links a flag through
+ * the dialog the header leads to, a route of its own, and unlinks one from its row after a
+ * confirmation; the confirmation is held here, not by the rows, so that a refusal that makes a
+ * row go away is still read. The links that ended (unlinked, or the flag was deleted) follow the
+ * live ones, muted, when the switch asks for them.
  */
 export function FeatureFlagsCard({ featureSlug }: FeatureFlagsCardProps) {
   const { t } = useTranslation();
   const access = useFeatureWriteAccess();
   const focus = useLinksCardFocus();
   const [showEnded, setShowEnded] = useState(false);
-  const [linking, setLinking] = useState(false);
   const [unlinking, setUnlinking] = useState<FeatureFlagLink | null>(null);
   const links = useFeatureFlagLinks(featureSlug, showEnded);
   const organization = useOrganizationFlags();
@@ -59,16 +58,24 @@ export function FeatureFlagsCard({ featureSlug }: FeatureFlagsCardProps) {
     mayWrite: access.allowed,
     readState: organization.state,
   });
-  const onLink = offer === 'available' ? () => setLinking(true) : null;
+  // Linking is a route over the page, which keeps the search of the address as it is.
+  const opener =
+    offer === 'available' ? (
+      <Link
+        params={{ featureSlug }}
+        search={(previous) => previous}
+        to="/catalog/features/$featureSlug/link-flag"
+      />
+    ) : null;
 
   return (
     <TableCard>
       <LinksCardHeader
         description={t('Pages.Features.Detail.Links.Flags.description')}
         Icon={FeatureFlagIcon}
-        linkButtonRef={focus.linkButton}
+        linkRef={focus.linkRef}
         linkLabel={t('Pages.Features.Detail.Links.Flags.Actions.link')}
-        onLink={onLink}
+        opener={opener}
         title={t('Pages.Features.Detail.Links.Flags.title')}
       />
       <TableCard.Toolbar>
@@ -102,8 +109,8 @@ export function FeatureFlagsCard({ featureSlug }: FeatureFlagsCardProps) {
           }}
           isEmpty={rows.length === 0}
           loadingLabel={t('Pages.Features.Detail.Links.Flags.loading')}
-          onLink={onLink}
           onRetry={() => void links.refetch()}
+          opener={opener}
           problem={{
             testId: 'feature-flags-error',
             titleKey: 'Pages.Features.Detail.Links.Flags.Problem.title',
@@ -122,13 +129,6 @@ export function FeatureFlagsCard({ featureSlug }: FeatureFlagsCardProps) {
           />
         </LinksCardBody>
       </TableCard.Content>
-      <LinkFeatureFlagDialog
-        featureSlug={featureSlug}
-        flags={linkable}
-        finalFocus={focus.focusInCard}
-        onOpenChange={setLinking}
-        open={linking}
-      />
       {unlinking ? (
         <UnlinkFeatureFlagDialog
           featureSlug={featureSlug}

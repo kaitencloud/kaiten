@@ -1,4 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
+import type { PropsWithChildren } from 'react';
 import { useFeatureWriteAccess } from '@/domains/feature-catalog';
 import { DetailEntityLayout } from '@/functionals/detail-entity-layout';
 import { useSaveFeatureFields } from '../../hooks/use-save-feature-fields';
@@ -10,9 +11,9 @@ import { FeatureDetailHeader } from './feature-detail-header';
 import { FeatureDetailsCard } from './feature-details-card';
 import { FeatureLifecycleCard } from './feature-lifecycle-card';
 
-type FeatureDetailPageProps = {
+type FeatureDetailPageProps = PropsWithChildren<{
   featureSlug: string;
-};
+}>;
 
 /**
  * One Feature: its name, its stage and its description in the header, then its details and
@@ -26,8 +27,13 @@ type FeatureDetailPageProps = {
  * and its target where each is shown, one at a time (`editing-in-place.md`). A session that
  * may not write a Feature reads them as plain text. The stage changes by its own operation,
  * from the header's "Change stage".
+ *
+ * `children` is drawn after the page: the dialog a route opens over it.
  */
-export function FeatureDetailPage({ featureSlug }: FeatureDetailPageProps) {
+export function FeatureDetailPage({
+  children,
+  featureSlug,
+}: FeatureDetailPageProps) {
   const { data: feature } = useSuspenseQuery(featureQueryOptions(featureSlug));
   const onSaveFields = useSaveFeatureFields(feature);
   const access = useFeatureWriteAccess();
@@ -66,6 +72,7 @@ export function FeatureDetailPage({ featureSlug }: FeatureDetailPageProps) {
           <FeatureTimelineCard featureSlug={featureSlug} />
         </DetailEntityLayout.Content>
       </DetailEntityLayout.Body>
+      {children}
     </DetailEntityLayout>
   );
 }

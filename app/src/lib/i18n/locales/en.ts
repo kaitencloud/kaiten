@@ -4426,6 +4426,7 @@ export default {
                 'Choose a feature flag of your organization to link to this feature, and the role the feature gives it if it has one.',
               submit: 'Link',
               needsInput: 'Choose a flag to link.',
+              nothingLeft: 'No feature flag is left to link to this feature.',
               searchPlaceholder: 'Search by name or slug',
               Labels: {
                 flag: 'Flag',
@@ -4491,6 +4492,7 @@ export default {
                 'Choose an entitlement of your organization to link to this feature.',
               submit: 'Link',
               needsInput: 'Choose an entitlement to link.',
+              nothingLeft: 'No entitlement is left to link to this feature.',
               searchPlaceholder: 'Search by name or slug',
               Labels: {
                 entitlement: 'Entitlement',

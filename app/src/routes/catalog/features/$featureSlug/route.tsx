@@ -1,4 +1,5 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Outlet } from '@tanstack/react-router';
+import { Suspense } from 'react';
 import {
   FeatureDetailPage,
   featureQueryOptions,
@@ -22,9 +23,16 @@ export const Route = createFileRoute('/catalog/features/$featureSlug')({
 });
 
 // The page is where a Feature is edited, field by field: it has no edit dialog, and a
-// `?mode=configure` left in an old link is ignored.
+// `?mode=configure` left in an old link is ignored. It is drawn by this layout, so that the
+// dialogs its child routes open (the ones that link) stand over a page that stays where it was.
 function FeatureDetailRoute() {
   const { featureSlug } = Route.useParams();
 
-  return <FeatureDetailPage featureSlug={featureSlug} />;
+  return (
+    <FeatureDetailPage featureSlug={featureSlug}>
+      <Suspense fallback={null}>
+        <Outlet />
+      </Suspense>
+    </FeatureDetailPage>
+  );
 }

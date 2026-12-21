@@ -4496,6 +4496,8 @@ export default {
                 'Choisissez un flag de votre organisation à lier à cette fonctionnalité, et le rôle que la fonctionnalité lui donne s’il y en a un.',
               submit: 'Lier',
               needsInput: 'Choisissez un flag à lier.',
+              nothingLeft:
+                'Il ne reste aucun flag à lier à cette fonctionnalité.',
               searchPlaceholder: 'Rechercher par nom ou slug',
               Labels: {
                 flag: 'Flag',
@@ -4561,6 +4563,8 @@ export default {
                 'Choisissez un droit de votre organisation à lier à cette fonctionnalité.',
               submit: 'Lier',
               needsInput: 'Choisissez un droit à lier.',
+              nothingLeft:
+                'Il ne reste aucun droit à lier à cette fonctionnalité.',
               searchPlaceholder: 'Rechercher par nom ou slug',
               Labels: {
                 entitlement: 'Droit',

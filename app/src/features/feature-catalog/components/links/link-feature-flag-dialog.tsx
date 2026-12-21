@@ -1,37 +1,59 @@
-import { type RefObject, useEffect, useId, useRef } from 'react';
+import {
+  type RefObject,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { FormDialog } from '@/components/dialog';
 import { Button } from '@/components/ui/button';
-import { ProblemAlert } from '@/domains/billing';
+import { ProblemAlert, useLeaveRestrictedDialog } from '@/domains/billing';
 import { pickerOf, useHeldLinkDialog } from '@/domains/feature-catalog';
 import { createFormSubmitHandler } from '@/hooks/form';
+import { OPERATION_SCOPES } from '@/lib/api/operation-scopes.gen';
+import { useFeatureFlagLinks } from '../../hooks/use-feature-flag-links';
+import { useLinkDialogAccess } from '../../hooks/use-link-dialog-access';
 import { useLinkFeatureFlagForm } from '../../hooks/use-link-feature-flag-form';
-import type { LinkableFlag } from '../../utils/feature-flag-links';
+import { useOrganizationFlags } from '../../hooks/use-organization-flags';
+import {
+  type LinkableFlag,
+  linkableFlags,
+} from '../../utils/feature-flag-links';
 import { LinkFeatureFlagFields } from './link-feature-flag-fields';
+import {
+  LinkDialogLoading,
+  LinkDialogNotice,
+  LinkDialogProblem,
+} from './shared/link-dialog-states';
 
 type LinkFeatureFlagDialogProps = {
   featureSlug: string;
-  /** The flags of the organization the Feature is not linked to. */
-  flags: LinkableFlag[];
-  /** The control that takes the focus when the dialog closes and the one that opened it is gone. */
-  finalFocus: () => HTMLElement | null;
   onOpenChange: (open: boolean) => void;
   open: boolean;
 };
 
-type BodyProps = Omit<LinkFeatureFlagDialogProps, 'finalFocus' | 'open'> & {
+type ContentProps = Omit<LinkFeatureFlagDialogProps, 'open'> & {
   formRef: RefObject<HTMLFormElement | null>;
   onHold: (held: boolean) => void;
 };
 
-// It is mounted with the popup of the dialog, so each opening starts from a new form.
-function LinkFeatureFlagDialogBody({
+type FormProps = ContentProps & {
+  /** The flags of the organization the Feature is not linked to. */
+  flags: LinkableFlag[];
+  /** The dialog opened before the form could be drawn, so its picker takes the focus now. */
+  takesFocus: boolean;
+};
+
+function LinkFeatureFlagForm({
   featureSlug,
   flags,
   formRef,
   onHold,
   onOpenChange,
-}: BodyProps) {
+  takesFocus,
+}: FormProps) {
   const { t } = useTranslation();
   const formId = useId();
   const { form, pending, problem } = useLinkFeatureFlagForm({
@@ -42,19 +64,15 @@ function LinkFeatureFlagDialogBody({
   });
 
   useEffect(() => onHold(pending), [onHold, pending]);
-  // The shell outlives the body: a dialog opened again starts with nothing held.
-  useEffect(() => () => onHold(false), [onHold]);
+  useEffect(() => {
+    const picker = takesFocus ? pickerOf(formRef.current) : true;
+    if (picker !== true) {
+      picker.focus();
+    }
+  }, [formRef, takesFocus]);
 
   return (
     <form.AppForm>
-      <FormDialog.Header>
-        <FormDialog.Title>
-          {t('Pages.Features.Detail.Links.Flags.Dialog.title')}
-        </FormDialog.Title>
-        <FormDialog.Description>
-          {t('Pages.Features.Detail.Links.Flags.Dialog.description')}
-        </FormDialog.Description>
-      </FormDialog.Header>
       <FormDialog.Content className="-my-1 py-1">
         <form
           id={formId}
@@ -87,36 +105,122 @@ function LinkFeatureFlagDialogBody({
   );
 }
 
-/**
- * The dialog that links a flag to the Feature, with the role the Feature gives it if there is
- * one. It is held by the card, not by the address: a link has none. Nothing closes it while the
- * request is out, so that the answer is read where it was asked for. A refusal stays in it, on
- * the field it is about, so that the flag or the role can be changed and sent again. It opens on
- * the flag, the one field that is required.
- */
-export function LinkFeatureFlagDialog({
-  finalFocus,
-  open,
-  ...bodyProps
-}: LinkFeatureFlagDialogProps) {
-  const formRef = useRef<HTMLFormElement>(null);
-  const { handleOpenChange, held, setHeld } = useHeldLinkDialog(
-    bodyProps.onOpenChange,
+// The dialog reads what it offers itself, so that it opens by its address too.
+function LinkFeatureFlagContent(props: ContentProps) {
+  const { featureSlug, onOpenChange } = props;
+  const { t } = useTranslation();
+  const links = useFeatureFlagLinks(featureSlug, false);
+  const organization = useOrganizationFlags();
+  const flags = useMemo(
+    () => linkableFlags(organization.flags ?? [], links.data ?? []),
+    [links.data, organization.flags],
   );
+  const read = links.data !== undefined && organization.flags !== undefined;
+  const offered = read && flags.length > 0;
+  const [openedWithoutForm] = useState(!offered);
+  // Once drawn, the form stays: its write reads these lists again before the dialog leaves, and
+  // the flag just linked may have been the last one there was to link.
+  const [drawn, setDrawn] = useState(offered);
+  if (offered && !drawn) {
+    setDrawn(true);
+  }
+  const close = () => onOpenChange(false);
+
+  if (drawn) {
+    return (
+      <LinkFeatureFlagForm
+        {...props}
+        flags={flags}
+        takesFocus={openedWithoutForm}
+      />
+    );
+  }
+  if (links.isError && links.data === undefined) {
+    return (
+      <LinkDialogProblem
+        error={links.error}
+        onClose={close}
+        onRetry={() => void links.refetch()}
+        testId="link-feature-flag-problem"
+        titleKey="Pages.Features.Detail.Links.Flags.Problem.title"
+      />
+    );
+  }
+  if (organization.state === 'failed') {
+    return (
+      <LinkDialogProblem
+        error={organization.error}
+        onClose={close}
+        onRetry={organization.retry}
+        testId="link-feature-flag-problem"
+        titleKey="Pages.Features.Detail.Links.Flags.flagsFailed"
+      />
+    );
+  }
+  if (!read) {
+    return <LinkDialogLoading fields={2} onClose={close} />;
+  }
+
+  return (
+    <LinkDialogNotice onClose={close}>
+      {t('Pages.Features.Detail.Links.Flags.Dialog.nothingLeft')}
+    </LinkDialogNotice>
+  );
+}
+
+function OpenDialog({
+  featureSlug,
+  onOpenChange,
+  open,
+}: LinkFeatureFlagDialogProps) {
+  const { t } = useTranslation();
+  const formRef = useRef<HTMLFormElement>(null);
+  const { handleOpenChange, held, setHeld } = useHeldLinkDialog(onOpenChange);
 
   return (
     <FormDialog
       disablePointerDismissal={held}
-      finalFocus={() => finalFocus() ?? true}
       initialFocus={() => pickerOf(formRef.current)}
       onOpenChange={handleOpenChange}
       open={open}
     >
-      <LinkFeatureFlagDialogBody
-        {...bodyProps}
+      <FormDialog.Header>
+        <FormDialog.Title>
+          {t('Pages.Features.Detail.Links.Flags.Dialog.title')}
+        </FormDialog.Title>
+        <FormDialog.Description>
+          {t('Pages.Features.Detail.Links.Flags.Dialog.description')}
+        </FormDialog.Description>
+      </FormDialog.Header>
+      <LinkFeatureFlagContent
+        featureSlug={featureSlug}
         formRef={formRef}
         onHold={setHeld}
+        onOpenChange={onOpenChange}
       />
     </FormDialog>
   );
+}
+
+/**
+ * The dialog that links a flag to the Feature, with the role the Feature gives it if there is
+ * one, which a route opens over the page of the Feature. A session that may not write a Feature,
+ * or may not read the flags, is told so and the dialog closes: its address can be typed. It
+ * draws nothing meanwhile, and while the token is still being read.
+ *
+ * Nothing closes it while the request is out, so that the answer is read where it was asked for.
+ * The back button is not held: the route that opens the dialog acts on the answer only while it
+ * is still at the dialog's address. A refusal stays in the dialog, on the field it is about, so
+ * that the flag or the role can be changed and sent again. It opens on the flag, the one field
+ * that is required.
+ */
+export function LinkFeatureFlagDialog(props: LinkFeatureFlagDialogProps) {
+  const access = useLinkDialogAccess(OPERATION_SCOPES.getFeatureFlags);
+
+  useLeaveRestrictedDialog(access, () => props.onOpenChange(false), props.open);
+  if (!access.allowed) {
+    return null;
+  }
+
+  return <OpenDialog {...props} />;
 }

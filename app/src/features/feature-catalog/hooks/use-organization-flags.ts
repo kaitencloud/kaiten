@@ -12,6 +12,8 @@ import { useMayRead } from './use-may-read';
 type OrganizationFlags = {
   /** The flags, once they are read; none otherwise. */
   flags: readonly FeatureFlag[] | undefined;
+  /** Why the read failed, when it did. */
+  error: unknown;
   /** Asks again after a failure. */
   retry: () => void;
   state: OrganizationReadState;
@@ -29,7 +31,7 @@ export function useOrganizationFlags(): OrganizationFlags {
   const { mayRead, scopesPending } = useMayRead(
     OPERATION_SCOPES.getFeatureFlags,
   );
-  const { data, isError, refetch } = useQuery({
+  const { data, error, isError, refetch } = useQuery({
     ...allFeatureFlagsOptions(),
     enabled: mayRead,
     retry: false,
@@ -42,6 +44,7 @@ export function useOrganizationFlags(): OrganizationFlags {
   });
 
   return {
+    error,
     flags: state === 'ready' ? data?.items : undefined,
     retry: () => void refetch(),
     state,

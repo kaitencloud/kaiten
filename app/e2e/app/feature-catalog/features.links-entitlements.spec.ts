@@ -68,6 +68,7 @@ test.describe('the entitlements of a Feature', () => {
     await features.expectEntryCount(5);
 
     await entitlements.openLinkDialog();
+    await expect(page).toHaveURL(entitlements.linkDialogPath(WORKSPACES.slug));
     // The dialog opens on its picker, the one field it asks.
     await expect(entitlements.entitlementField()).toBeFocused();
     await entitlements.chooseEntitlement('import', /Import rows/);
@@ -75,6 +76,7 @@ test.describe('the entitlements of a Feature', () => {
 
     await expectToast(page, 'Linked to Import rows');
     await expect(entitlements.linkDialog()).toBeHidden();
+    await expect(page).toHaveURL(`/catalog/features/${WORKSPACES.slug}`);
     expect(writes).toEqual([
       {
         body: null,

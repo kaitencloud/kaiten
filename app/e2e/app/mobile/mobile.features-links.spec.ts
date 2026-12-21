@@ -148,10 +148,16 @@ test.describe('the dialogs of the links of a Feature, on the narrowest phone', (
       /^\/api\/features\/[^/]+\/feature-flags(\/.*)?$/,
     );
 
+    // The card is below the fold: the page is where it was behind the dialog, and after it.
+    await flags.linkButton().scrollIntoViewIfNeeded();
+    const top = () =>
+      flags.card().evaluate((card) => card.getBoundingClientRect().top);
+    const before = await top();
     await flags.linkButton().tap();
     await expect(flags.linkDialog()).toBeVisible();
     await settle(page);
     await expectOnScreen(page, flags.linkDialog());
+    expect(await top()).toBe(before);
     await expectNoHorizontalScroll(page, WIDTH);
 
     await flags.flagField().tap();
@@ -178,6 +184,7 @@ test.describe('the dialogs of the links of a Feature, on the narrowest phone', (
 
     await expectToast(page, `Linked to ${FREE_FLAG.name}`);
     await expect(flags.linkDialog()).toBeHidden();
+    expect(await top()).toBe(before);
     expect(writes).toEqual([
       {
         body: null,

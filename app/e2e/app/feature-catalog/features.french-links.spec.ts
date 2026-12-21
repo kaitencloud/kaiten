@@ -115,7 +115,7 @@ test.describe('the cards of the links of a Feature, in French', () => {
       'Liez-en un pour dire quel droit l’accorde.',
     );
     await expect(
-      entitlements.empty().getByRole('button', { name: 'Lier un droit' }),
+      entitlements.empty().getByRole('link', { name: 'Lier un droit' }),
     ).toBeVisible();
     await expectReadInFrench(entitlements.card(), written);
     await expect(flags.card()).not.toContainText('Aucun flag lié');

@@ -1,4 +1,4 @@
-import { expect, recordWrites, test } from '../_support/app-test';
+import { expect, expectToast, recordWrites, test } from '../_support/app-test';
 import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
 import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
 import { FeatureFlagDetailDriver } from '../_support/drivers/feature-flag-detail.driver';
@@ -14,8 +14,9 @@ import { createFeatureLinksCatalogModel } from './feature-catalog.scenarios';
 // the links and is offered nothing to write; a writer that may not read the flags or the
 // entitlements is told why it cannot link and is asked for nothing it may not read; and the card of
 // a flag's page and of an entitlement's page, which list the Features, say so to a session that may
-// not read them. What the API refuses a session that the console offered is the Feature's other
-// access specs.
+// not read them. The dialogs that link have an address, which can be typed: a session that may not
+// link is told so there and left on the page. What the API refuses a session that the console
+// offered is the Feature's other access specs.
 
 test.use({ locale: 'en-US', timezoneId: 'UTC' });
 
@@ -214,6 +215,53 @@ test.describe('a session that writes the Features and may not read the entitleme
     await expect(flags.linkButton()).toBeVisible();
     expect(entitlementReads).toEqual([]);
   });
+});
+
+test.describe('the address of a dialog that links, typed by a session that may not link', () => {
+  const CASES = [
+    ['reads the Features only', SESSION_SCOPES.featuresReader, 'link-flag'],
+    [
+      'reads the Features only',
+      SESSION_SCOPES.featuresReader,
+      'link-entitlement',
+    ],
+    [
+      'writes the Features and may not read the flags',
+      SESSION_SCOPES.featuresWriteOnly,
+      'link-flag',
+    ],
+    [
+      'writes the Features and may not read the entitlements',
+      SESSION_SCOPES.featuresWriterWithFlags,
+      'link-entitlement',
+    ],
+  ] as const;
+
+  for (const [who, scopes, dialog] of CASES) {
+    test(`/${dialog}, for a session that ${who}: it is told so and left on the page, with no dialog`, async ({
+      page,
+    }) => {
+      const flagReads = recordWrites(page, FLAG_READS, ['GET']);
+      const entitlementReads = recordWrites(page, ENTITLEMENT_READS, ['GET']);
+      const writes = recordWrites(page, LINK_WRITES);
+      await signInWithScopes(page, scopes);
+      await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+
+      await page.goto(`/catalog/features/${CHECKOUT.slug}/${dialog}`);
+
+      await expectToast(page, "You don't have access to this action.");
+      await expect(page).toHaveURL(`/catalog/features/${CHECKOUT.slug}`);
+      await new FeatureCatalogDriver(page).expectPageLoaded(CHECKOUT.name);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      // What the session may not read is not asked for, by the page or by the dialog.
+      if (dialog === 'link-flag') {
+        expect(flagReads).toEqual([]);
+      } else {
+        expect(entitlementReads).toEqual([]);
+      }
+      expect(writes).toEqual([]);
+    });
+  }
 });
 
 test.describe('the pages of a flag and of an entitlement, for a session that may not read the Features', () => {

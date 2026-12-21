@@ -30,6 +30,8 @@ const SEGMENT_LABEL_KEYS: Record<string, string> = {
   invoices: 'Pages.Billing.Invoices.title',
   licenses: 'Pages.Licenses.title',
   lines: 'Pages.Billing.Invoices.Lines.title',
+  'link-entitlement': 'Pages.Features.Detail.Links.Entitlements.Dialog.title',
+  'link-flag': 'Pages.Features.Detail.Links.Flags.Dialog.title',
   models: 'AI.Models.title',
   new: 'Common.new',
   notifications: 'Pages.Notifications.title',

@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ListEmptyState } from '@/domains/billing';
@@ -19,8 +19,8 @@ type LinksCardBodyProps = {
     title: string;
   };
   isEmpty: boolean;
-  /** Opens the dialog that links, when the session may and there is something to link. */
-  onLink: (() => void) | null;
+  /** The router's link to the dialog that links, the header's own: the same address and text. */
+  opener: ReactElement | null;
   onRetry: () => void;
   problem: { testId: string; titleKey: string };
   /** The reading of the links: what the card has to say before it has rows. */
@@ -39,7 +39,7 @@ export function LinksCardBody({
   empty,
   isEmpty,
   loadingLabel,
-  onLink,
+  opener,
   onRetry,
   problem,
   reading,
@@ -68,13 +68,19 @@ export function LinksCardBody({
     body = (
       <ListEmptyState
         className="py-10"
-        description={onLink ? empty.descriptionWriter : empty.description}
+        description={opener ? empty.descriptionWriter : empty.description}
         icon={empty.Icon}
         testId={empty.testId}
         title={empty.title}
       >
-        {onLink ? (
-          <Button onClick={onLink} size="sm" type="button" variant="outline">
+        {opener ? (
+          <Button
+            nativeButton={false}
+            render={opener}
+            role="link"
+            size="sm"
+            variant="outline"
+          >
             {empty.linkLabel}
           </Button>
         ) : null}

@@ -91,7 +91,7 @@ export const EmptyForAReader: Story = {
 
     await expect(await canvas.findByTestId('feature-flags-empty')).toBeVisible();
     await expect(canvas.getByText('This feature is linked to no feature flag.')).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: 'Link a flag' })).toBeNull();
+    await expect(canvas.queryByRole('link', { name: 'Link a flag' })).toBeNull();
   },
 };
 
@@ -104,7 +104,7 @@ export const EmptyForAWriter: Story = {
 
     await expect(await canvas.findByTestId('feature-flags-empty')).toBeVisible();
     await waitFor(() =>
-      expect(canvas.getAllByRole('button', { name: 'Link a flag' })).toHaveLength(2),
+      expect(canvas.getAllByRole('link', { name: 'Link a flag' })).toHaveLength(2),
     );
   },
 };
@@ -147,7 +147,7 @@ export const ReadOnly: Story = {
     await canvas.findByText('Checkout gate');
     await expect(canvas.queryByRole('button', { name: /Edit the role/ })).toBeNull();
     await expect(canvas.queryByRole('button', { name: /^Unlink/ })).toBeNull();
-    await expect(canvas.queryByRole('button', { name: 'Link a flag' })).toBeNull();
+    await expect(canvas.queryByRole('link', { name: 'Link a flag' })).toBeNull();
     await expect(
       within(rowOf(canvas, 'Checkout banner')).getAllByRole('cell')[2],
     ).toHaveTextContent('—');
@@ -189,7 +189,7 @@ export const CannotReadFlags: Story = {
         'Linking a flag needs the right to read feature flags, which your session does not have.',
       ),
     ).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: 'Link a flag' })).toBeNull();
+    await expect(canvas.queryByRole('link', { name: 'Link a flag' })).toBeNull();
     await expect(
       within(rowOf(canvas, 'Checkout rollout')).getAllByRole('cell')[3],
     ).toHaveTextContent('—');

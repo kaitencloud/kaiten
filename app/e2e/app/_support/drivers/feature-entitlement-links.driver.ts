@@ -140,11 +140,19 @@ export class FeatureEntitlementLinksDriver {
 
   // --- Linking ----------------------------------------------------------------------
 
-  /** The button of the header. */
+  /**
+   * The link of the header to the dialog that links, an address of its own. It is drawn as a
+   * button, and the empty state holds the same link.
+   */
   linkButton(): Locator {
     return this.card()
-      .getByRole('button', { name: this.words.link, exact: true })
+      .getByRole('link', { name: this.words.link, exact: true })
       .first();
+  }
+
+  /** The address of the dialog that links, for the Feature `featureSlug`. */
+  linkDialogPath(featureSlug: string): string {
+    return `/catalog/features/${featureSlug}/link-entitlement`;
   }
 
   linkDialog(): Locator {

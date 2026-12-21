@@ -116,7 +116,7 @@ describe('the beta stage of the flags a session may not read', () => {
     ).toBeVisible();
     // Roles and the links are there, and no button offers to link.
     expect(cellsOf(await rowOf('Checkout gate'))[2]).toContain('Gating');
-    expect(screen.queryByRole('button', { name: 'Link a flag' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Link a flag' })).toBeNull();
     expect(screen.queryByTestId('feature-flags-error')).toBeNull();
   });
 
@@ -131,7 +131,7 @@ describe('the beta stage of the flags a session may not read', () => {
     await user.click(screen.getByRole('button', { name: 'Retry' }));
 
     expect(
-      await screen.findByRole('button', { name: 'Link a flag' }),
+      await screen.findByRole('link', { name: 'Link a flag' }),
     ).toBeVisible();
     expect(cellsOf(await rowOf('Checkout rollout'))[3]).toBe('Public beta');
   });
@@ -296,20 +296,27 @@ describe('the states of the card', () => {
 
     const empty = await screen.findByTestId('feature-flags-empty');
     expect(empty).toHaveTextContent('This feature is linked to no feature flag.');
-    expect(screen.queryByRole('button', { name: 'Link a flag' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Link a flag' })).toBeNull();
   });
 
-  it('invites a writer to link one, from the empty state as from the header', async () => {
-    const user = userEvent.setup();
+  it('invites a writer to link one, from the empty state as from the header, by the same link', async () => {
     serveFlagLinks({ links: [] });
     renderFlagsCard();
 
     const empty = await screen.findByTestId('feature-flags-empty');
-    await user.click(await within(empty).findByRole('button', { name: 'Link a flag' }));
+    const invited = await within(empty).findByRole('link', {
+      name: 'Link a flag',
+    });
+    const links = screen.getAllByRole('link', { name: 'Link a flag' });
 
-    expect(
-      await screen.findByRole('dialog', { name: 'Link a flag' }),
-    ).toBeVisible();
+    expect(links).toHaveLength(2);
+    expect(links).toContain(invited);
+    for (const link of links) {
+      expect(link).toHaveAttribute(
+        'href',
+        '/catalog/features/new-checkout/link-flag',
+      );
+    }
   });
 
   it('keeps the actions away from a session that may only read: roles are text, a dash for none', async () => {
@@ -340,7 +347,7 @@ describe('the sentence of a session that may link and not read flags', () => {
         'Linking a flag needs the right to read feature flags, which your session does not have.',
       ),
     ).toHaveAttribute('role', 'status');
-    expect(screen.queryByRole('button', { name: 'Link a flag' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Link a flag' })).toBeNull();
   });
 
   it('is not said to a session that may not write', async () => {
@@ -353,13 +360,22 @@ describe('the sentence of a session that may link and not read flags', () => {
 });
 
 describe('a writer', () => {
+  it('is offered no link once every flag is linked already', async () => {
+    serveFlagLinks({ flags: FLAGS.slice(0, 2), links: [GATE, ROLLOUT] });
+    renderFlagsCard();
+
+    await rowOf('Checkout gate');
+    await rowOf('Checkout rollout');
+    expect(screen.queryByRole('link', { name: 'Link a flag' })).toBeNull();
+  });
+
   it('has the roles, the unlink and the link offered when the scopes are all there', async () => {
     serveFlagLinks();
     renderFlagsCard(WRITER);
 
     await rowOf('Checkout gate');
     expect(
-      await screen.findByRole('button', { name: 'Link a flag' }),
+      await screen.findByRole('link', { name: 'Link a flag' }),
     ).toBeVisible();
     expect(screen.getByRole('button', { name: 'Unlink Checkout gate' })).toBeVisible();
     expect(

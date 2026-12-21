@@ -23,7 +23,7 @@ import { Route as featureRoute } from '../$featureSlug/route';
 // Feature. What the router says of why the route is loaded decides whether it does: a page that
 // is entered reads, a page whose address changed under it (a search parameter) does not, and a
 // link to the page that is shown, which the router loads for a preload as it is hovered, does
-// not either.
+// not either. A dialog that links opens over the page by a route below it, which reads nothing.
 
 const FEATURE = buildFeature({ name: 'Dark mode', slug: 'dark-mode' });
 const ENTRY = buildFeatureHistoryEntry({
@@ -56,10 +56,14 @@ function mount(answer: () => Response) {
     getParentRoute: () => root,
     path: '/catalog/features/$featureSlug',
   });
+  const dialog = createRoute({
+    getParentRoute: () => page,
+    path: 'link-flag',
+  });
   const router = createRouter({
     context: { queryClient },
     history: createMemoryHistory({ initialEntries: ['/catalog/features/dark-mode'] }),
-    routeTree: root.addChildren([list, page]),
+    routeTree: root.addChildren([list, page.addChildren([dialog])]),
   });
 
   return { asked, queryClient, router };
@@ -102,6 +106,23 @@ describe('the route of the page of a Feature', () => {
 
     expect(queryClient.isFetching()).toBe(0);
     expect(router.state.location.search).toEqual({});
+    expect(asked).toEqual(['dark-mode']);
+  });
+
+  it('starts nothing when a dialog opens over the page by its route, and when it is left', async () => {
+    const { asked, queryClient, router } = mount(read);
+    await router.load();
+    await waitFor(() => expect(asked).toEqual(['dark-mode']));
+
+    await router.navigate({
+      params: { featureSlug: 'dark-mode' },
+      to: '/catalog/features/$featureSlug/link-flag',
+    });
+    // A read that was started is fetching at once.
+    expect(queryClient.isFetching()).toBe(0);
+    await router.navigate(toThePage());
+
+    expect(queryClient.isFetching()).toBe(0);
     expect(asked).toEqual(['dark-mode']);
   });
 

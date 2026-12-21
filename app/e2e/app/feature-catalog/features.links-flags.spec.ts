@@ -75,12 +75,14 @@ test.describe('the feature flags of a Feature', () => {
     await features.expectEntryCount(11);
 
     await flags.openLinkDialog();
+    await expect(page).toHaveURL(flags.linkDialogPath(IMPORT.slug));
     await flags.chooseFlag('csv', /CSV columns/);
     await flags.chooseRoleInDialog('Kill switch');
     await flags.submitLinkButton().click();
 
     await expectToast(page, 'Linked to CSV columns');
     await expect(flags.linkDialog()).toBeHidden();
+    await expect(page).toHaveURL(`/catalog/features/${IMPORT.slug}`);
     expect(writes).toEqual([
       {
         body: { role: 'KILL_SWITCH' },

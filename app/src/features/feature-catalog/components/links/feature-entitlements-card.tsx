@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FeatureEntitlementLink } from '@/api-client';
@@ -13,7 +14,6 @@ import {
 } from '../../utils/feature-entitlement-links';
 import { linkOffer } from '../../utils/feature-links';
 import { FeatureEntitlementLinksTable } from './feature-entitlement-links-table';
-import { LinkFeatureEntitlementDialog } from './link-feature-entitlement-dialog';
 import { LinkOfferNotice } from './shared/link-offer-notice';
 import { LinksCardBody } from './shared/links-card-body';
 import { LinksCardHeader } from './shared/links-card-header';
@@ -32,11 +32,12 @@ type FeatureEntitlementsCardProps = {
  * and since when it is linked. The card is the twin of the one of the Feature's flags, without
  * the role and the beta stage, which an entitlement has none of.
  *
- * A session that may write a Feature links an entitlement from the header, among those of the
- * organization it can be linked to (not a combined one, which is never granted), and unlinks one
- * from its row after a confirmation; the dialogs are held here, not by the rows, so that a
- * refusal that makes a row go away is still read. The links that ended (unlinked, or the
- * entitlement was deleted) follow the live ones, muted, when the switch asks for them.
+ * A session that may write a Feature links an entitlement through the dialog the header leads
+ * to, a route of its own, when there is one to link (not a combined one, which is never
+ * granted), and unlinks one from its row after a confirmation; the confirmation is held here, not
+ * by the rows, so that a refusal that makes a row go away is still read. The links that ended
+ * (unlinked, or the entitlement was deleted) follow the live ones, muted, when the switch asks
+ * for them.
  */
 export function FeatureEntitlementsCard({
   featureSlug,
@@ -46,7 +47,6 @@ export function FeatureEntitlementsCard({
   const ai = useAiAccess();
   const focus = useLinksCardFocus();
   const [showEnded, setShowEnded] = useState(false);
-  const [linking, setLinking] = useState(false);
   const [unlinking, setUnlinking] = useState<FeatureEntitlementLink | null>(
     null,
   );
@@ -71,16 +71,24 @@ export function FeatureEntitlementsCard({
     mayWrite: access.allowed,
     readState: organization.state,
   });
-  const onLink = offer === 'available' ? () => setLinking(true) : null;
+  // Linking is a route over the page, which keeps the search of the address as it is.
+  const opener =
+    offer === 'available' ? (
+      <Link
+        params={{ featureSlug }}
+        search={(previous) => previous}
+        to="/catalog/features/$featureSlug/link-entitlement"
+      />
+    ) : null;
 
   return (
     <TableCard>
       <LinksCardHeader
         description={t('Pages.Features.Detail.Links.Entitlements.description')}
         Icon={EntitlementIcon}
-        linkButtonRef={focus.linkButton}
+        linkRef={focus.linkRef}
         linkLabel={t('Pages.Features.Detail.Links.Entitlements.Actions.link')}
-        onLink={onLink}
+        opener={opener}
         title={t('Pages.Features.Detail.Links.Entitlements.title')}
       />
       <TableCard.Toolbar>
@@ -118,8 +126,8 @@ export function FeatureEntitlementsCard({
           }}
           isEmpty={rows.length === 0}
           loadingLabel={t('Pages.Features.Detail.Links.Entitlements.loading')}
-          onLink={onLink}
           onRetry={() => void links.refetch()}
+          opener={opener}
           problem={{
             testId: 'feature-entitlements-error',
             titleKey: 'Pages.Features.Detail.Links.Entitlements.Problem.title',
@@ -137,13 +145,6 @@ export function FeatureEntitlementsCard({
           />
         </LinksCardBody>
       </TableCard.Content>
-      <LinkFeatureEntitlementDialog
-        entitlements={linkable}
-        featureSlug={featureSlug}
-        finalFocus={focus.focusInCard}
-        onOpenChange={setLinking}
-        open={linking}
-      />
       {unlinking ? (
         <UnlinkFeatureEntitlementDialog
           featureSlug={featureSlug}

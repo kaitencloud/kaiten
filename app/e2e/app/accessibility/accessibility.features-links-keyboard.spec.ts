@@ -23,8 +23,10 @@ import { LONG_LINKS_FEATURE } from '../feature-catalog/feature-catalog.links-lon
 // The links of a Feature without a mouse: a flag is linked with a role, the role is changed where it
 // is shown, a link is ended and the ended ones are shown, and the same for an entitlement, each
 // from the keyboard alone, and the focus is where it must be after each dialog closes and after
-// each row goes away: back on the control that opened it, or, when that control is gone, on the
-// switch of the ended links, which the card always has.
+// each row goes away: back on the control that opened it. When that control is gone, the link to a
+// dialog that had the last object there was to link leaves the focus on the title of the page, as
+// every dialog that is a route does, and a row that was unlinked leaves it on the link of the
+// card, or on the switch of the ended links, which the card always has.
 
 test.use({ locale: 'en-US', timezoneId: 'UTC' });
 
@@ -219,7 +221,7 @@ test.describe('the flags of a Feature, from the keyboard alone', () => {
     await expect(flags.showEndedSwitch()).toBeFocused();
   });
 
-  test('gives the focus to the switch once the last flag there was to link is linked, for the button that opened the dialog is gone', async ({
+  test('gives the focus to the title of the page once the last flag there was to link is linked, for the link that opened the dialog is gone', async ({
     page,
   }) => {
     const { flags } = await openFeature(page, LONG_LINKS_FEATURE, [
@@ -240,7 +242,9 @@ test.describe('the flags of a Feature, from the keyboard alone', () => {
 
     await expect(flags.linkDialog()).toBeHidden();
     await expect(flags.linkButton()).toHaveCount(0);
-    await expect(flags.showEndedSwitch()).toBeFocused();
+    await expect(
+      page.getByRole('heading', { level: 1, name: LONG_LINKS_FEATURE.name }),
+    ).toBeFocused();
   });
 
   test('gives the focus to the button that links when an unlink is refused because the link was gone already, and the confirmation is cancelled', async ({
@@ -362,7 +366,7 @@ test.describe('the entitlements of a Feature, from the keyboard alone', () => {
     await expect(entitlements.showEndedSwitch()).toBeFocused();
   });
 
-  test('gives the focus to the switch once the last entitlement there was to link is linked', async ({
+  test('gives the focus to the title of the page once the last entitlement there was to link is linked, for the link that opened the dialog is gone', async ({
     page,
   }) => {
     const { entitlements } = await openFeature(page, LONG_LINKS_FEATURE, [
@@ -382,7 +386,9 @@ test.describe('the entitlements of a Feature, from the keyboard alone', () => {
 
     await expect(entitlements.linkDialog()).toBeHidden();
     await expect(entitlements.linkButton()).toHaveCount(0);
-    await expect(entitlements.showEndedSwitch()).toBeFocused();
+    await expect(
+      page.getByRole('heading', { level: 1, name: LONG_LINKS_FEATURE.name }),
+    ).toBeFocused();
   });
 
   test('gives the focus to the button that links when an unlink is refused because the link was gone already, and the confirmation is cancelled', async ({
@@ -407,6 +413,20 @@ test.describe('the entitlements of a Feature, from the keyboard alone', () => {
 
     await expect(entitlements.unlinkDialog('Seats')).toBeHidden();
     await expect(entitlements.linkButton()).toBeFocused();
+  });
+});
+
+test.describe('a dialog that links, opened by its address', () => {
+  test('opens on its picker once what it offers is read, the flags as the entitlements', async ({
+    page,
+  }) => {
+    const { entitlements, flags } = await openFeature(page, BULK_IMPORT);
+
+    await page.goto(flags.linkDialogPath(BULK_IMPORT.slug));
+    await expect(flags.flagField()).toBeFocused();
+
+    await page.goto(entitlements.linkDialogPath(BULK_IMPORT.slug));
+    await expect(entitlements.entitlementField()).toBeFocused();
   });
 });
 

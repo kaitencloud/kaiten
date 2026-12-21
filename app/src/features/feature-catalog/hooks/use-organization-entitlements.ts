@@ -12,6 +12,8 @@ import { useMayRead } from './use-may-read';
 type OrganizationEntitlements = {
   /** The entitlements, once they are read; none otherwise. */
   entitlements: readonly Entitlement[] | undefined;
+  /** Why the read failed, when it did. */
+  error: unknown;
   /** Asks again after a failure. */
   retry: () => void;
   state: OrganizationReadState;
@@ -27,7 +29,7 @@ export function useOrganizationEntitlements(): OrganizationEntitlements {
   const { mayRead, scopesPending } = useMayRead(
     OPERATION_SCOPES.listEntitlements,
   );
-  const { data, isError, refetch } = useQuery({
+  const { data, error, isError, refetch } = useQuery({
     ...allEntitlementsOptions(),
     enabled: mayRead,
     retry: false,
@@ -40,6 +42,7 @@ export function useOrganizationEntitlements(): OrganizationEntitlements {
   });
 
   return {
+    error,
     entitlements: state === 'ready' ? data?.items : undefined,
     retry: () => void refetch(),
     state,

@@ -13,10 +13,14 @@ import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-ca
 import { SESSION_SCOPES, signInWithScopes } from '../_support/session-scopes';
 import { FEATURES } from '../feature-catalog/feature-catalog.world';
 import { LINKED_FEATURES } from '../feature-catalog/feature-catalog.links-world';
+import { LONG_LINKS_FEATURE } from '../feature-catalog/feature-catalog.links-long-world';
 import {
   createFeatureLinksCatalogModel,
   createLinkableEntitlementsModel,
   createLinkableFlagsModel,
+  createLongLinkedEntitlementsModel,
+  createLongLinkedFlagsModel,
+  createLongLinksFeatureCatalogModel,
   createSevenLinkedFeaturesCatalogModel,
 } from '../feature-catalog/feature-catalog.scenarios';
 
@@ -164,6 +168,37 @@ test.describe('accessibility of the dialogs of the links of a Feature', () => {
 
     await expectDialogAccessible(page, entitlements.linkDialog());
     await expect(entitlements.linkButton()).toBeFocused();
+  });
+
+  test('has none in the dialog that says there is nothing left to link, which Forward reopens after the last flag was linked, in either theme', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    const flags = new FeatureFlagLinksDriver(page);
+    await installFeatureCatalogWorld(
+      page,
+      createLongLinksFeatureCatalogModel(),
+      {
+        entitlements: createLongLinkedEntitlementsModel(),
+        flags: createLongLinkedFlagsModel(),
+      },
+    );
+    await features.gotoFeature(
+      LONG_LINKS_FEATURE.slug,
+      LONG_LINKS_FEATURE.name,
+    );
+    await flags.openLinkDialog();
+    await flags.chooseFlag('wallet', /Offer the new wallet/);
+    await flags.submitLinkButton().click();
+    await expect(flags.linkDialog()).toBeHidden();
+
+    await page.goForward();
+
+    await expect(flags.linkDialog()).toContainText(
+      'No feature flag is left to link to this feature.',
+    );
+    await expect(flags.submitLinkButton()).toHaveCount(0);
+    await expectAccessibleInBothThemes(page);
   });
 
   test('has none in the list of choices of a picker that is open, in either theme', async ({

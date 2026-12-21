@@ -98,7 +98,7 @@ export const EmptyForAReader: Story = {
       canvas.getByText('This feature is linked to no entitlement.'),
     ).toBeVisible();
     await expect(
-      canvas.queryByRole('button', { name: 'Link an entitlement' }),
+      canvas.queryByRole('link', { name: 'Link an entitlement' }),
     ).toBeNull();
   },
 };
@@ -115,7 +115,7 @@ export const EmptyForAWriter: Story = {
     ).toBeVisible();
     await waitFor(() =>
       expect(
-        canvas.getAllByRole('button', { name: 'Link an entitlement' }),
+        canvas.getAllByRole('link', { name: 'Link an entitlement' }),
       ).toHaveLength(2),
     );
   },
@@ -155,7 +155,7 @@ export const ReadOnly: Story = {
     await canvas.findByText('Seats');
     await expect(canvas.queryByRole('button', { name: /^Unlink/ })).toBeNull();
     await expect(
-      canvas.queryByRole('button', { name: 'Link an entitlement' }),
+      canvas.queryByRole('link', { name: 'Link an entitlement' }),
     ).toBeNull();
     await expect(within(rowOf(canvas, 'Seats')).getAllByRole('cell')).toHaveLength(3);
   },
@@ -201,7 +201,7 @@ export const CannotReadEntitlements: Story = {
       ),
     ).toBeVisible();
     await expect(
-      canvas.queryByRole('button', { name: 'Link an entitlement' }),
+      canvas.queryByRole('link', { name: 'Link an entitlement' }),
     ).toBeNull();
     await expect(canvas.getByRole('button', { name: 'Unlink Seats' })).toBeVisible();
   },

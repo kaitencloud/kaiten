@@ -203,9 +203,9 @@ the roles and of what each refusal of a link says has changed. `queries/__tests_
 two reads of the linked Features (the filter each puts in the request and in its key, the
 pages walked to the end, and the invalidation of the list of Features that reaches them), the
 keys of the links of a Feature and what each write refreshes; `hooks/__tests__/` the gate and
-the four writes of a link against mocked requests. The role editor, the confirmation and the
-dialogs are read through the cards of the page of a Feature, in
-`features/feature-catalog`. `components/stories/feature-stage-badge.stories.tsx` and
+the four writes of a link against mocked requests. The role editor and the confirmation are
+read through the cards of the page of a Feature, and what the dialogs that link share through
+those dialogs, in `features/feature-catalog`. `components/stories/feature-stage-badge.stories.tsx` and
 `feature-target-label.stories.tsx` show the six stages, the marks, the badge on each surface,
 the four period shapes, a Feature with no target and the longest stage with the longest
 month. They run as tests with a blocking accessibility check, in the dark theme of the
