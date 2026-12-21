@@ -76,13 +76,25 @@ func TestManifestIsAnOAuthAppWithoutSandboxes(t *testing.T) {
 	require.NotRegexp(t, regexp.MustCompile(`(?i)\b(stripe|app|free|paid)\b`), m.Name)
 
 	require.NotEmpty(t, m.AllowedRedirectURIs)
+	hosts := map[string]bool{}
 	for _, raw := range m.AllowedRedirectURIs {
 		u, err := url.Parse(raw)
 		require.NoError(t, err)
-		require.Equal(t, "https", u.Scheme, "Stripe refuses another scheme in production")
+		require.Equal(t, "https", u.Scheme, "Stripe refuses another scheme in live mode")
 		require.Equal(t, "/integrations/connectors/stripe/callback", u.Path, "the console's callback route")
+		require.Empty(t, u.RawQuery+u.Fragment, "Stripe matches the URI exactly and adds code and state to it")
+		// Stripe refuses localhost and placeholder URLs in an uploaded manifest.
 		require.NotContains(t, u.Host, "localhost")
+		require.NotContains(t, hosts, u.Host, "one callback per console")
+		hosts[u.Host] = true
 	}
+}
+
+// A deployment's KAITEN_EE_STRIPE_APP_REDIRECT_URI is checked at startup
+// against allowedRedirectURIs, which must therefore be the manifest's list.
+func TestManifestRedirectURIsAreTheConfigOnes(t *testing.T) {
+	require.Equal(t, readManifest(t).AllowedRedirectURIs, allowedRedirectURIs,
+		"change api/ee/stripe-app/stripe-app.json and allowedRedirectURIs together")
 }
 
 func TestManifestIconIsA300PixelSquarePNG(t *testing.T) {
