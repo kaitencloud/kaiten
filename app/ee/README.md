@@ -1,0 +1,72 @@
+# The Cloud edition of the console
+
+`app/ee` is what the Kaiten Cloud console adds to the Community one. It is
+source-available under `app/ee/LICENSE`, and a Community source export leaves
+it out. The console is built as the Cloud edition with
+`KAITEN_CONSOLE_EDITION=cloud`; how the two editions are built and checked is in
+[console edition inputs](../docs/01-architecture/console-editions.md).
+
+## Layout
+
+```txt
+app/ee/
+├── edition.ts       # what the edition puts in the places the shared screens leave
+├── routes/          # Cloud-only routes, merged into the shared route tree
+└── features/
+    └── stripe-app/  # connecting Stripe through Kaiten's Stripe App
+```
+
+The code follows the rules of `app/src` ([AI_CONTEXT](../docs/AI_CONTEXT.md)):
+a route is a thin assembler of one feature, a feature imports the shared layers
+(`@/components`, `@/domains`, `@/functionals`, `@/hooks`, `@/lib`, the generated
+client) and never a shared feature, and its own files relatively. The shared
+code never imports `app/ee`: it renders the places of `@/lib/edition`, which
+`edition.ts` fills. `pnpm run check:architecture` reads `app/src` only, so
+those rules are kept here by review.
+
+User-visible text goes through i18n like the rest of the console, in
+`app/src/lib/i18n/locales/en.ts` and `fr.ts`, which keeps both languages in
+step under `check:i18n-parity`.
+
+## Stripe App (`features/stripe-app`)
+
+Kaiten Cloud connects Stripe through Kaiten's Stripe App, where the person picks
+the account and allows Kaiten's access at Stripe, with no key to create. The
+change request is CR-003 of the billing specification; the API side is
+`api/ee/internal/stripeapp`.
+
+| Place or route | What it does |
+| --- | --- |
+| `stripeConnector.Connect` (`StripeAppConnect`) | Above the key on the Stripe connector's page: a card that connects through the app, in a test or a live account where the deployment offers both (`capabilities.providers[].oauth`). Recommended where Stripe is not connected; offered, with a secondary button, to replace a key that connects it. Nothing once the app connects Stripe, while it is lost, where no mode is offered, or for a session that may not write the settings. |
+| `stripeConnector.Reconnect` (`StripeAppReconnect`) | In the notice of a lost connection: connects again in the mode the lost connection reached. A refusal is a toast, since the button sits in a notice. |
+| `/integrations/connectors/stripe/callback` | Where Stripe sends the person back. With a `code` and a `state`, it exchanges them once, then opens the connector's page with a toast, which also asks to delete the key the app replaced. Without, the person declined, and nothing is sent. A refusal stays on the page in the API's words; a Stripe that could not be reached can be asked again with the same code, anything else starts again from the connector's page, and a refusal that came once Stripe accepted the code says the app stays installed. |
+
+The two operations, `POST /connectors/{connectorName}/oauth/authorization` and
+`.../oauth/exchange`, are Cloud routes that the public OpenAPI does not describe:
+`stripe-app.api.ts` calls them through the shared client, with local types. A
+state is good for one exchange, so the callback sends it once, not when React
+runs the effect again. The link to Stripe is followed only when it is an https
+address.
+
+Their problem codes (`CreateConnectorAuthorization.*`,
+`ExchangeConnectorAuthorization.*`) are not in `app/error-codes.json`, which the
+Go generator reads from Core: the tests stand in for the two calls
+(`vi.mock('../stripe-app.api')`) rather than answer them through Mock Service
+Worker, whose check knows only the listed codes. `pnpm run dev:mock` does not
+answer them either; `?stripe=appOffered`, `appConnected`,
+`keyConnectedAppOffered` and `appLost` open the connector's page in each standing
+of the app.
+
+The redirect URI the callback answers is one of the app manifest's
+`allowed_redirect_uris` (`api/ee/stripe-app/stripe-app.json`), and the API's
+`KAITEN_EE_STRIPE_APP_REDIRECT_URI`. Stripe refuses `localhost`, so the whole
+flow runs only on a deployment the manifest lists.
+
+## Tests
+
+`features/stripe-app/utils/stripe-app-utils.test.ts` (the modes offered, what the
+app offers, what the redirect brought back),
+`components/stripe-app-connect.test.tsx` (the card and the reconnect action) and
+`components/stripe-app-callback.test.tsx` (one exchange under `StrictMode`, the
+toasts, a decline, the refusals and a retry). Run them from `app/` with
+`KAITEN_CONSOLE_EDITION=cloud pnpm exec vp test run --project=unit ee/`.

@@ -34,16 +34,26 @@ type Account struct {
 }
 
 // CredentialChecker is implemented by an adapter that can validate a
-// connector's settings with a read-only call, before they are stored.
+// connector's settings with a read-only call, before they are stored. The
+// Ref names the organization, which a credential issued by OAuth is found by.
 type CredentialChecker interface {
-	CheckCredentials(ctx context.Context, settings any) (Account, error)
+	CheckCredentials(ctx context.Context, ref Ref) (Account, error)
 }
 
 // AccountVerifier is implemented by an adapter that can tell whether settings
 // reach the account a known provider customer lives in. A customer deleted in
 // the provider still proves the account; only "no such customer" disproves it.
 type AccountVerifier interface {
-	SameAccount(ctx context.Context, settings any, externalCustomerID string) (bool, error)
+	SameAccount(ctx context.Context, ref Ref, externalCustomerID string) (bool, error)
+}
+
+// OAuthForgetter is implemented by an adapter whose connections can be made
+// through OAuth. ForgetOAuth deletes what an organization's OAuth connection
+// keeps beside the connector's settings, its tokens and its record, once the
+// settings no longer describe one (CR-003 §6). It does nothing when there is
+// nothing to forget, so it can run again after a failure.
+type OAuthForgetter interface {
+	ForgetOAuth(ctx context.Context, organizationID uuid.UUID) error
 }
 
 // ParsedSettings are a connector's stored settings as billing uses them.
@@ -53,6 +63,40 @@ type ParsedSettings struct {
 	AutoFinalize bool
 	InclusiveTax bool
 	Livemode     bool
+	// ConnectionKind is ConnectionKey or ConnectionOAuth for a connector
+	// that knows both ways in (CR-003), empty for one that does not.
+	ConnectionKind string
+}
+
+// The ways a connection is made, for a connector that knows more than one.
+// An OAUTH connection is connected only while its record in
+// organization_connector_oauth says it is not lost.
+const (
+	ConnectionKey   = "KEY"
+	ConnectionOAuth = "OAUTH"
+)
+
+// OAuthConnection is the record of an organization's OAuth connection to a
+// connector: the provider account, its mode, and whether it is lost.
+type OAuthConnection struct {
+	AccountID string
+	Livemode  bool
+	Lost      bool
+}
+
+// OAuthConnectionReader reads an organization's OAuth connection record;
+// found is false when there is none.
+type OAuthConnectionReader interface {
+	OAuthConnection(ctx context.Context, organizationID uuid.UUID, connectorName string) (record OAuthConnection, found bool, err error)
+}
+
+// OAuthConnectionReaderFunc is a function used as an OAuthConnectionReader:
+// the module that owns the record need not import this package.
+type OAuthConnectionReaderFunc func(ctx context.Context, organizationID uuid.UUID, connectorName string) (OAuthConnection, bool, error)
+
+// OAuthConnection implements OAuthConnectionReader.
+func (f OAuthConnectionReaderFunc) OAuthConnection(ctx context.Context, organizationID uuid.UUID, connectorName string) (OAuthConnection, bool, error) {
+	return f(ctx, organizationID, connectorName)
 }
 
 // ConnectorBinding ties a provider to the connector that configures it.
@@ -63,6 +107,10 @@ type ConnectorBinding struct {
 	Adapter         Adapter
 	// Parse turns the stored settings into ParsedSettings.
 	Parse func(stored map[string]any) (ParsedSettings, error)
+	// Prepare derives the settings members the connector owns (readOnly in
+	// its schema) from a settings write, before it is checked; nil when it
+	// owns none.
+	Prepare func(merged, stored map[string]any) map[string]any
 }
 
 // Kind is the provider the binding configures.
@@ -97,6 +145,9 @@ type ConnectorDeps struct {
 	// VaultConfigured reports whether connector settings can be stored on
 	// this deployment at all.
 	VaultConfigured func() bool
+	// OAuthConnections reads the record of an OAUTH connection. Without it,
+	// an OAUTH connection is not connected.
+	OAuthConnections OAuthConnectionReader
 }
 
 // RegisterConnector adds a provider configured through a connector. The
@@ -134,12 +185,18 @@ func (s *Static) RegisterConnector(binding ConnectorBinding, deps ConnectorDeps)
 				"connector", binding.ConnectorName, "organization_id", organizationID, "error", err)
 			return nil, ErrNotConnected
 		}
+		if parsed.ConnectionKind == ConnectionOAuth {
+			if err := oauthConnected(ctx, deps.OAuthConnections, organizationID, binding.ConnectorName); err != nil {
+				return nil, err
+			}
+		}
 		return &Connection{
-			Adapter:      binding.Adapter,
-			Ref:          Ref{OrganizationID: organizationID, Settings: parsed.Settings},
-			AutoFinalize: parsed.AutoFinalize,
-			InclusiveTax: parsed.InclusiveTax,
-			Livemode:     parsed.Livemode,
+			Adapter:        binding.Adapter,
+			Ref:            Ref{OrganizationID: organizationID, Settings: parsed.Settings},
+			AutoFinalize:   parsed.AutoFinalize,
+			InclusiveTax:   parsed.InclusiveTax,
+			Livemode:       parsed.Livemode,
+			ConnectionKind: parsed.ConnectionKind,
 		}, nil
 	})
 	s.availability[binding.Kind()] = func(ctx context.Context, organizationID uuid.UUID) (Availability, error) {
@@ -158,4 +215,22 @@ func (s *Static) RegisterConnector(binding ConnectorBinding, deps ConnectorDeps)
 		}
 		return Availability{Available: true, Reason: ""}, nil
 	}
+}
+
+// oauthConnected answers nil when an OAUTH connection's record says it
+// works, ErrConnectionLost when it is lost or missing (settings written
+// without their record are a connection to make again), and ErrNotConnected
+// when nothing can read the record.
+func oauthConnected(ctx context.Context, reader OAuthConnectionReader, organizationID uuid.UUID, connectorName string) error {
+	if reader == nil {
+		return ErrNotConnected
+	}
+	record, found, err := reader.OAuthConnection(ctx, organizationID, connectorName)
+	if err != nil {
+		return err
+	}
+	if !found || record.Lost {
+		return ErrConnectionLost
+	}
+	return nil
 }

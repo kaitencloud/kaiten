@@ -164,6 +164,11 @@ func (s *Syncer) Organization(ctx context.Context, organizationID uuid.UUID, kin
 		callCtx, cancel := providers.Bound(ctx, s.timeout)
 		feed, next, err := conn.Adapter.ListInvoiceEvents(callCtx, conn.Ref, cursor, since)
 		cancel()
+		if provider.IsConnectionLost(err) {
+			// Found lost during this call (CR-003 §5): skipped as an
+			// organization not connected is, with no state written.
+			return Outcome{}, provider.ErrConnectionLost
+		}
 		if err != nil {
 			return s.record(ctx, organizationID, kind, state, outcome, StatusFailed, provider.Summary(err), now)
 		}

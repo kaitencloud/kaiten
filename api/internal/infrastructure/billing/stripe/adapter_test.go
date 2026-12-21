@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -476,36 +477,40 @@ func TestErrorMappingAndScrubbing(t *testing.T) {
 		f := newFixture(t, stripe.Settings{SecretKey: "rk_test_Bad1"})
 		f.fake.RejectKey("rk_test_Bad1", http.StatusUnauthorized, "invalid_request_error", "api_key_expired",
 			"Expired API Key provided: rk_test_Bad1")
-		_, err := f.adapter.CheckCredentials(f.ctx, f.ref.Settings)
+		_, err := f.adapter.CheckCredentials(f.ctx, f.ref)
 		require.Equal(t, provider.ClassNotConnected, provider.ClassOf(err))
 		require.NotContains(t, err.Error(), "rk_test_Bad1")
 	})
 }
 
+func (f fixture) with(settings stripe.Settings) provider.Ref {
+	return provider.Ref{OrganizationID: f.ref.OrganizationID, Settings: &settings}
+}
+
 func TestCredentialsAndAccount(t *testing.T) {
 	f := newFixture(t, stripe.Settings{})
-	account, err := f.adapter.CheckCredentials(f.ctx, f.ref.Settings)
+	account, err := f.adapter.CheckCredentials(f.ctx, f.ref)
 	require.NoError(t, err)
 	require.False(t, account.Livemode)
 	require.Equal(t, 1, f.fake.Count(stripefake.OpListCustomers))
 	require.Equal(t, "1", f.fake.CallsOf(stripefake.OpListCustomers)[0].Form.Get("limit"))
 
-	live, err := f.adapter.CheckCredentials(f.ctx, &stripe.Settings{SecretKey: "rk_live_X1", TaxBehavior: stripe.TaxExclusive})
+	live, err := f.adapter.CheckCredentials(f.ctx, f.with(stripe.Settings{SecretKey: "rk_live_X1", TaxBehavior: stripe.TaxExclusive}))
 	require.NoError(t, err)
 	require.True(t, live.Livemode)
 
 	_, customerID := f.customer(t)
-	same, err := f.adapter.SameAccount(f.ctx, &stripe.Settings{SecretKey: "rk_test_A2"}, customerID)
+	same, err := f.adapter.SameAccount(f.ctx, f.with(stripe.Settings{SecretKey: "rk_test_A2"}), customerID)
 	require.NoError(t, err)
 	require.True(t, same)
 
 	f.fake.SetAccount("rk_test_Other1", "acct_other")
-	other, err := f.adapter.SameAccount(f.ctx, &stripe.Settings{SecretKey: "rk_test_Other1"}, customerID)
+	other, err := f.adapter.SameAccount(f.ctx, f.with(stripe.Settings{SecretKey: "rk_test_Other1"}), customerID)
 	require.NoError(t, err)
 	require.False(t, other)
 
 	f.fake.DeleteObject(stripefake.DefaultAccount, customerID)
-	deleted, err := f.adapter.SameAccount(f.ctx, &stripe.Settings{SecretKey: "rk_test_A2"}, customerID)
+	deleted, err := f.adapter.SameAccount(f.ctx, f.with(stripe.Settings{SecretKey: "rk_test_A2"}), customerID)
 	require.NoError(t, err)
 	require.True(t, deleted, "a deleted customer still proves the account")
 }
@@ -514,7 +519,9 @@ func TestSettings(t *testing.T) {
 	parsed, err := stripe.Parse(map[string]any{"stripeSecretKey": "rk_live_A1"})
 	require.NoError(t, err)
 	settings := parsed.Settings.(*stripe.Settings)
-	require.Equal(t, stripe.Settings{SecretKey: "rk_live_A1", AutomaticTax: false, TaxBehavior: stripe.TaxExclusive, AutoFinalize: true}, *settings)
+	require.Equal(t, stripe.Settings{
+		Kind: stripe.ConnectionKey, SecretKey: "rk_live_A1", AutomaticTax: false, TaxBehavior: stripe.TaxExclusive, AutoFinalize: true,
+	}, *settings, "settings stored before the kind existed are a KEY connection")
 	require.True(t, parsed.Livemode)
 	require.True(t, parsed.AutoFinalize)
 	require.False(t, parsed.InclusiveTax)
@@ -537,10 +544,98 @@ func TestSettings(t *testing.T) {
 
 func TestSettingsKeysMatchTheManifest(t *testing.T) {
 	properties := connectorstripe.Manifest().SettingsSchema["properties"].(map[string]any)
-	_, err := stripe.Parse(map[string]any{
-		connectorstripe.SettingSecretKey: "rk_test_A1", connectorstripe.SettingAutomaticTax: true,
+	key, err := stripe.Parse(map[string]any{
+		connectorstripe.SettingConnectionKind: connectorstripe.ConnectionKey,
+		connectorstripe.SettingSecretKey:      "rk_test_A1", connectorstripe.SettingAutomaticTax: true,
 		connectorstripe.SettingTaxBehavior: "INCLUSIVE", connectorstripe.SettingAutoFinalize: false,
 	})
 	require.NoError(t, err)
-	require.Len(t, properties, 4)
+	require.True(t, key.InclusiveTax)
+	require.False(t, key.AutoFinalize)
+	oauth, err := stripe.Parse(map[string]any{
+		connectorstripe.SettingConnectionKind: connectorstripe.ConnectionOAuth,
+		connectorstripe.SettingLivemode:       true, connectorstripe.SettingAccountID: "acct_1",
+	})
+	require.NoError(t, err)
+	require.True(t, oauth.Livemode)
+	require.Equal(t, string(stripe.ConnectionOAuth), connectorstripe.ConnectionOAuth)
+	require.Equal(t, string(stripe.ConnectionKey), connectorstripe.ConnectionKey)
+	require.Len(t, properties, 7)
+}
+
+func TestOAuthSettings(t *testing.T) {
+	parsed, err := stripe.Parse(map[string]any{
+		"connectionKind": "OAUTH", "livemode": false, "stripeAccountId": "acct_1", "autoFinalize": false,
+	})
+	require.NoError(t, err)
+	settings := parsed.Settings.(*stripe.Settings)
+	require.Equal(t, stripe.Settings{
+		Kind: stripe.ConnectionOAuth, AccountID: "acct_1", Live: false, TaxBehavior: stripe.TaxExclusive, AutoFinalize: false,
+	}, *settings)
+	require.False(t, parsed.Livemode, "the stored mode, not a prefix")
+
+	live, err := stripe.Parse(map[string]any{"connectionKind": "OAUTH", "livemode": true, "stripeAccountId": "acct_1"})
+	require.NoError(t, err)
+	require.True(t, live.Livemode)
+
+	for name, bad := range map[string]map[string]any{
+		"no account":      {"connectionKind": "OAUTH", "livemode": true},
+		"no mode":         {"connectionKind": "OAUTH", "stripeAccountId": "acct_1"},
+		"not an account":  {"connectionKind": "OAUTH", "livemode": true, "stripeAccountId": "cus_1"},
+		"a key as well":   {"connectionKind": "OAUTH", "livemode": true, "stripeAccountId": "acct_1", "stripeSecretKey": "rk_test_A1"},
+		"KEY without key": {"connectionKind": "KEY"},
+		"unknown kind":    {"connectionKind": "PLATFORM", "stripeSecretKey": "rk_test_A1"},
+	} {
+		_, err := stripe.Parse(bad)
+		require.Error(t, err, name)
+	}
+
+	var logs strings.Builder
+	token := stripe.Settings{Kind: stripe.ConnectionOAuth, AccountID: "acct_1", AccessToken: "ek_test_Secret1"}
+	slog.New(slog.NewJSONHandler(&logs, nil)).Info("settings", "settings", token)
+	printed := fmt.Sprintf("%v %+v %#v %s", token, token, token, logs.String())
+	require.NotContains(t, printed, "ek_test_Secret1")
+	require.Contains(t, printed, "acct_1")
+}
+
+func TestPrepareSetsTheConnectionKind(t *testing.T) {
+	oauth := map[string]any{"connectionKind": "OAUTH", "livemode": true, "stripeAccountId": "acct_1", "autoFinalize": true}
+
+	t.Run("a key makes the connection KEY and forgets the OAUTH account", func(t *testing.T) {
+		merged := maps.Clone(oauth)
+		merged["stripeSecretKey"] = "rk_live_A1"
+		prepared := stripe.Prepare(merged, oauth)
+		require.Equal(t, map[string]any{"connectionKind": "KEY", "stripeSecretKey": "rk_live_A1", "autoFinalize": true}, prepared)
+		require.Equal(t, "OAUTH", merged["connectionKind"], "the input is not modified")
+	})
+
+	t.Run("an options write keeps an OAUTH connection", func(t *testing.T) {
+		merged := maps.Clone(oauth)
+		merged["autoFinalize"] = false
+		prepared := stripe.Prepare(merged, oauth)
+		require.Equal(t, "OAUTH", prepared["connectionKind"])
+		require.Equal(t, "acct_1", prepared["stripeAccountId"])
+		require.Equal(t, false, prepared["autoFinalize"])
+	})
+
+	t.Run("an empty key is no key", func(t *testing.T) {
+		merged := maps.Clone(oauth)
+		merged["stripeSecretKey"] = ""
+		prepared := stripe.Prepare(merged, oauth)
+		require.NotContains(t, prepared, "stripeSecretKey")
+		require.Equal(t, "OAUTH", prepared["connectionKind"])
+	})
+
+	t.Run("a key stored before the kind existed gains it", func(t *testing.T) {
+		prepared := stripe.Prepare(map[string]any{"stripeSecretKey": "rk_test_A1", "automaticTax": true}, map[string]any{"stripeSecretKey": "rk_test_A1"})
+		require.Equal(t, "KEY", prepared["connectionKind"])
+	})
+
+	t.Run("a malformed key is still a KEY write, for the schema to refuse", func(t *testing.T) {
+		merged := maps.Clone(oauth)
+		merged["stripeSecretKey"] = 42
+		prepared := stripe.Prepare(merged, oauth)
+		require.Equal(t, "KEY", prepared["connectionKind"])
+		require.Equal(t, 42, prepared["stripeSecretKey"])
+	})
 }

@@ -174,6 +174,17 @@ func init() {
 		renderer: renderVoucherExhausted,
 	})
 
+	// The organization must connect the provider again (CR-003): until it
+	// does, nothing is pushed to it nor read from it.
+	Register(Entry{
+		Event:    billingevents.BillingProviderConnectionLost,
+		Group:    GroupBilling,
+		Object:   ObjectBilling,
+		Label:    "Payment provider connection lost",
+		Defaults: map[Channel]bool{ChannelInApp: true},
+		renderer: renderProvider("The connection to %s was lost: connect it again to push and collect invoices"),
+	})
+
 	Register(Entry{
 		Event:    billingevents.BillingProviderDisconnected,
 		Group:    GroupBilling,

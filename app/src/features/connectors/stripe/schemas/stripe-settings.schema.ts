@@ -29,16 +29,17 @@ export function getKeyErrorKey(key: string): string | undefined {
  * the connector registers), so the schema is the form's own, and says what that
  * schema says: a restricted key, two options and a choice of two.
  *
- * The key is write-only. When one is on file, leaving the field empty keeps it.
+ * The key is write-only. When the connector holds a credential (a key, or the
+ * authorization of the Stripe App), leaving the field empty keeps it.
  */
-export const createStripeSettingsSchema = (keyOnFile: boolean) =>
+export const createStripeSettingsSchema = (credentialOnFile: boolean) =>
   z.object({
     autoFinalize: z.boolean(),
     automaticTax: z.boolean(),
     stripeSecretKey: z.string().superRefine((key, context) => {
       const trimmed = key.trim();
       if (trimmed === '') {
-        if (!keyOnFile) {
+        if (!credentialOnFile) {
           context.addIssue({
             code: 'custom',
             message: `${ERRORS}.keyRequired`,

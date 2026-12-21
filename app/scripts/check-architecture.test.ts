@@ -243,6 +243,31 @@ describe('check-architecture', () => {
     expect(rules).toEqual(['functional-public-api', 'functional-public-api']);
   });
 
+  test('lets only features and routes render a place of the edition', () => {
+    const rules = rulesFor([
+      source(
+        'features/connectors/components/page.tsx',
+        "import { edition } from '@/lib/edition';",
+      ),
+      source('routes/connectors.tsx', "import { edition } from '@/lib/edition';"),
+      source(
+        'domains/billing/components/card.tsx',
+        "import { edition } from '@/lib/edition';",
+      ),
+      source(
+        'components/panel.tsx',
+        "import { edition } from '../lib/edition';",
+      ),
+      source(
+        'lib/edition/index.ts',
+        "export type { ConsoleEdition } from './types';",
+      ),
+      source('lib/edition/types.ts'),
+    ]);
+
+    expect(rules).toEqual(['edition-place', 'edition-place']);
+  });
+
   test('keeps targeting, variants and rollout private to feature-flags', () => {
     const rules = rulesFor([
       source(

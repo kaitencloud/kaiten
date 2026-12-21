@@ -87,7 +87,7 @@ func TestMain(m *testing.M) {
 		},
 		ConnectorEntitlements: entitlements,
 		UsageReporter:         quotas,
-		Stripe:                billingstripe.Options{BaseURL: fake.URL(), HTTPClient: fake.Client()},
+		Stripe:                billingstripe.Options{BaseURL: fake.URL(), HTTPClient: fake.Client(), OAuth: tokens},
 		TurnstileVerifyURL:    turnstile.URL,
 	})
 

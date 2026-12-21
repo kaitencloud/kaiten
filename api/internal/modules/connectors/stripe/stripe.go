@@ -25,10 +25,20 @@ const Version = "1.0.0"
 
 // Settings keys, as the organization stores them.
 const (
-	SettingSecretKey    = "stripeSecretKey"
-	SettingAutomaticTax = "automaticTax"
-	SettingTaxBehavior  = "taxBehavior"
-	SettingAutoFinalize = "autoFinalize"
+	SettingSecretKey      = "stripeSecretKey"
+	SettingAutomaticTax   = "automaticTax"
+	SettingTaxBehavior    = "taxBehavior"
+	SettingAutoFinalize   = "autoFinalize"
+	SettingConnectionKind = "connectionKind"
+	SettingLivemode       = "livemode"
+	SettingAccountID      = "stripeAccountId"
+)
+
+// The connection kinds (CR-003). OAUTH connections are made by the Cloud
+// edition's exchange, never by a settings write.
+const (
+	ConnectionKey   = "KEY"
+	ConnectionOAuth = "OAUTH"
 )
 
 // Manifest is what this connector declares about itself at startup.
@@ -38,6 +48,11 @@ const (
 // where Stripe creates a restricted key: that form has no row for invoice items.
 // Activation is gated on the connector-stripe entitlement, which a deployment
 // with no licensing authority (self-hosted) always grants.
+//
+// The connection kind, its mode and its account are readOnly: the server
+// writes them, and a settings write cannot (CR-003 §3). A KEY connection, and
+// settings stored before the kind existed, need the key; an OAUTH connection
+// holds none.
 func Manifest() builtinconnectors.Manifest {
 	slug := dogfooding.ConnectorStripeEntitlementSlug
 
@@ -49,8 +64,33 @@ func Manifest() builtinconnectors.Manifest {
 			"$schema":              "https://json-schema.org/draft/2020-12/schema",
 			"type":                 "object",
 			"additionalProperties": false,
-			"required":             []any{SettingSecretKey},
+			"if": map[string]any{
+				"required":   []any{SettingConnectionKind},
+				"properties": map[string]any{SettingConnectionKind: map[string]any{"const": ConnectionOAuth}},
+			},
+			"then": map[string]any{
+				"required": []any{SettingLivemode, SettingAccountID},
+				"not":      map[string]any{"required": []any{SettingSecretKey}},
+			},
+			"else": map[string]any{"required": []any{SettingSecretKey}},
 			"properties": map[string]any{
+				SettingConnectionKind: map[string]any{
+					"type":        "string",
+					"enum":        []any{ConnectionKey, ConnectionOAuth},
+					"readOnly":    true,
+					"description": "How the Stripe account is connected: a restricted key (KEY) or Kaiten's Stripe App (OAUTH, Kaiten Cloud only). Set by Kaiten",
+				},
+				SettingLivemode: map[string]any{
+					"type":        "boolean",
+					"readOnly":    true,
+					"description": "OAUTH: whether the connection reaches the live account. A key's mode is its prefix",
+				},
+				SettingAccountID: map[string]any{
+					"type":        "string",
+					"pattern":     "^acct_[A-Za-z0-9]+$",
+					"readOnly":    true,
+					"description": "OAUTH: the connected Stripe account",
+				},
 				SettingSecretKey: map[string]any{
 					"type":        "string",
 					"writeOnly":   true,

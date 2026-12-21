@@ -142,3 +142,52 @@ func (c Connectors) DeleteSettings(
 
 	return c.uc.DeleteSettings.Execute(bindOrganization(ctx, cl), name)
 }
+
+// The three methods below are the parts of a connection made outside the
+// settings routes, for the Cloud edition's OAuth exchange (CR-003 §4): it
+// refuses what activating would refuse before it sends anyone to the
+// provider, verifies the credential the provider issued, then stores the
+// connection's settings itself and activates.
+
+// CheckActivation answers what Activate would refuse (not registered, not
+// entitled, no Vault), under ActivateConnector's codes, without activating.
+func (c Connectors) CheckActivation(
+	ctx context.Context, cl caller.OrganizationCaller, name string,
+) error {
+	if err := cl.Require(activateconnector.RequiredScope); err != nil {
+		return err
+	}
+
+	return c.uc.Activate.Check(bindOrganization(ctx, cl), name)
+}
+
+// ActivateWithSettings activates the connector for settings the caller has
+// just stored, which its Activated hook receives (the connected event says
+// how the connection was made).
+func (c Connectors) ActivateWithSettings(
+	ctx context.Context, cl caller.OrganizationCaller, name string, settings map[string]any,
+) (*connectorschema.ConnectorActivation, error) {
+	if err := cl.Require(activateconnector.RequiredScope); err != nil {
+		return nil, err
+	}
+
+	return c.uc.Activate.ExecuteWithSettings(bindOrganization(ctx, cl), name, settings)
+}
+
+// ErrCredentialNotVerifiable is a connector whose hooks cannot verify a
+// credential obtained outside a settings write.
+var ErrCredentialNotVerifiable = updatesettings.ErrCredentialNotVerifiable
+
+// VerifyCredential runs the connector's checks of a new credential the caller
+// obtained itself: the ones a new key passes on a settings write, under the
+// exchange's codes. settings are the connector's own, carrying the
+// credential.
+func (c Connectors) VerifyCredential(
+	ctx context.Context, cl caller.OrganizationCaller, name string, settings any,
+) error {
+	if err := cl.Require(updatesettings.RequiredScope); err != nil {
+		return err
+	}
+
+	return c.uc.UpdateSettings.VerifyCredential(bindOrganization(ctx, cl), cl.OrganizationID(), name, settings)
+}

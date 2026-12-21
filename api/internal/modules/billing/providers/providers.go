@@ -67,6 +67,10 @@ func Bound(ctx context.Context, timeout time.Duration) (context.Context, context
 // APIError is a provider failure as a synchronous use case answers it.
 func APIError(operation string, err error) error {
 	switch {
+	case provider.IsConnectionLost(err):
+		return kaitenerrors.UnprocessableEntityWithErrors(operation+".ProviderNotConnected",
+			"the organization's connection to the payment provider was lost: connect it again",
+			&kaitenerrors.ErrorDetail{Message: "why the provider is not connected", Location: "provider", Value: map[string]string{"reason": provider.ReasonConnectionLost}})
 	case errors.Is(err, provider.ErrNotConnected):
 		return kaitenerrors.UnprocessableEntity(operation+".ProviderNotConnected", "the payment provider is not connected for this organization")
 	case errors.Is(err, provider.ErrNotEntitled):

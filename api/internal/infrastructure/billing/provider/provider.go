@@ -21,6 +21,7 @@ package provider
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -58,6 +59,15 @@ type Capabilities struct {
 	// MaxInvoiceItems is the most items one invoice takes there, one per
 	// non-DISCOUNT line; 0 is no limit (§8.7, V31-61).
 	MaxInvoiceItems int
+	// OAuth is the modes in which this deployment offers to connect the
+	// provider through OAuth (CR-003); none on Community.
+	OAuth OAuthModes
+}
+
+// OAuthModes are the provider modes an OAuth connection is offered in.
+type OAuthModes struct {
+	Live bool
+	Test bool
 }
 
 // AcceptsCurrency reports whether the provider accepts a currency.
@@ -99,6 +109,10 @@ type Connection struct {
 	// Livemode: the connection reaches the provider's live account rather
 	// than a test one.
 	Livemode bool
+	// ConnectionKind is how the connection was made, for a provider that
+	// knows more than one way (ConnectionKey, ConnectionOAuth); empty
+	// otherwise.
+	ConnectionKind string
 }
 
 // Adapter is the surface every provider implements. Push is split in steps
@@ -420,6 +434,30 @@ var ErrUnsupported = errors.New("the billing provider does not support this oper
 // ErrNotConnected is what the registry answers for a provider the
 // organization has not connected.
 var ErrNotConnected = errors.New("the billing provider is not connected for this organization")
+
+// ErrConnectionLost is an OAUTH connection whose credential Kaiten lost (a
+// refresh refused, a token it could not save, the app uninstalled): the
+// organization must connect again (CR-003). It is a way of not being
+// connected, so errors.Is(err, ErrNotConnected) holds for it.
+var ErrConnectionLost = fmt.Errorf("%w: its connection was lost, and it must be connected again", ErrNotConnected)
+
+// CodeConnectionLost is the code of the NOT_CONNECTED Error an adapter
+// answers when it finds, during a call, that the connection is lost.
+const CodeConnectionLost = "connection_lost"
+
+// ReasonConnectionLost is why a provider is not connected, as a synchronous
+// use case's ProviderNotConnected says it (beside UnavailableNotEntitled).
+const ReasonConnectionLost = "CONNECTION_LOST"
+
+// IsConnectionLost reports a connection found lost: by the registry before
+// any call, or by the adapter during one.
+func IsConnectionLost(err error) bool {
+	if errors.Is(err, ErrConnectionLost) {
+		return true
+	}
+	var providerErr *Error
+	return errors.As(err, &providerErr) && providerErr.Class == ClassNotConnected && providerErr.Code == CodeConnectionLost
+}
 
 // ErrNotEntitled is a provider the organization's plan no longer includes:
 // nothing new starts on it, while what it issued runs to its end (V31-51).

@@ -115,7 +115,7 @@ export const PresetBilling: Story = {
       'aria-pressed',
       'true',
     );
-    await expect(selectionOf(canvasElement)).toHaveLength(30);
+    await expect(selectionOf(canvasElement)).toHaveLength(31);
     await expect(
       canvas.getByRole('checkbox', { name: 'Select all Subscriptions events' }),
     ).toHaveAttribute('aria-checked', 'true');
