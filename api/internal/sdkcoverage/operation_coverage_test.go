@@ -143,6 +143,10 @@ var awaitingSDKOperations = map[string]string{
 	"unlinkFeatureFromFlag":  awaitsFeatures,
 	"listFeatureLinkedFlags": awaitsFeatures,
 
+	"linkFeatureToEntitlement":      awaitsFeatures,
+	"unlinkFeatureFromEntitlement":  awaitsFeatures,
+	"listFeatureLinkedEntitlements": awaitsFeatures,
+
 	"reportEntitlementResourceUsageMetric": awaitsResources,
 	"getEntitlementResourceUsageMetrics":   awaitsResources,
 	"listEntitlementResources":             awaitsResources,

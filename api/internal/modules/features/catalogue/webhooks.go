@@ -30,6 +30,8 @@ func RegisterWebhooks(api huma.API) {
 			"Triggered when a Feature moves to another stage, ARCHIVED included, with the Feature after and the STAGE entry of its history."),
 		declare(events.FeatureLinkedFlagsChanged, (*schema.FeatureChanged)(nil), "onFeatureLinkedFlagsChanged", "Feature Linked Flags Changed",
 			"Triggered when a Feature is linked to a feature flag, unlinked from one, or changes the role of a link, with the Feature after and the FLAG_LINK entry of its history."),
+		declare(events.FeatureLinkedEntitlementsChanged, (*schema.FeatureChanged)(nil), "onFeatureLinkedEntitlementsChanged", "Feature Linked Entitlements Changed",
+			"Triggered when a Feature is linked to an entitlement or unlinked from one, with the Feature after and the ENTITLEMENT_LINK entry of its history."),
 		declare(events.FeatureDeleted, (*schema.Feature)(nil), "onFeatureDeleted", "Feature Deleted",
 			"Triggered when a Feature that never left PLANNED is deleted, with its last state."),
 	)

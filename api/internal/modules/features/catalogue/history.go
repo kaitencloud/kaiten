@@ -21,7 +21,7 @@ import (
 const releaseConstraint = "feature_history_release_id_fkey"
 
 // Entry is one fact a write records in a Feature's history. Build it with
-// StageEntry, TargetEntry or FlagLinkEntry.
+// StageEntry, TargetEntry, FlagLinkEntry or EntitlementLinkEntry.
 type Entry struct {
 	kind db.FeatureHistoryKind
 	// STAGE: the stage left, nil at creation; the stage entered; the Release
@@ -36,6 +36,9 @@ type Entry struct {
 	linkAction     *db.FeatureLinkAction
 	flag           *Flag
 	role, fromRole *db.FeatureFlagRole
+	// ENTITLEMENT_LINK: what happened, in linkAction, and the entitlement as
+	// it was called then.
+	entitlement *Entitlement
 }
 
 // StageEntry records a change of stage: from is nil on the entry that
@@ -65,6 +68,14 @@ func TargetEntry(from, to *Target) Entry {
 func FlagLinkEntry(action schema.FeatureLinkAction, flag Flag, role, fromRole *schema.FeatureFlagRole) Entry {
 	recorded := db.FeatureLinkAction(action)
 	return Entry{kind: db.FeatureHistoryKindFLAGLINK, linkAction: &recorded, flag: &flag, role: RoleColumn(role), fromRole: RoleColumn(fromRole)}
+}
+
+// EntitlementLinkEntry records a fact about the link of an entitlement: action
+// is LINKED, UNLINKED or DELETED, and entitlement is the entitlement as it is
+// called now.
+func EntitlementLinkEntry(action schema.FeatureLinkAction, entitlement Entitlement) Entry {
+	recorded := db.FeatureLinkAction(action)
+	return Entry{kind: db.FeatureHistoryKindENTITLEMENTLINK, linkAction: &recorded, entitlement: &entitlement}
 }
 
 // Record appends entry to a Feature's history, dated at, and answers it as
@@ -113,6 +124,11 @@ func Record(ctx context.Context, q *db.Queries, organizationID, userID, featureI
 		params.FlagSlug = &entry.flag.Slug
 		params.FlagName = &entry.flag.Name
 	}
+	if entry.entitlement != nil {
+		params.EntitlementID = &entry.entitlement.ID
+		params.EntitlementSlug = &entry.entitlement.Slug
+		params.EntitlementName = &entry.entitlement.Name
+	}
 	id, err := q.InsertFeatureHistory(ctx, params)
 	if err != nil {
 		return nil, WriteError(err)
@@ -124,18 +140,20 @@ func Record(ctx context.Context, q *db.Queries, organizationID, userID, featureI
 	return ToEntry(row.FeatureHistory, row.CreatedByName)
 }
 
-// ToEntry presents a history row; by is its actor's name. The Release and the
-// flag come from the entry's own copy, which outlives them.
+// ToEntry presents a history row; by is its actor's name. The Release, the
+// flag and the entitlement come from the entry's own copy, which outlives
+// them.
 func ToEntry(row db.FeatureHistory, by string) (*schema.FeatureHistoryEntry, error) {
 	entry := &schema.FeatureHistoryEntry{
-		ID:         row.ID,
-		Kind:       schema.HistoryKind(row.Kind),
-		OccurredAt: row.CreatedAt.Time,
-		By:         shared.User{ID: row.CreatedByID, Name: by},
-		Note:       row.Note,
-		Stage:      nil,
-		Target:     nil,
-		FlagLink:   nil,
+		ID:              row.ID,
+		Kind:            schema.HistoryKind(row.Kind),
+		OccurredAt:      row.CreatedAt.Time,
+		By:              shared.User{ID: row.CreatedByID, Name: by},
+		Note:            row.Note,
+		Stage:           nil,
+		Target:          nil,
+		FlagLink:        nil,
+		EntitlementLink: nil,
 	}
 	switch row.Kind {
 	case db.FeatureHistoryKindSTAGE:
@@ -181,6 +199,14 @@ func ToEntry(row db.FeatureHistory, by string) (*schema.FeatureHistoryEntry, err
 		if *row.LinkAction == db.FeatureLinkActionROLECHANGED {
 			entry.FlagLink.FromRole = PresentRole(row.FromFlagRole)
 		}
+	case db.FeatureHistoryKindENTITLEMENTLINK:
+		if row.LinkAction == nil || row.EntitlementSlug == nil || row.EntitlementName == nil {
+			return nil, fmt.Errorf("feature history: ENTITLEMENT_LINK entry %s has no action or no entitlement", row.ID)
+		}
+		entry.EntitlementLink = &schema.FeatureEntitlementLinkMove{
+			Action:      schema.FeatureLinkAction(*row.LinkAction),
+			Entitlement: schema.FeatureHistoryEntitlement{ID: row.EntitlementID, Slug: *row.EntitlementSlug, Name: *row.EntitlementName},
+		}
 	}
 	return entry, nil
 }
@@ -188,6 +214,14 @@ func ToEntry(row db.FeatureHistory, by string) (*schema.FeatureHistoryEntry, err
 // Flag is the flag a FLAG_LINK entry names, as it was called when the fact
 // happened.
 type Flag struct {
+	ID   uuid.UUID
+	Slug string
+	Name string
+}
+
+// Entitlement is the entitlement an ENTITLEMENT_LINK entry names, as it was
+// called when the fact happened.
+type Entitlement struct {
 	ID   uuid.UUID
 	Slug string
 	Name string
@@ -249,4 +283,47 @@ func LockFlag(ctx context.Context, q *db.Queries, organizationID uuid.UUID, slug
 		return Flag{}, false, err
 	}
 	return Flag{ID: row.ID, Slug: row.Slug, Name: row.Name}, true, nil
+}
+
+// entitlementConstraints are the keys that refuse a link or an entry naming an
+// entitlement the organization no longer has: the link's and the history's.
+var entitlementConstraints = []string{"feature_entitlement_link_entitlement_id_fkey", "feature_history_entitlement_id_fkey"}
+
+// EntitlementGone reports whether err is a link, or the entry recording it,
+// refused because the entitlement it names is gone. Every write that names an
+// entitlement holds its row since LockEntitlement, so this is a safety net:
+// the entitlement's deletion waits for them. It answers the same as an
+// entitlement that was never there.
+func EntitlementGone(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23503" && slices.Contains(entitlementConstraints, pgErr.ConstraintName)
+}
+
+// LockedEntitlement is an entitlement a link write holds, with what the rules
+// of a link read of it.
+type LockedEntitlement struct {
+	Entitlement
+	// Type is the entitlement's type, as the entitlements module names it.
+	Type string
+	// Combined says it sums other entitlements' usage: nothing grants it, so
+	// nothing can be linked to it.
+	Combined bool
+}
+
+// LockEntitlement reads the entitlement of the organization a link names and
+// holds its row with a KEY SHARE lock until the transaction ends; false when
+// it has none by that slug. Every write that names an entitlement calls it
+// before it locks the Feature, because the entitlement's deletion locks the
+// entitlement first and the Features linked to it after: taking them in the
+// opposite order would deadlock the two, and PostgreSQL would abort one with
+// 40P01. A read must not call it.
+func LockEntitlement(ctx context.Context, q *db.Queries, organizationID uuid.UUID, slug string) (LockedEntitlement, bool, error) {
+	row, err := q.LockEntitlementForLink(ctx, db.LockEntitlementForLinkParams{OrganizationID: organizationID, Slug: slug})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return LockedEntitlement{}, false, nil
+	}
+	if err != nil {
+		return LockedEntitlement{}, false, err
+	}
+	return LockedEntitlement{Entitlement: Entitlement{ID: row.ID, Slug: row.Slug, Name: row.Name}, Type: row.Type, Combined: row.Combined}, true, nil
 }

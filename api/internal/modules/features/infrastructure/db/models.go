@@ -12,6 +12,50 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type EntitlementType string
+
+const (
+	EntitlementTypeBOOLEAN        EntitlementType = "BOOLEAN"
+	EntitlementTypeNUMBER         EntitlementType = "NUMBER"
+	EntitlementTypeCONFIG         EntitlementType = "CONFIG"
+	EntitlementTypeNUMBERAICREDIT EntitlementType = "NUMBER_AI_CREDIT"
+)
+
+func (e *EntitlementType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = EntitlementType(s)
+	case string:
+		*e = EntitlementType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for EntitlementType: %T", src)
+	}
+	return nil
+}
+
+type NullEntitlementType struct {
+	EntitlementType EntitlementType `json:"entitlement_type"`
+	Valid           bool            `json:"valid"` // Valid is true if EntitlementType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullEntitlementType) Scan(value interface{}) error {
+	if value == nil {
+		ns.EntitlementType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.EntitlementType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullEntitlementType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.EntitlementType), nil
+}
+
 type FeatureFlagRole string
 
 const (

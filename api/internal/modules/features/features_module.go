@@ -10,42 +10,53 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/createfeature"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/deletefeature"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/getfeature"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/linkfeaturetoentitlement"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/linkfeaturetoflag"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeaturehistory"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeaturelinkedentitlements"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeaturelinkedflags"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeatures"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/unlinkfeaturefromentitlement"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/unlinkfeaturefromflag"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/updatefeature"
+	"github.com/kaitencloud/kaiten/api/internal/shared/aiusage"
 )
 
 type UseCases struct {
-	ListFeatures           *listfeatures.UseCase
-	CreateFeature          *createfeature.UseCase
-	GetFeature             *getfeature.UseCase
-	UpdateFeature          *updatefeature.UseCase
-	DeleteFeature          *deletefeature.UseCase
-	ChangeFeatureStage     *changefeaturestage.UseCase
-	ListFeatureHistory     *listfeaturehistory.UseCase
-	LinkFeatureToFlag      *linkfeaturetoflag.UseCase
-	UnlinkFeatureFromFlag  *unlinkfeaturefromflag.UseCase
-	ListFeatureLinkedFlags *listfeaturelinkedflags.UseCase
+	ListFeatures                  *listfeatures.UseCase
+	CreateFeature                 *createfeature.UseCase
+	GetFeature                    *getfeature.UseCase
+	UpdateFeature                 *updatefeature.UseCase
+	DeleteFeature                 *deletefeature.UseCase
+	ChangeFeatureStage            *changefeaturestage.UseCase
+	ListFeatureHistory            *listfeaturehistory.UseCase
+	LinkFeatureToFlag             *linkfeaturetoflag.UseCase
+	UnlinkFeatureFromFlag         *unlinkfeaturefromflag.UseCase
+	ListFeatureLinkedFlags        *listfeaturelinkedflags.UseCase
+	LinkFeatureToEntitlement      *linkfeaturetoentitlement.UseCase
+	UnlinkFeatureFromEntitlement  *unlinkfeaturefromentitlement.UseCase
+	ListFeatureLinkedEntitlements *listfeaturelinkedentitlements.UseCase
 }
 
 // NewUseCases builds every Feature use case on one set of dependencies: the
-// caller's identity and the unit of work. Nothing here touches the database,
-// so the module builds with none, as cmd/docs does.
+// caller's identity, the unit of work and the AI policy that decides which
+// entitlements can be linked. Nothing here touches the database, so the module
+// builds with none, as cmd/docs does.
 func NewUseCases(svc services.Container) *UseCases {
-	deps := catalogue.Deps{UserProvider: svc.UserProvider, Uof: svc.Uof}
+	deps := catalogue.Deps{UserProvider: svc.UserProvider, Uof: svc.Uof, AIPolicy: aiusage.Policy{Flags: svc.PlatformFlags}}
 	return &UseCases{
-		ListFeatures:           listfeatures.NewUseCase(deps),
-		CreateFeature:          createfeature.NewUseCase(deps),
-		GetFeature:             getfeature.NewUseCase(deps),
-		UpdateFeature:          updatefeature.NewUseCase(deps),
-		DeleteFeature:          deletefeature.NewUseCase(deps),
-		ChangeFeatureStage:     changefeaturestage.NewUseCase(deps),
-		ListFeatureHistory:     listfeaturehistory.NewUseCase(deps),
-		LinkFeatureToFlag:      linkfeaturetoflag.NewUseCase(deps),
-		UnlinkFeatureFromFlag:  unlinkfeaturefromflag.NewUseCase(deps),
-		ListFeatureLinkedFlags: listfeaturelinkedflags.NewUseCase(deps),
+		ListFeatures:                  listfeatures.NewUseCase(deps),
+		CreateFeature:                 createfeature.NewUseCase(deps),
+		GetFeature:                    getfeature.NewUseCase(deps),
+		UpdateFeature:                 updatefeature.NewUseCase(deps),
+		DeleteFeature:                 deletefeature.NewUseCase(deps),
+		ChangeFeatureStage:            changefeaturestage.NewUseCase(deps),
+		ListFeatureHistory:            listfeaturehistory.NewUseCase(deps),
+		LinkFeatureToFlag:             linkfeaturetoflag.NewUseCase(deps),
+		UnlinkFeatureFromFlag:         unlinkfeaturefromflag.NewUseCase(deps),
+		ListFeatureLinkedFlags:        listfeaturelinkedflags.NewUseCase(deps),
+		LinkFeatureToEntitlement:      linkfeaturetoentitlement.NewUseCase(deps),
+		UnlinkFeatureFromEntitlement:  unlinkfeaturefromentitlement.NewUseCase(deps),
+		ListFeatureLinkedEntitlements: listfeaturelinkedentitlements.NewUseCase(deps),
 	}
 }

@@ -6453,6 +6453,68 @@ components:
         - updatedAt
       type: object
       x-kaiten-payload: "#/components/schemas/Feature"
+    FeatureEntitlementLink:
+      additionalProperties: false
+      properties:
+        endedAs:
+          description: "How it ended: UNLINKED by a person, DELETED by the deletion of the entitlement; null while it is live"
+          enum:
+            - UNLINKED
+            - DELETED
+            - null
+          type:
+            - string
+            - "null"
+        endedAt:
+          description: When the link ended; null while it is live
+          format: date-time
+          type:
+            - string
+            - "null"
+        endedBy:
+          description: Who ended it; null while it is live
+          oneOf:
+            - $ref: "#/components/schemas/User"
+            - enum:
+                - null
+              type: "null"
+        entitlement:
+          $ref: "#/components/schemas/FeatureLinkedEntitlement"
+        id:
+          type: string
+        linkedAt:
+          description: When the link was made
+          format: date-time
+          type: string
+        linkedBy:
+          $ref: "#/components/schemas/User"
+          description: Who made it
+      required:
+        - id
+        - entitlement
+        - linkedAt
+        - linkedBy
+        - endedAt
+        - endedBy
+        - endedAs
+      type: object
+    FeatureEntitlementLinkMove:
+      additionalProperties: false
+      properties:
+        action:
+          description: "What happened: LINKED, UNLINKED by a person, or DELETED when the entitlement was deleted while linked"
+          enum:
+            - LINKED
+            - UNLINKED
+            - DELETED
+          type: string
+        entitlement:
+          $ref: "#/components/schemas/FeatureHistoryEntitlement"
+          description: The entitlement
+      required:
+        - action
+        - entitlement
+      type: object
     FeatureFlag:
       additionalProperties: false
       properties:
@@ -6761,19 +6823,45 @@ components:
         - role
         - fromRole
       type: object
+    FeatureHistoryEntitlement:
+      additionalProperties: false
+      properties:
+        id:
+          description: The entitlement; null once it is deleted
+          type:
+            - string
+            - "null"
+        name:
+          description: The entitlement's name when the fact happened
+          examples:
+            - Seats
+          type: string
+        slug:
+          description: The entitlement's slug
+          examples:
+            - seats
+          type: string
+      required:
+        - id
+        - slug
+        - name
+      type: object
     FeatureHistoryEntry:
       additionalProperties: false
       properties:
         by:
           $ref: "#/components/schemas/User"
           description: Who made the change
+        entitlementLink:
+          $ref: "#/components/schemas/FeatureEntitlementLinkMove"
+          description: "With kind ENTITLEMENT_LINK: what happened to the link of an entitlement"
         flagLink:
           $ref: "#/components/schemas/FeatureFlagLinkMove"
           description: "With kind FLAG_LINK: what happened to the link of a feature flag"
         id:
           type: string
         kind:
-          description: "What the entry records: STAGE a change of stage, with stage; TARGET a change of target, with target; FLAG_LINK a feature flag linked, unlinked, deleted while linked or given another role, with flagLink. ENTITLEMENT_LINK and CARRIED arrive with later steps of the feature catalogue and are not recorded yet."
+          description: "What the entry records: STAGE a change of stage, with stage; TARGET a change of target, with target; FLAG_LINK a feature flag linked, unlinked, deleted while linked or given another role, with flagLink; ENTITLEMENT_LINK an entitlement linked, unlinked or deleted while linked, with entitlementLink. CARRIED arrives with a later step of the feature catalogue and is not recorded yet."
           enum:
             - STAGE
             - TARGET
@@ -6822,6 +6910,43 @@ components:
         - id
         - slug
         - name
+      type: object
+    FeatureLinkedEntitlement:
+      additionalProperties: false
+      properties:
+        id:
+          description: The entitlement; null once it is deleted
+          type:
+            - string
+            - "null"
+        name:
+          description: "The entitlement's name: its current one while the link is live, the one it had when the link ended after that"
+          examples:
+            - Seats
+          type: string
+        slug:
+          description: The entitlement's slug. It cannot change, so it is the one the link was made with
+          examples:
+            - seats
+          type: string
+        type:
+          description: The entitlement's type; null once the link has ended
+          enum:
+            - BOOLEAN
+            - NUMBER
+            - CONFIG
+            - NUMBER_AI_CREDIT
+            - null
+          examples:
+            - NUMBER
+          type:
+            - string
+            - "null"
+      required:
+        - id
+        - slug
+        - name
+        - type
       type: object
     FeatureLinkedFlag:
       additionalProperties: false
@@ -26732,6 +26857,199 @@ paths:
       summary: Change a Feature's stage
       tags:
         - features
+  /features/{featureSlug}/entitlements:
+    get:
+      description: "The Feature's live links to entitlements, newest first. With includeEnded the links that have ended follow, newest first: an unlinked entitlement, or one deleted while linked, as the slug and name it had when the link ended. Not paginated. An unknown Feature is 404 ListFeatureLinkedEntitlements.NotFound."
+      operationId: listFeatureLinkedEntitlements
+      parameters:
+        - description: Feature slug
+          in: path
+          name: featureSlug
+          required: true
+          schema:
+            description: Feature slug
+            examples:
+              - csv-export
+            type: string
+        - description: Also list the links that have ended, after the live ones (default false)
+          explode: false
+          in: query
+          name: includeEnded
+          schema:
+            description: Also list the links that have ended, after the live ones (default false)
+            type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/FeatureEntitlementLink"
+                type: array
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - bearerAuth:
+            - read:features
+      summary: List the entitlements a Feature is linked to
+      tags:
+        - features
+  /features/{featureSlug}/entitlements/{entitlementSlug}:
+    delete:
+      description: Ends the link of a Feature and an entitlement. The link is kept, with the entitlement's slug and name as they are at that moment, and shows with includeEnded in listFeatureLinkedEntitlements. A pair that has no live link is 404 UnlinkFeatureFromEntitlement.NotLinked. An AI credit entitlement is refused as the entitlement routes refuse it while AI is off for the organization (403 AIUsage.Disabled). Records an UNLINKED entry in the Feature's history and emits FEATURE_LINKED_ENTITLEMENTS_CHANGED. The entitlement itself is left as it is, and so are its links to other Features.
+      operationId: unlinkFeatureFromEntitlement
+      parameters:
+        - description: Feature slug
+          in: path
+          name: featureSlug
+          required: true
+          schema:
+            description: Feature slug
+            examples:
+              - csv-export
+            type: string
+        - description: Entitlement slug
+          in: path
+          name: entitlementSlug
+          required: true
+          schema:
+            description: Entitlement slug
+            examples:
+              - seats
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - bearerAuth:
+            - write:features
+      summary: Unlink a Feature from an entitlement
+      tags:
+        - features
+    put:
+      description: "Sets the link of a Feature and an entitlement of the organization. It has no body and repeating it is harmless: a pair that is already linked answers 200 with the link as it is and writes nothing. An entitlement can be linked to several Features, and a Feature to several entitlements. Every type of entitlement can be linked but a combined one (usageSource COMBINED_USAGE), which is never granted: 422 LinkFeatureToEntitlement.EntitlementIsCombined. An AI credit entitlement is refused as the entitlement routes refuse it while AI is off for the organization (403 AIUsage.Disabled). Records an ENTITLEMENT_LINK entry, LINKED, in the Feature's history and emits FEATURE_LINKED_ENTITLEMENTS_CHANGED, unless nothing changes. Needs write:features only: the response names the entitlement and its type."
+      operationId: linkFeatureToEntitlement
+      parameters:
+        - description: Feature slug
+          in: path
+          name: featureSlug
+          required: true
+          schema:
+            description: Feature slug
+            examples:
+              - csv-export
+            type: string
+        - description: Entitlement slug
+          in: path
+          name: entitlementSlug
+          required: true
+          schema:
+            description: Entitlement slug
+            examples:
+              - seats
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeatureEntitlementLink"
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - bearerAuth:
+            - write:features
+      summary: Link a Feature to an entitlement
+      tags:
+        - features
   /features/{featureSlug}/feature-flags:
     get:
       description: "The Feature's live links to feature flags, newest first. With includeEnded the links that have ended follow, newest first: an unlinked flag, or one deleted while linked, as the slug and name it had when the link ended. Not paginated. An unknown Feature is 404 ListFeatureLinkedFlags.NotFound."
@@ -41453,6 +41771,47 @@ webhooks:
         "200":
           description: Webhook processed successfully
       summary: Feature Deleted Webhook
+      tags:
+        - webhooks
+        - features
+  com.kaiten.feature.v1.linked_entitlements_changed:
+    post:
+      description: Triggered when a Feature is linked to an entitlement or unlinked from one, with the Feature after and the ENTITLEMENT_LINK entry of its history.
+      operationId: onFeatureLinkedEntitlementsChanged
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              properties:
+                data:
+                  $ref: "#/components/schemas/FeatureChangedDelivered"
+                headers:
+                  $ref: "#/components/schemas/EventHeaders"
+                name:
+                  description: Event name
+                  enum:
+                    - FEATURE_LINKED_ENTITLEMENTS_CHANGED
+                  examples:
+                    - FEATURE_LINKED_ENTITLEMENTS_CHANGED
+                  type: string
+                type:
+                  description: Event type
+                  enum:
+                    - com.kaiten.feature.v1.linked_entitlements_changed
+                  examples:
+                    - com.kaiten.feature.v1.linked_entitlements_changed
+                  type: string
+              required:
+                - name
+                - type
+                - data
+              type: object
+        required: true
+      responses:
+        "200":
+          description: Webhook processed successfully
+      summary: Feature Linked Entitlements Changed Webhook
       tags:
         - webhooks
         - features

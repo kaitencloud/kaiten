@@ -107,3 +107,57 @@ type FeatureFlagLinkMove struct {
 func (FeatureFlagLinkMove) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
 	return nullable.Pointers(s, FeatureFlagLinkMove{})
 }
+
+// FeatureLinkedEntitlement is the entitlement of a link. While the link is
+// live it is read from the entitlement, so a renamed entitlement shows its
+// new name; once the link has ended, the slug and the name are the copy the
+// link kept, and the type is not known any more.
+type FeatureLinkedEntitlement struct {
+	ID   *uuid.UUID `json:"id" doc:"The entitlement; null once it is deleted"`
+	Slug string     `json:"slug" example:"seats" doc:"The entitlement's slug. It cannot change, so it is the one the link was made with"`
+	Name string     `json:"name" example:"Seats" doc:"The entitlement's name: its current one while the link is live, the one it had when the link ended after that"`
+	Type *string    `json:"type" enum:"BOOLEAN,NUMBER,CONFIG,NUMBER_AI_CREDIT" example:"NUMBER" doc:"The entitlement's type; null once the link has ended"`
+}
+
+// TransformSchema publishes the id of a deleted entitlement and the type of
+// an ended link as null.
+func (FeatureLinkedEntitlement) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	return nullable.Pointers(s, FeatureLinkedEntitlement{})
+}
+
+// FeatureEntitlementLink is the link of a Feature to an entitlement, with its
+// own dates: when it was made, and when and how it ended. An ended link is
+// kept. An entitlement can be linked to several Features, and has no role.
+type FeatureEntitlementLink struct {
+	ID          uuid.UUID                `json:"id"`
+	Entitlement FeatureLinkedEntitlement `json:"entitlement"`
+	LinkedAt    time.Time                `json:"linkedAt" doc:"When the link was made"`
+	LinkedBy    shared.User              `json:"linkedBy" doc:"Who made it"`
+	EndedAt     *time.Time               `json:"endedAt" doc:"When the link ended; null while it is live"`
+	EndedBy     *shared.User             `json:"endedBy" doc:"Who ended it; null while it is live"`
+	EndedAs     *FeatureLinkAction       `json:"endedAs" enum:"UNLINKED,DELETED" doc:"How it ended: UNLINKED by a person, DELETED by the deletion of the entitlement; null while it is live"`
+}
+
+// TransformSchema publishes a live link's absent members as null.
+func (FeatureEntitlementLink) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	return nullable.Pointers(s, FeatureEntitlementLink{})
+}
+
+// FeatureHistoryEntitlement is an entitlement as a history entry names it: by
+// what it was called when the fact happened, which outlives it.
+type FeatureHistoryEntitlement struct {
+	ID   *uuid.UUID `json:"id" doc:"The entitlement; null once it is deleted"`
+	Slug string     `json:"slug" example:"seats" doc:"The entitlement's slug"`
+	Name string     `json:"name" example:"Seats" doc:"The entitlement's name when the fact happened"`
+}
+
+// TransformSchema publishes the id of a deleted entitlement as null.
+func (FeatureHistoryEntitlement) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	return nullable.Pointers(s, FeatureHistoryEntitlement{})
+}
+
+// FeatureEntitlementLinkMove is what an ENTITLEMENT_LINK entry records.
+type FeatureEntitlementLinkMove struct {
+	Action      FeatureLinkAction         `json:"action" enum:"LINKED,UNLINKED,DELETED" doc:"What happened: LINKED, UNLINKED by a person, or DELETED when the entitlement was deleted while linked"`
+	Entitlement FeatureHistoryEntitlement `json:"entitlement" doc:"The entitlement"`
+}

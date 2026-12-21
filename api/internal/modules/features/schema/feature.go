@@ -102,27 +102,29 @@ type FeatureWarning struct {
 // HistoryKind is the kind of fact a history entry records.
 type HistoryKind string
 
-// The kinds recorded so far. ENTITLEMENT_LINK and CARRIED are in the contract
-// already, because adding a value to a response enum later would be a
-// breaking change; the steps that record them add them here.
+// The kinds recorded so far. CARRIED is in the contract already, because
+// adding a value to a response enum later would be a breaking change; the
+// step that records it adds it here.
 const (
-	KindStage    HistoryKind = "STAGE"
-	KindTarget   HistoryKind = "TARGET"
-	KindFlagLink HistoryKind = "FLAG_LINK"
+	KindStage           HistoryKind = "STAGE"
+	KindTarget          HistoryKind = "TARGET"
+	KindFlagLink        HistoryKind = "FLAG_LINK"
+	KindEntitlementLink HistoryKind = "ENTITLEMENT_LINK"
 )
 
 // FeatureHistoryEntry is one dated fact about a Feature: flat, with one
 // optional member per kind, so that a kind added later adds a member rather
 // than reshaping the entry.
 type FeatureHistoryEntry struct {
-	ID         uuid.UUID            `json:"id"`
-	Kind       HistoryKind          `json:"kind" enum:"STAGE,TARGET,FLAG_LINK,ENTITLEMENT_LINK,CARRIED" doc:"What the entry records: STAGE a change of stage, with stage; TARGET a change of target, with target; FLAG_LINK a feature flag linked, unlinked, deleted while linked or given another role, with flagLink. ENTITLEMENT_LINK and CARRIED arrive with later steps of the feature catalogue and are not recorded yet."`
-	OccurredAt time.Time            `json:"occurredAt" doc:"When the change was made"`
-	By         shared.User          `json:"by" doc:"Who made the change"`
-	Note       *string              `json:"note,omitempty" doc:"The note given with a change of stage, when one was"`
-	Stage      *FeatureStageMove    `json:"stage,omitempty" doc:"With kind STAGE: the move"`
-	Target     *FeatureTargetMove   `json:"target,omitempty" doc:"With kind TARGET: the target before and after"`
-	FlagLink   *FeatureFlagLinkMove `json:"flagLink,omitempty" doc:"With kind FLAG_LINK: what happened to the link of a feature flag"`
+	ID              uuid.UUID                   `json:"id"`
+	Kind            HistoryKind                 `json:"kind" enum:"STAGE,TARGET,FLAG_LINK,ENTITLEMENT_LINK,CARRIED" doc:"What the entry records: STAGE a change of stage, with stage; TARGET a change of target, with target; FLAG_LINK a feature flag linked, unlinked, deleted while linked or given another role, with flagLink; ENTITLEMENT_LINK an entitlement linked, unlinked or deleted while linked, with entitlementLink. CARRIED arrives with a later step of the feature catalogue and is not recorded yet."`
+	OccurredAt      time.Time                   `json:"occurredAt" doc:"When the change was made"`
+	By              shared.User                 `json:"by" doc:"Who made the change"`
+	Note            *string                     `json:"note,omitempty" doc:"The note given with a change of stage, when one was"`
+	Stage           *FeatureStageMove           `json:"stage,omitempty" doc:"With kind STAGE: the move"`
+	Target          *FeatureTargetMove          `json:"target,omitempty" doc:"With kind TARGET: the target before and after"`
+	FlagLink        *FeatureFlagLinkMove        `json:"flagLink,omitempty" doc:"With kind FLAG_LINK: what happened to the link of a feature flag"`
+	EntitlementLink *FeatureEntitlementLinkMove `json:"entitlementLink,omitempty" doc:"With kind ENTITLEMENT_LINK: what happened to the link of an entitlement"`
 }
 
 // FeatureStageMove is what a STAGE entry records.
@@ -172,8 +174,9 @@ type FeatureUpdated struct {
 }
 
 // FeatureChanged is the payload of FEATURE_STAGE_CHANGED,
-// FEATURE_TARGET_CHANGED and FEATURE_LINKED_FLAGS_CHANGED: the Feature after
-// the change, and the history entry that records it.
+// FEATURE_TARGET_CHANGED, FEATURE_LINKED_FLAGS_CHANGED and
+// FEATURE_LINKED_ENTITLEMENTS_CHANGED: the Feature after the change, and the
+// history entry that records it.
 type FeatureChanged struct {
 	Feature *Feature             `json:"feature" doc:"The Feature after the change"`
 	Entry   *FeatureHistoryEntry `json:"entry" doc:"The entry the change added to the Feature's history"`

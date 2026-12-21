@@ -9,10 +9,13 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/createfeature"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/deletefeature"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/getfeature"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/linkfeaturetoentitlement"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/linkfeaturetoflag"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeaturehistory"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeaturelinkedentitlements"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeaturelinkedflags"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeatures"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/unlinkfeaturefromentitlement"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/unlinkfeaturefromflag"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/updatefeature"
 )
@@ -30,5 +33,8 @@ func registerFeatures(core huma.API, app kaiten.Features) {
 	linkfeaturetoflag.RegisterEndpoint(core, app)
 	unlinkfeaturefromflag.RegisterEndpoint(core, app)
 	listfeaturelinkedflags.RegisterEndpoint(core, app)
+	linkfeaturetoentitlement.RegisterEndpoint(core, app)
+	unlinkfeaturefromentitlement.RegisterEndpoint(core, app)
+	listfeaturelinkedentitlements.RegisterEndpoint(core, app)
 	catalogue.RegisterWebhooks(core)
 }

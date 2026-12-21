@@ -72,7 +72,7 @@ func TestTheHistoryKindEnumCoversTheKindsRecorded(t *testing.T) {
 	require.True(t, ok)
 	published := strings.Split(field.Tag.Get("enum"), ",")
 	require.Equal(t, []string{"STAGE", "TARGET", "FLAG_LINK", "ENTITLEMENT_LINK", "CARRIED"}, published)
-	for _, kind := range []schema.HistoryKind{schema.KindStage, schema.KindTarget, schema.KindFlagLink} {
+	for _, kind := range []schema.HistoryKind{schema.KindStage, schema.KindTarget, schema.KindFlagLink, schema.KindEntitlementLink} {
 		require.Contains(t, published, string(kind))
 	}
 }

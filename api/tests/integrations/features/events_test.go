@@ -21,6 +21,9 @@ func TestFeatureEvents(t *testing.T) {
 	newRelease(t, "v2-4-0", "2.4.0")
 	newFlag(t, "new-dashboard")
 	newFlag(t, "export-formats")
+	newEntitlement(t, "seats")
+	newEntitlement(t, "storage")
+	newEntitlementOn(t, testDb.DefaultData.OrganizationID, "all-credits", kindCombined)
 	quarter := with(minimal("csv-export"), map[string]any{"name": "CSV export", "target": target(schema.GA, "2027-Q1")})
 
 	for _, step := range []struct {
@@ -36,6 +39,7 @@ func TestFeatureEvents(t *testing.T) {
 			listFeatures(t, "?stage=PLANNED")
 			history(t, "csv-export")
 			linkedFlags(t, "csv-export", true)
+			linkedEntitlements(t, "csv-export", true)
 		}, nil},
 		{"APutOfTheName", func(t *testing.T) { putFeature(t, "csv-export", quarter) }, []kaitenevents.Metadata{events.FeatureUpdated}},
 		{"APutThatChangesNothing", func(t *testing.T) { putFeature(t, "csv-export", quarter) }, nil},
@@ -100,14 +104,40 @@ func TestFeatureEvents(t *testing.T) {
 			requireProblem(t, call(t, http.MethodDelete, flagLinkPath("csv-export", "missing-flag"), nil), http.StatusNotFound, "UnlinkFeatureFromFlag.FlagNotFound")
 			requireProblem(t, call(t, http.MethodDelete, flagLinkPath("missing-feature", "new-dashboard"), nil), http.StatusNotFound, "UnlinkFeatureFromFlag.NotFound")
 		}, nil},
+		{"ALinkOfAnEntitlement", func(t *testing.T) {
+			linkEntitlement(t, "csv-export", "seats")
+		}, []kaitenevents.Metadata{events.FeatureLinkedEntitlementsChanged}},
+		{"TheSameEntitlementLinkAgain", func(t *testing.T) {
+			linkEntitlement(t, "csv-export", "seats")
+		}, nil},
+		{"TheSameEntitlementOnAnotherFeature", func(t *testing.T) {
+			linkEntitlement(t, "sketch", "seats")
+		}, []kaitenevents.Metadata{events.FeatureLinkedEntitlementsChanged}},
+		{"ASecondEntitlement", func(t *testing.T) {
+			linkEntitlement(t, "csv-export", "storage")
+		}, []kaitenevents.Metadata{events.FeatureLinkedEntitlementsChanged}},
+		{"RefusedEntitlementLinks", func(t *testing.T) {
+			requireProblem(t, putEntitlementLink(t, "sketch", "missing-entitlement"), http.StatusNotFound, "LinkFeatureToEntitlement.EntitlementNotFound")
+			requireProblem(t, putEntitlementLink(t, "missing-feature", "seats"), http.StatusNotFound, "LinkFeatureToEntitlement.NotFound")
+			requireProblem(t, putEntitlementLink(t, "csv-export", "all-credits"), http.StatusUnprocessableEntity, "LinkFeatureToEntitlement.EntitlementIsCombined")
+		}, nil},
+		{"AnEntitlementUnlink", func(t *testing.T) {
+			unlinkEntitlement(t, "csv-export", "storage")
+		}, []kaitenevents.Metadata{events.FeatureLinkedEntitlementsChanged}},
+		{"RefusedEntitlementUnlinks", func(t *testing.T) {
+			requireProblem(t, call(t, http.MethodDelete, entitlementLinkPath("csv-export", "storage"), nil), http.StatusNotFound, "UnlinkFeatureFromEntitlement.NotLinked")
+			requireProblem(t, call(t, http.MethodDelete, entitlementLinkPath("csv-export", "missing-entitlement"), nil), http.StatusNotFound, "UnlinkFeatureFromEntitlement.EntitlementNotFound")
+			requireProblem(t, call(t, http.MethodDelete, entitlementLinkPath("missing-feature", "seats"), nil), http.StatusNotFound, "UnlinkFeatureFromEntitlement.NotFound")
+		}, nil},
 		{"ADelete", func(t *testing.T) {
 			require.Equal(t, http.StatusNoContent, call(t, http.MethodDelete, "/features/sketch", nil).StatusCode)
 		}, []kaitenevents.Metadata{events.FeatureDeleted}},
 		{"ADeleteOfAFeatureThatHasALink", func(t *testing.T) {
 			newFeature(t, minimal("scratch"))
 			linkFlag(t, "scratch", "export-formats", nil)
+			linkEntitlement(t, "scratch", "storage")
 			require.Equal(t, http.StatusNoContent, call(t, http.MethodDelete, "/features/scratch", nil).StatusCode)
-		}, []kaitenevents.Metadata{events.FeatureCreated, events.FeatureLinkedFlagsChanged, events.FeatureDeleted}},
+		}, []kaitenevents.Metadata{events.FeatureCreated, events.FeatureLinkedFlagsChanged, events.FeatureLinkedEntitlementsChanged, events.FeatureDeleted}},
 	} {
 		t.Run(step.name, func(t *testing.T) {
 			mark := markOutbox(t)

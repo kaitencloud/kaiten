@@ -200,3 +200,67 @@ func TestTwoRolesAreTheSameWhenBothAreNoneOrEqual(t *testing.T) {
 	require.False(t, SameRole(&gating, nil))
 	require.False(t, SameRole(nil, &rollout))
 }
+
+func entitlementLinkRow(action db.FeatureLinkAction) db.FeatureHistory {
+	row := historyRow(db.FeatureHistoryKindENTITLEMENTLINK)
+	id, slug, name := uuid.New(), "seats", "Seats"
+	row.LinkAction, row.EntitlementID, row.EntitlementSlug, row.EntitlementName = &action, &id, &slug, &name
+	return row
+}
+
+func TestAnEntitlementLinkEntryNamesTheEntitlementAsItWasCalledThen(t *testing.T) {
+	row := entitlementLinkRow(db.FeatureLinkActionLINKED)
+
+	entry, err := ToEntry(row, "Ada")
+	require.NoError(t, err)
+	require.Equal(t, schema.KindEntitlementLink, entry.Kind)
+	require.Nil(t, entry.Stage)
+	require.Nil(t, entry.Target)
+	require.Nil(t, entry.FlagLink)
+	require.Equal(t, &schema.FeatureEntitlementLinkMove{
+		Action:      schema.LinkLinked,
+		Entitlement: schema.FeatureHistoryEntitlement{ID: row.EntitlementID, Slug: "seats", Name: "Seats"},
+	}, entry.EntitlementLink)
+}
+
+func TestAnEntitlementLinkEntryKeepsItsCopyOnceTheEntitlementIsGone(t *testing.T) {
+	row := entitlementLinkRow(db.FeatureLinkActionDELETED)
+	row.EntitlementID = nil // set to NULL by the entitlement's deletion
+
+	entry, err := ToEntry(row, "Ada")
+	require.NoError(t, err)
+	require.Equal(t, schema.LinkDeleted, entry.EntitlementLink.Action)
+	require.Equal(t, schema.FeatureHistoryEntitlement{ID: nil, Slug: "seats", Name: "Seats"}, entry.EntitlementLink.Entitlement)
+}
+
+func TestAnEntitlementLinkEntryWithoutItsActionOrItsEntitlementIsReported(t *testing.T) {
+	for name, damage := range map[string]func(*db.FeatureHistory){
+		"NoAction": func(row *db.FeatureHistory) { row.LinkAction = nil },
+		"NoSlug":   func(row *db.FeatureHistory) { row.EntitlementSlug = nil },
+		"NoName":   func(row *db.FeatureHistory) { row.EntitlementName = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			row := entitlementLinkRow(db.FeatureLinkActionLINKED)
+			damage(&row)
+			_, err := ToEntry(row, "Ada")
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestEntitlementLinkEntryBuildsTheFactItRecords(t *testing.T) {
+	entitlement := Entitlement{ID: uuid.New(), Slug: "seats", Name: "Seats"}
+
+	entry := EntitlementLinkEntry(schema.LinkUnlinked, entitlement)
+
+	require.Equal(t, db.FeatureHistoryKindENTITLEMENTLINK, entry.kind)
+	require.Equal(t, ptr.To(db.FeatureLinkActionUNLINKED), entry.linkAction)
+	require.Equal(t, &entitlement, entry.entitlement)
+	require.Nil(t, entry.flag)
+	require.Nil(t, entry.role, "an entitlement link has no role")
+	require.Nil(t, entry.fromRole)
+	require.Nil(t, entry.from)
+	require.Nil(t, entry.to)
+	require.Nil(t, entry.release)
+	require.Nil(t, entry.note)
+}
