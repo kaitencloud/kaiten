@@ -159,8 +159,8 @@ toggle checks `write:beta_features` from the token, then refuses with saas-api's
 it accepts changes what the next evaluation answers. `dev:mock` installs it with no beta open.
 
 The Features of the catalogue are the `featureCatalog` slot (`FeatureCatalogAppModel`, over
-`FeatureCatalogStore`, served by `feature-catalog-handlers.ts`): the seven operations of
-`api/internal/modules/features`, answered with the statuses, the codes and the order of checks of
+`FeatureCatalogStore`, served by `feature-catalog-handlers.ts`): the thirteen operations of
+`api/internal/modules/features`, the six of the links among them, answered with the statuses, the codes and the order of checks of
 their handlers. A body and a query are held to the generated Zod schemas, and a refusal is worded and
 located as the API's validation does it: `422 UNPROCESSABLE` with one `errors` entry per member at
 fault (`body.tags[0]`, `query.limit`), and `ChangeFeatureStage.InvalidNote` when the note is at fault.
@@ -196,6 +196,34 @@ characters rather than in UTF-16 units. `dev:mock` serves twelve Features of the
 them deleted since. `src/__tests__/feature-catalog-*.test.ts` read these answers off the model and
 the wire, `feature-catalog-integration.test.ts` against what the API's integration tests state
 (`api/tests/integrations/features`).
+
+The links of a Feature to feature flags and to entitlements are part of that slot
+(`FeatureCatalogLinkStore`, `FeatureCatalogLinkOperations`). A link is made, has its role changed or
+is ended in one fact: the link, the entry of the Feature's history (`FLAG_LINK`, `ENTITLEMENT_LINK`,
+with `role` and `fromRole` always there and null when absent) and the instant, one tick of the clock
+after the last write, and the Feature's own row is left as it is. The same link again, and the same
+role, write nothing. A flag serves one Feature at a time: one another Feature has is refused with the
+409 `LinkFeatureToFlag.FlagLinkedElsewhere`, naming it; a combined entitlement is refused with the 422
+`LinkFeatureToEntitlement.EntitlementIsCombined`, and an AI credit one with the 403 `AIUsage.Disabled`
+while AI usage is off (the model's own `aiDisabled`, or the `aiCapability` slot of the page when it
+has one). A live link names its flag or entitlement as it is now (its slug, name and type), an ended
+one as it was when the link ended, with no type, and no id once the object is deleted. The lists are
+arrays, the live links first and then, with `includeEnded`, the ended ones, each newest first; the
+list of Features takes `flag` and `entitlement` (live links only, an unknown slug is an empty page).
+A move to ARCHIVED warns with `ARCHIVED_WITH_GRANTED_INSTANCES` and its `instanceCount` when the
+Feature has a live link to an entitlement that Instances are granted: which Instances is something a
+scenario says (`grantedInstances`, `setGrantedInstances`), each counted once. The flags and the
+entitlements a link may name are the organization's: with a `featureFlags` or an `entitlements` slot on
+the page, `handlers.ts` links them (`linkFlags`, `linkEntitlements`) and passes each its `onDeleted`,
+so that a flag or an entitlement deleted there ends its links with a `DELETED` entry at one instant
+(`flagDeleted`, `entitlementDeleted`), all its ids going null, as the API does; the model's own `flags`
+and `entitlements` serve a page without them. A flag's or an entitlement's slot answers the list of
+Features narrowed by it with an empty page when there is no slot of Features, and the slot of the
+Features answers the pickers of flags and entitlements with an empty page when there is none of them
+(`asFallback`); the network of the unit tests and of the stories answers the reads of the links with
+nothing linked (`feature-link-fallbacks.ts`). Not reproduced: the events of a link
+(`FEATURE_LINKED_FLAGS_CHANGED`, `FEATURE_LINKED_ENTITLEMENTS_CHANGED`), and which Instances are
+granted an entitlement by their licenses, add-ons and exceptions, which the scenario states.
 
 Stripe's connector is served by `connector-handlers.ts` over the operations of Attio's, told apart
 by the name in the path (`ConnectorAppModel`: the key is write-only and redacted, a save

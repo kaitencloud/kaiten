@@ -19,13 +19,13 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import {
   BETA_STAGES,
+  type BetaStage,
   betaCopyOf,
   betaStageOf,
   isListedBetaStage,
   withBetaCopy,
   withBetaStage,
-  type BetaStage,
-} from '../../utils/beta-stage';
+} from '@/domains/flag-signals';
 
 /** The select has no empty value: a flag that is not a beta picks this option. */
 const NOT_A_BETA = 'none';

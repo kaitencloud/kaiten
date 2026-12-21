@@ -1,8 +1,9 @@
 # Feature catalog
 
 What the pages of a Feature share: the stage a Feature is at, the period its target
-aims at, and how both read in the console. The domain owns no page, no route, no query
-and no form: the list, the page of a Feature, its timeline and its dialogs are in
+aims at, how both read in the console, and the read of the Features linked to a feature
+flag or to an entitlement. The domain owns no page, no route and no form: the list, the
+page of a Feature, its timeline, its links and its dialogs are in
 [`features/feature-catalog`](../../features/feature-catalog/README.md).
 
 The vocabulary is a domain, not a part of the feature, so that a feature that has to show
@@ -13,9 +14,11 @@ the first screen and reworked by each one that follows. Part of what `index.ts` 
 has no caller outside `features/feature-catalog`: it is the vocabulary a screen that shows a
 Feature is built against.
 
-The only feature that consumes it is `features/feature-catalog`: the list, the page of a
-Feature and its dialogs. No page of a feature flag, an entitlement, a Release or an Instance
-shows a Feature.
+`features/feature-catalog` consumes the vocabulary: the list, the page of a Feature and its
+dialogs. The page of a feature flag and the page of an entitlement show the Features linked
+to their object, each from its own feature, which cannot import `features/feature-catalog`:
+the read of those Features and what draws them is here, where both can import it. No page of
+a Release or an Instance shows a Feature.
 
 ## What it holds
 
@@ -25,14 +28,23 @@ shows a Feature.
   them back, their first and last instants, how two of them compare, and how one reads in
   the language of the console.
 - **What a target looks like**: `FeatureTargetLabel`, the stage aimed at and the period.
+- **The Features linked to an object**: `featuresLinkedToFlagQueryOptions(flagSlug)` and
+  `featuresLinkedToEntitlementQueryOptions(entitlementSlug)`, the list of Features narrowed
+  by the slug of a flag or an entitlement, read whole as the console reads its lists. A
+  flag serves one Feature at a time, so its read holds one at most; an entitlement may
+  have any number. Each is a key of the list of Features with the filter in it, so the
+  invalidation of the lists of Features, and of the lists narrowed by that slug, reaches it.
+  It needs `read:features`, which the screen that reads it checks.
 
 The icon of the entity is not here: it is `dataModelIcons.feature` in
 `@/lib/data-model-icons`, as for every entity.
 
 ## What it must never hold
 
-- A query, a mutation, a schema or a form of a Feature, a page, a route or the timeline:
-  they belong to `features/feature-catalog`.
+- A mutation, a schema or a form of a Feature, a page, a route or the timeline: they belong
+  to `features/feature-catalog`. Its one query is the read of the Features linked to a flag
+  or an entitlement, which two other features need; the reads of the Feature itself, of its
+  history and of its own links are the feature's.
 - A reading of a target against today's date, "late", "reached" or "passed". A target is
   what was set, and `FeatureTargetLabel` draws it as it is.
 - A stage the API did not send. The contract types `Feature.stage` optional and always
@@ -40,8 +52,10 @@ The icon of the entity is not here: it is `dataModelIcons.feature` in
   stage that is none of the six, which a later API could send, is a neutral badge with the
   API's word, so that it does not fail the page; `FeatureStageMark` and the tables keyed by
   stage take the six only.
-- Anything that knows a flag, an entitlement, a Release or an Instance. How a Feature is
-  linked to them is for the feature that shows the link.
+- Anything that knows a Release or an Instance, and anything that knows a flag or an
+  entitlement but the slug that narrows the read of the Features linked to it. The links
+  themselves, their roles, the writes that make and end them and how the Feature's page
+  shows them are for `features/feature-catalog`.
 
 ## Structure
 
@@ -50,6 +64,7 @@ app/src/domains/feature-catalog/
 ├── components/   # FeatureStageBadge, FeatureStageMark, FeatureTargetLabel, and the look of each
 │                 # stage (feature-stage-looks.ts); stories/ shows them in both themes
 ├── hooks/        # useFeaturePeriodFormatter
+├── queries/      # the Features linked to a flag, and to an entitlement
 ├── logic/        # feature-stage.ts (the stages, their rank, the keys of their names),
 │                 # feature-period.ts (reading, spelling, dates, order of a period),
 │                 # feature-period-format.ts (how a period reads in a language)
@@ -114,7 +129,9 @@ of each in both languages), of the periods (every shape read and spelled back, w
 refused, the dates of each unit including December and the fourth quarter, the order of
 periods whose ends meet, the agreement with the contract's pattern), of how a period reads
 in English and in French (and in a time zone west of Greenwich), and of the three
-components and the hook. `components/stories/feature-stage-badge.stories.tsx` and
+components and the hook, and of the two reads of the linked Features: the filter each puts in
+the request and in its key, the pages walked to the end, and the invalidation of the list of
+Features that reaches them. `components/stories/feature-stage-badge.stories.tsx` and
 `feature-target-label.stories.tsx` show the six stages, the marks, the badge on each surface,
 the four period shapes, a Feature with no target and the longest stage with the longest
 month. They run as tests with a blocking accessibility check, in the dark theme of the
@@ -123,6 +140,7 @@ the surfaces and the targets in the light theme too.
 
 ## Public API
 
-`index.ts` exports the three components, `useFeaturePeriodFormatter`, and the logic and the
-types above. Features and routes import it as `@/domains/feature-catalog`. The domain imports
-the generated types of `@/api-client`, `@/lib/app-locale` for the language, and no feature.
+`index.ts` exports the three components, `useFeaturePeriodFormatter`, the two query options
+of the linked Features, and the logic and the types above. Features and routes import it as
+`@/domains/feature-catalog`. The domain imports the generated types and the client of `@/api-client`, `@/lib/api` for the reads of whole lists,
+`@/lib/app-locale` for the language, and no feature.

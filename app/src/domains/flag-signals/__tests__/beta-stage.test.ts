@@ -5,7 +5,7 @@ import {
   isListedBetaStage,
   withBetaCopy,
   withBetaStage,
-} from '../beta-stage';
+} from '../logic/beta-stage';
 
 describe('betaStageOf', () => {
   it('reads a stage the convention names', () => {

@@ -5,6 +5,17 @@ export {
   startFeatureHistoryRead,
 } from './feature-query-options';
 export {
+  invalidateEntitlementLink,
+  invalidateFeatureLinkedEntitlements,
+  invalidateFeatureLinkedFlags,
+  invalidateFeaturesLinkedTo,
+  invalidateFlagLink,
+} from './feature-link-invalidation';
+export {
+  featureLinkedEntitlementsQueryOptions,
+  featureLinkedFlagsQueryOptions,
+} from './feature-link-query-options';
+export {
   forgetDeletedFeatureQueries,
   invalidateFeatureHistory,
   invalidateFeatureLists,

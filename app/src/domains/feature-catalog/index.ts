@@ -1,11 +1,16 @@
 // What the pages of a Feature share: its stage, the period of its target and how both
-// read. The pages and their data stay in the features; see README.md.
+// read, and the read of the Features linked to a flag or an entitlement. The pages and the
+// rest of their data stay in the features; see README.md.
 export {
   FeatureStageBadge,
   FeatureStageMark,
   FeatureTargetLabel,
 } from './components';
 export { useFeaturePeriodFormatter } from './hooks';
+export {
+  featuresLinkedToEntitlementQueryOptions,
+  featuresLinkedToFlagQueryOptions,
+} from './queries';
 export {
   buildFeaturePeriod,
   compareFeaturePeriods,

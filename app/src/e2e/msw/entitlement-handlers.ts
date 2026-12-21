@@ -12,14 +12,21 @@ import {
   handleUpdateEntitlement,
 } from '@/api-client/msw.gen';
 import type { EntitlementAppModel } from '../../../e2e/app/_support/model/entitlement-app-model';
+import { emptyLinkedFeaturesRead } from './feature-link-fallbacks';
 import { asFallback, withErrorHandling } from './handler-factory';
 import { noop, type PersistMswState } from './persistence';
 
 const emptyPage = { body: { hasMore: false, items: [] } };
 
+/** What a deletion of an entitlement tells the rest of the world, once it was accepted. */
+type EntitlementHooks = {
+  onDeleted?: (entitlement: { id: string; name: string; slug: string }) => void;
+};
+
 export const entitlementHandlers = (
   model: EntitlementAppModel,
   persist: PersistMswState = noop,
+  { onDeleted }: EntitlementHooks = {},
 ) => [
   handleListEntitlements(() =>
     HttpResponse.json({ hasMore: false, items: model.listEntitlements() }),
@@ -54,7 +61,11 @@ export const entitlementHandlers = (
   ),
   handleDeleteEntitlement(
     withErrorHandling('Unexpected entitlement mock error', ({ params }) => {
+      // Read before it is gone; the hook runs only once a deletion was accepted, so that a
+      // refused one (still granted, a source of a combined one) leaves what it had.
+      const { id, name } = model.getEntitlement(params.entitlementSlug);
       model.deleteEntitlement(params.entitlementSlug);
+      onDeleted?.({ id, name, slug: params.entitlementSlug });
       persist();
       return new HttpResponse(null, { status: 204 });
     }),
@@ -65,4 +76,6 @@ export const entitlementHandlers = (
   asFallback(handleGetInstances(emptyPage)),
   asFallback(handleGetLicenses(emptyPage)),
   asFallback(handleGetLicenseEntitlements(emptyPage)),
+  // The Features a page of an entitlement lists, when no Feature is served beside it.
+  asFallback(emptyLinkedFeaturesRead()),
 ];

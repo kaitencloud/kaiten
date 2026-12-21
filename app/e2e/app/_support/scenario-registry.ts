@@ -104,6 +104,9 @@ import {
 import {
   createEmptyFeatureCatalogModel,
   createFeatureCatalogModel,
+  createFeatureLinksCatalogModel,
+  createLinkableEntitlementsModel,
+  createLinkableFlagsModel,
   createLongHistoryFeatureCatalogModel,
   createManyFeaturesCatalogModel,
   createUnusualValuesFeatureCatalogModel,
@@ -434,6 +437,15 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createPeriodicEntitlementModel,
   ],
   ['feature-catalog/createFeatureCatalogModel', createFeatureCatalogModel],
+  [
+    'feature-catalog/createFeatureLinksCatalogModel',
+    createFeatureLinksCatalogModel,
+  ],
+  [
+    'feature-catalog/createLinkableEntitlementsModel',
+    createLinkableEntitlementsModel,
+  ],
+  ['feature-catalog/createLinkableFlagsModel', createLinkableFlagsModel],
   [
     'feature-catalog/createEmptyFeatureCatalogModel',
     createEmptyFeatureCatalogModel,

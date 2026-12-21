@@ -311,7 +311,7 @@ export class FeatureCatalogStore {
     });
   }
 
-  private entryId(): string {
+  protected entryId(): string {
     for (;;) {
       this.entryCounter += 1;
       const id = `feature-history-${this.entryCounter}`;
@@ -324,7 +324,7 @@ export class FeatureCatalogStore {
   }
 
   /** Appends an entry to a Feature's history, held to the contract. */
-  private append(slug: string, entry: FeatureHistoryEntry) {
+  protected append(slug: string, entry: FeatureHistoryEntry) {
     const entries = this.history[slug];
     if (!entries) {
       throw new Error(

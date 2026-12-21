@@ -1,0 +1,37 @@
+import { HttpResponse } from 'msw/http';
+import {
+  handleListFeatureLinkedEntitlements,
+  handleListFeatureLinkedFlags,
+  handleListFeatures,
+} from '@/api-client/msw.gen';
+
+/**
+ * What the reads of a Feature's links answer when no model of the Features is served beside the
+ * page that asks: nothing is linked. A page of a flag or an entitlement asks which Features it
+ * serves, and the page of a Feature asks what it is linked to, so that each still draws
+ * when the others are not part of its world.
+ */
+
+/**
+ * `GET /features` narrowed by a flag or an entitlement: an empty page. The list with no such
+ * filter is not answered here, so that a page that reads every Feature still declares them.
+ */
+export const emptyLinkedFeaturesRead = () =>
+  handleListFeatures(({ request }) => {
+    const query = new URL(request.url).searchParams;
+    if (!query.get('flag') && !query.get('entitlement')) {
+      return undefined;
+    }
+
+    return HttpResponse.json({ hasMore: false, items: [] });
+  });
+
+/**
+ * The three reads, for the network of the unit tests and of the stories, which a test or a story
+ * that declares its own answer replaces.
+ */
+export const emptyFeatureLinkReads = () => [
+  handleListFeatureLinkedFlags(() => HttpResponse.json([])),
+  handleListFeatureLinkedEntitlements(() => HttpResponse.json([])),
+  emptyLinkedFeaturesRead(),
+];

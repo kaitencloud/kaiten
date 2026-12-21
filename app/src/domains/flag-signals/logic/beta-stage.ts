@@ -5,6 +5,9 @@
  * evaluation and reads none of it: the targeting rules decide who gets the
  * feature. The console's own Beta features page lists the flags of its platform
  * source at `public_beta` and `open_beta` (`features/settings/beta-features`).
+ *
+ * It is read by the pages of the flags and by the page of a Feature, which shows the stage of each
+ * flag it is linked to, so it is here and not in either feature.
  */
 export const BETA_STAGES = [
   'private_beta',
@@ -13,6 +16,18 @@ export const BETA_STAGES = [
 ] as const;
 
 export type BetaStage = (typeof BETA_STAGES)[number];
+
+/** A list of stages has no empty value: a flag that is not a beta picks this option. */
+export const NOT_A_BETA = 'none';
+
+/** The stages a flag can be given, and the option that takes the stage away. */
+export const BETA_STAGE_OPTIONS = [NOT_A_BETA, ...BETA_STAGES] as const;
+
+export type BetaStageOption = (typeof BETA_STAGE_OPTIONS)[number];
+
+/** The key of the name of a stage, or of "not a beta". */
+export const betaStageLabelKey = (option: BetaStageOption) =>
+  `Pages.FeatureFlags.Mutation.Form.Step1.Beta.Stages.${option}` as const;
 
 /** The metadata keys of the copy shown to customers. */
 export type BetaCopyKey = 'title' | 'description';
