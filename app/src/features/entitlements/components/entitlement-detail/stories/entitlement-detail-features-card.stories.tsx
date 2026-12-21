@@ -1,0 +1,189 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import type { QueryClient } from '@tanstack/react-query';
+import { expect, userEvent, within } from 'storybook/test';
+import { grantedScopesQueryKey } from '@/lib/granted-scopes';
+import {
+  CHECKOUT,
+  failedLinkedFeaturesHandlers,
+  LEGACY_IMPORTER,
+  LONG_NAME_FEATURE,
+  linkedFeaturesHandlers,
+  MANY_FEATURES,
+  REPORT_EXPORTS,
+  slowLinkedFeaturesHandlers,
+  TEAM_WORKSPACES,
+} from '@/test-fixtures/linked-features-story-data';
+import { buildEntitlement } from '@/test-fixtures/storybook-feature-catalog-fixtures';
+import { StorybookRouter } from '@/test-fixtures/storybook-router';
+import { EntitlementDetailFeaturesCard } from '../entitlement-detail-features-card';
+
+const meta = {
+  title: 'Features/Entitlements/EntitlementDetailFeaturesCard',
+  parameters: { layout: 'padded' },
+  tags: ['autodocs'],
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj;
+
+const ENTITLEMENT = buildEntitlement({ name: 'Seats', slug: 'seats' });
+
+// The card takes the third column of the overview, beside the long General card.
+const renderCard = (
+  scopes: readonly string[] | null = null,
+  combined = false,
+) => (
+  <StorybookRouter
+    initialEntries={['/catalog/entitlements/seats']}
+    seed={(client: QueryClient) =>
+      client.setQueryData(grantedScopesQueryKey, scopes)
+    }
+  >
+    <div style={{ maxWidth: 420 }}>
+      <EntitlementDetailFeaturesCard
+        combined={combined}
+        entitlement={ENTITLEMENT}
+      />
+    </div>
+  </StorybookRouter>
+);
+
+export const Loading: Story = {
+  parameters: { msw: { handlers: slowLinkedFeaturesHandlers() } },
+  render: () => renderCard(),
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByRole('status', {
+        name: 'Loading the linked features',
+      }),
+    ).toBeVisible();
+  },
+};
+
+export const OneFeature: Story = {
+  parameters: { msw: { handlers: linkedFeaturesHandlers([REPORT_EXPORTS]) } },
+  render: () => renderCard(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    const link = await canvas.findByRole('link', { name: 'Report exports' });
+    await expect(link).toHaveAttribute('href', '/catalog/features/report-exports');
+    await expect(
+      within(link.closest('li') as HTMLElement).getByText('Generally available'),
+    ).toBeVisible();
+  },
+};
+
+// Each Feature with the stage it is at.
+export const SeveralFeatures: Story = {
+  parameters: {
+    msw: {
+      handlers: linkedFeaturesHandlers([
+        CHECKOUT,
+        REPORT_EXPORTS,
+        TEAM_WORKSPACES,
+        LEGACY_IMPORTER,
+      ]),
+    },
+  },
+  render: () => renderCard(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await canvas.findByRole('link', { name: 'New checkout' });
+    await expect(canvas.getAllByRole('link')).toHaveLength(4);
+    await expect(canvas.getByText('Deprecated')).toBeVisible();
+  },
+};
+
+// Five show, as the licenses do, and the rest on demand.
+export const MoreThanFive: Story = {
+  parameters: { msw: { handlers: linkedFeaturesHandlers(MANY_FEATURES) } },
+  render: () => renderCard(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await canvas.findByRole('link', { name: 'New checkout' });
+    await expect(canvas.getAllByRole('link')).toHaveLength(5);
+    await userEvent.click(canvas.getByRole('button', { name: 'Show 3 more features' }));
+    await expect(canvas.getAllByRole('link')).toHaveLength(8);
+  },
+};
+
+export const NoFeature: Story = {
+  parameters: { msw: { handlers: linkedFeaturesHandlers([]) } },
+  render: () => renderCard(),
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByText(
+        'No feature is linked to this entitlement yet.',
+      ),
+    ).toBeVisible();
+  },
+};
+
+// A combined entitlement is never granted, so nothing is linked to it and nothing is asked.
+export const Combined: Story = {
+  parameters: { msw: { handlers: linkedFeaturesHandlers([CHECKOUT]) } },
+  render: () => renderCard(null, true),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(
+      await canvas.findByText(/A combined entitlement is never granted/),
+    ).toBeVisible();
+    await expect(canvas.queryByRole('link')).toBeNull();
+  },
+};
+
+export const Failed: Story = {
+  parameters: { msw: { handlers: failedLinkedFeaturesHandlers() } },
+  render: () => renderCard(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(
+      await canvas.findByText('The linked features could not be read'),
+    ).toBeVisible();
+    await expect(canvas.getByText('Features are down.')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible();
+  },
+};
+
+// A session that holds the scope of entitlements and not of Features is told so, and nothing is asked.
+export const SessionWithoutFeatures: Story = {
+  parameters: { msw: { handlers: linkedFeaturesHandlers([CHECKOUT]) } },
+  render: () => renderCard(['read:entitlements']),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(
+      await canvas.findByText(
+        'Showing the features of this entitlement needs the read:features scope, which your session does not hold.',
+      ),
+    ).toBeVisible();
+    await expect(canvas.queryByRole('link')).toBeNull();
+  },
+};
+
+// A long name wraps inside its row and keeps the stage beside it, within the card.
+export const LongFeatureName: Story = {
+  parameters: { msw: { handlers: linkedFeaturesHandlers([LONG_NAME_FEATURE]) } },
+  render: () => renderCard(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const card = canvasElement.querySelector<HTMLElement>(
+      '[data-slot="card"]',
+    ) as HTMLElement;
+    const link = await canvas.findByRole('link', { name: /A feature whose name/ });
+    const row = link.closest('li') as HTMLElement;
+
+    await expect(link.scrollWidth).toBeLessThanOrEqual(link.clientWidth);
+    await expect(row.getBoundingClientRect().right).toBeLessThanOrEqual(
+      card.getBoundingClientRect().right,
+    );
+    await expect(
+      row.querySelector('[data-stage]')?.getBoundingClientRect().right,
+    ).toBeLessThanOrEqual(card.getBoundingClientRect().right);
+  },
+};

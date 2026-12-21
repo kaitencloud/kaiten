@@ -11,6 +11,7 @@ import { formatDetailDateTime } from '@/lib/detail';
 import { useSaveFeatureFlagFields } from '../../hooks/use-save-feature-flag-fields';
 import { useFeatureFlagDetailContext } from './context';
 import { FeatureFlagBetaCard } from './feature-flag-beta-card';
+import { FeatureFlagFeatureCard } from './feature-flag-feature-card';
 import { FeatureFlagGeneralCard } from './feature-flag-general-card';
 import {
   DistributionBars,
@@ -36,6 +37,8 @@ export function FeatureFlagDetailOverviewTab() {
         featureFlag={featureFlag}
         onSaveFields={onSaveFields}
       />
+
+      <FeatureFlagFeatureCard featureFlag={featureFlag} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

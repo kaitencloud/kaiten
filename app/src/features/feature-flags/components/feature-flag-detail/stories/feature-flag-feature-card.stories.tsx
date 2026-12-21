@@ -1,0 +1,141 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import type { QueryClient } from '@tanstack/react-query';
+import { expect, within } from 'storybook/test';
+import { grantedScopesQueryKey } from '@/lib/granted-scopes';
+import {
+  CHECKOUT,
+  failedLinkedFeaturesHandlers,
+  LONG_NAME_FEATURE,
+  REPORT_EXPORTS,
+  linkedFeaturesHandlers,
+  slowLinkedFeaturesHandlers,
+} from '@/test-fixtures/linked-features-story-data';
+import { buildFeatureFlag } from '@/test-fixtures/storybook-feature-catalog-fixtures';
+import { StorybookRouter } from '@/test-fixtures/storybook-router';
+import { FeatureFlagFeatureCard } from '../feature-flag-feature-card';
+
+const meta = {
+  title: 'Features/FeatureFlags/FeatureFlagFeatureCard',
+  parameters: { layout: 'padded' },
+  tags: ['autodocs'],
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj;
+
+const FLAG = buildFeatureFlag({ name: 'Checkout gate', slug: 'checkout-gate' });
+
+const renderCard = (scopes: readonly string[] | null = null) => (
+  <StorybookRouter
+    initialEntries={['/feature-flags/checkout-gate']}
+    seed={(client: QueryClient) =>
+      client.setQueryData(grantedScopesQueryKey, scopes)
+    }
+  >
+    <FeatureFlagFeatureCard featureFlag={FLAG} />
+  </StorybookRouter>
+);
+
+// A skeleton stands where the Feature will be while it is read.
+export const Loading: Story = {
+  parameters: { msw: { handlers: slowLinkedFeaturesHandlers() } },
+  render: () => renderCard(),
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByRole('status', {
+        name: 'Loading the linked features',
+      }),
+    ).toBeVisible();
+  },
+};
+
+// The flag serves one Feature: its name, which opens its page, and its stage.
+export const OneFeature: Story = {
+  parameters: { msw: { handlers: linkedFeaturesHandlers([CHECKOUT]) } },
+  render: () => renderCard(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    const link = await canvas.findByRole('link', { name: 'New checkout' });
+    await expect(link).toHaveAttribute('href', '/catalog/features/new-checkout');
+    await expect(within(link.closest('li') as HTMLElement).getByText('Beta')).toBeVisible();
+  },
+};
+
+// The API never answers several for a flag; if it did, none would be hidden.
+export const SeveralFeatures: Story = {
+  parameters: {
+    msw: { handlers: linkedFeaturesHandlers([CHECKOUT, REPORT_EXPORTS]) },
+  },
+  render: () => renderCard(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await canvas.findByRole('link', { name: 'New checkout' });
+    await expect(canvas.getByRole('link', { name: 'Report exports' })).toBeVisible();
+  },
+};
+
+// A flag that serves no Feature says so, in a muted sentence.
+export const NoFeature: Story = {
+  parameters: { msw: { handlers: linkedFeaturesHandlers([]) } },
+  render: () => renderCard(),
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByText('This flag serves no feature.'),
+    ).toBeVisible();
+  },
+};
+
+// The read failed: the API's words and a way to ask again, inside the card.
+export const Failed: Story = {
+  parameters: { msw: { handlers: failedLinkedFeaturesHandlers() } },
+  render: () => renderCard(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(
+      await canvas.findByText('The linked features could not be read'),
+    ).toBeVisible();
+    await expect(canvas.getByText('Features are down.')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible();
+  },
+};
+
+// A session that holds the scopes of flags and not of Features is told so, and nothing is asked.
+export const SessionWithoutFeatures: Story = {
+  parameters: { msw: { handlers: linkedFeaturesHandlers([CHECKOUT]) } },
+  render: () => renderCard(['read:feature_flags']),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(
+      await canvas.findByText(
+        'Showing the feature of this flag needs the read:features scope, which your session does not hold.',
+      ),
+    ).toBeVisible();
+    await expect(canvas.queryByRole('link')).toBeNull();
+  },
+};
+
+// A long name wraps inside its row and keeps the stage beside it, within the card.
+export const LongFeatureName: Story = {
+  parameters: { msw: { handlers: linkedFeaturesHandlers([LONG_NAME_FEATURE]) } },
+  render: () => (
+    <div style={{ maxWidth: 360 }}>{renderCard()}</div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const card = canvasElement.querySelector<HTMLElement>('[data-slot="card"]');
+    const link = await canvas.findByRole('link', { name: /A feature whose name/ });
+    const row = link.closest('li') as HTMLElement;
+
+    await expect(link.scrollWidth).toBeLessThanOrEqual(link.clientWidth);
+    await expect(row.getBoundingClientRect().right).toBeLessThanOrEqual(
+      (card as HTMLElement).getBoundingClientRect().right,
+    );
+    await expect(
+      row.querySelector('[data-stage]')?.getBoundingClientRect().right,
+    ).toBeLessThanOrEqual((card as HTMLElement).getBoundingClientRect().right);
+  },
+};

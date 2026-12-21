@@ -41,7 +41,7 @@ type ReadProblemAlertProps = {
 };
 
 /**
- * Why something of a Feature's page could not be read, in the API's words and under a title that
+ * Why something about Features could not be read, in the API's words and under a title that
  * says what: the alert of the billing domain speaks of billing.
  */
 export function ReadProblemAlert({ error, titleKey }: ReadProblemAlertProps) {

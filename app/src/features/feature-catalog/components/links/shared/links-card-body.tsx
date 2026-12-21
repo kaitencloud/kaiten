@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ListEmptyState } from '@/domains/billing';
-import { ReadProblem } from '../../shared/read-problem';
+import { ReadProblem } from '@/domains/feature-catalog';
 
 type LinksCardBodyProps = {
   /** The table of the links: drawn when the links are read and there is one. */

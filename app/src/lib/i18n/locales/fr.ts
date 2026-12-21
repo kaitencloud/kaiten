@@ -4298,6 +4298,15 @@ export default {
             more_one: 'Afficher {{count}} autre licence',
             more_other: 'Afficher {{count}} autres licences',
           },
+          features: {
+            title: 'Fonctionnalités',
+            description: 'Les fonctionnalités que ce droit accorde.',
+            empty: 'Aucune fonctionnalité n’est encore liée à ce droit.',
+            emptyCombined:
+              'Un droit combiné n’est jamais accordé, donc aucune fonctionnalité ne lui est liée. Les fonctionnalités sont liées à ses sources.',
+            needsScope:
+              'Afficher les fonctionnalités de ce droit demande le scope read:features, que votre session n’a pas.',
+          },
           sources: {
             title: 'Sources',
             description:
@@ -4450,7 +4459,7 @@ export default {
           Flags: {
             title: 'Flags',
             description:
-              'Les flags qui portent cette fonctionnalité, et le rôle de chacun.',
+              'Les flags qui déploient cette fonctionnalité, et le rôle de chacun.',
             loading: 'Chargement des flags',
             Columns: {
               flag: 'Flag',
@@ -4489,7 +4498,7 @@ export default {
               title: 'Aucun flag lié',
               description: 'Cette fonctionnalité n’est liée à aucun flag.',
               descriptionWriter:
-                'Cette fonctionnalité n’est liée à aucun flag. Liez-en un pour dire quel flag la porte.',
+                'Cette fonctionnalité n’est liée à aucun flag. Liez-en un pour dire quel flag la déploie.',
             },
             Dialog: {
               title: 'Lier un flag',
@@ -4527,7 +4536,7 @@ export default {
           },
           Entitlements: {
             title: 'Droits',
-            description: 'Les droits qui portent cette fonctionnalité.',
+            description: 'Les droits qui accordent cette fonctionnalité.',
             loading: 'Chargement des droits',
             Columns: {
               entitlement: 'Droit',
@@ -4554,7 +4563,7 @@ export default {
               title: 'Aucun droit lié',
               description: 'Cette fonctionnalité n’est liée à aucun droit.',
               descriptionWriter:
-                'Cette fonctionnalité n’est liée à aucun droit. Liez-en un pour dire quel droit la porte.',
+                'Cette fonctionnalité n’est liée à aucun droit. Liez-en un pour dire quel droit l’accorde.',
             },
             Dialog: {
               title: 'Lier un droit',
@@ -5054,6 +5063,14 @@ export default {
               updatedAt: 'Dernière mise à jour',
               by: 'par',
             },
+          },
+          feature: {
+            title: 'Fonctionnalité',
+            description:
+              'La fonctionnalité que ce flag déploie auprès des clients.',
+            empty: 'Ce flag ne sert aucune fonctionnalité.',
+            needsScope:
+              'Afficher la fonctionnalité de ce flag demande le scope read:features, que votre session n’a pas.',
           },
           defaultVariant: {
             title: 'Stratégie de variante par défaut',
@@ -9400,6 +9417,12 @@ export default {
       },
       target: {
         none: 'Sans cible',
+      },
+      linked: {
+        loading: 'Chargement des fonctionnalités liées',
+        problem: 'Les fonctionnalités liées n’ont pas pu être lues',
+        more_one: 'Afficher {{count}} autre fonctionnalité',
+        more_other: 'Afficher {{count}} autres fonctionnalités',
       },
       periodUnit: {
         year: 'Année',

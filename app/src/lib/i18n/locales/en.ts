@@ -4229,6 +4229,15 @@ export default {
             more_one: 'Show {{count}} more license',
             more_other: 'Show {{count}} more licenses',
           },
+          features: {
+            title: 'Features',
+            description: 'The features this entitlement grants.',
+            empty: 'No feature is linked to this entitlement yet.',
+            emptyCombined:
+              'A combined entitlement is never granted, so no feature is linked to it. Features are linked to its sources.',
+            needsScope:
+              'Showing the features of this entitlement needs the read:features scope, which your session does not hold.',
+          },
           sources: {
             title: 'Sources',
             description:
@@ -4380,7 +4389,7 @@ export default {
           Flags: {
             title: 'Feature flags',
             description:
-              'The flags that carry this feature, and the role each one plays.',
+              'The flags that release this feature, and the role each one plays.',
             loading: 'Loading the feature flags',
             Columns: {
               flag: 'Flag',
@@ -4419,7 +4428,7 @@ export default {
               title: 'No feature flag linked',
               description: 'This feature is linked to no feature flag.',
               descriptionWriter:
-                'This feature is linked to no feature flag. Link one to say which flag carries it.',
+                'This feature is linked to no feature flag. Link one to say which flag releases it.',
             },
             Dialog: {
               title: 'Link a flag',
@@ -4457,7 +4466,7 @@ export default {
           },
           Entitlements: {
             title: 'Entitlements',
-            description: 'The entitlements that carry this feature.',
+            description: 'The entitlements that grant this feature.',
             loading: 'Loading the entitlements',
             Columns: {
               entitlement: 'Entitlement',
@@ -4484,7 +4493,7 @@ export default {
               title: 'No entitlement linked',
               description: 'This feature is linked to no entitlement.',
               descriptionWriter:
-                'This feature is linked to no entitlement. Link one to say which entitlement carries it.',
+                'This feature is linked to no entitlement. Link one to say which entitlement grants it.',
             },
             Dialog: {
               title: 'Link an entitlement',
@@ -4976,6 +4985,13 @@ export default {
               updatedAt: 'Last updated',
               by: 'by',
             },
+          },
+          feature: {
+            title: 'Feature',
+            description: 'The feature this flag releases to customers.',
+            empty: 'This flag serves no feature.',
+            needsScope:
+              'Showing the feature of this flag needs the read:features scope, which your session does not hold.',
           },
           defaultVariant: {
             title: 'Default Variant Strategy',
@@ -9244,6 +9260,12 @@ export default {
       },
       target: {
         none: 'No target',
+      },
+      linked: {
+        loading: 'Loading the linked features',
+        problem: 'The linked features could not be read',
+        more_one: 'Show {{count}} more feature',
+        more_other: 'Show {{count}} more features',
       },
       periodUnit: {
         year: 'Year',

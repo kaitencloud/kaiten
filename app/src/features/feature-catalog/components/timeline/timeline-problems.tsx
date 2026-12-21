@@ -1,4 +1,4 @@
-import { ReadProblem, ReadProblemAlert } from '../shared/read-problem';
+import { ReadProblem, ReadProblemAlert } from '@/domains/feature-catalog';
 
 const TITLE_KEY = 'Pages.Features.Detail.Timeline.Problem.title';
 

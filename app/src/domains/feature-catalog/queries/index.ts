@@ -1,3 +1,4 @@
+export { invalidateFeaturesOfDeletedObject } from './linked-features-invalidation';
 export {
   featuresLinkedToEntitlementQueryOptions,
   featuresLinkedToFlagQueryOptions,
