@@ -114,6 +114,19 @@ describe('the page of a Feature', () => {
     ).toBeInTheDocument();
   });
 
+  it('gives each of its cards a key of its own: React finds no two children under one key', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await renderPage();
+    await screen.findByRole('list', { name: 'Timeline' });
+
+    const sameKey = error.mock.calls.filter(([message]) =>
+      String(message).includes('same key'),
+    );
+    error.mockRestore();
+    expect(sameKey).toEqual([]);
+  });
+
   it('says in its details the slug, the description, the tags and the dates it was created and changed', async () => {
     await renderPage();
 

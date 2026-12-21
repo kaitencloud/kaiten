@@ -52,10 +52,16 @@ export function FeatureDetailPage({ featureSlug }: FeatureDetailPageProps) {
             <FeatureDetailsCard {...fieldProps} />
             <FeatureLifecycleCard {...fieldProps} />
           </div>
-          <FeatureFlagsCard featureSlug={featureSlug} key={featureSlug} />
+          {/* Each card starts again with another Feature: what it holds open, and whether it
+              shows the ended links, belong to the Feature it was drawn for. The two are
+              siblings, so each key names its card. */}
+          <FeatureFlagsCard
+            featureSlug={featureSlug}
+            key={`flags:${featureSlug}`}
+          />
           <FeatureEntitlementsCard
             featureSlug={featureSlug}
-            key={featureSlug}
+            key={`entitlements:${featureSlug}`}
           />
           <FeatureTimelineCard featureSlug={featureSlug} />
         </DetailEntityLayout.Content>
