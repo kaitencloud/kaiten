@@ -13,6 +13,7 @@ import {
   LIVE_LINKS,
   LONG_NAME_LINK,
 } from './feature-flags-card-data';
+import { expectLongNameToWrap } from './links-card-assertions';
 
 const meta = {
   title: 'Features/FeatureCatalog/FlagsCard',
@@ -217,11 +218,16 @@ export const LongFlagName: Story = {
   parameters: {
     msw: { handlers: flagCardHandlers({ links: [LONG_NAME_LINK, ...LIVE_LINKS] }) },
   },
-  render: () => renderCard(),
+  // The card is narrower than the name, but wide enough for the other columns: only a name that
+  // wraps keeps the table inside it.
+  render: () => <div className="w-[800px] max-w-full">{renderCard()}</div>,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    await canvas.findByText(/^A flag whose name is so long/);
+    await expectLongNameToWrap(canvasElement, {
+      longName: /^A flag whose name is so long/,
+      shortName: 'Checkout gate',
+    });
     await expect(canvas.getAllByRole('row').length).toBeGreaterThan(5);
   },
 };

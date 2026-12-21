@@ -1,21 +1,20 @@
-import { Plus } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FeatureFlagLink } from '@/api-client';
-import { Button } from '@/components/ui/button';
-import { Switch } from '@/components/ui/switch';
 import { TableCard } from '@/functionals/table';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import { useFeatureFlagLinks } from '../../hooks/use-feature-flag-links';
 import { useFeatureWriteAccess } from '../../hooks/use-feature-write-access';
 import { useOrganizationFlags } from '../../hooks/use-organization-flags';
-import {
-  flagLinkOffer,
-  flagLinkRows,
-  linkableFlags,
-} from '../../utils/feature-flag-links';
-import { FeatureFlagsCardBody } from './feature-flags-card-body';
+import { flagLinkRows, linkableFlags } from '../../utils/feature-flag-links';
+import { linkOffer } from '../../utils/feature-links';
+import { FeatureFlagLinksTable } from './feature-flag-links-table';
 import { LinkFeatureFlagDialog } from './link-feature-flag-dialog';
+import { LinkOfferNotice } from './shared/link-offer-notice';
+import { LinksCardBody } from './shared/links-card-body';
+import { LinksCardHeader } from './shared/links-card-header';
+import { ShowEndedLinksSwitch } from './shared/show-ended-links-switch';
+import { useLinksCardFocus } from './shared/use-links-card-focus';
 import { UnlinkFeatureFlagDialog } from './unlink-feature-flag-dialog';
 
 const FeatureFlagIcon = dataModelIcons.featureFlag;
@@ -39,8 +38,8 @@ type FeatureFlagsCardProps = {
  */
 export function FeatureFlagsCard({ featureSlug }: FeatureFlagsCardProps) {
   const { t } = useTranslation();
-  const switchId = useId();
   const access = useFeatureWriteAccess();
+  const focus = useLinksCardFocus();
   const [showEnded, setShowEnded] = useState(false);
   const [linking, setLinking] = useState(false);
   const [unlinking, setUnlinking] = useState<FeatureFlagLink | null>(null);
@@ -54,87 +53,74 @@ export function FeatureFlagsCard({ featureSlug }: FeatureFlagsCardProps) {
     () => linkableFlags(organization.flags ?? [], links.data ?? []),
     [links.data, organization.flags],
   );
-  const offer = flagLinkOffer({
-    flagsState: organization.state,
+  const offer = linkOffer({
     linkableCount: linkable.length,
     linksReady: links.data !== undefined,
     mayWrite: access.allowed,
+    readState: organization.state,
   });
   const onLink = offer === 'available' ? () => setLinking(true) : null;
 
   return (
     <TableCard>
-      <TableCard.Header>
-        <TableCard.HeaderLeading>
-          <TableCard.HeaderIcon>
-            <FeatureFlagIcon />
-          </TableCard.HeaderIcon>
-          <TableCard.HeaderHeading>
-            <TableCard.HeaderTitle>
-              {t('Pages.Features.Detail.Links.Flags.title')}
-            </TableCard.HeaderTitle>
-            <TableCard.HeaderSubtitle>
-              {t('Pages.Features.Detail.Links.Flags.description')}
-            </TableCard.HeaderSubtitle>
-          </TableCard.HeaderHeading>
-        </TableCard.HeaderLeading>
-        {onLink ? (
-          <TableCard.HeaderActions>
-            <Button onClick={onLink} size="sm" type="button">
-              <Plus aria-hidden className="size-4" />
-              {t('Pages.Features.Detail.Links.Flags.Actions.link')}
-            </Button>
-          </TableCard.HeaderActions>
-        ) : null}
-      </TableCard.Header>
+      <LinksCardHeader
+        description={t('Pages.Features.Detail.Links.Flags.description')}
+        Icon={FeatureFlagIcon}
+        linkButtonRef={focus.linkButton}
+        linkLabel={t('Pages.Features.Detail.Links.Flags.Actions.link')}
+        onLink={onLink}
+        title={t('Pages.Features.Detail.Links.Flags.title')}
+      />
       <TableCard.Toolbar>
-        {offer === 'needsScope' ? (
-          <p className="text-sm text-muted-foreground" role="status">
-            {t('Pages.Features.Detail.Links.Flags.needsFlagsScope')}
-          </p>
-        ) : null}
-        {offer === 'failed' ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm text-muted-foreground" role="status">
-              {t('Pages.Features.Detail.Links.Flags.flagsFailed')}
-            </p>
-            <Button
-              onClick={organization.retry}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              {t('Common.retry')}
-            </Button>
-          </div>
-        ) : null}
-        <label
-          className="flex cursor-pointer items-center gap-2 text-sm md:ml-auto"
-          htmlFor={switchId}
-        >
-          <Switch
-            checked={showEnded}
-            id={switchId}
-            onCheckedChange={setShowEnded}
-            size="sm"
-          />
-          {t('Pages.Features.Detail.Links.showEnded')}
-        </label>
+        <LinkOfferNotice
+          failedText={t('Pages.Features.Detail.Links.Flags.flagsFailed')}
+          needsScopeText={t(
+            'Pages.Features.Detail.Links.Flags.needsFlagsScope',
+          )}
+          offer={offer}
+          onRetry={organization.retry}
+        />
+        <ShowEndedLinksSwitch
+          checked={showEnded}
+          onCheckedChange={setShowEnded}
+          switchRef={focus.endedSwitch}
+        />
       </TableCard.Toolbar>
       <TableCard.Content>
-        <FeatureFlagsCardBody
-          featureSlug={featureSlug}
-          mayWrite={access.allowed}
+        <LinksCardBody
+          empty={{
+            description: t(
+              'Pages.Features.Detail.Links.Flags.Empty.description',
+            ),
+            descriptionWriter: t(
+              'Pages.Features.Detail.Links.Flags.Empty.descriptionWriter',
+            ),
+            Icon: FeatureFlagIcon,
+            linkLabel: t('Pages.Features.Detail.Links.Flags.Actions.link'),
+            testId: 'feature-flags-empty',
+            title: t('Pages.Features.Detail.Links.Flags.Empty.title'),
+          }}
+          isEmpty={rows.length === 0}
+          loadingLabel={t('Pages.Features.Detail.Links.Flags.loading')}
           onLink={onLink}
           onRetry={() => void links.refetch()}
-          onUnlink={setUnlinking}
+          problem={{
+            testId: 'feature-flags-error',
+            titleKey: 'Pages.Features.Detail.Links.Flags.Problem.title',
+          }}
           reading={{
             error: links.error,
             isError: links.isError && links.data === undefined,
             isPending: links.isPending,
           }}
-          rows={rows}
-        />
+        >
+          <FeatureFlagLinksTable
+            featureSlug={featureSlug}
+            mayWrite={access.allowed}
+            onUnlink={setUnlinking}
+            rows={rows}
+          />
+        </LinksCardBody>
       </TableCard.Content>
       <LinkFeatureFlagDialog
         featureSlug={featureSlug}
@@ -145,6 +131,7 @@ export function FeatureFlagsCard({ featureSlug }: FeatureFlagsCardProps) {
       {unlinking ? (
         <UnlinkFeatureFlagDialog
           featureSlug={featureSlug}
+          focusAfterUnlink={focus.focusAfterUnlink}
           link={unlinking}
           onClose={() => setUnlinking(null)}
         />

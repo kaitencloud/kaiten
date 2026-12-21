@@ -1,9 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { useGrantedScopes } from '@/hooks/use-granted-scopes';
+import type { FeatureFlag } from '@/api-client';
 import { allFeatureFlagsOptions } from '@/lib/api/all-pages-query-options';
 import { OPERATION_SCOPES } from '@/lib/api/operation-scopes.gen';
-import { hasScope } from '@/lib/granted-scopes';
-import type { FeatureFlag } from '@/api-client';
+import {
+  type OrganizationReadState,
+  organizationReadState,
+} from '../utils/feature-links';
+import { useMayRead } from './use-may-read';
 
 /** What the card of a Feature's flags knows of the flags of the organization. */
 type OrganizationFlags = {
@@ -11,11 +14,7 @@ type OrganizationFlags = {
   flags: readonly FeatureFlag[] | undefined;
   /** Asks again after a failure. */
   retry: () => void;
-  /**
-   * `needsScope`: the session may not read flags, so none is asked for. `loading` and `failed`
-   * are the read on its way and refused. `ready`: the flags are here, there may be none.
-   */
-  state: 'failed' | 'loading' | 'needsScope' | 'ready';
+  state: OrganizationReadState;
 };
 
 /**
@@ -27,23 +26,24 @@ type OrganizationFlags = {
  * stays what it is without them.
  */
 export function useOrganizationFlags(): OrganizationFlags {
-  const { isPending: scopesPending, scopes } = useGrantedScopes();
-  const mayRead =
-    !scopesPending &&
-    OPERATION_SCOPES.getFeatureFlags.every((scope) => hasScope(scopes, scope));
+  const { mayRead, scopesPending } = useMayRead(
+    OPERATION_SCOPES.getFeatureFlags,
+  );
   const { data, isError, refetch } = useQuery({
     ...allFeatureFlagsOptions(),
     enabled: mayRead,
     retry: false,
   });
-  const retry = () => void refetch();
+  const state = organizationReadState({
+    hasData: data !== undefined,
+    isError,
+    mayRead,
+    scopesPending,
+  });
 
-  if (!scopesPending && !mayRead) {
-    return { flags: undefined, retry, state: 'needsScope' };
-  }
-  if (data) {
-    return { flags: data.items, retry, state: 'ready' };
-  }
-
-  return { flags: undefined, retry, state: isError ? 'failed' : 'loading' };
+  return {
+    flags: state === 'ready' ? data?.items : undefined,
+    retry: () => void refetch(),
+    state,
+  };
 }

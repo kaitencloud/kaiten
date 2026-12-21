@@ -2,6 +2,7 @@ import { HttpResponse } from 'msw';
 import { describe, expect, it } from 'vite-plus/test';
 import {
   getFeatureFlags,
+  listEntitlements,
   listFeatureLinkedEntitlements,
   listFeatureLinkedFlags,
   listFeatures,
@@ -39,6 +40,12 @@ describe('the reads of the links of a Feature, when the test declares none', () 
 
   it('answer an empty page of the flags of the organization, which the card of a Feature reads', async () => {
     const page = await getFeatureFlags({ throwOnError: true });
+
+    expect(page.data).toEqual({ hasMore: false, items: [] });
+  });
+
+  it('answer an empty page of the entitlements of the organization, which the card of a Feature reads', async () => {
+    const page = await listEntitlements({ throwOnError: true });
 
     expect(page.data).toEqual({ hasMore: false, items: [] });
   });

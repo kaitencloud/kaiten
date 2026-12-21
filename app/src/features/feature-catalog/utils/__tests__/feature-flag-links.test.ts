@@ -6,11 +6,9 @@ import {
 import {
   betaStageOfFlag,
   flagChoiceLabel,
-  flagLinkOffer,
   flagLinkRows,
   flagOfLink,
   linkableFlags,
-  liveLinksFirst,
   NO_ROLE,
   roleBodyOf,
   roleOptionOf,
@@ -47,26 +45,6 @@ describe('the role of a link', () => {
   it('is the choice "none" for a link that has no role', () => {
     expect(roleOptionOf(null)).toBe(NO_ROLE);
     expect(roleOptionOf('AB_TEST')).toBe('AB_TEST');
-  });
-});
-
-describe('the order of the links', () => {
-  it('puts the live ones first and keeps the order the API gave within each kind', () => {
-    const links = [
-      unlinked('a'),
-      live('b'),
-      deleted('c'),
-      live('d'),
-      unlinked('e'),
-    ];
-
-    expect(liveLinksFirst(links).map((link) => link.flag.slug)).toEqual([
-      'b',
-      'd',
-      'a',
-      'c',
-      'e',
-    ]);
   });
 });
 
@@ -187,27 +165,5 @@ describe('the flags a link can be made to', () => {
 
     expect(flagChoiceLabel(named!)).toBe('Rolling (rolling)');
     expect(flagChoiceLabel(bare!)).toBe('bare');
-  });
-});
-
-describe('what the card offers for linking', () => {
-  const base = {
-    flagsState: 'ready',
-    linkableCount: 2,
-    linksReady: true,
-    mayWrite: true,
-  } as const;
-
-  it.each([
-    ['a writer with a flag left to link', base, 'available'],
-    ['a session that may not write', { ...base, mayWrite: false }, 'none'],
-    ['a writer that may not read flags', { ...base, flagsState: 'needsScope' }, 'needsScope'],
-    ['a writer whose flags could not be read', { ...base, flagsState: 'failed' }, 'failed'],
-    ['flags on their way', { ...base, flagsState: 'loading' }, 'none'],
-    ['links on their way', { ...base, linksReady: false }, 'none'],
-    ['every flag linked already', { ...base, linkableCount: 0 }, 'none'],
-    ['a reader that may not read flags', { ...base, flagsState: 'needsScope', mayWrite: false }, 'none'],
-  ] as const)('is %s: %s', (_name, input, offer) => {
-    expect(flagLinkOffer(input)).toBe(offer);
   });
 });

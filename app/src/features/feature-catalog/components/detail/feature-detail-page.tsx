@@ -3,6 +3,7 @@ import { DetailEntityLayout } from '@/functionals/detail-entity-layout';
 import { useFeatureWriteAccess } from '../../hooks/use-feature-write-access';
 import { useSaveFeatureFields } from '../../hooks/use-save-feature-fields';
 import { featureQueryOptions } from '../../queries';
+import { FeatureEntitlementsCard } from '../links/feature-entitlements-card';
 import { FeatureFlagsCard } from '../links/feature-flags-card';
 import { FeatureTimelineCard } from '../timeline/feature-timeline-card';
 import { FeatureDetailHeader } from './feature-detail-header';
@@ -18,7 +19,8 @@ type FeatureDetailPageProps = {
  * its lifecycle side by side, and its timeline. The page has no tabs. The route loads the
  * Feature, which the page cannot be drawn without, and the timeline reads its own feed.
  *
- * Under them come the feature flags the Feature is linked to, and the timeline.
+ * Under them come the feature flags and the entitlements the Feature is linked to, and the
+ * timeline.
  *
  * The page is where a Feature is edited: its name in the header, its description, its tags
  * and its target where each is shown, one at a time (`editing-in-place.md`). A session that
@@ -51,6 +53,10 @@ export function FeatureDetailPage({ featureSlug }: FeatureDetailPageProps) {
             <FeatureLifecycleCard {...fieldProps} />
           </div>
           <FeatureFlagsCard featureSlug={featureSlug} key={featureSlug} />
+          <FeatureEntitlementsCard
+            featureSlug={featureSlug}
+            key={featureSlug}
+          />
           <FeatureTimelineCard featureSlug={featureSlug} />
         </DetailEntityLayout.Content>
       </DetailEntityLayout.Body>

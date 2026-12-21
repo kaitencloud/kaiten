@@ -1,12 +1,13 @@
-import { useEffect, useId, useState } from 'react';
+import { type RefObject, useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FormDialog, type FormDialogProps } from '@/components/dialog';
+import { FormDialog } from '@/components/dialog';
 import { Button } from '@/components/ui/button';
 import { ProblemAlert } from '@/domains/billing';
 import { createFormSubmitHandler } from '@/hooks/form';
 import { useLinkFeatureFlagForm } from '../../hooks/use-link-feature-flag-form';
 import type { LinkableFlag } from '../../utils/feature-flag-links';
 import { LinkFeatureFlagFields } from './link-feature-flag-fields';
+import { pickerOf, useHeldLinkDialog } from './shared/link-dialog';
 
 type LinkFeatureFlagDialogProps = {
   featureSlug: string;
@@ -17,6 +18,7 @@ type LinkFeatureFlagDialogProps = {
 };
 
 type BodyProps = Omit<LinkFeatureFlagDialogProps, 'open'> & {
+  formRef: RefObject<HTMLFormElement | null>;
   onHold: (held: boolean) => void;
 };
 
@@ -24,6 +26,7 @@ type BodyProps = Omit<LinkFeatureFlagDialogProps, 'open'> & {
 function LinkFeatureFlagDialogBody({
   featureSlug,
   flags,
+  formRef,
   onHold,
   onOpenChange,
 }: BodyProps) {
@@ -51,7 +54,11 @@ function LinkFeatureFlagDialogBody({
         </FormDialog.Description>
       </FormDialog.Header>
       <FormDialog.Content className="-my-1 py-1">
-        <form id={formId} onSubmit={createFormSubmitHandler(form.handleSubmit)}>
+        <form
+          id={formId}
+          onSubmit={createFormSubmitHandler(form.handleSubmit)}
+          ref={formRef}
+        >
           <LinkFeatureFlagFields flags={flags} form={form} />
         </form>
         {problem ? <ProblemAlert autoFocus error={problem} /> : null}
@@ -82,29 +89,30 @@ function LinkFeatureFlagDialogBody({
  * The dialog that links a flag to the Feature, with the role the Feature gives it if there is
  * one. It is held by the card, not by the address: a link has none. Nothing closes it while the
  * request is out, so that the answer is read where it was asked for. A refusal stays in it, on
- * the field it is about, so that the flag or the role can be changed and sent again.
+ * the field it is about, so that the flag or the role can be changed and sent again. It opens on
+ * the flag, the one field that is required.
  */
 export function LinkFeatureFlagDialog({
   open,
   ...bodyProps
 }: LinkFeatureFlagDialogProps) {
-  const [held, setHeld] = useState(false);
-  const { onOpenChange } = bodyProps;
-
-  const handleOpenChange: FormDialogProps['onOpenChange'] = (next) => {
-    if (!next && held) {
-      return;
-    }
-    onOpenChange(next);
-  };
+  const formRef = useRef<HTMLFormElement>(null);
+  const { handleOpenChange, held, setHeld } = useHeldLinkDialog(
+    bodyProps.onOpenChange,
+  );
 
   return (
     <FormDialog
       disablePointerDismissal={held}
+      initialFocus={() => pickerOf(formRef.current)}
       onOpenChange={handleOpenChange}
       open={open}
     >
-      <LinkFeatureFlagDialogBody {...bodyProps} onHold={setHeld} />
+      <LinkFeatureFlagDialogBody
+        {...bodyProps}
+        formRef={formRef}
+        onHold={setHeld}
+      />
     </FormDialog>
   );
 }

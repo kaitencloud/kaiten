@@ -4455,6 +4455,70 @@ export default {
               unlinked: 'Unlinked from {{name}}',
             },
           },
+          Entitlements: {
+            title: 'Entitlements',
+            description: 'The entitlements that carry this feature.',
+            loading: 'Loading the entitlements',
+            Columns: {
+              entitlement: 'Entitlement',
+              type: 'Type',
+              linked: 'Linked',
+            },
+            Ended: {
+              UNLINKED: 'Unlinked {{date}}',
+              DELETED: 'Entitlement deleted {{date}}',
+            },
+            Actions: {
+              link: 'Link an entitlement',
+              unlink: 'Unlink',
+              unlinkAria: 'Unlink {{name}}',
+            },
+            needsEntitlementsScope:
+              'Linking an entitlement needs the right to read entitlements, which your session does not have.',
+            entitlementsFailed:
+              'The entitlements could not be read, so none can be linked for now.',
+            Problem: {
+              title: 'The linked entitlements could not be read',
+            },
+            Empty: {
+              title: 'No entitlement linked',
+              description: 'This feature is linked to no entitlement.',
+              descriptionWriter:
+                'This feature is linked to no entitlement. Link one to say which entitlement carries it.',
+            },
+            Dialog: {
+              title: 'Link an entitlement',
+              description:
+                'Choose an entitlement of your organization to link to this feature.',
+              submit: 'Link',
+              needsInput: 'Choose an entitlement to link.',
+              searchPlaceholder: 'Search by name or slug',
+              Labels: {
+                entitlement: 'Entitlement',
+              },
+              Placeholders: {
+                entitlement: 'Choose an entitlement',
+              },
+              Descriptions: {
+                entitlement:
+                  'A combined entitlement is not offered: it is never granted, so link the entitlements it sums.',
+              },
+              Errors: {
+                entitlementRequired: 'Choose an entitlement.',
+                entitlementGone: 'This entitlement no longer exists.',
+              },
+            },
+            Unlink: {
+              title: 'Unlink {{name}}?',
+              description:
+                'The link ends. It stays in the history of this feature, and the entitlement can be linked again.',
+              confirm: 'Unlink',
+            },
+            Toasts: {
+              linked: 'Linked to {{name}}',
+              unlinked: 'Unlinked from {{name}}',
+            },
+          },
         },
         Timeline: {
           title: 'Timeline',

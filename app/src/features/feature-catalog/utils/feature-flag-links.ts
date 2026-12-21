@@ -1,5 +1,6 @@
 import type { FeatureFlag, FeatureFlagLink } from '@/api-client';
 import { betaStageOf } from '@/domains/flag-signals';
+import { isLiveLink, liveLinksFirst } from './feature-links';
 
 /** How a Feature uses a flag it is linked to. */
 export type FlagLinkRole = NonNullable<FeatureFlagLink['role']>;
@@ -32,17 +33,6 @@ export function roleBodyOf(option: string): { role: FlagLinkRole } | undefined {
   const role = FLAG_LINK_ROLES.find((known) => known === option);
 
   return role ? { role } : undefined;
-}
-
-/** A link that has not ended. */
-export const isLiveLink = (link: FeatureFlagLink): boolean =>
-  link.endedAt === null;
-
-/** The links with the live ones first, each kind in the order the API gave it. */
-export function liveLinksFirst(
-  links: readonly FeatureFlagLink[],
-): FeatureFlagLink[] {
-  return [...links.filter(isLiveLink), ...links.filter((l) => !isLiveLink(l))];
 }
 
 /** What the link says of its flag, matched with the flag the organization has now, when it is read. */
@@ -135,35 +125,3 @@ export function linkableFlags(
 /** What a picker shows of a flag: its name and, when the name is not it, its slug. */
 export const flagChoiceLabel = (flag: LinkableFlag): string =>
   flag.name === flag.slug ? flag.slug : `${flag.name} (${flag.slug})`;
-
-/**
- * What the card offers for linking a flag. `available`: the button. `needsScope`: the session may
- * write the Feature but may not read flags, so it has none to choose among; the card says so.
- * `failed`: the flags could not be read. `none`: nothing is offered, because the session may not
- * write, the reads are on their way, or every flag is linked already.
- */
-export type FlagLinkOffer = 'available' | 'failed' | 'needsScope' | 'none';
-
-export function flagLinkOffer({
-  flagsState,
-  linkableCount,
-  linksReady,
-  mayWrite,
-}: {
-  flagsState: 'failed' | 'loading' | 'needsScope' | 'ready';
-  linkableCount: number;
-  /** The links of the Feature are read: which flags are linked is known. */
-  linksReady: boolean;
-  mayWrite: boolean;
-}): FlagLinkOffer {
-  if (!mayWrite) {
-    return 'none';
-  }
-  if (flagsState === 'needsScope' || flagsState === 'failed') {
-    return flagsState;
-  }
-
-  return flagsState === 'ready' && linksReady && linkableCount > 0
-    ? 'available'
-    : 'none';
-}

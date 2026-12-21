@@ -10,11 +10,11 @@ import type { FlagLinkRow } from '../../utils/feature-flag-links';
 import {
   FlagBetaStageCell,
   FlagCell,
-  FlagLinkedCell,
   FlagTypeCell,
 } from './feature-flag-link-cells';
 import { FeatureFlagRoleField, FlagRoleText } from './feature-flag-role-field';
-import { UnlinkFeatureFlagButton } from './feature-flag-unlink-button';
+import { LinkedCell } from './shared/linked-cell';
+import { UnlinkLinkButton } from './shared/unlink-link-button';
 
 type FeatureFlagLinksTableProps = {
   featureSlug: string;
@@ -78,7 +78,7 @@ export function FeatureFlagLinksTable({
         id: 'betaStage',
       },
       {
-        cell: ({ row }) => <FlagLinkedCell row={row.original} />,
+        cell: ({ row }) => <LinkedCell kind="flag" link={row.original.link} />,
         enableSorting: false,
         header: t('Pages.Features.Detail.Links.Flags.Columns.linked'),
         id: 'linked',
@@ -87,7 +87,14 @@ export function FeatureFlagLinksTable({
         ? [
             createActionsColumn<FlagLinkRow>((row) =>
               row.live ? (
-                <UnlinkFeatureFlagButton link={row.link} onUnlink={onUnlink} />
+                <UnlinkLinkButton
+                  ariaLabel={t(
+                    'Pages.Features.Detail.Links.Flags.Actions.unlinkAria',
+                    { name: row.link.flag.name },
+                  )}
+                  label={t('Pages.Features.Detail.Links.Flags.Actions.unlink')}
+                  onUnlink={() => onUnlink(row.link)}
+                />
               ) : null,
             ),
           ]

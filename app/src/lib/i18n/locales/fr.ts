@@ -4525,6 +4525,70 @@ export default {
               unlinked: 'Flag {{name}} délié',
             },
           },
+          Entitlements: {
+            title: 'Droits',
+            description: 'Les droits qui portent cette fonctionnalité.',
+            loading: 'Chargement des droits',
+            Columns: {
+              entitlement: 'Droit',
+              type: 'Type',
+              linked: 'Lié le',
+            },
+            Ended: {
+              UNLINKED: 'Lien retiré le {{date}}',
+              DELETED: 'Droit supprimé le {{date}}',
+            },
+            Actions: {
+              link: 'Lier un droit',
+              unlink: 'Délier',
+              unlinkAria: 'Délier {{name}}',
+            },
+            needsEntitlementsScope:
+              'Lier un droit demande l’autorisation de lire les droits, que votre session n’a pas.',
+            entitlementsFailed:
+              'Les droits n’ont pas pu être lus : aucun ne peut être lié pour l’instant.',
+            Problem: {
+              title: 'Les droits liés n’ont pas pu être lus',
+            },
+            Empty: {
+              title: 'Aucun droit lié',
+              description: 'Cette fonctionnalité n’est liée à aucun droit.',
+              descriptionWriter:
+                'Cette fonctionnalité n’est liée à aucun droit. Liez-en un pour dire quel droit la porte.',
+            },
+            Dialog: {
+              title: 'Lier un droit',
+              description:
+                'Choisissez un droit de votre organisation à lier à cette fonctionnalité.',
+              submit: 'Lier',
+              needsInput: 'Choisissez un droit à lier.',
+              searchPlaceholder: 'Rechercher par nom ou slug',
+              Labels: {
+                entitlement: 'Droit',
+              },
+              Placeholders: {
+                entitlement: 'Choisir un droit',
+              },
+              Descriptions: {
+                entitlement:
+                  'Un droit combiné n’est pas proposé : il n’est jamais accordé, liez les droits qu’il additionne.',
+              },
+              Errors: {
+                entitlementRequired: 'Choisissez un droit.',
+                entitlementGone: 'Ce droit n’existe plus.',
+              },
+            },
+            Unlink: {
+              title: 'Délier {{name}} ?',
+              description:
+                'Le lien prend fin. Il reste dans l’historique de cette fonctionnalité, et le droit pourra être lié de nouveau.',
+              confirm: 'Délier',
+            },
+            Toasts: {
+              linked: 'Lié au droit {{name}}',
+              unlinked: 'Droit {{name}} délié',
+            },
+          },
         },
         Timeline: {
           title: 'Chronologie',

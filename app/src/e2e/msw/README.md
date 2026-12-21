@@ -221,7 +221,7 @@ and `entitlements` serve a page without them. A flag's or an entitlement's slot 
 Features narrowed by it with an empty page when there is no slot of Features, and the slot of the
 Features answers the pickers of flags and entitlements with an empty page when there is none of them
 (`asFallback`); the network of the unit tests and of the stories answers the reads of the links with
-nothing linked, and the list of the flags with none (`feature-link-fallbacks.ts`). Not reproduced: the events of a link
+nothing linked, and the lists of the flags and of the entitlements with none (`feature-link-fallbacks.ts`). Not reproduced: the events of a link
 (`FEATURE_LINKED_FLAGS_CHANGED`, `FEATURE_LINKED_ENTITLEMENTS_CHANGED`), and which Instances are
 granted an entitlement by their licenses, add-ons and exceptions, which the scenario states.
 

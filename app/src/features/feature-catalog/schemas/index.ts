@@ -9,6 +9,12 @@ export {
   isReservedFeatureSlug,
 } from './feature-form.schema';
 export {
+  featureEntitlementLinkSchema,
+  type FeatureEntitlementLinkValues,
+  initialFeatureEntitlementLinkValues,
+} from './feature-entitlement-link.schema';
+export { featureEntitlementLinkFormOpts } from './feature-entitlement-link-form-options';
+export {
   featureFlagLinkSchema,
   type FeatureFlagLinkValues,
   initialFeatureFlagLinkValues,

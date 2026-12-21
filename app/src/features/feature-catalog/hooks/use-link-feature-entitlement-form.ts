@@ -1,0 +1,89 @@
+import { type AnyFormApi, useStore } from '@tanstack/react-form';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+import { listEntitlementsQueryKey } from '@/api-client/@tanstack/react-query.gen';
+import { getProblemCode } from '@/domains/billing';
+import { useAppForm } from '@/hooks/form';
+import { useSingleFlight } from '@/hooks/use-single-flight';
+import {
+  featureEntitlementLinkFormOpts,
+  featureEntitlementLinkSchema,
+  type FeatureEntitlementLinkValues,
+  initialFeatureEntitlementLinkValues,
+} from '../schemas';
+import {
+  ENTITLEMENT_NOT_FOUND,
+  placeEntitlementLinkRefusal,
+} from '../utils/feature-entitlement-link-refusals';
+import { useLinkFeatureEntitlement } from './use-feature-links';
+
+type UseLinkFeatureEntitlementFormOptions = {
+  featureSlug: string;
+  /** What an entitlement is called in the toast that says it was linked, by its slug. */
+  nameOf: (entitlementSlug: string) => string;
+  /** Closes the dialog: the link was made. */
+  onClose: () => void;
+};
+
+/**
+ * The form of a link of the Feature to an entitlement. When the API accepts it the dialog closes
+ * and a toast says the entitlement is linked. A refusal stays in the dialog: one that an
+ * entitlement is to blame for (it is gone, or it is combined) on the field, and the form keeps
+ * what was chosen. A refusal that no field is to blame for (the Feature gone, an AI credit
+ * entitlement while AI is off, a session the API turns down, a failure) is in `problem`, for the
+ * dialog to show. The form sends once, however many times it is submitted before the answer.
+ */
+export function useLinkFeatureEntitlementForm({
+  featureSlug,
+  nameOf,
+  onClose,
+}: UseLinkFeatureEntitlementFormOptions) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const mutation = useLinkFeatureEntitlement();
+  const [problem, setProblem] = useState<unknown>(null);
+  const [openedValues] = useState(initialFeatureEntitlementLinkValues);
+
+  async function save(
+    values: FeatureEntitlementLinkValues,
+    formApi: AnyFormApi,
+  ) {
+    setProblem(null);
+    try {
+      await mutation.mutateAsync({
+        path: { entitlementSlug: values.entitlementSlug, featureSlug },
+      });
+      toast.success(
+        t('Pages.Features.Detail.Links.Entitlements.Toasts.linked', {
+          name: nameOf(values.entitlementSlug),
+        }),
+      );
+      onClose();
+    } catch (error) {
+      if (getProblemCode(error) === ENTITLEMENT_NOT_FOUND) {
+        // The list the field offers still holds the entitlement: read it again.
+        void queryClient.invalidateQueries({
+          queryKey: listEntitlementsQueryKey(),
+        });
+      }
+      if (!placeEntitlementLinkRefusal(formApi, error)) {
+        setProblem(error);
+      }
+    }
+  }
+
+  const send = useSingleFlight(save);
+  const form = useAppForm({
+    ...featureEntitlementLinkFormOpts,
+    defaultValues: openedValues,
+    onSubmit: ({ formApi, value }) => send(value, formApi),
+    validators: { onChange: featureEntitlementLinkSchema },
+  });
+
+  // The form is submitting from the press of the button, a moment before the request is out.
+  const submitting = useStore(form.store, (state) => state.isSubmitting);
+
+  return { form, pending: mutation.isPending || submitting, problem };
+}

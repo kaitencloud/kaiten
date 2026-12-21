@@ -5,6 +5,7 @@
 export {
   ADA,
   aimedAt,
+  buildEntitlement,
   buildFeature,
   buildFeatureEntitlementLink,
   buildFeatureFlag,

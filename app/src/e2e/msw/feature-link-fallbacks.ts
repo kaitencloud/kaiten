@@ -1,6 +1,7 @@
 import { HttpResponse } from 'msw/http';
 import {
   handleGetFeatureFlags,
+  handleListEntitlements,
   handleListFeatureLinkedEntitlements,
   handleListFeatureLinkedFlags,
   handleListFeatures,
@@ -35,7 +36,16 @@ export const emptyFlagsRead = () =>
   handleGetFeatureFlags(() => HttpResponse.json({ hasMore: false, items: [] }));
 
 /**
- * The four reads, for the network of the unit tests and of the stories, which a test or a story
+ * The entitlements of the organization: none. The card of a Feature's entitlements reads them, when
+ * the session may, for the entitlements a new link can be made to.
+ */
+export const emptyEntitlementsRead = () =>
+  handleListEntitlements(() =>
+    HttpResponse.json({ hasMore: false, items: [] }),
+  );
+
+/**
+ * The five reads, for the network of the unit tests and of the stories, which a test or a story
  * that declares its own answer replaces.
  */
 export const emptyFeatureLinkReads = () => [
@@ -43,4 +53,5 @@ export const emptyFeatureLinkReads = () => [
   handleListFeatureLinkedEntitlements(() => HttpResponse.json([])),
   emptyLinkedFeaturesRead(),
   emptyFlagsRead(),
+  emptyEntitlementsRead(),
 ];

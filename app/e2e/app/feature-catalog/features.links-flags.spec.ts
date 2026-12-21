@@ -310,3 +310,25 @@ test.describe('the role in its cell', () => {
     });
   });
 });
+
+test.describe('the focus in the card', () => {
+  test('opens the dialog on the picker of the flag, and goes to the button that links once an unlink is confirmed from the keyboard', async ({
+    page,
+  }) => {
+    const { flags } = await openFeature(page, IMPORT);
+
+    await flags.openLinkDialog();
+    await expect(flags.flagField()).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(flags.linkDialog()).toBeHidden();
+
+    await flags.unlinkButton('Import beta').press('Enter');
+    await expect(flags.unlinkDialog('Import beta')).toBeVisible();
+    await flags.confirmUnlinkButton('Import beta').focus();
+    await page.keyboard.press('Enter');
+
+    // The row that held the focus is gone: it is on the button of the card that links.
+    await expect(flags.row('Import beta')).toHaveCount(0);
+    await expect(flags.linkButton()).toBeFocused();
+  });
+});
