@@ -91,7 +91,7 @@ test.describe('the feature flags of a Feature', () => {
     await expect(flags.row('CSV columns')).toContainText('Kill switch');
     await features.expectEntryCount(12);
     expect((await features.entryTexts())[0]).toContain(
-      'Linked to feature flag CSV columns',
+      'Linked to feature flag CSV columns as Kill switch',
     );
   });
 
@@ -158,8 +158,9 @@ test.describe('the feature flags of a Feature', () => {
     await expectToast(page, 'Change saved: Role');
     await expect(flags.row('Checkout banner')).toContainText('Rollout');
     await features.expectEntryCount(10);
+    // The flag had no role: the timeline says it was given one.
     expect((await features.entryTexts())[0]).toContain(
-      'Role changed on feature flag Checkout banner',
+      'Role Rollout given to feature flag Checkout banner',
     );
 
     await page
@@ -167,6 +168,10 @@ test.describe('the feature flags of a Feature', () => {
       .getByRole('button', { name: 'Undo' })
       .click();
     await expect(flags.row('Checkout banner')).toContainText('None');
+    await features.expectEntryCount(11);
+    expect((await features.entryTexts())[0]).toContain(
+      'Role Rollout removed from feature flag Checkout banner',
+    );
     expect(writes).toEqual([
       {
         body: { role: 'ROLLOUT' },
@@ -179,6 +184,29 @@ test.describe('the feature flags of a Feature', () => {
         pathname: '/api/features/new-checkout/feature-flags/checkout-banner',
       },
     ]);
+  });
+
+  test('says in the timeline from what role to what a role changed', async ({
+    page,
+  }) => {
+    const { features, flags } = await openFeature(page, CHECKOUT);
+    await features.expectEntryCount(9);
+
+    await flags.changeRole('Checkout rollout', 'Kill switch');
+    await features.expectEntryCount(10);
+    expect((await features.entryTexts())[0]).toContain(
+      'Role on feature flag Checkout rollout changed from Rollout to Kill switch',
+    );
+
+    await flags.changeRole('Checkout rollout', 'None');
+    await features.expectEntryCount(11);
+    expect((await features.entryTexts())[0]).toContain(
+      'Role Kill switch removed from feature flag Checkout rollout',
+    );
+    // The history that was there is read as it was written, with the roles of the day.
+    expect((await features.entryTexts()).join('\n')).toContain(
+      'Role on feature flag Checkout rollout changed from Gating to Rollout',
+    );
   });
 
   test('unlinks a flag after a confirmation that says the link stays in the history', async ({
@@ -210,7 +238,7 @@ test.describe('the feature flags of a Feature', () => {
       },
     ]);
     expect((await features.entryTexts())[0]).toContain(
-      'Unlinked from feature flag Import beta',
+      'Unlinked from feature flag Import beta (role: Rollout)',
     );
     await expect(flags.empty()).toBeVisible();
   });

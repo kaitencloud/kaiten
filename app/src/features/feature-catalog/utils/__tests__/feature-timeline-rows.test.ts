@@ -231,15 +231,15 @@ describe('toTimelineRow, for a change of target', () => {
 const flagEntry = (
   action: NonNullable<FeatureHistoryEntry['flagLink']>['action'],
   flag: { name?: string; slug?: string } = {},
-  role: { from?: 'GATING' | null; to?: 'ROLLOUT' | null } = {},
+  role: { from?: string | null; to?: string | null } = {},
 ) =>
   buildFeatureHistoryEntry({
     by: ADA,
     flagLink: {
       action,
       flag: { id: 'flag-1', name: 'New dashboard', slug: 'new-dashboard', ...flag },
-      fromRole: role.from ?? null,
-      role: role.to ?? null,
+      fromRole: (role.from ?? null) as 'GATING' | null,
+      role: (role.to ?? null) as 'ROLLOUT' | null,
     },
     id: 'entry-1',
     occurredAt: AT,
@@ -288,6 +288,102 @@ describe('toTimelineRow, for a change of a link', () => {
       kind: 'entitlementLink',
       name: 'Seats',
       occurredAt: AT,
+    });
+  });
+
+  describe('with the role of a feature flag', () => {
+    it('reads a flag linked without a role as it was, with no role on the row', () => {
+      const row = toTimelineRow(flagEntry('LINKED'));
+
+      expect(row).toMatchObject({ action: 'linked', name: 'New dashboard' });
+      expect(row).not.toHaveProperty('role');
+      expect(row).not.toHaveProperty('fromRole');
+    });
+
+    it('reads a flag linked with a role as linked, with that role', () => {
+      expect(toTimelineRow(flagEntry('LINKED', {}, { to: 'GATING' }))).toMatchObject({
+        action: 'linked',
+        role: 'GATING',
+      });
+    });
+
+    it.each(['GATING', 'ROLLOUT', 'AB_TEST', 'KILL_SWITCH'])(
+      'reads the role %s the way the card words it',
+      (role) => {
+        expect(toTimelineRow(flagEntry('LINKED', {}, { to: role }))).toMatchObject({ role });
+      },
+    );
+
+    it('reads a change from a role to another with both', () => {
+      const row = toTimelineRow(
+        flagEntry('ROLE_CHANGED', {}, { from: 'GATING', to: 'KILL_SWITCH' }),
+      );
+
+      expect(row).toMatchObject({
+        action: 'roleChanged',
+        fromRole: 'GATING',
+        role: 'KILL_SWITCH',
+      });
+    });
+
+    it('reads a change from none as a role and no role before', () => {
+      const row = toTimelineRow(flagEntry('ROLE_CHANGED', {}, { to: 'ROLLOUT' }));
+
+      expect(row).toMatchObject({ action: 'roleChanged', role: 'ROLLOUT' });
+      expect(row).not.toHaveProperty('fromRole');
+    });
+
+    it('reads a change to none as the role before and no role after', () => {
+      const row = toTimelineRow(flagEntry('ROLE_CHANGED', {}, { from: 'AB_TEST' }));
+
+      expect(row).toMatchObject({ action: 'roleChanged', fromRole: 'AB_TEST' });
+      expect(row).not.toHaveProperty('role');
+    });
+
+    it.each(['UNLINKED', 'DELETED'] as const)(
+      'reads %s with the role the link had, and without one when it had none',
+      (action) => {
+        expect(toTimelineRow(flagEntry(action, {}, { to: 'GATING' }))).toMatchObject({
+          action: action === 'UNLINKED' ? 'unlinked' : 'deleted',
+          role: 'GATING',
+        });
+        expect(toTimelineRow(flagEntry(action))).not.toHaveProperty('role');
+      },
+    );
+
+    it('keeps a role the API names that this build does not know off the row of a link made, ended or kept', () => {
+      for (const action of ['LINKED', 'UNLINKED', 'DELETED'] as const) {
+        const row = toTimelineRow(flagEntry(action, {}, { to: 'CANARY' }));
+
+        expect(row).toMatchObject({ name: 'New dashboard' });
+        expect(row).not.toHaveProperty('role');
+      }
+    });
+
+    it('reads a change from or to a role this build does not know as a change of the link', () => {
+      for (const roles of [{ from: 'CANARY', to: 'GATING' }, { from: 'GATING', to: 'CANARY' }]) {
+        const row = toTimelineRow(flagEntry('ROLE_CHANGED', {}, roles));
+
+        expect(row).toMatchObject({ action: 'changed', name: 'New dashboard' });
+        expect(row).not.toHaveProperty('role');
+        expect(row).not.toHaveProperty('fromRole');
+      }
+    });
+
+    it('does not read a role off an action that is not a change of role as a role before', () => {
+      expect(toTimelineRow(flagEntry('LINKED', {}, { from: 'GATING' }))).not.toHaveProperty(
+        'fromRole',
+      );
+    });
+
+    it('does not read a role from a name that is on the prototype of an object', () => {
+      expect(toTimelineRow(flagEntry('LINKED', {}, { to: 'toString' }))).not.toHaveProperty(
+        'role',
+      );
+    });
+
+    it('carries no role on an entitlement', () => {
+      expect(toTimelineRow(entitlementEntry('LINKED'))).not.toHaveProperty('role');
     });
   });
 

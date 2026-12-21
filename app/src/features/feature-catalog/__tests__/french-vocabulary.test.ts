@@ -73,6 +73,21 @@ describe('the French of the Feature screens and of the Feature domain', () => {
     expect(fr.Pages.Features.Detail.Timeline.EntitlementLink.linked).toBe(
       'Lié au droit {{name}}',
     );
+    expect(fr.Pages.Features.Detail.Timeline.FlagLink.linkedWithRole).toBe(
+      'Lié au flag {{name}} avec le rôle {{role}}',
+    );
+    expect(fr.Pages.Features.Stage.Warnings.ARCHIVED_WITH_GRANTED_INSTANCES).toEqual({
+      counted_one:
+        'Un droit auquel cette fonctionnalité est liée est encore accordé à {{count}} instance.',
+      counted_other:
+        'Un droit auquel cette fonctionnalité est liée est encore accordé à {{count}} instances.',
+      uncounted:
+        'Un droit auquel cette fonctionnalité est liée est encore accordé à des instances.',
+    });
+    // A flag releases a Feature, in the two places that say so.
+    expect(fr.Pages.FeatureFlags.Detail.Overview.feature.empty).toBe(
+      'Ce flag ne déploie aucune fonctionnalité.',
+    );
     expect(fr.Pages.Features.Detail.Timeline.Stage).toEqual({
       created: 'Créée à l’étape',
       movedFrom: 'Passée de l’étape',

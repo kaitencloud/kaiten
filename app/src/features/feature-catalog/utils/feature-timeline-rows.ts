@@ -5,6 +5,7 @@ import {
   isFeatureStage,
   parseFeaturePeriod,
 } from '@/domains/feature-catalog';
+import { FLAG_LINK_ROLES, type FlagLinkRole } from './feature-flag-links';
 
 /** The Release a change of stage came with, as the entry kept it. */
 export type TimelineRelease = {
@@ -49,9 +50,13 @@ type TimelineRowKind =
     }
   | {
       action: LinkChange;
+      /** The role the link had before, on a change of role that started from one. */
+      fromRole?: FlagLinkRole;
       kind: 'flagLink';
       /** The flag's name when the fact happened. */
       name: string;
+      /** The link's role after the fact, or the one it had when it ended. Absent when it has none, or one this build does not know. */
+      role?: FlagLinkRole;
     }
   | {
       action: LinkChange;
@@ -161,6 +166,46 @@ function linkChangeOf(action: string, allowed: readonly LinkChange[]) {
   return change && allowed.includes(change) ? change : 'changed';
 }
 
+// A role this build can word, or nothing: the link has none, or the API names one that is newer
+// than this build.
+function knownRole(role: string | null | undefined): FlagLinkRole | undefined {
+  return FLAG_LINK_ROLES.find((known) => known === role);
+}
+
+// A role the API names that this build cannot word.
+const isUnknownRole = (role: string | null | undefined) =>
+  role != null && knownRole(role) === undefined;
+
+function flagLinkRowOf(
+  move: NonNullable<FeatureHistoryEntry['flagLink']>,
+): TimelineRowKind {
+  const action = linkChangeOf(move.action, [
+    'linked',
+    'unlinked',
+    'deleted',
+    'roleChanged',
+  ]);
+  const name = linkedName(move.flag);
+  const unreadable =
+    action === 'roleChanged' &&
+    (isUnknownRole(move.role) || isUnknownRole(move.fromRole));
+  if (unreadable) {
+    // A change from or to a role the sentence cannot name reads as a change of the link.
+    return { action: 'changed', kind: 'flagLink', name };
+  }
+  const role = knownRole(move.role);
+  const fromRole =
+    action === 'roleChanged' ? knownRole(move.fromRole) : undefined;
+
+  return {
+    action,
+    ...(fromRole ? { fromRole } : {}),
+    kind: 'flagLink',
+    name,
+    ...(role ? { role } : {}),
+  };
+}
+
 function rowKindOf(entry: FeatureHistoryEntry): TimelineRowKind {
   if (entry.kind === 'STAGE' && entry.stage) {
     return stageRowOf(entry.stage);
@@ -169,16 +214,7 @@ function rowKindOf(entry: FeatureHistoryEntry): TimelineRowKind {
     return targetRowOf(entry.target);
   }
   if (entry.kind === 'FLAG_LINK' && entry.flagLink) {
-    return {
-      action: linkChangeOf(entry.flagLink.action, [
-        'linked',
-        'unlinked',
-        'deleted',
-        'roleChanged',
-      ]),
-      kind: 'flagLink',
-      name: linkedName(entry.flagLink.flag),
-    };
+    return flagLinkRowOf(entry.flagLink);
   }
   if (entry.kind === 'ENTITLEMENT_LINK' && entry.entitlementLink) {
     return {
@@ -200,7 +236,8 @@ function rowKindOf(entry: FeatureHistoryEntry): TimelineRowKind {
  * creation (it left no stage) or a move between two stages, with the Release it came with
  * and the note it was given. A change of target is set, postponed, brought forward,
  * changed or removed, and carries both targets. A change of a link to a feature flag or to
- * an entitlement says what happened to it and the name of what it links. Any other kind, one
+ * an entitlement says what happened to it and the name of what it links; for a feature flag
+ * it also carries the role the link has, had, or moved from. Any other kind, one
  * the API records later than this build, and an entry without what its kind says it holds,
  * is a row with its date and its author and nothing the screen could word.
  */

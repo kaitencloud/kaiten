@@ -82,7 +82,7 @@ export const NoFeature: Story = {
   render: () => renderCard(),
   play: async ({ canvasElement }) => {
     await expect(
-      await within(canvasElement).findByText('This flag serves no feature.'),
+      await within(canvasElement).findByText('This flag releases no feature.'),
     ).toBeVisible();
   },
 };

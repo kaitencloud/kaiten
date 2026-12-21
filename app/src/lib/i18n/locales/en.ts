@@ -4568,6 +4568,15 @@ export default {
             deleted: 'Feature flag {{name}} deleted while linked',
             roleChanged: 'Role changed on feature flag {{name}}',
             changed: 'Link to feature flag {{name}} changed',
+            linkedWithRole: 'Linked to feature flag {{name}} as {{role}}',
+            unlinkedWithRole:
+              'Unlinked from feature flag {{name}} (role: {{role}})',
+            deletedWithRole:
+              'Feature flag {{name}} deleted while linked (role: {{role}})',
+            roleChangedFromTo:
+              'Role on feature flag {{name}} changed from {{from}} to {{role}}',
+            roleGiven: 'Role {{role}} given to feature flag {{name}}',
+            roleRemoved: 'Role {{from}} removed from feature flag {{name}}',
           },
           EntitlementLink: {
             linked: 'Linked to entitlement {{name}}',
@@ -4694,6 +4703,14 @@ export default {
         Warnings: {
           GA_WITHOUT_CARRIER:
             'Nothing records where this feature is carried: no change of its stage names the release it came with.',
+          ARCHIVED_WITH_GRANTED_INSTANCES: {
+            counted_one:
+              '{{count}} instance is still granted an entitlement this feature is linked to.',
+            counted_other:
+              '{{count}} instances are still granted an entitlement this feature is linked to.',
+            uncounted:
+              'Instances are still granted an entitlement this feature is linked to.',
+          },
         },
       },
       Delete: {
@@ -4989,7 +5006,7 @@ export default {
           feature: {
             title: 'Feature',
             description: 'The feature this flag releases to customers.',
-            empty: 'This flag serves no feature.',
+            empty: 'This flag releases no feature.',
             needsScope:
               'Showing the feature of this flag needs the read:features scope, which your session does not hold.',
           },

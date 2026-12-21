@@ -14,7 +14,11 @@ import { installFeatureCatalogAppMocks } from '../_support/mocks/install-feature
 import { startInLanguage } from '../_support/language';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
 import { signInWithScopes } from '../_support/session-scopes';
-import { createFeatureCatalogModel } from './feature-catalog.scenarios';
+import {
+  createFeatureCatalogModel,
+  createFeatureLinksCatalogModel,
+} from './feature-catalog.scenarios';
+import { LINKED_FEATURES } from './feature-catalog.links-world';
 import { FEATURES } from './feature-catalog.world';
 
 // A Feature moved to another stage in the dialog that a button opens over its page or over the
@@ -358,6 +362,65 @@ test.describe('archiving a Feature', () => {
     // Changing the stage and editing are still there: nothing is final.
     await expect(lifecycle.changeStageButton()).toBeVisible();
     await expect(features.nameEditor()).toBeVisible();
+  });
+
+  test('says how many Instances are still granted an entitlement the Feature is linked to, and archives it all the same', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    const lifecycle = new FeatureLifecycleDriver(page);
+    const writes = recordWrites(page, WRITES);
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    const { entitlementsOnly: workspaces } = LINKED_FEATURES;
+    await features.gotoFeature(workspaces.slug, workspaces.name);
+
+    await lifecycle.archiveButton().click();
+    await lifecycle.expectStageDialogOpen();
+    await lifecycle.saveStageButton().click();
+
+    // The sentence is the console's, with the number of Instances the API counted, each once.
+    await expect(lifecycle.stageResult()).toContainText(
+      'Stage changed to Archived',
+    );
+    await expect(lifecycle.stageWarnings().getByRole('listitem')).toHaveText([
+      '3 instances are still granted an entitlement this feature is linked to.',
+    ]);
+    await expectNoToast(page);
+    expect(writes).toEqual([
+      {
+        body: { stage: 'ARCHIVED' },
+        method: 'POST',
+        pathname: `/api/features/${workspaces.slug}/change-stage`,
+      },
+    ]);
+
+    await lifecycle.doneButton().click();
+
+    await lifecycle.expectStageDialogClosed();
+    await expect(
+      features.header().locator('[data-stage="ARCHIVED"]'),
+    ).toBeVisible();
+    // The warning is not recorded: the timeline holds the move and nothing of it.
+    await expect(features.entries().first()).not.toContainText('granted');
+  });
+
+  test('raises no such warning for a Feature that no Instance is granted anything of', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    const lifecycle = new FeatureLifecycleDriver(page);
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    await features.gotoFeature(
+      LINKED_FEATURES.severalFlags.slug,
+      LINKED_FEATURES.severalFlags.name,
+    );
+
+    await lifecycle.archiveButton().click();
+    await lifecycle.expectStageDialogOpen();
+    await lifecycle.saveStageButton().click();
+
+    await lifecycle.expectStageDialogClosed();
+    await expectToast(page, 'Stage changed to Archived');
   });
 
   test('can be changed in the dialog before it is sent, and carries a note', async ({

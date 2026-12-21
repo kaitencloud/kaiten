@@ -81,7 +81,7 @@ test.describe('the Feature on the page of a flag', () => {
   test('says a flag that serves no Feature serves none', async ({ page }) => {
     const card = await openFlag(page, 'dark-theme-toggle', 'Dark theme toggle');
 
-    await expect(card.empty()).toHaveText('This flag serves no feature.');
+    await expect(card.empty()).toHaveText('This flag releases no feature.');
     await expect(card.rows()).toHaveCount(0);
   });
 
@@ -105,7 +105,7 @@ test.describe('the Feature on the page of a flag', () => {
     await page.goBack();
 
     await expect(page).toHaveURL('/feature-flags/new-checkout-flow');
-    await expect(card.empty()).toHaveText('This flag serves no feature.');
+    await expect(card.empty()).toHaveText('This flag releases no feature.');
     await expect(card.rows()).toHaveCount(0);
   });
 

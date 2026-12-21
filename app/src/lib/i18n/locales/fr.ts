@@ -4640,6 +4640,15 @@ export default {
             deleted: 'Flag {{name}} supprimé alors qu’il était lié',
             roleChanged: 'Rôle modifié sur le flag {{name}}',
             changed: 'Lien avec le flag {{name}} modifié',
+            linkedWithRole: 'Lié au flag {{name}} avec le rôle {{role}}',
+            unlinkedWithRole:
+              'Lien avec le flag {{name}} retiré (rôle : {{role}})',
+            deletedWithRole:
+              'Flag {{name}} supprimé alors qu’il était lié (rôle : {{role}})',
+            roleChangedFromTo:
+              'Rôle modifié sur le flag {{name}} : de {{from}} à {{role}}',
+            roleGiven: 'Rôle {{role}} attribué au flag {{name}}',
+            roleRemoved: 'Rôle {{from}} retiré du flag {{name}}',
           },
           EntitlementLink: {
             linked: 'Lié au droit {{name}}',
@@ -4769,6 +4778,14 @@ export default {
         Warnings: {
           GA_WITHOUT_CARRIER:
             'Rien n’indique où cette fonctionnalité est livrée : aucun changement de son étape ne nomme la release qui l’a livrée.',
+          ARCHIVED_WITH_GRANTED_INSTANCES: {
+            counted_one:
+              'Un droit auquel cette fonctionnalité est liée est encore accordé à {{count}} instance.',
+            counted_other:
+              'Un droit auquel cette fonctionnalité est liée est encore accordé à {{count}} instances.',
+            uncounted:
+              'Un droit auquel cette fonctionnalité est liée est encore accordé à des instances.',
+          },
         },
       },
       Delete: {
@@ -5068,7 +5085,7 @@ export default {
             title: 'Fonctionnalité',
             description:
               'La fonctionnalité que ce flag déploie auprès des clients.',
-            empty: 'Ce flag ne sert aucune fonctionnalité.',
+            empty: 'Ce flag ne déploie aucune fonctionnalité.',
             needsScope:
               'Afficher la fonctionnalité de ce flag demande le scope read:features, que votre session n’a pas.',
           },

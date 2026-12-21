@@ -75,7 +75,7 @@ describe('the card of the Feature a flag serves', () => {
     renderCard();
 
     const empty = await screen.findByTestId('linked-features-empty');
-    expect(empty).toHaveTextContent('This flag serves no feature.');
+    expect(empty).toHaveTextContent('This flag releases no feature.');
     expect(empty).toHaveClass('text-muted-foreground');
   });
 

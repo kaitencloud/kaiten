@@ -526,30 +526,6 @@ describe('when the change was made', () => {
     ]);
   });
 
-  it('tells the warning of an archived Feature by the sentence the API sent, with its count of Instances', async () => {
-    const user = userEvent.setup();
-    serveStageApi({
-      warnings: [
-        {
-          code: 'ARCHIVED_WITH_GRANTED_INSTANCES',
-          instanceCount: 3,
-          message: '3 instances are still granted an entitlement this feature is linked to.',
-        },
-      ],
-    });
-    renderStageDialog();
-
-    await user.click(stageChoice('Archived'));
-    await user.click(saveButton());
-
-    const warnings = await screen.findByRole('region', { name: 'Warnings' });
-    expect(
-      within(warnings)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
-    ).toEqual(['3 instances are still granted an entitlement this feature is linked to.']);
-  });
-
   it('tells the stage that was moved to, whatever it is', async () => {
     const user = userEvent.setup();
     serveStageApi({ warnings: [GA_WITHOUT_CARRIER] });
