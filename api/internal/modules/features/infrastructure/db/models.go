@@ -12,11 +12,57 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type FeatureFlagRole string
+
+const (
+	FeatureFlagRoleGATING     FeatureFlagRole = "GATING"
+	FeatureFlagRoleROLLOUT    FeatureFlagRole = "ROLLOUT"
+	FeatureFlagRoleABTEST     FeatureFlagRole = "AB_TEST"
+	FeatureFlagRoleKILLSWITCH FeatureFlagRole = "KILL_SWITCH"
+)
+
+func (e *FeatureFlagRole) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = FeatureFlagRole(s)
+	case string:
+		*e = FeatureFlagRole(s)
+	default:
+		return fmt.Errorf("unsupported scan type for FeatureFlagRole: %T", src)
+	}
+	return nil
+}
+
+type NullFeatureFlagRole struct {
+	FeatureFlagRole FeatureFlagRole `json:"feature_flag_role"`
+	Valid           bool            `json:"valid"` // Valid is true if FeatureFlagRole is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullFeatureFlagRole) Scan(value interface{}) error {
+	if value == nil {
+		ns.FeatureFlagRole, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.FeatureFlagRole.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullFeatureFlagRole) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.FeatureFlagRole), nil
+}
+
 type FeatureHistoryKind string
 
 const (
-	FeatureHistoryKindSTAGE  FeatureHistoryKind = "STAGE"
-	FeatureHistoryKindTARGET FeatureHistoryKind = "TARGET"
+	FeatureHistoryKindSTAGE           FeatureHistoryKind = "STAGE"
+	FeatureHistoryKindTARGET          FeatureHistoryKind = "TARGET"
+	FeatureHistoryKindFLAGLINK        FeatureHistoryKind = "FLAG_LINK"
+	FeatureHistoryKindENTITLEMENTLINK FeatureHistoryKind = "ENTITLEMENT_LINK"
 )
 
 func (e *FeatureHistoryKind) Scan(src interface{}) error {
@@ -52,6 +98,50 @@ func (ns NullFeatureHistoryKind) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.FeatureHistoryKind), nil
+}
+
+type FeatureLinkAction string
+
+const (
+	FeatureLinkActionLINKED      FeatureLinkAction = "LINKED"
+	FeatureLinkActionUNLINKED    FeatureLinkAction = "UNLINKED"
+	FeatureLinkActionDELETED     FeatureLinkAction = "DELETED"
+	FeatureLinkActionROLECHANGED FeatureLinkAction = "ROLE_CHANGED"
+)
+
+func (e *FeatureLinkAction) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = FeatureLinkAction(s)
+	case string:
+		*e = FeatureLinkAction(s)
+	default:
+		return fmt.Errorf("unsupported scan type for FeatureLinkAction: %T", src)
+	}
+	return nil
+}
+
+type NullFeatureLinkAction struct {
+	FeatureLinkAction FeatureLinkAction `json:"feature_link_action"`
+	Valid             bool              `json:"valid"` // Valid is true if FeatureLinkAction is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullFeatureLinkAction) Scan(value interface{}) error {
+	if value == nil {
+		ns.FeatureLinkAction, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.FeatureLinkAction.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullFeatureLinkAction) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.FeatureLinkAction), nil
 }
 
 type FeatureStage string
@@ -182,4 +272,13 @@ type FeatureHistory struct {
 	Note                  *string                  `json:"note"`
 	CreatedAt             pgtype.Timestamp         `json:"created_at"`
 	CreatedByID           uuid.UUID                `json:"created_by_id"`
+	LinkAction            *FeatureLinkAction       `json:"link_action"`
+	FlagID                *uuid.UUID               `json:"flag_id"`
+	FlagSlug              *string                  `json:"flag_slug"`
+	FlagName              *string                  `json:"flag_name"`
+	FlagRole              *FeatureFlagRole         `json:"flag_role"`
+	FromFlagRole          *FeatureFlagRole         `json:"from_flag_role"`
+	EntitlementID         *uuid.UUID               `json:"entitlement_id"`
+	EntitlementSlug       *string                  `json:"entitlement_slug"`
+	EntitlementName       *string                  `json:"entitlement_name"`
 }

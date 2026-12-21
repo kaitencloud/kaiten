@@ -64,7 +64,7 @@ func (q *Queries) FeatureNamedRelease(ctx context.Context, arg FeatureNamedRelea
 }
 
 const getFeatureHistoryEntry = `-- name: GetFeatureHistoryEntry :one
-SELECT h.id, h.seq, h.organization_id, h.feature_id, h.kind, h.from_stage, h.to_stage, h.release_id, h.release_slug, h.release_version, h.from_target_stage, h.from_target_period_unit, h.from_target_period_start, h.to_target_stage, h.to_target_period_unit, h.to_target_period_start, h.note, h.created_at, h.created_by_id, creator.name AS created_by_name
+SELECT h.id, h.seq, h.organization_id, h.feature_id, h.kind, h.from_stage, h.to_stage, h.release_id, h.release_slug, h.release_version, h.from_target_stage, h.from_target_period_unit, h.from_target_period_start, h.to_target_stage, h.to_target_period_unit, h.to_target_period_start, h.note, h.created_at, h.created_by_id, h.link_action, h.flag_id, h.flag_slug, h.flag_name, h.flag_role, h.from_flag_role, h.entitlement_id, h.entitlement_slug, h.entitlement_name, creator.name AS created_by_name
 FROM feature_history h
   INNER JOIN "user" creator ON creator.id = h.created_by_id
 WHERE h.organization_id = $1
@@ -106,6 +106,15 @@ func (q *Queries) GetFeatureHistoryEntry(ctx context.Context, arg GetFeatureHist
 		&i.FeatureHistory.Note,
 		&i.FeatureHistory.CreatedAt,
 		&i.FeatureHistory.CreatedByID,
+		&i.FeatureHistory.LinkAction,
+		&i.FeatureHistory.FlagID,
+		&i.FeatureHistory.FlagSlug,
+		&i.FeatureHistory.FlagName,
+		&i.FeatureHistory.FlagRole,
+		&i.FeatureHistory.FromFlagRole,
+		&i.FeatureHistory.EntitlementID,
+		&i.FeatureHistory.EntitlementSlug,
+		&i.FeatureHistory.EntitlementName,
 		&i.CreatedByName,
 	)
 	return i, err
@@ -192,7 +201,7 @@ func (q *Queries) InsertFeatureHistory(ctx context.Context, arg InsertFeatureHis
 }
 
 const listFeatureHistory = `-- name: ListFeatureHistory :many
-SELECT h.id, h.seq, h.organization_id, h.feature_id, h.kind, h.from_stage, h.to_stage, h.release_id, h.release_slug, h.release_version, h.from_target_stage, h.from_target_period_unit, h.from_target_period_start, h.to_target_stage, h.to_target_period_unit, h.to_target_period_start, h.note, h.created_at, h.created_by_id, creator.name AS created_by_name
+SELECT h.id, h.seq, h.organization_id, h.feature_id, h.kind, h.from_stage, h.to_stage, h.release_id, h.release_slug, h.release_version, h.from_target_stage, h.from_target_period_unit, h.from_target_period_start, h.to_target_stage, h.to_target_period_unit, h.to_target_period_start, h.note, h.created_at, h.created_by_id, h.link_action, h.flag_id, h.flag_slug, h.flag_name, h.flag_role, h.from_flag_role, h.entitlement_id, h.entitlement_slug, h.entitlement_name, creator.name AS created_by_name
 FROM feature_history h
   INNER JOIN "user" creator ON creator.id = h.created_by_id
 WHERE h.organization_id = $1
@@ -252,6 +261,15 @@ func (q *Queries) ListFeatureHistory(ctx context.Context, arg ListFeatureHistory
 			&i.FeatureHistory.Note,
 			&i.FeatureHistory.CreatedAt,
 			&i.FeatureHistory.CreatedByID,
+			&i.FeatureHistory.LinkAction,
+			&i.FeatureHistory.FlagID,
+			&i.FeatureHistory.FlagSlug,
+			&i.FeatureHistory.FlagName,
+			&i.FeatureHistory.FlagRole,
+			&i.FeatureHistory.FromFlagRole,
+			&i.FeatureHistory.EntitlementID,
+			&i.FeatureHistory.EntitlementSlug,
+			&i.FeatureHistory.EntitlementName,
 			&i.CreatedByName,
 		); err != nil {
 			return nil, err
