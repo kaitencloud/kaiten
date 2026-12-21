@@ -1,6 +1,15 @@
 # syntax=docker/dockerfile:1
 # Dockerfile for Kaiten Application (Vite + React)
-FROM node:24-alpine AS base
+#
+# Every stage up to `builder` runs on the build platform: what comes out of
+# them is static files and WebAssembly, the same for amd64 and arm64. Only
+# `runner` is built per target platform. A multi-platform build on one host
+# (release-cloud.yml's bake) would otherwise run Node and the bundler's native
+# binaries under QEMU, where the console build dies with SIGILL (exit 132;
+# Cloud 26.12.2 and 26.12.3-rc.101). release-app.yml builds each platform on
+# its own native runner, where the build platform is the target one, so this
+# changes nothing there.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS base
 
 # Install pnpm and security updates. Keep the pnpm version in step with the
 # `packageManager` field of the root package.json.
@@ -36,7 +45,7 @@ RUN pnpm install --frozen-lockfile --filter kaiten-app... --filter @kaiten/api-c
 # amd64 and arm64, the two platforms release-app.yml builds. wasm-pack fetches
 # the wasm-bindgen CLI that matches the version in app/cel-engine/Cargo.lock,
 # so the lockfile pins it.
-FROM rust:1.98.1-slim-trixie AS wasm
+FROM --platform=$BUILDPLATFORM rust:1.98.1-slim-trixie AS wasm
 WORKDIR /workspace
 
 # wasm-pack, from its release binaries (static musl builds, so they run on
