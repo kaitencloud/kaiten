@@ -21,6 +21,10 @@ const FeatureFlagIcon = dataModelIcons.featureFlag;
 
 type FeatureFlagsCardProps = {
   featureSlug: string;
+  /** Turns the switch of the links that ended, which whoever draws the card holds. */
+  onShowEndedChange: (showEnded: boolean) => void;
+  /** Whether the links that ended follow the live ones. */
+  showEnded: boolean;
 };
 
 /**
@@ -36,11 +40,14 @@ type FeatureFlagsCardProps = {
  * row go away is still read. The links that ended (unlinked, or the flag was deleted) follow the
  * live ones, muted, when the switch asks for them.
  */
-export function FeatureFlagsCard({ featureSlug }: FeatureFlagsCardProps) {
+export function FeatureFlagsCard({
+  featureSlug,
+  onShowEndedChange,
+  showEnded,
+}: FeatureFlagsCardProps) {
   const { t } = useTranslation();
   const access = useFeatureWriteAccess();
   const focus = useLinksCardFocus();
-  const [showEnded, setShowEnded] = useState(false);
   const [unlinking, setUnlinking] = useState<FeatureFlagLink | null>(null);
   const links = useFeatureFlagLinks(featureSlug, showEnded);
   const organization = useOrganizationFlags();
@@ -89,7 +96,7 @@ export function FeatureFlagsCard({ featureSlug }: FeatureFlagsCardProps) {
         />
         <ShowEndedLinksSwitch
           checked={showEnded}
-          onCheckedChange={setShowEnded}
+          onCheckedChange={onShowEndedChange}
           switchRef={focus.endedSwitch}
         />
       </TableCard.Toolbar>

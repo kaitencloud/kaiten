@@ -49,6 +49,9 @@ function mount(answer: () => Response) {
   const root = createRootRouteWithContext<{ queryClient: QueryClient }>()();
   const list = createRoute({ getParentRoute: () => root, path: '/catalog/features' });
   const page = createRoute({
+    validateSearch: featureRoute.options.validateSearch as (
+      search: Record<string, unknown>,
+    ) => Record<string, unknown>,
     beforeLoad: (options) =>
       (featureRoute.options.beforeLoad as (options: unknown) => unknown)(
         options,
@@ -71,7 +74,7 @@ function mount(answer: () => Response) {
 
 const refused = () => HttpResponse.json({ status: 503 }, { status: 503 });
 const read = () => HttpResponse.json({ hasMore: false, items: [ENTRY] });
-const toThePage = (search?: { from: string }) =>
+const toThePage = (search?: { endedFlags: true }) =>
   ({
     params: { featureSlug: 'dark-mode' },
     search,
@@ -99,7 +102,7 @@ describe('the route of the page of a Feature', () => {
     await router.load();
     await waitFor(() => expect(asked).toEqual(['dark-mode']));
 
-    await router.navigate(toThePage({ from: 'list' }));
+    await router.navigate(toThePage({ endedFlags: true }));
     // A read that was started is fetching at once.
     expect(queryClient.isFetching()).toBe(0);
     await router.navigate(toThePage());
@@ -154,7 +157,7 @@ describe('the route of the page of a Feature', () => {
         expect(historyStatuses(queryClient)).toEqual([status]),
       );
 
-      await router.preloadRoute(toThePage({ from: 'list' }));
+      await router.preloadRoute(toThePage({ endedFlags: true }));
 
       // A read that was started is fetching at once.
       expect(queryClient.isFetching()).toBe(0);

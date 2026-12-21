@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { HttpResponse, delay, http } from 'msw';
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { handleGetFeature } from '@/api-client/msw.gen';
 import { StorybookRouter } from '@/test-fixtures/storybook-router';
+import type { FeatureDetailSearch } from '../../schemas';
 import { FeatureDetailPage } from '../detail/feature-detail-page';
 import {
   EVERY_ROW,
@@ -23,12 +24,27 @@ const meta = {
 export default meta;
 type Story = StoryObj;
 
+// What the route does for the page: it holds what the address would.
+function PageOfARoute({ slug }: { slug: string }) {
+  const [search, setSearch] = useState<FeatureDetailSearch>({});
+
+  return (
+    <FeatureDetailPage
+      featureSlug={slug}
+      onSearchChange={(change) =>
+        setSearch((previous) => ({ ...previous, ...change }))
+      }
+      search={search}
+    />
+  );
+}
+
 // The page takes the height of its content, so that nothing of it scrolls inside the story.
 const renderPage = (slug: string) => (
   <StorybookRouter initialEntries={[`/catalog/features/${slug}`]}>
     <div className="min-h-screen">
       <Suspense fallback={null}>
-        <FeatureDetailPage featureSlug={slug} />
+        <PageOfARoute slug={slug} />
       </Suspense>
     </div>
   </StorybookRouter>

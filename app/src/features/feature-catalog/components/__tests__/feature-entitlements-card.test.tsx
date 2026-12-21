@@ -9,6 +9,8 @@ import {
 } from '@/api-client/msw.gen';
 import { refusal, useBillingTexts } from '@/test-fixtures/billing-test-support';
 import { useTimeZone } from '@/test-fixtures/time-zone';
+import { FeatureEntitlementsCard } from '../links/feature-entitlements-card';
+import { renderScreen } from './feature-catalog-test-support';
 import {
   DELETED,
   ENTITLEMENTS,
@@ -106,6 +108,39 @@ describe('the card of the entitlements of a Feature', () => {
 });
 
 describe('the links that ended', () => {
+  it('are shown from the first read when the card is told to show them', async () => {
+    const served = serveEntitlementLinks({ ended: [UNLINKED] });
+    renderEntitlementsCard(WRITER, { showEnded: true });
+
+    await rowOf('Import rows');
+
+    expect(served.linkReads).toEqual([true]);
+    expect(screen.getByRole('switch', { name: 'Show ended links' })).toBeChecked();
+  });
+
+  it('are asked for by whoever draws the card: the switch says it was turned and the card holds nothing', async () => {
+    const user = userEvent.setup();
+    const served = serveEntitlementLinks({ ended: [UNLINKED] });
+    const onShowEndedChange = vi.fn();
+    renderScreen(
+      <FeatureEntitlementsCard
+        featureSlug="new-checkout"
+        onShowEndedChange={onShowEndedChange}
+        showEnded={false}
+      />,
+      WRITER,
+    );
+    await rowOf('Seats');
+
+    await user.click(screen.getByRole('switch', { name: 'Show ended links' }));
+
+    expect(onShowEndedChange).toHaveBeenCalledTimes(1);
+    expect(onShowEndedChange.mock.lastCall?.[0]).toBe(true);
+    expect(screen.getByRole('switch', { name: 'Show ended links' })).not.toBeChecked();
+    expect(served.linkReads).toEqual([false]);
+    expect(screen.queryByText('Import rows')).toBeNull();
+  });
+
   it('are not asked for until the switch is on, and then follow the live ones, muted', async () => {
     const user = userEvent.setup();
     const served = serveEntitlementLinks({ ended: [UNLINKED, DELETED] });

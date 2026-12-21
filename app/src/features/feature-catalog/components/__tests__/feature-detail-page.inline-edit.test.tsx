@@ -65,7 +65,7 @@ beforeEach(() => {
 });
 
 async function renderPage(scopes: string[] = WRITER) {
-  renderScreen(<FeatureDetailPage featureSlug="dark-mode" />, scopes);
+  renderScreen(<FeatureDetailPage featureSlug="dark-mode" onSearchChange={vi.fn()} search={{}} />, scopes);
   await screen.findByRole('heading', { level: 1, name: 'Dark mode' });
 }
 

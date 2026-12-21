@@ -25,6 +25,10 @@ const EntitlementIcon = dataModelIcons.entitlement;
 
 type FeatureEntitlementsCardProps = {
   featureSlug: string;
+  /** Turns the switch of the links that ended, which whoever draws the card holds. */
+  onShowEndedChange: (showEnded: boolean) => void;
+  /** Whether the links that ended follow the live ones. */
+  showEnded: boolean;
 };
 
 /**
@@ -41,12 +45,13 @@ type FeatureEntitlementsCardProps = {
  */
 export function FeatureEntitlementsCard({
   featureSlug,
+  onShowEndedChange,
+  showEnded,
 }: FeatureEntitlementsCardProps) {
   const { t } = useTranslation();
   const access = useFeatureWriteAccess();
   const ai = useAiAccess();
   const focus = useLinksCardFocus();
-  const [showEnded, setShowEnded] = useState(false);
   const [unlinking, setUnlinking] = useState<FeatureEntitlementLink | null>(
     null,
   );
@@ -104,7 +109,7 @@ export function FeatureEntitlementsCard({
         />
         <ShowEndedLinksSwitch
           checked={showEnded}
-          onCheckedChange={setShowEnded}
+          onCheckedChange={onShowEndedChange}
           switchRef={focus.endedSwitch}
         />
       </TableCard.Toolbar>

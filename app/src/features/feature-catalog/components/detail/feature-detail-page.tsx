@@ -4,6 +4,7 @@ import { useFeatureWriteAccess } from '@/domains/feature-catalog';
 import { DetailEntityLayout } from '@/functionals/detail-entity-layout';
 import { useSaveFeatureFields } from '../../hooks/use-save-feature-fields';
 import { featureQueryOptions } from '../../queries';
+import type { FeatureDetailSearch } from '../../schemas';
 import { FeatureEntitlementsCard } from '../links/feature-entitlements-card';
 import { FeatureFlagsCard } from '../links/feature-flags-card';
 import { FeatureTimelineCard } from '../timeline/feature-timeline-card';
@@ -13,6 +14,10 @@ import { FeatureLifecycleCard } from './feature-lifecycle-card';
 
 type FeatureDetailPageProps = PropsWithChildren<{
   featureSlug: string;
+  /** Changes some of what the address holds, and leaves the rest of it as it is. */
+  onSearchChange: (change: FeatureDetailSearch) => void;
+  /** What the address of the page holds: which cards show the links that ended. */
+  search: FeatureDetailSearch;
 }>;
 
 /**
@@ -33,6 +38,8 @@ type FeatureDetailPageProps = PropsWithChildren<{
 export function FeatureDetailPage({
   children,
   featureSlug,
+  onSearchChange,
+  search,
 }: FeatureDetailPageProps) {
   const { data: feature } = useSuspenseQuery(featureQueryOptions(featureSlug));
   const onSaveFields = useSaveFeatureFields(feature);
@@ -58,16 +65,23 @@ export function FeatureDetailPage({
             <FeatureDetailsCard {...fieldProps} />
             <FeatureLifecycleCard {...fieldProps} />
           </div>
-          {/* Each card starts again with another Feature: what it holds open, and whether it
-              shows the ended links, belong to the Feature it was drawn for. The two are
-              siblings, so each key names its card. */}
+          {/* Each card starts again with another Feature: what it holds open belongs to the
+              Feature it was drawn for. The two are siblings, so each key names its card. */}
           <FeatureFlagsCard
             featureSlug={featureSlug}
             key={`flags:${featureSlug}`}
+            onShowEndedChange={(shown) =>
+              onSearchChange({ endedFlags: shown || undefined })
+            }
+            showEnded={search.endedFlags === true}
           />
           <FeatureEntitlementsCard
             featureSlug={featureSlug}
             key={`entitlements:${featureSlug}`}
+            onShowEndedChange={(shown) =>
+              onSearchChange({ endedEntitlements: shown || undefined })
+            }
+            showEnded={search.endedEntitlements === true}
           />
           <FeatureTimelineCard featureSlug={featureSlug} />
         </DetailEntityLayout.Content>

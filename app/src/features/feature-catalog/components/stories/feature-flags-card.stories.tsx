@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { delay, HttpResponse } from 'msw';
+import { useState } from 'react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { handleListFeatureLinkedFlags } from '@/api-client/msw.gen';
 import { grantedScopesQueryKey } from '@/lib/granted-scopes';
@@ -28,6 +29,19 @@ const WRITER = ['read:features', 'write:features', 'read:feature_flags'];
 const READER = ['read:features', 'read:feature_flags'];
 const WRITER_WITHOUT_FLAGS = ['read:features', 'write:features'];
 
+// What the page does for the card: it holds whether the switch of the ended links is on.
+function CardOfAPage() {
+  const [showEnded, setShowEnded] = useState(false);
+
+  return (
+    <FeatureFlagsCard
+      featureSlug="new-checkout"
+      onShowEndedChange={setShowEnded}
+      showEnded={showEnded}
+    />
+  );
+}
+
 const renderCard = (scopes: readonly string[] | null = WRITER) => (
   <StorybookRouter
     initialEntries={['/catalog/features/new-checkout']}
@@ -35,7 +49,7 @@ const renderCard = (scopes: readonly string[] | null = WRITER) => (
       client.setQueryData(grantedScopesQueryKey, scopes)
     }
   >
-    <FeatureFlagsCard featureSlug="new-checkout" />
+    <CardOfAPage />
   </StorybookRouter>
 );
 

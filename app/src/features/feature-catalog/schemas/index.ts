@@ -3,6 +3,10 @@ export {
   featureToUpdateBody,
 } from './feature-body';
 export {
+  type FeatureDetailSearch,
+  featureDetailSearchSchema,
+} from './feature-detail-search.schema';
+export {
   createFeatureFormSchema,
   type FeatureFormValues,
   initialFeatureFormValues,

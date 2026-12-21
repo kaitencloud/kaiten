@@ -11,8 +11,8 @@ type ShowEndedLinksSwitchProps = {
 
 /**
  * The switch of the toolbar of a card of links that adds the links that ended (unlinked, or what
- * they named was deleted) after the live ones. The card holds whether it is on, and it is off
- * when the card opens.
+ * they named was deleted) after the live ones. It holds nothing: the card is told whether it
+ * is on, and says when it is turned.
  */
 export function ShowEndedLinksSwitch({
   checked,

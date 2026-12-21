@@ -10,3 +10,4 @@ export {
   featuresQueryOptions,
   startFeatureHistoryRead,
 } from './queries';
+export { type FeatureDetailSearch, featureDetailSearchSchema } from './schemas';

@@ -9,6 +9,8 @@ import {
 } from '@/api-client/msw.gen';
 import { refusal, useBillingTexts } from '@/test-fixtures/billing-test-support';
 import { useTimeZone } from '@/test-fixtures/time-zone';
+import { FeatureFlagsCard } from '../links/feature-flags-card';
+import { renderScreen } from './feature-catalog-test-support';
 import {
   DELETED,
   FLAGS,
@@ -138,6 +140,39 @@ describe('the beta stage of the flags a session may not read', () => {
 });
 
 describe('the links that ended', () => {
+  it('are shown from the first read when the card is told to show them', async () => {
+    const served = serveFlagLinks({ ended: [UNLINKED] });
+    renderFlagsCard(WRITER, { showEnded: true });
+
+    await rowOf('Import wizard');
+
+    expect(served.linkReads).toEqual([true]);
+    expect(screen.getByRole('switch', { name: 'Show ended links' })).toBeChecked();
+  });
+
+  it('are asked for by whoever draws the card: the switch says it was turned and the card holds nothing', async () => {
+    const user = userEvent.setup();
+    const served = serveFlagLinks({ ended: [UNLINKED] });
+    const onShowEndedChange = vi.fn();
+    renderScreen(
+      <FeatureFlagsCard
+        featureSlug="new-checkout"
+        onShowEndedChange={onShowEndedChange}
+        showEnded={false}
+      />,
+      WRITER,
+    );
+    await rowOf('Checkout gate');
+
+    await user.click(screen.getByRole('switch', { name: 'Show ended links' }));
+
+    expect(onShowEndedChange).toHaveBeenCalledTimes(1);
+    expect(onShowEndedChange.mock.lastCall?.[0]).toBe(true);
+    expect(screen.getByRole('switch', { name: 'Show ended links' })).not.toBeChecked();
+    expect(served.linkReads).toEqual([false]);
+    expect(screen.queryByText('Import wizard')).toBeNull();
+  });
+
   it('are not asked for until the switch is on, and then follow the live ones, muted', async () => {
     const user = userEvent.setup();
     const served = serveFlagLinks({ ended: [UNLINKED, DELETED] });

@@ -1,4 +1,5 @@
 import { HttpResponse } from 'msw';
+import { useState } from 'react';
 import { server } from '@/__tests__/msw-server';
 import type { FeatureFlag, FeatureFlagLink } from '@/api-client';
 import {
@@ -147,6 +148,24 @@ export function serveFlagLinks({
   return served;
 }
 
-/** Renders the card of a Feature, in a session whose token carries `scopes`. */
-export const renderFlagsCard = (scopes: string[] = WRITER) =>
-  renderScreen(<FeatureFlagsCard featureSlug="new-checkout" />, scopes);
+/** The card, with what the page does for it: it holds whether the switch of the ended links is on. */
+function Card({ initiallyShowEnded }: { initiallyShowEnded: boolean }) {
+  const [showEnded, setShowEnded] = useState(initiallyShowEnded);
+
+  return (
+    <FeatureFlagsCard
+      featureSlug="new-checkout"
+      onShowEndedChange={setShowEnded}
+      showEnded={showEnded}
+    />
+  );
+}
+
+/**
+ * Renders the card of a Feature, in a session whose token carries `scopes`, with the switch of the
+ * ended links off unless `showEnded` says otherwise.
+ */
+export const renderFlagsCard = (
+  scopes: string[] = WRITER,
+  { showEnded = false }: { showEnded?: boolean } = {},
+) => renderScreen(<Card initiallyShowEnded={showEnded} />, scopes);

@@ -209,6 +209,8 @@ test.describe('the flags of a Feature, from the keyboard alone', () => {
     await flags.showEndedSwitch().focus();
     await page.keyboard.press('Space');
     await expect(flags.showEndedSwitch()).toBeChecked();
+    // Turning it is a navigation, to the same page: the focus stays where it was.
+    await expect(page).toHaveURL(/\?endedFlags=true$/);
     await expect(flags.row('Legacy importer')).toBeVisible();
     // An ended link has no control: nothing to reach in its row.
     await expect(flags.row('Legacy importer').getByRole('button')).toHaveCount(
@@ -359,6 +361,7 @@ test.describe('the entitlements of a Feature, from the keyboard alone', () => {
     await entitlements.showEndedSwitch().focus();
     await page.keyboard.press('Space');
 
+    await expect(page).toHaveURL(/\?endedEntitlements=true$/);
     await expect(entitlements.row('Import quota')).toBeVisible();
     await expect(entitlements.showEndedSwitch()).toBeFocused();
     await page.keyboard.press('Space');
