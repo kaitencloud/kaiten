@@ -19,6 +19,8 @@ import (
 func TestFeatureEvents(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
 	newRelease(t, "v2-4-0", "2.4.0")
+	newFlag(t, "new-dashboard")
+	newFlag(t, "export-formats")
 	quarter := with(minimal("csv-export"), map[string]any{"name": "CSV export", "target": target(schema.GA, "2027-Q1")})
 
 	for _, step := range []struct {
@@ -33,6 +35,7 @@ func TestFeatureEvents(t *testing.T) {
 			getFeature(t, "csv-export")
 			listFeatures(t, "?stage=PLANNED")
 			history(t, "csv-export")
+			linkedFlags(t, "csv-export", true)
 		}, nil},
 		{"APutOfTheName", func(t *testing.T) { putFeature(t, "csv-export", quarter) }, []kaitenevents.Metadata{events.FeatureUpdated}},
 		{"APutThatChangesNothing", func(t *testing.T) { putFeature(t, "csv-export", quarter) }, nil},
@@ -71,9 +74,40 @@ func TestFeatureEvents(t *testing.T) {
 			newFeature(t, with(minimal("sso"), map[string]any{"stage": schema.GA}))
 		}, []kaitenevents.Metadata{events.FeatureCreated}},
 		{"ACreateAtPlanned", func(t *testing.T) { newFeature(t, minimal("sketch")) }, []kaitenevents.Metadata{events.FeatureCreated}},
+		{"ALinkOfAFlag", func(t *testing.T) {
+			linkFlag(t, "csv-export", "new-dashboard", role(schema.RoleGating))
+		}, []kaitenevents.Metadata{events.FeatureLinkedFlagsChanged}},
+		{"TheSameLinkAgain", func(t *testing.T) {
+			linkFlag(t, "csv-export", "new-dashboard", role(schema.RoleGating))
+		}, nil},
+		{"AChangeOfRole", func(t *testing.T) {
+			linkFlag(t, "csv-export", "new-dashboard", role(schema.RoleRollout))
+		}, []kaitenevents.Metadata{events.FeatureLinkedFlagsChanged}},
+		{"ASecondFlag", func(t *testing.T) {
+			linkFlag(t, "csv-export", "export-formats", nil)
+		}, []kaitenevents.Metadata{events.FeatureLinkedFlagsChanged}},
+		{"RefusedLinks", func(t *testing.T) {
+			requireProblem(t, putFlagLink(t, "sketch", "new-dashboard", nil), http.StatusConflict, "LinkFeatureToFlag.FlagLinkedElsewhere")
+			requireProblem(t, putFlagLink(t, "sketch", "missing-flag", nil), http.StatusNotFound, "LinkFeatureToFlag.FlagNotFound")
+			requireProblem(t, putFlagLink(t, "missing-feature", "new-dashboard", nil), http.StatusNotFound, "LinkFeatureToFlag.NotFound")
+			requireProblem(t, putFlagLink(t, "csv-export", "new-dashboard", roleBody("OBSERVER")), http.StatusUnprocessableEntity, "LinkFeatureToFlag.InvalidRole")
+		}, nil},
+		{"AnUnlink", func(t *testing.T) {
+			unlinkFlag(t, "csv-export", "export-formats")
+		}, []kaitenevents.Metadata{events.FeatureLinkedFlagsChanged}},
+		{"RefusedUnlinks", func(t *testing.T) {
+			requireProblem(t, call(t, http.MethodDelete, flagLinkPath("csv-export", "export-formats"), nil), http.StatusNotFound, "UnlinkFeatureFromFlag.NotLinked")
+			requireProblem(t, call(t, http.MethodDelete, flagLinkPath("csv-export", "missing-flag"), nil), http.StatusNotFound, "UnlinkFeatureFromFlag.FlagNotFound")
+			requireProblem(t, call(t, http.MethodDelete, flagLinkPath("missing-feature", "new-dashboard"), nil), http.StatusNotFound, "UnlinkFeatureFromFlag.NotFound")
+		}, nil},
 		{"ADelete", func(t *testing.T) {
 			require.Equal(t, http.StatusNoContent, call(t, http.MethodDelete, "/features/sketch", nil).StatusCode)
 		}, []kaitenevents.Metadata{events.FeatureDeleted}},
+		{"ADeleteOfAFeatureThatHasALink", func(t *testing.T) {
+			newFeature(t, minimal("scratch"))
+			linkFlag(t, "scratch", "export-formats", nil)
+			require.Equal(t, http.StatusNoContent, call(t, http.MethodDelete, "/features/scratch", nil).StatusCode)
+		}, []kaitenevents.Metadata{events.FeatureCreated, events.FeatureLinkedFlagsChanged, events.FeatureDeleted}},
 	} {
 		t.Run(step.name, func(t *testing.T) {
 			mark := markOutbox(t)

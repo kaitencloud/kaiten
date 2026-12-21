@@ -39,6 +39,9 @@ func TestFeatureTenancy(t *testing.T) {
 			{http.MethodPut, "/features/sso", minimal("sso"), "UpdateFeature.NotFound"},
 			{http.MethodPost, "/features/sso/change-stage", schema.FeatureStageChange{Stage: schema.Alpha}, "ChangeFeatureStage.NotFound"},
 			{http.MethodDelete, "/features/sso", nil, "DeleteFeature.NotFound"},
+			{http.MethodPut, "/features/sso/feature-flags/their-flag", roleBody(schema.RoleGating), "LinkFeatureToFlag.NotFound"},
+			{http.MethodDelete, "/features/sso/feature-flags/their-flag", nil, "UnlinkFeatureFromFlag.NotFound"},
+			{http.MethodGet, "/features/sso/feature-flags", nil, "ListFeatureLinkedFlags.NotFound"},
 		} {
 			t.Run(c.method+" "+c.path, func(t *testing.T) {
 				requireProblem(t, call(t, c.method, c.path, c.body), http.StatusNotFound, c.code)

@@ -72,7 +72,37 @@ func TestTheHistoryKindEnumCoversTheKindsRecorded(t *testing.T) {
 	require.True(t, ok)
 	published := strings.Split(field.Tag.Get("enum"), ",")
 	require.Equal(t, []string{"STAGE", "TARGET", "FLAG_LINK", "ENTITLEMENT_LINK", "CARRIED"}, published)
-	for _, kind := range []schema.HistoryKind{schema.KindStage, schema.KindTarget} {
+	for _, kind := range []schema.HistoryKind{schema.KindStage, schema.KindTarget, schema.KindFlagLink} {
 		require.Contains(t, published, string(kind))
+	}
+}
+
+// The four roles are published by the body of a link and by the two members
+// that carry one, and Valid accepts them alone. A role added to one and not
+// the others would be taken by one operation and never answered by another.
+func TestEveryRoleEnumListsTheFourRoles(t *testing.T) {
+	roles := []schema.FeatureFlagRole{schema.RoleGating, schema.RoleRollout, schema.RoleABTest, schema.RoleKillSwitch}
+	names := make([]string, 0, len(roles))
+	for _, role := range roles {
+		require.True(t, role.Valid(), role)
+		names = append(names, string(role))
+	}
+	want := strings.Join(names, ",")
+	for _, other := range []schema.FeatureFlagRole{"", "gating", "Rollout", "AB-TEST", "EXPERIMENT"} {
+		require.False(t, other.Valid(), "%q", other)
+	}
+
+	for _, member := range []struct {
+		of    reflect.Type
+		field string
+	}{
+		{reflect.TypeFor[schema.FeatureFlagLinkChange](), "Role"},
+		{reflect.TypeFor[schema.FeatureFlagLink](), "Role"},
+		{reflect.TypeFor[schema.FeatureFlagLinkMove](), "Role"},
+		{reflect.TypeFor[schema.FeatureFlagLinkMove](), "FromRole"},
+	} {
+		field, ok := member.of.FieldByName(member.field)
+		require.True(t, ok, "%s.%s", member.of.Name(), member.field)
+		require.Equal(t, want, field.Tag.Get("enum"), "%s.%s", member.of.Name(), member.field)
 	}
 }

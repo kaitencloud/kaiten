@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,7 +21,7 @@ import (
 const releaseConstraint = "feature_history_release_id_fkey"
 
 // Entry is one fact a write records in a Feature's history. Build it with
-// StageEntry or TargetEntry.
+// StageEntry, TargetEntry or FlagLinkEntry.
 type Entry struct {
 	kind db.FeatureHistoryKind
 	// STAGE: the stage left, nil at creation; the stage entered; the Release
@@ -30,6 +31,11 @@ type Entry struct {
 	note     *string
 	// TARGET: the target before and after, nil for none.
 	fromTarget, toTarget *Target
+	// FLAG_LINK: what happened, the flag as it was called then, the role the
+	// link has after the fact and, for a ROLE_CHANGED, the role before.
+	linkAction     *db.FeatureLinkAction
+	flag           *Flag
+	role, fromRole *db.FeatureFlagRole
 }
 
 // StageEntry records a change of stage: from is nil on the entry that
@@ -49,6 +55,16 @@ func StageEntry(from *schema.Stage, to schema.Stage, release *Release, note *str
 // target removed, both a target moved.
 func TargetEntry(from, to *Target) Entry {
 	return Entry{kind: db.FeatureHistoryKindTARGET, fromTarget: from, toTarget: to}
+}
+
+// FlagLinkEntry records a fact about the link of a flag: action is LINKED,
+// UNLINKED, DELETED or ROLE_CHANGED, flag is the flag as it is called now,
+// role is the link's role after the fact (the role it had, for an UNLINKED or
+// a DELETED one) and fromRole the role before a ROLE_CHANGED. A nil role is
+// no role.
+func FlagLinkEntry(action schema.FeatureLinkAction, flag Flag, role, fromRole *schema.FeatureFlagRole) Entry {
+	recorded := db.FeatureLinkAction(action)
+	return Entry{kind: db.FeatureHistoryKindFLAGLINK, linkAction: &recorded, flag: &flag, role: RoleColumn(role), fromRole: RoleColumn(fromRole)}
 }
 
 // Record appends entry to a Feature's history, dated at, and answers it as
@@ -73,6 +89,15 @@ func Record(ctx context.Context, q *db.Queries, organizationID, userID, featureI
 		ToTargetStage:         toStage,
 		ToTargetPeriodUnit:    toUnit,
 		ToTargetPeriodStart:   toStart,
+		LinkAction:            entry.linkAction,
+		FlagID:                nil,
+		FlagSlug:              nil,
+		FlagName:              nil,
+		FlagRole:              entry.role,
+		FromFlagRole:          entry.fromRole,
+		EntitlementID:         nil,
+		EntitlementSlug:       nil,
+		EntitlementName:       nil,
 		Note:                  entry.note,
 		At:                    Timestamp(at),
 		OrganizationID:        organizationID,
@@ -82,6 +107,11 @@ func Record(ctx context.Context, q *db.Queries, organizationID, userID, featureI
 		params.ReleaseID = &entry.release.ID
 		params.ReleaseSlug = &entry.release.Slug
 		params.ReleaseVersion = &entry.release.Version
+	}
+	if entry.flag != nil {
+		params.FlagID = &entry.flag.ID
+		params.FlagSlug = &entry.flag.Slug
+		params.FlagName = &entry.flag.Name
 	}
 	id, err := q.InsertFeatureHistory(ctx, params)
 	if err != nil {
@@ -94,8 +124,8 @@ func Record(ctx context.Context, q *db.Queries, organizationID, userID, featureI
 	return ToEntry(row.FeatureHistory, row.CreatedByName)
 }
 
-// ToEntry presents a history row; by is its actor's name. The Release comes
-// from the entry's own copy, which outlives the Release.
+// ToEntry presents a history row; by is its actor's name. The Release and the
+// flag come from the entry's own copy, which outlives them.
 func ToEntry(row db.FeatureHistory, by string) (*schema.FeatureHistoryEntry, error) {
 	entry := &schema.FeatureHistoryEntry{
 		ID:         row.ID,
@@ -105,6 +135,7 @@ func ToEntry(row db.FeatureHistory, by string) (*schema.FeatureHistoryEntry, err
 		Note:       row.Note,
 		Stage:      nil,
 		Target:     nil,
+		FlagLink:   nil,
 	}
 	switch row.Kind {
 	case db.FeatureHistoryKindSTAGE:
@@ -137,8 +168,29 @@ func ToEntry(row db.FeatureHistory, by string) (*schema.FeatureHistoryEntry, err
 			return nil, err
 		}
 		entry.Target = move
+	case db.FeatureHistoryKindFLAGLINK:
+		if row.LinkAction == nil || row.FlagSlug == nil || row.FlagName == nil {
+			return nil, fmt.Errorf("feature history: FLAG_LINK entry %s has no action or no flag", row.ID)
+		}
+		entry.FlagLink = &schema.FeatureFlagLinkMove{
+			Action:   schema.FeatureLinkAction(*row.LinkAction),
+			Flag:     schema.FeatureHistoryFlag{ID: row.FlagID, Slug: *row.FlagSlug, Name: *row.FlagName},
+			Role:     PresentRole(row.FlagRole),
+			FromRole: nil,
+		}
+		if *row.LinkAction == db.FeatureLinkActionROLECHANGED {
+			entry.FlagLink.FromRole = PresentRole(row.FromFlagRole)
+		}
 	}
 	return entry, nil
+}
+
+// Flag is the flag a FLAG_LINK entry names, as it was called when the fact
+// happened.
+type Flag struct {
+	ID   uuid.UUID
+	Slug string
+	Name string
 }
 
 // Release is the Release a STAGE entry names, as the entry copies it.
@@ -167,4 +219,34 @@ func FindRelease(ctx context.Context, q *db.Queries, organizationID uuid.UUID, s
 func ReleaseGone(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == releaseConstraint
+}
+
+// flagConstraints are the keys that refuse a link or an entry naming a flag
+// the organization no longer has: the link's and the history's.
+var flagConstraints = []string{"feature_flag_link_flag_id_fkey", "feature_history_flag_id_fkey"}
+
+// FlagGone reports whether err is a link, or the entry recording it, refused
+// because the flag it names is gone. Every write that names a flag holds its
+// row since LockFlag, so this is a safety net: the flag's deletion waits for
+// them. It answers the same as a flag that was never there.
+func FlagGone(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23503" && slices.Contains(flagConstraints, pgErr.ConstraintName)
+}
+
+// LockFlag reads the flag of the organization a link names and holds its row
+// with a KEY SHARE lock until the transaction ends; false when it has none by
+// that slug. Every write that names a flag calls it before it locks the
+// Feature, because the flag's deletion locks the flag first and the Features
+// linked to it after: taking them in the opposite order would deadlock the
+// two, and PostgreSQL would abort one with 40P01. A read must not call it.
+func LockFlag(ctx context.Context, q *db.Queries, organizationID uuid.UUID, slug string) (Flag, bool, error) {
+	row, err := q.LockFlagForLink(ctx, db.LockFlagForLinkParams{OrganizationID: organizationID, Slug: slug})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Flag{}, false, nil
+	}
+	if err != nil {
+		return Flag{}, false, err
+	}
+	return Flag{ID: row.ID, Slug: row.Slug, Name: row.Name}, true, nil
 }

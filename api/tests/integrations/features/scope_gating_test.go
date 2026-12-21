@@ -18,10 +18,13 @@ import (
 func TestFeatureScopes(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
 	created := newFeature(t, minimal("csv-export"))
+	newFlag(t, "new-dashboard")
+	linked := linkFlag(t, "csv-export", "new-dashboard", role(schema.RoleGating))
 	row := featureRow(t, testDb.DefaultData.OrganizationID, "csv-export")
+	linkRows := flagLinkRows(t, testDb.DefaultData.OrganizationID)
 	mark := markOutbox(t)
 
-	reads := []string{"/features", "/features/csv-export", "/features/csv-export/history"}
+	reads := []string{"/features", "/features/csv-export", "/features/csv-export/history", "/features/csv-export/feature-flags"}
 	writes := []struct {
 		method, path string
 		body         any
@@ -31,6 +34,9 @@ func TestFeatureScopes(t *testing.T) {
 		{http.MethodPost, "/features/csv-export/change-stage", schema.FeatureStageChange{Stage: schema.Alpha}},
 		{http.MethodDelete, "/features/csv-export", nil},
 		{http.MethodDelete, "/features/pdf-export", nil},
+		{http.MethodPut, "/features/csv-export/feature-flags/new-dashboard", roleBody(schema.RoleRollout)},
+		{http.MethodPut, "/features/csv-export/feature-flags/missing-flag", nil},
+		{http.MethodDelete, "/features/csv-export/feature-flags/new-dashboard", nil},
 	}
 	requireRefused := func(t *testing.T, server *tests.TestServer, method, path string, body any, required string) {
 		t.Helper()
@@ -77,7 +83,9 @@ func TestFeatureScopes(t *testing.T) {
 		require.Equal(t, created, getFeature(t, "csv-export"))
 		require.Equal(t, row, featureRow(t, testDb.DefaultData.OrganizationID, "csv-export"))
 		require.Equal(t, []string{"csv-export"}, slugs(listFeatures(t, "")))
-		require.Len(t, history(t, "csv-export"), 1)
+		require.Len(t, history(t, "csv-export"), 2)
+		require.Equal(t, []schema.FeatureFlagLink{linked}, linkedFlags(t, "csv-export", true))
+		require.Equal(t, linkRows, flagLinkRows(t, testDb.DefaultData.OrganizationID))
 		requireNoFeatureEventSince(t, mark)
 	})
 }

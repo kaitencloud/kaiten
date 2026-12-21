@@ -10,19 +10,25 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/createfeature"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/deletefeature"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/getfeature"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/linkfeaturetoflag"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeaturehistory"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeaturelinkedflags"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeatures"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/unlinkfeaturefromflag"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/updatefeature"
 )
 
 type UseCases struct {
-	ListFeatures       *listfeatures.UseCase
-	CreateFeature      *createfeature.UseCase
-	GetFeature         *getfeature.UseCase
-	UpdateFeature      *updatefeature.UseCase
-	DeleteFeature      *deletefeature.UseCase
-	ChangeFeatureStage *changefeaturestage.UseCase
-	ListFeatureHistory *listfeaturehistory.UseCase
+	ListFeatures           *listfeatures.UseCase
+	CreateFeature          *createfeature.UseCase
+	GetFeature             *getfeature.UseCase
+	UpdateFeature          *updatefeature.UseCase
+	DeleteFeature          *deletefeature.UseCase
+	ChangeFeatureStage     *changefeaturestage.UseCase
+	ListFeatureHistory     *listfeaturehistory.UseCase
+	LinkFeatureToFlag      *linkfeaturetoflag.UseCase
+	UnlinkFeatureFromFlag  *unlinkfeaturefromflag.UseCase
+	ListFeatureLinkedFlags *listfeaturelinkedflags.UseCase
 }
 
 // NewUseCases builds every Feature use case on one set of dependencies: the
@@ -31,12 +37,15 @@ type UseCases struct {
 func NewUseCases(svc services.Container) *UseCases {
 	deps := catalogue.Deps{UserProvider: svc.UserProvider, Uof: svc.Uof}
 	return &UseCases{
-		ListFeatures:       listfeatures.NewUseCase(deps),
-		CreateFeature:      createfeature.NewUseCase(deps),
-		GetFeature:         getfeature.NewUseCase(deps),
-		UpdateFeature:      updatefeature.NewUseCase(deps),
-		DeleteFeature:      deletefeature.NewUseCase(deps),
-		ChangeFeatureStage: changefeaturestage.NewUseCase(deps),
-		ListFeatureHistory: listfeaturehistory.NewUseCase(deps),
+		ListFeatures:           listfeatures.NewUseCase(deps),
+		CreateFeature:          createfeature.NewUseCase(deps),
+		GetFeature:             getfeature.NewUseCase(deps),
+		UpdateFeature:          updatefeature.NewUseCase(deps),
+		DeleteFeature:          deletefeature.NewUseCase(deps),
+		ChangeFeatureStage:     changefeaturestage.NewUseCase(deps),
+		ListFeatureHistory:     listfeaturehistory.NewUseCase(deps),
+		LinkFeatureToFlag:      linkfeaturetoflag.NewUseCase(deps),
+		UnlinkFeatureFromFlag:  unlinkfeaturefromflag.NewUseCase(deps),
+		ListFeatureLinkedFlags: listfeaturelinkedflags.NewUseCase(deps),
 	}
 }

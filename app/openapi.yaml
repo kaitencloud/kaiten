@@ -6648,16 +6648,132 @@ components:
         - reason
       type: object
       x-kaiten-payload: "#/components/schemas/FeatureFlagEvaluated"
+    FeatureFlagLink:
+      additionalProperties: false
+      properties:
+        endedAs:
+          description: "How it ended: UNLINKED by a person, DELETED by the deletion of the flag; null while it is live"
+          enum:
+            - UNLINKED
+            - DELETED
+            - null
+          type:
+            - string
+            - "null"
+        endedAt:
+          description: When the link ended; null while it is live
+          format: date-time
+          type:
+            - string
+            - "null"
+        endedBy:
+          description: Who ended it; null while it is live
+          oneOf:
+            - $ref: "#/components/schemas/User"
+            - enum:
+                - null
+              type: "null"
+        flag:
+          $ref: "#/components/schemas/FeatureLinkedFlag"
+        id:
+          type: string
+        linkedAt:
+          description: When the link was made
+          format: date-time
+          type: string
+        linkedBy:
+          $ref: "#/components/schemas/User"
+          description: Who made it
+        role:
+          description: How the Feature uses the flag; null when it has no role
+          enum:
+            - GATING
+            - ROLLOUT
+            - AB_TEST
+            - KILL_SWITCH
+            - null
+          type:
+            - string
+            - "null"
+      required:
+        - id
+        - flag
+        - role
+        - linkedAt
+        - linkedBy
+        - endedAt
+        - endedBy
+        - endedAs
+      type: object
+    FeatureFlagLinkChange:
+      additionalProperties: false
+      properties:
+        role:
+          description: "How the Feature uses the flag: GATING, ROLLOUT, AB_TEST or KILL_SWITCH (LinkFeatureToFlag.InvalidRole). Optional, and not checked against the flag's type. Leaving it out sets the link without a role: it removes the one the link had."
+          enum:
+            - GATING
+            - ROLLOUT
+            - AB_TEST
+            - KILL_SWITCH
+          examples:
+            - GATING
+          type: string
+      type: object
+    FeatureFlagLinkMove:
+      additionalProperties: false
+      properties:
+        action:
+          description: "What happened: LINKED, UNLINKED by a person, DELETED when the flag was deleted while linked, or ROLE_CHANGED"
+          enum:
+            - LINKED
+            - UNLINKED
+            - DELETED
+            - ROLE_CHANGED
+          type: string
+        flag:
+          $ref: "#/components/schemas/FeatureHistoryFlag"
+          description: The flag
+        fromRole:
+          description: The role before, on a ROLE_CHANGED that started from a role. Null on every other entry, and when the link had none.
+          enum:
+            - GATING
+            - ROLLOUT
+            - AB_TEST
+            - KILL_SWITCH
+            - null
+          type:
+            - string
+            - "null"
+        role:
+          description: The link's role after the fact; for UNLINKED and DELETED, the role the link had. Null when the link has none.
+          enum:
+            - GATING
+            - ROLLOUT
+            - AB_TEST
+            - KILL_SWITCH
+            - null
+          type:
+            - string
+            - "null"
+      required:
+        - action
+        - flag
+        - role
+        - fromRole
+      type: object
     FeatureHistoryEntry:
       additionalProperties: false
       properties:
         by:
           $ref: "#/components/schemas/User"
           description: Who made the change
+        flagLink:
+          $ref: "#/components/schemas/FeatureFlagLinkMove"
+          description: "With kind FLAG_LINK: what happened to the link of a feature flag"
         id:
           type: string
         kind:
-          description: "What the entry records: STAGE a change of stage, with stage; TARGET a change of target, with target. FLAG_LINK, ENTITLEMENT_LINK and CARRIED arrive with later steps of the feature catalogue and are not recorded yet."
+          description: "What the entry records: STAGE a change of stage, with stage; TARGET a change of target, with target; FLAG_LINK a feature flag linked, unlinked, deleted while linked or given another role, with flagLink. ENTITLEMENT_LINK and CARRIED arrive with later steps of the feature catalogue and are not recorded yet."
           enum:
             - STAGE
             - TARGET
@@ -6683,6 +6799,66 @@ components:
         - kind
         - occurredAt
         - by
+      type: object
+    FeatureHistoryFlag:
+      additionalProperties: false
+      properties:
+        id:
+          description: The flag; null once it is deleted
+          type:
+            - string
+            - "null"
+        name:
+          description: The flag's name when the fact happened
+          examples:
+            - New dashboard
+          type: string
+        slug:
+          description: The flag's slug when the fact happened
+          examples:
+            - new-dashboard
+          type: string
+      required:
+        - id
+        - slug
+        - name
+      type: object
+    FeatureLinkedFlag:
+      additionalProperties: false
+      properties:
+        id:
+          description: The flag; null once it is deleted
+          type:
+            - string
+            - "null"
+        name:
+          description: The flag's name, as the slug is
+          examples:
+            - New dashboard
+          type: string
+        slug:
+          description: "The flag's slug: its current one while the link is live, the one it had when the link ended after that"
+          examples:
+            - new-dashboard
+          type: string
+        type:
+          description: The flag's type; null once the link has ended
+          enum:
+            - boolean
+            - string
+            - number
+            - object
+            - null
+          examples:
+            - boolean
+          type:
+            - string
+            - "null"
+      required:
+        - id
+        - slug
+        - name
+        - type
       type: object
     FeatureRelease:
       additionalProperties: false
@@ -26556,6 +26732,210 @@ paths:
       summary: Change a Feature's stage
       tags:
         - features
+  /features/{featureSlug}/feature-flags:
+    get:
+      description: "The Feature's live links to feature flags, newest first. With includeEnded the links that have ended follow, newest first: an unlinked flag, or one deleted while linked, as the slug and name it had when the link ended. Not paginated. An unknown Feature is 404 ListFeatureLinkedFlags.NotFound."
+      operationId: listFeatureLinkedFlags
+      parameters:
+        - description: Feature slug
+          in: path
+          name: featureSlug
+          required: true
+          schema:
+            description: Feature slug
+            examples:
+              - csv-export
+            type: string
+        - description: Also list the links that have ended, after the live ones (default false)
+          explode: false
+          in: query
+          name: includeEnded
+          schema:
+            description: Also list the links that have ended, after the live ones (default false)
+            type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/FeatureFlagLink"
+                type: array
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - bearerAuth:
+            - read:features
+      summary: List the feature flags a Feature is linked to
+      tags:
+        - features
+  /features/{featureSlug}/feature-flags/{featureFlagSlug}:
+    delete:
+      description: Ends the link of a Feature and a feature flag. The link is kept, with the flag's slug and name as they are at that moment, and shows with includeEnded in listFeatureLinkedFlags. A pair that has no live link is 404 UnlinkFeatureFromFlag.NotLinked. Records an UNLINKED entry in the Feature's history and emits FEATURE_LINKED_FLAGS_CHANGED. The flag itself is left as it is.
+      operationId: unlinkFeatureFromFlag
+      parameters:
+        - description: Feature slug
+          in: path
+          name: featureSlug
+          required: true
+          schema:
+            description: Feature slug
+            examples:
+              - csv-export
+            type: string
+        - description: Feature flag slug
+          in: path
+          name: featureFlagSlug
+          required: true
+          schema:
+            description: Feature flag slug
+            examples:
+              - new-dashboard
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - bearerAuth:
+            - write:features
+      summary: Unlink a Feature from a feature flag
+      tags:
+        - features
+    put:
+      description: "Sets the link of a Feature and a feature flag of the organization, with the role in the body when it has one. Repeating it is harmless: a link that already exists with that role answers 200 and writes nothing. A link that exists with another role, or without the role the body omits, takes the new one. A flag serves one Feature at a time: one linked to another Feature is refused (409 LinkFeatureToFlag.FlagLinkedElsewhere, naming that Feature). A Feature can have several flags. Records a FLAG_LINK entry in the Feature's history, LINKED or ROLE_CHANGED, and emits FEATURE_LINKED_FLAGS_CHANGED, unless nothing changes. Needs write:features only: the response names the flag and its type."
+      operationId: linkFeatureToFlag
+      parameters:
+        - description: Feature slug
+          in: path
+          name: featureSlug
+          required: true
+          schema:
+            description: Feature slug
+            examples:
+              - csv-export
+            type: string
+        - description: Feature flag slug
+          in: path
+          name: featureFlagSlug
+          required: true
+          schema:
+            description: Feature flag slug
+            examples:
+              - new-dashboard
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeatureFlagLinkChange"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeatureFlagLink"
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - bearerAuth:
+            - write:features
+      summary: Link a Feature to a feature flag
+      tags:
+        - features
   /features/{featureSlug}/history:
     get:
       description: "Every dated fact about a Feature, newest first in the order they were recorded: each change of stage (STAGE) and of target (TARGET), with who made it and when, from the entries that opened it at its creation. The history is never edited and has no retention. An unknown Feature is 404 ListFeatureHistory.NotFound. A cursor is refused (400 ListFeatureHistory.InvalidCursor) when it does not decode, names no entry, or names an entry that is not in this Feature's history, as another Feature's cursor does."
@@ -41073,6 +41453,47 @@ webhooks:
         "200":
           description: Webhook processed successfully
       summary: Feature Deleted Webhook
+      tags:
+        - webhooks
+        - features
+  com.kaiten.feature.v1.linked_flags_changed:
+    post:
+      description: Triggered when a Feature is linked to a feature flag, unlinked from one, or changes the role of a link, with the Feature after and the FLAG_LINK entry of its history.
+      operationId: onFeatureLinkedFlagsChanged
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              properties:
+                data:
+                  $ref: "#/components/schemas/FeatureChangedDelivered"
+                headers:
+                  $ref: "#/components/schemas/EventHeaders"
+                name:
+                  description: Event name
+                  enum:
+                    - FEATURE_LINKED_FLAGS_CHANGED
+                  examples:
+                    - FEATURE_LINKED_FLAGS_CHANGED
+                  type: string
+                type:
+                  description: Event type
+                  enum:
+                    - com.kaiten.feature.v1.linked_flags_changed
+                  examples:
+                    - com.kaiten.feature.v1.linked_flags_changed
+                  type: string
+              required:
+                - name
+                - type
+                - data
+              type: object
+        required: true
+      responses:
+        "200":
+          description: Webhook processed successfully
+      summary: Feature Linked Flags Changed Webhook
       tags:
         - webhooks
         - features
