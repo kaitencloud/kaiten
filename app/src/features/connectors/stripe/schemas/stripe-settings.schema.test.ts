@@ -88,6 +88,7 @@ describe('the form of the Stripe connector', () => {
   it('opens on the options as they are stored and on no key, since none is ever read back', () => {
     expect(
       stripeSettingsToFormValues({
+        app: undefined,
         autoFinalize: false,
         automaticTax: true,
         keyOnFile: true,

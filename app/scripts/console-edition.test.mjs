@@ -14,6 +14,7 @@ test('a clean CE input requires no EE files and keeps physical route defaults', 
   try {
     assert.deepEqual(consoleInputs(clean, 'ce'), {
       cloud: false,
+      edition: resolve(clean, 'src/lib/edition/community.ts'),
       router: { target: 'react', autoCodeSplitting: true },
       routeTree: resolve(clean, 'src/routeTree.gen.ts'),
       tsconfig: resolve(clean, 'tsconfig.json'),
@@ -25,7 +26,7 @@ test('a clean CE input requires no EE files and keeps physical route defaults', 
   }
 });
 
-test('explicit Cloud keeps physical routes and separates its build artifacts', (t) => {
+test('explicit Cloud adds its own routes to the shared ones and separates its build artifacts', (t) => {
   // The edition control test must also run in a clean CE source export.
   const fixture = mkdtempSync(join(tmpdir(), 'kaiten-mixed-input-'));
   t.after(() => rmSync(fixture, { force: true, recursive: true }));
@@ -38,7 +39,17 @@ test('explicit Cloud keeps physical routes and separates its build artifacts', (
     ...firstCE.router,
     generatedRouteTree: cloud.routeTree,
     tmpDir: resolve(fixture, '.kaiten-cloud/router-tmp'),
+    // Every shared route where the CE tree finds it, and app/ee/routes merged in.
+    virtualRouteConfig: {
+      type: 'root',
+      file: '__root.tsx',
+      children: [
+        { type: 'physical', directory: '.', pathPrefix: '' },
+        { type: 'physical', directory: '../../ee/routes', pathPrefix: '' },
+      ],
+    },
   });
+  assert.equal(cloud.edition, resolve(fixture, 'ee/edition.ts'));
   const output = resolve(fixture, '.kaiten-cloud');
   for (const path of [
     cloud.routeTree,

@@ -55,6 +55,19 @@ func (s *Store) Upsert(ctx context.Context, organizationID uuid.UUID, connectorN
 	return client.WriteSecretAny(ctx, cloneMap(data))
 }
 
+// Replace stores data as the connector's settings exactly. Upsert merges
+// into what is stored, so a member it leaves out survives; Replace is how a
+// member goes, such as the key when a connection stops being made with one
+// (CR-003).
+func (s *Store) Replace(ctx context.Context, organizationID uuid.UUID, connectorName string, data map[string]any) error {
+	client, err := vault.NewClientForPath(s.secretPath(organizationID, connectorName))
+	if err != nil {
+		return err
+	}
+
+	return client.ReplaceSecretAny(ctx, cloneMap(data))
+}
+
 func (s *Store) Delete(ctx context.Context, organizationID uuid.UUID, connectorName string) error {
 	client, err := vault.NewClientForPath(s.secretPath(organizationID, connectorName))
 	if err != nil {

@@ -35,6 +35,20 @@ type ConnectorState struct {
 	Activated     bool       `json:"activated" doc:"Whether this organization has turned the connector on"`
 	Version       *string    `json:"version,omitempty" doc:"Registered connector version. Absent when the connector is not available." example:"1.0.0"`
 	ActivatedAt   *time.Time `json:"activatedAt,omitempty" doc:"When this organization activated the connector. Absent when it has not."`
+	// OAuth is present for a connector the organization connected through
+	// OAuth, which only the Cloud edition offers (CR-003).
+	OAuth *ConnectorOAuth `json:"oauth,omitempty" doc:"The organization's OAuth connection to the connector's provider. Absent when it has none."`
+}
+
+// ConnectorOAuth is an organization's OAuth connection to a connector's
+// provider: the account, its mode, and whether the connection still works.
+type ConnectorOAuth struct {
+	Status      string     `json:"status" enum:"ACTIVE,LOST" doc:"LOST: no credential Kaiten holds reaches the account any more; the organization must connect again"`
+	AccountID   string     `json:"accountId" doc:"The provider account" example:"acct_1Nv0FGQ9RKHgCVdK"`
+	Livemode    bool       `json:"livemode" doc:"Whether the connection reaches the provider's live account rather than a test one"`
+	ConnectedAt time.Time  `json:"connectedAt" doc:"When the organization connected it"`
+	LostAt      *time.Time `json:"lostAt,omitempty" doc:"When it was lost. Absent while it is ACTIVE."`
+	LostReason  *string    `json:"lostReason,omitempty" enum:"REFRESH_REFUSED,TOKEN_NOT_SAVED,APP_UNINSTALLED" doc:"Why: the provider refused a token refresh (a revoked authorization), a refreshed token could not be saved, or the app was uninstalled. Absent while it is ACTIVE."`
 }
 
 // ConnectorSettings is the one schema for this resource, reused unmodified as

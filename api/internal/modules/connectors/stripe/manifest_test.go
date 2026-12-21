@@ -45,11 +45,37 @@ func TestManifestSchema(t *testing.T) {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	if !slices.Equal(keys, []string{"autoFinalize", "automaticTax", "stripeSecretKey", "taxBehavior"}) {
-		t.Fatalf("exactly four settings, got %v", keys)
+	if !slices.Equal(keys, []string{"autoFinalize", "automaticTax", "connectionKind", "livemode", "stripeAccountId", "stripeSecretKey", "taxBehavior"}) {
+		t.Fatalf("exactly seven settings, got %v", keys)
 	}
 	if secrets := common.SecretFields(schema); !slices.Equal(secrets, []string{SettingSecretKey}) {
 		t.Fatalf("the key is the one secret, got %v", secrets)
+	}
+	if owned := common.ReadOnlyFields(schema); !slices.Equal(owned, []string{SettingConnectionKind, SettingLivemode, SettingAccountID}) {
+		t.Fatalf("the connection's kind, mode and account are the server's, got %v", owned)
+	}
+}
+
+func TestManifestSchemaTellsTheTwoKindsApart(t *testing.T) {
+	schema := Manifest().SettingsSchema
+	oauth := map[string]any{SettingConnectionKind: ConnectionOAuth, SettingLivemode: true, SettingAccountID: "acct_1A", SettingAutoFinalize: true}
+	if err := common.ValidateConnectorSettings(Name, schema, oauth, "Test.Invalid"); err != nil {
+		t.Fatalf("an OAUTH connection holds no key: %v", err)
+	}
+	for name, settings := range map[string]map[string]any{
+		"OAUTH with a key":      {SettingConnectionKind: ConnectionOAuth, SettingLivemode: true, SettingAccountID: "acct_1A", SettingSecretKey: "rk_test_A1"},
+		"OAUTH with no account": {SettingConnectionKind: ConnectionOAuth, SettingLivemode: true},
+		"OAUTH with no mode":    {SettingConnectionKind: ConnectionOAuth, SettingAccountID: "acct_1A"},
+		"not an account":        {SettingConnectionKind: ConnectionOAuth, SettingLivemode: true, SettingAccountID: "cus_1A"},
+		"KEY with no key":       {SettingConnectionKind: ConnectionKey},
+		"another kind":          {SettingConnectionKind: "PLATFORM", SettingSecretKey: "rk_test_A1"},
+	} {
+		if err := common.ValidateConnectorSettings(Name, schema, settings, "Test.Invalid"); err == nil {
+			t.Errorf("%s must be refused", name)
+		}
+	}
+	if err := common.ValidateConnectorSettings(Name, schema, map[string]any{SettingConnectionKind: ConnectionKey, SettingSecretKey: "rk_live_A1"}, "Test.Invalid"); err != nil {
+		t.Fatalf("a KEY connection with its key is accepted: %v", err)
 	}
 }
 

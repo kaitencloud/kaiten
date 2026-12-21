@@ -59,6 +59,7 @@ const ACCEPTED_EVENTS = [
 
 // The API refused, or the payment provider failed what was asked of it.
 const REJECTED_EVENTS = [
+  'BILLING_PROVIDER_CONNECTION_LOST',
   'BILLING_PROVIDER_SYNC_FAILED',
   'CUSTOMER_CREATION_REJECTED',
   'ENTITLEMENT_USAGE_REPORT_REJECTED',

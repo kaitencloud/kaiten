@@ -309,3 +309,58 @@ export const NotEntitled: Story = {
     await expect(notice).toHaveTextContent('Not included in your plan');
   },
 };
+
+/**
+ * What the connector stores of a connection made through Kaiten Cloud's Stripe App:
+ * no key, the account it reaches. The Cloud edition's own ways to connect are its
+ * places on the page, which the Community edition these stories run in leaves empty.
+ */
+const storedThroughApp: ConnectorSettings = {
+  configured: true,
+  connector_name: STRIPE_CONNECTOR_NAME,
+  settings: {
+    autoFinalize: true,
+    automaticTax: false,
+    connectionKind: 'OAUTH',
+    livemode: false,
+    stripeAccountId: 'acct_1KaitenDemoTest',
+    taxBehavior: 'EXCLUSIVE',
+  },
+};
+
+// Connected through the Stripe App (Kaiten Cloud): the card names the account, and
+// a key typed there replaces the app.
+export const ConnectedThroughApp: Story = {
+  args: { stripeSettings: storedThroughApp },
+  parameters: { msw: { handlers: [standing('appConnected')] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(
+      await canvas.findByText('Account acct_1KaitenDemoTest'),
+    ).toBeVisible();
+    await expect(await keyField(canvas)).toHaveAttribute(
+      'placeholder',
+      'Stripe App authorization stored — enter a key to use it instead',
+    );
+  },
+};
+
+// Lost (Kaiten Cloud): Stripe refused to renew Kaiten's access. The page says so and
+// that invoices wait, and asks for a key; the Cloud edition adds its way to connect
+// again to the notice.
+export const ConnectionLost: Story = {
+  args: { stripeSettings: storedThroughApp },
+  parameters: { msw: { handlers: [standing('appLost')] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(await canvas.findByTestId('stripe-lost')).toHaveTextContent(
+      'The connection to Stripe was lost',
+    );
+    await expect(canvas.getByText('Connection lost')).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Connect Stripe' }),
+    ).toBeDisabled();
+  },
+};

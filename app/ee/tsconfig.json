@@ -4,7 +4,8 @@
   "compilerOptions": {
     "paths": {
       "@/*": ["../src/*"],
-      "@route-tree": ["../.kaiten-cloud/routeTree.gen.ts"]
+      "@route-tree": ["../.kaiten-cloud/routeTree.gen.ts"],
+      "@edition": ["./edition.ts"]
     }
   }
 }

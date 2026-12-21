@@ -1806,6 +1806,48 @@ Table "license_entitlement_note" {
   }
 }
 
+Table "connector_authorization_state" {
+  "state_digest" bytea [pk, not null, check: `octet_length(state_digest) = 32`]
+  "organization_id" uuid [not null]
+  "user_id" uuid [not null]
+  "connector_name" text [not null]
+  "livemode" bool [not null]
+  "expires_at" timestamptz [not null]
+  "used_at" timestamptz
+  "created_at" timestamptz [not null, default: `now()`]
+
+  Checks {
+    `expires_at > created_at` [name: 'connector_authorization_state_expiry_check']
+  }
+
+  Indexes {
+    (organization_id, expires_at) [type: btree, name: "connector_authorization_state_organization_id_expires_at_idx"]
+  }
+}
+
+Table "organization_connector_oauth" {
+  "organization_id" uuid [not null]
+  "connector_name" text [not null]
+  "external_account_id" text [not null, check: `external_account_id <> ''::text`]
+  "livemode" bool [not null]
+  "status" text [not null, check: `status = ANY (ARRAY['ACTIVE'::text, 'LOST'::text])`, default: 'ACTIVE']
+  "lost_at" timestamptz
+  "lost_reason" text [check: `lost_reason = ANY (ARRAY['REFRESH_REFUSED'::text, 'TOKEN_NOT_SAVED'::text, 'APP_UNINSTALLED'::text])`]
+  "connected_at" timestamptz [not null, default: `now()`]
+  "connected_by" uuid
+  "created_at" timestamptz [not null, default: `now()`]
+  "updated_at" timestamptz [not null, default: `now()`]
+
+  Checks {
+    `((status = 'LOST'::text) AND (lost_at IS NOT NULL) AND (lost_reason IS NOT NULL)) OR ((status = 'ACTIVE'::text) AND (lost_at IS NULL) AND (lost_reason IS NULL))` [name: 'organization_connector_oauth_lost_check']
+  }
+
+  Indexes {
+    (organization_id, connector_name) [pk, type: btree, name: "organization_connector_oauth_pkey"]
+    (external_account_id, livemode) [type: btree, name: "organization_connector_oauth_account_idx"]
+  }
+}
+
 Table "usage_ledger" {
   "organization_id" uuid [not null]
   "instance_id" uuid [not null]
@@ -1907,6 +1949,12 @@ Ref "component_release_component_fkey":"component"."id" <? "component_release"."
 Ref "component_release_organization_fkey":"organization"."id" <? "component_release"."organization_id" [update: cascade, delete: cascade]
 
 Ref "component_release_release_fkey":"release"."id" <? "component_release"."release_id" [update: cascade, delete: restrict]
+
+Ref "connector_authorization_state_connector_name_fkey":"connector"."name" <? "connector_authorization_state"."connector_name" [update: cascade, delete: cascade]
+
+Ref "connector_authorization_state_organization_id_fkey":"organization"."id" <? "connector_authorization_state"."organization_id" [update: cascade, delete: cascade]
+
+Ref "connector_authorization_state_user_id_fkey":"user"."id" <? "connector_authorization_state"."user_id" [update: cascade, delete: cascade]
 
 Ref "ccr_created_by_id_fkey":"user"."id" <? "credit_conversion_rule"."created_by_id" [update: cascade, delete: restrict]
 
@@ -2148,6 +2196,12 @@ Ref "organization_connector_connector_name_fkey":"connector"."name" <? "organiza
 
 Ref "organization_connector_organization_id_fkey":"organization"."id" <? "organization_connector"."organization_id" [update: cascade, delete: cascade]
 
+Ref "organization_connector_oauth_connected_by_fkey":"user"."id" ?<? "organization_connector_oauth"."connected_by" [update: cascade, delete: set null]
+
+Ref "organization_connector_oauth_connector_name_fkey":"connector"."name" <? "organization_connector_oauth"."connector_name" [update: cascade, delete: cascade]
+
+Ref "organization_connector_oauth_organization_id_fkey":"organization"."id" <? "organization_connector_oauth"."organization_id" [update: cascade, delete: cascade]
+
 Ref "outbox_events_organization_id_fkey":"organization"."id" <? "outbox_events"."organization_id" [update: cascade, delete: cascade]
 
 Ref "publishable_key_created_by_id_fkey":"user"."id" <? "publishable_key"."created_by_id" [update: cascade, delete: restrict]
@@ -2281,6 +2335,7 @@ The DBML above renders these without their `WHERE` clause, as plain indexes -- a
 - `instance_invoice_replaces_invoice_id_key`: `CREATE UNIQUE INDEX instance_invoice_replaces_invoice_id_key ON public.instance_invoice USING btree (replaces_invoice_id) WHERE (replaces_invoice_id IS NOT NULL)`
 - `license_family_id_is_default_key`: `CREATE UNIQUE INDEX license_family_id_is_default_key ON public.license USING btree (family_id) WHERE is_default`
 - `license_price_license_id_billing_period_default_key`: `CREATE UNIQUE INDEX license_price_license_id_billing_period_default_key ON public.license_price USING btree (license_id, billing_period) WHERE is_default`
+- `organization_connector_oauth_account_idx`: `CREATE INDEX organization_connector_oauth_account_idx ON public.organization_connector_oauth USING btree (external_account_id, livemode) WHERE (status = 'ACTIVE'::text)`
 - `token_name`: `CREATE UNIQUE INDEX token_name ON public.token USING btree (service_account_id, name, organization_id) WHERE (revoked_date IS NULL)`
 - `uq_metadata_field_key_active`: `CREATE UNIQUE INDEX uq_metadata_field_key_active ON public.metadata_field USING btree (organization_id, resource_type, key) WHERE (archived_at IS NULL)`
 - `uq_token_platform_name_active`: `CREATE UNIQUE INDEX uq_token_platform_name_active ON public.token USING btree (name) WHERE ((kind = 'platform'::token_kind) AND (revoked_date IS NULL))`

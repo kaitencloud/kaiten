@@ -8,6 +8,7 @@ import (
 	"log/slog"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/services"
 	"github.com/kaitencloud/kaiten/api/internal/modules/connectors/activation"
@@ -87,7 +88,32 @@ func (h *UseCase) Execute(ctx context.Context, connectorName string) (*schema.Co
 		state.ActivatedAt = &activated.ActivatedAt
 	}
 
+	record, err := h.deps.Queries.GetOrganizationConnectorOAuth(ctx, db.GetOrganizationConnectorOAuthParams{
+		OrganizationID: user.OrganizationID, ConnectorName: normalizedName,
+	})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return nil, err
+	default:
+		state.OAuth = oauthState(record)
+	}
+
 	return state, nil
+}
+
+// oauthState is an OAuth connection's record as the state reports it
+// (CR-003 §7): the account, the mode, and whether it is lost, when and why.
+func oauthState(row db.GetOrganizationConnectorOAuthRow) *schema.ConnectorOAuth {
+	out := &schema.ConnectorOAuth{
+		Status: row.Status, AccountID: row.ExternalAccountID, Livemode: row.Livemode,
+		ConnectedAt: row.ConnectedAt.Time, LostAt: nil, LostReason: row.LostReason,
+	}
+	if row.LostAt.Valid {
+		lostAt := row.LostAt.Time
+		out.LostAt = &lostAt
+	}
+	return out
 }
 
 // entitled reads the licence gate, failing closed on an answer it could not get.

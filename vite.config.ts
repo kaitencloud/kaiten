@@ -31,6 +31,15 @@ const routeUiStateImport = {
   message:
     'Routes only assemble features: keep UI state in the feature component. Only src/routes/-components (the app shell) may hold local state.',
 };
+// `@edition` is resolved per edition of the console (app/console-edition.mts).
+// Shared code reads the places of the edition from `@/lib/edition`, which
+// `check:architecture` keeps to features and routes: the alias itself is
+// imported there only. Kept in step with the same rule in app/vite.config.ts.
+const editionImport = {
+  name: '@edition',
+  message:
+    'Read the places of the edition from @/lib/edition: only src/lib/edition/index.ts imports @edition.',
+};
 
 export default defineConfig({
   fmt: {
@@ -155,7 +164,10 @@ export default defineConfig({
         'error',
         { case: 'kebabCase', ignore: ['^\\$'] },
       ],
-      'no-restricted-imports': ['error', headlessUiImports],
+      'no-restricted-imports': [
+        'error',
+        { ...headlessUiImports, paths: [editionImport] },
+      ],
       'no-unused-expressions': 'off',
       'no-unused-vars': 'off',
       'no-template-curly-in-string': 'off',
@@ -176,13 +188,14 @@ export default defineConfig({
         rules: { 'no-restricted-imports': 'off' },
       },
       {
-        files: ['app/src/routes/**'],
+        // The Cloud edition's routes (app/ee/routes) are routes like any other.
+        files: ['app/src/routes/**', 'app/ee/routes/**'],
         rules: {
           'no-restricted-imports': [
             'error',
             {
               ...headlessUiImports,
-              paths: [routeMutationImport, routeUiStateImport],
+              paths: [routeMutationImport, routeUiStateImport, editionImport],
             },
           ],
         },
@@ -194,9 +207,16 @@ export default defineConfig({
         rules: {
           'no-restricted-imports': [
             'error',
-            { ...headlessUiImports, paths: [routeMutationImport] },
+            {
+              ...headlessUiImports,
+              paths: [routeMutationImport, editionImport],
+            },
           ],
         },
+      },
+      {
+        files: ['app/src/lib/edition/index.ts'],
+        rules: { 'no-restricted-imports': ['error', headlessUiImports] },
       },
     ],
     settings: {

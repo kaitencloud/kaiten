@@ -279,6 +279,13 @@ func TestClickingANotificationOpensWhatItIsAbout(t *testing.T) {
 			wantURL:   "/catalog/vouchers",
 		},
 		{
+			name:      "a lost provider connection opens the billing settings",
+			event:     billingevents.BillingProviderConnectionLost,
+			payload:   `{"providerKind":"STRIPE","connectorName":"kaiten.integration.billing.stripe","livemode":true,"connectionKind":"OAUTH","reason":"REFRESH_REFUSED"}`,
+			wantTitle: "The connection to STRIPE was lost: connect it again to push and collect invoices",
+			wantURL:   "/settings/billing",
+		},
+		{
 			name:      "a disconnected provider opens the billing settings",
 			event:     billingevents.BillingProviderDisconnected,
 			payload:   `{"providerKind":"STRIPE","connectorName":"stripe","livemode":true}`,

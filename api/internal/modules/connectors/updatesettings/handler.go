@@ -3,6 +3,9 @@ package updatesettings
 import (
 	"context"
 	"errors"
+	"maps"
+
+	"github.com/google/uuid"
 
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/connectorhooks"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/services"
@@ -121,9 +124,10 @@ func (h *UseCase) Execute(ctx context.Context, connectorName string, body schema
 	}
 
 	secretFields := common.SecretFields(connector.SettingsSchema)
+	readOnlyFields := common.ReadOnlyFields(connector.SettingsSchema)
 	settings := body.Settings
 	var stored map[string]any
-	if len(secretFields) > 0 || h.deps.Hooks.Has(normalizedName) {
+	if len(secretFields) > 0 || len(readOnlyFields) > 0 || h.deps.Hooks.Has(normalizedName) {
 		stored, err = h.store.Get(ctx, user.OrganizationID, normalizedName)
 		if err != nil && !errors.Is(err, connectorsettings.ErrNotFound) {
 			return nil, err
@@ -131,6 +135,13 @@ func (h *UseCase) Execute(ctx context.Context, connectorName string, body schema
 	}
 	if len(secretFields) > 0 {
 		settings = common.MergeStoredSecrets(settings, stored, secretFields)
+	}
+	// readOnly members are the server's: never taken from the body, kept as
+	// stored, and then derived by the connector's own rules.
+	settings = common.KeepServerOwned(settings, stored, readOnlyFields)
+	settings, err = h.deps.Hooks.For(normalizedName).PrepareSettings(ctx, user.OrganizationID, settings, stored)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := common.ValidateConnectorSettings(normalizedName, connector.SettingsSchema, settings, "UpdateConnectorSettings.InvalidPayloadSchema"); err != nil {
@@ -163,7 +174,13 @@ func (h *UseCase) Execute(ctx context.Context, connectorName string, body schema
 		return nil, err
 	}
 
-	if err := h.store.Upsert(ctx, user.OrganizationID, normalizedName, settings); err != nil {
+	if err := h.write(ctx, user.OrganizationID, normalizedName, settings, stored, readOnlyFields); err != nil {
+		return nil, err
+	}
+	// What the connector clears once its settings changed (a credential the
+	// new settings replaced) comes after the write: a refused or failed
+	// write must leave the old connection whole.
+	if err := h.deps.Hooks.For(normalizedName).SettingsStored(ctx, user.OrganizationID, settings); err != nil {
 		return nil, err
 	}
 
@@ -177,4 +194,29 @@ func (h *UseCase) Execute(ctx context.Context, connectorName string, body schema
 		Settings:      common.RedactSecrets(updatedSettings, secretFields),
 		Configured:    true,
 	}, nil
+}
+
+// write stores the settings. The store merges a write into what it holds,
+// which keeps a member a client leaves out. A readOnly member the connector
+// dropped while preparing the write must go, though: the write then holds
+// what is stored, the settings over it, minus those members, and replaces.
+func (h *UseCase) write(ctx context.Context, organizationID uuid.UUID, connectorName string, settings, stored map[string]any, readOnlyFields []string) error {
+	var dropped []string
+	for _, field := range readOnlyFields {
+		_, wasStored := stored[field]
+		_, kept := settings[field]
+		if wasStored && !kept {
+			dropped = append(dropped, field)
+		}
+	}
+	if len(dropped) == 0 {
+		return h.store.Upsert(ctx, organizationID, connectorName, settings)
+	}
+	full := make(map[string]any, len(stored)+len(settings))
+	maps.Copy(full, stored)
+	maps.Copy(full, settings)
+	for _, field := range dropped {
+		delete(full, field)
+	}
+	return h.store.Replace(ctx, organizationID, connectorName, full)
 }

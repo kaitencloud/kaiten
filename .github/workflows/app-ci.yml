@@ -117,6 +117,61 @@ jobs:
         working-directory: .
         run: node scripts/check-token-contrast.mjs
 
+  # The jobs above check the Community console, which leaves app/ee out. This one
+  # checks the Cloud edition: what app/ee adds, and that the shared screens still
+  # build with it (docs/01-architecture/console-editions.md). Without it, a change
+  # that breaks the Cloud console would first fail at the release of a tag.
+  cloud_console:
+    name: Cloud Console
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    env:
+      KAITEN_CONSOLE_EDITION: cloud
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Setup Vite+ Toolchain
+        uses: voidzero-dev/setup-vp@v1.21.1
+        with:
+          node-version: '24'
+          working-directory: app
+          cache: true
+          # The lockfile is the workspace's, one level above working-directory.
+          cache-dependency-path: ../pnpm-lock.yaml
+          run-install: false
+
+      - name: Install dependencies
+        run: vp install
+
+      - name: Generate API SDK & GraphQL Client
+        run: vp run generate
+
+      - name: Check the console edition inputs
+        run: node --test scripts/console-edition.test.mjs
+
+      # The build writes the Cloud route tree (.kaiten-cloud/routeTree.gen.ts)
+      # that the type check reads, then type-checks with app/ee/tsconfig.json.
+      - name: Build and typecheck the Cloud console
+        run: vp run build
+
+      - name: Lint the Cloud sources
+        run: vp lint ee
+
+      - name: Unit tests of the Cloud sources
+        run: vp test run --project=unit ee/
+
   # The unit suite runs in shards in parallel: it was the slowest job of this
   # workflow. Each shard writes a blob report with its V8 coverage; `unit_report`
   # merges them and publishes what one single run used to. The matrix list below is

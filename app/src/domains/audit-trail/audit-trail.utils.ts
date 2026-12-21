@@ -36,7 +36,9 @@ import type {
 //   and automatic collection fails once it has, unless it is replaced.
 //
 // A refusal is not a warning: ENTITLEMENT_USAGE_REPORT_REJECTED and
-// CUSTOMER_CREATION_REJECTED read as rejected.
+// CUSTOMER_CREATION_REJECTED read as rejected. So does a payment provider
+// connection that was lost, BILLING_PROVIDER_CONNECTION_LOST: nothing reaches the
+// provider until the organization connects it again, and `lost` is no hint.
 //
 // A completed checkout is named too, since `completed` is not one of the last words that
 // read as accepted: a visitor with no account bought something, and the customer and the
@@ -53,6 +55,7 @@ const KNOWN_CATEGORIES = {
   ENTITLEMENT_VALUE_GET: 'read',
   ENTITLEMENT_USAGE_REPORT_ACCEPTED: 'accepted',
   ENTITLEMENT_USAGE_REPORT_REJECTED: 'rejected',
+  BILLING_PROVIDER_CONNECTION_LOST: 'rejected',
   INSTANCE_ENTITLEMENT_USAGE_WARNING_THRESHOLD_REACHED: 'warning',
   INSTANCE_ENTITLEMENT_USAGE_REACHED: 'warning',
   INSTANCE_ENTITLEMENT_CAP_EXCEEDED: 'warning',
