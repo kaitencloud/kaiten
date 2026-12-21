@@ -1,6 +1,7 @@
 import {
   expect,
   expectErrorToast,
+  expectToast,
   recordWrites,
   test,
 } from '../_support/app-test';
@@ -116,24 +117,19 @@ test('tells the next visit that the instance exists without its stage, and leads
   await recovery.openCreatedLink().click();
   await expect(page).toHaveURL('/customers/instances/acme-europe');
   await detail.expectLoaded('Acme Europe');
-  await detail.startEdit();
-  await form.chooseLifecycleStage('Trial');
-  await form.clickNext();
-  await form.clickNext();
-  await form.updateButton().click();
-  await expect(page).toHaveURL('/customers/instances/acme-europe');
+  await detail.changeLifecycleStage('Trial');
+  await expectToast(page, 'Change saved: Lifecycle stage');
 
   await list.goto();
   await expect(list.rows()).toHaveCount(1);
   await expect(list.instanceRow('Acme Europe')).toContainText('Trial');
 
   // Nothing created the instance a second time: one POST, the refused PATCH, and the
-  // PUT then the PATCH of the edit that sets the stage.
+  // PATCH of the stage set in place on its page.
   expect(writes.map(({ method, pathname }) => `${method} ${pathname}`)).toEqual(
     [
       'POST /api/instances',
       'PATCH /api/instances/acme-europe',
-      'PUT /api/instances/acme-europe',
       'PATCH /api/instances/acme-europe',
     ],
   );

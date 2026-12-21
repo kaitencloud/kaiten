@@ -315,6 +315,7 @@ export function createDevMockConfig({
         subscriptions: billingSubscriptions.subscriptions,
         usageReports: createUsageReports(),
       }),
+      { auditTrailDays: 60 },
     ).serializeForMsw(),
     entitlements: new EntitlementAppModel({
       entitlements: world.entitlements,

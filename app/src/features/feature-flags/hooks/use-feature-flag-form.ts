@@ -74,7 +74,7 @@ function useUpdateFeatureFlagFormMutation(
           {
             ...currentFeatureFlag,
             ...sent,
-            slug: sent.slug || currentFeatureFlag.slug,
+            slug: currentFeatureFlag.slug,
           },
           variables.featureFlagSlug,
         );
@@ -133,15 +133,16 @@ export const useFeatureFlagForm = ({ featureFlag }: FeatureFlagFormProps) => {
     },
     onSubmit: async ({ value }) => {
       try {
+        // The configure page edits the variants, the default strategy and the
+        // rules of a flag: its slug does not change, and the page it goes back
+        // to is the one it came from.
         if (featureFlag?.slug) {
-          const nextFeatureFlagSlug = value.slug || featureFlag.slug;
-
           await updateMutation.mutateAsync({
             edited: value,
             featureFlagSlug: featureFlag.slug,
             opened: openedValues,
           });
-          navigateToFeatureFlagDetail(router, nextFeatureFlagSlug);
+          navigateToFeatureFlagDetail(router, featureFlag.slug);
           toast.success(
             t('Pages.FeatureFlags.Mutation.Form.Dialog.updateSuccess'),
           );

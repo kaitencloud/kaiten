@@ -203,7 +203,7 @@ describe('FeatureFlagForm', () => {
     expect(within(tooltip).getByText('Slug is required.')).toBeInTheDocument();
   });
 
-  it('switches to edit copy and keeps free tab navigation when a feature flag is provided', async () => {
+  it('switches to edit copy, with free tabs for the variants, the default strategy and the rules only, when a feature flag is provided', async () => {
     const user = userEvent.setup();
 
     render(
@@ -230,6 +230,12 @@ describe('FeatureFlagForm', () => {
 
     expect(screen.getByText('Edit Feature Flag')).toBeInTheDocument();
     expect(screen.getByText('Update Feature Flag')).toBeInTheDocument();
+    // The basic information of a flag is edited in place on its page.
+    expect(
+      screen.queryByRole('tab', { name: 'Basic Information' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Basic tab content')).not.toBeInTheDocument();
+    expect(screen.getByText('Variants tab content')).toBeInTheDocument();
 
     await user.click(
       screen.getByRole('tab', { name: 'Variants Configuration' }),

@@ -70,11 +70,11 @@ test.describe('the list of vouchers', () => {
           ((create?.y ?? 99) + (create?.height ?? 0) / 2),
       ),
     ).toBeLessThanOrEqual(2);
-    // The table starts a card border and a 24px margin under the search, as under the
-    // entitlements and add-ons lists.
+    // The table starts a card border and the layout's 16px gap under the search, as under
+    // every list.
     const gap = (table?.y ?? 0) - ((search?.y ?? 0) + (search?.height ?? 0));
-    expect(gap).toBeGreaterThanOrEqual(24);
-    expect(gap).toBeLessThanOrEqual(40);
+    expect(gap).toBeGreaterThanOrEqual(16);
+    expect(gap).toBeLessThanOrEqual(20);
   });
 
   test('says the state the API stored', async ({ page }) => {

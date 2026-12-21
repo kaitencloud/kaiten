@@ -21,7 +21,7 @@ describe('readDashboardSearch', () => {
     expect(readDashboardSearch({ range }).range).toBe(range);
   });
 
-  it.each(['customers', 'integration'])('keeps the view %s', (view) => {
+  it.each(['customers', 'offer', 'integration', 'billing'])('keeps the view %s', (view) => {
     expect(readDashboardSearch({ view }).view).toBe(view);
   });
 
@@ -35,7 +35,7 @@ describe('readDashboardSearch', () => {
   });
 
   it.each([
-    ['an unknown view', { view: 'billing' }],
+    ['an unknown view', { view: 'invoices' }],
     ['a view that is a list', { view: ['integration'] }],
     ['a view that is null', { view: null }],
   ])('falls back to the default view for %s', (_label, search) => {

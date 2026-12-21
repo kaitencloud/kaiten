@@ -1,4 +1,4 @@
-import type { Model, VendorCosts } from '@/api-client';
+import type { VendorCosts } from '@/api-client';
 import type { RateCardLicense } from '@/domains/ai-credits';
 import { perMillionDisplay } from './openrouter-ui';
 
@@ -6,16 +6,6 @@ import { perMillionDisplay } from './openrouter-ui';
  * What the model list derives from its two reads, the catalogue and the rate
  * card. Pure: no React, no request, no copy.
  */
-
-/** The statuses a model can be filtered on; `all` shows every one. */
-export const MODEL_STATUS_FILTERS = [
-  'all',
-  'ACTIVE',
-  'DEPRECATED',
-  'ARCHIVED',
-] as const;
-
-export type ModelStatusFilter = (typeof MODEL_STATUS_FILTERS)[number];
 
 /**
  * A model's vendor costs on one line, in the unit a person compares: USD per
@@ -64,24 +54,4 @@ export function ruleCountsByModel(
   }
 
   return counts;
-}
-
-/** The models a search and a status filter keep. `labels` are the words shown for a model. */
-export function filterModels(
-  models: readonly Model[],
-  options: {
-    labels: (model: Model) => string[];
-    search: string;
-    status: ModelStatusFilter;
-  },
-): Model[] {
-  const needle = options.search.trim().toLocaleLowerCase();
-
-  return models.filter(
-    (model) =>
-      (options.status === 'all' || model.status === options.status) &&
-      [model.name, model.slug, model.vendor, ...options.labels(model)].some(
-        (value) => value.toLocaleLowerCase().includes(needle),
-      ),
-  );
 }

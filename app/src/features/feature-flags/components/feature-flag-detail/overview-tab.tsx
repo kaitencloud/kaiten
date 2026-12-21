@@ -7,9 +7,11 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { useTranslation } from 'react-i18next';
-import { DetailCard } from '@/functionals/detail-card';
 import { formatDetailDateTime } from '@/lib/detail';
+import { useSaveFeatureFlagFields } from '../../hooks/use-save-feature-flag-fields';
 import { useFeatureFlagDetailContext } from './context';
+import { FeatureFlagBetaCard } from './feature-flag-beta-card';
+import { FeatureFlagGeneralCard } from './feature-flag-general-card';
 import {
   DistributionBars,
   getDefaultVariantTypeLabel,
@@ -19,129 +21,21 @@ import {
 
 export function FeatureFlagDetailOverviewTab() {
   const { t } = useTranslation();
-  const {
-    createdAt,
-    createdByName,
-    defaultDistributionTotal,
-    eventName,
-    featureFlag,
-    locale,
-    owner,
-    updatedAt,
-    updatedByName,
-  } = useFeatureFlagDetailContext();
+  const { defaultDistributionTotal, featureFlag, locale } =
+    useFeatureFlagDetailContext();
+  // The configure page holds the variants, the default strategy and the
+  // targeting rules; what the flag is, its status and its beta stage are
+  // edited here, in place.
+  const onSaveFields = useSaveFeatureFlagFields(featureFlag);
 
   return (
     <div className="space-y-4">
-      <DetailCard>
-        <DetailCard.Header>
-          <DetailCard.Title>
-            {t('Pages.FeatureFlags.Detail.Overview.general.title')}
-          </DetailCard.Title>
-          <DetailCard.Description>
-            {t('Pages.FeatureFlags.Detail.Overview.general.description')}
-          </DetailCard.Description>
-        </DetailCard.Header>
-        <DetailCard.Content>
-          <DetailCard.Rows>
-            <DetailCard.Row
-              label={t(
-                'Pages.FeatureFlags.Detail.Overview.general.fields.type',
-              )}
-              value={
-                <span className="capitalize">
-                  {t(`Pages.FeatureFlags.Types.${featureFlag.type}`)}
-                </span>
-              }
-            />
-            <DetailCard.Row
-              label={t(
-                'Pages.FeatureFlags.Detail.Overview.general.fields.eventName',
-              )}
-              value={
-                <code className="inline-flex w-fit rounded bg-muted px-2 py-1 font-mono text-xs">
-                  {eventName}
-                </code>
-              }
-            />
-            <DetailCard.Row
-              label={t(
-                'Pages.FeatureFlags.Detail.Overview.general.fields.slug',
-              )}
-              value={
-                <code className="inline-flex w-fit rounded bg-muted px-2 py-1 font-mono text-xs">
-                  {featureFlag.slug}
-                </code>
-              }
-            />
-            <DetailCard.Row
-              label={t(
-                'Pages.FeatureFlags.Detail.Overview.general.fields.enabled',
-              )}
-              value={
-                <Badge variant={featureFlag.enabled ? 'success' : 'secondary'}>
-                  {featureFlag.enabled
-                    ? t('Pages.FeatureFlags.Detail.enabled')
-                    : t('Pages.FeatureFlags.Detail.disabled')}
-                </Badge>
-              }
-            />
-            <DetailCard.Row
-              label={t(
-                'Pages.FeatureFlags.Detail.Overview.general.fields.owner',
-              )}
-              value={owner}
-            />
-          </DetailCard.Rows>
+      <FeatureFlagGeneralCard onSaveFields={onSaveFields} />
 
-          {/* The flags API carries no audit stamps yet: rather than two
-              "n/a · by Unknown user" columns, the block waits for the data. */}
-          {createdAt || updatedAt ? (
-            <>
-              <DetailCard.Divider />
-
-              <div className="flex items-start justify-between gap-4">
-                <div className="space-y-1">
-                  <p className="text-xs text-muted-foreground">
-                    {t(
-                      'Pages.FeatureFlags.Detail.Overview.general.audit.createdAt',
-                    )}
-                  </p>
-                  <p className="text-sm">
-                    {createdAt
-                      ? formatDetailDateTime(createdAt, locale)
-                      : t('Pages.FeatureFlags.Detail.fallback.notAvailable')}
-                  </p>
-                  {createdByName ? (
-                    <p className="text-xs text-muted-foreground">
-                      {t('Pages.FeatureFlags.Detail.Overview.general.audit.by')}{' '}
-                      {createdByName}
-                    </p>
-                  ) : null}
-                </div>
-                <div className="space-y-1 text-right">
-                  <p className="text-xs text-muted-foreground">
-                    {t(
-                      'Pages.FeatureFlags.Detail.Overview.general.audit.updatedAt',
-                    )}
-                  </p>
-                  <p className="text-sm">
-                    {updatedAt
-                      ? formatDetailDateTime(updatedAt, locale)
-                      : t('Pages.FeatureFlags.Detail.fallback.notAvailable')}
-                  </p>
-                  {updatedByName ? (
-                    <p className="text-xs text-muted-foreground">
-                      {t('Pages.FeatureFlags.Detail.Overview.general.audit.by')}{' '}
-                      {updatedByName}
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-            </>
-          ) : null}
-        </DetailCard.Content>
-      </DetailCard>
+      <FeatureFlagBetaCard
+        featureFlag={featureFlag}
+        onSaveFields={onSaveFields}
+      />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

@@ -15,6 +15,10 @@ import {
 } from '@/domains/customer-management';
 import { saveInstanceOnFresh } from '../../queries';
 import {
+  type InstanceRelatedSlugs,
+  preloadInstanceRelatedData,
+} from './preload-instance-related-data';
+import {
   forgetDeletedInstanceQueries,
   invalidateInstanceQueries,
 } from '../instance-query-invalidation';
@@ -46,6 +50,10 @@ export const useInstanceDetailMutations = (
     },
   });
 
+  // The fields of the page are edited in place (`@/functionals/inline-edit`) and
+  // the title by `EditableTitle`. Both show the API's reason for a refusal and
+  // confirm a save themselves, so these writes toast nothing: a toast here would
+  // be the second one.
   const updateMutation = useMutation({
     mutationFn: saveInstanceOnFresh,
     onSuccess: async (_updatedInstance, variables) => {
@@ -59,20 +67,6 @@ export const useInstanceDetailMutations = (
       });
       await invalidateInstanceQueries(queryClient, updatedInstanceSlug);
       void syncWatcher;
-      toast.success(
-        t(
-          'Pages.Customers.Instances.Mutation.Form.updateSuccess',
-          'Instance updated successfully',
-        ),
-      );
-    },
-    onError: () => {
-      toast.error(
-        t(
-          'Pages.Customers.Instances.Mutation.Form.updateError',
-          'Error updating instance',
-        ),
-      );
     },
   });
 
@@ -120,10 +114,17 @@ export const useInstanceDetailMutations = (
     onError: onPatchError,
   });
 
+  // Edited in place, which reports a refusal and confirms a save itself.
   const updateLifecycleStageMutation = useMutation({
     ...patchInstanceMutation({ path: { instanceSlug } }),
+    onSuccess: (_updatedInstance, variables) => refreshAfterPatch(variables),
+  });
+
+  // The metadata dialog of the Overview: a PATCH merges the keys it sends, and a
+  // `null` takes one away, so nothing else of the instance is sent back.
+  const updateMetadataMutation = useMutation({
+    ...patchInstanceMutation({ path: { instanceSlug } }),
     onSuccess: onPatchSuccess,
-    onError: onPatchError,
   });
 
   // A status applies on the first click, so it is confirmed afterwards rather
@@ -186,5 +187,14 @@ export const useInstanceDetailMutations = (
       });
     },
     isUpdatingLifecycleStage: updateLifecycleStageMutation.isPending,
+    updateInstanceMetadata: async (metadata: PatchInstanceBody['metadata']) => {
+      await updateMetadataMutation.mutateAsync({
+        path: { instanceSlug },
+        body: { metadata },
+      });
+    },
+    /** Loads a new customer or license before the page switches to it. */
+    preloadRelatedData: (related: InstanceRelatedSlugs) =>
+      preloadInstanceRelatedData(queryClient, related),
   };
 };

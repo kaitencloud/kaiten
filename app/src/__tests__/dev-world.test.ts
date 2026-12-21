@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { beforeAll, describe, expect, it } from 'vite-plus/test';
+import { useFixedDate } from '@/test-fixtures/fixed-date';
+
+useFixedDate('2026-12-11T10:00:00Z');
 import { createDevMockConfig } from '@/e2e/msw/dev-world';
 import { InstanceAppModel } from '../../e2e/app/_support/model/instance-app-model';
 import { createMockHandlers, undeclaredApiRequest } from '@/e2e/msw/handlers';
@@ -18,23 +21,32 @@ const slot = <T>(value: T | undefined): T => {
   return value;
 };
 
-const config = createDevMockConfig();
-const instanceSlot = slot(config.instances);
-const releaseManagement = slot(config.releaseManagement);
-const customerIds = new Set(slot(config.customers).customers?.map(({ id }) => id));
-const licenseIds = new Set(slot(config.licenses).licenses.map(({ id }) => id));
-const entitlementSlugs = new Set(
-  slot(config.entitlements).entitlements.map(({ slug }) => slug),
-);
-const instanceSlugs = new Set(instanceSlot.instances.map(({ slug }) => slug));
-const customerSlugs = new Set(
-  slot(config.customers).customers?.map(({ slug }) => slug),
-);
-const invoiceIds = new Set(
-  slot(slot(config.billing).invoices).invoices.map(({ id }) => id),
-);
-const zoneIds = new Set(releaseManagement.deploymentZones.map(({ id }) => id));
-const releaseIds = new Set(releaseManagement.releases.map(({ id }) => id));
+let config: ReturnType<typeof createDevMockConfig>;
+let instanceSlot: NonNullable<typeof config.instances>;
+let releaseManagement: NonNullable<typeof config.releaseManagement>;
+let customerIds: Set<string | undefined>;
+let licenseIds: Set<string | undefined>;
+let entitlementSlugs: Set<string | undefined>;
+let instanceSlugs: Set<string | undefined>;
+let customerSlugs: Set<string | undefined>;
+let invoiceIds: Set<string | undefined>;
+let zoneIds: Set<string | undefined>;
+let releaseIds: Set<string | undefined>;
+
+// Build the dated records after the shared fixed clock is installed.
+beforeAll(() => {
+  config = createDevMockConfig();
+  instanceSlot = slot(config.instances);
+  releaseManagement = slot(config.releaseManagement);
+  customerIds = new Set(slot(config.customers).customers?.map(({ id }) => id));
+  licenseIds = new Set(slot(config.licenses).licenses.map(({ id }) => id));
+  entitlementSlugs = new Set(slot(config.entitlements).entitlements.map(({ slug }) => slug));
+  instanceSlugs = new Set(instanceSlot.instances.map(({ slug }) => slug));
+  customerSlugs = new Set(slot(config.customers).customers?.map(({ slug }) => slug));
+  invoiceIds = new Set(slot(slot(config.billing).invoices).invoices.map(({ id }) => id));
+  zoneIds = new Set(releaseManagement.deploymentZones.map(({ id }) => id));
+  releaseIds = new Set(releaseManagement.releases.map(({ id }) => id));
+});
 
 describe('dev world', () => {
   it('seeds every area of the console', () => {
@@ -464,7 +476,7 @@ describe('dev world', () => {
     }
   });
 
-  it('issues vouchers of both types in every state, that name customers, licenses and prices of the world', () => {
+  it('issues discount, entitlement boost and flag grant vouchers that reference records of the world', () => {
     const billing = slot(config.billing);
     const { redemptions, vouchers } = slot(billing.voucherCatalogue);
     const addonCatalogue = slot(billing.addonCatalogue);
@@ -483,7 +495,7 @@ describe('dev world', () => {
 
     expect(billing.capabilities.features.vouchers).toBe(true);
     expect(new Set(vouchers.map(({ voucherType }) => voucherType))).toEqual(
-      new Set(['ENTITLEMENT_BOOST', 'PRICE']),
+      new Set(['ENTITLEMENT_BOOST', 'FLAG_GRANT', 'PRICE']),
     );
     expect(new Set(vouchers.map(({ status }) => status))).toEqual(
       new Set(['ACTIVE', 'ARCHIVED', 'DRAFT', 'EXHAUSTED', 'EXPIRED']),
@@ -513,6 +525,11 @@ describe('dev world', () => {
       }
       for (const grant of voucher.grants) {
         expect(entitlementSlugs).toContain(grant.entitlementSlug);
+      }
+      for (const grant of voucher.flagGrants) {
+        const flag = slot(config.featureFlags).featureFlags.find(({ slug }) => slug === grant.flagSlug);
+        expect(flag, 'a voucher grants a flag defined in the world').toBeDefined();
+        expect(flag?.variants?.map(({ name }) => name) ?? []).toContain(grant.variant);
       }
     }
     // A redemption is of a voucher of the world, by an instance of the world, and the
@@ -713,6 +730,25 @@ describe('dev world', () => {
     expect(emails?.some((email) => !email)).toBe(true);
   });
 
+  it('keeps the attention and calendar flags unique and reflected in the dashboard', () => {
+    const flags = slot(config.featureFlags).featureFlags;
+    const slugs = flags.map(flag => flag.slug);
+    expect(slugs).toEqual([
+      'beta-access', 'homepage-redesign', 'new-checkout',
+      'webhooks-release', 'sandbox-release', 'audit-format', 'scim-provisioning',
+      'export-release', 'paused-release', 'default-release', 'dashboard-split',
+      'signed-webhooks', 'audit-format-v2', 'sandbox-access', 'default-split',
+      'unused-variant', 'quiet-access', 'license-version', 'voucher-access', 'rate-limit',
+    ]);
+    expect(new Set(slugs).size).toBe(20);
+    const reading = slot(slot(config.dashboard).summary.featureFlags);
+    expect(reading.perFlag.map(flag => flag.slug).sort()).toEqual([...slugs].sort());
+    expect(reading.total).toBe(20);
+    expect(reading.enabled).toBe(18);
+    expect(reading.evaluations).toBe(reading.perFlag.reduce((total, flag) => total + flag.evaluations, 0));
+    expect(reading.perFlag.filter(flag => flag.evaluations === 0).map(flag => flag.slug)).toEqual(['homepage-redesign', 'paused-release', 'quiet-access']);
+  });
+
   it('counts on the dashboard what the lists show', () => {
     const { summary } = slot(config.dashboard);
     expect(summary.figures.customers.total).toBe(customerIds.size);
@@ -769,7 +805,8 @@ describe('dev world, where the kept usage begins', () => {
 });
 
 describe('dev world, the organization’s own plan', () => {
-  const plan = slot(config.plan);
+  let plan: NonNullable<typeof config.plan>;
+  beforeAll(() => { plan = slot(config.plan); });
 
   it('opens Plan & usage where the build names the Kaiten Cloud of the mocks, and not elsewhere', () => {
     expect(config.flagEvaluations).toMatchObject({ 'plan-billing': true });
@@ -793,10 +830,12 @@ describe('dev world, the organization’s own plan', () => {
 });
 
 describe('dev world, AI credits', () => {
-  const ai = slot(config.ai);
-  const licenseSlugs = new Set(
-    slot(config.licenses).licenses.map(({ slug }) => slug),
-  );
+  let ai: NonNullable<typeof config.ai>;
+  let licenseSlugs: Set<string | undefined>;
+  beforeAll(() => {
+    ai = slot(config.ai);
+    licenseSlugs = new Set(slot(config.licenses).licenses.map(({ slug }) => slug));
+  });
 
   it('turns AI credits on, and off with ?ai=off', () => {
     expect(config.aiCapability).toEqual({ enabled: true });

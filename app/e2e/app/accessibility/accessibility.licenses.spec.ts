@@ -130,15 +130,19 @@ test.describe('accessibility of what a license version sells', () => {
     await expectNoAccessibilityViolations(page);
   });
 
-  test('the dialog of the commercial terms is accessible', async ({ page }) => {
+  test('the editor of a commercial term has no WCAG A/AA violations, and Escape closes it', async ({
+    page,
+  }) => {
     const detail = new LicenseDetailDriver(page);
     const commercial = new LicenseCommercialDriver(page);
     await installLicenseAppMocks(page, createPricedCatalogModel());
 
     await detail.goto('pro-v4', 'Pro');
-    await commercial.open();
+    await commercial.open('Free trial');
 
-    await expectDialogAccessible(page, commercial.dialog());
+    await expectNoAccessibilityViolations(page);
+    await page.keyboard.press('Escape');
+    await expect(commercial.editor('Free trial')).toHaveCount(0);
   });
 
   test('the drawer of a new price is accessible, with the picker of what it meters', async ({

@@ -5,7 +5,7 @@ import { FeatureFlagsListDriver } from '../_support/drivers/feature-flags-list.d
 import { installFeatureFlagAppMocks } from '../_support/mocks/install-feature-flag-app-mocks';
 import { createEditableFeatureFlagModel } from './feature-flags.scenarios';
 
-test('updates a feature flag in configure mode and adds a targeting rule', async ({
+test('renames a feature flag in place, then adds a targeting rule in configure mode', async ({
   page,
 }) => {
   const model = createEditableFeatureFlagModel();
@@ -16,18 +16,27 @@ test('updates a feature flag in configure mode and adds a targeting rule', async
   await detail.goto('checkout-experiment');
   await detail.expectLoaded('Checkout Experiment');
 
-  await detail.openConfigure();
+  // The name and the description are edited in place on the Overview tab; the
+  // slug, which products evaluate the flag by, does not change.
+  await detail.editTextInPlace('Edit name', 'Checkout Experiment Pro');
+  await detail.expectLoaded('Checkout Experiment Pro');
+  await detail.editTextInPlace(
+    'Edit description',
+    'Controls the premium checkout experiment experience',
+  );
+  await expect(
+    page
+      .locator('main')
+      .getByText('Controls the premium checkout experiment experience')
+      .first(),
+  ).toBeVisible();
 
+  await detail.openConfigure();
   await expect(page).toHaveURL(
     /\/feature-flags\/checkout-experiment\?mode=configure$/,
   );
   await expect(form.updateButton()).toBeDisabled();
 
-  await form.fillGeneral({
-    description: 'Controls the premium checkout experiment experience',
-    name: 'Checkout Experiment Pro',
-    slug: 'checkout-experiment-pro',
-  });
   await form.openCreateTargetingDialog();
   await form.fillBasicTargeting({
     name: 'Enterprise Cohort',
@@ -37,7 +46,7 @@ test('updates a feature flag in configure mode and adds a targeting rule', async
   await form.saveTargetingDialog();
   await form.updateButton().click();
 
-  await expect(page).toHaveURL('/feature-flags/checkout-experiment-pro');
+  await expect(page).toHaveURL('/feature-flags/checkout-experiment');
   await detail.expectLoaded('Checkout Experiment Pro');
 
   await detail.openTab('Targeting');

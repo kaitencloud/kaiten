@@ -2,9 +2,7 @@ export type { AddonFormValues } from './addon.schema';
 export {
   addonFormSchema,
   addonFormValuesToCreateBody,
-  addonFormValuesToUpdateBody,
   addonToChangesBody,
-  addonToFormValues,
   initialAddonFormValues,
 } from './addon.schema';
 export type { AddonGrantFormValues } from './addon-grant.schema';

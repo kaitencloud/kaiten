@@ -74,6 +74,10 @@ var entitlementGroupDefs = []entitlementGroupDef{
 // The sale unit is what a metered price bills per: its labels, and the factor
 // of units in one sale unit. It belongs to the billing catalogue, so it is sent
 // only when the target kaiten has billing on (see billingOn).
+//
+// Shape makes the entitlement combined or per resource, which the SDK types
+// cannot say: it is created through Core.CreateShapedEntitlement, and not at
+// all through a port without it.
 type entitlementDef struct {
 	Name              string
 	Slug              string
@@ -90,6 +94,7 @@ type entitlementDef struct {
 	SaleUnitPlural    *string
 	SaleUnitFactor    *float64
 	DisplayOrder      int32
+	Shape             EntitlementShape
 }
 
 var entitlementDefs = []entitlementDef{
@@ -109,9 +114,9 @@ var entitlementDefs = []entitlementDef{
 		GroupSlugs:        []string{"restaurant-operations"},
 		Type:              numberEntitlementType,
 		AggregationMethod: &aggregationSum,
-		// The one periodic entitlement: orders count per calendar month, as
-		// its name says. Menu items, delivery drivers and locations are
-		// lifetime counters.
+		// Periodic: orders count per calendar month, as its name says, and
+		// so do reservations and the activity that sums both. Menu items,
+		// delivery drivers, locations and tables are lifetime counters.
 		ResetPeriod:  &resetMonthly,
 		ResetAnchor:  &resetCalendar,
 		Icon:         "lucide:shopping-cart",
@@ -159,6 +164,58 @@ var entitlementDefs = []entitlementDef{
 		Icon:         "lucide:life-buoy",
 		DisplayOrder: 6,
 	},
+	// The three below show a combined entitlement and a per-resource one. A
+	// combined entitlement sums counters aggregated by SUM or COUNT on one
+	// window, and monthly-orders was the only such counter, so Monthly
+	// Reservations is the second source Monthly Activity sums. They come after
+	// the first six in display order, which keeps those six where they are.
+	{
+		Name: "Monthly Reservations", Slug: "monthly-reservations",
+		Description:       "Table reservations a restaurant can take per month.",
+		GroupSlugs:        []string{"restaurant-operations"},
+		Type:              numberEntitlementType,
+		AggregationMethod: &aggregationSum,
+		// On monthly-orders' window, so that the two can be summed.
+		ResetPeriod:  &resetMonthly,
+		ResetAnchor:  &resetCalendar,
+		Icon:         "lucide:calendar-check",
+		UnitSingular: strPtr("reservation"), UnitPlural: strPtr("reservations"),
+		DisplayOrder: 7,
+	},
+	{
+		// Shown, not enforced: no License grants it and nothing is reported
+		// on it. User facing like the rest: the customer portal and the
+		// pricing table show a combined entitlement's total only then.
+		Name: "Monthly Activity", Slug: "monthly-activity",
+		Description:       "Orders and reservations as one figure: a reservation counts for half an order. Shown, not enforced.",
+		GroupSlugs:        []string{"restaurant-operations"},
+		Type:              numberEntitlementType,
+		AggregationMethod: &aggregationSum,
+		// Its sources' window, which it would take anyway.
+		ResetPeriod:  &resetMonthly,
+		ResetAnchor:  &resetCalendar,
+		Icon:         "lucide:activity",
+		UnitSingular: strPtr("order"), UnitPlural: strPtr("orders"),
+		DisplayOrder: 8,
+		Shape: EntitlementShape{Sources: []EntitlementSource{
+			{EntitlementSlug: "monthly-orders", Weight: "1"},
+			{EntitlementSlug: "monthly-reservations", Weight: "0.5"},
+		}},
+	},
+	{
+		// One counter per location of the instance, each against the same
+		// limit: a lifetime count of things, aggregated by LATEST like the
+		// dataset's other counts.
+		Name: "Tables per Location", Slug: "tables-per-location",
+		Description:       "Tables each restaurant location can seat and manage.",
+		GroupSlugs:        []string{"restaurant-operations"},
+		Type:              numberEntitlementType,
+		AggregationMethod: &aggregationLatest,
+		Icon:              "lucide:armchair",
+		UnitSingular:      strPtr("table"), UnitPlural: strPtr("tables"),
+		DisplayOrder: 9,
+		Shape:        EntitlementShape{PerResource: true},
+	},
 }
 
 // ── Licenses ────────────────────────────────────────────────────────────────
@@ -173,15 +230,25 @@ var entitlementDefs = []entitlementDef{
 // versions exist, or, when an instance is pinned to it, once that instance
 // exists, since no instance can be given an archived version.
 //
+// Withholds names entitlements the family grants that this version does not.
+// Only a draft withholds one: nothing runs on a draft, and an empty cell is
+// what a cell to decide needs, since a grant decides its cell.
+//
 // Prices are what the version sells for, created in this order. An archived
 // version takes no new price, so a priced version that ends archived must be
 // one an instance holds back until the prices exist (withdrawnLater).
+//
+// Notes are the License matrix's working notes on the version's cells, written
+// once its grants exist: a text explaining a packaging choice, or, on a draft
+// only, a cell marked to decide beside no grant.
 type licenseVersionDef struct {
 	Description    string
 	LifecycleState sdk.LicenseLifecycleState
 	IsDefault      bool
 	Grants         map[string]grantDef
+	Withholds      []string
 	Prices         []sdk.NewLicensePrice
+	Notes          []CellNote
 }
 
 // licenseDef is one product. Slug is its family's slug, which is also its
@@ -215,6 +282,10 @@ func (l licenseDef) versionSlug(vi int) string {
 // sold the way the OSS profile sells them: Starter is the free plan and the
 // fallback of the two others, Standard is sold online, Premium on request.
 // Amounts are in euro cents.
+//
+// The License matrix shows their notes beside the grants: four that explain a
+// packaging choice, three of them on published versions, and one cell to
+// decide, Premium v3's delivery drivers.
 var licenseDefs = []licenseDef{
 	{
 		// The simple case: one version, which is its family's default.
@@ -229,6 +300,10 @@ var licenseDefs = []licenseDef{
 				LifecycleState: sdk.LicenseLifecyclePublished,
 				IsDefault:      true,
 				Prices:         []sdk.NewLicensePrice{flatFee("Starter", 1, monthly, "0")},
+				Notes: []CellNote{{
+					EntitlementSlug: "locations",
+					Note:            "One location only: Starter is for a single restaurant. A second location is what Standard sells, with up to three.",
+				}},
 			},
 		},
 	},
@@ -251,6 +326,10 @@ var licenseDefs = []licenseDef{
 					"delivery-tracking": {Value: booleanValue(false)},
 				},
 				Prices: standardPrices(),
+				Notes: []CellNote{{
+					EntitlementSlug: "delivery-tracking",
+					Note:            "Off in v1: courier tracking came with release 2026.8.0. v2 grants it, and v1 stays the family's default for now.",
+				}},
 			},
 			{
 				Description:    "Growing restaurants with delivery operations, now including courier tracking.",
@@ -291,13 +370,31 @@ var licenseDefs = []licenseDef{
 					flatFee("Premium, monthly", 2, monthly, "29000"),
 					ordersAboveAllowance(3, "15"),
 				},
+				Notes: []CellNote{{
+					EntitlementSlug: "delivery-drivers",
+					Note:            "Ten drivers, up from five in v1: groups on v1 were reaching the five-driver cap. Larger fleets add Extra delivery drivers packs.",
+				}},
 			},
 			{
-				// Being prepared, so not priced yet.
+				// Being prepared, so not priced yet, and not settled either: its
+				// fleet size is still open, so it withholds the family's driver
+				// grant and that cell is the dataset's one cell to decide.
 				Description:    "Multi-location groups with fleet analytics, and AI menu forecasting for menus twice the size.",
 				LifecycleState: sdk.LicenseLifecycleDraft,
 				Grants: map[string]grantDef{
 					"menu-items": {Value: numberValue(100), OveragePercent: percent(20)},
+				},
+				Withholds: []string{"delivery-drivers"},
+				Notes: []CellNote{
+					{
+						EntitlementSlug: "menu-items",
+						Note:            "Doubled from v2's 50, for groups with menus twice the size. Same 20 % allowance as the other Premium limits.",
+					},
+					{
+						EntitlementSlug: "delivery-drivers",
+						Note:            "To decide: keep v2's ten drivers, or raise the cap for v3. Fleets above ten buy Extra delivery drivers packs today, five drivers a pack.",
+						ToDecide:        true,
+					},
 				},
 			},
 		},
@@ -362,21 +459,25 @@ type grantDef struct {
 // otherwise (see versionGrants).
 var licenseEntitlementValues = map[string]map[string]grantDef{
 	"Starter": {
-		"menu-items":        {Value: numberValue(5), OveragePercent: percent(0)},
-		"monthly-orders":    {Value: numberValue(20), OveragePercent: percent(0)},
-		"delivery-drivers":  {Value: numberValue(2), OveragePercent: percent(0)},
-		"locations":         {Value: numberValue(1), OveragePercent: percent(0)},
-		"delivery-tracking": {Value: booleanValue(false)},
+		"menu-items":           {Value: numberValue(5), OveragePercent: percent(0)},
+		"monthly-orders":       {Value: numberValue(20), OveragePercent: percent(0)},
+		"delivery-drivers":     {Value: numberValue(2), OveragePercent: percent(0)},
+		"locations":            {Value: numberValue(1), OveragePercent: percent(0)},
+		"delivery-tracking":    {Value: booleanValue(false)},
+		"monthly-reservations": {Value: numberValue(50), OveragePercent: percent(0)},
+		"tables-per-location":  {Value: numberValue(15), OveragePercent: percent(0)},
 		"support-tier": {Value: objectValue(map[string]any{
 			"tier": "community", "channels": []string{"community-forum"}, "response_sla_hours": nil,
 		})},
 	},
 	"Standard": {
-		"menu-items":        {Value: numberValue(10), OveragePercent: percent(10)},
-		"monthly-orders":    {Value: numberValue(100), OveragePercent: percent(10)},
-		"delivery-drivers":  {Value: numberValue(5), OveragePercent: percent(10)},
-		"locations":         {Value: numberValue(3), OveragePercent: percent(10)},
-		"delivery-tracking": {Value: booleanValue(true)},
+		"menu-items":           {Value: numberValue(10), OveragePercent: percent(10)},
+		"monthly-orders":       {Value: numberValue(100), OveragePercent: percent(10)},
+		"delivery-drivers":     {Value: numberValue(5), OveragePercent: percent(10)},
+		"locations":            {Value: numberValue(3), OveragePercent: percent(10)},
+		"delivery-tracking":    {Value: booleanValue(true)},
+		"monthly-reservations": {Value: numberValue(300), OveragePercent: percent(10)},
+		"tables-per-location":  {Value: numberValue(40), OveragePercent: percent(10)},
 		"support-tier": {Value: objectValue(map[string]any{
 			"tier": "standard", "channels": []string{"email"}, "response_sla_hours": 48,
 		})},
@@ -386,8 +487,10 @@ var licenseEntitlementValues = map[string]map[string]grantDef{
 		"monthly-orders":   {Value: numberValue(1000), OveragePercent: percent(20)},
 		"delivery-drivers": {Value: numberValue(10), OveragePercent: percent(20)},
 		// -1 on both: the unlimited sentinel, and the only allowance it takes.
-		"locations":         {Value: numberValue(-1), OveragePercent: percent(-1)},
-		"delivery-tracking": {Value: booleanValue(true)},
+		"locations":            {Value: numberValue(-1), OveragePercent: percent(-1)},
+		"delivery-tracking":    {Value: booleanValue(true)},
+		"monthly-reservations": {Value: numberValue(3000), OveragePercent: percent(20)},
+		"tables-per-location":  {Value: numberValue(120), OveragePercent: percent(20)},
 		"support-tier": {Value: objectValue(map[string]any{
 			"tier": "priority", "channels": []string{"email", "slack"}, "response_sla_hours": 4,
 		})},
@@ -395,13 +498,16 @@ var licenseEntitlementValues = map[string]map[string]grantDef{
 }
 
 // versionGrants is what the version at index vi of l grants: the family's
-// grants, with that version's overrides on top.
+// grants, with that version's overrides on top, less what it withholds.
 func versionGrants(l licenseDef, vi int) map[string]grantDef {
 	grants := maps.Clone(licenseEntitlementValues[l.Name])
 	if grants == nil {
 		grants = make(map[string]grantDef, len(l.Versions[vi].Grants))
 	}
 	maps.Copy(grants, l.Versions[vi].Grants)
+	for _, slug := range l.Versions[vi].Withholds {
+		delete(grants, slug)
+	}
 	return grants
 }
 
@@ -717,6 +823,15 @@ type usageEntry struct {
 	EventCount int32
 }
 
+// resourceUsage is one resource's counter under an entitlement that counts
+// per resource: the resource's key, as the vendor's code names it, and its
+// usage, replayed like any other counter's.
+type resourceUsage struct {
+	Key        string
+	Value      int32
+	EventCount int32
+}
+
 type instanceDef struct {
 	Slug        string
 	NameSuffix  string
@@ -735,8 +850,12 @@ type instanceDef struct {
 	Betas    map[string][]string
 	ZoneSlug string
 	Status   *sdk.InstanceStatus // nil means "leave the server default (HEALTHY)"
-	// UsageValues maps entitlement slug -> usage; NUMBER entitlements only.
+	// UsageValues maps entitlement slug -> usage; NUMBER entitlements that
+	// count per instance only, and never a combined one, which is computed.
 	UsageValues map[string]usageEntry
+	// ResourceUsageValues maps the slug of an entitlement that counts per
+	// resource -> each resource's counter, in the order they are reported.
+	ResourceUsageValues map[string][]resourceUsage
 }
 
 // metadata is what the instance is created with: its environment, and the beta
@@ -767,10 +886,18 @@ var customerDefs = []customerDef{
 				// Invited to the order forecast beta: reads on.
 				Betas: map[string][]string{betaAccessKey: {orderForecastSlug}},
 				UsageValues: map[string]usageEntry{
-					"menu-items":       {Value: 42, EventCount: 12},
-					"monthly-orders":   {Value: 730, EventCount: 730},
-					"delivery-drivers": {Value: 8, EventCount: 5},
-					"locations":        {Value: 3, EventCount: 3},
+					"menu-items":           {Value: 42, EventCount: 12},
+					"monthly-orders":       {Value: 730, EventCount: 730},
+					"delivery-drivers":     {Value: 8, EventCount: 5},
+					"locations":            {Value: 3, EventCount: 3},
+					"monthly-reservations": {Value: 1180, EventCount: 8},
+				},
+				ResourceUsageValues: map[string][]resourceUsage{
+					"tables-per-location": {
+						{Key: "shibuya", Value: 120, EventCount: 6},
+						{Key: "ginza", Value: 46, EventCount: 4},
+						{Key: "shinjuku", Value: 32, EventCount: 3},
+					},
 				},
 			},
 			{
@@ -779,10 +906,16 @@ var customerDefs = []customerDef{
 				LicenseName: "Starter", Environment: "demo", ZoneSlug: zoneSlugSharedAPAC,
 				Status: instanceStatusPtr(sdk.InstanceStatusMaintenance),
 				UsageValues: map[string]usageEntry{
-					"menu-items":       {Value: 3, EventCount: 3},
-					"monthly-orders":   {Value: 7, EventCount: 7},
-					"delivery-drivers": {Value: 1, EventCount: 1},
-					"locations":        {Value: 1, EventCount: 1},
+					"menu-items":           {Value: 3, EventCount: 3},
+					"monthly-orders":       {Value: 7, EventCount: 7},
+					"delivery-drivers":     {Value: 1, EventCount: 1},
+					"locations":            {Value: 1, EventCount: 1},
+					"monthly-reservations": {Value: 12, EventCount: 4},
+				},
+				ResourceUsageValues: map[string][]resourceUsage{
+					"tables-per-location": {
+						{Key: "shibuya", Value: 8, EventCount: 2},
+					},
 				},
 			},
 		},
@@ -797,10 +930,16 @@ var customerDefs = []customerDef{
 				// Opted into the order forecast beta: reads on.
 				Betas: map[string][]string{betaOptInKey: {orderForecastSlug}},
 				UsageValues: map[string]usageEntry{
-					"menu-items":       {Value: 5, EventCount: 4},
-					"monthly-orders":   {Value: 18, EventCount: 18},
-					"delivery-drivers": {Value: 1, EventCount: 1},
-					"locations":        {Value: 1, EventCount: 1},
+					"menu-items":           {Value: 5, EventCount: 4},
+					"monthly-orders":       {Value: 18, EventCount: 18},
+					"delivery-drivers":     {Value: 1, EventCount: 1},
+					"locations":            {Value: 1, EventCount: 1},
+					"monthly-reservations": {Value: 46, EventCount: 8},
+				},
+				ResourceUsageValues: map[string][]resourceUsage{
+					"tables-per-location": {
+						{Key: "namba", Value: 14, EventCount: 3},
+					},
 				},
 			},
 			{
@@ -812,10 +951,16 @@ var customerDefs = []customerDef{
 				Description: "Ninja Osaka's delivery pilot, on Standard v2 for its courier tracking.",
 				LicenseName: "Standard", LicenseVersion: 2, Environment: "staging", ZoneSlug: zoneSlugSharedAPAC,
 				UsageValues: map[string]usageEntry{
-					"menu-items":       {Value: 4, EventCount: 4},
-					"monthly-orders":   {Value: 26, EventCount: 26},
-					"delivery-drivers": {Value: 3, EventCount: 3},
-					"locations":        {Value: 1, EventCount: 1},
+					"menu-items":           {Value: 4, EventCount: 4},
+					"monthly-orders":       {Value: 26, EventCount: 26},
+					"delivery-drivers":     {Value: 3, EventCount: 3},
+					"locations":            {Value: 1, EventCount: 1},
+					"monthly-reservations": {Value: 34, EventCount: 8},
+				},
+				ResourceUsageValues: map[string][]resourceUsage{
+					"tables-per-location": {
+						{Key: "umeda", Value: 18, EventCount: 2},
+					},
 				},
 			},
 		},
@@ -830,10 +975,17 @@ var customerDefs = []customerDef{
 				// Invited, then opted out: reads off, the opt-out rule coming first.
 				Betas: map[string][]string{betaAccessKey: {orderForecastSlug}, betaOptOutKey: {orderForecastSlug}},
 				UsageValues: map[string]usageEntry{
-					"menu-items":       {Value: 6, EventCount: 3},
-					"monthly-orders":   {Value: 41, EventCount: 41},
-					"delivery-drivers": {Value: 2, EventCount: 2},
-					"locations":        {Value: 2, EventCount: 2},
+					"menu-items":           {Value: 6, EventCount: 3},
+					"monthly-orders":       {Value: 41, EventCount: 41},
+					"delivery-drivers":     {Value: 2, EventCount: 2},
+					"locations":            {Value: 2, EventCount: 2},
+					"monthly-reservations": {Value: 96, EventCount: 8},
+				},
+				ResourceUsageValues: map[string][]resourceUsage{
+					"tables-per-location": {
+						{Key: "downtown", Value: 38, EventCount: 5},
+						{Key: "riverside", Value: 22, EventCount: 3},
+					},
 				},
 			},
 		},
@@ -850,17 +1002,38 @@ var customerDefs = []customerDef{
 				Description: "Production environment for Kappa Kyoto, still on the first version of Premium.",
 				LicenseName: "Premium", LicenseVersion: 1, Environment: "production", ZoneSlug: zoneSlugSharedAPAC,
 				UsageValues: map[string]usageEntry{
-					"menu-items":       {Value: 31, EventCount: 9},
-					"monthly-orders":   {Value: 412, EventCount: 412},
-					"delivery-drivers": {Value: 5, EventCount: 5},
-					"locations":        {Value: 2, EventCount: 2},
+					"menu-items":           {Value: 31, EventCount: 9},
+					"monthly-orders":       {Value: 412, EventCount: 412},
+					"delivery-drivers":     {Value: 5, EventCount: 5},
+					"locations":            {Value: 2, EventCount: 2},
+					"monthly-reservations": {Value: 654, EventCount: 8},
+				},
+				ResourceUsageValues: map[string][]resourceUsage{
+					"tables-per-location": {
+						{Key: "gion", Value: 56, EventCount: 4},
+						{Key: "arashiyama", Value: 24, EventCount: 2},
+					},
 				},
 			},
 		},
 	},
 }
 
-var usageEntitlementOrder = []string{"menu-items", "monthly-orders", "delivery-drivers", "locations"}
+// usageEntitlementOrder is the order usage is reported in. monthly-activity is
+// not in it: a combined entitlement is computed from its sources.
+//
+// Every instance with usage has its monthly reservations too, beside its
+// orders: a booking system reports them once a day, in batches, hence eight
+// reports for most of a month's count. Each instance has a table counter for
+// each of its locations, as many as its locations usage says, and three sit
+// at or near their License's limit: Sakura Tokyo's Shibuya flagship at
+// Premium's 120, Ninja Osaka's Namba at 14 of Starter's hard 15, and the demo
+// restaurant's downtown site at 38 of Standard's 40.
+var usageEntitlementOrder = []string{"menu-items", "monthly-orders", "delivery-drivers", "locations", "monthly-reservations"}
+
+// resourceUsageEntitlementOrder is usageEntitlementOrder for the entitlements
+// that count per resource.
+var resourceUsageEntitlementOrder = []string{"tables-per-location"}
 
 // usageReports is the sequence of appends that leaves a counter at value after
 // count reports. The API folds each append through the entitlement's

@@ -3,7 +3,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 /**
  * The page of one voucher: its code with a copy button in the header, what it does in plain
  * language beside its details, what was redeemed of it with the way to revoke each, and the
- * actions its state offers (edit, add a boost, publish, archive). A voucher is addressed by
+ * actions its state offers (finish a draft, add a boost, publish, archive); what a published
+ * voucher lets change is edited in place in its Details card. A voucher is addressed by
  * its id and never by its code.
  */
 export class VoucherDetailDriver {
@@ -135,32 +136,66 @@ export class VoucherDetailDriver {
       .click();
   }
 
-  // --- The dialog a published voucher is changed in ---------------------------------
+  // --- What a published voucher lets change, edited in place ----------------------
+
+  /**
+   * The value of the Details card that opens its editor in place, by what it does
+   * ("Edit name"): the description and the tooltip of the trigger.
+   */
+  editor(label: string): Locator {
+    return this.detailsCard().getByTitle(label, { exact: true });
+  }
+
+  /** Every value of the Details card that can be edited in place. */
+  editors(): Locator {
+    return this.detailsCard().locator('[data-slot="popover-trigger"]');
+  }
+
+  /** The popover an editor opens (the calendar of the end opens over it). */
+  editorPopup(): Locator {
+    return this.page.locator('[data-slot="popover-content"]').first();
+  }
+
+  /** What the Details card shows of the voucher, by the label of its row. */
+  field(label: string): Locator {
+    return this.detailsCard()
+      .locator('div')
+      .filter({ has: this.page.getByText(label, { exact: true }) })
+      .last();
+  }
 
   nameField(): Locator {
-    return this.dialog().getByLabel(/^Name/);
+    return this.editorPopup().getByLabel('Name', { exact: true });
   }
 
   descriptionField(): Locator {
-    return this.dialog().getByLabel(/^Description/);
+    return this.editorPopup().getByLabel('Description', { exact: true });
   }
 
   expiresAtField(): Locator {
-    return this.dialog().getByRole('button', {
+    return this.editorPopup().getByRole('button', {
       name: /^Can be redeemed until/,
     });
   }
 
   maxRedemptionsField(): Locator {
-    return this.dialog().getByLabel(/^Maximum number of redemptions/);
+    return this.editorPopup().getByLabel('Maximum number of redemptions', {
+      exact: true,
+    });
   }
 
   saveButton(): Locator {
-    return this.dialog().getByRole('button', { exact: true, name: 'Save' });
+    return this.editorPopup().getByRole('button', {
+      exact: true,
+      name: 'Save',
+    });
   }
 
-  /** The Cancel of the dialog: the way out that is not a write. */
+  /** The Cancel of an editor: the way out that is not a write. */
   cancelButton(): Locator {
-    return this.dialog().getByRole('button', { exact: true, name: 'Cancel' });
+    return this.editorPopup().getByRole('button', {
+      exact: true,
+      name: 'Cancel',
+    });
   }
 }

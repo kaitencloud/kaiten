@@ -246,16 +246,23 @@ describe('useFeatureFlagForm', () => {
     expect(toastErrorMock).not.toHaveBeenCalled();
   });
 
-  it('submits edition through the update mutation, invalidates detail, and navigates to the edited flag', async () => {
+  it('submits edition through the update mutation, invalidates detail, and navigates back to the flag', async () => {
     const featureFlag = {
       ...baseFormValues,
       event_name: 'feature_flag.evaluated',
       id: 'feature-flag-id',
-      slug: 'old-feature-flag',
+      slug: 'my-feature-flag',
+    };
+    const rule = {
+      name: 'EU rollout',
+      rule: 'instance.region == "eu"',
+      type: 'basic',
+      variant: 'on',
     };
     const updatedValues = {
       ...baseFormValues,
-      slug: 'new-feature-flag',
+      slug: 'my-feature-flag',
+      targetings: [rule],
     };
 
     stored = featureFlag;
@@ -268,20 +275,22 @@ describe('useFeatureFlagForm', () => {
     expect(calls).toEqual([
       {
         op: 'update',
-        featureFlagSlug: 'old-feature-flag',
+        featureFlagSlug: 'my-feature-flag',
         body: updatedValues,
       },
     ]);
     expect(cacheFeatureFlagMock).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ slug: 'new-feature-flag' }),
-      'old-feature-flag',
+      expect.objectContaining({ slug: 'my-feature-flag', targetings: [rule] }),
+      'my-feature-flag',
     );
     expect(revalidateFeatureFlagsListQueryMock).toHaveBeenCalledWith(
       expect.anything(),
     );
+    // The configure page does not change the slug: it goes back to the page
+    // of the flag it came from.
     expect(navigateMock).toHaveBeenCalledWith({
-      params: { featureFlagSlug: 'new-feature-flag' },
+      params: { featureFlagSlug: 'my-feature-flag' },
       search: {},
       to: '/feature-flags/$featureFlagSlug',
     });

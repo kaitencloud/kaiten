@@ -379,6 +379,7 @@ func TestClientDocumentsRequireTheseScopes(t *testing.T) {
 		"console/GetLicensesWithPrices":     {readLicenses},
 		"console/GetCatalogPrices":          {readLicenses, readAddons},
 		"console/GetGlobalAuditTrail":       {readOrganizations},
+		"console/GetEventAuditTrail":        {readOrganizations},
 		heaviestClientQuery: {
 			readReleases, readComponents, readDeploymentZones, readInstances, readCustomers,
 		},

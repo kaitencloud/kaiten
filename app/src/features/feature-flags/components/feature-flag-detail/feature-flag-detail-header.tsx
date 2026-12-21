@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import type { FeatureFlag } from '@/api-client';
 import { EditableTitle, Page, PageActionsMenu } from '@/functionals/page';
 import { dataModelIcons } from '@/lib/data-model-icons';
-import { useFeatureFlagRename } from '../../hooks';
+import { useSaveFeatureFlagFields } from '../../hooks';
 
 type FeatureFlagDetailHeaderProps = {
   featureFlag: FeatureFlag;
@@ -21,7 +21,7 @@ export function FeatureFlagDetailHeader({
 }: FeatureFlagDetailHeaderProps) {
   const { t } = useTranslation();
   const FeatureFlagIcon = dataModelIcons.featureFlag;
-  const handleRename = useFeatureFlagRename(featureFlag);
+  const saveFields = useSaveFeatureFlagFields(featureFlag);
   const navigate = useNavigate();
 
   return (
@@ -35,8 +35,8 @@ export function FeatureFlagDetailHeader({
             <Page.Title>
               <EditableTitle
                 value={featureFlag.name}
-                onSave={handleRename}
-                label={t('Pages.FeatureFlags.Detail.editName', 'Edit name')}
+                onSave={(name) => saveFields({ name })}
+                label={t('Pages.FeatureFlags.Detail.editName')}
               />
             </Page.Title>
             <Badge variant={featureFlag.enabled ? 'success' : 'secondary'}>

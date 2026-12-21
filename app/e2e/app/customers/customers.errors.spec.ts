@@ -78,7 +78,7 @@ test.describe('customers errors', () => {
   }) => {
     const model = createEditableCustomerModel();
     const detail = new CustomerDetailDriver(page);
-    const form = new CustomerFormDriver(page);
+    const list = new CustomersListDriver(page);
 
     // Arm the model to fail the next update call with a 500
     model.setNextUpdateError(500);
@@ -86,14 +86,16 @@ test.describe('customers errors', () => {
     await installCustomerAppMocks(page, model);
     await detail.goto('acme-corp');
     await detail.expectLoaded('Acme Corp');
-    await detail.startEdit();
 
-    await form.fill({ name: 'Acme Corp Renamed' });
-    await form.updateButton().click();
+    await detail.editField('Edit name', 'Acme Corp Renamed');
 
-    // The app must show an error toast — the customer name must be unchanged
+    // The app must show an error toast, and the name edited in place goes back to
+    // what it was: the page and the list still show the original name.
     await expectErrorToast(page);
-    await expect(page).toHaveURL(/\/customers\/acme-corp/);
+    await expect(detail.fieldEditor('Edit name')).toHaveText('Acme Corp');
+    await list.goto();
+    await list.expectCustomerVisible('Acme Corp');
+    await list.expectCustomerHidden('Acme Corp Renamed');
   });
 
   test('shows an error toast when customer delete fails with a server error', async ({

@@ -102,7 +102,7 @@ export function ServiceAccountList({
         <FilterTableLayout.Filters />
       </FilterTableLayout.Toolbar>
 
-      <FilterTableLayout.Content className="mt-6 overflow-auto pr-1">
+      <FilterTableLayout.Content className="overflow-auto pr-1">
         <ServiceAccountListContent
           filteredServiceAccounts={filteredServiceAccounts}
           onDeleteServiceAccount={handlers.handleDeleteServiceAccount}

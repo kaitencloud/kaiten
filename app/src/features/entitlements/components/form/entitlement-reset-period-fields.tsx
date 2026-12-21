@@ -1,11 +1,9 @@
 import { Info } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Entitlement } from '@/api-client';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { clearProblemFieldError } from '@/domains/billing';
 import {
-  hasImmutableResetPeriod,
   isBillingPeriodCadence,
   RESET_ANCHOR_VALUES,
   RESET_PERIOD_NONE,
@@ -67,7 +65,6 @@ function BackToCalendarNotice() {
 }
 
 type EntitlementResetPeriodFieldsProps = {
-  entitlement?: Entitlement;
   form: any;
 };
 
@@ -75,17 +72,16 @@ type EntitlementResetPeriodFieldsProps = {
  * Periodic usage window of a NUMBER entitlement.
  *
  * Two rules shape this UI. The window is a one-way door: once the API stored a
- * period it can never be changed nor removed, so both selects go read-only for
- * an entitlement that already has one. And a window cannot be combined with
+ * period it can never be changed nor removed, which the description says (the
+ * page of an entitlement lets a lifetime counter adopt one, once). And a window
+ * cannot be combined with
  * the LATEST aggregation, so the fields disappear behind an explanatory note
  * instead of offering a combination the API would refuse.
  */
 export function EntitlementResetPeriodFields({
-  entitlement,
   form,
 }: EntitlementResetPeriodFieldsProps) {
   const { t } = useTranslation();
-  const locked = hasImmutableResetPeriod(entitlement);
   // Whether the last move of the cadence took the alignment back to the calendar.
   const [anchorWasReset, setAnchorWasReset] = useState(false);
 
@@ -109,22 +105,6 @@ export function EntitlementResetPeriodFields({
           : t(`Pages.Entitlements.ResetAnchors.${value}`),
       value,
     }));
-
-  if (locked && entitlement?.type === 'NUMBER_AI_CREDIT')
-    return (
-      <div className="space-y-2 text-sm">
-        <p>
-          {t(`Pages.Entitlements.ResetPeriods.${entitlement.resetPeriod}`)} ·{' '}
-          {t(
-            `Pages.Entitlements.ResetAnchors.${entitlement.resetAnchor ?? 'CALENDAR'}`,
-          )}{' '}
-          · {t('AI.Minimal.fixed')}
-        </p>
-        {entitlement.resetAnchor === BILLING_PERIOD ? (
-          <BillingPeriodHint />
-        ) : null}
-      </div>
-    );
 
   return (
     <form.Subscribe
@@ -169,14 +149,11 @@ export function EntitlementResetPeriodFields({
                     'Pages.Entitlements.Mutation.Form.Placeholders.resetPeriod',
                   )}
                   description={t(
-                    locked
-                      ? 'Pages.Entitlements.Mutation.Form.Descriptions.resetPeriodLocked'
-                      : 'Pages.Entitlements.Mutation.Form.Descriptions.resetPeriod',
+                    'Pages.Entitlements.Mutation.Form.Descriptions.resetPeriod',
                   )}
                   options={periodOptions}
                   getOptionValue={getOptionValue}
                   getOptionLabel={getOptionLabel}
-                  disabled={locked}
                 />
               )}
             </form.AppField>
@@ -203,9 +180,7 @@ export function EntitlementResetPeriodFields({
                             'Pages.Entitlements.Mutation.Form.Placeholders.resetAnchor',
                           )}
                           description={t(
-                            locked
-                              ? 'Pages.Entitlements.Mutation.Form.Descriptions.resetAnchorLocked'
-                              : 'Pages.Entitlements.Mutation.Form.Descriptions.resetAnchor',
+                            'Pages.Entitlements.Mutation.Form.Descriptions.resetAnchor',
                           )}
                           options={anchorOptionsFor(resetPeriod)}
                           getOptionValue={getOptionValue}
@@ -214,7 +189,6 @@ export function EntitlementResetPeriodFields({
                             getOptionValue(option) === BILLING_PERIOD &&
                             !isBillingPeriodCadence(resetPeriod)
                           }
-                          disabled={locked}
                         />
                       )}
                     </form.AppField>

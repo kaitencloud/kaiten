@@ -13,19 +13,16 @@ import { customerRecovery } from './customer-recovery';
 type CustomerFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  customer?: Customer;
   onSuccess?: (customer: Customer) => void;
 };
 
+/** The dialog that creates a customer: a customer is edited in place on its page. */
 export function CustomerFormDialog({
   open,
   onOpenChange,
-  customer,
   onSuccess,
 }: CustomerFormDialogProps) {
-  const access = useActionAccess(
-    customer ? 'customers.update' : 'customers.create',
-  );
+  const access = useActionAccess('customers.create');
 
   // The addresses of the forms are opened by hand as well as from their buttons: a session
   // that may not write customers is not given a form that ends in a refusal.
@@ -36,7 +33,6 @@ export function CustomerFormDialog({
 
   return (
     <CustomerFormDialogContent
-      customer={customer}
       onOpenChange={onOpenChange}
       onSuccess={onSuccess}
       open={open}
@@ -45,20 +41,18 @@ export function CustomerFormDialog({
 }
 
 /**
- * The dialog of a session that may write customers. What a creation typed and did not
- * send is offered back on the next visit; the edit starts from the customer as the API
- * holds it and keeps nothing. The door freezes at its mount whether it is on, so it is
- * opened here, once the access is known, and not while it loads.
+ * The dialog of a session that may create customers. What a creation typed and did not
+ * send is offered back on the next visit. The door freezes at its mount whether it is
+ * on, so it is opened here, once the access is known, and not while it loads.
  */
 function CustomerFormDialogContent({
   open,
   onOpenChange,
-  customer,
   onSuccess,
 }: CustomerFormDialogProps) {
   const { t } = useTranslation();
   const recovery = useFormRecovery(customerRecovery, {
-    enabled: !customer,
+    enabled: true,
     pristine: initialCustomerFormValues,
   });
   // The dialog opens once the device was read, so that the focus it opens with lands on
@@ -73,16 +67,11 @@ function CustomerFormDialogContent({
       initialFocus={recovery.offer ? recovery.focusOffer : undefined}
       open={open}
       onOpenChange={onOpenChange}
-      title={
-        customer
-          ? t('Pages.Customers.Mutation.titleUpdate')
-          : t('Pages.Customers.Mutation.titleNew')
-      }
+      title={t('Pages.Customers.Mutation.titleNew')}
     >
       <FormRecoveryAnnouncer recovery={recovery} />
       <CustomerForm
         key={recovery.sessionKey}
-        customer={customer}
         recovery={recovery}
         onCancel={() => onOpenChange(false)}
         onSuccess={onSuccess ?? (() => onOpenChange(false))}

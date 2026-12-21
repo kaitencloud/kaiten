@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { useFilterBuilder } from '@/functionals/filters';
@@ -9,7 +9,10 @@ import {
   FilterTableLayout,
 } from '..';
 import { getChoosableColumns } from '../logic/column-chooser';
-import { tableColumnsStorageKey } from '../logic/column-visibility-storage';
+import {
+  legacyColumnChoiceKey,
+  TABLE_COLUMNS_STORAGE_KEY,
+} from '@/lib/column-choice-store';
 import type { ColumnDef } from '../types/data-table.types';
 
 vi.mock('@tanstack/react-router', () => ({
@@ -97,7 +100,20 @@ function ZonesTable({
   );
 }
 
-const STORAGE_KEY = tableColumnsStorageKey('org_a', 'zones');
+// Where the choice of the table was kept before it was a collection: an entry there is
+// carried into the collection when the table is first read.
+const STORAGE_KEY = legacyColumnChoiceKey('org_a', 'zones');
+
+/** The records of the collection, by id, as the storage holds them. */
+const storedChoices = () =>
+  Object.fromEntries(
+    Object.entries(
+      JSON.parse(window.localStorage.getItem(TABLE_COLUMNS_STORAGE_KEY) ?? '{}') as Record<
+        string,
+        { data: unknown }
+      >,
+    ).map(([key, { data }]) => [key.replace(/^s:/, ''), data]),
+  );
 
 const headers = () =>
   screen
@@ -188,9 +204,13 @@ describe('the column chooser of a list', () => {
     await user.click(menu.getByRole('menuitemcheckbox', { name: 'Tier' }));
     unmount();
 
-    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}')).toEqual(
-      { hidden: ['metadata.tier'] },
-    );
+    expect(storedChoices()).toEqual({
+      'org_a:zones': {
+        hidden: ['metadata.tier'],
+        id: 'org_a:zones',
+        shown: [],
+      },
+    });
 
     render(<ZonesTable />);
     expect(headers()).toEqual(['Name', 'Region', 'Actions']);
@@ -231,6 +251,7 @@ describe('the column chooser of a list', () => {
 
     expect(headers()).toEqual(['Name', 'Region', 'Tier', 'Actions']);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(storedChoices()).toEqual({});
   });
 
   it('ignores a stored column the table no longer has, and shows a new one', () => {
@@ -260,8 +281,9 @@ describe('the column chooser of a list', () => {
     expect(headers()).toEqual(['Name', 'Region', 'Tier', 'Actions']);
   });
 
-  it('shows every column when the storage holds something unreadable', () => {
+  it('shows every column when the storage holds something unreadable, in the collection or in an old entry', () => {
     window.localStorage.setItem(STORAGE_KEY, '{not json');
+    window.localStorage.setItem(TABLE_COLUMNS_STORAGE_KEY, '{not json');
 
     render(<ZonesTable />);
 
@@ -302,10 +324,221 @@ describe('the column chooser of a list', () => {
   });
 });
 
+const TIER_HIDDEN_BY_DEFAULT: ColumnDef<Zone> = {
+  ...tierColumn,
+  meta: { hiddenByDefault: true },
+};
+const DEFAULT_HIDDEN_COLUMNS: ColumnDef<Zone>[] = [
+  COLUMNS[0]!,
+  regionColumn,
+  TIER_HIDDEN_BY_DEFAULT,
+  COLUMNS[3]!,
+];
+
+describe('a column hidden by default', () => {
+  beforeEach(() => {
+    identity.organizationId = 'org_a';
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('is hidden until the person shows it, listed unchecked, and the button does not read as set', async () => {
+    const user = userEvent.setup();
+    render(<ZonesTable columns={DEFAULT_HIDDEN_COLUMNS} />);
+
+    expect(headers()).toEqual(['Name', 'Region', 'Actions']);
+    expect(columnsButton()).toHaveAccessibleName(
+      'Functionals.TableColumns.button',
+    );
+    const menu = await openMenu(user);
+    expect(
+      menu.getByRole('menuitemcheckbox', { name: 'Tier' }),
+    ).toHaveAttribute('aria-checked', 'false');
+    // Nothing differs from the defaults, so there is nothing to put back.
+    expect(
+      menu.getByRole('menuitem', { name: 'Functionals.TableColumns.reset' }),
+    ).toHaveAttribute('aria-disabled', 'true');
+    expect(storedChoices()).toEqual({});
+  });
+
+  it('stays shown once the person showed it, across a remount, and the button reads as set', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<ZonesTable columns={DEFAULT_HIDDEN_COLUMNS} />);
+
+    const menu = await openMenu(user);
+    await user.click(menu.getByRole('menuitemcheckbox', { name: 'Tier' }));
+    expect(headers()).toEqual(['Name', 'Region', 'Tier', 'Actions']);
+    expect(
+      menu.getByRole('menuitem', { name: 'Functionals.TableColumns.reset' }),
+    ).not.toHaveAttribute('aria-disabled', 'true');
+    unmount();
+
+    expect(storedChoices()).toEqual({
+      'org_a:zones': {
+        hidden: [],
+        id: 'org_a:zones',
+        shown: ['metadata.tier'],
+      },
+    });
+    render(<ZonesTable columns={DEFAULT_HIDDEN_COLUMNS} />);
+    expect(headers()).toEqual(['Name', 'Region', 'Tier', 'Actions']);
+  });
+
+  it('hides again on Reset, which removes the record', async () => {
+    const user = userEvent.setup();
+    render(<ZonesTable columns={DEFAULT_HIDDEN_COLUMNS} />);
+    const menu = await openMenu(user);
+    await user.click(menu.getByRole('menuitemcheckbox', { name: 'Tier' }));
+    await user.click(menu.getByRole('menuitemcheckbox', { name: 'Region' }));
+    expect(headers()).toEqual(['Name', 'Tier', 'Actions']);
+
+    await user.click(
+      menu.getByRole('menuitem', { name: 'Functionals.TableColumns.reset' }),
+    );
+
+    expect(headers()).toEqual(['Name', 'Region', 'Actions']);
+    expect(storedChoices()).toEqual({});
+  });
+
+  it('keeps what the person hid and showed in both directions', async () => {
+    const user = userEvent.setup();
+    render(<ZonesTable columns={DEFAULT_HIDDEN_COLUMNS} />);
+    const menu = await openMenu(user);
+
+    await user.click(menu.getByRole('menuitemcheckbox', { name: 'Region' }));
+    await user.click(menu.getByRole('menuitemcheckbox', { name: 'Tier' }));
+
+    expect(storedChoices()['org_a:zones']).toEqual({
+      hidden: ['region'],
+      id: 'org_a:zones',
+      shown: ['metadata.tier'],
+    });
+  });
+
+  it('is shown where a table has no column chooser', () => {
+    render(<DataTable columns={DEFAULT_HIDDEN_COLUMNS} data={ZONES} />);
+
+    expect(headers()).toEqual(['Name', 'Region', 'Tier', 'Actions']);
+  });
+
+  it('gives a column the table gains its own default, whatever was chosen before', () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ hidden: ['region'] }),
+    );
+    const owner: ColumnDef<Zone> = {
+      id: 'metadata.owner',
+      header: 'Owner',
+      meta: { hiddenByDefault: true },
+    };
+    const zone: ColumnDef<Zone> = {
+      id: 'metadata.zone',
+      header: 'Zone',
+      cell: () => 'a',
+    };
+
+    render(
+      <ZonesTable columns={[COLUMNS[0]!, regionColumn, owner, zone, COLUMNS[3]!]} />,
+    );
+
+    expect(headers()).toEqual(['Name', 'Zone', 'Actions']);
+  });
+
+  it('does not carry the choice to another organization', () => {
+    window.localStorage.setItem(
+      TABLE_COLUMNS_STORAGE_KEY,
+      JSON.stringify({
+        's:org_a:zones': {
+          data: { hidden: [], id: 'org_a:zones', shown: ['metadata.tier'] },
+          versionKey: 'v',
+        },
+      }),
+    );
+    const { unmount } = render(<ZonesTable columns={DEFAULT_HIDDEN_COLUMNS} />);
+    expect(headers()).toEqual(['Name', 'Region', 'Tier', 'Actions']);
+    unmount();
+
+    identity.organizationId = 'org_b';
+    render(<ZonesTable columns={DEFAULT_HIDDEN_COLUMNS} />);
+    expect(headers()).toEqual(['Name', 'Region', 'Actions']);
+  });
+
+  it('keeps working, with the choice held for the page, when the browser refuses its storage', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    const user = userEvent.setup();
+    render(<ZonesTable columns={DEFAULT_HIDDEN_COLUMNS} />);
+    expect(headers()).toEqual(['Name', 'Region', 'Actions']);
+
+    const menu = await openMenu(user);
+    await user.click(menu.getByRole('menuitemcheckbox', { name: 'Tier' }));
+
+    expect(headers()).toEqual(['Name', 'Region', 'Tier', 'Actions']);
+  });
+});
+
+describe('the choice kept before the collection', () => {
+  beforeEach(() => {
+    identity.organizationId = 'org_a';
+    window.localStorage.clear();
+  });
+
+  it('is carried into the collection as hides, and removed once the storage has them, the first time the table is read', async () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ hidden: ['region', 'metadata.tier'] }),
+    );
+
+    render(<ZonesTable />);
+
+    expect(headers()).toEqual(['Name', 'Actions']);
+    await waitFor(() =>
+      expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull(),
+    );
+    expect(storedChoices()).toEqual({
+      'org_a:zones': {
+        hidden: ['region', 'metadata.tier'],
+        id: 'org_a:zones',
+        shown: [],
+      },
+    });
+  });
+
+  it('is read once: an entry written again later is not carried over a choice made since', async () => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ hidden: ['region'] }));
+    const user = userEvent.setup();
+    const { unmount } = render(<ZonesTable />);
+    const menu = await openMenu(user);
+    await user.click(menu.getByRole('menuitemcheckbox', { name: 'Region' }));
+    unmount();
+
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ hidden: ['metadata.tier'] }));
+    render(<ZonesTable />);
+
+    expect(headers()).toEqual(['Name', 'Region', 'Tier', 'Actions']);
+  });
+
+  it('leaves the other tables alone until they are read', () => {
+    const other = legacyColumnChoiceKey('org_a', 'other');
+    window.localStorage.setItem(other, JSON.stringify({ hidden: ['region'] }));
+
+    render(<ZonesTable />);
+
+    expect(window.localStorage.getItem(other)).not.toBeNull();
+  });
+});
+
 describe('a table outside a layout with a column chooser', () => {
   it('has no Columns button and shows every column', () => {
     window.localStorage.setItem(
-      tableColumnsStorageKey('org_a', 'zones'),
+      STORAGE_KEY,
       JSON.stringify({ hidden: ['region'] }),
     );
 
@@ -331,8 +564,8 @@ describe('getChoosableColumns', () => {
         'name',
       ),
     ).toEqual([
-      { id: 'region', label: 'Region' },
-      { id: 'metadata.tier', label: 'Tier' },
+      { hiddenByDefault: false, id: 'region', label: 'Region' },
+      { hiddenByDefault: false, id: 'metadata.tier', label: 'Tier' },
     ]);
   });
 });

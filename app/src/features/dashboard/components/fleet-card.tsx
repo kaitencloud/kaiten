@@ -16,13 +16,12 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { type FleetRow, StandingBadge } from '@/domains/instance-standing';
 import { formatRelativeTimeToNow } from '@/lib/feed-time';
 import { cn } from '@/lib/utils';
 import { type ActivityWindows, windowPhrase } from '../logic/activity';
 import { instancePath } from '../logic/attention';
 import { formatQuantity, percentOf } from '../logic/format';
-import type { FleetRow } from '../logic/standing';
-import { StandingBadge } from './standing-badge';
 
 const ROWS = 8;
 

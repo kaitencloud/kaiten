@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { DashboardMeter } from '@/api-client';
-import { buildCustomersAttention } from '../attention-customers';
-import { health, meter, none, summaryWith, t } from './summary-fixtures';
+import {
+  buildCustomersAttention,
+  customersQuietChecks,
+} from '../attention-customers';
+import { healthWith as health } from '@/test-fixtures/billing-health-fixtures';
+import { meter, none, summaryWith, t } from './summary-fixtures';
 
 /** Five instances at a limit, as the API lists them: the worst first. */
 function fiveLimits(): DashboardMeter[] {
@@ -125,28 +129,61 @@ describe('the customers attention, with the health of billing', () => {
     expect(buildCustomersAttention(summary, t, 'en', health())).toEqual([]);
   });
 
-  it('draws one line for each thing that is wrong, with its count', () => {
+  it('keeps what a customer owes, and leaves the rest to the Billing view', () => {
     const lines = buildCustomersAttention(
       summary,
       t,
       'en',
       health({
         pastDueSubscriptions: 2,
-        overdueInvoices: 0,
-        heldInvoices: { count: 4 },
-        pushFailures: { count: 1 },
+        overdueInvoices: 3,
+        heldInvoices: { byReason: {}, count: 4 },
+        pushFailures: { count: 1, oldestFailedAt: null },
       }),
     );
 
     expect(lines.map(({ id, tone, count }) => ({ id, tone, count }))).toEqual([
       { id: 'billing-pastDue', tone: 'destructive', count: 2 },
-      { id: 'billing-held', tone: 'warning', count: 4 },
-      { id: 'billing-pushFailures', tone: 'destructive', count: 1 },
+      { id: 'billing-overdue', tone: 'destructive', count: 3 },
     ]);
     expect(lines[0].title).toBe(
       'Pages.Dashboard.attention.lines.billing.pastDue {"count":2}',
     );
-    expect(lines[0].action?.to).toBe('/invoices');
+    expect(lines.map((line) => line.action)).toMatchObject([
+      { search: { signal: 'pastDue' }, to: '/customers/instances' },
+      { search: { view: 'overdue' }, to: '/invoices' },
+    ]);
+  });
+});
+
+describe('the customers attention, with cards about to expire', () => {
+  it('says how many, after what is already late', () => {
+    const lines = buildCustomersAttention(
+      summaryWith({}),
+      t,
+      'en',
+      health({ overdueInvoices: 1, paymentMethodsExpiring30d: 2 }),
+    );
+
+    expect(lines.map(({ count, id, tone }) => [id, tone, count])).toEqual([
+      ['billing-overdue', 'destructive', 1],
+      ['cardsExpiring', 'warning', 2],
+    ]);
+  });
+});
+
+describe('what the customers view checked and found quiet', () => {
+  const PAYMENTS = 'Pages.Dashboard.attention.checks.latePayments';
+  const CARDS = 'Pages.Dashboard.attention.checks.cardsExpiring';
+
+  it.each([
+    ['nothing wrong', health(), [PAYMENTS, CARDS]],
+    // One check that found something does not hide that the other ran.
+    ['a card expiring', health({ paymentMethodsExpiring30d: 1 }), [PAYMENTS]],
+    ['a late invoice', health({ overdueInvoices: 1 }), [CARDS]],
+    ['no read of billing', undefined, []],
+  ])('with %s', (_label, read, labels) => {
+    expect(customersQuietChecks(summaryWith({}), t, read)).toEqual(labels);
   });
 });
 

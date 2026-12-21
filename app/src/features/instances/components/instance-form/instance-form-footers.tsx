@@ -1,12 +1,10 @@
 import { StepNextButton } from '@/components/form/step-next-button';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from 'react-i18next';
-import type { Instance } from '@/api-client';
 import { useStackedFormDialogClose } from '@/functionals/stacked-form-dialog';
 import { StepStackPrevious, useStepStack } from '@/functionals/step-stack';
 import {
   instanceCreationDetailsFormSchema,
-  instanceDetailsFormSchema,
   type InstanceFormValues,
   instanceLicenseFormSchema,
 } from '../../utils/instance-form.shared';
@@ -41,14 +39,7 @@ const StepStackPreviousButton = () => {
   );
 };
 
-export function InstanceDetailsStepFooter({
-  form,
-  withSlug = false,
-}: {
-  form: any;
-  /** The slug is asked on this step: the creation form. */
-  withSlug?: boolean;
-}) {
+export function InstanceDetailsStepFooter({ form }: { form: any }) {
   const { t } = useTranslation();
   // The first step has no Previous: its way out is Cancel, as in every other
   // form dialog.
@@ -65,17 +56,13 @@ export function InstanceDetailsStepFooter({
         selector={(state: { values: InstanceFormValues }) => state}
       >
         {(state: { values: InstanceFormValues }) => {
-          const details = {
+          // The slug is asked on this step too, which the name fills in.
+          const validationResult = instanceCreationDetailsFormSchema.safeParse({
             name: state.values.name,
             description: state.values.description,
             customerId: state.values.customerId,
-          };
-          const validationResult = withSlug
-            ? instanceCreationDetailsFormSchema.safeParse({
-                ...details,
-                slug: state.values.slug,
-              })
-            : instanceDetailsFormSchema.safeParse(details);
+            slug: state.values.slug,
+          });
           return (
             <ValidatedStepNextButton
               label={t('Common.next', 'Next')}
@@ -121,12 +108,10 @@ export function InstanceDeploymentStepFooter({
   form,
   formId,
   hasMetadataStep,
-  instance,
 }: {
   form: any;
   formId: string;
   hasMetadataStep: boolean;
-  instance?: Instance;
 }) {
   const { t } = useTranslation();
 
@@ -139,7 +124,7 @@ export function InstanceDeploymentStepFooter({
           disabled={false}
         />
       ) : (
-        <InstanceSubmitButton form={form} formId={formId} instance={instance} />
+        <InstanceSubmitButton form={form} formId={formId} />
       )}
     </>
   );
@@ -148,39 +133,25 @@ export function InstanceDeploymentStepFooter({
 export function InstanceMetadataStepFooter({
   form,
   formId,
-  instance,
 }: {
   form: any;
   formId: string;
-  instance?: Instance;
 }) {
   return (
     <>
       <StepStackPreviousButton />
-      <InstanceSubmitButton form={form} formId={formId} instance={instance} />
+      <InstanceSubmitButton form={form} formId={formId} />
     </>
   );
 }
 
-function InstanceSubmitButton({
-  form,
-  formId,
-  instance,
-}: {
-  form: any;
-  formId: string;
-  instance?: Instance;
-}) {
+function InstanceSubmitButton({ form, formId }: { form: any; formId: string }) {
   const { t } = useTranslation();
 
   return (
     <form.SubmitButton
       form={formId}
-      label={
-        instance
-          ? t('Pages.Customers.Instances.Mutation.Form.updateButton')
-          : t('Pages.Customers.Instances.Mutation.Form.createButton')
-      }
+      label={t('Pages.Customers.Instances.Mutation.Form.createButton')}
     />
   );
 }

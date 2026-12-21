@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import type { ComponentProps, ReactNode } from 'react';
@@ -9,6 +9,7 @@ import type { ModelWritable } from '@/api-client';
 import { createDevMockConfig } from '@/e2e/msw/dev-world';
 import { createMockHandlers, undeclaredApiRequest } from '@/e2e/msw/handlers';
 import { configureApiClient } from '@/lib/api/configure-api-client';
+import { AiNavigationProvider, modelsQueryOptions } from '@/domains/ai-credits';
 import { grantedScopesQueryKey } from '@/lib/granted-scopes';
 import en from '@/lib/i18n/locales/en';
 import fr from '@/lib/i18n/locales/fr';
@@ -42,7 +43,7 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
 });
 
-function renderList(scopes: readonly string[] | null = null) {
+function renderList(scopes: readonly string[] | null = null, context = {}) {
   server.use(...createMockHandlers(createDevMockConfig(), 'off', undefined, true), undeclaredApiRequest);
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY }, mutations: { retry: false } },
@@ -51,22 +52,33 @@ function renderList(scopes: readonly string[] | null = null) {
   client.setQueryData(grantedScopesQueryKey, scopes);
   render(
     <QueryClientProvider client={client}>
-      <ModelsPage />
+      <AiNavigationProvider context={context}>
+        <ModelsPage />
+      </AiNavigationProvider>
     </QueryClientProvider>,
   );
+
+  return client;
 }
 
 /** The table row of a model, by its slug: searched for, since the list is paged by ten. */
 async function rowOf(slug: string) {
   const table = await screen.findByRole('table');
-  fireEvent.change(screen.getByLabelText(en.AI.Models.search), { target: { value: slug } });
+  fireEvent.change(screen.getByPlaceholderText(en.AI.Models.searchPlaceholder), { target: { value: slug } });
   await waitFor(() => expect(within(table).getByText(slug)).toBeInTheDocument());
 
   return within(table).getByText(slug).closest('tr') as HTMLElement;
 }
 
+/** Runs a change of the query cache and lets the page draw it: its observers are told in a later task. */
+const drawn = (change: () => unknown) =>
+  act(async () => {
+    await change();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+
 const clearSearch = () =>
-  fireEvent.change(screen.getByLabelText(en.AI.Models.search), { target: { value: '' } });
+  fireEvent.change(screen.getByPlaceholderText(en.AI.Models.searchPlaceholder), { target: { value: '' } });
 
 const T = en.AI.Models;
 
@@ -84,7 +96,7 @@ describe('the columns of the model list', () => {
     await i18n.changeLanguage('fr');
     renderList();
     const table = await screen.findByRole('table');
-    fireEvent.change(screen.getByLabelText(fr.AI.Models.search), { target: { value: 'gemini-2-5-flash-lite' } });
+    fireEvent.change(screen.getByPlaceholderText(fr.AI.Models.searchPlaceholder), { target: { value: 'gemini-2-5-flash-lite' } });
 
     await waitFor(() =>
       expect(within(table).getByText('0,1 $ en entrée · 0,4 $ en sortie / 1 M de jetons')).toBeInTheDocument(),
@@ -114,23 +126,105 @@ describe('the columns of the model list', () => {
     expect(sonnet).not.toHaveTextContent('No rule');
   });
 
-  it('filters by status, together with the search', async () => {
+  it('hides the archived models, together with the search', async () => {
     renderList();
-    await rowOf('voyage-3');
+    await rowOf('whisper-large-v3');
+
+    await userEvent.click(screen.getByRole('button', { name: en.AI.Pricing.toolbar.hideArchived }));
+    await waitFor(() => expect(within(screen.getByRole('table')).queryByText('whisper-large-v3')).toBeNull());
+    expect(await rowOf('voyage-3')).toHaveTextContent(en.AI.enums.ACTIVE);
+
     clearSearch();
+    await userEvent.click(screen.getByRole('button', { name: en.AI.Pricing.toolbar.allStatuses }));
+    expect(await rowOf('whisper-large-v3')).toHaveTextContent(en.AI.enums.ARCHIVED);
+  });
+});
 
-    await userEvent.click(screen.getByRole('combobox', { name: en.AI.status }));
-    await userEvent.click(await screen.findByRole('option', { name: en.AI.enums.ARCHIVED }));
+describe('the toolbar of the model list', () => {
+  const addFilter = async (field: string, value: string) => {
+    const user = userEvent.setup();
+    await user.click(screen.queryByRole('button', { name: 'Add filter' }) ?? screen.getByRole('button', { name: 'Filter' }));
+    await user.click(await screen.findByRole('option', { name: field }));
+    await user.click(await screen.findByRole('option', { name: value }));
+    await user.keyboard('{Escape}');
+  };
+  const slugs = () =>
+    within(screen.getByRole('table', { hidden: true }))
+      .getAllByRole('button', { hidden: true, name: /^Delete / })
+      .map((button) => button.getAttribute('aria-label') ?? button.textContent);
 
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('1 of 13 models'));
-    expect(within(screen.getByRole('table')).getByText('whisper-large-v3')).toBeInTheDocument();
-    expect(within(screen.getByRole('table')).queryByText('voyage-3')).toBeNull();
+  it('filters by vendor and by modality, and keeps the filters when the archived models are hidden', async () => {
+    renderList();
+    await screen.findByRole('table');
+    await addFilter(en.AI.modality, en.AI.enums.AUDIO);
+    await waitFor(() => expect(slugs()).toEqual(['Delete GPT-4o Transcribe', 'Delete Whisper large v3']));
+
+    await userEvent.click(screen.getByRole('button', { name: en.AI.Pricing.toolbar.hideArchived }));
+    await waitFor(() => expect(slugs()).toEqual(['Delete GPT-4o Transcribe']));
+
+    await addFilter(en.AI.vendor, 'Anthropic');
+    expect(await screen.findByText(T.noMatches)).toBeInTheDocument();
+  });
+
+  it('filters on one status', async () => {
+    renderList();
+    await screen.findByRole('table');
+    await addFilter(en.AI.status, en.AI.enums.DEPRECATED);
+
+    await waitFor(() => expect(slugs()).toEqual(['Delete GPT Image 1']));
+  });
+
+  it('keeps the list and its search when a refetch fails', async () => {
+    const client = renderList();
+    await rowOf('voyage-3');
+    const { handleListModels } = await import('@/api-client/msw.gen');
+    const { HttpResponse } = await import('msw/http');
+    server.use(handleListModels(() => HttpResponse.json({ status: 500, title: 'Down', type: 'about:blank' }, { status: 500 })));
+    const search = screen.getByPlaceholderText(T.searchPlaceholder);
+    await drawn(() => client.refetchQueries({ queryKey: modelsQueryOptions.queryKey }));
+
+    expect(client.getQueryState(modelsQueryOptions.queryKey)?.status).toBe('error');
+    expect(search).toBeInTheDocument();
+    expect(search).toHaveValue('voyage-3');
+    expect(within(screen.getByRole('table')).getByText('voyage-3')).toBeInTheDocument();
+  });
+
+  it('opens a new model with the entitlement the list was opened from', async () => {
+    renderList(null, { entitlementSlug: 'ai-credits', licenseSlug: 'pro-v2' });
+
+    expect(await screen.findByRole('link', { name: T.new })).toHaveAttribute(
+      'href',
+      '/ai/models/new?entitlementSlug=ai-credits&licenseSlug=pro-v2',
+    );
   });
 });
 
 describe('deleting a model', () => {
   const press = async (slug: string, name: string) =>
     fireEvent.click(await within(await rowOf(slug)).findByRole('button', { name }));
+
+  it('gives the focus back to the button of the row when the dialog is dismissed', async () => {
+    renderList();
+    const opener = await within(await rowOf('voyage-3')).findByRole('button', { name: 'Delete Voyage 3' });
+    const user = userEvent.setup();
+    opener.focus();
+    await user.keyboard('{Enter}');
+    await screen.findByRole('alertdialog');
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(opener).toHaveFocus());
+  });
+
+  it('keeps the focus on a row when the access to the AI pages is read again', async () => {
+    const client = renderList();
+    const button = await within(await rowOf('voyage-3')).findByRole('button', { name: 'Delete Voyage 3' });
+    button.focus();
+    await drawn(() => setAiAccessInputsForTest(client, { capability: true, flag: true }));
+
+    expect(button).toBeInTheDocument();
+    expect(button).toHaveFocus();
+  });
 
   it('deletes a model no rule names, after the usual confirmation', async () => {
     renderList();

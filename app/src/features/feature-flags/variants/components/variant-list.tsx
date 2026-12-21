@@ -136,9 +136,9 @@ export function VariantList({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-lg font-semibold">
+          <h2 className="text-lg font-semibold">
             {t('Features.Variants.List.title')}
-          </h3>
+          </h2>
           <p className="text-sm text-muted-foreground">
             {t('Features.Variants.List.description')}
           </p>

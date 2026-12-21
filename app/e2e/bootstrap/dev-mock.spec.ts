@@ -439,15 +439,15 @@ test('dev:mock serves the settings of a family and an entitlement on the billing
     dialog.getByRole('textbox', { name: /^Trial reminder/ }),
   ).toHaveValue('5');
 
-  // The reports an organization exports are counted per billing period, which is read-only.
-  await page.goto('/catalog/entitlements/report-exports?mode=configure');
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(
-    page.locator('[data-field-name="resetAnchor"]').getByRole('combobox'),
-  ).toContainText('Billing date');
-  await expect(
-    page.getByTestId('reset-anchor-billing-period-hint'),
-  ).toBeVisible();
+  // The reports an organization exports are counted per billing period, which is fixed once set:
+  // the page of the entitlement shows it as plain text, with no editor of the usage reset.
+  await page.goto('/catalog/entitlements/report-exports');
+  const general = page
+    .locator('main [data-slot="card"]')
+    .filter({ hasText: 'General Information' });
+  await expect(general).toContainText('Window aligned on');
+  await expect(general).toContainText('Billing date');
+  await expect(general.getByTitle('Edit usage reset')).toHaveCount(0);
 
   expect(errors).toEqual([]);
 });

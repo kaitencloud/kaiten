@@ -202,6 +202,46 @@ func (q *Queries) CompleteCheckoutSession(ctx context.Context, arg CompleteCheck
 	return i, err
 }
 
+const countStarterInstancesByOwner = `-- name: CountStarterInstancesByOwner :one
+WITH owned_instances AS (
+    SELECT i.id
+    FROM instance i
+    WHERE i.organization_id = $2::uuid
+      AND (i.metadata->>'owner') IS NOT NULL
+      AND lower(i.metadata->>'owner') = lower($3::text)
+    UNION
+    SELECT i.id
+    FROM checkout_session cs
+    JOIN instance i ON i.id = cs.instance_id AND i.organization_id = cs.organization_id
+    WHERE cs.organization_id = $2::uuid
+      AND lower(cs.email) = lower($3::text)
+      AND cs.status = 'COMPLETED'
+      AND nullif(i.metadata->>'owner', '') IS NULL
+)
+SELECT count(*)
+FROM owned_instances o
+JOIN instance i ON i.id = o.id
+JOIN license l ON l.id = i.license_id AND l.organization_id = i.organization_id
+JOIN license_family f ON f.id = l.family_id AND f.organization_id = i.organization_id
+WHERE f.slug = $1::text AND l.pricing_type = 'FREE'
+`
+
+type CountStarterInstancesByOwnerParams struct {
+	FamilySlug     string    `json:"family_slug"`
+	OrganizationID uuid.UUID `json:"organization_id"`
+	Email          string    `json:"email"`
+}
+
+// Before onboarding writes the owner to the instance, a completed checkout
+// reserves the slot. Afterwards the instance is authoritative, including
+// after checkout-session retention removes the session or the owner changes.
+func (q *Queries) CountStarterInstancesByOwner(ctx context.Context, arg CountStarterInstancesByOwnerParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countStarterInstancesByOwner, arg.FamilySlug, arg.OrganizationID, arg.Email)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const expireCheckoutSession = `-- name: ExpireCheckoutSession :exec
 WITH closing AS MATERIALIZED (
   SELECT date_trunc('milliseconds', clock_timestamp() AT TIME ZONE 'UTC') AS instant
@@ -674,6 +714,20 @@ func (q *Queries) LockCheckoutSession(ctx context.Context, arg LockCheckoutSessi
 		&i.CustomerName,
 	)
 	return i, err
+}
+
+const lockStarterOwner = `-- name: LockStarterOwner :exec
+SELECT pg_advisory_xact_lock(hashtextextended('checkout-starter-owner:' || $1::uuid::text || ':' || lower($2::text), 0))
+`
+
+type LockStarterOwnerParams struct {
+	OrganizationID uuid.UUID `json:"organization_id"`
+	Email          string    `json:"email"`
+}
+
+func (q *Queries) LockStarterOwner(ctx context.Context, arg LockStarterOwnerParams) error {
+	_, err := q.db.Exec(ctx, lockStarterOwner, arg.OrganizationID, arg.Email)
+	return err
 }
 
 const lockTrialEmail = `-- name: LockTrialEmail :exec

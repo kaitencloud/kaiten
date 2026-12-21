@@ -3,12 +3,10 @@ import { server } from '@/__tests__/msw-server';
 import type { Customer, License } from '@/api-client';
 import {
   handleCreateInstance,
-  handleGetInstance,
   handleGetLicenses,
   handleListCustomers,
   handleListDeploymentZones,
   handlePatchInstance,
-  handleUpdateInstance,
 } from '@/api-client/msw.gen';
 import { graphqlOperationHandler } from '@/e2e/msw/handler-factory';
 
@@ -28,7 +26,7 @@ export const growth = {
 
 export type Write =
   | { op: 'create'; body: unknown }
-  | { op: 'patch' | 'update'; instanceSlug: string; body: unknown };
+  | { op: 'patch'; instanceSlug: string; body: unknown };
 
 /**
  * Serves what the form reads -- the customers, licenses and deployment zones
@@ -37,16 +35,12 @@ export type Write =
  * body each one carried. Counts the reads of the customer list as well.
  */
 export function serveInstanceApi() {
-  // `stored` is the instance as the API holds it: an update reads it again before
-  // it writes.
   const api = {
     customerListReads: 0,
-    stored: undefined as unknown,
     writes: [] as Write[],
   };
 
   server.use(
-    handleGetInstance(() => HttpResponse.json(api.stored as never)),
     handleListCustomers(() => {
       api.customerListReads += 1;
       return HttpResponse.json({ hasMore: false, items: [customer] });
@@ -67,14 +61,6 @@ export function serveInstanceApi() {
         { integrations: {}, slug: 'acme-instance' },
         { status: 201 },
       );
-    }),
-    handleUpdateInstance(async ({ params, request }) => {
-      api.writes.push({
-        op: 'update',
-        instanceSlug: params.instanceSlug,
-        body: await request.json(),
-      });
-      return new HttpResponse(null, { status: 204 });
     }),
     handlePatchInstance(async ({ params, request }) => {
       api.writes.push({

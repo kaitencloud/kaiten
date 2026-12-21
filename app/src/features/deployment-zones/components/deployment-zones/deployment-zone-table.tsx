@@ -24,7 +24,6 @@ type DeploymentZoneTableProps = {
   releaseById: Map<string, ReleaseManagementOverviewRelease>;
   releases: Release[];
   relationsByZoneId: Map<string, DeploymentZoneRelations>;
-  onEdit: (zone: DeploymentZone) => void;
   onDeploy: (zone: DeploymentZone) => void;
   onClickNew?: () => void;
 };
@@ -39,7 +38,6 @@ export function DeploymentZoneTable({
   releaseById,
   releases,
   relationsByZoneId,
-  onEdit,
   onDeploy,
   onClickNew,
 }: DeploymentZoneTableProps) {
@@ -76,7 +74,6 @@ export function DeploymentZoneTable({
         relationsByZoneId,
         releaseById,
         releases,
-        onEdit,
         onDeploy,
         metadataFields,
         showExtraMetadata,
@@ -86,7 +83,6 @@ export function DeploymentZoneTable({
       relationsByZoneId,
       releaseById,
       releases,
-      onEdit,
       onDeploy,
       metadataFields,
       showExtraMetadata,

@@ -30,8 +30,6 @@ import { AddonFormFields, type AddonFormMode } from './addon-form-fields';
 import { addonRecovery } from './addon-recovery';
 
 type AddonFormDialogProps = {
-  /** The version being edited; a new one when left out. */
-  addon?: Addon;
   /** The family a new version joins; a new family when left out. */
   family?: AddonFamily;
   /**
@@ -44,7 +42,6 @@ type AddonFormDialogProps = {
 };
 
 function AddonForm({
-  addon,
   family,
   mode,
   onClose,
@@ -58,25 +55,22 @@ function AddonForm({
   const formId = useId();
   const navigate = useNavigate();
   const { failure, form } = useAddonForm({
-    addon,
     base: family ? getFamilyHead(family) : undefined,
     familySlug: family?.slug,
     onSaved,
-    recovery: mode === 'edit' ? undefined : recovery,
+    recovery,
   });
   const { focusRef } = useFormRecoveryForm(recovery, form);
 
   // A deliberate abandon of a creation: the entries go, and a toast brings them back.
   const cancel = () => {
-    if (mode !== 'edit') {
-      recovery.discard({
-        undo: () =>
-          void navigate({
-            search: family ? { family: family.slug } : {},
-            to: '/catalog/addons/new',
-          }),
-      });
-    }
+    recovery.discard({
+      undo: () =>
+        void navigate({
+          search: family ? { family: family.slug } : {},
+          to: '/catalog/addons/new',
+        }),
+    });
     onClose();
   };
 
@@ -92,13 +86,9 @@ function AddonForm({
             {t('Common.cancel')}
           </Button>
           <form.SubmitButton
-            allowPristine={mode !== 'edit'}
+            allowPristine
             form={formId}
-            label={t(
-              mode === 'edit'
-                ? 'Pages.Addons.Form.updateButton'
-                : 'Pages.Addons.Form.createButton',
-            )}
+            label={t('Pages.Addons.Form.createButton')}
           />
         </StackedFormDialogFooter>
         <StackedFormDialogPanel>
@@ -146,17 +136,9 @@ type Translate = ReturnType<typeof useTranslation>['t'];
 function getDialogText(
   t: Translate,
   mode: AddonFormMode,
-  { addon, family }: Pick<AddonFormDialogProps, 'addon' | 'family'>,
+  family: AddonFamily | undefined,
 ) {
   switch (mode) {
-    case 'edit':
-      return {
-        description: t('Pages.Addons.Form.descriptionEdit', {
-          name: addon?.name,
-          version: addon?.version,
-        }),
-        title: t('Pages.Addons.Form.titleUpdate'),
-      };
     case 'version':
       return {
         description: t('Pages.Addons.Form.descriptionNewVersion'),
@@ -173,35 +155,31 @@ function getDialogText(
 }
 
 /**
- * The dialog an add-on version is created or edited in, which the URL opens: a new
- * family (`/catalog/addons/new`), the next version of one (`/catalog/addons/new?family=<slug>`) or the
- * edit of a version (`?mode=configure` on its page). A new version starts from
- * nothing the previous one had: the API copies no grant, no price and no license, and
- * the dialog says so.
+ * The dialog an add-on version is created in, which the URL opens: a new family
+ * (`/catalog/addons/new`) or the next version of one (`/catalog/addons/new?family=<slug>`).
+ * A new version starts from nothing the previous one had: the API copies no grant, no
+ * price and no license, and the dialog says so. An existing version is not edited
+ * here: its values are edited in place on its page (`AddonDetailsCard`).
  */
 export function AddonFormDialog({
-  addon,
   family,
   onClose,
   onSaved,
 }: AddonFormDialogProps) {
   const { t } = useTranslation();
-  const update = useBillingFeatureAccess('addons.update', 'addons');
   const create = useBillingFeatureAccess('addons.create', 'addons');
-  const mode: AddonFormMode = addon ? 'edit' : family ? 'version' : 'family';
-  const text = getDialogText(t, mode, { addon, family });
+  const mode: AddonFormMode = family ? 'version' : 'family';
+  const text = getDialogText(t, mode, family);
 
-  // The dialog is opened by a link (`?mode=configure`, `/new`) and by its address: for a
-  // session that may not write add-ons the link is inert and there is no dialog to open.
-  const access = mode === 'edit' ? update : create;
-  useLeaveRestrictedDialog(access, onClose);
-  if (!access.allowed) {
+  // The dialog is opened by a link (`/new`) and by its address: for a session that may
+  // not create add-ons the link is inert and there is no dialog to open.
+  useLeaveRestrictedDialog(create, onClose);
+  if (!create.allowed) {
     return null;
   }
 
   return (
     <AddonFormDialogContent
-      addon={addon}
       family={family}
       mode={mode}
       onClose={onClose}
@@ -212,14 +190,13 @@ export function AddonFormDialog({
 }
 
 /**
- * The dialog of a session that may write add-ons. What a creation typed and did not
- * send is offered back on the next visit, for the same family; the edit of a version
- * keeps nothing. The door freezes at its mount whether it is on, so it is opened once
- * the access is known, and the dialog opens once the device was read, so that its
- * first focus lands on the offer when there is one.
+ * The dialog of a session that may create add-ons. What a creation typed and did not
+ * send is offered back on the next visit, for the same family. The door freezes at its
+ * mount whether it is on, so it is opened once the access is known, and the dialog
+ * opens once the device was read, so that its first focus lands on the offer when
+ * there is one.
  */
 function AddonFormDialogContent({
-  addon,
   family,
   mode,
   onClose,
@@ -231,7 +208,7 @@ function AddonFormDialogContent({
 }) {
   const recovery = useFormRecovery(addonRecovery, {
     context: family ? `family:${family.slug}` : '',
-    enabled: mode !== 'edit',
+    enabled: true,
     pristine: initialAddonFormValues(
       family ? getFamilyHead(family) : undefined,
     ),
@@ -252,7 +229,6 @@ function AddonFormDialogContent({
       <FormRecoveryAnnouncer recovery={recovery} />
       <AddonForm
         key={recovery.sessionKey}
-        addon={addon}
         family={family}
         mode={mode}
         onClose={onClose}

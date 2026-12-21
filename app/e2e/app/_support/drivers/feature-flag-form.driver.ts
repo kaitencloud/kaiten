@@ -70,28 +70,8 @@ export class FeatureFlagFormDriver {
   }
 
   // --- Edit tabs ------------------------------------------------------------
-
-  async fillGeneral(values: FeatureFlagGeneralValues) {
-    await this.openTab('Basic Information');
-
-    if (values.name !== undefined) {
-      await this.activeTabPanel()
-        .getByLabel('Name', { exact: true })
-        .fill(values.name);
-    }
-
-    if (values.description !== undefined) {
-      await this.activeTabPanel()
-        .getByLabel('Description', { exact: true })
-        .fill(values.description);
-    }
-
-    if (values.slug !== undefined) {
-      await this.activeTabPanel()
-        .getByLabel('Slug', { exact: true })
-        .fill(values.slug);
-    }
-  }
+  // Edit mode (`?mode=configure`) holds the variants, the default strategy and
+  // the targeting rules; the rest of a flag is edited in place on its page.
 
   async chooseDefaultVariant(variantName: string) {
     await this.openTab('Default Variant');

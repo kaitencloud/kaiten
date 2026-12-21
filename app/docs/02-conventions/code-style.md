@@ -59,12 +59,19 @@ new code follows it.
 ```tsx
 // app/src/features/connectors/components/connectors-index.tsx (abridged)
 function renderCard(connector: ConnectorMeta) {
+  const onPrimary = primaryHandler(connector);
   return (
     <ConnectorCard
       key={connector.id}
       connector={connector}
-      onPrimary={primaryHandler(connector)}
-    />
+      description={t(connector.note ?? connector.tagline)}
+      name={connector.name}
+      status={connector.status}
+    >
+      <Button disabled={!onPrimary} onClick={onPrimary} size="sm">
+        {t('Pages.Integrations.Connectors.Card.connect')}
+      </Button>
+    </ConnectorCard>
   );
 }
 

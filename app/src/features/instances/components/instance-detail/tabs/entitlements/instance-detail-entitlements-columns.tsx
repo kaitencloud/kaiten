@@ -3,14 +3,10 @@ import { Link } from '@tanstack/react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EntityIcon } from '@/components/ui/icon';
-import { CheckCircle, History, XCircle } from 'lucide-react';
-import { useMemo } from 'react';
+import { History } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  getUsageStatus,
-  UsageMeter,
-  UsageStatusBadge,
-} from '@/domains/entitlement-usage';
+import { getUsageStatus, UsageStatusBadge } from '@/domains/entitlement-usage';
 import type { ColumnDef } from '@/functionals/table';
 import { formatUsageWindowBound } from '@/lib/detail';
 import { isCombinedRow } from '../../../../utils/combined-usage';
@@ -21,7 +17,7 @@ import {
   EntitlementLimitFigure,
   SoftLimitHint,
 } from './entitlement-limit';
-import { EntitlementResourcesSummary } from './entitlement-resources-summary';
+import { buildUsageColumn } from './entitlements-usage-column';
 
 export type InstanceEntitlementRow = ReturnType<
   typeof useInstanceDetail
@@ -75,64 +71,6 @@ function buildTypeColumn(t: TranslateFn): EntitlementColumn {
         ) : null}
       </span>
     ),
-  };
-}
-
-function buildUsageColumn(
-  t: TranslateFn,
-  locale: string,
-  resources?: ResourcesColumnOptions,
-): EntitlementColumn {
-  return {
-    accessorKey: 'value',
-    header: t(
-      'Pages.Customers.Instances.Detail.entitlements.table.headers.usage',
-    ),
-    // A figure column, so flush right: the meters share one width and line up
-    // whatever the length of the number beside them.
-    meta: { cellClassName: 'text-right', headerClassName: 'text-right' },
-    cell: ({ row }) => {
-      if (row.original.entitlementType === 'BOOLEAN') {
-        return row.original.enabled ? (
-          <CheckCircle
-            role="img"
-            aria-label={t('Pages.EntitlementExceptions.enabled')}
-            className="ml-auto size-4 text-success-subtle-foreground"
-          />
-        ) : (
-          <XCircle
-            role="img"
-            aria-label={t('Pages.EntitlementExceptions.disabled')}
-            className="ml-auto size-4 text-muted-foreground"
-          />
-        );
-      }
-
-      if (row.original.entitlementType === 'CONFIG') {
-        return <span className="text-sm text-muted-foreground">-</span>;
-      }
-
-      return (
-        <div className="flex flex-col items-end gap-1">
-          <div className="flex items-center justify-end gap-2">
-            <span className="text-sm font-medium tabular-nums">
-              {row.original.value.toLocaleString(locale)}
-            </span>
-            <UsageMeter
-              className="w-16"
-              limitCapExceededOveragePercent={
-                row.original.limitCapExceededOveragePercent
-              }
-              size="sm"
-              threshold={row.original.threshold}
-              value={row.original.value}
-            />
-          </div>
-          {/* The figure of an entitlement that counts per resource is its highest counter. */}
-          <EntitlementResourcesSummary linkTo={resources} row={row.original} />
-        </div>
-      );
-    },
   };
 }
 
@@ -299,13 +237,16 @@ type EntitlementsColumnsOptions = {
    * session may not read it).
    */
   resources?: ResourcesColumnOptions;
+  now?: number;
 };
 
 export const useEntitlementsColumns = (
   locale: string,
-  { history, resources }: EntitlementsColumnsOptions = {},
+  { history, resources, now: nowProp }: EntitlementsColumnsOptions = {},
 ) => {
   const { t } = useTranslation();
+  const [clock] = useState(() => Date.now());
+  const now = nowProp ?? clock;
   const historySlug = history?.instanceSlug;
   const resourcesSlug = resources?.instanceSlug;
 
@@ -316,6 +257,7 @@ export const useEntitlementsColumns = (
       buildUsageColumn(
         t,
         locale,
+        now,
         resourcesSlug === undefined
           ? undefined
           : { instanceSlug: resourcesSlug },
@@ -327,6 +269,6 @@ export const useEntitlementsColumns = (
         ? []
         : [buildHistoryColumn(t, historySlug)]),
     ],
-    [historySlug, locale, resourcesSlug, t],
+    [historySlug, locale, now, resourcesSlug, t],
   );
 };

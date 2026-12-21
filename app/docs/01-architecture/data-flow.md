@@ -56,6 +56,10 @@ Notifications also arrive over a Server-Sent Events stream
 (`use-notification-stream` in `features/notifications`) that refreshes the
 notification queries.
 
+## Browser-computed usage outlook
+
+On an instance’s Entitlements & Usage tab, the usage list supplies effective limits and window bounds; the already loaded catalogue supplies warnings, aggregation and units. The browser computes a window-average pace for SUM/COUNT, with no extra pair read or audit event. It has no series or seasonality, and treats overwriting `behavior: set` reports as if they accumulated: the sentence says "at the present pace". The [entitlement usage domain](../../src/domains/entitlement-usage/README.md#projection) documents the eligibility guards and the [instance feature](../../src/features/instances/README.md#detail) documents the tab.
+
 ## Write path
 
 1. The user submits a form or clicks an action. A hook of the feature calls a

@@ -17,6 +17,30 @@ export class LicensesListDriver {
     ).toBeVisible();
   }
 
+  /** The switch of the views of the page (List, Matrix), in the toolbar. */
+  viewSwitch(): Locator {
+    return this.page.getByRole('group', {
+      name: /Licenses view|Affichage des licences/,
+    });
+  }
+
+  /** One button of the switch: `list` or `matrix`, in either language. */
+  viewButton(view: 'list' | 'matrix'): Locator {
+    return this.viewSwitch().getByRole('button', {
+      name: view === 'list' ? /^(List|Liste)$/ : /^(Matrix|Matrice)$/,
+    });
+  }
+
+  /** Opens the matrix from the list, by the switch of the views. */
+  async openMatrix() {
+    await this.viewButton('matrix').click();
+  }
+
+  /** Goes back to the list from the matrix, by the switch of the views. */
+  async openList() {
+    await this.viewButton('list').click();
+  }
+
   /** One family's accordion item, found by the name it is shown under. */
   family(name: string): Locator {
     return this.page

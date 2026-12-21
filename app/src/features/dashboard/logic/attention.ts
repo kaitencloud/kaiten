@@ -1,8 +1,17 @@
-// What the summary says needs attention, per view: the Customers builder, the
-// Integration builder and what both share (the line type, the paths a line
-// leads to, the labels of the checks).
-export { buildCustomersAttention } from './attention-customers';
+// What needs attention, per view: the builder of each, and what they share (the line
+// type, the paths a line leads to, the labels of the checks).
+export { billingQuietChecks, buildBillingAttention } from './attention-billing';
+export {
+  buildCustomersAttention,
+  customersQuietChecks,
+} from './attention-customers';
 export { buildIntegrationAttention } from './attention-integration';
+export {
+  buildOfferAttention,
+  flagsQuietChecks,
+  neverEvaluated,
+  offerQuietChecks,
+} from './attention-offer';
 export {
   type AttentionAction,
   type AttentionLine,
@@ -15,5 +24,4 @@ export {
   quietChecks,
   instanceEntitlementsPath,
   instancePath,
-  licensesEndingAtRisk,
 } from './attention-shared';

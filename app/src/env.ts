@@ -12,6 +12,8 @@ const runtimeEnv = {
     '${VITE_KAITEN_PLATFORM_PUBLISHABLE_KEY}',
   // oxlint-disable-next-line no-template-curly-in-string -- intentional envsubst placeholder replaced at container startup
   VITE_MCP_URL: '${VITE_MCP_URL}',
+  // oxlint-disable-next-line no-template-curly-in-string -- intentional envsubst placeholder replaced at container startup
+  VITE_MCP_OAUTH: '${VITE_MCP_OAUTH}',
 };
 
 // Only reached by a bare `pnpm dev`: the repo's `task app` derives VITE_API_URL
@@ -37,6 +39,16 @@ function resolveRuntimeValue(
     ? ''
     : runtimeValue.trim();
   return resolvedRuntimeValue || buildValue?.trim() || '';
+}
+
+// A switch set at container start or at build: on only when the resolved value
+// is exactly `true`. Unset, an unsubstituted placeholder or any other value
+// reads as off.
+export function resolveRuntimeFlag(
+  runtimeValue: string,
+  buildValue: string | undefined,
+): boolean {
+  return resolveRuntimeValue(runtimeValue, buildValue) === 'true';
 }
 
 export function resolveApiUrl(
@@ -93,12 +105,21 @@ export default {
     import.meta.env.VITE_KAITEN_PLATFORM_PUBLISHABLE_KEY,
   ),
   // Where this deployment serves the Kaiten MCP server to AI agents, such as
-  // `https://app.kaiten.sh/mcp`: the settings page shows it, to copy into a
-  // client. Never derived from API_URL: the API's gateway has no /mcp of its
+  // `https://app.kaiten.sh/mcp`: the MCP server page of the connectors shows
+  // it, to copy into a client. Never derived from API_URL: the API's gateway has no /mcp of its
   // own, and only a deployment that runs the server next to it has one to
   // give. Unset, the page says this deployment does not host it.
   MCP_URL: resolveRuntimeValue(
     runtimeEnv.VITE_MCP_URL,
     import.meta.env.VITE_MCP_URL,
   ).replace(/\/+$/, ''),
+  // Whether the gateway in front of this deployment's MCP server offers OAuth
+  // sign-in to MCP clients: a client given only the URL then opens a sign-in
+  // window and acts with the person's role. Never inferred from MCP_URL:
+  // serving the server and offering sign-in are two separate things. Unset,
+  // the MCP server page describes the service account token alone.
+  MCP_OAUTH: resolveRuntimeFlag(
+    runtimeEnv.VITE_MCP_OAUTH,
+    import.meta.env.VITE_MCP_OAUTH,
+  ),
 };

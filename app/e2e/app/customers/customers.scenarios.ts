@@ -65,6 +65,7 @@ const buildInstance = ({
   integrations: {},
   license: {
     id: licenseId,
+    lifecycleState: 'PUBLISHED',
     name: licenseName,
     type: licenseType,
   },

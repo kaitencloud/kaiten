@@ -356,6 +356,16 @@ export default {
     lastPage: 'Dernière page',
   },
   Functionals: {
+    InlineEdit: {
+      saved: 'Modification enregistrée : {{field}}',
+      saveHint: 'Entrée pour enregistrer',
+      saveHintMultiline: '{{modifier}} + Entrée pour enregistrer',
+      extendBy: 'Prolonger de',
+      plusOneMonth: '+1 mois',
+      plusOneYear: '+1 an',
+      dayCount_one: '{{count}} jour',
+      dayCount_other: '{{count}} jours',
+    },
     CelEditor: {
       checking: 'Vérification…',
       noIssues: 'Aucun problème',
@@ -590,16 +600,16 @@ export default {
   Pages: {
     Dashboard: {
       title: 'Tableau de bord',
+      loading: 'Chargement',
       subtitle: 'Vos clients sur Kaiten',
       tabs: {
         customers: 'Clients',
+        offer: 'Offre',
         integration: 'Intégration',
+        billing: 'Facturation',
       },
       range: {
         label: 'Période',
-        '7d': '7 jours',
-        '30d': '30 jours',
-        '90d': '90 jours',
         asOf: 'Au {{time}}',
         cut: {
           usageHistory_one:
@@ -631,8 +641,12 @@ export default {
         title: 'À traiter',
         customersDescription:
           "Ce que vos clients demandent comme décision aujourd'hui. Chaque ligne ouvre l'endroit où agir.",
+        offerDescription:
+          "Ce qui est à ranger dans votre offre. Chaque ligne ouvre l'endroit où agir.",
         integrationDescription:
           "Des vérifications de l'intégration, faites à la lecture. Chaque ligne ouvre l'endroit où agir.",
+        billingDescription:
+          'Ce qui est en retard, retenu ou décalé dans la facturation.',
         items_one: '{{count}} élément',
         items_other: '{{count}} éléments',
         allClear: 'Rien ne demande votre attention',
@@ -648,9 +662,18 @@ export default {
           instancesNotHealthy: 'statut des instances',
           licensesEnding30d: 'licences qui se terminent (30 j)',
           archivedVersions: 'versions archivées',
+          neverEvaluated: 'flags sans évaluation enregistrée',
           tokensExpiring30d: 'tokens qui expirent (30 j)',
           zonesBehind: 'zones en retard',
-          billing: 'santé de la facturation',
+          latePayments: 'paiements en retard',
+          cardsExpiring: 'cartes de paiement qui expirent (30 j)',
+          held: 'factures retenues',
+          pushFailures: 'factures refusées par le fournisseur de paiement',
+          overdue: 'factures en retard',
+          handoff: 'factures en attente de votre comptabilité',
+          mismatches: 'montants différents (30 j)',
+          closeBacklog: 'périodes non clôturées',
+          pastDue: 'abonnements en impayé',
         },
         lines: {
           limitReached: {
@@ -698,7 +721,7 @@ export default {
             action: 'Instances',
           },
           notHealthy: {
-            title: '{{instance}} de {{customer}} est {{status}}',
+            title: '{{instance}} de {{customer}} : {{status}}',
             detail: "Statut posé sur l'instance",
             action: "Ouvrir l'instance",
           },
@@ -715,6 +738,27 @@ export default {
             noDefault: "la famille n'a pas de version publiée par défaut",
             defaultIs: '{{name}} est la version par défaut',
             action: 'Changer de licence',
+          },
+          cardsExpiring: {
+            title_one: '{{count}} carte de paiement expire dans les 30 jours',
+            title_other:
+              '{{count}} cartes de paiement expirent dans les 30 jours',
+            detail:
+              "Dans la piste d'audit, cherchez « Moyen de paiement bientôt expiré »",
+            action: "Piste d'audit",
+          },
+          archivedVersion: {
+            title_one:
+              '{{license}} est archivée et {{count}} instance la fait tourner',
+            title_other:
+              '{{license}} est archivée et {{count}} instances la font tourner',
+            action: 'Ouvrir la licence',
+          },
+          neverEvaluated: {
+            title_one: "{{count}} flag activé n'a pas été évalué {{window}}",
+            title_other:
+              "{{count}} flags activés n'ont pas été évalués {{window}}",
+            action: 'Feature flags',
           },
           tokenExpiring: {
             title: 'Le token {{name}} expire {{when}}',
@@ -735,11 +779,45 @@ export default {
             held_one: '{{count}} facture est retenue',
             held_other: '{{count}} factures sont retenues',
             pushFailures_one:
-              '{{count}} facture que le prestataire de paiement refuse encore',
+              '{{count}} facture que le fournisseur de paiement refuse encore',
             pushFailures_other:
-              '{{count}} factures que le prestataire de paiement refuse encore',
-            detail: 'Depuis la santé de la facturation',
-            action: 'Factures',
+              '{{count}} factures que le fournisseur de paiement refuse encore',
+            handoff_one: '{{count}} facture attend votre comptabilité',
+            handoff_other: '{{count}} factures attendent votre comptabilité',
+            mismatches_one:
+              '{{count}} facture diffère de celle du fournisseur de paiement',
+            mismatches_other:
+              '{{count}} factures diffèrent de celles du fournisseur de paiement',
+            closeBacklog_one:
+              "{{count}} période est terminée et n'est pas clôturée",
+            closeBacklog_other:
+              '{{count}} périodes sont terminées et ne sont pas clôturées',
+            sync: {
+              failing: 'La synchronisation avec {{provider}} échoue',
+              partial:
+                'La dernière synchronisation avec {{provider}} a laissé des factures de côté',
+              lastSuccess: 'Dernière réussite {{ago}}',
+              neverSucceeded: "Elle n'a pas encore réussi",
+            },
+            oldest: {
+              pushFailures: 'La plus ancienne a échoué {{ago}}',
+              handoff: 'La plus ancienne a été émise {{ago}}',
+              closeBacklog: 'La plus ancienne était due {{ago}}',
+            },
+            details: {
+              pastDue: 'Le paiement est en retard',
+              overdue: 'Échéance dépassée, sans paiement',
+              held: "En attente d'une libération ou d'une recomposition",
+              pushFailures: "L'envoi a été tenté plusieurs fois",
+              handoff: 'À comptabiliser de votre côté',
+              mismatches: 'Sur les 30 derniers jours',
+              closeBacklog: "Aucune facture n'a encore été composée",
+            },
+            actions: {
+              invoices: 'Factures',
+              instances: 'Instances',
+              settings: 'Réglages',
+            },
           },
         },
       },
@@ -792,12 +870,6 @@ export default {
         noExpiry_one: '{{count}} sans expiration',
         noExpiry_other: '{{count}} sans expiration',
       },
-      standing: {
-        atLimit: 'À la limite',
-        watch: 'À surveiller',
-        healthy: 'Saine',
-        silent: 'Silencieuse',
-      },
       fleet: {
         title: 'Vos clients',
         description:
@@ -818,34 +890,22 @@ export default {
         empty:
           "Pas encore d'instance. Créez un client, puis une instance sous une licence, et ce tableau se remplit de ce que Kaiten enregistre.",
       },
-      signals: {
-        growthTitle: 'Signaux de croissance',
-        growthDescription: "Les clients qui ont dépassé ce qu'ils ont acheté.",
-        riskTitle: 'Signaux de risque',
-        riskDescription:
-          'Les clients qui pourraient ne pas rester le trimestre prochain.',
-        empty: 'Rien à signaler sur la période.',
-        upgrade: '{{customer}} · {{entitlement}} sur {{license}}',
-        upgradeDetail: '{{used}} sur {{max}} · {{instance}}',
-        archived: '{{customer}} · {{license}} est archivée',
-        archivedDetail: 'Version {{version}} · {{default}} · {{instance}}',
-        silent: '{{customer}} · {{instance}} est silencieuse',
-        ending: '{{customer}} · la licence se termine {{when}}',
-        endingDetail: "{{license}} · {{instance}} · pas d'abonnement",
-        rules: {
-          atLimit: 'Règle : à une limite ferme',
-          nearLimit: "Règle : au-dessus du seuil d'alerte",
-          archived: 'Règle : sur une version archivée',
-          silent: 'Règle : aucune activité {{window}}',
-          ending: 'Règle : licence qui se termine sans abonnement',
-        },
-        open: 'Ouvrir',
+      toWatch: {
+        title: 'Clients à surveiller',
+        description:
+          "Les clients où il y a quelque chose à faire ou à regarder, les plus urgents d'abord.",
+        viewAll: 'À surveiller',
+        more_one: '{{count}} autre client à surveiller',
+        more_other: '{{count}} autres clients à surveiller',
+        empty: 'Rien à signaler chez vos clients.',
+        unknown: 'Aucun signal connu chez vos clients.',
       },
       licenseMix: {
         title: 'Qui tourne sur quoi',
         description:
           'Instances par famille de licences et par version. Une famille sert sa version par défaut.',
         default: 'par défaut',
+        published: 'publiée',
         archived: 'archivée',
         draft: 'brouillon',
         instances_one: '{{count}} instance',
@@ -871,7 +931,7 @@ export default {
         empty: 'Aucune licence ne se termine sous 180 jours.',
       },
       billing: {
-        title: 'Facturation',
+        title: 'Ce mois-ci',
         description:
           'Ce que Kaiten a composé depuis le début du mois, et les abonnements derrière.',
         invoiced: '{{amount}} facturés',
@@ -880,6 +940,27 @@ export default {
         nothingInvoiced: 'Rien de facturé ce mois-ci.',
         subscriptions: 'Abonnements',
         viewAll: 'Factures',
+      },
+      invoicesToHandle: {
+        title: 'Factures à traiter',
+        description:
+          'En retard, retenues ou refusées par le fournisseur de paiement. Celles qui attendent depuis le plus longtemps en premier.',
+        due: 'échéance le {{date}}',
+        issued: 'émise le {{date}}',
+        composed: 'composée le {{date}}',
+        more_one: '{{count}} autre, depuis les lignes ci-dessus',
+        more_other: '{{count}} autres, depuis les lignes ci-dessus',
+        empty: "Aucune facture n'est en retard, retenue ou refusée.",
+      },
+      trials: {
+        title: 'Essais qui se terminent',
+        description:
+          "Les instances en essai, celles qui se terminent le plus tôt d'abord.",
+        stops: 'Ne continuera pas',
+        more_one: '{{count}} autre en essai',
+        more_other: '{{count}} autres en essai',
+        empty: 'Aucun essai en cours.',
+        unavailable: "Les abonnements n'ont pas pu être lus.",
       },
       usage: {
         title: "Reports d'usage par jour",
@@ -905,6 +986,22 @@ export default {
         disabled: 'désactivé',
         viewAll: 'Feature flags',
         empty: 'Pas encore de feature flag.',
+      },
+      flagsToReview: {
+        title: 'Flags à revoir',
+        description:
+          "Les flags où il reste quelque chose à nettoyer ou à corriger, les plus pressants d'abord.",
+        more_one: '{{count}} autre à revoir',
+        more_other: '{{count}} autres à revoir',
+        empty: 'Rien à nettoyer ni à corriger.',
+      },
+      rollouts: {
+        title: 'Rollouts',
+        description: 'Les rollouts par date en cours, puis ceux à venir.',
+        viewAll: 'Calendrier des rollouts',
+        more_one: '{{count}} autre rollout',
+        more_other: '{{count}} autres rollouts',
+        empty: "Aucun rollout par date n'est en cours ni prévu.",
       },
       zones: {
         title: 'Ce qui tourne où',
@@ -942,9 +1039,10 @@ export default {
       changes: {
         title: 'Changements récents',
         customersDescription:
-          'Licences, exceptions, bons et abonnements. La piste technique est sous Intégration.',
-        integrationDescription:
-          'Instances, releases, flags et tokens. La piste commerciale est sous Clients.',
+          'Clients, exceptions, codes promo et abonnements.',
+        offerDescription: 'Licences, droits, flags, add-ons et codes promo.',
+        integrationDescription: 'Instances, releases, flags et tokens.',
+        billingDescription: 'Factures, paiements et abonnements.',
         empty: 'Aucun changement enregistré pour le moment.',
         unavailable: "La piste d'audit n'a pas pu être lue.",
         system: 'Kaiten',
@@ -964,6 +1062,11 @@ export default {
         instances: 'Instances',
         checkoutSessions: 'Checkouts',
         hosts: 'Hôtes',
+      },
+      Views: {
+        label: 'Affichage des clients',
+        table: 'Tableau',
+        watch: 'À surveiller',
       },
       CheckoutSessions: {
         title: 'Checkouts',
@@ -1071,7 +1174,19 @@ export default {
         },
       },
       Detail: {
+        figures: {
+          instances: 'Instances',
+          nearestTerm: 'Fin de terme la plus proche',
+          noDate: 'Aucune date',
+          trialNext: 'Prochaine fin le {{date}}',
+          trialEnded: 'Terminée le {{date}}',
+        },
         editName: 'Modifier le nom',
+        inlineEdit: {
+          editExternalId: "Modifier l'identifiant externe",
+          editDomain: 'Modifier le domaine',
+          editBillingEmail: "Modifier l'e-mail de facturation",
+        },
         customerDetails: {
           title: 'Détails du client',
           description: 'Nom, lien CRM et dates d’audit.',
@@ -1218,12 +1333,76 @@ export default {
           updateButton: 'Mettre à jour le Client',
         },
       },
+      Watch: {
+        level: {
+          act: 'À traiter',
+          look: 'À regarder',
+          calm: 'Rien à signaler',
+          unknown: 'Aucun signal connu',
+        },
+        counts: {
+          label: 'Clients par niveau',
+          scope:
+            "Ces compteurs portent sur tous les clients, quelle que soit la recherche. Appuyer sur l'un réduit le tableau à ses clients.",
+          act_one: 'Client à traiter',
+          act_other: 'Clients à traiter',
+          look_one: 'Client à regarder',
+          look_other: 'Clients à regarder',
+          calm_one: 'Client sans signal',
+          calm_other: 'Clients sans signal',
+          unknown_one: 'Client sans signal connu',
+          unknown_other: 'Clients sans signal connu',
+        },
+        columns: {
+          customer: 'Client',
+          level: 'Niveau',
+          signals: 'Signaux',
+          status: 'Pire statut',
+          standing: 'Situation la plus grave',
+          term: 'Fin de terme la plus proche',
+          activity: 'Dernière activité',
+        },
+        instances_one: '{{count}} instance',
+        instances_other: '{{count}} instances',
+        instancesOf: 'Instances de {{name}}',
+        signal: {
+          incident: 'Incident',
+          atLimit: 'À la limite',
+          pastDue: 'Impayé',
+          termExpired: 'Terme échu',
+          degraded: 'Dégradée',
+          watch: 'À surveiller',
+          silent: 'Silencieuse',
+          termSoon: 'Terme sous 30 jours',
+          trial: 'Essai en cours',
+          archivedVersion: 'Version archivée',
+          noZone: 'Sans zone',
+        },
+        empty: 'Aucun client avec une instance pour le moment.',
+      },
       Instances: {
         title: 'Instances',
         subtitle: 'Instances déployées sur tous les clients',
         confirmDeleteTitle: 'Supprimer cette instance ?',
         confirmDeleteDescription:
           'Cette action supprimera définitivement {{name}} ainsi que toutes les données associées — historique d’utilisation, métriques rapportées et liens d’intégration. Cette action est irréversible.',
+        Signals: {
+          label: 'Instances à suivre',
+          scope:
+            "Ces compteurs portent sur toutes les instances de l'organisation, quels que soient les autres filtres de la liste : un compteur peut donc dépasser le nombre de lignes affichées. Appuyer sur l'un réduit la liste à ses instances.",
+          filters: {
+            term: 'Fin de terme',
+            trial: 'Essai en cours',
+            pastDue: 'Impayé',
+            standing: 'Situation',
+          },
+          termFacets: {
+            expired: 'Échu',
+            soon: 'Sous 30 jours',
+            later: 'Plus tard',
+            open: 'Sans date de fin',
+          },
+        },
         Table: {
           Columns: {
             name: 'Nom',
@@ -1234,6 +1413,11 @@ export default {
             status: 'Statut',
             billing: 'Facturation',
             lifecycleStage: 'Cycle de vie',
+            term: 'Fin de terme',
+            trialEnd: 'Fin d’essai',
+            nextDue: 'Prochaine échéance',
+            standing: 'Situation',
+            lastActivity: 'Dernière activité',
             metadata: 'Métadonnées',
             extraMetadata: 'Métadonnées hors schema',
             customerName: 'Nom du client',
@@ -1255,7 +1439,6 @@ export default {
         },
         Mutation: {
           titleNew: 'Nouvelle Instance',
-          titleUpdate: "Modifier l'Instance",
           deleteSuccess: 'Instance supprimée avec succès',
           Form: {
             mainTitle: 'Informations principales',
@@ -1308,13 +1491,9 @@ export default {
               finish: "Ouvrir l'instance",
             },
             createButton: "Créer l'Instance",
-            updateButton: "Mettre à jour l'Instance",
             createSuccess: 'Instance créée avec succès',
             updateSuccess: 'Instance mise à jour avec succès',
             updateError: "Erreur lors de la mise à jour de l'instance",
-            Frozen: {
-              openSubscription: 'Ouvrir l’abonnement',
-            },
           },
         },
         Deployment: {
@@ -1335,6 +1514,25 @@ export default {
         },
         Detail: {
           editName: 'Modifier le nom',
+          inlineEdit: {
+            nameTooShort: 'Utilisez au moins 3 caractères.',
+            descriptionInvalid: 'Cette description est trop longue.',
+            editDescription: 'Modifier la description',
+            addDescription: 'Ajouter une description',
+            descriptionPlaceholder: 'À quoi sert cette instance ?',
+            editCustomer: 'Changer de client',
+            editLifecycleStage: "Changer l'étape du cycle de vie",
+            editLicense: 'Changer de licence',
+            searchLicense: 'Rechercher une licence',
+            licenseChangeHint:
+              "L'instance reçoit aussitôt les droits de la nouvelle licence.",
+            editLicensePeriod: 'Modifier la période de licence',
+            licenseStart: 'Début',
+            licenseEnd: 'Fin',
+            editMetadataField: 'Modifier : {{field}}',
+            editMetadata: 'Modifier les métadonnées',
+            metadataSaved: 'Métadonnées enregistrées',
+          },
           Billing: {
             loading: 'Chargement de la facturation',
             NotSubscribed: {
@@ -2408,11 +2606,12 @@ export default {
     Licenses: {
       title: 'Licences',
       subtitle: 'Gérez les licences et les limites de droits',
+      Views: {
+        label: 'Affichage des licences',
+        list: 'Liste',
+        matrix: 'Matrice',
+      },
       Matrix: {
-        Tabs: {
-          list: 'Liste',
-          matrix: 'Matrice',
-        },
         region: 'Licences comparées, droit par droit',
         corner: 'Droit',
         group: '{{name}} · {{count}}',
@@ -2761,9 +2960,12 @@ export default {
       Commercial: {
         cardTitle: 'Conditions commerciales',
         cardDescription: 'Comment cette version est vendue.',
-        dialogTitle: 'Modifier les conditions commerciales',
-        dialogDescription:
-          'Comment {{name}}, version {{version}}, est vendue. Rien d’autre ne change dans la version.',
+        inlineEdit: {
+          editPricingType: 'Modifier le type de tarification',
+          editTrial: 'Modifier l’essai gratuit',
+          editPaymentMethod: 'Modifier le moyen de paiement',
+          editCtaUrl: 'Modifier l’URL d’appel à l’action',
+        },
         Fields: {
           pricingType: 'Type de tarification',
           trial: 'Essai gratuit',
@@ -2783,13 +2985,6 @@ export default {
           paymentNotRequired: 'Non requis',
         },
         Form: {
-          save: 'Enregistrer',
-          Labels: {
-            pricingType: 'Type de tarification',
-            trial: 'Durée de l’essai (jours)',
-            paymentMethod: 'Exiger un moyen de paiement à l’inscription',
-            ctaUrl: 'URL d’appel à l’action',
-          },
           Descriptions: {
             pricingType:
               'Une version gratuite ou payante peut être achetée en libre-service ; une version sur mesure envoie l’acheteur vers l’URL d’appel à l’action ou vers une conversation.',
@@ -2811,9 +3006,6 @@ export default {
             urlScheme: 'Saisissez une URL http ou https',
             urlLength: '2 048 caractères au plus',
           },
-        },
-        Toasts: {
-          updated: 'Conditions commerciales mises à jour',
         },
       },
       Prices: {
@@ -3648,6 +3840,15 @@ export default {
           fallback: {
             noDescription: 'Aucune description fournie.',
           },
+          inlineEdit: {
+            editName: 'Modifier le nom',
+            editType: 'Modifier le type',
+            editDescription: 'Modifier la description',
+            editMetadata: 'Modifier les métadonnées',
+            editMetadataField: 'Modifier {{field}}',
+            nameRequired: 'Saisissez un nom.',
+            descriptionRequired: 'Saisissez une description.',
+          },
           links: {
             openZone: 'Ouvrir la zone',
           },
@@ -3748,7 +3949,6 @@ export default {
       },
       Mutation: {
         titleNew: 'Nouveau Droit',
-        titleUpdate: 'Modifier le Droit',
         deleteSuccess: 'Droit supprimé avec succès',
         Form: {
           mainTitle: 'Informations principales',
@@ -3809,8 +4009,6 @@ export default {
               'Facultatif. Laissé vide, il est construit à partir du nom (minuscules, mots reliés par des tirets) suivi de 6 caractères aléatoires, ex. « {{example}} ». Il ne pourra plus être modifié.',
             slugSet:
               'Utilisé tel quel : lettres minuscules, chiffres et tirets (2 à 100 caractères), unique dans votre organisation. Il ne pourra plus être modifié.',
-            slugLocked:
-              'Défini à la création du droit, il ne peut plus changer.',
             description: 'Une description détaillée de ce que ce droit fournit',
             groups:
               'Associez ce droit à un ou plusieurs groupes pour le filtrage et le reporting.',
@@ -3819,8 +4017,6 @@ export default {
               "Comment plusieurs événements d'utilisation sont combinés",
             limitScope:
               "Un compteur par instance mesure l'instance entière face à la limite. Un compteur par ressource donne à chaque ressource de l'instance (un concurrent, une source, un projet) son propre compteur face à la même limite ; aucun prix ne peut le mesurer, et un droit combiné ne peut pas l'additionner. Ce choix ne pourra plus être modifié.",
-            limitScopeLocked:
-              'Défini à la création du droit, il ne peut plus changer.',
             limitScopeCombined:
               'Un droit combiné additionne des compteurs qui s’appliquent à l’instance entière : il compte donc lui aussi par instance.',
             icon: 'Choisissez une icône pour représenter ce droit',
@@ -3840,8 +4036,6 @@ export default {
               "L'agrégation « Dernier » ne conserve que la valeur la plus récente : elle ne peut pas être combinée à une remise à zéro périodique.",
             usageSource:
               "Calculé : votre code envoie l'usage et Kaiten replie chaque envoi. Combiné : la somme pondérée de l'usage d'autres droits, calculée à la lecture et pour l'affichage seulement. Ce choix ne peut plus changer ensuite.",
-            usageSourceLocked:
-              'Défini à la création du droit, il ne peut plus changer.',
             sources:
               "Les droits que celui-ci additionne, chacun avec un poids : une unité d'une source vaut ce nombre d'unités ici. Les poids n'ont pas à totaliser 1. Pour ne montrer qu'un seul chiffre aux clients, désactivez « Visible côté client » sur les sources et activez-le ici.",
             combinedWindow:
@@ -3930,7 +4124,6 @@ export default {
             viewList: 'Voir la liste',
           },
           createButton: 'Créer le Droit',
-          updateButton: 'Mettre à jour le Droit',
           createSuccess: 'Droit créé avec succès',
           updateSuccess: 'Droit mis à jour avec succès',
           sourceRow: 'Source {{position}}',
@@ -4021,8 +4214,22 @@ export default {
             },
           },
         },
-        buttons: {
-          edit: 'Modifier',
+        inlineEdit: {
+          editDescription: 'Modifier la description',
+          editUserFacing: 'Changer la visibilité',
+          editDisplayOrder: "Modifier l'ordre d'affichage",
+          editWarningThreshold: "Modifier le seuil d'alerte",
+          editGroups: 'Modifier les groupes',
+          editBaseUnit: "Modifier l'unité de base",
+          editSaleUnit: "Modifier l'unité de vente",
+          editResetPeriod: 'Modifier la remise à zéro',
+          editSources: 'Modifier les sources',
+          sourcesDialogTitle: 'Modifier les sources',
+          thresholdInvalid: 'Saisissez un nombre entier de 0 à 100.',
+          thresholdValue: '{{percent}} %',
+          thresholdOff: 'Désactivé',
+          resetPeriodOnce:
+            'La cadence et son alignement se définissent une seule fois et ne peuvent ensuite être ni modifiés ni retirés.',
         },
         iconDialog: {
           title: 'Choisir une icône',
@@ -4157,15 +4364,199 @@ export default {
       },
     },
     FeatureFlags: {
+      Calendar: {
+        disabledDefault:
+          'Flag désactivé : son rollout par défaut s’applique toujours',
+        view: 'Calendrier',
+        title: 'Calendrier des rollouts par date',
+        today: 'Aujourd’hui',
+        default: 'Rollout par défaut',
+        rule: '{{name}} · règle {{position}} sur {{count}}',
+        flagRule: 'Flag et règle',
+        standing: 'État et part',
+        disabled: 'Flag désactivé : la rampe ne s’applique pas',
+        states: {
+          running: 'En cours',
+          scheduled: 'Planifié',
+          complete: 'Terminé',
+        },
+        counts: {
+          running: 'En cours',
+          scheduled: 'À venir',
+          complete: 'Terminés',
+        },
+        countsLabel: 'Rollouts par date, selon leur état',
+        countsScope:
+          'Les compteurs incluent tous les rollouts par date, même ceux des flags désactivés, indépendamment de la recherche par nom et des filtres rapides.',
+        share: '{{from}} → {{to}}, {{percent}} aujourd’hui',
+        variants: 'Variantes : {{from}} → {{to}}',
+        dates: 'Début : {{from}}. Fin : {{to}} (UTC).',
+        halfway: '{{percent}} atteint le {{date}} (UTC).',
+        noHalfway:
+          'Cette rampe n’a pas de date unique à laquelle elle atteint {{percent}}.',
+        above_zero: 'Aucune règle au-dessus : cette rampe est lue la première.',
+        above_one:
+          '{{count}} règle au-dessus : une instance qu’elle sert d’abord n’entre pas dans la rampe.',
+        above_other:
+          '{{count}} règles au-dessus : une instance qu’elles servent d’abord n’entre pas dans la rampe.',
+        defaultDetails:
+          'Rollout par défaut : aucune condition propre ; il s’applique quand aucune règle de ciblage ne résout de variante.',
+        population:
+          'La part porte sur les clés de ciblage admises par la condition, pas sur le nombre ni l’identité des instances.',
+        vouchers:
+          'Un bon accordant une variante a priorité sur les règles de ciblage.',
+        condition: 'Condition : {{condition}}',
+        belowFull:
+          'La rampe s’arrête à {{percent}} ; juste après sa date de fin, tout le monde passe à {{variant}}.',
+        sameVariant:
+          'Les deux étapes servent la même variante : tout le monde la reçoit du début à la fin.',
+        falling:
+          'Rampe décroissante : la part de la variante de fin diminue entre les dates.',
+        reversed:
+          'La fin précède le début : tout le monde garde la variante de départ jusqu’au début, puis passe à la variante de fin.',
+        days: {
+          starts_zero: 'débute aujourd’hui',
+          starts_one: 'débute dans {{count}} jour',
+          starts_other: 'débute dans {{count}} jours',
+          ends_zero: 'fin aujourd’hui',
+          ends_one: 'fin dans {{count}} jour',
+          ends_other: 'fin dans {{count}} jours',
+          since_zero: 'terminé aujourd’hui',
+          since_one: 'terminé depuis {{count}} jour',
+          since_other: 'terminé depuis {{count}} jours',
+        },
+        summary_one: '{{count}} rollout par date affiché sur {{total}}',
+        summary_other: '{{count}} rollouts par date affichés sur {{total}}',
+        asOf: 'Aujourd’hui : {{date}} (UTC)',
+        bar: '{{flag}}, {{rule}}, {{state}}',
+        scroll: 'Axe temporel des rollouts, défilement horizontal',
+        axis: 'Axe temporel du {{from}} au {{to}} ; aujourd’hui {{today}} (UTC).',
+        upcoming: 'Dans les 30 prochains jours',
+        noUpcoming:
+          'Aucune rampe active ne commence ni n’atteint sa fin dans les 30 prochains jours.',
+        events: {
+          starts: 'Débute',
+          ends: 'Atteint sa fin',
+        },
+        fixed: 'Paliers fixes, sans date',
+        fixedNote:
+          'Un palier fixe ne bouge pas tout seul : sa répartition reste la même tant que personne ne la modifie.',
+        fixedShare: '{{variant}} : {{percent}}',
+        noShares: 'Aucune part positive configurée.',
+        noFixed: 'Aucun palier fixe ne correspond aux filtres actuels.',
+        empty: {
+          none: 'Aucun rollout par date configuré. Ajoutez une règle de ciblage par date ou un rollout par défaut par date à un flag.',
+          state: 'Aucun rollout dans cet état.',
+          search:
+            'Aucun rollout par date ne correspond à la recherche par nom et aux filtres rapides.',
+        },
+      },
+      Attention: {
+        counts: {
+          label: 'Filtrer les flags par signal',
+          scope:
+            'Les compteurs couvrent tous les flags de l’organisation, quels que soient la recherche et les autres filtres.',
+          rollout: 'Rollouts en cours',
+          cleanup: 'À nettoyer',
+          'never-evaluated': 'Sans évaluation',
+          disabled: 'Désactivés',
+          'no-rule': 'Sans règle',
+          voucher: 'Code promo',
+        },
+        signals: {
+          'never-evaluated': 'Sans évaluation',
+          'rollout-complete': 'Rollout terminé',
+          'names-license-version': 'Nomme une version de licence',
+          'unused-variant': 'Variante inutilisée',
+          disabled: 'Désactivé',
+          'rollout-running': 'Rollout en cours',
+          'rollout-scheduled': 'Rollout planifié',
+          'voucher-grant': 'Code promo',
+          'no-rule': 'Sans règle',
+        },
+        explanations: {
+          'never-evaluated':
+            'Activé, mais aucune évaluation enregistrée sur cette période.',
+          'rollout-complete':
+            'Une règle par date est allée au bout : tous ceux qui la vérifient reçoivent sa variante de fin. La règle peut être simplifiée.',
+          'names-license-version':
+            'Le texte d’une règle nomme __kaiten.license.slug. Elle peut cesser de s’appliquer à la version suivante ; la clé stable est __kaiten.license.familySlug. C’est une lecture du texte, pas une analyse CEL.',
+          'unused-variant':
+            'Ni règle, ni défaut, ni code promo ACTIF connu ne sert cette variante.',
+          disabled:
+            'Aucune règle n’est évaluée. Tout le monde reçoit le défaut ; un code promo ne rallume pas le flag.',
+          'rollout-running':
+            'Un rollout par date est entre ses deux dates, bornes comprises.',
+          'rollout-scheduled': 'Un rollout par date n’a pas encore commencé.',
+          'voucher-grant':
+            'Un code promo ACTIF accorde une variante définie. Ce n’est pas un décompte des utilisations actives.',
+          'no-rule':
+            'Aucune règle : tout le monde reçoit la stratégie par défaut.',
+        },
+        ladder: {
+          label: 'Échelle de décision du flag {{name}}',
+          rule: 'Règle {{position}} : {{name}}',
+          otherwise: 'sinon',
+          disabled: 'Règles non évaluées',
+          skipped: 'Ignorée : aucun poids positif',
+          ruleSingle: 'Sert {{variant}}',
+          defaultSingle: '{{variant}} pour tous les autres',
+          noDefaultVariant:
+            'Aucune variante : le défaut n’a aucun poids positif',
+          share: '{{variant}} {{percent}} %',
+          scheduled: 'Planifié dès le {{date}}',
+          running: 'En cours · {{percent}} % sur {{variant}} aujourd’hui',
+          complete: 'Terminé depuis le {{date}}',
+        },
+        evaluations: {
+          title: 'Évaluations',
+          floor:
+            'Les décomptes sont des planchers : Kaiten laisse tomber des événements sous charge. Zéro signifie aucune évaluation enregistrée depuis le début de la période, pas que personne ne lit le flag.',
+          none: 'Aucune depuis le {{date}}',
+          since: 'Depuis le {{date}}',
+        },
+        period: {
+          label: 'Période des évaluations',
+          '7d': '7 jours',
+          '30d': '30 jours',
+          '90d': '90 jours',
+          last_one: 'Évaluations sur {{count}} jour',
+          last_other: 'Évaluations sur les {{count}} derniers jours',
+          since: 'Évaluations comptées depuis le {{date}}.',
+          short_one:
+            'Évaluations comptées depuis le {{date}}. Le journal d’audit ne garde que {{count}} jour, ce qui raccourcit cette période.',
+          short_other:
+            'Évaluations comptées depuis le {{date}}. Le journal d’audit ne garde que {{count}} jours, ce qui raccourcit cette période.',
+        },
+        detail: {
+          toggle: 'Lire les détails de {{name}}',
+          region: 'Lecture complète du flag {{name}}',
+          rules: 'Règles, dans l’ordre',
+          variants: 'Variantes',
+          default: 'Servie par défaut',
+          served: 'Servie par la règle {{position}}',
+          voucher: 'Accordée par {{name}}',
+          unused: 'Servie par rien',
+          unknownUse:
+            'Ni règle ni défaut ne sert cette variante ; les codes promo sont indisponibles.',
+          value: 'Valeur',
+          vouchers: 'Codes promo qui accordent une variante',
+          grants: '{{name}} accorde {{variant}}',
+          starts: 'À partir du {{date}}',
+          expires: 'Jusqu’au {{date}}',
+          noEnd: 'Sans date de fin',
+          redemptions_one: '{{count}} utilisation',
+          redemptions_other: '{{count}} utilisations',
+          ignored: 'Ce flag est désactivé : un code promo ne le rallume pas.',
+          unknown: 'Cette variante n’existe plus : le serveur ignore le code.',
+        },
+      },
       title: 'Feature Flags',
+      Views: {
+        label: 'Affichage des feature flags',
+      },
       subtitle:
         'Bascules dynamiques pour la configuration en temps réel et le déploiement progressif',
-      Stats: {
-        totalFlags: 'Total',
-        enabled: 'Activés',
-        disabled: 'Désactivés',
-        withTargeting: 'Avec ciblage',
-      },
       Table: {
         Columns: {
           name: 'Nom',
@@ -4174,6 +4565,7 @@ export default {
           enabled: 'Activé',
           variants: 'Variantes',
           targetings: 'Règles de ciblage',
+          signals: 'Signaux',
           metadata: 'Métadonnées',
         },
         Dialogs: {
@@ -4187,6 +4579,13 @@ export default {
         enabled: 'Activé',
         disabled: 'Désactivé',
         editName: 'Modifier le nom',
+        inlineEdit: {
+          editDescription: 'Modifier la description',
+          editStatus: 'Modifier le statut',
+          editBetaStage: 'Modifier l’étape de bêta',
+          editBetaTitle: 'Modifier le titre affiché aux clients',
+          editBetaDescription: 'Modifier la description affichée aux clients',
+        },
         buttons: {
           tryIt: 'Tester',
           configure: 'Configurer',
@@ -4235,6 +4634,8 @@ export default {
             description:
               'Identité principale et métadonnées de propriété du flag.',
             fields: {
+              name: 'Nom',
+              description: 'Description',
               type: 'Type',
               eventName: 'Nom de l’événement',
               slug: 'Slug',
@@ -4748,7 +5149,7 @@ export default {
       Connectors: {
         title: 'Connecteurs',
         pageDescription:
-          'Synchronisez les données Kaiten avec vos outils CRM et de facturation. Chaque connecteur fonctionne indépendamment et se configure par organisation.',
+          'Connectez à Kaiten votre CRM, vos outils de facturation et des assistants IA. Chaque connecteur fonctionne indépendamment et se configure par organisation.',
         Status: {
           connected: 'Connecté',
           lost: 'Connexion perdue',
@@ -4760,6 +5161,7 @@ export default {
           connected: 'Connectés ({{count}})',
           crm: 'CRM',
           billing: 'Facturation',
+          aiAssistants: 'Assistants IA',
           noConnectors: 'Aucun connecteur actif.',
         },
         Taglines: {
@@ -4767,10 +5169,51 @@ export default {
           hubspot: 'Plateforme CRM',
           stripe: 'Facturation d’abonnements',
         },
+        Assistants: {
+          claude: {
+            name: 'Claude',
+            tagline:
+              'Travaillez sur vos clients, instances et licences depuis Claude.',
+          },
+          chatgpt: {
+            name: 'ChatGPT',
+            tagline:
+              'Travaillez sur vos clients, instances et licences depuis ChatGPT ou Codex.',
+          },
+          gemini: {
+            name: 'Gemini',
+            tagline:
+              'Travaillez sur vos clients, instances et licences depuis Gemini.',
+          },
+          mcpServer: {
+            name: 'Serveur MCP',
+            tagline: 'Connectez tout autre client MCP à votre organisation.',
+          },
+        },
         Card: {
           connect: 'Connecter',
           manage: 'Gérer',
           reconnect: 'Reconnecter',
+          connectExternal: 'Connecter {{name}} (s’ouvre dans un nouvel onglet)',
+        },
+        McpServer: {
+          description:
+            'Connectez un agent IA, comme Claude ou VS Code, à cette organisation par le serveur MCP de Kaiten. L’agent peut faire ce que peut la personne ou le jeton derrière lui, et rien de plus.',
+          docs: 'Lire la documentation',
+          urlLabel: 'URL du serveur MCP',
+          copy: 'Copier l’URL du serveur MCP',
+          copied: 'URL du serveur MCP copiée',
+          copyFailed: 'L’URL n’a pas pu être copiée',
+          auth: 'Chaque requête porte un jeton de compte de service dans son en-tête :',
+          serviceAccounts: 'Créer un jeton dans Comptes de service',
+          signInTitle: 'Se connecter depuis votre client',
+          signIn:
+            'Ajoutez cette URL à un client qui prend en charge la connexion. Il ouvre une fenêtre de connexion Kaiten, vous choisissez l’organisation, et l’agent agit avec votre rôle.',
+          tokenTitle: 'Ou utiliser un jeton de compte de service',
+          tokenAuth:
+            'Pour une automatisation, ou un client sans connexion, chaque requête porte un jeton de compte de service dans son en-tête :',
+          notHosted:
+            'Ce déploiement n’héberge pas le serveur MCP. Le serveur est open source : faites-le tourner à côté de Kaiten, pointé sur l’API de ce déploiement.',
         },
         Toast: {
           connected: 'Connecteur Attio connecté.',
@@ -5350,6 +5793,47 @@ export default {
           metadataField: 'Champs de métadonnées',
           identity: 'Identité et accès',
           other: 'Autres événements',
+        },
+        Views: {
+          label: 'Affichage des webhooks',
+          matrix: 'Matrice',
+        },
+        Matrix: {
+          region: 'Matrice des événements des webhooks',
+          search: 'Rechercher des événements',
+          onlyUnheard: 'Événements sans webhook uniquement',
+          status: '{{count}} sur {{total}} sans webhook',
+          editDestination: 'Modifier le webhook {{host}} ({{destination}})',
+          event: 'Événement',
+          coverage: 'Couverture',
+          events_one: '{{count}} événement',
+          events_other: '{{count}} événements',
+          group_one: '{{name}} · {{count}} événement',
+          group_other: '{{name}} · {{count}} événements',
+          groupReceived_one: '{{count}} événement reçu sur {{total}}',
+          groupReceived_other: '{{count}} événements reçus sur {{total}}',
+          groupUnheard_one: '{{count}} sans webhook',
+          groupUnheard_other: '{{count}} sans webhook',
+          allReceived: 'Tous reçus',
+          received: 'Reçu',
+          receivedEveryEvent: 'Reçu (tous les événements)',
+          notReceived: 'Non reçu',
+          noWebhook: 'Sans webhook',
+          receivers_one: '{{count}} webhook',
+          receivers_other: '{{count}} webhooks',
+          notOffered: 'Non proposé',
+          unknownType: 'Type inconnu',
+          notOfferedReason:
+            'Non proposé dans le sélecteur : cet événement est émis à chaque lecture ou évaluation. Un webhook recevrait donc une requête à chaque fois.',
+          unknownReason:
+            'Cette version ne connaît pas ce type d’événement. Un webhook peut tout de même le recevoir.',
+          noMatch: 'Aucun événement ne correspond à « {{query}} ».',
+          noUnheard: 'Chaque événement proposé est reçu par un webhook.',
+          noUnheardMatch:
+            'Aucun événement sans webhook ne correspond à « {{query}} ».',
+          incomplete:
+            'Seuls les {{count}} premiers webhooks sont lus. Un événement affiché sans webhook peut en avoir un au-delà de cette liste.',
+          legend: 'Légende de la matrice',
         },
         Filters: {
           queryPlaceholder: 'Rechercher des webhooks',
@@ -6145,15 +6629,11 @@ export default {
       Form: {
         titleNew: 'Nouvel add-on',
         titleNewVersion: 'Nouvelle version de {{name}}',
-        titleUpdate: 'Modifier l’add-on',
         descriptionNew:
           'Un nouvel add-on commence par sa première version, créée en brouillon.',
         descriptionNewVersion:
           'Une nouvelle version part de zéro : rien n’est copié de la précédente. Donnez-lui ses droits, ses prix et les licences qu’elle complète, puis publiez-la.',
-        descriptionEdit:
-          '{{name}}, version {{version}}. La façon dont elle est vendue et ses droits ne se modifient pas ici.',
         createButton: 'Créer l’add-on',
-        updateButton: 'Enregistrer',
         Labels: {
           name: 'Nom',
           slug: 'Slug',
@@ -6194,7 +6674,6 @@ export default {
           'Un client peut alors utiliser une quantité augmentée, ou un nouvel add-on, sans payer jusqu’à la prochaine échéance. Une régularisation le facturerait à cette échéance pour la période écoulée.',
         Toasts: {
           created: 'Add-on créé',
-          updated: 'Add-on mis à jour',
         },
       },
       Detail: {
@@ -6218,6 +6697,13 @@ export default {
           maxQuantity: 'Quantité max.',
           increaseBilling: 'Hausses en cours de période',
           description: 'Description',
+        },
+        inlineEdit: {
+          editName: 'Modifier le nom',
+          editVersionName: 'Modifier le nom de version',
+          editMaxQuantity: 'Modifier la quantité maximale',
+          editIncreaseBilling: 'Modifier les hausses en cours de période',
+          editDescription: 'Modifier la description',
         },
       },
       IncreaseBilling: {
@@ -6643,10 +7129,12 @@ export default {
           description: 'Son statut, ses utilisations et sa date de création.',
         },
         Fields: {
+          name: 'Nom',
           description: 'Description',
           type: 'Type',
           status: 'Statut',
           redeemed: 'Utilisations',
+          expiresAt: 'Valide jusqu’au',
           created: 'Créé le',
           updated: 'Dernière modification',
         },
@@ -6654,13 +7142,15 @@ export default {
           description: 'Les instances qui ont utilisé ce code promo.',
           empty: 'Aucune instance n’a encore utilisé ce code promo.',
         },
+        inlineEdit: {
+          editName: 'Modifier le nom',
+          editDescription: 'Modifier la description',
+          addDescription: 'Ajouter une description',
+          editMaxRedemptions: 'Modifier le nombre maximal d’utilisations',
+          editExpiresAt: 'Modifier la date de fin',
+        },
       },
       Edit: {
-        title: 'Modifier {{name}}',
-        description:
-          'Un code promo publié garde son offre. Son nom, sa description, sa date de fin et son nombre maximal d’utilisations peuvent changer.',
-        save: 'Enregistrer',
-        saved: 'Code promo enregistré',
         Descriptions: {
           expiresAt:
             'Date et heure en UTC. Laissez vide pour aucune date de fin.',
@@ -7720,21 +8210,6 @@ export default {
             'Un rapport renvoyé avec le même identifiant de transaction est ignoré pendant {{count}} jours.',
         },
       },
-      Mcp: {
-        title: 'Serveur MCP',
-        description:
-          'Connectez un agent IA, comme Claude, Cursor ou VS Code, à cette organisation par le serveur MCP de Kaiten. L’agent agit avec le jeton qu’on lui donne, et ne peut rien faire que ce jeton ne permette pas.',
-        docs: 'Lire la documentation',
-        urlLabel: 'URL du serveur MCP',
-        copy: 'Copier l’URL du serveur MCP',
-        copied: 'URL du serveur MCP copiée',
-        copyFailed: 'L’URL n’a pas pu être copiée',
-        auth:
-          'Chaque requête porte un jeton de compte de service dans son en-tête :',
-        serviceAccounts: 'Créer un jeton dans Comptes de service',
-        notHosted:
-          'Ce déploiement n’héberge pas le serveur MCP. Le serveur est open source : faites-le tourner à côté de Kaiten, pointé sur l’API de ce déploiement.',
-      },
       DataExport: {
         title: 'Exportez vos données',
         description:
@@ -8477,6 +8952,39 @@ export default {
       },
     },
     EntitlementUsage: {
+      warning: 'Seuil d’avertissement {{percent}} %',
+      outlook: {
+        reached: 'Limite déjà atteinte',
+        over: 'Limite déjà dépassée de {{amount}} {{unit}}',
+        ceilingReached: 'Plafond toléré déjà atteint',
+        ceilingOver: 'Plafond toléré déjà dépassé de {{amount}} {{unit}}',
+        grantOn_zero:
+          'Au rythme actuel, la limite sera atteinte le {{date}}, moins d’un jour avant la remise à zéro',
+        grantOn_one:
+          'Au rythme actuel, la limite sera atteinte le {{date}}, {{count}} jour avant la remise à zéro',
+        grantOn_other:
+          'Au rythme actuel, la limite sera atteinte le {{date}}, {{count}} jours avant la remise à zéro',
+        grantAfterReset:
+          'Au rythme actuel, la remise à zéro arrivera avant que la limite soit atteinte',
+        ceilingOn_zero:
+          'Au rythme actuel, le plafond toléré sera atteint le {{date}}, moins d’un jour avant la remise à zéro',
+        ceilingOn_one:
+          'Au rythme actuel, le plafond toléré sera atteint le {{date}}, {{count}} jour avant la remise à zéro',
+        ceilingOn_other:
+          'Au rythme actuel, le plafond toléré sera atteint le {{date}}, {{count}} jours avant la remise à zéro',
+        ceilingAfterReset:
+          'Au rythme actuel, la remise à zéro arrivera avant le plafond toléré',
+        thenCeilingOn: 'Le plafond toléré serait atteint le {{date}}.',
+        thenCeilingAfterReset:
+          'Le plafond toléré ne serait pas atteint avant la remise à zéro.',
+        lifetime:
+          'Pas de projection : ce compteur n’a pas de fenêtre, il ne se remet jamais à zéro.',
+        short: {
+          grantOn: 'Limite le {{date}}',
+          ceilingOn: 'Plafond le {{date}}',
+          afterReset: 'Tient jusqu’à la remise à zéro',
+        },
+      },
       status: {
         healthy: 'Sain',
         watch: 'À surveiller',
@@ -8485,6 +8993,79 @@ export default {
         atLimit: 'Limite atteinte',
         overLimit: 'Au-delà de la limite',
         unlimited: 'Illimité',
+      },
+    },
+    InstanceStanding: {
+      standing: {
+        atLimit: 'À la limite',
+        watch: 'À surveiller',
+        healthy: 'Saine',
+        silent: 'Silencieuse',
+      },
+    },
+    InstanceSignals: {
+      days: {
+        in_zero: 'aujourd’hui',
+        in_one: 'dans {{count}} jour',
+        in_other: 'dans {{count}} jours',
+        over_zero: 'échu aujourd’hui',
+        over_one: 'échu depuis {{count}} jour',
+        over_other: 'échu depuis {{count}} jours',
+      },
+      term: { open: 'Sans date de fin' },
+      nextDue: {
+        renewal: 'Renouvellement',
+        cancellation: 'Fin de l’abonnement',
+        pastDue: 'Impayé depuis le {{date}}',
+        pastDueUndated: 'Impayé',
+      },
+      signals: {
+        expired_one: 'Terme échu',
+        expired_other: 'Termes échus',
+        soon_one: 'Terme proche',
+        soon_other: 'Termes proches',
+        soonHelper: 'Sous 30 jours',
+        trial_one: 'Essai en cours',
+        trial_other: 'Essais en cours',
+        pastDue_one: 'Impayé',
+        pastDue_other: 'Impayés',
+        atLimit_one: 'À la limite',
+        atLimit_other: 'À la limite',
+        watch_one: 'À surveiller',
+        watch_other: 'À surveiller',
+        silent_one: 'Silencieuse',
+        silent_other: 'Silencieuses',
+      },
+      activity: {
+        report: 'Relevé',
+        read: 'Lecture',
+        noneSame: 'Ni relevé accepté ni lecture depuis le {{date}}',
+        noneApart:
+          'Ni relevé accepté depuis le {{usage}}, ni lecture depuis le {{audit}}',
+      },
+      period: {
+        label: 'Période lue pour la situation',
+        '7d': '7 jours',
+        '30d': '30 jours',
+        '90d': '90 jours',
+        last_one: 'Relevés et lectures sur le dernier jour',
+        last_other: 'Relevés et lectures sur les {{count}} derniers jours',
+        read: {
+          full: 'Relevés et lectures lus depuis le {{from}}',
+          usageShort:
+            'Lectures et refus lus depuis le {{from}} ; relevés depuis le {{usage}} seulement : l’historique d’usage n’est pas conservé au-delà.',
+          auditShort:
+            'Relevés lus depuis le {{from}} ; lectures et refus depuis le {{audit}} seulement : la piste d’audit n’est pas conservée au-delà.',
+          both: 'Relevés depuis le {{usage}} seulement : l’historique d’usage n’est pas conservé au-delà ; lectures et refus depuis le {{audit}} seulement : la piste d’audit n’est pas conservée au-delà.',
+        },
+      },
+      meter: {
+        none: 'Aucun droit mesuré',
+        of: '{{used}} sur {{max}}',
+        unlimited: '{{used}} · illimité',
+        line: '{{name}} : {{reading}}',
+        limit: 'Limite atteinte',
+        warning: 'Seuil d’alerte dépassé',
       },
     },
     Targeting: {
@@ -8722,7 +9303,6 @@ export default {
           reviewForm: 'Vérifiez les champs en surbrillance avant de soumettre.',
         },
         createZone: 'Créer une zone de déploiement',
-        editZone: 'Modifier la zone de déploiement',
         deployToZone: 'Déployer une release sur {{zone}}',
         deployVersion: 'Déployer {{version}}',
         deployVersionDescription:
@@ -8754,7 +9334,6 @@ export default {
       },
       Actions: {
         deploy: 'Déployer',
-        edit: 'Modifier',
         delete: 'Supprimer',
       },
       Success: {
@@ -8763,7 +9342,6 @@ export default {
         releaseDeleted: 'Release supprimée avec succès',
         releaseDeployed: 'Release déployée avec succès',
         zoneCreated: 'Zone de déploiement créée avec succès',
-        zoneUpdated: 'Zone de déploiement mise à jour avec succès',
         zoneDeleted: 'Zone de déploiement supprimée avec succès',
       },
       deleteError: 'Échec de la suppression de la release',

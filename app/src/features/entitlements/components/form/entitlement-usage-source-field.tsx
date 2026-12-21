@@ -1,5 +1,4 @@
 import { useTranslation } from 'react-i18next';
-import type { Entitlement } from '@/api-client';
 import { newSourceRow } from './entitlement-form.shared';
 
 type UsageSourceOption = { label: string; value: string };
@@ -20,7 +19,6 @@ const getOptionValue = (option: unknown) =>
   String((option as UsageSourceOption).value);
 
 type EntitlementUsageSourceFieldProps = {
-  entitlement?: Entitlement;
   form: any;
   /**
    * Whether the limit is chosen to apply to each resource of the instance: such an entitlement
@@ -33,7 +31,7 @@ type EntitlementUsageSourceFieldProps = {
 /**
  * Where the usage of a NUMBER entitlement comes from: reported by the code of the
  * vendor (calculated), or the weighted sum of other entitlements (combined). It is
- * chosen once, like the type and the aggregation method, and read-only afterwards.
+ * chosen once, at creation, like the type and the aggregation method.
  * Choosing combined starts the list of sources with two blank lines, which is the
  * least a sum can have. One counter for each resource and combined exclude each
  * other: while the limit applies to each resource, combined is listed with the
@@ -41,7 +39,6 @@ type EntitlementUsageSourceFieldProps = {
  * counter for each instance, locked (`EntitlementLimitScopeField`).
  */
 export function EntitlementUsageSourceField({
-  entitlement,
   form,
   perResource = false,
 }: EntitlementUsageSourceFieldProps) {
@@ -73,9 +70,7 @@ export function EntitlementUsageSourceField({
             'Pages.Entitlements.Mutation.Form.Placeholders.usageSource',
           )}
           description={t(
-            entitlement
-              ? 'Pages.Entitlements.Mutation.Form.Descriptions.usageSourceLocked'
-              : 'Pages.Entitlements.Mutation.Form.Descriptions.usageSource',
+            'Pages.Entitlements.Mutation.Form.Descriptions.usageSource',
           )}
           options={usageSourceOptions}
           getOptionValue={getOptionValue}
@@ -88,7 +83,6 @@ export function EntitlementUsageSourceField({
             )
           }
           isOptionDisabled={isUnavailable}
-          disabled={Boolean(entitlement)}
         />
       )}
     </form.AppField>

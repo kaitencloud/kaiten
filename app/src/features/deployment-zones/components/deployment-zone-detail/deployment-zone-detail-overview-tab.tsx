@@ -1,16 +1,23 @@
-import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Link } from '@tanstack/react-router';
 import { ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type { Release } from '@/api-client';
+import { useCanPerform } from '@/domains/billing';
 import { DetailCard } from '@/functionals/detail-card';
 import { formatDetailDateTime, getAuditDisplayName } from '@/lib/detail';
 import { cn } from '@/lib/utils';
-import {
-  formatZoneType,
-  getZoneTypeBadgeVariant,
-} from '../../utils/deployment-zone-helpers';
+import { useSaveDeploymentZoneFields } from '../../hooks/use-save-deployment-zone-fields';
 import { useDeploymentZoneDetailContext } from './deployment-zone-detail-context';
+import {
+  DeploymentZoneDescriptionField,
+  type DeploymentZoneFieldProps,
+  DeploymentZoneNameField,
+  DeploymentZoneTypeField,
+} from './deployment-zone-detail-fields';
+import { DeploymentZoneMetadataSection } from './deployment-zone-metadata-section';
+
+const OVERVIEW = 'Pages.Releases.DeploymentZones.Detail.Overview';
 
 function DeploymentZoneDetailLink({
   children,
@@ -34,199 +41,174 @@ function DeploymentZoneDetailLink({
   );
 }
 
-export function DeploymentZoneDetailOverviewTab() {
+type AuditStampProps = {
+  actorName: string;
+  align?: 'left' | 'right';
+  label: string;
+  value: string;
+};
+
+function AuditStamp({
+  actorName,
+  align = 'left',
+  label,
+  value,
+}: AuditStampProps) {
+  const { t } = useTranslation();
+
+  return (
+    <div className={align === 'right' ? 'space-y-1 text-right' : 'space-y-1'}>
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="text-sm">{value}</p>
+      {actorName ? (
+        <p className="text-xs text-muted-foreground">
+          {t(`${OVERVIEW}.general.audit.by`)} {actorName}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function IdentifierValue({ children }: { children: string }) {
+  return (
+    <code className="inline-flex rounded bg-muted px-2 py-1 font-mono text-xs">
+      {children}
+    </code>
+  );
+}
+
+// The name, the type and the description are edited in place; the slug and the
+// id identify the zone and stay as they are.
+function GeneralInformationCard(fieldProps: DeploymentZoneFieldProps) {
   const { i18n, t } = useTranslation();
   const locale = i18n.resolvedLanguage ?? 'en-US';
+  const { deploymentZone } = fieldProps;
+
+  return (
+    <DetailCard className="lg:col-span-2">
+      <DetailCard.Header>
+        <DetailCard.Title>{t(`${OVERVIEW}.general.title`)}</DetailCard.Title>
+        <DetailCard.Description>
+          {t(`${OVERVIEW}.general.description`)}
+        </DetailCard.Description>
+      </DetailCard.Header>
+      <DetailCard.Content>
+        <DetailCard.Rows>
+          <DetailCard.Row
+            label={t('Features.Releases.Table.Columns.name')}
+            value={<DeploymentZoneNameField {...fieldProps} />}
+          />
+          <DetailCard.Row
+            label={t('Features.Releases.Table.Columns.type')}
+            value={<DeploymentZoneTypeField {...fieldProps} />}
+          />
+          <DetailCard.Row
+            label={t(`${OVERVIEW}.general.fields.slug`)}
+            value={
+              <IdentifierValue>{deploymentZone.slug ?? '—'}</IdentifierValue>
+            }
+          />
+          <DetailCard.Row
+            label={t(`${OVERVIEW}.general.fields.id`)}
+            value={<IdentifierValue>{deploymentZone.id}</IdentifierValue>}
+          />
+          <DetailCard.Row
+            align="start"
+            label={t('Features.Releases.Table.Columns.description')}
+            value={<DeploymentZoneDescriptionField {...fieldProps} />}
+            valueClassName="max-w-xl"
+          />
+        </DetailCard.Rows>
+
+        <DetailCard.Divider />
+
+        <div className="flex items-start justify-between gap-4">
+          <AuditStamp
+            actorName={getAuditDisplayName({ actor: deploymentZone.createdBy })}
+            label={t(`${OVERVIEW}.general.audit.createdAt`)}
+            value={formatDetailDateTime(deploymentZone.createdAt, locale)}
+          />
+          <AuditStamp
+            actorName={getAuditDisplayName({ actor: deploymentZone.updatedBy })}
+            align="right"
+            label={t(`${OVERVIEW}.general.audit.updatedAt`)}
+            value={formatDetailDateTime(deploymentZone.updatedAt, locale)}
+          />
+        </div>
+      </DetailCard.Content>
+    </DetailCard>
+  );
+}
+
+type CurrentReleaseCardProps = DeploymentZoneFieldProps & {
+  currentRelease: Release | null;
+};
+
+// The release changes through a deployment only; the metadata below it is
+// edited in place.
+function CurrentReleaseCard({
+  currentRelease,
+  ...fieldProps
+}: CurrentReleaseCardProps) {
+  const { t } = useTranslation();
+
+  return (
+    <DetailCard>
+      <DetailCard.Header>
+        <DetailCard.Title>{t(`${OVERVIEW}.release.title`)}</DetailCard.Title>
+        <DetailCard.Description>
+          {t(`${OVERVIEW}.release.description`)}
+        </DetailCard.Description>
+      </DetailCard.Header>
+      <DetailCard.Content>
+        {currentRelease ? (
+          <DetailCard.Rows>
+            <DetailCard.Row
+              label={t('Features.Releases.Table.Columns.release')}
+              value={
+                currentRelease.slug ? (
+                  <DeploymentZoneDetailLink releaseSlug={currentRelease.slug}>
+                    {currentRelease.version}
+                  </DeploymentZoneDetailLink>
+                ) : (
+                  currentRelease.version
+                )
+              }
+            />
+          </DetailCard.Rows>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {t('Features.Releases.Table.notDeployed')}
+          </p>
+        )}
+
+        <DetailCard.Divider />
+
+        <DeploymentZoneMetadataSection {...fieldProps} />
+      </DetailCard.Content>
+    </DetailCard>
+  );
+}
+
+/**
+ * The Overview of a zone is where it is edited: each field is changed where it
+ * is shown and saved on its own. A session that may not update zones reads
+ * the values as plain text.
+ */
+export function DeploymentZoneDetailOverviewTab() {
   const { currentRelease, deploymentZone } = useDeploymentZoneDetailContext();
-
-  const createdByName = getAuditDisplayName({
-    actor: deploymentZone.createdBy,
-  });
-  const updatedByName = getAuditDisplayName({
-    actor: deploymentZone.updatedBy,
-  });
-
-  const features = deploymentZone.metadata ?? {};
-  const hasFeatures = Object.keys(features).length > 0;
+  const onSaveFields = useSaveDeploymentZoneFields(deploymentZone);
+  const readOnly = !useCanPerform('deploymentZone.update');
+  const fieldProps: DeploymentZoneFieldProps = {
+    deploymentZone,
+    onSaveFields,
+    disabled: readOnly,
+  };
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-3">
-      <DetailCard className="lg:col-span-2">
-        <DetailCard.Header>
-          <DetailCard.Title>
-            {t(
-              'Pages.Releases.DeploymentZones.Detail.Overview.general.title',
-              'General Information',
-            )}
-          </DetailCard.Title>
-          <DetailCard.Description>
-            {t(
-              'Pages.Releases.DeploymentZones.Detail.Overview.general.description',
-              'Deployment zone identity and immutable audit trail.',
-            )}
-          </DetailCard.Description>
-        </DetailCard.Header>
-        <DetailCard.Content>
-          <DetailCard.Rows>
-            <DetailCard.Row
-              label={t('Features.Releases.Table.Columns.name', 'Name')}
-              value={deploymentZone.name}
-            />
-            <DetailCard.Row
-              label={t('Features.Releases.Table.Columns.type', 'Type')}
-              value={
-                <Badge variant={getZoneTypeBadgeVariant(deploymentZone.type)}>
-                  {formatZoneType(deploymentZone.type, t)}
-                </Badge>
-              }
-            />
-            <DetailCard.Row
-              label={t(
-                'Pages.Releases.DeploymentZones.Detail.Overview.general.fields.slug',
-                'Slug',
-              )}
-              value={
-                <code className="inline-flex rounded bg-muted px-2 py-1 font-mono text-xs">
-                  {deploymentZone.slug ?? '—'}
-                </code>
-              }
-            />
-            <DetailCard.Row
-              label={t(
-                'Pages.Releases.DeploymentZones.Detail.Overview.general.fields.id',
-                'ID',
-              )}
-              value={
-                <code className="inline-flex rounded bg-muted px-2 py-1 font-mono text-xs">
-                  {deploymentZone.id}
-                </code>
-              }
-            />
-            <DetailCard.Row
-              align="start"
-              label={t(
-                'Features.Releases.Table.Columns.description',
-                'Description',
-              )}
-              value={
-                deploymentZone.description ||
-                t(
-                  'Pages.Releases.DeploymentZones.Detail.fallback.noDescription',
-                  'No description provided.',
-                )
-              }
-              valueClassName="max-w-xl font-normal text-muted-foreground"
-            />
-          </DetailCard.Rows>
-
-          <DetailCard.Divider />
-
-          <div className="flex items-start justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'Pages.Releases.DeploymentZones.Detail.Overview.general.audit.createdAt',
-                  'Created at',
-                )}
-              </p>
-              <p className="text-sm">
-                {formatDetailDateTime(deploymentZone.createdAt, locale)}
-              </p>
-              {createdByName ? (
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    'Pages.Releases.DeploymentZones.Detail.Overview.general.audit.by',
-                    'by',
-                  )}{' '}
-                  {createdByName}
-                </p>
-              ) : null}
-            </div>
-            <div className="space-y-1 text-right">
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'Pages.Releases.DeploymentZones.Detail.Overview.general.audit.updatedAt',
-                  'Updated at',
-                )}
-              </p>
-              <p className="text-sm">
-                {formatDetailDateTime(deploymentZone.updatedAt, locale)}
-              </p>
-              {updatedByName ? (
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    'Pages.Releases.DeploymentZones.Detail.Overview.general.audit.by',
-                    'by',
-                  )}{' '}
-                  {updatedByName}
-                </p>
-              ) : null}
-            </div>
-          </div>
-        </DetailCard.Content>
-      </DetailCard>
-
-      <DetailCard>
-        <DetailCard.Header>
-          <DetailCard.Title>
-            {t(
-              'Pages.Releases.DeploymentZones.Detail.Overview.release.title',
-              'Current Release',
-            )}
-          </DetailCard.Title>
-          <DetailCard.Description>
-            {t(
-              'Pages.Releases.DeploymentZones.Detail.Overview.release.description',
-              'Release currently associated with this deployment zone.',
-            )}
-          </DetailCard.Description>
-        </DetailCard.Header>
-        <DetailCard.Content>
-          {currentRelease ? (
-            <DetailCard.Rows>
-              <DetailCard.Row
-                label={t('Features.Releases.Table.Columns.release', 'Release')}
-                value={
-                  currentRelease.slug ? (
-                    <DeploymentZoneDetailLink releaseSlug={currentRelease.slug}>
-                      {currentRelease.version}
-                    </DeploymentZoneDetailLink>
-                  ) : (
-                    currentRelease.version
-                  )
-                }
-              />
-            </DetailCard.Rows>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              {t('Features.Releases.Table.notDeployed')}
-            </p>
-          )}
-
-          <DetailCard.Divider />
-
-          <div className="space-y-2">
-            <p className="text-xs text-muted-foreground">
-              {t(
-                'Pages.Releases.DeploymentZones.Detail.Overview.features.title',
-                'Features metadata',
-              )}
-            </p>
-            {hasFeatures ? (
-              <pre className="max-h-56 overflow-auto rounded-md bg-muted p-3 text-xs">
-                {JSON.stringify(features, null, 2)}
-              </pre>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {t(
-                  'Pages.Releases.DeploymentZones.Detail.Overview.features.empty',
-                  'No features metadata configured for this zone.',
-                )}
-              </p>
-            )}
-          </div>
-        </DetailCard.Content>
-      </DetailCard>
+      <GeneralInformationCard {...fieldProps} />
+      <CurrentReleaseCard currentRelease={currentRelease} {...fieldProps} />
     </div>
   );
 }

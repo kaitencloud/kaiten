@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { LicenseMatrixToolbar } from '../matrix/license-matrix-toolbar';
 
@@ -15,7 +16,7 @@ vi.mock('react-i18next', () => ({
 const EXPORT = 'Pages.Licenses.Matrix.Toolbar.export';
 const EXPORT_SAVED = 'Pages.Licenses.Matrix.Toolbar.exportSaved';
 
-function renderToolbar(exportsSaved: boolean) {
+function renderToolbar(exportsSaved: boolean, actions?: ReactNode) {
   const onExport = vi.fn();
   render(
     <LicenseMatrixToolbar
@@ -30,6 +31,7 @@ function renderToolbar(exportsSaved: boolean) {
       q=""
       rowCount={3}
       shownFamilies={new Set()}
+      actions={actions}
     />,
   );
   return onExport;
@@ -55,5 +57,19 @@ describe('LicenseMatrixToolbar', () => {
     expect(button).toHaveAccessibleDescription(EXPORT_SAVED);
     await userEvent.click(button);
     expect(onExport).toHaveBeenCalledOnce();
+  });
+
+  it('draws the actions of the page at the right end, after the export', () => {
+    renderToolbar(false, <button type="button">the actions</button>);
+
+    const buttons = screen.getAllByRole('button').map((button) => button.textContent);
+    expect(buttons.at(-1)).toBe('the actions');
+    expect(buttons.at(-2)).toBe(EXPORT);
+  });
+
+  it('draws no actions when the page gives none', () => {
+    renderToolbar(false);
+
+    expect(screen.queryByText('the actions')).toBeNull();
   });
 });

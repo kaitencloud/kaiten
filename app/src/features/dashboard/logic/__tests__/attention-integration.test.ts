@@ -233,4 +233,20 @@ describe('the integration attention', () => {
 
     expect(buildIntegrationAttention(summary, t, 'en')).toEqual([]);
   });
+
+  it('draws a line for the flags that are on and were not evaluated', () => {
+    const summary = {
+      ...summaryWith(),
+      featureFlags: {
+        perFlag: [
+          { enabled: true, evaluations: 0, name: 'idle', slug: 'idle' },
+          { enabled: false, evaluations: 0, name: 'off', slug: 'off' },
+        ],
+      },
+    } as unknown as Parameters<typeof buildIntegrationAttention>[0];
+
+    expect(buildIntegrationAttention(summary, t, 'en')).toMatchObject([
+      { count: 1, detail: 'idle', id: 'never-evaluated' },
+    ]);
+  });
 });

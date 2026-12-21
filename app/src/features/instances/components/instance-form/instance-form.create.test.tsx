@@ -80,7 +80,7 @@ function Creation({ onSuccess }: { onSuccess: (instance: Instance) => void }) {
   const recovery = useFormRecovery(instanceRecovery, {
     context: `customer:${lockedCustomer.id}`,
     enabled: true,
-    pristine: getInstanceFormDefaults(undefined, lockedCustomer),
+    pristine: getInstanceFormDefaults(lockedCustomer),
   });
 
   return (

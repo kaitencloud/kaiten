@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../_support/app-test';
+import { LicensesListDriver } from '../_support/drivers/licenses-list.driver';
 import { installLicenseAppMocks } from '../_support/mocks/install-license-app-mocks';
 import { SESSION_SCOPES, signInWithScopes } from '../_support/session-scopes';
 import { createLicenseMatrixEditModel } from './licenses.scenarios';
@@ -174,12 +175,12 @@ test.describe('editing the licence matrix', () => {
     );
   });
 
-  test('asks before the List tab or another page drops the changes', async ({
+  test('asks before the List view or another page drops the changes', async ({
     page,
   }) => {
     // In-app, so that Back is the router's and not a document load.
     await page.goto('/catalog/licenses');
-    await page.getByRole('link', { name: 'Matrix' }).click();
+    await new LicensesListDriver(page).openMatrix();
     await (
       await cell(page, 'SSO', 'Starter')
     )
@@ -188,8 +189,8 @@ test.describe('editing the licence matrix', () => {
       .click();
     await expect(changes(page)).toContainText('1 unsaved change');
 
-    // The List tab: kept.
-    await page.getByRole('link', { name: 'List', exact: true }).click();
+    // The List view: kept.
+    await new LicensesListDriver(page).openList();
     await expect(discardDialog(page)).toBeVisible();
     await discardDialog(page)
       .getByRole('button', { name: 'Keep editing' })
@@ -197,7 +198,7 @@ test.describe('editing the licence matrix', () => {
     await expect(page).toHaveURL(/view=matrix/);
     await expect(changes(page)).toContainText('1 unsaved change');
 
-    // The browser's Back, to the List tab it came from: kept as well.
+    // The browser's Back, to the List view it came from: kept as well.
     await page.goBack();
     await expect(discardDialog(page)).toBeVisible();
     await discardDialog(page)

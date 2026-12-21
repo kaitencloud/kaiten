@@ -1,7 +1,28 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { InlineEditDriver } from './inline-edit.driver';
 
+/** The labels of the values of the zone edited in place on its Overview. */
+export type DeploymentZoneFieldEditor =
+  | 'Edit name'
+  | 'Edit type'
+  | 'Edit description'
+  | 'Edit metadata';
+
+/**
+ * The page of a deployment zone. The values of its Overview are edited in
+ * place: the name, the type, the description and the metadata.
+ */
 export class DeploymentZoneDetailDriver {
-  constructor(private readonly page: Page) {}
+  private readonly inlineEdit: InlineEditDriver;
+
+  constructor(private readonly page: Page) {
+    // The cards only: the title of the page is edited in place too, and is
+    // described "Edit name" as the name of the General Information card is.
+    this.inlineEdit = new InlineEditDriver(
+      page,
+      page.locator('main [data-slot="card"]'),
+    );
+  }
 
   async expectCurrentReleaseVisible(version: string) {
     await expect(
@@ -24,9 +45,21 @@ export class DeploymentZoneDetailDriver {
     ).toBeVisible();
   }
 
-  /** The Edit link of the header of the page. */
-  async openEditDialog() {
-    await this.page.getByRole('link', { name: 'Edit', exact: true }).click();
+  /** The button that edits a value of the Overview; a session that may not update zones has none. */
+  fieldEditor(label: DeploymentZoneFieldEditor): Locator {
+    return this.inlineEdit.trigger(label);
+  }
+
+  /** Replaces a text of the Overview and saves it with the keyboard. */
+  async editField(label: DeploymentZoneFieldEditor, value: string) {
+    await this.inlineEdit.editText(label, value, {
+      multiline: label === 'Edit description' || label === 'Edit metadata',
+    });
+  }
+
+  /** Picks the type of the zone among the suggested ones, which saves it. */
+  async chooseType(typeLabel: string) {
+    await this.inlineEdit.choose('Edit type', typeLabel);
   }
 
   /** The Deploy link of the header of the page. */

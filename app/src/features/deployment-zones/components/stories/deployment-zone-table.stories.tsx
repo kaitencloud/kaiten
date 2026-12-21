@@ -139,7 +139,6 @@ function TableWrapper({
           releaseById={releaseById}
           releases={releases}
           relationsByZoneId={relationsByZoneId}
-          onEdit={() => {}}
           onDeploy={() => {}}
         />
       </div>

@@ -84,7 +84,9 @@ app/src/domains/billing/
 │                     # license grants (LicenseGrantWarning)
 ├── hooks/            # useCanPerform and useActionAccess, over the scopes of the session;
 │                     # useBillingScreenOffered, whether a link to a screen of billing is offered (billing,
-│                     # the feature of the release and the scope of its action), and useCheckoutSessionsOffered,
+│                     # the feature of the release and the scope of its action; `readBillingScreenOffered`, in
+│                     # queries/, answers the same to a route that must know before it draws), and
+│                     # useCheckoutSessionsOffered,
 │                     # that for the anonymous checkouts, which the tabs of the Customers section
 │                     # (`useCustomersSectionTabs`, in `@/domains/customer-management`) take as a flag;
 │                     # useLeaveRestrictedDialog, what a dialog does for a session that may not
@@ -106,6 +108,8 @@ app/src/domains/billing/
 │                     # invoice kinds, line types, whose price a line bills (invoice-line-source),
 │                     # invoice actions, the refusals of a
 │                     # recompose and of a deletion, handoff, export, retention, usage reports,
+│                     # what the health of billing counts, where each count leads and how the
+│                     # last pass of a provider went (billing-health),
 │                     # subscription actions, whether a subscription is live (isSubscriptionLive),
 │                     # billing periods, the trial of a subscription, the state of a voucher and of a
 │                     # redemption read from their window and their count (voucher-status), and what a
@@ -718,6 +722,16 @@ versions with their prices (`license-catalogue.test.ts`, `license-price-summary.
 reads it is tested with the price picker, in `features/vouchers/hooks/__tests__/`). The mocks that answer them are tested in
 `src/__tests__/billing-graphql-mocks.test.ts`. The screens built on the domain are tested in
 [`features/billing`](../../features/billing/README.md).
+
+## Optional voucher catalogue
+
+`vouchersQueryOptions` walks every page of `GET /vouchers` with the generated
+cache key, shared by the voucher catalogue and the feature flags list.
+`useVouchers({ enabled })` returns pending, unavailable or ready with `vouchers`.
+`enabled` defaults to true; false suspends this reader without clearing the shared
+cache. It sends nothing without billing and `read:vouchers`, and drops the reading silently on
+a refusal or failure. An ACTIVE voucher describes a possible grant, not the
+redemption history of an instance. Neither reader stores voucher codes.
 
 ## Public API
 

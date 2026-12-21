@@ -2,8 +2,10 @@ import { useTranslation } from 'react-i18next';
 import type { DashboardSummary } from '@/api-client';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import {
-  buildIntegrationAttention,
+  type AttentionLine,
+  flagsQuietChecks,
   INTEGRATION_CHECKS,
+  neverEvaluated,
   quietChecks,
 } from '../logic/attention';
 import { activeDefinition, activityWindows } from '../logic/activity';
@@ -20,6 +22,7 @@ type IntegrationViewProps = {
   summary: DashboardSummary;
   locale: string;
   checkedAt: string;
+  lines: AttentionLine[];
 };
 
 /**
@@ -30,15 +33,16 @@ export function IntegrationView({
   summary,
   locale,
   checkedAt,
+  lines,
 }: IntegrationViewProps) {
   const { t } = useTranslation();
-  const lines = buildIntegrationAttention(summary, t, locale);
   const EntitlementIcon = dataModelIcons.entitlement;
   const FlagIcon = dataModelIcons.featureFlag;
   const InstanceIcon = dataModelIcons.instance;
   const TokenIcon = dataModelIcons.token;
   const ZoneIcon = dataModelIcons.deploymentZone;
   const flags = summary.featureFlags;
+  const unused = neverEvaluated(summary).length;
   const integrations = summary.integrations;
   const tokens = integrations?.tokens;
   const keys = integrations?.publishableKeys;
@@ -63,7 +67,7 @@ export function IntegrationView({
       label: t('Pages.Dashboard.figures.flagEvaluations'),
       value: flags ? compactCount(flags.evaluations) : '—',
       icon: <FlagIcon />,
-      tone: flags && flags.notEvaluated > 0 ? 'warning' : undefined,
+      tone: unused > 0 ? 'warning' : undefined,
       helpers: flags
         ? [
             t('Pages.Dashboard.figures.flagsEnabled', {
@@ -71,7 +75,7 @@ export function IntegrationView({
               total: flags.total,
             }),
             t('Pages.Dashboard.figures.notEvaluated', {
-              count: flags.notEvaluated,
+              count: unused,
             }),
           ]
         : [],
@@ -130,7 +134,10 @@ export function IntegrationView({
       <AttentionCard
         description={t('Pages.Dashboard.attention.integrationDescription')}
         lines={lines}
-        checked={quietChecks(summary, INTEGRATION_CHECKS, t)}
+        checked={[
+          ...quietChecks(summary, INTEGRATION_CHECKS, t),
+          ...flagsQuietChecks(summary, t),
+        ]}
         checkedAt={checkedAt}
       />
       <FiguresRow figures={figures} />

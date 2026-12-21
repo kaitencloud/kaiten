@@ -257,25 +257,23 @@ test.describe('making an add-on', () => {
   });
 });
 
+// The values of a version are edited in place on its page, each saved on its own.
 test.describe('editing a version', () => {
-  test('changes its name and its description, and restates the rest as it is', async ({
+  test('changes its description in place, and restates the rest as it is', async ({
     page,
   }) => {
     const detail = new AddonDetailDriver(page);
-    const form = new AddonFormDriver(page);
     const writes = recordWrites(page, ADDON_WRITES);
     await installAddonsWorld(page);
 
     await detail.goto('extra-tokens-v1', 'Extra tokens');
-    await detail.editLink().click();
-    await form.expectOpen('Edit add-on');
-    await expect(page).toHaveURL(
-      '/catalog/addons/extra-tokens-v1?mode=configure',
+    await detail.editInPlace(
+      'Edit description',
+      'Description',
+      'Twenty thousand more tokens a unit',
     );
-    await form.descriptionField().fill('Twenty thousand more tokens a unit');
-    await form.submit();
 
-    await expectToast(page, 'Add-on updated');
+    await expectToast(page, 'Change saved: Description');
     await expect(page).toHaveURL('/catalog/addons/extra-tokens-v1');
     await expect(detail.field('Description')).toContainText(
       'Twenty thousand more tokens a unit',
@@ -299,18 +297,14 @@ test.describe('editing a version', () => {
     page,
   }) => {
     const detail = new AddonDetailDriver(page);
-    const form = new AddonFormDriver(page);
     const writes = recordWrites(page, ADDON_WRITES);
     await installAddonsWorld(page);
 
     // Initech Production holds two units of the seats, whose maximum is three.
     await detail.goto('extra-seats-v1', 'Extra seats');
-    await detail.editLink().click();
-    await form.expectOpen('Edit add-on');
-    await form.maxQuantityField().fill('1');
-    await form.submit();
+    await detail.editInPlace('Edit maximum quantity', 'Maximum quantity', '1');
 
-    await expectToast(page, 'Add-on updated');
+    await expectToast(page, 'Change saved: Maximum quantity');
     await expect(detail.field('Max quantity')).toContainText('1');
     expect(writes).toEqual([
       {
@@ -329,17 +323,13 @@ test.describe('editing a version', () => {
 
   test('takes the maximum off, which asks nobody', async ({ page }) => {
     const detail = new AddonDetailDriver(page);
-    const form = new AddonFormDriver(page);
     const writes = recordWrites(page, ADDON_WRITES);
     await installAddonsWorld(page);
 
     await detail.goto('extra-seats-v1', 'Extra seats');
-    await detail.editLink().click();
-    await form.expectOpen('Edit add-on');
-    await form.maxQuantityField().fill('');
-    await form.submit();
+    await detail.editInPlace('Edit maximum quantity', 'Maximum quantity', '');
 
-    await expectToast(page, 'Add-on updated');
+    await expectToast(page, 'Change saved: Maximum quantity');
     await expect(detail.field('Max quantity')).toContainText('Unbounded');
     expect(writes).toEqual([
       {
@@ -351,6 +341,30 @@ test.describe('editing a version', () => {
         },
         method: 'PUT',
         pathname: '/api/addons/extra-seats-v1',
+      },
+    ]);
+  });
+
+  test('sets how a mid-period increase is billed on the family, alone', async ({
+    page,
+  }) => {
+    const detail = new AddonDetailDriver(page);
+    const writes = recordWrites(page, ADDON_WRITES);
+    await installAddonsWorld(page);
+
+    await detail.goto('extra-seats-v1', 'Extra seats');
+    await detail.editor('Edit mid-period increases').click();
+    await detail
+      .editorPopup()
+      .getByRole('button', { name: 'Billed from the next boundary' })
+      .click();
+
+    await expectToast(page, 'Change saved: Mid-period increases');
+    expect(writes).toEqual([
+      {
+        body: { increaseBilling: 'NEXT_BOUNDARY' },
+        method: 'PATCH',
+        pathname: '/api/addon-families/extra-seats',
       },
     ]);
   });

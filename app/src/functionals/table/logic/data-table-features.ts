@@ -22,6 +22,12 @@ export type DataTableColumnMeta = {
   cellClassName?: string;
   defaultSort?: 'asc' | 'desc';
   headerClassName?: string;
+  /**
+   * The column is hidden until the person shows it from the Columns menu
+   * (`FilterTableLayout columnChooser`); what they choose is kept, and Reset hides
+   * it again. Without a layout with a column chooser the column shows.
+   */
+  hiddenByDefault?: boolean;
 };
 
 /**

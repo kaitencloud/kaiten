@@ -3,6 +3,7 @@ import {
   BrainCircuit,
   Braces,
   Coins,
+  DollarSign,
   FileText,
   Flag,
   KeySquare,
@@ -32,9 +33,12 @@ import {
 // licenses, add-ons, entitlements and vouchers, drawn as the shelf they stand on.
 // `ai` is the area of AI credits (the pricing of the models and the models
 // themselves), which holds several entities and so borrows none of their icons.
+// `aiPricing` is its rate card, what each call costs: a dollar sign, apart from
+// the coins of a licence's prices.
 export const dataModelIcons = {
   catalog: SquareLibrary,
   ai: Sparkles,
+  aiPricing: DollarSign,
   model: BrainCircuit,
   customer: Users,
   instance: Server,

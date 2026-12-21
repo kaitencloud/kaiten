@@ -1,7 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, ArrowRight, Check, LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
-import type { FeatureFlag } from '@/api-client';
 import { ProgressStepper } from '@/functionals/progress-stepper';
 import { DefaultVariantForm } from './default-variant/default-variant-form';
 import { GeneralForm } from './general-form';
@@ -24,14 +23,12 @@ type StepDefinition = {
 
 type FeatureFlagCreateStepperProps = {
   form: FeatureFlagFormApi;
-  featureFlag?: FeatureFlag;
   steps: StepDefinition[];
   submitLabel: string;
   t: TranslateFn;
 };
 
 export function FeatureFlagCreateStepper({
-  featureFlag,
   form,
   steps,
   submitLabel,
@@ -70,11 +67,7 @@ export function FeatureFlagCreateStepper({
           short step it sits where the card ends instead of at the bottom of
           the viewport, and on a long step `sticky` keeps it in view. */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <StepContent
-          featureFlag={featureFlag}
-          form={form}
-          step={currentStepId}
-        />
+        <StepContent form={form} step={currentStepId} />
 
         <div className="sticky bottom-0 mt-6 flex items-center justify-between gap-3 border-t bg-app-background py-4">
           <Button
@@ -104,17 +97,15 @@ export function FeatureFlagCreateStepper({
 }
 
 function StepContent({
-  featureFlag,
   form,
   step,
 }: {
-  featureFlag?: FeatureFlag;
   form: FeatureFlagFormApi;
   step: FeatureFlagFormTab;
 }) {
   switch (step) {
     case 'step1':
-      return <GeneralForm featureFlag={featureFlag} form={form} />;
+      return <GeneralForm form={form} />;
     case 'step2':
       return (
         <form.Subscribe selector={(state) => state.values.type}>

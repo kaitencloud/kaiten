@@ -2,6 +2,7 @@
  * Canonical browser-free inventory of scenario factories and explicit variants.
  * Consumers execute factories; model constructors validate their API seeds.
  */
+import { createUsageGaugeModels } from './model/instance-usage-gauge';
 import { aiScenarioChecks } from '../ai/ai.scenarios';
 import {
   createAddonsBillingModel,
@@ -43,6 +44,8 @@ import {
 } from '../connectors/connectors.scenarios';
 import {
   createCalmDashboardModel,
+  createDashboardBillingModel,
+  createDashboardFlagsModel,
   createDashboardReadModel,
   createEmptyDashboardModel,
   createRetentionCutDashboardModel,
@@ -63,6 +66,7 @@ import {
   createWebhooksDeliveriesUnavailableModel,
   createWebhooksFormModel,
   createWebhooksLegacyHistoryModel,
+  createWebhooksMatrixModel,
   createWebhookWithOtherEventsModel,
   createWebhookWithoutFilterModel,
 } from '../webhooks/webhooks.scenarios';
@@ -102,9 +106,11 @@ import {
   createEmptyFeatureFlagsModel,
   createEvaluableFeatureFlagModel,
   createFeatureFlagsListModel,
+  createFeatureFlagsAttentionModel,
   createNumberFeatureFlagModel,
   createObjectFeatureFlagModel,
   createTargetingRulesFeatureFlagModel,
+  createRolloutCalendarFeatureFlagsModel,
 } from '../feature-flags/feature-flags.scenarios';
 import {
   createBilledInstancesModel,
@@ -120,6 +126,11 @@ import {
   createResourcesInstancesModel,
   createTypedMetadataInstanceModel,
 } from '../instances/instances.scenarios';
+import {
+  createSignalsBillingModel,
+  createSignalsDashboardModel,
+  createSignalsInstancesModel,
+} from '../instances/instances.signals.scenarios';
 import {
   createAccessAdministratorModel,
   createAccessModel,
@@ -173,6 +184,7 @@ import {
 export type ScenarioCheck = readonly [name: string, factory: () => unknown];
 
 export const e2eScenarioChecks: readonly ScenarioCheck[] = [
+  ['instances/createUsageGaugeModels', createUsageGaugeModels],
   ...aiScenarioChecks,
   ['addons/createAddonsBillingModel', createAddonsBillingModel],
   ['addons/createAddonsInstancesModel', createAddonsInstancesModel],
@@ -229,6 +241,9 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createReferencedLastEntitlementModel,
   ],
   ['instances/createBilledInstancesModel', createBilledInstancesModel],
+  ['instances/createSignalsBillingModel', createSignalsBillingModel],
+  ['instances/createSignalsDashboardModel', createSignalsDashboardModel],
+  ['instances/createSignalsInstancesModel', createSignalsInstancesModel],
   [
     'instances/createCombinedUsageInstancesModel',
     createCombinedUsageInstancesModel,
@@ -241,6 +256,8 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   ],
   ['dashboard/createDashboardReadModel', createDashboardReadModel],
   ['dashboard/createCalmDashboardModel', createCalmDashboardModel],
+  ['dashboard/createDashboardBillingModel', createDashboardBillingModel],
+  ['dashboard/createDashboardFlagsModel', createDashboardFlagsModel],
   ['dashboard/createEmptyDashboardModel', createEmptyDashboardModel],
   [
     'dashboard/createRetentionCutDashboardModel',
@@ -406,6 +423,14 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     createPeriodicEntitlementModel,
   ],
   ['feature-flags/createFeatureFlagsListModel', createFeatureFlagsListModel],
+  [
+    'feature-flags/createRolloutCalendarFeatureFlagsModel',
+    createRolloutCalendarFeatureFlagsModel,
+  ],
+  [
+    'feature-flags/createFeatureFlagsAttentionModel',
+    createFeatureFlagsAttentionModel,
+  ],
   ['feature-flags/createEmptyFeatureFlagsModel', createEmptyFeatureFlagsModel],
   [
     'feature-flags/createEditableFeatureFlagModel',
@@ -464,6 +489,7 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   ],
   ['plan/createPlanUnavailableOnceModel', createPlanUnavailableOnceModel],
   ['webhooks/createWebhooksFormModel', createWebhooksFormModel],
+  ['webhooks/createWebhooksMatrixModel', createWebhooksMatrixModel],
   [
     'webhooks/createWebhookWithOtherEventsModel',
     createWebhookWithOtherEventsModel,

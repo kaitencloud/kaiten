@@ -1,10 +1,34 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { InlineEditDriver } from './inline-edit.driver';
 
+/** The labels of the values of the card of the details, edited in place. */
+export type CustomerFieldEditor =
+  | 'Edit name'
+  | 'Edit external ID'
+  | 'Edit domain'
+  | 'Edit billing e-mail';
+
+/**
+ * The page of a customer. The values of its card of the details are edited in
+ * place: the name, the external ID, the domain and, where billing is on, the
+ * billing e-mail.
+ */
 export class CustomerDetailDriver {
-  constructor(private readonly page: Page) {}
+  private readonly inlineEdit: InlineEditDriver;
+
+  constructor(private readonly page: Page) {
+    // The card only: the title of the page is edited in place too, and is
+    // described "Edit name" as the name of the card is.
+    this.inlineEdit = new InlineEditDriver(page, this.detailsCard());
+  }
 
   async goto(customerSlug: string) {
     await this.page.goto(`/customers/${customerSlug}`);
+  }
+
+  /** A figure of the row under the header: `instances`, `atLimit`, `watch`, `silent`, `nearestTerm`, `trial` or `pastDue`. */
+  figure(key: string): Locator {
+    return this.page.getByTestId(`customer-figure-${key}`);
   }
 
   async expectLoaded(customerName: string) {
@@ -54,8 +78,38 @@ export class CustomerDetailDriver {
     return this.invoicesCard().getByRole('button', { name: 'Load more' });
   }
 
-  editButton(): Locator {
-    return this.page.getByRole('link', { name: 'Edit', exact: true });
+  /** The card of the details of the customer, whose values are edited in place. */
+  detailsCard(): Locator {
+    return this.page
+      .locator('[data-slot="card-title"]')
+      .filter({ hasText: /^Customer details$/ })
+      .locator('xpath=ancestor::*[@data-slot="card"][1]')
+      .first();
+  }
+
+  /** The button that edits a value of the card of the details; a session that may not update customers has none. */
+  fieldEditor(label: CustomerFieldEditor): Locator {
+    return this.inlineEdit.trigger(label);
+  }
+
+  /** The popover of the editor of a value, open. */
+  fieldEditorPopover(label: CustomerFieldEditor): Locator {
+    return this.inlineEdit.editor(label);
+  }
+
+  /** Replaces a value of the card of the details and saves it with Enter. */
+  async editField(label: CustomerFieldEditor, value: string) {
+    await this.inlineEdit.editText(label, value);
+  }
+
+  /** Types a value in the editor of a value of the card, and leaves it open, unsaved. */
+  async typeFieldDraft(label: CustomerFieldEditor, value: string) {
+    await this.inlineEdit.typeDraft(label, value);
+  }
+
+  /** Drops the draft of the open editor with Escape. */
+  async discardFieldDraft(label: CustomerFieldEditor) {
+    await this.inlineEdit.discard(label);
   }
 
   deleteButton(): Locator {
@@ -64,10 +118,6 @@ export class CustomerDetailDriver {
 
   createInstanceButton(): Locator {
     return this.page.getByRole('button', { name: 'New Instance' });
-  }
-
-  async startEdit() {
-    await this.editButton().click();
   }
 
   async openCreateInstanceDialog() {
@@ -118,9 +168,10 @@ export class CustomerDetailDriver {
       .getByText('Not subscribed');
   }
 
+  /** An instance in the card of the instances: the figures above it may name one too. */
   async expectInstanceVisible(instanceName: string) {
     await expect(
-      this.page.getByText(instanceName, { exact: true }),
+      this.instancesCard().getByText(instanceName, { exact: true }),
     ).toBeVisible();
   }
 }

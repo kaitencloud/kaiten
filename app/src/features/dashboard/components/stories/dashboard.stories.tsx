@@ -2,15 +2,22 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useSearch } from '@tanstack/react-router';
 import { Suspense, useState } from 'react';
 import { expect, within } from 'storybook/test';
-import { handleGetDashboardSummary } from '@/api-client/msw.gen';
+import { billingHandlers } from '@/e2e/msw/billing-handlers';
+import { dashboardHandlers } from '@/e2e/msw/dashboard-handlers';
+import { featureFlagHandlers } from '@/e2e/msw/feature-flag-handlers';
 import { graphqlOperationHandler } from '@/e2e/msw/handler-factory';
 import { StorybookRouter } from '@/test-fixtures/storybook-router';
+import { DashboardAppModel } from '../../../../../e2e/app/_support/model/dashboard-app-model';
 import { auditTrailOperations } from '../../../../../e2e/app/_support/model/graphql-operations';
 import {
 	buildCalmDashboardSummary,
 	buildDashboardSummary,
 	buildEmptyDashboardSummary,
 } from '../../../../../e2e/app/_support/model/dashboard-summary';
+import {
+	createDashboardBillingModel,
+	createDashboardFlagsModel,
+} from '../../../../../e2e/app/dashboard/dashboard.scenarios';
 import { createUsageEventsAuditTrailModel } from '../../../../../e2e/app/audit-trail/audit-trail.scenarios';
 import {
 	type DashboardRange,
@@ -52,7 +59,7 @@ function DashboardFrame({
 }
 
 const summaryHandlers = (summary = buildDashboardSummary()) => [
-	handleGetDashboardSummary({ body: summary }),
+	...dashboardHandlers(new DashboardAppModel(summary)),
 	graphqlOperationHandler(
 		auditTrailOperations(createUsageEventsAuditTrailModel()),
 	),
@@ -93,6 +100,11 @@ export const Customers: Story = {
 		await expect(
 			await canvas.findByText('Sakura Tokyo Production'),
 		).toBeVisible();
+		await expect(
+			await within(
+				await canvas.findByTestId('dashboard-to-watch'),
+			).findByText('Ninja Osaka'),
+		).toBeVisible();
 	},
 };
 
@@ -113,6 +125,66 @@ export const Integration: Story = {
 			await canvas.findByText('7 usage reports refused in the last 24 hours'),
 		).toBeVisible();
 		await expect(await canvas.findByText('Usage reports per day')).toBeVisible();
+	},
+};
+
+export const Offer: Story = {
+	render: () => <DashboardFrame initialEntry="/dashboard?view=offer" />,
+	parameters: {
+		msw: {
+			handlers: [
+				...summaryHandlers(),
+				...featureFlagHandlers(createDashboardFlagsModel()),
+			],
+		},
+		docs: {
+			description: {
+				story:
+					'The Offer tab: the archived version an instance still runs, the flags nobody evaluates, the instances per License version, the flags to review and the rollouts under way.',
+			},
+		},
+	},
+	play: async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+
+		await expect(
+			await canvas.findByText('Premium v1 is archived and 1 instance runs it'),
+		).toBeVisible();
+		await expect(
+			await within(
+				await canvas.findByTestId('dashboard-rollouts'),
+			).findByText('New Ordering Flow'),
+		).toBeVisible();
+	},
+};
+
+export const Billing: Story = {
+	render: () => <DashboardFrame initialEntry="/dashboard?view=billing" />,
+	parameters: {
+		msw: {
+			handlers: [
+				...billingHandlers(createDashboardBillingModel()),
+				...summaryHandlers(),
+			],
+		},
+		docs: {
+			description: {
+				story:
+					'The Billing tab, where billing is on: what is overdue, past due or held, the invoices someone has to act on, what was invoiced this month and the trials about to end.',
+			},
+		},
+	},
+	play: async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+
+		await expect(
+			await canvas.findByText('1 invoice is overdue'),
+		).toBeVisible();
+		await expect(
+			await within(
+				await canvas.findByTestId('dashboard-trials'),
+			).findByText('Demo Restaurant'),
+		).toBeVisible();
 	},
 };
 

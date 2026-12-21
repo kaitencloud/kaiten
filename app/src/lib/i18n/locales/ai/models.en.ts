@@ -1,7 +1,5 @@
 // AI.Models (en). Owned by lot L9 (models); spread into en.ts.
 export default {
-  identity: 'Identity',
-  provider: 'Provider details',
   slugHelp: 'Use lowercase letters, numbers and hyphens.',
   slugLocked: 'The identifier cannot change after creation.',
   modalityLocked: 'The modality cannot change after creation.',
@@ -9,14 +7,12 @@ export default {
     'Models your licenses can authorize through credit conversion rules.',
   search: 'Search models',
   searchPlaceholder: 'Name, identifier, provider, modality or status',
-  count: '{{count}} of {{total}} models',
   empty: 'No models yet. Create a model to configure credit pricing.',
   noMatches:
     'No models match this search. Try another name, provider or status.',
   loading: 'Loading model catalogue…',
   vendorCost: 'Vendor cost',
   rules: 'Rules',
-  allStatuses: 'All statuses',
   cost: {
     tokens: '${{input}} in · ${{output}} out / 1M tokens',
     inputOnly: '${{input}} / 1M input tokens',
@@ -50,6 +46,7 @@ export default {
   },
   title: 'Models',
   create: 'Create model',
+  new: 'New model',
   edit: 'Edit model',
   externalIds: 'Provider identifiers (one per line)',
   modelImpact:

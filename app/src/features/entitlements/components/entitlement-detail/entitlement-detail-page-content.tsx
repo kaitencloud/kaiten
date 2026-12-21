@@ -1,4 +1,5 @@
 import { useAiAccess, isAiEntitlement } from '@/domains/ai-credits';
+import { useCanPerform } from '@/domains/billing';
 import { EntityIcon } from '@/components/ui/icon';
 import { Badge } from '@/components/ui/badge';
 import { isCombinedEntitlement } from '@/domains/entitlement-usage';
@@ -10,8 +11,7 @@ import { DetailEntityLayout } from '@/functionals/detail-entity-layout';
 import { EditableTitle, Page } from '@/functionals/page';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import { getActiveTabFromPathname } from '@/lib/detail';
-import { useEntitlementFormMutations } from '../../hooks';
-import { entitlementToUpdateBody } from '../../utils/entitlement-writable';
+import { useSaveEntitlementFields } from '../../hooks/use-save-entitlement-fields';
 import {
   EntitlementDetailProvider,
   useEntitlementDetailContext,
@@ -52,52 +52,52 @@ function EntitlementDetailHeader({
 }) {
   const { t } = useTranslation();
   const [iconDialogOpen, setIconDialogOpen] = useState(false);
-  const { updateMutation } = useEntitlementFormMutations();
-
-  const handleRename = async (name: string) => {
-    await updateMutation.mutateAsync({
-      edited: entitlementToUpdateBody(entitlement, { name }),
-      entitlementSlug: entitlement.slug!,
-      opened: entitlementToUpdateBody(entitlement),
-    });
-  };
+  // The values of the entitlement are edited in place on its Overview; the title
+  // renames it and the icon changes it through the same save.
+  const saveEntitlementFields = useSaveEntitlementFields(entitlement);
+  const mayUpdate =
+    useCanPerform('entitlement.update') && Boolean(entitlement.slug);
+  const icon = (
+    <EntityIcon
+      token={entitlement.icon}
+      className="size-8 text-primary-subtle-foreground"
+      emptyFallback={entitlementIconFallback}
+    />
+  );
 
   return (
     <Page.Header>
       <Page.Leading>
         <Page.Icon>
-          <button
-            type="button"
-            onClick={() => setIconDialogOpen(true)}
-            aria-label={t(
-              'Pages.Entitlements.Detail.iconDialog.editLabel',
-              'Edit icon',
-            )}
-            title={t(
-              'Pages.Entitlements.Detail.iconDialog.editLabel',
-              'Edit icon',
-            )}
-            className="flex cursor-pointer items-center justify-center rounded-md p-1 transition-colors hover:bg-accent"
-          >
-            <EntityIcon
-              token={entitlement.icon}
-              className="size-8 text-primary-subtle-foreground"
-              emptyFallback={entitlementIconFallback}
-            />
-          </button>
-          <EntitlementIconDialog
-            entitlement={entitlement}
-            open={iconDialogOpen}
-            onOpenChange={setIconDialogOpen}
-          />
+          {mayUpdate ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setIconDialogOpen(true)}
+                aria-label={t('Pages.Entitlements.Detail.iconDialog.editLabel')}
+                title={t('Pages.Entitlements.Detail.iconDialog.editLabel')}
+                className="flex cursor-pointer items-center justify-center rounded-md p-1 transition-colors hover:bg-accent"
+              >
+                {icon}
+              </button>
+              <EntitlementIconDialog
+                entitlement={entitlement}
+                open={iconDialogOpen}
+                onOpenChange={setIconDialogOpen}
+              />
+            </>
+          ) : (
+            icon
+          )}
         </Page.Icon>
         <Page.Heading>
           <Page.TitleRow>
             <Page.Title>
               <EditableTitle
                 value={entitlement.name}
-                onSave={handleRename}
-                label={t('Pages.Entitlements.Detail.editName', 'Edit name')}
+                onSave={(name) => saveEntitlementFields({ name })}
+                label={t('Pages.Entitlements.Detail.editName')}
+                disabled={!mayUpdate}
               />
             </Page.Title>
             {entitlement.type === 'NUMBER_AI_CREDIT' ? (

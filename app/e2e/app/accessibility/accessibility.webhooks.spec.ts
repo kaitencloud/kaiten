@@ -9,10 +9,12 @@ import {
 import { WebhooksDeliveriesDriver } from '../_support/drivers/webhooks-deliveries.driver';
 import { WebhooksFormDriver } from '../_support/drivers/webhooks-form.driver';
 import { WebhooksListDriver } from '../_support/drivers/webhooks-list.driver';
+import { WebhooksMatrixDriver } from '../_support/drivers/webhooks-matrix.driver';
 import { installWebhooksAppMocks } from '../_support/mocks/install-webhooks-app-mocks';
 import {
   createWebhooksDeliveriesModel,
   createWebhooksFormModel,
+  createWebhooksMatrixModel,
   createWebhookWithoutFilterModel,
   OPS_WEBHOOK_URL,
   WEBHOOKS_DELIVERIES_NOW,
@@ -147,6 +149,26 @@ test.describe('accessibility of the list of webhooks', () => {
     ).toHaveAccessibleName('Edit webhook ops.example.com');
     await expectNoAccessibilityViolations(page);
   });
+});
+
+test.describe('accessibility of the webhook matrix', () => {
+  for (const state of ['folded', 'open', 'filtered'] as const) {
+    test(`${state} has no violation in either theme`, async ({ page }) => {
+      await installWebhooksAppMocks(page, createWebhooksMatrixModel());
+      const matrix = new WebhooksMatrixDriver(page);
+      await matrix.gotoMatrix();
+      if (state === 'open') {
+        await matrix.openGroup('Customers');
+        await matrix.openGroup('Other events');
+      }
+      if (state === 'filtered') {
+        await matrix.search('CUSTOMER_DELETED');
+        await matrix.onlyUnheard().click();
+        await expect(matrix.row('CUSTOMER_DELETED')).toBeVisible();
+      }
+      await expectAccessibleInBothThemes(page);
+    });
+  }
 });
 
 test.describe('accessibility of the deliveries', () => {

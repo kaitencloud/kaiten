@@ -186,39 +186,28 @@ A disabled button cannot hold the keyboard focus, so a person who sends a form w
 
 A button that is not a form's submit, such as "Retry push", "Disconnect" or an export, runs a mutation on `onClick`. Keep `disabled={isPending}` on it for what the person sees, and put the request behind `useSingleFlight` or `useSingleFlightMutate` (`@/hooks/use-single-flight`): `isPending` reaches the screen a frame after the click, so two clicks of the same frame (a `dblclick()` of Playwright, a fast trackpad) would both send the request. The guard is a ref set before the request starts and released when it settles (`useSingleFlightMutate` takes `mutateAsync` and follows its promise, since TanStack Query drops the callbacks given to `mutate` when the mutation is fired again). When a toast offers to try again, give it the same guarded function as the button. A form needs none: `handleSubmit` already ignores a submit while one runs.
 
-## Create and edit
+## Create, then edit in place
 
-One form component serves both modes. The optional entity prop selects the mode: it sets the default values and picks the mutation. A request addresses the entity by its slug (`path: { customerSlug }`).
+A form creates. An object that exists is edited on its detail page, one field at a time, where the field is shown: see [editing in place](./editing-in-place.md). The create form is never opened again in an edit mode: it has no entity prop, no update mutation and no edit labels, and its steps and buttons belong to a creation alone.
 
 ```tsx
 // app/src/features/customers/components/customer-form.tsx (abridged)
-// What the form opened with is kept as it was: see "Updating an object the API
-// replaces as a whole" below.
-const [openedValues] = useState(() =>
-  customer ? customerToFormValues(customer) : initialCustomerFormValues,
-);
-
 const form = useAppForm({
-  defaultValues: openedValues,
-  validators: { onChange: customerFormSchema },
-  onSubmit: async ({ value }) => {
+  defaultValues: recovery.pristine,
+  validators: { onChange: createCustomerFormSchema },
+  onSubmit: async ({ formApi, value }) => {
     try {
-      const savedCustomer = customer
-        ? ((await updateMutation.mutateAsync({
-            customerSlug: customer.slug!,
-            edited: customerFormValuesToUpdateBody(value),
-            opened: customerFormValuesToUpdateBody(openedValues),
-          })) ?? customer)
-        : await createMutation.mutateAsync({
-            body: customerFormValuesToCreateBody(value),
-          });
-      handleSuccess(savedCustomer);
+      handleSuccess(await createCustomer(customerFormValuesToCreateBody(value)));
     } catch (e) {
-      toast.error(getApiErrorMessage(e));
+      if (!placeRefusalOnFields(formApi, e, CUSTOMER_REFUSAL_FIELDS)) {
+        toast.error(getApiErrorMessage(e));
+      }
     }
   },
 });
 ```
+
+The schema of the creation form is also the rule of the editors in place: an editor checks its field against the same shape (`customerFormSchema.shape.domain`), so that both accept the same values and say the same thing.
 
 The form values and the request body are different shapes: the values keep an empty string for an optional field, the body omits it. Map one to the other with a named function, as `customerFormValuesToCreateBody` does in `features/customers/components/customer-form.shared.ts`, next to the schema and the default values.
 
@@ -318,6 +307,7 @@ Rules for a form that uses it:
 - **A form reused for another object must be keyed by that object.** The snapshot is taken once, when the component mounts: a long-lived dialog that is shown again for another object without a `key` would keep both the baseline and the displayed values of the previous one.
 - **A cache that is written is given what the write answered or sent.** Most updates invalidate with the generated query keys, as after any write. Where a cache is written instead (the feature flags, the groups of entitlements), a `PUT` that answers `204` resolves, in `write`, to the body that was sent: that is the merged body, not the form's.
 - **A deleted object.** The read refuses with a `404` and the write is not sent: the `PUT` of a deleted object must never be able to create it again. The refusal reaches the form as a refusal of the update would, in the API's words, through `getApiErrorMessage` or the form's `ProblemAlert`.
+- **An editor in place** is such a form with one field: `opened` is the object as the page shows it, restated as a body, and `edited` the same body with the one change (see [editing in place](./editing-in-place.md#wiring-a-card)). It builds both when it saves, from the object of that render, so the toast's Undo, which runs after the page read the saved value, compares with what was saved.
 - **Tests.** Cover the helper with a unit test of the merge, and each form with two tests that serve the object through the mock API: one where the object changed on the server between the opening and the save, which proves that the other change survives and the form's is applied; one where the object was deleted meanwhile, which proves that the save says so and writes nothing.
 
 The writes that use the helper are the `save*OnFresh` functions: `saveCustomerOnFresh`, `saveLicenseOnFresh`, `saveAddonOnFresh`, `saveAddonGrantOnFresh`, `saveFeatureFlagOnFresh`, `saveVoucherOnFresh`, `saveInstanceOnFresh`, `saveDeploymentZoneOnFresh`, `saveEntitlementOnFresh`, `saveEntitlementGroupOnFresh`, `saveComponentOnFresh`, `saveBillingSettingsOnFresh`, `saveProfileOnFresh` and `saveWebhookOnFresh`.

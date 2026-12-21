@@ -133,7 +133,6 @@ vi.mock('../../../hooks/use-deployment-zone-form', () => ({
         ),
         handleSubmit: vi.fn(),
       },
-      isEditing: false,
       isLoading: false,
     };
   },

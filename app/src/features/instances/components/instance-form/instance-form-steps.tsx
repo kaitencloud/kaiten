@@ -1,6 +1,6 @@
-import type { ReactElement, Ref } from 'react';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Customer, DeploymentZone, Instance, License } from '@/api-client';
+import type { Customer, DeploymentZone, License } from '@/api-client';
 import type { MetadataFieldDescriptor } from '@/functionals/metadata-fields';
 import { StackedFormDialogCard } from '@/functionals/stacked-form-dialog';
 import {
@@ -8,10 +8,6 @@ import {
   StepStackContainer,
   StepStackStep,
 } from '@/functionals/step-stack';
-import {
-  InstanceFormStepsBridge,
-  type InstanceFormStepsHandle,
-} from './instance-form-frozen-notice';
 import {
   InstanceDeploymentStepFooter,
   InstanceDetailsStepFooter,
@@ -31,12 +27,9 @@ type InstanceFormStepsProps = {
   deploymentZones: DeploymentZone[];
   form: any;
   formId: string;
-  instance?: Instance;
   licenses: License[];
   lockedCustomer?: unknown;
   metadataFields: MetadataFieldDescriptor[];
-  /** Lets the form outside the stack take the person to a step. */
-  stepsRef?: Ref<InstanceFormStepsHandle>;
 };
 
 const StepHeading = ({ children }: { children: string }) => (
@@ -54,14 +47,11 @@ export const InstanceFormSteps = ({
   deploymentZones,
   form,
   formId,
-  instance,
   licenses,
   lockedCustomer,
   metadataFields,
-  stepsRef,
 }: InstanceFormStepsProps) => {
   const { t } = useTranslation();
-  const instanceSlug = instance?.slug;
   // An organization that declares no instance MetadataField gets one step
   // fewer, and the deployment step carries the submit button instead.
   const hasMetadataStep = metadataFields.length > 0;
@@ -70,7 +60,7 @@ export const InstanceFormSteps = ({
     <StepStackStep key="details">
       <StackedFormDialogCard
         loadingFields={3}
-        footer={<InstanceDetailsStepFooter form={form} withSlug={!instance} />}
+        footer={<InstanceDetailsStepFooter form={form} />}
       >
         <div className="space-y-6">
           <InstanceRecoveryNotices />
@@ -81,12 +71,9 @@ export const InstanceFormSteps = ({
           </StepHeading>
 
           <InstanceInformationFields
-            canClearLifecycleStage={!instance}
             customerFieldDisabled={!!lockedCustomer}
             form={form}
             customers={customers}
-            instanceSlug={instanceSlug}
-            showSlug={!instance}
           />
         </div>
       </StackedFormDialogCard>
@@ -103,12 +90,7 @@ export const InstanceFormSteps = ({
             {t('Pages.Customers.Instances.Mutation.Form.Steps.chooseLicense')}
           </StepHeading>
 
-          <InstanceLicenseFields
-            currentLicenseSlug={instance?.licenseSlug}
-            form={form}
-            instanceSlug={instanceSlug}
-            licenses={licenses}
-          />
+          <InstanceLicenseFields form={form} licenses={licenses} />
         </div>
       </StackedFormDialogCard>
     </StepStackStep>,
@@ -121,7 +103,6 @@ export const InstanceFormSteps = ({
             form={form}
             formId={formId}
             hasMetadataStep={hasMetadataStep}
-            instance={instance}
           />
         }
       >
@@ -132,7 +113,6 @@ export const InstanceFormSteps = ({
           </StepHeading>
 
           <InstanceDeploymentFields
-            canClearDeploymentZone={!instance?.deploymentZoneId}
             deploymentZones={deploymentZones}
             form={form}
           />
@@ -146,13 +126,7 @@ export const InstanceFormSteps = ({
       <StepStackStep key="metadata">
         <StackedFormDialogCard
           loadingFields={metadataFields.length}
-          footer={
-            <InstanceMetadataStepFooter
-              form={form}
-              formId={formId}
-              instance={instance}
-            />
-          }
+          footer={<InstanceMetadataStepFooter form={form} formId={formId} />}
         >
           <div className="space-y-6">
             <InstanceRecoveryNotices />
@@ -171,9 +145,6 @@ export const InstanceFormSteps = ({
   }
 
   return (
-    <>
-      {stepsRef ? <InstanceFormStepsBridge handleRef={stepsRef} /> : null}
-      <StepStackContainer className="justify-start">{steps}</StepStackContainer>
-    </>
+    <StepStackContainer className="justify-start">{steps}</StepStackContainer>
   );
 };

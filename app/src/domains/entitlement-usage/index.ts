@@ -4,6 +4,20 @@
 // instances, entitlements and licenses features -- hence a domain and not
 // lib/. Keep imports to this module going through this barrel (module public
 // API), never via subpaths.
+export {
+  getUsageOutlook,
+  projectUsage,
+  MIN_ELAPSED_MS,
+  type UsageProjectionInput,
+  type UsageProjection,
+  type UsageCrossing,
+  type UsageOutlook,
+  type NoUsageProjectionReason,
+} from './usage-projection';
+export {
+  formatUsageOutlook,
+  type UsageOutlookTextOptions,
+} from './usage-outlook-text';
 export { UsageMeter } from './components/usage-meter';
 export { UsageStatusBadge } from './components/usage-status-badge';
 export {
@@ -30,6 +44,7 @@ export {
   resolveLimitCapExceededOveragePercent,
   UNLIMITED_OVERAGE_PERCENT,
   UNLIMITED_THRESHOLD,
+  warningBoundary,
 } from './entitlement-enforcement';
 export {
   getUsageScope,

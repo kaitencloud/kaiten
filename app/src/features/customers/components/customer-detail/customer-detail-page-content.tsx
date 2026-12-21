@@ -14,6 +14,7 @@ import { Page } from '@/functionals/page';
 import { useCustomerBilling } from '../../hooks/use-customer-billing';
 import { customerQueryOptions } from '../../queries/customer-query-options';
 import { CustomerDetailHeader } from './customer-detail-header';
+import { CustomerFiguresSection } from './customer-figures-section';
 import { CustomerDetailsCard } from './customer-details-card';
 import { CustomerInstancesCard } from './customer-instances-card';
 import { CustomerInvoicesCard } from './customer-invoices-card';
@@ -92,6 +93,8 @@ export function CustomerDetailPageContent({
             deleteMutation.mutate({ path: { customerSlug } });
           }}
         />
+
+        <CustomerFiguresSection customerSlug={customerSlug} />
 
         <div
           className={

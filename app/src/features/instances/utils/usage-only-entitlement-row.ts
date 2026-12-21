@@ -8,6 +8,7 @@ import type { InstanceEntitlementRow } from './instance-detail-entitlements.type
 
 /** What the catalogue of entitlements says of each, by slug. */
 export type CatalogueLookups = {
+  definitionBySlug: ReadonlyMap<string, Entitlement>;
   iconBySlug: ReadonlyMap<string, string | null>;
   nameBySlug: ReadonlyMap<string, string>;
   typeBySlug: ReadonlyMap<string, NonNullable<Entitlement['type']>>;
@@ -30,12 +31,27 @@ export function buildCatalogueLookups(
     );
 
   return {
+    definitionBySlug: bySlug((entitlement) => entitlement),
     iconBySlug: bySlug((entitlement) => entitlement.icon ?? null),
     nameBySlug: bySlug((entitlement) => entitlement.name),
     typeBySlug: bySlug((entitlement) => entitlement.type),
     usageSourceBySlug: bySlug((entitlement) => entitlement.usageSource),
   };
 }
+
+/** Unknown catalogue data is not evidence of an additive counter or a warning. */
+export const catalogueUsageFields = (definition?: Entitlement) => ({
+  warningThresholdPercent: definition?.warningThresholdPercent ?? null,
+  aggregationMethod: definition?.aggregationMethod ?? null,
+  unitSingular:
+    definition?.unitSingular && definition.unitPlural
+      ? definition.unitSingular
+      : null,
+  unitPlural:
+    definition?.unitSingular && definition.unitPlural
+      ? definition.unitPlural
+      : null,
+});
 
 const ROW_TYPES = {
   boolean: 'BOOLEAN',
@@ -54,7 +70,13 @@ const ROW_TYPES = {
  */
 export function buildUsageOnlyRow(
   usage: EntitlementUsage,
-  { iconBySlug, nameBySlug, typeBySlug, usageSourceBySlug }: CatalogueLookups,
+  {
+    definitionBySlug,
+    iconBySlug,
+    nameBySlug,
+    typeBySlug,
+    usageSourceBySlug,
+  }: CatalogueLookups,
 ): InstanceEntitlementRow {
   const slug = usage.entitlementSlug || null;
   const type =
@@ -69,6 +91,7 @@ export function buildUsageOnlyRow(
     entitlementSlug: slug,
     entitlementType: type,
     catalogueEntitlementType: slug ? (typeBySlug.get(slug) ?? null) : null,
+    ...catalogueUsageFields(slug ? definitionBySlug.get(slug) : undefined),
     value: usage.value?.type === 'number' ? (usage.value.value as number) : 0,
     currentPeriodStart: usage.currentPeriodStart ?? null,
     currentPeriodEnd: usage.currentPeriodEnd ?? null,

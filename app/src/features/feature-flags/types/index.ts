@@ -31,10 +31,6 @@ export type TargetingValues = Pick<FeatureFlagFormValues, 'targetings'>;
  * but we don't need to define it here as it's inferred.
  */
 
-export type GeneralFormProps = {
-  featureFlag?: FeatureFlag;
-};
-
 export type VariantsFormProps = {
   variantType: string;
 };

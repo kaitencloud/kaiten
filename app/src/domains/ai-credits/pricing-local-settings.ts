@@ -5,6 +5,7 @@ import {
 } from '@tanstack/react-db';
 import { z } from 'zod';
 import type { AiUsage } from '@/api-client';
+import { probeLocalStorage } from '@/lib/local-storage';
 import { parseDecimal } from './pricing/decimal';
 import {
   DEFAULT_REFERENCE_CALLS,
@@ -48,41 +49,14 @@ const recordSchema = z.object({
 
 export type PricingSettingsRecord = z.infer<typeof recordSchema>;
 
-type StorageApi = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-
-function memoryStorage(): StorageApi {
-  const items = new Map<string, string>();
-
-  return {
-    getItem: (key) => items.get(key) ?? null,
-    setItem: (key, value) => {
-      items.set(key, String(value));
-    },
-    removeItem: (key) => {
-      items.delete(key);
-    },
-  };
-}
-
-/** `localStorage` when the browser lets it be written, memory otherwise. */
-function usableStorage(): StorageApi {
-  try {
-    const probe = `${PRICING_SETTINGS_STORAGE_KEY}:probe`;
-    window.localStorage.setItem(probe, '1');
-    window.localStorage.removeItem(probe);
-
-    return window.localStorage;
-  } catch {
-    return memoryStorage();
-  }
-}
-
 function buildCollection() {
   return createCollection(
     localStorageCollectionOptions({
       id: 'ai-pricing-settings',
       storageKey: PRICING_SETTINGS_STORAGE_KEY,
-      storage: usableStorage(),
+      // `localStorage` when the browser lets it be written, memory otherwise.
+      storage: probeLocalStorage(`${PRICING_SETTINGS_STORAGE_KEY}:probe`)
+        .storage,
       storageEventApi: window,
       schema: recordSchema,
       getKey: (record) => record.id,

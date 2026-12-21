@@ -3,24 +3,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { Addon } from '@/api-client';
-import {
-  createAddonMutation,
-  getAddonFamilyQueryKey,
-  updateAddonFamilyMutation,
-} from '@/api-client/@tanstack/react-query.gen';
+import { createAddonMutation } from '@/api-client/@tanstack/react-query.gen';
 import { handleBillingProblem, setProblemFieldError } from '@/domains/billing';
 import type { FormRecovery } from '@/functionals/form-recovery';
 import { useAppForm } from '@/hooks/form';
-import {
-  invalidateAddonDetails,
-  invalidateAddonQueries,
-  saveAddonOnFresh,
-} from '../queries';
+import { invalidateAddonQueries } from '../queries';
 import {
   type AddonFormValues,
   addonFormValuesToCreateBody,
-  addonFormValuesToUpdateBody,
-  addonToFormValues,
   initialAddonFormValues,
 } from '../schemas';
 import { addonFormOpts } from '../schemas/addon-form-options';
@@ -36,13 +26,9 @@ const FIELD_BY_CODE: Record<
   'CreateAddon.InvalidMaxQuantity': 'maxQuantity',
   'CreateAddon.InvalidSlug': 'slug',
   'CreateAddon.SlugConflict': 'slug',
-  'UpdateAddon.InvalidMaxQuantity': 'maxQuantity',
-  'UpdateAddonFamily.InvalidIncreaseBilling': 'increaseBilling',
 };
 
 type UseAddonFormOptions = {
-  /** The version being edited; a new one when left out. */
-  addon?: Addon;
   /** The version a new one starts from in name and pricing: the head of its family. */
   base?: Pick<Addon, 'name' | 'pricingType'>;
   /** The family a new version joins; a new family when left out. */
@@ -57,26 +43,16 @@ type UseAddonFormOptions = {
 };
 
 /**
- * The form of an add-on version, new or edited, and the request it sends. A billing
- * write is never optimistic: the page shows the version once the API has accepted it,
- * and a refusal leaves the form as it was typed, on its field when it is about one
- * and above the buttons otherwise.
- *
- * The update restates the version, so it reads the version again and puts what
- * the form changed on top of it: the default moved to another version of the
- * family, or a description edited from another tab, since the form opened stay as
- * they are.
+ * The form of a new add-on version, a new family or the next version of one, and the
+ * request it sends. A billing write is never optimistic: the page shows the version
+ * once the API has accepted it, and a refusal leaves the form as it was typed, on its
+ * field when it is about one and above the buttons otherwise.
  *
  * How a mid-period increase of the family's add-ons is billed is the family's: a new
- * family is created with it, and the edit of a version writes it to the family
- * first, when it was changed, then the version, whose answer carries it.
- *
- * The most an instance can hold may be lowered under what an instance holds already:
- * the API lets it be and the instances keep the quantities they hold, so the form
- * sends the change as it is and asks nobody.
+ * family is created with it. An existing version is edited in place on its page
+ * (`useSaveAddonFields`), never through this form.
  */
 export function useAddonForm({
-  addon,
   base,
   familySlug,
   onSaved,
@@ -92,37 +68,10 @@ export function useAddonForm({
       toast.success(t('Pages.Addons.Form.Toasts.created'));
     },
   });
-  // The version and the form as they were when the form opened: what the save
-  // compares the form with, to tell what was changed from what was not.
-  const [openedAddon] = useState(addon);
-  const [openedValues] = useState(() =>
-    addon
-      ? addonToFormValues(addon)
-      : (recovery?.pristine ?? initialAddonFormValues(base)),
+  // What the form opened with: the entries a recovery restores, or a new version.
+  const [openedValues] = useState(
+    () => recovery?.pristine ?? initialAddonFormValues(base),
   );
-  // How a mid-period increase is billed is the family's: the edit of a version sets it
-  // on the family, before the version, and only when the form changed it.
-  const family = useMutation({
-    ...updateAddonFamilyMutation(),
-    // Every version of the family carries the setting: each one's detail is stale.
-    onSuccess: async (_family, { path }) => {
-      await Promise.all([
-        invalidateAddonDetails(queryClient),
-        queryClient.invalidateQueries({
-          queryKey: getAddonFamilyQueryKey({
-            path: { familySlug: path.familySlug },
-          }),
-        }),
-      ]);
-    },
-  });
-  const update = useMutation({
-    mutationFn: saveAddonOnFresh,
-    onSuccess: async () => {
-      await invalidateAddonQueries(queryClient, addon?.slug);
-      toast.success(t('Pages.Addons.Form.Toasts.updated'));
-    },
-  });
 
   const form = useAppForm({
     ...addonFormOpts,
@@ -130,25 +79,6 @@ export function useAddonForm({
     onSubmit: async ({ formApi, value }) => {
       setFailure(null);
       try {
-        if (addon) {
-          // The same version builds both bodies, so they differ by the form only.
-          const snapshot = openedAddon ?? addon;
-          if (value.increaseBilling !== openedValues.increaseBilling) {
-            await family.mutateAsync({
-              body: { increaseBilling: value.increaseBilling },
-              path: { familySlug: addon.familySlug },
-            });
-          }
-          onSaved(
-            await update.mutateAsync({
-              addonSlug: addon.slug,
-              edited: addonFormValuesToUpdateBody(value, snapshot),
-              opened: addonFormValuesToUpdateBody(openedValues, snapshot),
-            }),
-          );
-
-          return;
-        }
         // The body is built before the request: an error while building it is not an
         // answer that never came.
         const body = addonFormValuesToCreateBody(value, { familySlug });

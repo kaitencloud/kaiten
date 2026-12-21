@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { StorybookRouter } from '@/test-fixtures/storybook-router';
-import { storyCustomers } from '@/test-fixtures/storybook-fixtures';
 import { CustomerFormDialog } from '../customer-form-dialog';
 
 const meta = {
@@ -19,11 +18,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof CustomerFormDialog>;
 
-function CustomerFormDialogStory({
-	customer,
-}: {
-	customer?: (typeof storyCustomers)[number];
-}) {
+function CustomerFormDialogStory() {
 	const [open, setOpen] = useState(true);
 
 	return (
@@ -32,7 +27,6 @@ function CustomerFormDialogStory({
 				<CustomerFormDialog
 					open={open}
 					onOpenChange={setOpen}
-					customer={customer}
 					onSuccess={() => setOpen(false)}
 				/>
 			</div>
@@ -46,17 +40,6 @@ export const Create: Story = {
 		docs: {
 			description: {
 				story: 'Create customer dialog with an empty TanStack Form state.',
-			},
-		},
-	},
-};
-
-export const Edit: Story = {
-	render: () => <CustomerFormDialogStory customer={storyCustomers[0]} />,
-	parameters: {
-		docs: {
-			description: {
-				story: 'Edit customer dialog with persisted customer values prefilled.',
 			},
 		},
 	},

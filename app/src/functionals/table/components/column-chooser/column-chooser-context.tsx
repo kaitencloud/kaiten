@@ -7,20 +7,30 @@ import {
   useState,
 } from 'react';
 import { getSessionIdentity } from '@/lib/session-identity';
-import type { ChoosableColumn } from '../../logic/column-chooser';
 import {
-  readHiddenColumns,
-  tableColumnsStorageKey,
-  writeHiddenColumns,
-} from '../../logic/column-visibility-storage';
+  type ChoosableColumn,
+  differsFromDefaults,
+  isColumnShown,
+} from '../../logic/column-chooser';
+import {
+  type ColumnChoice,
+  columnChoiceId,
+  migrateLegacyColumnChoice,
+  writeColumnChoice,
+} from '@/lib/column-choice-store';
+import { useColumnChoice } from '../../logic/use-column-choice';
 
 export type ColumnChooserContextValue = {
+  /** What the person chose, in both directions: some ids may name no column of the table. */
+  choice: ColumnChoice;
   /** The columns the table lets the person hide, as its `DataTable` reports them. */
   columns: readonly ChoosableColumn[];
-  /** The ids the person hid, as stored: some may name no column of the table. */
-  hidden: readonly string[];
+  /** Whether the columns that show differ from the defaults of the table: what Reset would change. */
+  customized: boolean;
+  isColumnShown: (column: ChoosableColumn) => boolean;
   /** Called by the `DataTable` inside, whenever its choosable columns change. */
   registerColumns: (columns: readonly ChoosableColumn[]) => void;
+  /** Back to the defaults: the columns hidden by default hide again, and the record is removed. */
   reset: () => void;
   setColumnVisible: (id: string, visible: boolean) => void;
 };
@@ -41,7 +51,9 @@ const sameColumns = (
   left.length === right.length &&
   left.every(
     (column, index) =>
-      column.id === right[index]?.id && column.label === right[index]?.label,
+      column.id === right[index]?.id &&
+      column.label === right[index]?.label &&
+      column.hiddenByDefault === right[index]?.hiddenByDefault,
   );
 
 type ColumnChooserProviderProps = PropsWithChildren<{
@@ -50,28 +62,20 @@ type ColumnChooserProviderProps = PropsWithChildren<{
 }>;
 
 /**
- * Holds which columns of one table the person hid, read from this browser at
- * mount and written back on each change, for the organization signed in. The
- * `DataTable` inside reports its columns and applies the choice; the Columns
- * button lists them.
+ * Holds which columns of one table the person chose to show or hide, read from this
+ * browser (`@/lib/column-choice-store`) and written back on each change, for
+ * the organization signed in. The `DataTable` inside reports its columns and
+ * applies the choice; the Columns button lists them.
  */
 export function ColumnChooserProvider({
   tableId,
   children,
 }: ColumnChooserProviderProps) {
-  const storageKey = tableColumnsStorageKey(
-    getSessionIdentity()?.organizationId ?? '',
-    tableId,
-  );
-  const [stored, setStored] = useState(() => ({
-    key: storageKey,
-    hidden: readHiddenColumns(storageKey),
-  }));
-  // Another table or another organization: read its own choice.
-  if (stored.key !== storageKey) {
-    setStored({ key: storageKey, hidden: readHiddenColumns(storageKey) });
-  }
-  const { hidden } = stored;
+  const organizationId = getSessionIdentity()?.organizationId ?? '';
+  // What was kept before the collection is carried into it before the first read.
+  migrateLegacyColumnChoice(organizationId, tableId);
+  const id = columnChoiceId(organizationId, tableId);
+  const choice = useColumnChoice(id);
   const [columns, setColumns] = useState<readonly ChoosableColumn[]>([]);
 
   const registerColumns = useCallback(
@@ -81,23 +85,38 @@ export function ColumnChooserProvider({
   );
 
   const setColumnVisible = useCallback(
-    (id: string, visible: boolean) => {
-      const others = stored.hidden.filter((hiddenId) => hiddenId !== id);
-      const next = visible ? others : [...others, id];
-      writeHiddenColumns(stored.key, next);
-      setStored({ key: stored.key, hidden: next });
+    (columnId: string, visible: boolean) => {
+      const others = (ids: readonly string[]) =>
+        ids.filter((candidate) => candidate !== columnId);
+
+      writeColumnChoice(id, {
+        hidden: visible
+          ? others(choice.hidden)
+          : [...others(choice.hidden), columnId],
+        shown: visible
+          ? [...others(choice.shown), columnId]
+          : others(choice.shown),
+      });
     },
-    [stored],
+    [choice, id],
   );
 
-  const reset = useCallback(() => {
-    writeHiddenColumns(stored.key, []);
-    setStored({ key: stored.key, hidden: [] });
-  }, [stored.key]);
+  const reset = useCallback(
+    () => writeColumnChoice(id, { hidden: [], shown: [] }),
+    [id],
+  );
 
   const value = useMemo<ColumnChooserContextValue>(
-    () => ({ columns, hidden, registerColumns, reset, setColumnVisible }),
-    [columns, hidden, registerColumns, reset, setColumnVisible],
+    () => ({
+      choice,
+      columns,
+      customized: differsFromDefaults(columns, choice),
+      isColumnShown: (column) => isColumnShown(column, choice),
+      registerColumns,
+      reset,
+      setColumnVisible,
+    }),
+    [choice, columns, registerColumns, reset, setColumnVisible],
   );
 
   return (

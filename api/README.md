@@ -167,6 +167,17 @@ task test:api -- -v -run Usage
 task coverage:api            # writes api/coverage.out in atomic mode
 ```
 
+## Kaiten Cloud Starter checkout
+
+Anonymous checkout of the free `kaiten-starter` license family allows at most
+three Starter organizations per case-insensitive owner email. Completed
+checkouts pending provisioning count, but open sessions do not. After
+onboarding records the instance owner, the organization still counts even if
+its checkout session ages out. A deleted instance or one that is no longer on
+Starter does not count. Attempts over the limit return HTTP 409
+(`ConfirmCheckoutSession.OwnerLimitReached`) before creating a customer,
+instance or subscription. Other checkout plans are not subject to this rule.
+
 ## Lint, format and audit
 
 These tasks cover both Go modules, `api/` and the nested `api/cmd/schema-docs`:

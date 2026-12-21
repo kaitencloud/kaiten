@@ -21,7 +21,7 @@ import {
   type InstanceRecoveryReferences,
 } from './instance-recovery';
 
-/** The recovery of a creation, for the cards of the stack; null on an edit. */
+/** The recovery of the creation, for the cards of the stack; null when the form has none. */
 const InstanceRecoveryContext =
   createContext<FormRecovery<InstanceFormValues> | null>(null);
 

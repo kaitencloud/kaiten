@@ -4,7 +4,6 @@ import type { DeploymentZoneFormValues } from '../schemas/deployment-zone.schema
 export type { DeploymentZone, Release };
 
 export type DeploymentZoneFormProps = {
-  deploymentZone?: DeploymentZone;
   onSuccess?: () => void;
   prepareValues?: (
     values: DeploymentZoneFormValues,

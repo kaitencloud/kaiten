@@ -16,7 +16,6 @@ import '@/lib/api/bootstrap';
 import { decodePayload, encodePayload } from '@/lib/form-recovery';
 import en from '@/lib/i18n/locales/en';
 import { EntitlementCreatePage } from '../entitlement-create-page';
-import { EntitlementForm } from '../entitlement-form';
 
 const navigate = vi.hoisted(() => vi.fn());
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }));
@@ -556,35 +555,5 @@ describe('a refusal of the API that no field can say', () => {
     await person.click(screen.getByRole('button', { name: 'Previous' }));
 
     expect(screen.queryByTestId('entitlement-refusal')).not.toBeInTheDocument();
-  });
-});
-
-describe('the edit form of an entitlement', () => {
-  const entitlement = {
-    aggregationMethod: 'SUM',
-    createdAt: '2026-03-01T09:00:00.000Z',
-    description: 'Track API calls',
-    id: 'entitlement-1',
-    name: 'API Calls',
-    slug: 'api-calls',
-    type: 'NUMBER',
-    updatedAt: '2026-03-01T09:00:00.000Z',
-  } as Entitlement;
-
-  it('reads and writes nothing, whatever is typed', async () => {
-    const person = user();
-    const edit = render(
-      <QueryClientProvider client={queryClient}>
-        <EntitlementForm entitlement={entitlement} onCancel={vi.fn()} />
-      </QueryClientProvider>,
-    );
-
-    await person.clear(screen.getByLabelText('Description'));
-    await person.type(screen.getByLabelText('Description'), 'Edited, not sent');
-    await elapse(3_000);
-    edit.unmount();
-
-    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
-    expect(screen.queryByText(OFFER)).not.toBeInTheDocument();
   });
 });

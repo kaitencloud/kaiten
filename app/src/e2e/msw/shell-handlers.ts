@@ -14,6 +14,7 @@ import {
 } from '@/api-client/msw.gen';
 import { billingCapabilitiesProfiles } from '../../../e2e/app/_support/model/billing-capabilities';
 import { NotificationAppModel } from '../../../e2e/app/_support/model/notification-app-model';
+import { dashboardSummaryRefusal } from './dashboard-summary-refusal';
 
 /** Explicit empty relations and sidebar preloads, after every installed owner. */
 export function shellHandlers() {
@@ -24,6 +25,9 @@ export function shellHandlers() {
     handleGetBillingCapabilities({
       body: billingCapabilitiesProfiles.disabled(),
     }),
+    // Where no spec installs the dashboard slot, the session may not read the summary:
+    // the lists that add the standing to their rows leave it out.
+    dashboardSummaryRefusal(),
     handleListDeploymentZones({ body: empty }),
     handleListReleases({ body: empty }),
     handleListEntitlements({ body: empty }),

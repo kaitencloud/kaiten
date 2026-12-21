@@ -1,55 +1,42 @@
-import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { DashboardSummary } from '@/api-client';
-import {
-  billingHealthQueryOptions,
-  useBillingScreenOffered,
-} from '@/domains/billing';
+import { buildFleet, countStandings } from '@/domains/instance-standing';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import { formatMoney } from '@/lib/money';
-import {
-  buildCustomersAttention,
-  CUSTOMERS_CHECKS,
-  quietChecks,
-} from '../logic/attention';
+import type { AttentionLine } from '../logic/attention';
 import { activeDefinition, activityWindows } from '../logic/activity';
-import { buildFleet, countStandings } from '../logic/standing';
 import { AttentionCard } from './attention-card';
-import { BillingCard } from './billing-card';
 import { ComingUpCard } from './coming-up-card';
+import { CustomersToWatchCard } from './customers-to-watch-card';
 import { type Figure, FiguresRow } from './figures-row';
 import { FleetCard } from './fleet-card';
-import { LicenseMixCard } from './license-mix-card';
 import { RecentChangesCard } from './recent-changes-card';
-import { SignalsCards } from './signals-cards';
 
 type CustomersViewProps = {
   summary: DashboardSummary;
   locale: string;
   checkedAt: string;
+  lines: AttentionLine[];
+  /** Billing is on and the session may read it. */
+  billingOffered: boolean;
+  /** The checks that ran and found nothing, already worded. */
+  checked: string[];
 };
 
 /**
  * The business altitude: customer names, plain sentences, the lever beside each
- * line. Billing figures appear where billing is offered to this session.
+ * line. What was invoiced appears where billing is offered to this session, and
+ * the rest of billing is on its own view.
  */
 export function CustomersView({
   summary,
   locale,
   checkedAt,
+  lines,
+  billingOffered,
+  checked,
 }: CustomersViewProps) {
   const { t } = useTranslation();
-  const billingOffered = useBillingScreenOffered({ action: 'health.read' });
-  const health = useQuery({
-    ...billingHealthQueryOptions,
-    enabled: billingOffered && summary.billing !== undefined,
-  });
-  const lines = buildCustomersAttention(
-    summary,
-    t,
-    locale,
-    health.data ?? null,
-  );
   const fleet = buildFleet(summary);
   const standings = countStandings(summary);
   const CustomerIcon = dataModelIcons.customer;
@@ -158,10 +145,7 @@ export function CustomersView({
       <AttentionCard
         description={t('Pages.Dashboard.attention.customersDescription')}
         lines={lines}
-        checked={quietChecks(summary, CUSTOMERS_CHECKS, t, {
-          checked: Boolean(health.data),
-          quiet: !lines.some((line) => line.id.startsWith('billing-')),
-        })}
+        checked={checked}
         checkedAt={checkedAt}
       />
       <FiguresRow figures={figures} />
@@ -170,15 +154,13 @@ export function CustomersView({
         locale={locale}
         windows={activityWindows(summary)}
       />
-      <SignalsCards summary={summary} />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <LicenseMixCard mix={summary.licenses.mix} />
+        <CustomersToWatchCard range={summary.range.range} />
         <ComingUpCard
           ending={summary.licenses.ending}
           billingVisible={summary.billing !== undefined}
         />
       </div>
-      {billing && billingOffered ? <BillingCard billing={billing} /> : null}
       <RecentChangesCard view="customers" locale={locale} />
     </div>
   );

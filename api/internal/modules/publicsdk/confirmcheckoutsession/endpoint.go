@@ -37,7 +37,8 @@ func RegisterEndpoint(api huma.API, app Confirmer) {
 			"creating the customer, the instance and the subscription in one transaction: status=completed. " +
 			"Otherwise answers status=requires_payment_method with a hosted setup page, keeps the ksc_ across its redirect, and completes on the next confirm: " +
 			"awaiting_payment while the first invoice is charged, completed once paid. No body. " +
-			"403 .AnonymousCheckoutDisabled; 409 .SessionClosed (errors[0].value.status), .DueTodayChanged, .EntitlementLimitReached; " +
+			"403 .AnonymousCheckoutDisabled; 409 .SessionClosed (errors[0].value.status), .DueTodayChanged, .EntitlementLimitReached, " +
+			".OwnerLimitReached (three existing or pending Starter organizations for the same owner email); " +
 			"422 .PriceNotPublic, .AddonNotPublic, .FallbackRequired, .ProviderCannotCapturePayment, .VoucherInvalid; " +
 			"429 .RateLimited (Retry-After): 30 confirms per 10 minutes per visitor address, 1,000 an hour per key; " +
 			"503 .ProviderUnavailable (Retry-After), Entitlement.VerificationUnavailable.",

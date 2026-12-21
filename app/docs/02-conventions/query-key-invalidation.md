@@ -150,10 +150,16 @@ segments of their own, `messages-list` and `messages`, so that invalidating one
 never reaches the other. `['webhooks']` is a prefix of both, so the list of
 webhooks is invalidated with `exact: true`: a write to a webhook does not change
 its deliveries. The dashboard's summary
-(`app/src/features/dashboard/queries/dashboard-summary.ts`) spreads the options the
+(`app/src/domains/instance-standing/queries/dashboard-summary.ts`) spreads the options the
 generated client builds for `getDashboardSummary`, so its key is the generated one,
-with the period in it. No mutation invalidates it: it is a read over the whole
+with the period in it, and every page that reads a period shares one entry with the dashboard. No mutation invalidates it: it is a read over the whole
 organization that stays fresh for a minute and is read again on the next visit.
+
+The entries of one audit-trail event (`app/src/domains/audit-trail/queries/event-audit-trail.query-options.ts`)
+have no generated key either. `eventAuditTrailBaseQueryKey` is the prefix of the page of an
+event and of all of it, each under the event name, so one event or every event can be
+invalidated. Nothing invalidates them today: they are a read of a record the API appends to,
+read again on the next visit.
 
 ## Entities read through REST and GraphQL
 

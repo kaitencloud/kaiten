@@ -7,7 +7,7 @@ import {
   dataTableSortableHeader,
   FilterTableLayout,
 } from '..';
-import { TABLE_COLUMNS_STORAGE_PREFIX } from '../logic/column-visibility-storage';
+import { resetColumnVisibilityForTests } from '@/lib/column-choice-store';
 import type { ColumnDef } from '../types/data-table.types';
 
 const meta = {
@@ -397,7 +397,13 @@ const userFilterFields = [
   },
 ];
 
-function UsersWithColumnChooser() {
+function UsersWithColumnChooser({
+  tableId = 'storybook-users',
+  columns: tableColumns = columns,
+}: {
+  columns?: ColumnDef<User>[];
+  tableId?: string;
+}) {
   const controller = useFilterBuilder({
     data: users,
     fields: userFilterFields,
@@ -405,7 +411,7 @@ function UsersWithColumnChooser() {
   });
 
   return (
-    <FilterTableLayout columnChooser="storybook-users" controller={controller}>
+    <FilterTableLayout columnChooser={tableId} controller={controller}>
       <FilterTableLayout.Toolbar>
         <FilterTableLayout.ToolbarRow>
           <FilterTableLayout.Search filterId="name" />
@@ -413,7 +419,10 @@ function UsersWithColumnChooser() {
         <FilterTableLayout.Filters />
       </FilterTableLayout.Toolbar>
       <FilterTableLayout.Content>
-        <DataTable<User> columns={columns} data={controller.filteredData} />
+        <DataTable<User>
+          columns={tableColumns}
+          data={controller.filteredData}
+        />
       </FilterTableLayout.Content>
     </FilterTableLayout>
   );
@@ -426,13 +435,8 @@ const headerTexts = (canvasElement: HTMLElement) =>
 
 export const InteractiveColumnChooser: Story = {
   name: 'Interactive / Column chooser',
-  beforeEach: () => {
-    for (const key of Object.keys(window.localStorage)) {
-      if (key.startsWith(TABLE_COLUMNS_STORAGE_PREFIX)) {
-        window.localStorage.removeItem(key);
-      }
-    }
-  },
+  // What an earlier story chose is not this story's.
+  beforeEach: () => resetColumnVisibilityForTests(),
   render: () => <UsersWithColumnChooser />,
   parameters: {
     docs: {
@@ -470,5 +474,52 @@ export const InteractiveColumnChooser: Story = {
       'Email',
       'Role',
     ]);
+  },
+};
+
+const columnsWithEmailHidden: ColumnDef<User>[] = columns.map((column) =>
+  'accessorKey' in column && column.accessorKey === 'email'
+    ? { ...column, meta: { ...column.meta, hiddenByDefault: true } }
+    : column,
+);
+
+export const ColumnHiddenByDefault: Story = {
+  name: 'Interactive / Column hidden by default',
+  beforeEach: () => resetColumnVisibilityForTests(),
+  render: () => (
+    <UsersWithColumnChooser
+      columns={columnsWithEmailHidden}
+      tableId="storybook-users-default"
+    />
+  ),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'A column that declares `meta.hiddenByDefault` is hidden until the person shows it from the Columns menu; the button reads as set while the columns differ from their defaults, and Reset hides it again.',
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+
+    await expect(headerTexts(canvasElement)).toEqual(['ID', 'Name', 'Role']);
+    await userEvent.click(canvas.getByRole('button', { name: /^Columns/ }));
+    const menu = within(await body.findByRole('menu'));
+    await expect(
+      menu.getByRole('menuitemcheckbox', { name: 'Email' }),
+    ).toHaveAttribute('aria-checked', 'false');
+    await expect(menu.getByRole('menuitem', { name: 'Reset' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+
+    await userEvent.click(menu.getByRole('menuitemcheckbox', { name: 'Email' }));
+    await expect(headerTexts(canvasElement)).toEqual(['ID', 'Name', 'Email', 'Role']);
+
+    await userEvent.click(menu.getByRole('menuitem', { name: 'Reset' }));
+    await waitFor(() => expect(body.queryByRole('menu')).toBeNull());
+    await expect(headerTexts(canvasElement)).toEqual(['ID', 'Name', 'Role']);
   },
 };

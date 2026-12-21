@@ -90,7 +90,7 @@ const perDay = (
     };
   });
 
-const instanceReports = (
+export const instanceReports = (
   now: Date,
   seed: Pick<
     DashboardInstanceReports,

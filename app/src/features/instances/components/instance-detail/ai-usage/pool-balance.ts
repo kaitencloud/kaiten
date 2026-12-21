@@ -1,4 +1,5 @@
 import type { EntitlementUsage } from '@/api-client';
+import { warningBoundary } from '@/domains/entitlement-usage';
 
 /** Where a pool stands against its included limit and its maximum. */
 export type PoolState =
@@ -88,9 +89,9 @@ export function creditBalance(
   // whole numbers whole (5,000 at 10 % is 5,500, not 5,500.000000000001).
   const maximum = unlimited ? null : (allowance * (100 + percent)) / 100;
   const available = maximum == null ? null : maximum - consumed - reserved;
-  const warningBoundary =
-    !unlimited && allowance > 0 && (warningThresholdPercent ?? 0) > 0
-      ? (allowance * (warningThresholdPercent ?? 0)) / 100
+  const boundary =
+    !unlimited && allowance > 0
+      ? warningBoundary(allowance, warningThresholdPercent)
       : null;
   const consumedPercent =
     maximum && maximum > 0 ? clampPercent((consumed / maximum) * 100) : 0;
@@ -119,13 +120,13 @@ export function creditBalance(
         : null,
     consumedOfIncluded:
       !unlimited && allowance > 0 ? consumed / allowance : null,
-    warningBoundary,
+    warningBoundary: boundary,
     state: stateOf(
       consumed,
       consumed + reserved,
       allowance,
       available,
-      warningBoundary,
+      boundary,
     ),
   };
 }

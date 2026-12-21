@@ -12,7 +12,7 @@ import { installLicenseAppMocks } from '../_support/mocks/install-license-app-mo
 import { createLicenseMatrixSaveModel } from './licenses.scenarios';
 
 // How a person leaves the dialog a new licence is added in from the matrix. The dialog is the
-// `newLicense` search parameter of the Matrix tab, and is left by going back to where it was
+// `newLicense` search parameter of the Matrix view, and is left by going back to where it was
 // opened from, so that the back button never opens it again, empty. A creation goes back too
 // when the matrix beneath already shows every family; when the link lists the families shown,
 // the matrix that lists the new one takes the place of the dialog's entry. A dialog opened by its
@@ -29,11 +29,11 @@ test.beforeEach(async ({ page }) => {
   await installLicenseAppMocks(page, createLicenseMatrixSaveModel());
 });
 
-/** The matrix, reached by its tab from the list: the list is below it. */
+/** The matrix, reached by the switch of the views from the list: the list is below it. */
 async function arriveOnTheMatrix(page: Page, matrix: LicenseMatrixDriver) {
   await arriveFromAnotherPage(page, LIST, async () => {
     await new LicensesListDriver(page).expectLoaded();
-    await page.getByRole('link', { name: 'Matrix' }).click();
+    await new LicensesListDriver(page).openMatrix();
     await expect(matrix.columnHeads()).toHaveCount(2);
   });
 }

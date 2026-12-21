@@ -21,9 +21,10 @@ type DataTableColumnsButtonProps = {
 /**
  * The Columns button of a list's toolbar, beside its Filter button and drawn
  * like it: a menu with one checkbox per column the person may hide, named as
- * its header, and Reset, which shows every column again. It reads as set
- * (`secondary`) while a column is hidden. Renders nothing outside a layout
- * with a column chooser, or before its table has reported a column to choose.
+ * its header, and Reset, which puts the columns back to their defaults. It reads
+ * as set (`secondary`) while the columns that show differ from their defaults.
+ * Renders nothing outside a layout with a column chooser, or before its table has
+ * reported a column to choose.
  */
 export function DataTableColumnsButton({
   className,
@@ -35,9 +36,8 @@ export function DataTableColumnsButton({
     return null;
   }
 
-  const hiddenIds = new Set(chooser.hidden);
-  const hiddenCount = chooser.columns.filter((column) =>
-    hiddenIds.has(column.id),
+  const hiddenCount = chooser.columns.filter(
+    (column) => !chooser.isColumnShown(column),
   ).length;
 
   return (
@@ -46,11 +46,11 @@ export function DataTableColumnsButton({
         render={
           <Button
             type="button"
-            variant={hiddenCount > 0 ? 'secondary' : 'outline'}
+            variant={chooser.customized ? 'secondary' : 'outline'}
             size="sm"
             className={cn('h-9 gap-2', className)}
             aria-label={
-              hiddenCount > 0
+              chooser.customized && hiddenCount > 0
                 ? t('Functionals.TableColumns.buttonWithHidden', {
                     count: hiddenCount,
                   })
@@ -71,7 +71,7 @@ export function DataTableColumnsButton({
           {chooser.columns.map((column) => (
             <DropdownMenuCheckboxItem
               key={column.id}
-              checked={!hiddenIds.has(column.id)}
+              checked={chooser.isColumnShown(column)}
               onCheckedChange={(checked) =>
                 chooser.setColumnVisible(column.id, checked)
               }
@@ -81,7 +81,10 @@ export function DataTableColumnsButton({
           ))}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled={hiddenCount === 0} onClick={chooser.reset}>
+        <DropdownMenuItem
+          disabled={!chooser.customized}
+          onClick={chooser.reset}
+        >
           {t('Functionals.TableColumns.reset')}
         </DropdownMenuItem>
       </DropdownMenuContent>

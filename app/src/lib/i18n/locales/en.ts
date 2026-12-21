@@ -338,6 +338,16 @@ export default {
     lastPage: 'Last page',
   },
   Functionals: {
+    InlineEdit: {
+      saved: 'Change saved: {{field}}',
+      saveHint: 'Enter to save',
+      saveHintMultiline: '{{modifier}} + Enter to save',
+      extendBy: 'Extend by',
+      plusOneMonth: '+1 month',
+      plusOneYear: '+1 year',
+      dayCount_one: '{{count}} day',
+      dayCount_other: '{{count}} days',
+    },
     CelEditor: {
       checking: 'Checking…',
       noIssues: 'No issues',
@@ -566,16 +576,16 @@ export default {
   Pages: {
     Dashboard: {
       title: 'Dashboard',
+      loading: 'Loading',
       subtitle: 'Your customers on Kaiten',
       tabs: {
         customers: 'Customers',
+        offer: 'Offer',
         integration: 'Integration',
+        billing: 'Billing',
       },
       range: {
         label: 'Period',
-        '7d': '7 days',
-        '30d': '30 days',
-        '90d': '90 days',
         asOf: 'As of {{time}}',
         cut: {
           usageHistory_one:
@@ -607,8 +617,11 @@ export default {
         title: 'Needs attention',
         customersDescription:
           'What your customers need a decision on today. Each line opens where you act on it.',
+        offerDescription:
+          'What needs tidying up in your offer. Each line opens where you act on it.',
         integrationDescription:
           'Checks on the integration, run on read. Each line opens where you act on it.',
+        billingDescription: 'What is late, held or out of step in billing.',
         items_one: '{{count}} item',
         items_other: '{{count}} items',
         allClear: 'Nothing needs your attention',
@@ -624,9 +637,18 @@ export default {
           instancesNotHealthy: 'instance status',
           licensesEnding30d: 'Licenses ending (30 d)',
           archivedVersions: 'archived versions',
+          neverEvaluated: 'flags with no evaluation recorded',
           tokensExpiring30d: 'tokens expiring (30 d)',
           zonesBehind: 'zones behind',
-          billing: 'billing health',
+          latePayments: 'late payments',
+          cardsExpiring: 'payment cards expiring (30 d)',
+          held: 'held invoices',
+          pushFailures: 'invoices refused by the payment provider',
+          overdue: 'overdue invoices',
+          handoff: 'invoices waiting for your accounting system',
+          mismatches: 'amounts that differ (30 d)',
+          closeBacklog: 'periods not closed',
+          pastDue: 'subscriptions past due',
         },
         lines: {
           limitReached: {
@@ -672,7 +694,7 @@ export default {
             action: 'Instances',
           },
           notHealthy: {
-            title: '{{instance}} of {{customer}} is {{status}}',
+            title: '{{instance}} of {{customer}}: {{status}}',
             detail: 'Status set on the instance',
             action: 'Open the instance',
           },
@@ -688,6 +710,25 @@ export default {
             noDefault: 'the family has no published default version',
             defaultIs: '{{name}} is the default version',
             action: 'Change the License',
+          },
+          cardsExpiring: {
+            title_one: '{{count}} payment card expires within 30 days',
+            title_other: '{{count}} payment cards expire within 30 days',
+            detail:
+              'In the audit trail, look for “Payment method about to expire”',
+            action: 'Audit trail',
+          },
+          archivedVersion: {
+            title_one: '{{license}} is archived and {{count}} instance runs it',
+            title_other:
+              '{{license}} is archived and {{count}} instances run it',
+            action: 'Open the License',
+          },
+          neverEvaluated: {
+            title_one: '{{count}} enabled flag was not evaluated {{window}}',
+            title_other:
+              '{{count}} enabled flags were not evaluated {{window}}',
+            action: 'Feature flags',
           },
           tokenExpiring: {
             title: 'The token {{name}} expires {{when}}',
@@ -711,8 +752,39 @@ export default {
               '{{count}} invoice the payment provider keeps refusing',
             pushFailures_other:
               '{{count}} invoices the payment provider keeps refusing',
-            detail: 'From the health of billing',
-            action: 'Invoices',
+            handoff_one: '{{count}} invoice waits for your accounting system',
+            handoff_other: '{{count}} invoices wait for your accounting system',
+            mismatches_one:
+              '{{count}} invoice differs from what the payment provider has',
+            mismatches_other:
+              '{{count}} invoices differ from what the payment provider has',
+            closeBacklog_one: '{{count}} period ended and has not closed',
+            closeBacklog_other: '{{count}} periods ended and have not closed',
+            sync: {
+              failing: 'The sync with {{provider}} is failing',
+              partial: 'The last sync with {{provider}} left invoices behind',
+              lastSuccess: 'It last succeeded {{ago}}',
+              neverSucceeded: 'It has not succeeded yet',
+            },
+            oldest: {
+              pushFailures: 'The oldest failed {{ago}}',
+              handoff: 'The oldest was issued {{ago}}',
+              closeBacklog: 'The oldest was due {{ago}}',
+            },
+            details: {
+              pastDue: 'The payment is late',
+              overdue: 'Unpaid past the due date',
+              held: 'Waiting to be released or recomposed',
+              pushFailures: 'The push was tried several times',
+              handoff: 'Issued, and not booked yet',
+              mismatches: 'Over the last 30 days',
+              closeBacklog: 'No invoice was composed yet',
+            },
+            actions: {
+              invoices: 'Invoices',
+              instances: 'Instances',
+              settings: 'Settings',
+            },
           },
         },
       },
@@ -765,12 +837,6 @@ export default {
         noExpiry_one: '{{count}} without expiry',
         noExpiry_other: '{{count}} without expiry',
       },
-      standing: {
-        atLimit: 'At limit',
-        watch: 'Watch',
-        healthy: 'Healthy',
-        silent: 'Silent',
-      },
       fleet: {
         title: 'Your customers',
         description:
@@ -791,33 +857,22 @@ export default {
         empty:
           'No instance yet. Create a customer, then an instance under a License, and this table fills from what Kaiten records.',
       },
-      signals: {
-        growthTitle: 'Growth signals',
-        growthDescription: 'Customers who have outgrown what they bought.',
-        riskTitle: 'Risk signals',
-        riskDescription: 'Customers who may not be with you next quarter.',
-        empty: 'Nothing to report over the period.',
-        upgrade: '{{customer}} · {{entitlement}} on {{license}}',
-        upgradeDetail: '{{used}} of {{max}} · {{instance}}',
-        archived: '{{customer}} · {{license}} is archived',
-        archivedDetail: 'Version {{version}} · {{default}} · {{instance}}',
-        silent: '{{customer}} · {{instance}} is silent',
-        ending: '{{customer}} · License ends {{when}}',
-        endingDetail: '{{license}} · {{instance}} · no subscription',
-        rules: {
-          atLimit: 'Rule: at a hard limit',
-          nearLimit: 'Rule: above the warning threshold',
-          archived: 'Rule: on an archived version',
-          silent: 'Rule: no activity {{window}}',
-          ending: 'Rule: License ending without a subscription',
-        },
-        open: 'Open',
+      toWatch: {
+        title: 'Customers to watch',
+        description:
+          'The customers with something to act on or to look at, the most urgent first.',
+        viewAll: 'To watch',
+        more_one: '{{count}} more customer to watch',
+        more_other: '{{count}} more customers to watch',
+        empty: 'Nothing to report on any customer.',
+        unknown: 'No known signal on any customer.',
       },
       licenseMix: {
         title: 'Who runs what',
         description:
           'Instances per License family and version. A family serves its default version.',
         default: 'default',
+        published: 'published',
         archived: 'archived',
         draft: 'draft',
         instances_one: '{{count}} instance',
@@ -842,7 +897,7 @@ export default {
         empty: 'No License ends within 180 days.',
       },
       billing: {
-        title: 'Billing',
+        title: 'This month',
         description:
           'What Kaiten composed since the start of the month, and the subscriptions behind it.',
         invoiced: '{{amount}} invoiced',
@@ -850,6 +905,26 @@ export default {
         nothingInvoiced: 'Nothing invoiced this month.',
         subscriptions: 'Subscriptions',
         viewAll: 'Invoices',
+      },
+      invoicesToHandle: {
+        title: 'Invoices to handle',
+        description:
+          'Overdue, held, or refused by the payment provider. The longest waiting first.',
+        due: 'due {{date}}',
+        issued: 'issued {{date}}',
+        composed: 'composed {{date}}',
+        more_one: '{{count}} more, from the lines above',
+        more_other: '{{count}} more, from the lines above',
+        empty: 'No invoice is overdue, held or refused.',
+      },
+      trials: {
+        title: 'Trials ending',
+        description: 'The instances on trial, the soonest to end first.',
+        stops: 'Will not continue',
+        more_one: '{{count}} more on trial',
+        more_other: '{{count}} more on trial',
+        empty: 'No trial is running.',
+        unavailable: 'The subscriptions could not be read.',
       },
       usage: {
         title: 'Usage reports per day',
@@ -875,6 +950,22 @@ export default {
         disabled: 'disabled',
         viewAll: 'Feature flags',
         empty: 'No feature flag yet.',
+      },
+      flagsToReview: {
+        title: 'Flags to review',
+        description:
+          'Flags with something to clean up or to fix, the most pressing first.',
+        more_one: '{{count}} more to review',
+        more_other: '{{count}} more to review',
+        empty: 'Nothing to clean up or fix.',
+      },
+      rollouts: {
+        title: 'Rollouts',
+        description: 'Dated rollouts under way, then the ones to come.',
+        viewAll: 'Rollout calendar',
+        more_one: '{{count}} more rollout',
+        more_other: '{{count}} more rollouts',
+        empty: 'No dated rollout is under way or scheduled.',
       },
       zones: {
         title: 'What runs where',
@@ -912,9 +1003,11 @@ export default {
       changes: {
         title: 'Recent changes',
         customersDescription:
-          'Licenses, exceptions, vouchers and subscriptions. The technical trail is under Integration.',
-        integrationDescription:
-          'Instances, releases, flags and tokens. The commercial trail is under Customers.',
+          'Customers, exceptions, vouchers and subscriptions.',
+        offerDescription:
+          'Licenses, entitlements, flags, add-ons and vouchers.',
+        integrationDescription: 'Instances, releases, flags and tokens.',
+        billingDescription: 'Invoices, payments and subscriptions.',
         empty: 'No change recorded yet.',
         unavailable: 'The audit trail could not be read.',
         system: 'Kaiten',
@@ -934,6 +1027,11 @@ export default {
         instances: 'Instances',
         checkoutSessions: 'Checkouts',
         hosts: 'Hosts',
+      },
+      Views: {
+        label: 'Customers view',
+        table: 'Table',
+        watch: 'To watch',
       },
       CheckoutSessions: {
         title: 'Checkouts',
@@ -1040,7 +1138,19 @@ export default {
         },
       },
       Detail: {
+        figures: {
+          instances: 'Instances',
+          nearestTerm: 'Nearest term end',
+          noDate: 'No date',
+          trialNext: 'Next ends {{date}}',
+          trialEnded: 'Ended {{date}}',
+        },
         editName: 'Edit name',
+        inlineEdit: {
+          editExternalId: 'Edit external ID',
+          editDomain: 'Edit domain',
+          editBillingEmail: 'Edit billing e-mail',
+        },
         customerDetails: {
           title: 'Customer details',
           description: 'Name, CRM link, audit dates.',
@@ -1187,12 +1297,76 @@ export default {
           updateButton: 'Update Customer',
         },
       },
+      Watch: {
+        level: {
+          act: 'To act on',
+          look: 'To look at',
+          calm: 'Nothing to report',
+          unknown: 'No known signal',
+        },
+        counts: {
+          label: 'Customers by level',
+          scope:
+            'These counts cover every customer, whatever the search says. Pressing one narrows the table to its customers.',
+          act_one: 'Customer to act on',
+          act_other: 'Customers to act on',
+          look_one: 'Customer to look at',
+          look_other: 'Customers to look at',
+          calm_one: 'Customer with nothing to report',
+          calm_other: 'Customers with nothing to report',
+          unknown_one: 'Customer with no known signal',
+          unknown_other: 'Customers with no known signal',
+        },
+        columns: {
+          customer: 'Customer',
+          level: 'Level',
+          signals: 'Signals',
+          status: 'Worst status',
+          standing: 'Worst standing',
+          term: 'Nearest term end',
+          activity: 'Last activity',
+        },
+        instances_one: '{{count}} instance',
+        instances_other: '{{count}} instances',
+        instancesOf: 'Instances of {{name}}',
+        signal: {
+          incident: 'Incident',
+          atLimit: 'At limit',
+          pastDue: 'Past due',
+          termExpired: 'Term expired',
+          degraded: 'Degraded',
+          watch: 'Watch',
+          silent: 'Silent',
+          termSoon: 'Term within 30 days',
+          trial: 'Trial running',
+          archivedVersion: 'Archived version',
+          noZone: 'No zone',
+        },
+        empty: 'No customer with an instance yet.',
+      },
       Instances: {
         title: 'Instances',
         subtitle: 'Deployed instances across all customers',
         confirmDeleteTitle: 'Delete this instance?',
         confirmDeleteDescription:
           'This will permanently delete {{name}} and all data tied to it — usage history, reported metrics, and integration links. This cannot be undone.',
+        Signals: {
+          label: 'Instances to follow',
+          scope:
+            'These counts cover every instance of the organization, whatever the other filters of the list say, so a count can be higher than the rows shown. Pressing one narrows the list to its instances.',
+          filters: {
+            term: 'Term end',
+            trial: 'Trial running',
+            pastDue: 'Past due',
+            standing: 'Standing',
+          },
+          termFacets: {
+            expired: 'Expired',
+            soon: 'Ending within 30 days',
+            later: 'Later',
+            open: 'No end date',
+          },
+        },
         Table: {
           Columns: {
             name: 'Name',
@@ -1203,6 +1377,11 @@ export default {
             status: 'Status',
             billing: 'Billing',
             lifecycleStage: 'Lifecycle',
+            term: 'Term end',
+            trialEnd: 'Trial end',
+            nextDue: 'Next due date',
+            standing: 'Standing',
+            lastActivity: 'Last activity',
             metadata: 'Metadata',
             extraMetadata: 'Extra metadata',
             customerName: 'Customer',
@@ -1224,7 +1403,6 @@ export default {
         },
         Mutation: {
           titleNew: 'New Instance',
-          titleUpdate: 'Edit Instance',
           deleteSuccess: 'Instance deleted successfully',
           Form: {
             mainTitle: 'Main Information',
@@ -1277,13 +1455,9 @@ export default {
               finish: 'Open the instance',
             },
             createButton: 'Create Instance',
-            updateButton: 'Update Instance',
             createSuccess: 'Instance created successfully',
             updateSuccess: 'Instance updated successfully',
             updateError: 'Error updating instance',
-            Frozen: {
-              openSubscription: 'Open the subscription',
-            },
           },
         },
         Deployment: {
@@ -1304,6 +1478,25 @@ export default {
         },
         Detail: {
           editName: 'Edit name',
+          inlineEdit: {
+            nameTooShort: 'Use at least 3 characters.',
+            descriptionInvalid: 'This description is too long.',
+            editDescription: 'Edit description',
+            addDescription: 'Add a description',
+            descriptionPlaceholder: 'What is this instance for?',
+            editCustomer: 'Change customer',
+            editLifecycleStage: 'Change lifecycle stage',
+            editLicense: 'Change license',
+            searchLicense: 'Search a license',
+            licenseChangeHint:
+              'The instance gets the entitlements of the new license at once.',
+            editLicensePeriod: 'Change license period',
+            licenseStart: 'Start',
+            licenseEnd: 'End',
+            editMetadataField: 'Edit {{field}}',
+            editMetadata: 'Edit metadata',
+            metadataSaved: 'Metadata saved',
+          },
           Billing: {
             loading: 'Loading billing',
             NotSubscribed: {
@@ -2367,11 +2560,12 @@ export default {
     Licenses: {
       title: 'Licenses',
       subtitle: 'Manage licenses and entitlement limits',
+      Views: {
+        label: 'Licenses view',
+        list: 'List',
+        matrix: 'Matrix',
+      },
       Matrix: {
-        Tabs: {
-          list: 'List',
-          matrix: 'Matrix',
-        },
         region: 'Licenses compared, entitlement by entitlement',
         corner: 'Entitlement',
         group: '{{name}} · {{count}}',
@@ -2713,9 +2907,12 @@ export default {
       Commercial: {
         cardTitle: 'Commercial terms',
         cardDescription: 'How this version is sold.',
-        dialogTitle: 'Edit commercial terms',
-        dialogDescription:
-          'How {{name}}, version {{version}}, is sold. Nothing else about the version changes.',
+        inlineEdit: {
+          editPricingType: 'Edit pricing type',
+          editTrial: 'Edit free trial',
+          editPaymentMethod: 'Edit payment method',
+          editCtaUrl: 'Edit call-to-action URL',
+        },
         Fields: {
           pricingType: 'Pricing type',
           trial: 'Free trial',
@@ -2735,13 +2932,6 @@ export default {
           paymentNotRequired: 'Not required',
         },
         Form: {
-          save: 'Save',
-          Labels: {
-            pricingType: 'Pricing type',
-            trial: 'Trial length (days)',
-            paymentMethod: 'Require a payment method at sign-up',
-            ctaUrl: 'Call-to-action URL',
-          },
           Descriptions: {
             pricingType:
               'Free and paid versions can be bought self-serve; a custom one sends a buyer to the call-to-action URL or to a conversation.',
@@ -2763,9 +2953,6 @@ export default {
             urlScheme: 'Enter an http or https URL',
             urlLength: 'At most 2,048 characters',
           },
-        },
-        Toasts: {
-          updated: 'Commercial terms updated',
         },
       },
       Prices: {
@@ -3591,6 +3778,15 @@ export default {
           fallback: {
             noDescription: 'No description provided.',
           },
+          inlineEdit: {
+            editName: 'Edit name',
+            editType: 'Edit type',
+            editDescription: 'Edit description',
+            editMetadata: 'Edit metadata',
+            editMetadataField: 'Edit {{field}}',
+            nameRequired: 'Enter a name.',
+            descriptionRequired: 'Enter a description.',
+          },
           links: {
             openZone: 'Open zone',
           },
@@ -3690,7 +3886,6 @@ export default {
       },
       Mutation: {
         titleNew: 'New Entitlement',
-        titleUpdate: 'Edit Entitlement',
         deleteSuccess: 'Entitlement deleted successfully',
         Form: {
           mainTitle: 'Main Information',
@@ -3750,8 +3945,6 @@ export default {
               'Optional. Left empty, it is built from the name (lowercase, words joined by hyphens) followed by 6 random characters, e.g. "{{example}}". It can\'t be changed afterwards.',
             slugSet:
               "Used as it is: lowercase letters, digits and hyphens (2 to 100 characters), unique in your organization. It can't be changed afterwards.",
-            slugLocked:
-              "Set when the entitlement was created. It can't be changed.",
             description:
               'A detailed description of what this entitlement provides',
             groups:
@@ -3760,8 +3953,6 @@ export default {
             aggregationMethod: 'How multiple usage events are combined',
             limitScope:
               "One counter per instance measures the whole instance against the limit. One counter per resource gives each resource of the instance (a competitor, a source, a project) its own counter against the same limit; no price can meter it, and a combined entitlement cannot sum it. It can't be changed afterwards.",
-            limitScopeLocked:
-              "Set when the entitlement was created. It can't be changed.",
             limitScopeCombined:
               'A combined entitlement sums counters that apply to the whole instance, so it counts per instance too.',
             icon: 'Pick an icon to represent this entitlement',
@@ -3781,8 +3972,6 @@ export default {
               'The Latest aggregation keeps only the most recent value, so it cannot be combined with a reset period.',
             usageSource:
               'Calculated: your code reports the usage and Kaiten folds each report. Combined: the weighted sum of the usage of other entitlements, computed when it is read and for display only. It can’t be changed afterwards.',
-            usageSourceLocked:
-              'Set when the entitlement was created. It can’t be changed.',
             sources:
               'The entitlements this one sums, each with a weight: one unit of a source is worth that many units here. Weights do not have to add up to 1. To show customers one figure, turn off “User facing” on the sources and turn it on here.',
             combinedWindow:
@@ -3869,7 +4058,6 @@ export default {
             viewList: 'View the list',
           },
           createButton: 'Create Entitlement',
-          updateButton: 'Update Entitlement',
           createSuccess: 'Entitlement created successfully',
           updateSuccess: 'Entitlement updated successfully',
           sourceRow: 'Source {{position}}',
@@ -3958,8 +4146,22 @@ export default {
             },
           },
         },
-        buttons: {
-          edit: 'Edit',
+        inlineEdit: {
+          editDescription: 'Edit description',
+          editUserFacing: 'Change visibility',
+          editDisplayOrder: 'Edit display order',
+          editWarningThreshold: 'Edit warning threshold',
+          editGroups: 'Edit groups',
+          editBaseUnit: 'Edit base unit',
+          editSaleUnit: 'Edit sale unit',
+          editResetPeriod: 'Edit usage reset',
+          editSources: 'Edit sources',
+          sourcesDialogTitle: 'Edit sources',
+          thresholdInvalid: 'Enter a whole number from 0 to 100.',
+          thresholdValue: '{{percent}}%',
+          thresholdOff: 'Off',
+          resetPeriodOnce:
+            'The cadence and its alignment are set once and can never be changed or removed afterwards.',
         },
         iconDialog: {
           title: 'Choose an icon',
@@ -4092,15 +4294,197 @@ export default {
       },
     },
     FeatureFlags: {
+      Calendar: {
+        disabledDefault: 'Flag disabled: its default rollout still applies',
+        view: 'Calendar',
+        title: 'Dated rollout calendar',
+        today: 'Today',
+        default: 'Default rollout',
+        rule: '{{name}} · rule {{position}} of {{count}}',
+        flagRule: 'Flag and rule',
+        standing: 'State and share',
+        disabled: 'Flag disabled: the ramp does not apply',
+        states: {
+          running: 'Running',
+          scheduled: 'Scheduled',
+          complete: 'Complete',
+        },
+        counts: {
+          running: 'Running',
+          scheduled: 'Upcoming',
+          complete: 'Complete',
+        },
+        countsLabel: 'Dated rollouts by state',
+        countsScope:
+          'Counts include every dated rollout, including disabled flags, regardless of the name search and quick filters.',
+        share: '{{from}} → {{to}}, {{percent}} today',
+        variants: 'Variants: {{from}} → {{to}}',
+        dates: 'Start: {{from}}. End: {{to}} (UTC).',
+        halfway: '{{percent}} is reached on {{date}} (UTC).',
+        noHalfway:
+          'This ramp has no single date at which it reaches {{percent}}.',
+        above_zero: 'No rule above: this ramp is read first.',
+        above_one:
+          '{{count}} rule above: an instance it serves first never enters the ramp.',
+        above_other:
+          '{{count}} rules above: an instance they serve first never enters the ramp.',
+        defaultDetails:
+          'Default rollout: no condition of its own; it serves when no targeting rule resolves.',
+        population:
+          'Shares describe targeting keys allowed through by the condition, not the number or identity of instances.',
+        vouchers:
+          'A voucher granting a variant takes priority over targeting rules.',
+        condition: 'Condition: {{condition}}',
+        belowFull:
+          'The ramp ends at {{percent}}; immediately after its end date everyone moves to {{variant}}.',
+        sameVariant:
+          'Both steps serve the same variant: everyone receives it throughout.',
+        falling:
+          'Falling ramp: the end variant’s share shrinks between the dates.',
+        reversed:
+          'The end precedes the start: everyone keeps the start variant until the start, then moves to the end variant.',
+        days: {
+          starts_zero: 'starts today',
+          starts_one: 'starts in {{count}} day',
+          starts_other: 'starts in {{count}} days',
+          ends_zero: 'ends today',
+          ends_one: 'ends in {{count}} day',
+          ends_other: 'ends in {{count}} days',
+          since_zero: 'complete today',
+          since_one: 'complete for {{count}} day',
+          since_other: 'complete for {{count}} days',
+        },
+        summary_one: '{{count}} of {{total}} dated rollouts shown',
+        summary_other: '{{count}} of {{total}} dated rollouts shown',
+        asOf: 'Today: {{date}} (UTC)',
+        bar: '{{flag}}, {{rule}}, {{state}}',
+        scroll: 'Rollout time axis, scroll horizontally',
+        axis: 'Time axis from {{from}} to {{to}}; today {{today}} (UTC).',
+        upcoming: 'In the next 30 days',
+        noUpcoming:
+          'No enabled ramp starts or reaches its end in the next 30 days.',
+        events: {
+          starts: 'Starts',
+          ends: 'Reaches its end',
+        },
+        fixed: 'Fixed splits, no date',
+        fixedNote:
+          'A fixed split does not move by itself: its shares stay the same until someone edits them.',
+        fixedShare: '{{variant}}: {{percent}}',
+        noShares: 'No positive share configured.',
+        noFixed: 'No fixed split matches the current filters.',
+        empty: {
+          none: 'No dated rollout configured. Add a dated targeting rule or a dated default rollout to a flag.',
+          state: 'No dated rollout in this state.',
+          search: 'No dated rollout matches the name search and quick filters.',
+        },
+      },
+      Attention: {
+        counts: {
+          label: 'Filter flags by signal',
+          scope:
+            'Counts cover every flag in the organization, regardless of search and other filters.',
+          rollout: 'Rollouts running',
+          cleanup: 'To clean up',
+          'never-evaluated': 'Not evaluated',
+          disabled: 'Disabled',
+          'no-rule': 'No rule',
+          voucher: 'Granted by a voucher',
+        },
+        signals: {
+          'never-evaluated': 'Not evaluated',
+          'rollout-complete': 'Rollout complete',
+          'names-license-version': 'Names a license version',
+          'unused-variant': 'Unused variant',
+          disabled: 'Disabled',
+          'rollout-running': 'Rollout running',
+          'rollout-scheduled': 'Rollout scheduled',
+          'voucher-grant': 'Granted by a voucher',
+          'no-rule': 'No rule',
+        },
+        explanations: {
+          'never-evaluated':
+            'Enabled, but no evaluation recorded in this window.',
+          'rollout-complete':
+            'A dated rule has ended: everyone matching it receives its end variant. The rule can be simplified.',
+          'names-license-version':
+            'The rule text names __kaiten.license.slug. It can stop applying at the next version; the stable key is __kaiten.license.familySlug. This is a text reading, not a CEL parse.',
+          'unused-variant':
+            'No rule, default or known ACTIVE voucher serves this variant.',
+          disabled:
+            'Rules are not evaluated. Everyone receives the default; a voucher never turns the flag on.',
+          'rollout-running':
+            'A dated rollout is between its dates, both bounds included.',
+          'rollout-scheduled': 'A dated rollout has not started.',
+          'voucher-grant':
+            'An ACTIVE voucher grants a defined variant. This is not a count of active redemptions.',
+          'no-rule':
+            'No targeting rule: everyone receives the default strategy.',
+        },
+        ladder: {
+          label: 'Decision ladder for {{name}}',
+          rule: 'Rule {{position}}: {{name}}',
+          otherwise: 'else',
+          disabled: 'Rules not evaluated',
+          skipped: 'Skipped: no positive weight',
+          ruleSingle: 'Serves {{variant}}',
+          defaultSingle: '{{variant}} to everyone else',
+          noDefaultVariant: 'No variant: the default has no positive weight',
+          share: '{{variant}} {{percent}}%',
+          scheduled: 'Scheduled from {{date}}',
+          running: 'Running · {{percent}}% on {{variant}} today',
+          complete: 'Complete since {{date}}',
+        },
+        evaluations: {
+          title: 'Evaluations',
+          floor:
+            'Evaluation counts are floors: the publisher drops events under pressure. Zero means none recorded since the start of the window, not proof that nobody reads the flag.',
+          none: 'None since {{date}}',
+          since: 'Since {{date}}',
+        },
+        period: {
+          label: 'Evaluation period',
+          '7d': '7 days',
+          '30d': '30 days',
+          '90d': '90 days',
+          last_one: 'Evaluations over the last {{count}} day',
+          last_other: 'Evaluations over the last {{count}} days',
+          since: 'Evaluations counted since {{date}}.',
+          short_one:
+            'Evaluations counted since {{date}}. The audit trail is retained for only {{count}} day, shortening this window.',
+          short_other:
+            'Evaluations counted since {{date}}. The audit trail is retained for only {{count}} days, shortening this window.',
+        },
+        detail: {
+          toggle: 'Read details of {{name}}',
+          region: 'Complete reading of {{name}}',
+          rules: 'Rules, in order',
+          variants: 'Variants',
+          default: 'Served by default',
+          served: 'Served by rule {{position}}',
+          voucher: 'Granted by {{name}}',
+          unused: 'Served by nothing',
+          unknownUse:
+            'No rule or default serves this variant; voucher grants are unavailable.',
+          value: 'Value',
+          vouchers: 'Vouchers granting a variant',
+          grants: '{{name}} grants {{variant}}',
+          starts: 'Starts {{date}}',
+          expires: 'Expires {{date}}',
+          noEnd: 'No expiry date',
+          redemptions_one: '{{count}} redemption',
+          redemptions_other: '{{count}} redemptions',
+          ignored: 'This flag is disabled: voucher grants do not turn it on.',
+          unknown:
+            'This variant is no longer defined: the server ignores the grant.',
+        },
+      },
       title: 'Feature Flags',
+      Views: {
+        label: 'Feature flags view',
+      },
       subtitle:
         'Manage feature releases with targeting rules and evaluation testing',
-      Stats: {
-        totalFlags: 'Total Flags',
-        enabled: 'Enabled',
-        disabled: 'Disabled',
-        withTargeting: 'With Targeting',
-      },
       Table: {
         Columns: {
           name: 'Name',
@@ -4109,6 +4493,7 @@ export default {
           enabled: 'Enabled',
           variants: 'Variants',
           targetings: 'Targeting Rules',
+          signals: 'Signals',
           metadata: 'Metadata',
         },
         Dialogs: {
@@ -4122,6 +4507,13 @@ export default {
         enabled: 'Enabled',
         disabled: 'Disabled',
         editName: 'Edit name',
+        inlineEdit: {
+          editDescription: 'Edit description',
+          editStatus: 'Edit status',
+          editBetaStage: 'Edit beta stage',
+          editBetaTitle: 'Edit title shown to customers',
+          editBetaDescription: 'Edit description shown to customers',
+        },
         buttons: {
           tryIt: 'Try it',
           configure: 'Configure',
@@ -4169,6 +4561,8 @@ export default {
             title: 'General Information',
             description: 'Core identity and ownership metadata for the flag.',
             fields: {
+              name: 'Name',
+              description: 'Description',
               type: 'Type',
               eventName: 'Event Name',
               slug: 'Slug',
@@ -4670,7 +5064,7 @@ export default {
       Connectors: {
         title: 'Connectors',
         pageDescription:
-          'Sync Kaiten data with your CRM and billing tools. Each connector runs independently and can be configured per organization.',
+          'Connect your CRM, your billing tools and AI assistants to Kaiten. Each connector runs independently and can be configured per organization.',
         Status: {
           connected: 'Connected',
           lost: 'Connection lost',
@@ -4682,6 +5076,7 @@ export default {
           connected: 'Connected ({{count}})',
           crm: 'CRM',
           billing: 'Billing',
+          aiAssistants: 'AI assistants',
           noConnectors: 'No active connectors.',
         },
         Taglines: {
@@ -4689,10 +5084,51 @@ export default {
           hubspot: 'CRM platform',
           stripe: 'Subscription billing',
         },
+        Assistants: {
+          claude: {
+            name: 'Claude',
+            tagline:
+              'Work on your customers, instances and licenses from Claude.',
+          },
+          chatgpt: {
+            name: 'ChatGPT',
+            tagline:
+              'Work on your customers, instances and licenses from ChatGPT or Codex.',
+          },
+          gemini: {
+            name: 'Gemini',
+            tagline:
+              'Work on your customers, instances and licenses from Gemini.',
+          },
+          mcpServer: {
+            name: 'MCP server',
+            tagline: 'Connect any other MCP client to your organization.',
+          },
+        },
         Card: {
           connect: 'Connect',
           manage: 'Manage',
           reconnect: 'Reconnect',
+          connectExternal: 'Connect {{name}} (opens in a new tab)',
+        },
+        McpServer: {
+          description:
+            'Connect an AI agent, such as Claude or VS Code, to this organization through the Kaiten MCP server. The agent can do what the person or the token behind it can, and nothing more.',
+          docs: 'Read the documentation',
+          urlLabel: 'MCP server URL',
+          copy: 'Copy the MCP server URL',
+          copied: 'MCP server URL copied',
+          copyFailed: 'The URL could not be copied',
+          auth: 'Each request carries a service account token in its header:',
+          serviceAccounts: 'Create a token in Service accounts',
+          signInTitle: 'Sign in from your client',
+          signIn:
+            'Add this URL to a client that supports sign-in. It opens a Kaiten sign-in window, you choose the organization, and the agent acts with your role.',
+          tokenTitle: 'Or use a service account token',
+          tokenAuth:
+            'For automation, or a client that does not sign in, each request carries a service account token in its header:',
+          notHosted:
+            'This deployment does not host the MCP server. The server is open source: run it next to Kaiten, pointed at this deployment’s API.',
         },
         Toast: {
           connected: 'Attio connector connected.',
@@ -5261,6 +5697,46 @@ export default {
           metadataField: 'Metadata fields',
           identity: 'Identity & access',
           other: 'Other events',
+        },
+        Views: {
+          label: 'Webhooks view',
+          matrix: 'Matrix',
+        },
+        Matrix: {
+          region: 'Webhook event matrix',
+          search: 'Search events',
+          onlyUnheard: 'Only events without a webhook',
+          status: '{{count}} of {{total}} without a webhook',
+          editDestination: 'Edit webhook {{host}} ({{destination}})',
+          event: 'Event',
+          coverage: 'Coverage',
+          events_one: '{{count}} event',
+          events_other: '{{count}} events',
+          group_one: '{{name}} · {{count}} event',
+          group_other: '{{name}} · {{count}} events',
+          groupReceived_one: '{{count}} of {{total}} events received',
+          groupReceived_other: '{{count}} of {{total}} events received',
+          groupUnheard_one: '{{count}} without a webhook',
+          groupUnheard_other: '{{count}} without a webhook',
+          allReceived: 'All received',
+          received: 'Received',
+          receivedEveryEvent: 'Received (every event)',
+          notReceived: 'Not received',
+          noWebhook: 'Without a webhook',
+          receivers_one: '{{count}} webhook',
+          receivers_other: '{{count}} webhooks',
+          notOffered: 'Not offered',
+          unknownType: 'Unknown type',
+          notOfferedReason:
+            'Not offered in the event picker: this event fires on every read or evaluation, so a webhook would receive a request each time.',
+          unknownReason:
+            'This build does not know this event type. A webhook can still receive it.',
+          noMatch: 'No event matches “{{query}}”.',
+          noUnheard: 'All offered events are received by a webhook.',
+          noUnheardMatch: 'No event without a webhook matches “{{query}}”.',
+          incomplete:
+            'Only the first {{count}} webhooks are read. An event shown without a webhook may have one beyond this list.',
+          legend: 'Matrix legend',
         },
         Filters: {
           queryPlaceholder: 'Search webhooks',
@@ -6047,15 +6523,11 @@ export default {
       Form: {
         titleNew: 'New add-on',
         titleNewVersion: 'New version of {{name}}',
-        titleUpdate: 'Edit add-on',
         descriptionNew:
           'A new add-on starts with its first version, created as a draft.',
         descriptionNewVersion:
           'A new version starts empty: nothing is copied from the previous one. Give it its entitlements, its prices and the licenses it fits, then publish it.',
-        descriptionEdit:
-          '{{name}}, version {{version}}. How it is sold and its entitlements are not changed here.',
         createButton: 'Create add-on',
-        updateButton: 'Save',
         Labels: {
           name: 'Name',
           slug: 'Slug',
@@ -6096,7 +6568,6 @@ export default {
           'A customer can then use a raised quantity, or a new add-on, unpaid until the next boundary. A true-up would bill it at that boundary for the elapsed period.',
         Toasts: {
           created: 'Add-on created',
-          updated: 'Add-on updated',
         },
       },
       Detail: {
@@ -6120,6 +6591,13 @@ export default {
           maxQuantity: 'Max quantity',
           increaseBilling: 'Mid-period increases',
           description: 'Description',
+        },
+        inlineEdit: {
+          editName: 'Edit name',
+          editVersionName: 'Edit version name',
+          editMaxQuantity: 'Edit maximum quantity',
+          editIncreaseBilling: 'Edit mid-period increases',
+          editDescription: 'Edit description',
         },
       },
       IncreaseBilling: {
@@ -6540,10 +7018,12 @@ export default {
           description: 'Its state, its redemptions and when it was made.',
         },
         Fields: {
+          name: 'Name',
           description: 'Description',
           type: 'Kind',
           status: 'Status',
           redeemed: 'Redeemed',
+          expiresAt: 'Valid until',
           created: 'Created',
           updated: 'Last changed',
         },
@@ -6551,13 +7031,15 @@ export default {
           description: 'The instances that redeemed this voucher.',
           empty: 'No instance has redeemed this voucher yet.',
         },
+        inlineEdit: {
+          editName: 'Edit name',
+          editDescription: 'Edit description',
+          addDescription: 'Add a description',
+          editMaxRedemptions: 'Edit maximum number of redemptions',
+          editExpiresAt: 'Edit end date',
+        },
       },
       Edit: {
-        title: 'Edit {{name}}',
-        description:
-          'A published voucher keeps its offer. Its name, description, end date and maximum number of redemptions can change.',
-        save: 'Save',
-        saved: 'Voucher saved',
         Descriptions: {
           expiresAt: 'Date and time in UTC. Leave empty for no end date.',
           maxRedemptions_one:
@@ -7590,20 +8072,6 @@ export default {
             'A report sent again with the same transaction id is ignored for {{count}} days.',
         },
       },
-      Mcp: {
-        title: 'MCP server',
-        description:
-          'Connect an AI agent, such as Claude, Cursor or VS Code, to this organization through the Kaiten MCP server. The agent acts with the token it is given, and can do nothing that token cannot.',
-        docs: 'Read the documentation',
-        urlLabel: 'MCP server URL',
-        copy: 'Copy the MCP server URL',
-        copied: 'MCP server URL copied',
-        copyFailed: 'The URL could not be copied',
-        auth: 'Each request carries a service account token in its header:',
-        serviceAccounts: 'Create a token in Service accounts',
-        notHosted:
-          'This deployment does not host the MCP server. The server is open source: run it next to Kaiten, pointed at this deployment’s API.',
-      },
       DataExport: {
         title: 'Export your data',
         description:
@@ -8334,6 +8802,39 @@ export default {
       },
     },
     EntitlementUsage: {
+      warning: 'Warning threshold {{percent}} %',
+      outlook: {
+        reached: 'Limit already reached',
+        over: 'Limit already exceeded by {{amount}} {{unit}}',
+        ceilingReached: 'Tolerated ceiling already reached',
+        ceilingOver:
+          'Tolerated ceiling already exceeded by {{amount}} {{unit}}',
+        grantOn_zero:
+          'At the present pace, the limit will be reached on {{date}}, less than one day before the reset',
+        grantOn_one:
+          'At the present pace, the limit will be reached on {{date}}, {{count}} day before the reset',
+        grantOn_other:
+          'At the present pace, the limit will be reached on {{date}}, {{count}} days before the reset',
+        grantAfterReset:
+          'At the present pace, the reset will arrive before the limit is reached',
+        ceilingOn_zero:
+          'At the present pace, the tolerated ceiling will be reached on {{date}}, less than one day before the reset',
+        ceilingOn_one:
+          'At the present pace, the tolerated ceiling will be reached on {{date}}, {{count}} day before the reset',
+        ceilingOn_other:
+          'At the present pace, the tolerated ceiling will be reached on {{date}}, {{count}} days before the reset',
+        ceilingAfterReset:
+          'At the present pace, the reset will arrive before the tolerated ceiling is reached',
+        thenCeilingOn: 'The tolerated ceiling would be reached on {{date}}.',
+        thenCeilingAfterReset:
+          'The tolerated ceiling would not be reached before the reset.',
+        lifetime: 'No projection: this counter has no window and never resets.',
+        short: {
+          grantOn: 'Limit on {{date}}',
+          ceilingOn: 'Ceiling on {{date}}',
+          afterReset: 'Holds until the reset',
+        },
+      },
       status: {
         healthy: 'Healthy',
         watch: 'Watch',
@@ -8342,6 +8843,79 @@ export default {
         atLimit: 'Limit reached',
         overLimit: 'Over limit',
         unlimited: 'Unlimited',
+      },
+    },
+    InstanceStanding: {
+      standing: {
+        atLimit: 'At limit',
+        watch: 'Watch',
+        healthy: 'Healthy',
+        silent: 'Silent',
+      },
+    },
+    InstanceSignals: {
+      days: {
+        in_zero: 'today',
+        in_one: 'in {{count}} day',
+        in_other: 'in {{count}} days',
+        over_zero: 'expired today',
+        over_one: 'expired {{count}} day ago',
+        over_other: 'expired {{count}} days ago',
+      },
+      term: { open: 'No end date' },
+      nextDue: {
+        renewal: 'Renewal',
+        cancellation: 'Subscription ends',
+        pastDue: 'Past due since {{date}}',
+        pastDueUndated: 'Past due',
+      },
+      signals: {
+        expired_one: 'Term expired',
+        expired_other: 'Terms expired',
+        soon_one: 'Term ending soon',
+        soon_other: 'Terms ending soon',
+        soonHelper: 'Within 30 days',
+        trial_one: 'Trial running',
+        trial_other: 'Trials running',
+        pastDue_one: 'Past due',
+        pastDue_other: 'Past due',
+        atLimit_one: 'At limit',
+        atLimit_other: 'At limit',
+        watch_one: 'To watch',
+        watch_other: 'To watch',
+        silent_one: 'Silent',
+        silent_other: 'Silent',
+      },
+      activity: {
+        report: 'Report',
+        read: 'Read',
+        noneSame: 'No accepted report or read since {{date}}',
+        noneApart:
+          'No accepted report since {{usage}}, no read since {{audit}}',
+      },
+      period: {
+        label: 'Period read for the standing',
+        '7d': '7 days',
+        '30d': '30 days',
+        '90d': '90 days',
+        last_one: 'Reports and reads over the last day',
+        last_other: 'Reports and reads over the last {{count}} days',
+        read: {
+          full: 'Reports and reads from {{from}}',
+          usageShort:
+            'Reads and refusals from {{from}}; reports from {{usage}} only, as the usage history is not kept further back.',
+          auditShort:
+            'Reports from {{from}}; reads and refusals from {{audit}} only, as the audit trail is not kept further back.',
+          both: 'Reports from {{usage}} only, as the usage history is not kept further back; reads and refusals from {{audit}} only, as the audit trail is not kept further back.',
+        },
+      },
+      meter: {
+        none: 'No metered entitlement',
+        of: '{{used}} of {{max}}',
+        unlimited: '{{used}} · unlimited',
+        line: '{{name}}: {{reading}}',
+        limit: 'Limit reached',
+        warning: 'Warning threshold passed',
       },
     },
     Targeting: {
@@ -8573,7 +9147,6 @@ export default {
           reviewForm: 'Review the highlighted fields before submitting.',
         },
         createZone: 'Create Deployment Zone',
-        editZone: 'Edit Deployment Zone',
         deployToZone: 'Deploy a release to {{zone}}',
         deployVersion: 'Deploy {{version}}',
         deployVersionDescription: 'Pick the deployment zone it should run in.',
@@ -8604,7 +9177,6 @@ export default {
       },
       Actions: {
         deploy: 'Deploy',
-        edit: 'Edit',
         delete: 'Delete',
       },
       Success: {
@@ -8613,7 +9185,6 @@ export default {
         releaseDeleted: 'Release deleted successfully',
         releaseDeployed: 'Release deployed successfully',
         zoneCreated: 'Deployment zone created successfully',
-        zoneUpdated: 'Deployment zone updated successfully',
         zoneDeleted: 'Deployment zone deleted successfully',
       },
       deleteError: 'Failed to delete release',

@@ -16,10 +16,10 @@ type InstanceMetadataFieldsProps = {
 /**
  * One input per active MetadataField, typed from its JSON Schema.
  *
- * Instance metadata is tolerant: the SaaS auto-reports keys no field declares,
- * and archived fields leave values behind. Neither is editable here, but both
- * are folded back into the form value on every change -- the PUT full-replaces
- * metadata, so a key this form dropped would be a key the instance loses.
+ * Instance metadata is tolerant: a value can outlive its field, as one a
+ * restored input kept for a field archived since. It is not editable here, but
+ * it is folded back into the form value on every change rather than dropped
+ * without the person seeing it.
  */
 export const InstanceMetadataFields = ({
   form,

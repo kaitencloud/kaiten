@@ -32,6 +32,7 @@ describe('ConnectorsPageContent', () => {
       <ConnectorsPageContent
         attioSettings={null}
         onOpenDetail={() => {}}
+        onOpenMcpServer={() => {}}
         onOpenStripe={() => {}}
       />,
     );
@@ -47,6 +48,7 @@ describe('ConnectorsPageContent', () => {
       <ConnectorsPageContent
         attioSettings={null}
         onOpenDetail={() => {}}
+        onOpenMcpServer={() => {}}
         onOpenStripe={() => {}}
       />,
     );

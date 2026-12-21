@@ -9,6 +9,8 @@ import { useCanPerform } from './use-can-perform';
 export type InstancesBilling = {
   /** Whether the list has a Billing column: billing is on, the session may read it, and the read did not fail. */
   available: boolean;
+  /** It may be read and the read failed: the lists drop the column, a card about it says so. */
+  failed?: boolean;
   /** The subscriptions are being read: the column is there, its cells are not filled yet. */
   isPending: boolean;
   /**
@@ -45,8 +47,11 @@ export function useInstancesBilling(): InstancesBilling {
   });
 
   return useMemo<InstancesBilling>(() => {
-    if (!enabled || isError) {
+    if (!enabled) {
       return NO_INSTANCES_BILLING;
+    }
+    if (isError) {
+      return { ...NO_INSTANCES_BILLING, failed: true };
     }
     const summaries = new Map(
       (data ?? []).map((entry) => [entry.instanceSlug, entry.summary]),

@@ -1,17 +1,24 @@
 import { DatabaseZap } from 'lucide-react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  buildFormFieldsFromSchema,
   type MetadataFieldDescriptor,
   partitionMetadata,
   renderMetadataValue,
 } from '@/functionals/metadata-fields';
 import { DetailCard } from '@/functionals/detail-card';
 import { TableJsonDialog } from '@/functionals/table';
+import { InstanceMetadataField } from './instance-metadata-field';
 
 type InstanceMetadataCardProps = {
   /** Active MetadataField descriptors for INSTANCE, in display order. */
   metadataFields: MetadataFieldDescriptor[];
   metadata: Record<string, unknown> | null | undefined;
+  /** Saves one declared value; `null` takes the key away. */
+  onSaveField: (key: string, value: unknown) => Promise<void>;
+  /** The values are plain text: a session that may not update the instance. */
+  readOnly: boolean;
 };
 
 /**
@@ -27,8 +34,14 @@ type InstanceMetadataCardProps = {
 export const InstanceMetadataCard = ({
   metadataFields,
   metadata,
+  onSaveField,
+  readOnly,
 }: InstanceMetadataCardProps) => {
   const { t } = useTranslation();
+  const formFields = useMemo(
+    () => buildFormFieldsFromSchema(metadataFields),
+    [metadataFields],
+  );
   const { knownActive, archivedLeftovers, unknown } = partitionMetadata(
     metadata,
     metadataFields,
@@ -38,6 +51,34 @@ export const InstanceMetadataCard = ({
   // A field with no value still earns its row — the reader learns the org
   // declared it and this instance has not reported it.
   const hasFields = metadataFields.length > 0;
+
+  function renderFieldRow(field: MetadataFieldDescriptor) {
+    const formField = formFields.find(
+      (candidate) => candidate.key === field.key,
+    );
+
+    return (
+      <DetailCard.Row
+        key={field.id}
+        align="start"
+        label={field.label}
+        value={
+          formField ? (
+            <InstanceMetadataField
+              descriptor={field}
+              formField={formField}
+              value={knownActive[field.key]}
+              onSave={onSaveField}
+              disabled={readOnly}
+            />
+          ) : (
+            // A type the form cannot draw is shown and left as it is.
+            renderMetadataValue(field, knownActive[field.key])
+          )
+        }
+      />
+    );
+  }
 
   return (
     <DetailCard>
@@ -55,14 +96,7 @@ export const InstanceMetadataCard = ({
       <DetailCard.Content>
         {hasFields ? (
           <DetailCard.Rows>
-            {metadataFields.map((field) => (
-              <DetailCard.Row
-                key={field.id}
-                align="start"
-                label={field.label}
-                value={renderMetadataValue(field, knownActive[field.key])}
-              />
-            ))}
+            {metadataFields.map(renderFieldRow)}
           </DetailCard.Rows>
         ) : (
           <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed p-6 text-center">

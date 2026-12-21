@@ -10,59 +10,13 @@ export class EntitlementFormDriver {
     });
   }
 
-  dialog(): Locator {
-    return this.page.getByRole('dialog');
-  }
-
-  /** The Cancel of the first step: the way out of the dialog, which asks before it discards what an AI credit pool was given. */
-  cancelButton(): Locator {
-    return this.dialog().getByRole('button', { name: 'Cancel', exact: true });
-  }
-
-  /** The dialog is open and its form is drawn. */
-  async expectDialogOpen(title: string) {
-    await expect(this.page.getByRole('dialog', { name: title })).toBeVisible();
-    await expect(this.nameField()).toBeVisible();
-  }
-
-  async expectDialogClosed() {
-    await expect(this.dialog()).toHaveCount(0);
-  }
-
-  /** What is asked when the dialog of an AI credit pool is left with changes that were not saved. */
-  discardQuestion(): Locator {
-    return this.page.getByRole('alertdialog', {
-      name: 'Discard your changes?',
-    });
-  }
-
-  confirmDiscard(): Locator {
-    return this.discardQuestion().getByRole('button', { name: 'Discard' });
-  }
-
-  /** The answer that keeps the dialog open, whose button reads Cancel as the dialog's own does. */
-  declineDiscard(): Locator {
-    return this.discardQuestion().getByRole('button', { name: 'Cancel' });
-  }
-
-  /**
-   * Advance from the identity step to the type step of the wizard.
-   * Only present when creating, or when editing a NUMBER entitlement — a
-   * non-NUMBER edit has no type step and submits from the single step.
-   */
+  /** Advance from the identity step to the type step of the wizard. */
   async clickNext() {
     await this.nextButton().click();
   }
 
   nextButton(): Locator {
     return this.scope().getByRole('button', { name: 'Next', exact: true });
-  }
-
-  updateButton(): Locator {
-    return this.scope().getByRole('button', {
-      name: 'Update Entitlement',
-      exact: true,
-    });
   }
 
   nameField(): Locator {
@@ -78,8 +32,6 @@ export class EntitlementFormDriver {
   }
 
   iconPickerTrigger(): Locator {
-    // Scoped to the page (not the dialog) so it also works on the configure page,
-    // where the form renders inline rather than in a dialog.
     return this.page.locator('[data-field-name="icon"]').getByRole('button');
   }
 
@@ -108,8 +60,7 @@ export class EntitlementFormDriver {
     return this.page.getByRole('textbox', { name: 'Display order' });
   }
 
-  // Unit fields are labelled via aria-label and rendered on the type step of
-  // the dialog as well as inline on the configure page, hence the page scope.
+  // Unit fields are labelled and rendered on the type step of the creation page.
   unitSingularField(): Locator {
     return this.page.getByLabel('Unit (singular)', { exact: true });
   }
@@ -356,16 +307,15 @@ export class EntitlementFormDriver {
       .toBe(true);
   }
 
-  async expectLoaded(mode: 'create' | 'update' = 'create') {
-    const heading =
-      mode === 'create' ? 'New Entitlement' : 'Update Entitlement';
+  /** The creation page is drawn. An entitlement is changed in place on its page (`EntitlementDetailDriver`). */
+  async expectLoaded(_mode: 'create' = 'create') {
     await expect(
-      this.page.getByRole('heading', { name: heading }),
+      this.page.getByRole('heading', { name: 'New Entitlement' }),
     ).toBeVisible();
   }
 
-  // The open dialog when there is one (editing), the page otherwise: creating
-  // happens on its own page.
+  // The open dialog when there is one (the sources of a combined entitlement),
+  // the page otherwise: creating happens on its own page.
   private scope() {
     return this.page.locator('[role="dialog"], main').last();
   }

@@ -1,8 +1,13 @@
+import {
+  createMemoryStorage,
+  type LocalStorageApi,
+  probeLocalStorage,
+} from '../local-storage';
+
+export { createMemoryStorage };
+
 /** The part of `Storage` the collection needs. */
-export type FormRecoveryStorageApi = Pick<
-  Storage,
-  'getItem' | 'setItem' | 'removeItem'
->;
+export type FormRecoveryStorageApi = LocalStorageApi;
 
 export type FormRecoveryStorage = {
   storage: FormRecoveryStorageApi;
@@ -11,20 +16,6 @@ export type FormRecoveryStorage = {
 };
 
 const PROBE_KEY = 'kaiten:form-recovery:probe';
-
-export function createMemoryStorage(): FormRecoveryStorageApi {
-  const items = new Map<string, string>();
-
-  return {
-    getItem: (key) => items.get(key) ?? null,
-    setItem: (key, value) => {
-      items.set(key, String(value));
-    },
-    removeItem: (key) => {
-      items.delete(key);
-    },
-  };
-}
 
 /**
  * Tries a write on `window.localStorage`, then removes it. The probe leaves
@@ -36,12 +27,5 @@ export function createMemoryStorage(): FormRecoveryStorageApi {
  * the storage it was given.
  */
 export function probeFormRecoveryStorage(): FormRecoveryStorage {
-  try {
-    const { localStorage } = window;
-    localStorage.setItem(PROBE_KEY, '1');
-    localStorage.removeItem(PROBE_KEY);
-    return { storage: localStorage, persistent: true };
-  } catch {
-    return { storage: createMemoryStorage(), persistent: false };
-  }
+  return probeLocalStorage(PROBE_KEY);
 }

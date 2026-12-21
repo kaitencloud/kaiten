@@ -78,7 +78,7 @@ function Harness({
 
   return (
     <form.AppForm>
-      <EntitlementUsageSourceField entitlement={entitlement} form={form} />
+      <EntitlementUsageSourceField form={form} />
       <form.Subscribe selector={(state) => state.values.usageSource}>
         {(usageSource) =>
           usageSource === 'COMBINED_USAGE' ? (
@@ -145,14 +145,6 @@ describe('the usage source of a number', () => {
     ]);
   });
 
-  it('is fixed once the entitlement exists', async () => {
-    render({ entitlement: combinedDefinition, initial: { usageSource: 'COMBINED_USAGE' } });
-
-    const select = await screen.findByRole('combobox', { name: /^Usage source/ });
-
-    expect(select).toBeDisabled();
-    expect(select).toHaveTextContent('Combined');
-  });
 });
 
 describe('the lines of the sources', () => {

@@ -29,6 +29,9 @@ export function BackToEntitlement() {
   if (!entitlementSlug) return null;
   return (
     <Button
+      // As wide as its words in the flex column the model pages are, and on
+      // the gutter of the page under it (`Page`), which it stands outside of.
+      className="mx-4 self-start sm:mx-6"
       nativeButton={false}
       variant="outline"
       render={

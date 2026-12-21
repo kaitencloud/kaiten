@@ -1,5 +1,4 @@
 export {
-  LicenseCommercialDialog,
   LicenseDetailPage,
   LicenseFamilySettingsDialog,
   LicenseForm,

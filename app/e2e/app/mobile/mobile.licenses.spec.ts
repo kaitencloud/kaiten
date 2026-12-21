@@ -78,7 +78,7 @@ test.describe('what a license version sells, on the narrowest phone', () => {
     await expectInside(prices.card(), prices.newVersion());
   });
 
-  test('the overview, with its commercial terms and their dialog, fits the screen', async ({
+  test('the overview, with its commercial terms and the editor of one, fits the screen', async ({
     page,
   }) => {
     const detail = new LicenseDetailDriver(page);
@@ -88,8 +88,8 @@ test.describe('what a license version sells, on the narrowest phone', () => {
     await expect(commercial.card()).toBeVisible();
     await expectNoHorizontalScroll(page, WIDTH);
 
-    await commercial.open();
-    await expectWithinScreen(commercial.dialog());
+    await commercial.open('Call-to-action URL');
+    await expectWithinScreen(commercial.editor('Call-to-action URL'));
     await expectNoHorizontalScroll(page, WIDTH);
   });
 

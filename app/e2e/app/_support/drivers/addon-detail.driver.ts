@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
  * The page of one version of an add-on: its title, its tabs, and the card that says what
- * it is and holds what can be done to it. The tabs have drivers of their own
+ * it is, edits its values in place and holds what can be done to it. The tabs have drivers of their own
  * (`AddonGrantsDriver`, `AddonPricesDriver`, `AddonCompatibilityDriver`).
  */
 export class AddonDetailDriver {
@@ -57,8 +57,35 @@ export class AddonDetailDriver {
     return this.detailsCard().getByRole('button', { exact: true, name: label });
   }
 
-  editLink(): Locator {
-    return this.detailsCard().getByRole('link', { exact: true, name: 'Edit' });
+  /**
+   * The value of the card that opens its editor in place, by what it does ("Edit
+   * name"): the description and the tooltip of the trigger.
+   */
+  editor(label: string): Locator {
+    return this.detailsCard().getByTitle(label, { exact: true });
+  }
+
+  /** Every value of the card that can be edited in place. */
+  editors(): Locator {
+    return this.detailsCard().locator('[data-slot="popover-trigger"]');
+  }
+
+  /** The popover an editor opens. */
+  editorPopup(): Locator {
+    return this.page.locator('[data-slot="popover-content"]');
+  }
+
+  /**
+   * Edits one value in place: opens its editor, types the value in the field the
+   * editor names and saves it with the button, as Enter does.
+   */
+  async editInPlace(label: string, field: string, value: string) {
+    await this.editor(label).click();
+    await this.editorPopup().getByLabel(field, { exact: true }).fill(value);
+    await this.editorPopup()
+      .getByRole('button', { exact: true, name: 'Save' })
+      .click();
+    await expect(this.editorPopup()).toHaveCount(0);
   }
 
   async expectState(state: string) {

@@ -1,5 +1,5 @@
 import { Download, Search } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import {
@@ -28,11 +28,13 @@ type LicenseMatrixToolbarProps = {
   q: string;
   rowCount: number;
   shownFamilies: ReadonlySet<string>;
+  /** The actions of the page (the switch of the views, "New License"), at the right end of the toolbar, after the export: the same in every view. */
+  actions?: ReactNode;
 };
 
 /**
- * The search on the rows, "differences only", the licences shown and the
- * export. While edits are pending, a line beside the export, which describes
+ * The search on the rows, "differences only", the licences shown, the export
+ * and, at the right end, the actions of the page. While edits are pending, a line beside the export, which describes
  * its button, says the file holds the saved values only.
  */
 export function LicenseMatrixToolbar(props: LicenseMatrixToolbarProps) {
@@ -55,7 +57,7 @@ export function LicenseMatrixToolbar(props: LicenseMatrixToolbarProps) {
 
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <InputGroup className="w-full bg-card sm:w-72">
+      <InputGroup className="w-full self-start bg-card sm:w-72">
         <InputGroupAddon>
           <Search aria-hidden="true" />
         </InputGroupAddon>
@@ -90,7 +92,7 @@ export function LicenseMatrixToolbar(props: LicenseMatrixToolbarProps) {
           count: props.columnCount,
         })}
       </span>
-      <div className="flex items-center gap-2 sm:ml-auto">
+      <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
         <LicenseMatrixColumnPicker
           families={props.families}
           onToggle={props.onToggleFamily}
@@ -111,6 +113,7 @@ export function LicenseMatrixToolbar(props: LicenseMatrixToolbarProps) {
           <Download aria-hidden="true" className="size-4" />
           {t('Pages.Licenses.Matrix.Toolbar.export')}
         </Button>
+        {props.actions}
       </div>
     </div>
   );

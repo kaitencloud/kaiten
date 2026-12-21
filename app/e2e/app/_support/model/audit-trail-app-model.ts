@@ -1,5 +1,8 @@
 import type { AuditActor, PageAuditTrail, Webhooks } from '@/api-client';
-import type { GetGlobalAuditTrailQuery } from '@/api-client/graphql/graphql';
+import type {
+  GetEventAuditTrailQuery,
+  GetGlobalAuditTrailQuery,
+} from '@/api-client/graphql/graphql';
 import { zPageAuditTrail } from '@/api-client/zod.gen';
 import { parseAuditEventContract } from '../contracts/audit-event-contract';
 import { parseContract } from '../contracts/openapi-contract';
@@ -45,6 +48,11 @@ const SDK_BULK_EVENTS = new Set<string>([
 
 // The limit the API applies when the query names none.
 const DEFAULT_LIMIT = 500;
+
+// The page `organizationAuditTrails` serves when it names no limit, and the
+// most it serves for an event.
+const EVENT_PAGE_DEFAULT_LIMIT = 200;
+const EVENT_PAGE_MAX_LIMIT = 1000;
 
 const toRow = (entry: AuditTrailSeedEntry): AuditTrailRow => ({
   actor: null,
@@ -96,6 +104,35 @@ export class AuditTrailAppModel {
           )
           .slice(0, limit)
           .map(toRow),
+      },
+    };
+  }
+
+  /**
+   * Answers `organizationAuditTrails(eventName, limit, cursor)`: the entries of
+   * one event name, newest first, a page at a time as the API serves them (200
+   * unless the query says, 1000 at most). The cursor is opaque to the console;
+   * here it is the position of the next entry.
+   */
+  getEventAuditTrail(
+    variables?: Record<string, unknown>,
+  ): GetEventAuditTrailQuery {
+    const asked = Number(variables?.limit);
+    const limit =
+      Number.isInteger(asked) && asked > 0
+        ? Math.min(asked, EVENT_PAGE_MAX_LIMIT)
+        : EVENT_PAGE_DEFAULT_LIMIT;
+    const offset = Number.parseInt(String(variables?.cursor ?? '0'), 10) || 0;
+    const entries = this.newestFirst().filter(
+      (entry) => entry.eventName === variables?.eventName,
+    );
+    const hasMore = offset + limit < entries.length;
+
+    return {
+      organizationAuditTrails: {
+        hasMore,
+        items: entries.slice(offset, offset + limit).map(toRow),
+        nextCursor: hasMore ? String(offset + limit) : null,
       },
     };
   }

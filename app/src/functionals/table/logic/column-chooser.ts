@@ -1,10 +1,13 @@
 import type { RowData } from '@tanstack/react-table';
 import type { ColumnDef } from '../types/data-table.types';
+import type { ColumnChoice } from '@/lib/column-choice-store';
 
 /** A column the person may hide, named as its header reads. */
 export type ChoosableColumn = {
   id: string;
   label: string;
+  /** Shown only once the person chooses it (`hiddenByDefault` of its meta). */
+  hiddenByDefault: boolean;
 };
 
 // The title of a header built by `dataTableSortableHeader`: the header is a
@@ -76,7 +79,14 @@ export function getChoosableColumns<TData extends RowData>(
     }
     const label = columnLabelOf(column);
     if (label) {
-      choosable.push({ id, label });
+      choosable.push({
+        hiddenByDefault: Boolean(
+          (column.meta as { hiddenByDefault?: boolean } | undefined)
+            ?.hiddenByDefault,
+        ),
+        id,
+        label,
+      });
     }
   }
 
@@ -84,22 +94,49 @@ export function getChoosableColumns<TData extends RowData>(
 }
 
 /**
- * The visibility state of the table for the hidden ids: only the ids of
- * choosable columns count, so a stored id the table no longer has, or one of a
- * column that cannot be hidden, changes nothing.
+ * Whether a column shows: what the person chose for it if they did, else its
+ * default.
+ */
+export function isColumnShown(
+  column: ChoosableColumn,
+  choice: ColumnChoice,
+): boolean {
+  if (choice.shown.includes(column.id)) {
+    return true;
+  }
+  if (choice.hidden.includes(column.id)) {
+    return false;
+  }
+
+  return !column.hiddenByDefault;
+}
+
+/**
+ * The visibility state of the table for a choice: only the ids of choosable
+ * columns count, so a stored id the table no longer has, or one of a column that
+ * cannot be hidden, changes nothing, and a column the table gains takes its default.
  */
 export function columnVisibilityOf(
   choosable: readonly ChoosableColumn[],
-  hidden: readonly string[],
+  choice: ColumnChoice,
 ): Record<string, boolean> {
-  const hiddenIds = new Set(hidden);
   const visibility: Record<string, boolean> = {};
 
   for (const column of choosable) {
-    if (hiddenIds.has(column.id)) {
+    if (!isColumnShown(column, choice)) {
       visibility[column.id] = false;
     }
   }
 
   return visibility;
+}
+
+/** Whether the visibility of the columns is other than their defaults: what the Columns button says. */
+export function differsFromDefaults(
+  choosable: readonly ChoosableColumn[],
+  choice: ColumnChoice,
+): boolean {
+  return choosable.some(
+    (column) => isColumnShown(column, choice) === column.hiddenByDefault,
+  );
 }

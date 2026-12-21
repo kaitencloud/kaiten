@@ -1,5 +1,8 @@
 import { cn } from '@/lib/utils';
-import { getMaximumAllowedUsage } from '../entitlement-enforcement';
+import {
+  getMaximumAllowedUsage,
+  warningBoundary,
+} from '../entitlement-enforcement';
 import {
   getUsageStatus,
   getUsageStatusTone,
@@ -13,6 +16,8 @@ type UsageMeterProps = {
   size?: 'md' | 'sm';
   threshold: number | null | undefined;
   value: number;
+  /** Early warning as a percentage of the granted value; absent preserves the existing meter. */
+  warningThresholdPercent?: number | null;
 };
 
 const TRACK_HEIGHT = { md: 'h-3', sm: 'h-1.5' } as const;
@@ -49,6 +54,7 @@ export function UsageMeter({
   size = 'md',
   threshold,
   value,
+  warningThresholdPercent,
 }: UsageMeterProps) {
   const ceiling = getMaximumAllowedUsage(
     threshold,
@@ -66,6 +72,7 @@ export function UsageMeter({
   );
   // Room past the grant, which isSoftLimit alone misses on a grant of nothing.
   const hasAllowance = ceiling > (threshold ?? 0);
+  const warning = warningBoundary(threshold, warningThresholdPercent);
   const grant = hasAllowance ? share(threshold ?? 0, ceiling) : 100;
   const used = share(value, ceiling);
   const contract = Math.min(used, grant);
@@ -106,6 +113,13 @@ export function UsageMeter({
           />
         ) : null}
       </div>
+      {warning !== null && warning > 0 ? (
+        <div
+          className="absolute -inset-y-0.5 border-l border-dashed border-foreground"
+          data-segment="warning"
+          style={{ left: share(warning, ceiling) + '%' }}
+        />
+      ) : null}
       {/* The granted value: where what was bought runs out. */}
       {hasAllowance ? (
         <div

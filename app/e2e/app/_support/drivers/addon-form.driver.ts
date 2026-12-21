@@ -12,8 +12,8 @@ type AddonValues = {
 };
 
 /**
- * The dialog a version of an add-on is made or edited in: a new family, the next
- * version of one, or the edit of a version.
+ * The dialog a version of an add-on is made in: a new family, or the next version of
+ * one. An existing version is edited in place on its page (`AddonDetailDriver`).
  */
 export class AddonFormDriver {
   constructor(private readonly page: Page) {}
@@ -66,10 +66,10 @@ export class AddonFormDriver {
     return this.dialog().getByRole('checkbox', { name: /Create as a draft/ });
   }
 
-  /** Makes the version: the button of a new one, or the one that saves an edit. */
+  /** Makes the version. */
   submitButton(): Locator {
     return this.dialog().getByRole('button', {
-      name: /^(Create add-on|Save)$/,
+      name: /^Create add-on$/,
     });
   }
 

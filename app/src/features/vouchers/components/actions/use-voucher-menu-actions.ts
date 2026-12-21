@@ -17,7 +17,8 @@ import {
 
 /**
  * The actions of `VoucherActions`, for the header's menu on a phone: the same
- * guards, the same words, the same confirmations, the same operations.
+ * guards, the same words, the same confirmations, the same operations. A published
+ * voucher is changed in place in its Details card, not from here.
  */
 export function useVoucherMenuActions(voucher: Voucher): PageMenuAction[] {
   const { t } = useTranslation();
@@ -38,7 +39,6 @@ export function useVoucherMenuActions(voucher: Voucher): PageMenuAction[] {
   const { archive, publish } = useVoucherTransitions(voucher.id);
   const transitionPending = archive.isPending || publish.isPending;
   const draft = voucher.status === 'DRAFT';
-  const published = voucher.status === 'ACTIVE';
   const words = { name: voucher.name, version: undefined };
   const confirmWords = (
     keys: Record<'confirm' | 'description' | 'title', string>,
@@ -59,18 +59,6 @@ export function useVoucherMenuActions(voucher: Voucher): PageMenuAction[] {
         void navigate({
           to: '/catalog/vouchers/$voucherId/edit',
           params: { voucherId: voucher.id },
-        }),
-    });
-  }
-  if (mayUpdate && published) {
-    actions.push({
-      id: 'edit',
-      label: t('Common.edit'),
-      icon: Pencil,
-      onSelect: () =>
-        void navigate({
-          to: '.',
-          search: (previous) => ({ ...previous, mode: 'configure' as const }),
         }),
     });
   }

@@ -18,7 +18,11 @@ import {
   createBillingOutageModel,
 } from '../billing/billing.scenarios';
 import { createCustomersListModel } from '../customers/customers.scenarios';
-import { createDashboardReadModel } from '../dashboard/dashboard.scenarios';
+import {
+  createDashboardBillingModel,
+  createDashboardFlagsModel,
+  createDashboardReadModel,
+} from '../dashboard/dashboard.scenarios';
 import { createEntitlementsListModel } from '../entitlements/entitlements.scenarios';
 import { createFeatureFlagsListModel } from '../feature-flags/feature-flags.scenarios';
 import { createInstancesListModel } from '../instances/instances.scenarios';
@@ -32,8 +36,36 @@ test.describe('accessibility smoke', () => {
     await page.goto('/dashboard');
 
     await expect(
-      page.getByRole('heading', { name: 'Dashboard' }),
+      page
+        .getByTestId('dashboard-to-watch')
+        .getByRole('link', { name: 'Ninja Osaka' }),
     ).toBeVisible();
+    await expectNoAccessibilityViolations(page);
+  });
+
+  test('the offer view of the dashboard has no WCAG A/AA violations', async ({
+    page,
+  }) => {
+    await installDashboardAppMocks(page, createDashboardReadModel());
+    await installFeatureFlagAppMocks(page, createDashboardFlagsModel());
+    await page.goto('/dashboard?view=offer');
+
+    await expect(page.getByTestId('dashboard-rollouts')).toContainText(
+      'New Ordering Flow',
+    );
+    await expectNoAccessibilityViolations(page);
+  });
+
+  test('the billing view of the dashboard has no WCAG A/AA violations', async ({
+    page,
+  }) => {
+    await installDashboardAppMocks(page, createDashboardReadModel());
+    await installBillingAppMocks(page, createDashboardBillingModel());
+    await page.goto('/dashboard?view=billing');
+
+    await expect(page.getByTestId('dashboard-trials')).toContainText(
+      'Demo Restaurant',
+    );
     await expectNoAccessibilityViolations(page);
   });
 

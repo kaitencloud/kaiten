@@ -4,10 +4,10 @@ import { useTranslation } from 'react-i18next';
 import {
   type BillingProviderKind,
   billingHealthQueryOptions,
+  getProviderSyncStanding,
   useActionAccess,
 } from '@/domains/billing';
 import { formatRelativeTimeToNow } from '@/lib/feed-time';
-import { getProviderSyncStanding } from '../utils/billing-health';
 
 type ProviderSyncLineProps = {
   kind: BillingProviderKind;

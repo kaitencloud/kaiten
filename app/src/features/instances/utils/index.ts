@@ -24,23 +24,13 @@ export {
   formatDateTime,
   formatDateTimeShort,
 } from './instance-detail-overview.utils';
-export type {
-  InstanceDetailsFormValues,
-  InstanceFormValues,
-  InstanceLicenseFormValues,
-  InstanceMetadataFormValues,
-} from './instance-form.shared';
+export type { InstanceFormValues } from './instance-form.shared';
 export {
   initialInstanceFormValues,
   instanceDetailsFormSchema,
-  instanceDetailsFormValuesToInstanceInput,
   instanceFormSchema,
   instanceFormValuesToInstanceInput,
   instanceLicenseFormSchema,
   instanceMetadataFormSchema,
-  instanceToDetailsFormValues,
-  instanceToFormValues,
-  instanceToLicenseFormValues,
-  instanceToMetadataFormValues,
 } from './instance-form.shared';
 export { instanceToUpdateBody } from './instance-update-body';

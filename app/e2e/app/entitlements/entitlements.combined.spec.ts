@@ -1,4 +1,6 @@
-import { expect, recordWrites, test } from '../_support/app-test';
+import { expect, expectToast, recordWrites, test } from '../_support/app-test';
+import { expectErrorToast } from '../_support/assertions/toast';
+import { EntitlementDetailDriver } from '../_support/drivers/entitlement-detail.driver';
 import { EntitlementFormDriver } from '../_support/drivers/entitlement-form.driver';
 import { EntitlementsListDriver } from '../_support/drivers/entitlements-list.driver';
 import { installEntitlementAppMocks } from '../_support/mocks/install-entitlement-app-mocks';
@@ -356,22 +358,26 @@ test.describe('reading a combined entitlement', () => {
   });
 });
 
+// The usage source, the aggregation and the window of a combined entitlement are fixed: its
+// page shows them as plain text. Its sources are a list, edited in a dialog of their own,
+// opened from the Sources card, with the lines of the creation form.
 test.describe('editing a combined entitlement', () => {
-  test('locks where the usage comes from, and says before saving that new weights re-value the present', async ({
+  test('shows where the usage comes from as plain text, and says before saving that new weights re-value the present', async ({
     page,
   }) => {
     const model = createCombinedEntitlementModel();
+    const detail = new EntitlementDetailDriver(page);
     const form = new EntitlementFormDriver(page);
     const writes = recordWrites(page, /\/api\/entitlements\/credits$/);
 
     await installEntitlementAppMocks(page, model);
-    await page.goto('/catalog/entitlements/credits?mode=configure');
-    await form.clickNext();
+    await detail.goto('credits');
+    await detail.expectLoaded('Credits');
+    await expect(detail.generalCard()).toContainText('Combined');
+    await expect(detail.generalCard()).toContainText('Sum');
+    await expect(detail.fieldEditor('Edit usage reset')).toHaveCount(0);
 
-    await expect(form.usageSourceTrigger()).toBeDisabled();
-    await expect(form.usageSourceTrigger()).toContainText('Combined');
-    await expect(form.aggregationTrigger()).toBeDisabled();
-    await expect(form.aggregationTrigger()).toContainText('Sum');
+    await detail.openSourcesDialog();
     // The sources come in the order the API lists them, alphabetically by slug.
     await expect(form.sourceRows()).toHaveCount(2);
     await expect(form.sourceEntitlement(1)).toContainText('AI Credits');
@@ -390,9 +396,11 @@ test.describe('editing a combined entitlement', () => {
 
     await form.setSourceWeight(1, '0.5');
     await form.setSourceWeight(2, '0.5');
-    await form.updateButton().click();
-    await expect(page).toHaveURL('/catalog/entitlements/credits');
+    await detail.saveSourcesButton().click();
 
+    await expectToast(page, 'Entitlement updated successfully');
+    await expect(detail.sourcesDialog()).toHaveCount(0);
+    await expect(page).toHaveURL('/catalog/entitlements/credits');
     const put = writes.find(({ method }) => method === 'PUT');
     expect(put?.body).toMatchObject({
       sources: [
@@ -408,6 +416,48 @@ test.describe('editing a combined entitlement', () => {
       { entitlementSlug: 'ai-credits', weight: '0.5' },
       { entitlementSlug: 'firecrawl-credits', weight: '0.5' },
     ]);
+    await expect(
+      detail.sourcesCard().getByRole('row', { name: /AI Credits/ }),
+    ).toContainText('0.5');
+  });
+
+  test('says what the API refused about the sources on the sources of the dialog, which stays open', async ({
+    page,
+  }) => {
+    const model = createCombinedEntitlementModel();
+    const detail = new EntitlementDetailDriver(page);
+    const form = new EntitlementFormDriver(page);
+    const refusal = 'source "ai-credits" is on a lifetime counter, where ...';
+    model.setNextProblem('update', {
+      code: 'UpdateEntitlement.SourceWindowMismatch',
+      detail: refusal,
+      status: 422,
+    });
+
+    await installEntitlementAppMocks(page, model);
+    await detail.goto('credits');
+    await detail.expectLoaded('Credits');
+    await detail.openSourcesDialog();
+    await form.setSourceWeight(1, '0.5');
+    await detail.saveSourcesButton().click();
+
+    const sources = detail
+      .sourcesDialog()
+      .locator('[data-field-name="sources"]')
+      .first();
+    await expect(sources).toContainText(
+      'The sources do not share one usage window.',
+    );
+    await expect(sources).not.toContainText(refusal);
+    await expect(detail.sourcesDialog()).toBeVisible();
+
+    // The refusal is about what was typed: changing a source takes it back,
+    // and the sources sent again are saved and the dialog closes.
+    await form.setSourceWeight(1, '0.25');
+    await expect(sources).not.toContainText('do not share one usage window');
+    await detail.saveSourcesButton().click();
+    await expectToast(page, 'Entitlement updated successfully');
+    await expect(detail.sourcesDialog()).toHaveCount(0);
   });
 
   test('keeps its sources when it is renamed in place, which is not about them', async ({
@@ -415,16 +465,11 @@ test.describe('editing a combined entitlement', () => {
   }) => {
     const model = createCombinedEntitlementModel();
 
+    const detail = new EntitlementDetailDriver(page);
+
     await installEntitlementAppMocks(page, model);
-    await page.goto('/catalog/entitlements/credits');
-    await page.getByRole('button', { name: 'Credits', exact: true }).click();
-    await page
-      .getByRole('textbox', { name: 'Edit name' })
-      .fill('Credits (renamed)');
-    await page.keyboard.press('Enter');
-    await expect(
-      page.getByRole('button', { name: 'Credits (renamed)' }),
-    ).toBeVisible();
+    await detail.goto('credits');
+    await detail.renameFromTitle('Credits', 'Credits (renamed)');
 
     // The PUT replaces the sources as a whole: a rename that left them out would be refused.
     const stored = await page.evaluate(async () =>
@@ -439,12 +484,13 @@ test.describe('editing a combined entitlement', () => {
     page,
   }) => {
     const model = createMonthlyCombinedEntitlementModel();
+    const detail = new EntitlementDetailDriver(page);
     const form = new EntitlementFormDriver(page);
     const writes = recordWrites(page, /\/api\/entitlements\/throughput$/);
 
     await installEntitlementAppMocks(page, model);
-    await page.goto('/catalog/entitlements/throughput?mode=configure');
-    await form.clickNext();
+    await detail.goto('throughput');
+    await detail.openSourcesDialog();
     await expect(form.combinedWindow()).toContainText('Every month');
 
     // A line offers what shares the window of the others: to leave the month, the others go first.
@@ -453,8 +499,9 @@ test.describe('editing a combined entitlement', () => {
     await form.addSourceButton().click();
     await form.chooseSource(2, 'AI Credits');
     await expect(form.combinedWindow()).toContainText('Never (lifetime)');
-    await form.updateButton().click();
-    await expect(page).toHaveURL('/catalog/entitlements/throughput');
+    await detail.saveSourcesButton().click();
+    await expectToast(page, 'Entitlement updated successfully');
+    await expect(detail.sourcesDialog()).toHaveCount(0);
 
     // The window is not sent: the stored pair is the old one, and would be refused.
     const put = writes.find(({ method }) => method === 'PUT');
@@ -470,23 +517,25 @@ test.describe('editing a combined entitlement', () => {
     ]);
   });
 
-  test('refuses a reset cadence on a source of a combined entitlement, above the buttons', async ({
+  test('refuses a reset cadence on a source of a combined entitlement, which stays a lifetime counter', async ({
     page,
   }) => {
     const model = createCombinedEntitlementModel();
-    const form = new EntitlementFormDriver(page);
+    const detail = new EntitlementDetailDriver(page);
 
     await installEntitlementAppMocks(page, model);
-    await page.goto('/catalog/entitlements/firecrawl-credits?mode=configure');
-    await form.clickNext();
-    await form.selectResetPeriod('Every month');
-    await form.updateButton().click();
+    await detail.goto('firecrawl-credits');
+    await detail.expectLoaded('Firecrawl Credits');
+    await detail.adoptResetPeriod('Every month', 'Calendar');
 
-    await expect(page.getByTestId('entitlement-refusal')).toContainText(
-      'This entitlement is a source of a combined entitlement, whose sources share one usage window',
+    // The API's reason is told, and the value goes back to what is stored.
+    await expectErrorToast(page, 'whose sources share one window');
+    await expect(detail.fieldEditor('Edit usage reset')).toHaveText(
+      'Never (lifetime)',
     );
-    // Nothing was written, and the form can be sent again once the cadence is taken back.
-    await expect(form.updateButton()).toBeEnabled();
-    await expect(page).toHaveURL(/mode=configure/);
+    const stored = await page.evaluate(async () =>
+      (await fetch('/api/entitlements/firecrawl-credits')).json(),
+    );
+    expect(stored.resetPeriod).toBeUndefined();
   });
 });

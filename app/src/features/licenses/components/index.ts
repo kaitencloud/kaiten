@@ -1,4 +1,3 @@
-export { LicenseCommercialDialog } from './commercial';
 export { LicenseEntitlementsCard } from './entitlements';
 export { LicenseFamilySettingsDialog } from './family-settings';
 export { LicenseForm, LicenseVersionForm } from './forms';

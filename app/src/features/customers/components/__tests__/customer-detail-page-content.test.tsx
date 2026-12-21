@@ -116,6 +116,8 @@ vi.mock('react-i18next', () => ({
         'Pages.Customers.Table.warningDelete':
           'Some instances are still associated with this customer.',
         'Pages.Customers.Detail.customerDetails.description': 'Description',
+        'Pages.Customers.Detail.editName': 'Edit name',
+        'Pages.Customers.Detail.inlineEdit.editDomain': 'Edit domain',
         'Pages.Customers.Detail.customerDetails.fields.createdAt': 'Created',
         'Pages.Customers.Detail.customerDetails.fields.externalId':
           'External ID',
@@ -221,20 +223,17 @@ describe('CustomerDetailPageContent', () => {
     expect(screen.getByText('At risk')).toBeInTheDocument();
   });
 
-  it('exposes an edit action that opens the configure dialog and an editable name', () => {
+  it('edits the customer in place, with no edit dialog to open', () => {
     renderDetail();
 
-    const editLink = screen.getByRole('link', { name: 'Edit' });
-    expect(editLink).toHaveAttribute('data-to', '/customers/$customerSlug');
-
+    expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
+    // The title and the name of the details card both rename the customer.
+    for (const name of screen.getAllByRole('button', { name: 'Acme Corp' })) {
+      expect(name).toHaveAccessibleDescription('Edit name');
+    }
     expect(
-      screen.getByRole('button', { name: 'Acme Corp' }),
-    ).toHaveAccessibleDescription('Edit name');
-
-    // No inline edit on the details card anymore.
-    expect(
-      screen.queryByRole('button', { name: 'Save' }),
-    ).not.toBeInTheDocument();
+      screen.getByRole('button', { description: 'Edit domain' }),
+    ).toBeInTheDocument();
   });
 
   it('leaves the detail route before reconciling the deleted customer cache', async () => {

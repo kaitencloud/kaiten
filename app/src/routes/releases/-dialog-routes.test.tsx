@@ -6,11 +6,11 @@ import { renderWithRouteHistory } from '@/test-fixtures/route-history-test-suppo
 import { Route as deployRelease } from './$releaseSlug/deploy';
 import { Route as newComponent } from './components/new/index';
 import { Route as deployZone } from './deployment-zones/$zoneSlug/deploy';
-import { Route as editZone } from './deployment-zones/$zoneSlug/edit';
 import { Route as newZone } from './deployment-zones/new/index';
 
 // The dialogs of release management that have an address of their own: the deploy of a release,
-// the creation, the edit and the deploy of a deployment zone, and the creation of a component.
+// the creation and the deploy of a deployment zone, and the creation of a component. A zone is
+// edited in place on its page, and its old edit address leads there (`-edit.test.ts`).
 // Each is left by going back to where it was opened from, so a dialog opened from the page of a
 // zone or from a tab of a release returns there, and a dialog opened by its address alone takes
 // the place of its own entry with the page it is drawn over. The dialogs are stood in for by one
@@ -91,20 +91,6 @@ const CASES = [
     route: newZone,
     routes: [ZONES],
     typed: `/Releases/Deployment-Zones/New//`,
-  },
-  {
-    address: `${ZONES}/production-eu/edit`,
-    beneath: ZONES,
-    context: { deploymentZone: { name: 'Production EU' } },
-    name: 'edits a deployment zone',
-    openedFrom: {
-      address: `${ZONES}/production-eu`,
-      route: `${ZONES}/$zoneSlug`,
-    },
-    params: { zoneSlug: 'production-eu' },
-    route: editZone,
-    routes: [ZONES, `${ZONES}/$zoneSlug`],
-    typed: `/Releases/Deployment-Zones/production-eu/Edit`,
   },
   {
     address: `${ZONES}/production-eu/deploy`,
@@ -283,7 +269,7 @@ describe.each(CASES)('the route of the dialog that $name', (testCase) => {
 
 describe('the route of the dialog that creates a component', () => {
   it('gives the dialog no callback for a save, since the dialog closes itself once it has reported it', async () => {
-    const Component = routeComponent(CASES[4]);
+    const Component = routeComponent(CASES[3]);
     await renderWithRouteHistory(<Component />, {
       entries: ['/releases/components', '/releases/components/new'],
       routes: ['/releases/components'],

@@ -1,9 +1,13 @@
 package reportentitlementusagemetric
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 
 	"github.com/kaitencloud/kaiten/api/internal/modules/instances/events"
 	"github.com/kaitencloud/kaiten/api/internal/modules/instances/infrastructure/db"
@@ -116,5 +120,21 @@ func TestEventPayloadsCarryResourceKey(t *testing.T) {
 				t.Errorf("resourceKey = %v: %s", decoded["resourceKey"], with)
 			}
 		})
+	}
+}
+
+// TestLockPairRefusesAMalformedResourceKey pins the check a report made in
+// process and a seeder's snapshot share with the resource route: LockPair
+// refuses a key the API would, before it touches the database.
+func TestLockPairRefusesAMalformedResourceKey(t *testing.T) {
+	repo := NewQueryRepository(nil) // never reached: the check comes first
+	for _, key := range []string{"", ".", "..", "two words", "slash/key", strings.Repeat("x", 129)} {
+		_, err := repo.LockPair(context.Background(), "acme", "seats", &key, uuid.Nil)
+		if got := kaitenerrors.GetCode(err); got != "ReportEntitlementUsageMetric.InvalidResourceKey" {
+			t.Errorf("LockPair(%q): code = %q, want ReportEntitlementUsageMetric.InvalidResourceKey", key, got)
+		}
+		if status := kaitenerrors.GetHTTPStatus(err); status != 422 {
+			t.Errorf("LockPair(%q): status = %d, want 422", key, status)
+		}
 	}
 }

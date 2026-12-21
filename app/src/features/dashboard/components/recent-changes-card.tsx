@@ -19,38 +19,36 @@ import { formatRelativeTimeToNow } from '@/lib/feed-time';
 import type { DashboardView } from '../search';
 
 const ROWS = 6;
-const FEED_LIMIT = 100;
+// One feed for every view: a night of renewals is hundreds of invoice events, and
+// must not empty the others.
+const FEED_LIMIT = 300;
 
-// The commercial trail: customers, Licenses, grants, exceptions, vouchers,
-// subscriptions and invoices. Everything else is the technical one.
-const COMMERCIAL_HINTS = [
-  'CUSTOMER_',
-  'LICENSE',
-  'ENTITLEMENT_EXCEPTION',
-  'VOUCHER',
-  'BILLING',
-  'INVOICE',
-  'SUBSCRIPTION',
-  'CHECKOUT',
-  'PAYMENT',
-  'ADDON',
-  'TRIAL',
-];
+// What is sold and to whom it is opened. An add-on or a voucher held by an instance is
+// the customer's (`INSTANCE_VOUCHER_REDEEMED`), not the catalogue's.
+const OFFER = /^(ADDON|ENTITLEMENT|FEATURE|LICENSE|VOUCHER)_/;
+const CUSTOMER =
+  /^CUSTOMER_|^INSTANCE_(ADDON|ENTITLEMENT_EXCEPTION|VOUCHER)_|BILLING|PAYMENT|CHECKOUT/;
+const MONEY = /BILLING|INVOICE|PAYMENT|CHECKOUT/;
 
-export function isCommercialEvent(eventName: string): boolean {
-  return COMMERCIAL_HINTS.some((hint) => eventName.includes(hint));
-}
+// The views an event is news on. A subscription is news for the people who follow the
+// customer as well as the money, and a flag for the people who read it in their code;
+// an invoice is on Billing alone. Integration takes what no other view claims.
+const BELONGS: Record<DashboardView, (eventName: string) => boolean> = {
+  billing: (eventName) => MONEY.test(eventName),
+  customers: (eventName) =>
+    CUSTOMER.test(eventName) && !eventName.includes('INVOICE'),
+  integration: (eventName) =>
+    eventName.startsWith('FEATURE_FLAG_') ||
+    ![OFFER, CUSTOMER, MONEY].some((group) => group.test(eventName)),
+  offer: (eventName) => OFFER.test(eventName),
+};
 
 export function selectRecentChanges(
   entries: GlobalAuditEntry[],
   view: DashboardView,
 ): GlobalAuditEntry[] {
   return entries
-    .filter((entry) =>
-      view === 'customers'
-        ? isCommercialEvent(entry.eventName)
-        : !isCommercialEvent(entry.eventName),
-    )
+    .filter((entry) => BELONGS[view](entry.eventName))
     .slice(0, ROWS);
 }
 
@@ -74,9 +72,7 @@ export function RecentChangesCard({ view, locale }: RecentChangesCardProps) {
         <div className="min-w-0">
           <CardTitle>{t('Pages.Dashboard.changes.title')}</CardTitle>
           <CardDescription>
-            {view === 'customers'
-              ? t('Pages.Dashboard.changes.customersDescription')
-              : t('Pages.Dashboard.changes.integrationDescription')}
+            {t(`Pages.Dashboard.changes.${view}Description`)}
           </CardDescription>
         </div>
         <Link
@@ -107,7 +103,7 @@ export function RecentChangesCard({ view, locale }: RecentChangesCardProps) {
             {entries.map((entry) => (
               <li
                 key={entry.id}
-                className="grid grid-cols-[8rem_10rem_minmax(0,1fr)] items-baseline gap-4 py-2 text-sm first:pt-0 last:pb-0"
+                className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1 py-2 sm:grid-cols-[8rem_10rem_minmax(0,1fr)] text-sm first:pt-0 last:pb-0"
               >
                 <span className="tabular-nums text-muted-foreground">
                   {formatRelativeTimeToNow(entry.timestamp, locale)}
@@ -115,7 +111,7 @@ export function RecentChangesCard({ view, locale }: RecentChangesCardProps) {
                 <span className="truncate font-medium">
                   {entry.actor?.name ?? t('Pages.Dashboard.changes.system')}
                 </span>
-                <span className="min-w-0 truncate">
+                <span className="col-span-2 min-w-0 truncate sm:col-span-1">
                   <span className="mr-2 font-mono text-xs text-muted-foreground">
                     {resolveEventLabel(entry.eventName, t)}
                   </span>
