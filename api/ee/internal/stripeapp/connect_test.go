@@ -506,11 +506,9 @@ func TestExchangeFailures(t *testing.T) {
 		"the credential check: a scope missing": {code: "ac_1", mutate: func(f *connectFixture) {
 			f.core.verifyErr = kaitenerrors.Forbidden("Auth.InsufficientScope", "x")
 		}, want: "Auth.InsufficientScope", status: 403},
-		"an account in use":            {code: "ac_1", mutate: func(f *connectFixture) { f.connections.others["acct_1"] = true }, want: "ExchangeConnectorAuthorization.AccountInUse", status: 409},
-		"vault refuses the settings":   {code: "ac_1", mutate: func(f *connectFixture) { f.settings.failWrite = true }, want: "ExchangeConnectorAuthorization.StorageUnavailable", status: 503},
-		"vault refuses the tokens":     {code: "ac_1", mutate: func(f *connectFixture) { f.vault.failWrite = true }, want: "ExchangeConnectorAuthorization.StorageUnavailable", status: 503},
-		"the settings cannot be read":  {code: "ac_1", mutate: func(f *connectFixture) { f.settings.failRead = true }, want: "ExchangeConnectorAuthorization.StorageUnavailable", status: 503},
-		"the token set cannot be read": {code: "ac_1", mutate: func(f *connectFixture) { f.vault.failRead = true }, want: "ExchangeConnectorAuthorization.StorageUnavailable", status: 503},
+		"an account in use":          {code: "ac_1", mutate: func(f *connectFixture) { f.connections.others["acct_1"] = true }, want: "ExchangeConnectorAuthorization.AccountInUse", status: 409},
+		"vault refuses the settings": {code: "ac_1", mutate: func(f *connectFixture) { f.settings.failWrite = true }, want: "ExchangeConnectorAuthorization.StorageUnavailable", status: 503},
+		"vault refuses the tokens":   {code: "ac_1", mutate: func(f *connectFixture) { f.vault.failWrite = true }, want: "ExchangeConnectorAuthorization.StorageUnavailable", status: 503},
 		"another mode than asked": {code: "ac_live", mutate: func(f *connectFixture) {
 			f.stripe.codes["ac_live"] = grant{AccessToken: "ek_live_1", RefreshToken: "rt_1", StripeUserID: "acct_1", Livemode: true}
 		}, want: "ExchangeConnectorAuthorization.CodeRejected", status: 422},
@@ -532,9 +530,37 @@ func TestExchangeFailures(t *testing.T) {
 			require.Equal(t, before, f.settings.stored, "the settings are as they were")
 			require.False(t, f.vault.stored(f.cl.OrganizationID()), "no token set is left behind")
 			require.Empty(t, f.core.activated)
-			if name == "the settings cannot be read" || name == "the token set cannot be read" {
-				require.Zero(t, f.vault.writes, "nothing is written before what it replaces is read")
-			}
+		})
+	}
+
+	// What the connection replaces is read before the code is sent: unread,
+	// nothing is sent or written, and the same code and state connect once
+	// Vault answers.
+	for name, fail := range map[string]func(f *connectFixture, failing bool){
+		"the settings cannot be read":  func(f *connectFixture, failing bool) { f.settings.failRead = failing },
+		"the token set cannot be read": func(f *connectFixture, failing bool) { f.vault.failRead = failing },
+	} {
+		t.Run(name+": unavailable before Stripe, the state stays usable", func(t *testing.T) {
+			f := newConnectFixture(t)
+			state := f.authorize(t)
+			before := maps.Clone(f.settings.stored)
+			fail(f, true)
+
+			_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+
+			c, status := apiCode(t, err)
+			require.Equal(t, "ExchangeConnectorAuthorization.StorageUnavailable", c)
+			require.Equal(t, http.StatusServiceUnavailable, status)
+			require.Zero(t, f.stripe.exchanges, "the code is not sent")
+			require.Nil(t, f.connections.states[hex.EncodeToString(digest(state))].UsedAt, "the state is not spent")
+			require.Zero(t, f.vault.writes, "nothing is written before what it replaces is read")
+			require.Equal(t, before, f.settings.stored)
+			require.Empty(t, f.connections.records)
+			require.Empty(t, f.core.activated)
+
+			fail(f, false)
+			_, err = f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+			require.NoError(t, err, "the same code and state connect")
 		})
 	}
 
@@ -670,11 +696,12 @@ func TestExchangeRefusedAtActivationPutsBackWhatItWrote(t *testing.T) {
 		c, status := apiCode(t, err)
 		require.Equal(t, "ExchangeConnectorAuthorization.StorageUnavailable", c)
 		require.Equal(t, http.StatusServiceUnavailable, status)
+		require.Zero(t, f.stripe.exchanges, "the code is not sent")
 		require.Zero(t, f.vault.writes, "nothing written over a set it could not read")
 		require.Equal(t, lostTokens, f.vault.sets[org], "the set the record still points to")
 		require.Equal(t, lostSettings, f.settings.stored)
 		require.Equal(t, oauthRecord{AccountID: "acct_1", Lost: true}, f.connections.records[org])
-		spent(t, f)
+		require.Nil(t, f.connections.states[hex.EncodeToString(digest(state))].UsedAt, "the state is not spent")
 	})
 
 	t.Run("even once the request is cancelled", func(t *testing.T) {
@@ -733,14 +760,13 @@ func TestExchangeRefusedAtActivationPutsBackWhatItWrote(t *testing.T) {
 	})
 }
 
-// A refresh of the previous grant in flight when a new exchange stores its
-// own: the exchange waits for the refresh lock, so the pair it writes is the
-// one kept, not the refreshed one the refresh would write after it.
-func TestAnExchangeWaitsForARefreshInFlight(t *testing.T) {
-	f := newConnectFixture(t)
+// refreshInFlight starts a refresh of the organization's previous grant (an
+// expired rt_0) and holds it once Stripe rotated the pair to rt_1, before it
+// saves it, under the refresh lock. exchange runs then, and the refresh is
+// let go once the exchange asked for the lock (or finished without it).
+func refreshInFlight(t *testing.T, f *connectFixture, exchange func() error) (refreshErr, exchangeErr error) {
+	t.Helper()
 	org := f.cl.OrganizationID()
-	f.connections.records[org] = oauthRecord{AccountID: "acct_1"}
-	f.stripe.codes["ac_new"] = grant{AccessToken: "ek_test_App", RefreshToken: "rt_App", StripeUserID: "acct_1", Livemode: false}
 	f.vault.sets[org] = tokenSet{AccessToken: "ek_test_0", RefreshToken: "rt_0", AccessTokenExpiresAt: f.now} // expired
 	ledger := newLedger()
 	ledger.records[org] = record{Livemode: false}
@@ -754,7 +780,6 @@ func TestAnExchangeWaitsForARefreshInFlight(t *testing.T) {
 		cfg: f.connector.cfg, ledger: ledger, vault: f.vault, api: oauthAPI{base: server.URL, client: server.Client()},
 		now: func() time.Time { return f.now }, sleep: func(time.Duration) {}, timeout: 5 * time.Second,
 	}
-	state := f.authorize(t)
 
 	refreshed := make(chan error, 1)
 	go func() {
@@ -763,21 +788,59 @@ func TestAnExchangeWaitsForARefreshInFlight(t *testing.T) {
 	}()
 	<-inFlight
 	exchanged := make(chan error, 1)
-	go func() {
-		_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_new", state)
-		exchanged <- err
-	}()
+	go func() { exchanged <- exchange() }()
 	select {
 	case <-f.connections.lockRequested:
 	case err := <-exchanged:
-		exchanged <- err // done without waiting: the assertions below say what it cost
+		exchanged <- err // done without waiting: the assertions say what it cost
 	}
 	close(release)
+	return <-refreshed, <-exchanged
+}
 
-	require.NoError(t, <-refreshed)
-	require.NoError(t, <-exchanged)
+// A refresh of the previous grant in flight when a new exchange stores its
+// own: the exchange waits for the refresh lock, so the pair it writes is the
+// one kept, not the refreshed one the refresh would write after it.
+func TestAnExchangeWaitsForARefreshInFlight(t *testing.T) {
+	f := newConnectFixture(t)
+	org := f.cl.OrganizationID()
+	f.connections.records[org] = oauthRecord{AccountID: "acct_1"}
+	f.stripe.codes["ac_new"] = grant{AccessToken: "ek_test_App", RefreshToken: "rt_App", StripeUserID: "acct_1", Livemode: false}
+	state := f.authorize(t)
+
+	refreshErr, exchangeErr := refreshInFlight(t, f, func() error {
+		_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_new", state)
+		return err
+	})
+
+	require.NoError(t, refreshErr)
+	require.NoError(t, exchangeErr)
 	require.Equal(t, tokenSet{AccessToken: "ek_test_App", RefreshToken: "rt_App", AccessTokenExpiresAt: f.now.Add(accessTokenLifetime)},
 		f.vault.sets[org], "the new grant's pair is kept")
+}
+
+// The same refresh in flight, and an exchange refused at its activation: the
+// token set it puts back is the one it read under the lock, the pair the
+// refresh saved, not the one the refresh replaced, whose refresh token
+// Stripe no longer takes.
+func TestARefusedExchangePutsBackThePairARefreshSaved(t *testing.T) {
+	f := newConnectFixture(t)
+	org := f.cl.OrganizationID()
+	f.connections.records[org] = oauthRecord{AccountID: "acct_1"}
+	f.stripe.codes["ac_new"] = grant{AccessToken: "ek_test_App", RefreshToken: "rt_App", StripeUserID: "acct_1", Livemode: false}
+	f.core.activateErr = kaitenerrors.Conflict("ActivateConnector.EntitlementLimitReached", "Active connector limit reached for this organization")
+	state := f.authorize(t)
+
+	refreshErr, exchangeErr := refreshInFlight(t, f, func() error {
+		_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_new", state)
+		return err
+	})
+
+	require.NoError(t, refreshErr)
+	c, _ := apiCode(t, exchangeErr)
+	require.Equal(t, "ExchangeConnectorAuthorization.EntitlementLimitReached", c)
+	require.Equal(t, tokenSet{AccessToken: "ek_test_1", RefreshToken: "rt_1", AccessTokenExpiresAt: f.now.Add(accessTokenLifetime)},
+		f.vault.sets[org], "the refreshed pair is put back")
 }
 
 // The refresh lock not obtained in time: the code is not sent, nothing is
