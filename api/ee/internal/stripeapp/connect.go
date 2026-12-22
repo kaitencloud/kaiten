@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	billingstripe "github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/stripe"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/connectorhooks"
 	"github.com/kaitencloud/kaiten/api/internal/modules/connectors/common"
 	connectorschema "github.com/kaitencloud/kaiten/api/internal/modules/connectors/schema"
 	connectorstripe "github.com/kaitencloud/kaiten/api/internal/modules/connectors/stripe"
@@ -211,6 +212,12 @@ func (c *Connector) Exchange(ctx context.Context, cl caller.OrganizationCaller, 
 			AccessToken: issued.AccessToken, TaxBehavior: billingstripe.TaxExclusive, AutoFinalize: true,
 		}
 		if err := c.core().VerifyCredential(ctx, cl, name, credential); err != nil {
+			// Core refuses the credential with no code: answered under the
+			// exchange's own. A scope refusal comes with its code.
+			var refused *connectorhooks.CredentialRefusal
+			if errors.As(err, &refused) {
+				return spend(credentialRefused(refused))
+			}
 			var apiErr *kaitenerrors.Error
 			if errors.As(err, &apiErr) {
 				return spend(err)
@@ -388,4 +395,24 @@ func providerUnavailable() error {
 func storageUnavailable() error {
 	return kaitenerrors.Unavailable(opExchange+".StorageUnavailable",
 		"the connection could not be saved: start it again in a moment")
+}
+
+// credentialRefused answers Core's refusal of the credential Stripe issued,
+// under the exchange's codes: the provider refused it, could not be reached
+// to check it, or it reaches another account than the customers'.
+func credentialRefused(r *connectorhooks.CredentialRefusal) error {
+	switch r.Reason {
+	case connectorhooks.CredentialRejected:
+		return kaitenerrors.UnprocessableEntityWithErrors(opExchange+".CredentialsRejected",
+			"the payment provider refused the credentials: "+r.ProviderMessage,
+			&kaitenerrors.ErrorDetail{Message: "provider error", Location: "body.code", Value: map[string]string{
+				"providerCode": r.ProviderCode, "providerRequestId": r.ProviderRequestID,
+			}})
+	case connectorhooks.CredentialAccountChanged:
+		return kaitenerrors.Conflict(opExchange+".AccountChanged",
+			"the account just connected is not the one, in the same mode, this organization's customers live in")
+	default:
+		return kaitenerrors.Unavailable(opExchange+".ProviderUnavailable",
+			"the payment provider could not be reached to check the credentials; retry in a moment").WithRetryAfter(30 * time.Second)
+	}
 }

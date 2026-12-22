@@ -99,17 +99,6 @@ func (h *Hooks) PrepareSettings(_ context.Context, _ uuid.UUID, merged, stored m
 	return h.binding.Prepare(merged, stored), nil
 }
 
-// check is who runs the credential checks, which decides the codes and the
-// wording of their refusals.
-type check struct {
-	// operation is the calling use case, the prefix of its codes.
-	operation string
-	// location is where a refused credential sits in its request.
-	location string
-	// accountChanged is the AccountChanged message.
-	accountChanged string
-}
-
 // ValidateSettings refuses settings the provider does not accept, and a key
 // of another account while customers are mapped in this one.
 func (h *Hooks) ValidateSettings(ctx context.Context, organizationID uuid.UUID, merged, stored map[string]any) error {
@@ -121,35 +110,55 @@ func (h *Hooks) ValidateSettings(ctx context.Context, organizationID uuid.UUID, 
 	if len(h.secrets) > 0 {
 		location += "." + h.secrets[0]
 	}
-	return h.verify(ctx, check{
-		operation: "UpdateConnectorSettings", location: location,
-		accountChanged: "the new key reaches another account than the one this organization's customers live in",
-	}, organizationID, parsed.Settings, stored != nil && h.secretsChanged(merged, stored))
+	err = h.verify(ctx, organizationID, parsed.Settings, stored != nil && h.secretsChanged(merged, stored))
+	var refused *connectorhooks.CredentialRefusal
+	if !errors.As(err, &refused) {
+		return err
+	}
+	return settingsRefusal(refused, location)
 }
 
-// VerifyCredential runs, for the Cloud edition's OAuth exchange, the checks
-// a new key passes in ValidateSettings (§12.3 rules 2 and 3, CR-003 §4): one
-// read-only call with the new credential, then, while customers are mapped in
-// the provider, proof that it reaches the account and the mode they live in.
-// An exchange always brings a new credential, so the account is always
-// checked. settings are the adapter's, carrying the new access token.
+// settingsRefusal answers a credential refused on a settings write, under the
+// write's codes. location is where the credential sits in the request.
+func settingsRefusal(refused *connectorhooks.CredentialRefusal, location string) error {
+	switch refused.Reason {
+	case connectorhooks.CredentialRejected:
+		return kaitenerrors.UnprocessableEntityWithErrors("UpdateConnectorSettings.CredentialsRejected",
+			"the payment provider refused the credentials: "+refused.ProviderMessage,
+			&kaitenerrors.ErrorDetail{Message: "provider error", Location: location, Value: map[string]string{
+				"providerCode": refused.ProviderCode, "providerRequestId": refused.ProviderRequestID,
+			}})
+	case connectorhooks.CredentialAccountChanged:
+		return kaitenerrors.Conflict("UpdateConnectorSettings.AccountChanged",
+			"the new key reaches another account than the one this organization's customers live in")
+	default:
+		return kaitenerrors.Unavailable("UpdateConnectorSettings.ProviderUnavailable",
+			"the payment provider could not be reached to check the credentials; retry in a moment").WithRetryAfter(providers.UnavailableRetryAfter)
+	}
+}
+
+// VerifyCredential runs, on a credential obtained outside a settings write,
+// the checks a new key passes in ValidateSettings (§12.3 rules 2 and 3): one
+// read-only call with the credential, then, while customers are mapped in the
+// provider, proof that it reaches the account and the mode they live in. The
+// credential is new, so the account is always checked. settings are the
+// adapter's, carrying the credential. A refusal is a
+// *connectorhooks.CredentialRefusal, which the caller answers under its own
+// operation; any other error is the infrastructure's.
 func (h *Hooks) VerifyCredential(ctx context.Context, organizationID uuid.UUID, settings any) error {
-	return h.verify(ctx, check{
-		operation: "ExchangeConnectorAuthorization", location: "body.code",
-		accountChanged: "the account just connected is not the one, in the same mode, this organization's customers live in",
-	}, organizationID, settings, true)
+	return h.verify(ctx, organizationID, settings, true)
 }
 
 // verify checks the credential settings carry, then the account when it
-// changed.
-func (h *Hooks) verify(ctx context.Context, c check, organizationID uuid.UUID, settings any, credentialChanged bool) error {
+// changed. A refusal is a *connectorhooks.CredentialRefusal.
+func (h *Hooks) verify(ctx context.Context, organizationID uuid.UUID, settings any, credentialChanged bool) error {
 	ref := provider.Ref{OrganizationID: organizationID, Settings: settings}
 	if checker, ok := h.binding.Adapter.(provider.CredentialChecker); ok {
 		callCtx, cancel := providers.Bound(ctx, h.timeout)
 		_, err := checker.CheckCredentials(callCtx, ref)
 		cancel()
 		if err != nil {
-			return refusal(c, err)
+			return refusal(err)
 		}
 	}
 	if !credentialChanged {
@@ -172,27 +181,25 @@ func (h *Hooks) verify(ctx context.Context, c check, organizationID uuid.UUID, s
 	same, err := verifier.SameAccount(callCtx, ref, mapped)
 	cancel()
 	if err != nil {
-		return refusal(c, err)
+		return refusal(err)
 	}
 	if !same {
-		return kaitenerrors.Conflict(c.operation+".AccountChanged", c.accountChanged)
+		return &connectorhooks.CredentialRefusal{Reason: connectorhooks.CredentialAccountChanged}
 	}
 	return nil
 }
 
-// refusal answers a provider failure during a credential check: credentials
-// the provider refuses, or a provider that cannot be reached.
-func refusal(c check, err error) error {
+// refusal is a provider failure during a credential check: credentials the
+// provider refuses, or a provider that cannot be reached.
+func refusal(err error) *connectorhooks.CredentialRefusal {
 	var providerErr *provider.Error
 	if errors.As(err, &providerErr) && (providerErr.Class == provider.ClassNotConnected || providerErr.Class == provider.ClassRejected) {
-		return kaitenerrors.UnprocessableEntityWithErrors(c.operation+".CredentialsRejected",
-			"the payment provider refused the credentials: "+providerErr.Message,
-			&kaitenerrors.ErrorDetail{Message: "provider error", Location: c.location, Value: map[string]string{
-				"providerCode": providerErr.Code, "providerRequestId": providerErr.RequestID,
-			}})
+		return &connectorhooks.CredentialRefusal{
+			Reason: connectorhooks.CredentialRejected, ProviderCode: providerErr.Code,
+			ProviderRequestID: providerErr.RequestID, ProviderMessage: providerErr.Message, Err: err,
+		}
 	}
-	return kaitenerrors.Unavailable(c.operation+".ProviderUnavailable",
-		"the payment provider could not be reached to check the credentials; retry in a moment").WithRetryAfter(providers.UnavailableRetryAfter)
+	return &connectorhooks.CredentialRefusal{Reason: connectorhooks.CredentialProviderUnavailable, Err: err}
 }
 
 func (h *Hooks) secretsChanged(merged, stored map[string]any) bool {

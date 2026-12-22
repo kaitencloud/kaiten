@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	billingstripe "github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/stripe"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/connectorhooks"
 	connectorschema "github.com/kaitencloud/kaiten/api/internal/modules/connectors/schema"
 	"github.com/kaitencloud/kaiten/api/internal/platform/caller"
 	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
@@ -383,9 +384,18 @@ func TestExchangeFailures(t *testing.T) {
 		"another account than before": {code: "ac_1", mutate: func(f *connectFixture) {
 			f.connections.records[f.cl.OrganizationID()] = oauthRecord{AccountID: "acct_9"}
 		}, want: "ExchangeConnectorAuthorization.AccountChanged", status: 409},
-		"the credential check refuses": {code: "ac_1", mutate: func(f *connectFixture) {
-			f.core.verifyErr = kaitenerrors.Conflict("ExchangeConnectorAuthorization.AccountChanged", "x")
+		"the credential check finds another account": {code: "ac_1", mutate: func(f *connectFixture) {
+			f.core.verifyErr = &connectorhooks.CredentialRefusal{Reason: connectorhooks.CredentialAccountChanged}
 		}, want: "ExchangeConnectorAuthorization.AccountChanged", status: 409},
+		"the credential check: Stripe refuses the credential": {code: "ac_1", mutate: func(f *connectFixture) {
+			f.core.verifyErr = &connectorhooks.CredentialRefusal{Reason: connectorhooks.CredentialRejected, ProviderCode: "account_invalid"}
+		}, want: "ExchangeConnectorAuthorization.CredentialsRejected", status: 422},
+		"the credential check: Stripe unreachable": {code: "ac_1", mutate: func(f *connectFixture) {
+			f.core.verifyErr = &connectorhooks.CredentialRefusal{Reason: connectorhooks.CredentialProviderUnavailable}
+		}, want: "ExchangeConnectorAuthorization.ProviderUnavailable", status: 503},
+		"the credential check: a scope missing": {code: "ac_1", mutate: func(f *connectFixture) {
+			f.core.verifyErr = kaitenerrors.Forbidden("Auth.InsufficientScope", "x")
+		}, want: "Auth.InsufficientScope", status: 403},
 		"an account in use":          {code: "ac_1", mutate: func(f *connectFixture) { f.connections.others["acct_1"] = true }, want: "ExchangeConnectorAuthorization.AccountInUse", status: 409},
 		"vault refuses the settings": {code: "ac_1", mutate: func(f *connectFixture) { f.settings.failWrite = true }, want: "ExchangeConnectorAuthorization.StorageUnavailable", status: 503},
 		"another mode than asked": {code: "ac_live", mutate: func(f *connectFixture) {
@@ -412,6 +422,29 @@ func TestExchangeFailures(t *testing.T) {
 			require.Empty(t, f.core.activated)
 		})
 	}
+
+	t.Run("a credential Core refuses is answered under the exchange's codes, with what Stripe said", func(t *testing.T) {
+		f := newConnectFixture(t)
+		state := f.authorize(t)
+		f.core.verifyErr = &connectorhooks.CredentialRefusal{
+			Reason: connectorhooks.CredentialRejected, ProviderCode: "account_invalid",
+			ProviderRequestID: "req_1", ProviderMessage: "the account is closed",
+		}
+		_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+		var apiErr *kaitenerrors.Error
+		require.ErrorAs(t, err, &apiErr)
+		require.Equal(t, "the payment provider refused the credentials: the account is closed", apiErr.Message)
+		require.Len(t, apiErr.Errors, 1)
+		require.Equal(t, "body.code", apiErr.Errors[0].Location)
+		require.Equal(t, map[string]string{"providerCode": "account_invalid", "providerRequestId": "req_1"}, apiErr.Errors[0].Value)
+
+		f = newConnectFixture(t)
+		state = f.authorize(t)
+		f.core.verifyErr = &connectorhooks.CredentialRefusal{Reason: connectorhooks.CredentialProviderUnavailable}
+		_, err = f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+		require.ErrorAs(t, err, &apiErr)
+		require.Equal(t, 30*time.Second, apiErr.RetryAfter)
+	})
 
 	t.Run("an activation refused meanwhile rolls the writes back, under the operation's name", func(t *testing.T) {
 		f := newConnectFixture(t)
