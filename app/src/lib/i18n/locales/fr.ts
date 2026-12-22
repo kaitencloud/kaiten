@@ -792,6 +792,11 @@ export default {
               "{{count}} période est terminée et n'est pas clôturée",
             closeBacklog_other:
               '{{count}} périodes sont terminées et ne sont pas clôturées',
+            connection: {
+              lost: 'La connexion à {{provider}} a été perdue',
+              lostDetail:
+                "Rien n'atteint {{provider}} tant qu'il n'est pas reconnecté, et les factures attendent d'ici là",
+            },
             sync: {
               failing: 'La synchronisation avec {{provider}} échoue',
               partial:
@@ -817,6 +822,7 @@ export default {
               invoices: 'Factures',
               instances: 'Instances',
               settings: 'Réglages',
+              connector: 'Connecteur',
             },
           },
         },

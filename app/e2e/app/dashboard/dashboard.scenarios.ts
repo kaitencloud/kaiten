@@ -7,7 +7,10 @@ import {
 import { buildSubscription } from '../_support/fixtures/build-subscription';
 import { e2eNow } from '../_support/clock';
 import { BillingAppModel } from '../_support/model/billing-app-model';
-import { billingCapabilitiesProfiles } from '../_support/model/billing-capabilities';
+import {
+  billingCapabilitiesProfiles,
+  type StripeStanding,
+} from '../_support/model/billing-capabilities';
 import { FeatureFlagAppModel } from '../_support/model/feature-flag-app-model';
 import { DashboardAppModel } from '../_support/model/dashboard-app-model';
 import {
@@ -74,11 +77,15 @@ const monthlyLine = (invoiceId: string, amount: number, from: number) =>
 /**
  * The billing of the same shop: Ninja Osaka's invoice is twelve days late and its
  * subscription past due, Kappa Kyoto's is held, and the trial of Demo Restaurant ends
- * in nine days. Every date moves with the day, as the summary's do.
+ * in nine days. Every date moves with the day, as the summary's do. Billing runs on
+ * NoOp alone, unless `stripe` says where Stripe stands (`appLost`: its connection was
+ * lost).
  */
-export function createDashboardBillingModel() {
+export function createDashboardBillingModel(stripe?: StripeStanding) {
   return new BillingAppModel({
-    capabilities: billingCapabilitiesProfiles.stack(),
+    capabilities: stripe
+      ? billingCapabilitiesProfiles.stackWithStripe(stripe)
+      : billingCapabilitiesProfiles.stack(),
     invoices: [
       buildInvoice({
         boundaryAt: daysFromNow(-42),
