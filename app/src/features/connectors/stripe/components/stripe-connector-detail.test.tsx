@@ -569,6 +569,11 @@ describe('a connection made through OAuth', () => {
     expect(
       screen.getByText(/Connected through an authorization Stripe granted/),
     ).toBeInTheDocument();
+    // A login may reach several accounts: the link opens this one.
+    expect(screen.getByRole('link', { name: 'Open in Stripe' })).toHaveAttribute(
+      'href',
+      'https://dashboard.stripe.com/b/acct_1Test?destination=%2Ftest',
+    );
     expect(await keyField()).toHaveAttribute(
       'placeholder',
       'Stripe authorization stored — enter a key to use it instead',

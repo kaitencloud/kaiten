@@ -47,8 +47,22 @@ export const STRIPE_KEY_PERMISSIONS = [
 export const SELF_HOSTING_DOCS_URL =
   'https://docs.kaiten.sh/docs/self-hosting/environment-variables';
 
-/** Stripe's dashboard, in the mode the connection reaches. */
-export const stripeDashboardUrl = (livemode: boolean | undefined) =>
-  livemode
+/**
+ * Stripe's dashboard, in the mode the connection reaches. One Dashboard login may
+ * reach several accounts, and an address alone opens in whichever is current: a
+ * connection that names its account (OAuth) opens through that account's own entry,
+ * with the same place as the destination, as the API's links to its objects do.
+ */
+export function stripeDashboardUrl(
+  livemode: boolean | undefined,
+  accountId?: string,
+) {
+  const path = livemode ? '/' : '/test';
+  if (accountId) {
+    return `https://dashboard.stripe.com/b/${encodeURIComponent(accountId)}?${new URLSearchParams({ destination: path })}`;
+  }
+
+  return livemode
     ? 'https://dashboard.stripe.com'
     : 'https://dashboard.stripe.com/test';
+}
