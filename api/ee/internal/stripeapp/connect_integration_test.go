@@ -32,30 +32,41 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/platform/caller"
 	"github.com/kaitencloud/kaiten/api/internal/platform/currentuser"
 	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
+	"github.com/kaitencloud/kaiten/api/pkg/scope"
 )
 
-// onCore is the connection on Core in process, for one organization signed in
-// as its first user: Core's server with the token store and the connection
-// bound, the Stripe fake the adapter calls and Stripe's token endpoint, which
-// exchanges ac_1 once.
+// onCore is the whole connection on Core in process, for one organization
+// signed in as its first user: a user provisioned at first sign in, Core's
+// connectors facade with its scope check, its licence and Vault refusals and
+// its activation, the token store and the connection bound, the Stripe
+// adapter checking the new token against the Stripe fake, Stripe's token
+// endpoint, which exchanges ac_1 once, and the record, the state and the
+// events in Core's database.
 type onCore struct {
+	ctx       context.Context
 	pool      *pgxpool.Pool
-	connector *Connector
+	vaultFile string
+	app       *kaiten.Kaiten
 	tokens    *Tokens
+	connector *Connector
 	stripeAPI *stripefake.Fake
 	cl        caller.OrganizationCaller
-	vaultBase string
 }
+
+const vaultBase = "kaiten/connectors"
 
 // connectionOnCore starts it. reporter is the server's usage reporter, which
 // sets the active-connector counter when it is a services.StockReporter; nil
 // reports nothing.
-func connectionOnCore(t *testing.T, ctx context.Context, reporter services.UsageReporter) *onCore {
+func connectionOnCore(t *testing.T, reporter services.UsageReporter) *onCore {
 	t.Helper()
 	pool := coreSchema(t)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	t.Cleanup(cancel)
 	dir := t.TempDir()
+	vaultFile := filepath.Join(dir, "vault.json")
 	t.Setenv("VAULT_ADDR", "")
-	t.Setenv("VAULT_FAKE_FILE_PATH", filepath.Join(dir, "vault.json"))
+	t.Setenv("VAULT_FAKE_FILE_PATH", vaultFile)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "key"), []byte("rk_test_App"), 0o600))
 
 	stripeAPI := stripefake.New(t) // what the adapter calls with the new token
@@ -70,7 +81,6 @@ func connectionOnCore(t *testing.T, ctx context.Context, reporter services.Usage
 		RedirectURI: "https://app.kaiten.sh/integrations/connectors/stripe/callback",
 		APIBase:     exchange.URL,
 	}
-	const vaultBase = "kaiten/connectors"
 	tokens := NewTokens(cfg, pool, vaultBase, 5*time.Second)
 	connector := NewConnector(cfg, pool, vaultBase, 5*time.Second)
 
@@ -79,13 +89,15 @@ func connectionOnCore(t *testing.T, ctx context.Context, reporter services.Usage
 	}).SignedString([]byte("synthetic-key"))
 	require.NoError(t, err)
 	var credentials *auth.OrganizationCredentials
+	var app *kaiten.Kaiten
 	var coreConfig config.Config
 	coreConfig.Connectors.VaultBasePath = vaultBase
 	deps := server.Dependencies{
 		DB: pool, UserProvider: &currentuser.ContextUserProvider{},
 		Stripe: billingstripe.Options{BaseURL: stripeAPI.URL(), HTTPClient: stripeAPI.Client(), OAuth: tokens},
-		BindEditionCore: func(app *kaiten.Kaiten, resolve func(auth.ProviderJWTVerifier) *auth.OrganizationCredentials) {
-			connector.Bind(app)
+		BindEditionCore: func(bound *kaiten.Kaiten, resolve func(auth.ProviderJWTVerifier) *auth.OrganizationCredentials) {
+			app = bound
+			connector.Bind(bound)
 			credentials = resolve(func(_ context.Context, raw string) error {
 				if raw != bearer {
 					return fmt.Errorf("not the synthetic provider token")
@@ -105,17 +117,43 @@ func connectionOnCore(t *testing.T, ctx context.Context, reporter services.Usage
 	require.NoError(t, err)
 	cl, err := caller.Organization(resolved)
 	require.NoError(t, err)
-	return &onCore{pool: pool, connector: connector, tokens: tokens, stripeAPI: stripeAPI, cl: cl, vaultBase: vaultBase}
+	return &onCore{
+		ctx: ctx, pool: pool, vaultFile: vaultFile, app: app,
+		tokens: tokens, connector: connector, stripeAPI: stripeAPI, cl: cl,
+	}
 }
 
 // authorize starts a connection in test mode and answers its state.
-func (o *onCore) authorize(t *testing.T, ctx context.Context) string {
+func (c *onCore) authorize(t *testing.T) string {
 	t.Helper()
-	out, err := o.connector.Authorize(ctx, o.cl, stripeConnector, false)
+	out, err := c.connector.Authorize(c.ctx, c.cl, stripeConnector, false)
 	require.NoError(t, err)
 	link, err := url.Parse(out.AuthorizeURL)
 	require.NoError(t, err)
 	return link.Query().Get("state")
+}
+
+// connect authorizes and exchanges ac_1, and answers the state it used.
+func (c *onCore) connect(t *testing.T) string {
+	t.Helper()
+	state := c.authorize(t)
+	connected, err := c.connector.Exchange(c.ctx, c.cl, stripeConnector, "ac_1", state)
+	require.NoError(t, err)
+	require.True(t, connected.Activated)
+	require.NotNil(t, connected.OAuth)
+	require.Equal(t, "ACTIVE", connected.OAuth.Status)
+	require.Equal(t, "acct_Core1", connected.OAuth.AccountID)
+	return state
+}
+
+// vaultPaths is what the fake Vault holds, by path.
+func (c *onCore) vaultPaths(t *testing.T) map[string]any {
+	t.Helper()
+	raw, err := os.ReadFile(c.vaultFile)
+	require.NoError(t, err)
+	var store map[string]any
+	require.NoError(t, json.Unmarshal(raw, &store))
+	return store
 }
 
 // scriptedCounter is the licensing authority's active-connector counter: it
@@ -155,64 +193,48 @@ func apiErrorOf(t *testing.T, err error) *kaitenerrors.Error {
 	return apiErr
 }
 
-// The whole connection on Core in process: a user provisioned at first sign
-// in, Core's connectors facade with its scope check, its licence and Vault
-// refusals and its activation, the Stripe adapter checking the new token
-// against the Stripe fake, and the record, the state and the events in
-// Core's database.
 func TestConnectionOnCore(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
-	core := connectionOnCore(t, ctx, nil)
-	pool, connector, tokens, stripeAPI, cl := core.pool, core.connector, core.tokens, core.stripeAPI, core.cl
-	org := cl.OrganizationID()
-	state := core.authorize(t, ctx)
+	c := connectionOnCore(t, nil)
+	org := c.cl.OrganizationID()
 
-	connected, err := connector.Exchange(ctx, cl, stripeConnector, "ac_1", state)
-	require.NoError(t, err)
+	state := c.connect(t)
 
-	require.True(t, connected.Activated)
-	require.NotNil(t, connected.OAuth)
-	require.Equal(t, "ACTIVE", connected.OAuth.Status)
-	require.Equal(t, "acct_Core1", connected.OAuth.AccountID)
-	probes := stripeAPI.CallsOf(stripefake.OpListCustomers)
+	probes := c.stripeAPI.CallsOf(stripefake.OpListCustomers)
 	require.Len(t, probes, 1, "the adapter checked the new token")
 	require.Equal(t, "Bearer ek_test_Core1", probes[0].Authorization)
 
 	var connectedBy uuid.UUID
-	require.NoError(t, pool.QueryRow(ctx,
+	require.NoError(t, c.pool.QueryRow(c.ctx,
 		`SELECT connected_by FROM organization_connector_oauth WHERE organization_id = $1 AND status = 'ACTIVE'`, org).Scan(&connectedBy))
-	require.Equal(t, cl.UserID(), connectedBy)
+	require.Equal(t, c.cl.UserID(), connectedBy)
 	var payload []byte
-	require.NoError(t, pool.QueryRow(ctx,
+	require.NoError(t, c.pool.QueryRow(c.ctx,
 		`SELECT data FROM outbox_events WHERE organization_id = $1 AND event_name = 'BILLING_PROVIDER_CONNECTED'`, org).Scan(&payload))
 	var announced map[string]any
 	require.NoError(t, json.Unmarshal(payload, &announced))
 	require.Equal(t, "OAUTH", announced["connectionKind"])
 
-	token, err := tokens.AccessToken(ctx, org)
+	token, err := c.tokens.AccessToken(c.ctx, org)
 	require.NoError(t, err)
 	require.Equal(t, "ek_test_Core1", token, "the token store serves what the exchange stored")
 
-	_, err = connector.Exchange(ctx, cl, stripeConnector, "ac_1", state)
+	_, err = c.connector.Exchange(c.ctx, c.cl, stripeConnector, "ac_1", state)
 	require.Equal(t, "ExchangeConnectorAuthorization.StateInvalid", apiErrorOf(t, err).Code)
 }
 
 // An organization with no room for one more active connector is refused
 // before it is sent to Stripe: no state is issued.
 func TestAuthorizeStopsAtTheConnectorLimit(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
 	counter := &scriptedCounter{limit: 0}
-	core := connectionOnCore(t, ctx, counter)
+	c := connectionOnCore(t, counter)
 
-	_, err := core.connector.Authorize(ctx, core.cl, stripeConnector, false)
+	_, err := c.connector.Authorize(c.ctx, c.cl, stripeConnector, false)
 
 	apiErr := apiErrorOf(t, err)
 	require.Equal(t, "CreateConnectorAuthorization.EntitlementLimitReached", apiErr.Code)
 	require.Equal(t, http.StatusConflict, apiErr.HTTPStatus())
 	var states int
-	require.NoError(t, core.pool.QueryRow(ctx, `SELECT count(*) FROM connector_authorization_state`).Scan(&states))
+	require.NoError(t, c.pool.QueryRow(c.ctx, `SELECT count(*) FROM connector_authorization_state`).Scan(&states))
 	require.Zero(t, states)
 	require.Equal(t, []float64{1}, counter.set(), "refused: nothing to set back")
 }
@@ -221,16 +243,14 @@ func TestAuthorizeStopsAtTheConnectorLimit(t *testing.T) {
 // activated meanwhile): the exchange, which spent the code and wrote the
 // tokens and the settings, leaves nothing of them behind.
 func TestExchangeRefusedAtActivationLeavesNothingHalfWritten(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
 	// The authorization's check and the exchange's each set 1 and back to 0;
 	// the activation's 1 is refused.
 	counter := &scriptedCounter{limit: -1, refuse: []int{5}}
-	core := connectionOnCore(t, ctx, counter)
-	org := core.cl.OrganizationID()
-	state := core.authorize(t, ctx)
+	c := connectionOnCore(t, counter)
+	org := c.cl.OrganizationID()
+	state := c.authorize(t)
 
-	_, err := core.connector.Exchange(ctx, core.cl, stripeConnector, "ac_1", state)
+	_, err := c.connector.Exchange(c.ctx, c.cl, stripeConnector, "ac_1", state)
 
 	apiErr := apiErrorOf(t, err)
 	require.Equal(t, "ExchangeConnectorAuthorization.EntitlementLimitReached", apiErr.Code)
@@ -238,20 +258,58 @@ func TestExchangeRefusedAtActivationLeavesNothingHalfWritten(t *testing.T) {
 	require.Equal(t, []float64{1, 0, 1, 0, 1}, counter.set())
 
 	var records, activations int
-	require.NoError(t, core.pool.QueryRow(ctx,
+	require.NoError(t, c.pool.QueryRow(c.ctx,
 		`SELECT count(*) FROM organization_connector_oauth WHERE organization_id = $1`, org).Scan(&records))
-	require.NoError(t, core.pool.QueryRow(ctx,
+	require.NoError(t, c.pool.QueryRow(c.ctx,
 		`SELECT count(*) FROM organization_connector WHERE organization_id = $1`, org).Scan(&activations))
 	require.Zero(t, records, "no record")
 	require.Zero(t, activations, "no activation")
 	var used bool
-	require.NoError(t, core.pool.QueryRow(ctx,
+	require.NoError(t, c.pool.QueryRow(c.ctx,
 		`SELECT used_at IS NOT NULL FROM connector_authorization_state WHERE organization_id = $1`, org).Scan(&used))
 	require.True(t, used, "the code is spent at Stripe: so is the state")
 
-	_, err = connectorsettings.NewStore(core.vaultBase).Get(ctx, org, stripeConnector)
+	_, err = connectorsettings.NewStore(vaultBase).Get(c.ctx, org, stripeConnector)
 	require.True(t, errors.Is(err, connectorsettings.ErrNotFound), "no settings: %v", err)
-	_, found, err := (&vaultTokens{basePath: core.vaultBase, connector: stripeConnector}).Read(ctx, org)
+	_, found, err := (&vaultTokens{basePath: vaultBase, connector: stripeConnector}).Read(c.ctx, org)
 	require.NoError(t, err)
 	require.False(t, found, "no token set")
+}
+
+// Deleting the organization, as the Platform API, the admin CLI and Clerk's
+// webhook all do, deletes what the connection kept in Vault: the settings
+// through Core, the tokens through the token store. Vault down, the
+// organization is deleted all the same.
+func TestDeletingTheOrganizationForgetsTheConnection(t *testing.T) {
+	t.Run("its settings and its tokens leave Vault", func(t *testing.T) {
+		c := connectionOnCore(t, nil)
+		org := c.cl.OrganizationID()
+		c.connect(t)
+		settings := vaultBase + "/" + org.String() + "/" + stripeConnector + "/settings"
+		tokens := vaultBase + "/" + org.String() + "/" + stripeConnector + "/oauth"
+		require.Contains(t, c.vaultPaths(t), settings)
+		require.Contains(t, c.vaultPaths(t), tokens)
+
+		require.NoError(t, c.app.Platform().DeleteOrganization(c.ctx, caller.LocalPlatform(scope.AllScopes()), org))
+
+		stored := c.vaultPaths(t)
+		require.NotContains(t, stored, settings)
+		require.NotContains(t, stored, tokens)
+		var records int
+		require.NoError(t, c.pool.QueryRow(c.ctx, `SELECT count(*) FROM organization_connector_oauth WHERE organization_id = $1`, org).Scan(&records))
+		require.Zero(t, records)
+	})
+
+	t.Run("Vault down, the organization is deleted all the same", func(t *testing.T) {
+		c := connectionOnCore(t, nil)
+		org := c.cl.OrganizationID()
+		c.connect(t)
+		t.Setenv("VAULT_FAKE_FILE_PATH", t.TempDir()) // a directory: every Vault call fails
+
+		require.NoError(t, c.app.Platform().DeleteOrganization(c.ctx, caller.LocalPlatform(scope.AllScopes()), org))
+
+		var organizations int
+		require.NoError(t, c.pool.QueryRow(c.ctx, `SELECT count(*) FROM organization WHERE id = $1`, org).Scan(&organizations))
+		require.Zero(t, organizations)
+	})
 }

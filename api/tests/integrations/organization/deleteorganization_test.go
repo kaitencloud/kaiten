@@ -1,15 +1,29 @@
 package organization_test
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/uow"
+	"github.com/kaitencloud/kaiten/api/internal/modules/connectors/attio"
+	connectorsettings "github.com/kaitencloud/kaiten/api/internal/modules/connectors/settings"
+	connectorstripe "github.com/kaitencloud/kaiten/api/internal/modules/connectors/stripe"
+	"github.com/kaitencloud/kaiten/api/internal/modules/organization/deleteorganization"
 	"github.com/kaitencloud/kaiten/api/internal/modules/organization/getorganization"
 	organizationdb "github.com/kaitencloud/kaiten/api/internal/modules/organization/infrastructure/db"
+	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
 	"github.com/kaitencloud/kaiten/api/pkg/scope"
 	"github.com/kaitencloud/kaiten/api/tests"
 	commonfixture "github.com/kaitencloud/kaiten/api/tests/integrations"
@@ -168,6 +182,50 @@ func TestDeleteOrganization(t *testing.T) {
 		}
 	})
 
+	// Vault is outside the cascade: the connectors' settings, which can hold
+	// a provider's key, are deleted once the organization's rows are.
+	t.Run("WhenOrganizationIsDeleted_ItsConnectorSecretsLeaveVault", func(t *testing.T) {
+		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+		file := fakeVault(t)
+		connectors := []string{attio.Name, connectorstripe.Name}
+		registerConnectors(t, connectors...)
+
+		orgID, otherOrgID := createOrganization(t), createOrganization(t)
+		store := connectorsettings.NewStore("kaiten/connectors")
+		for _, org := range []uuid.UUID{orgID, otherOrgID} {
+			for _, name := range connectors {
+				require.NoError(t, store.Replace(t.Context(), org, name, map[string]any{"apiKey": "synthetic"}))
+			}
+		}
+
+		req := httptest.NewRequest("DELETE", "/api/platform/organizations/"+orgID.String(), nil)
+		resp, err := testServer.PlatformApp.Test(req, fiber.TestConfig{})
+		require.NoError(t, err)
+		defer commonfixture.MustCloseBody(t, resp.Body)
+
+		require.Equal(t, fiber.StatusNoContent, resp.StatusCode)
+		require.Empty(t, vaultPathsOf(t, file, orgID), "no connector settings outlive their organization")
+		require.Len(t, vaultPathsOf(t, file, otherOrgID), len(connectors), "the neighbour's are kept")
+	})
+
+	// The rows are gone and committed before Vault is asked: Vault down
+	// leaves the secrets, logged, and the deletion succeeds all the same.
+	t.Run("WhenVaultIsDown_TheDeletionStillSucceeds", func(t *testing.T) {
+		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+		t.Setenv("VAULT_ADDR", "")
+		t.Setenv("VAULT_FAKE_FILE_PATH", t.TempDir()) // a directory: every Vault call fails
+		registerConnectors(t, attio.Name, connectorstripe.Name)
+		orgID := createOrganization(t)
+
+		req := httptest.NewRequest("DELETE", "/api/platform/organizations/"+orgID.String(), nil)
+		resp, err := testServer.PlatformApp.Test(req, fiber.TestConfig{})
+		require.NoError(t, err)
+		defer commonfixture.MustCloseBody(t, resp.Body)
+
+		require.Equal(t, fiber.StatusNoContent, resp.StatusCode)
+		require.Equal(t, 0, countRows(t, `SELECT count(*) FROM organization WHERE id = $1`, orgID))
+	})
+
 	t.Run("WhenOrganizationDoesNotExist_Returns404", func(t *testing.T) {
 		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
 
@@ -218,6 +276,108 @@ func TestDeleteOrganization(t *testing.T) {
 		require.Equal(t, 1, countRows(t, `SELECT count(*) FROM organization WHERE id = $1`, orgID),
 			"the Core API request deleted the organization anyway")
 	})
+}
+
+// recordingSecrets is the connectors' side of the deletion, recording what
+// it is asked to forget and on what context.
+type recordingSecrets struct {
+	mu        sync.Mutex
+	forgotten []uuid.UUID
+	deadlines []time.Duration // left on the context it was given
+	live      []bool          // the context was not done when it was called
+	err       error
+}
+
+func (r *recordingSecrets) Execute(ctx context.Context, organizationID uuid.UUID) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.forgotten = append(r.forgotten, organizationID)
+	deadline, _ := ctx.Deadline()
+	r.deadlines = append(r.deadlines, time.Until(deadline))
+	r.live = append(r.live, ctx.Err() == nil)
+	return r.err
+}
+
+// The use case asks for the secrets once its own transaction committed, on a
+// context of its own; never inside a caller's transaction, whose commit is
+// not its own; and never fails on them.
+func TestDeleteOrganizationForgetsTheSecretsOnceCommitted(t *testing.T) {
+	uof := uow.NewUnitOfWork(testDb.DbPool)
+
+	t.Run("after its commit, bounded, and a failure does not fail it", func(t *testing.T) {
+		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+		secrets := &recordingSecrets{err: errors.New("vault: connection refused")}
+		orgID := createOrganization(t)
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+
+		require.NoError(t, deleteorganization.NewUseCase(uof, secrets).Execute(ctx, orgID))
+
+		require.Equal(t, []uuid.UUID{orgID}, secrets.forgotten)
+		require.Equal(t, []bool{true}, secrets.live)
+		require.LessOrEqual(t, secrets.deadlines[0], 15*time.Second, "its own bound, not the caller's minute")
+		require.Equal(t, 0, countRows(t, `SELECT count(*) FROM organization WHERE id = $1`, orgID))
+	})
+
+	t.Run("inside a caller's transaction, the secrets are left", func(t *testing.T) {
+		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+		secrets := &recordingSecrets{}
+		orgID := createOrganization(t)
+
+		require.NoError(t, uof.Transact(t.Context(), func(ctx context.Context) error {
+			return deleteorganization.NewUseCase(uof, secrets).Execute(ctx, orgID)
+		}))
+
+		require.Empty(t, secrets.forgotten)
+		require.Equal(t, 0, countRows(t, `SELECT count(*) FROM organization WHERE id = $1`, orgID))
+	})
+
+	t.Run("an organization that does not exist asks nothing", func(t *testing.T) {
+		secrets := &recordingSecrets{}
+
+		err := deleteorganization.NewUseCase(uof, secrets).Execute(t.Context(), uuid.New())
+
+		var apiErr *kaitenerrors.Error
+		require.ErrorAs(t, err, &apiErr)
+		require.Equal(t, "DeleteOrganization.NotFound", apiErr.Code)
+		require.Empty(t, secrets.forgotten)
+	})
+}
+
+// fakeVault points Vault at the development file store for the test.
+func fakeVault(t *testing.T) string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "vault.json")
+	t.Setenv("VAULT_ADDR", "")
+	t.Setenv("VAULT_FAKE_FILE_PATH", file)
+	return file
+}
+
+// vaultPathsOf are the paths the fake Vault holds under the organization.
+func vaultPathsOf(t *testing.T, file string, organizationID uuid.UUID) []string {
+	t.Helper()
+	raw, err := os.ReadFile(file)
+	require.NoError(t, err)
+	var store map[string]any
+	require.NoError(t, json.Unmarshal(raw, &store))
+	var paths []string
+	for path := range store {
+		if strings.Contains(path, "/"+organizationID.String()+"/") {
+			paths = append(paths, path)
+		}
+	}
+	return paths
+}
+
+// registerConnectors registers connectors as the server does at boot, which
+// a database reset forgets.
+func registerConnectors(t *testing.T, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		_, err := testDb.DbPool.Exec(t.Context(),
+			`INSERT INTO connector (name, version, settings_schema) VALUES ($1, '1.0.0', '{}'::jsonb) ON CONFLICT (name) DO NOTHING`, name)
+		require.NoError(t, err)
+	}
 }
 
 func countRows(t *testing.T, query string, args ...any) int {

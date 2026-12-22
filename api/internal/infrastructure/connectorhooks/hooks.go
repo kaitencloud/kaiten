@@ -38,7 +38,9 @@ type Hooks interface {
 	// SettingsDeleted runs on DELETE …/settings once the settings are
 	// deleted, before the deactivation. An error fails the deletion, whose
 	// settings stay deleted: what it does must be safe to do again on the
-	// next one.
+	// next one. It also runs once the organization itself is deleted, for
+	// every connector, after its rows are gone: it must not need them, and
+	// an error there is logged, not answered.
 	SettingsDeleted(ctx context.Context, organizationID uuid.UUID) error
 	// CanDeactivate guards DELETE …/activation and DELETE …/settings.
 	// operation is the calling use case, the prefix of the code it refuses
