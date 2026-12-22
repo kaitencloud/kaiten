@@ -47,8 +47,10 @@ func (h *Handler) Handle(ctx context.Context) (*schema.WebhookHistoryResponse, e
 
 	appID := externalid.DeriveOrganizationID(p.ExternalOrganizationID).String()
 
-	// Get all endpoints for this organization.
-	endpoints, err := h.svixClient.Endpoint.List(ctx, appID, nil)
+	// Every endpoint of the organization, not Svix's first page of them: an
+	// endpoint left out here would have its deliveries missing from the
+	// history with nothing to say so.
+	endpoints, err := svixhelper.ListAllEndpoints(ctx, h.svixClient, appID)
 	if err != nil {
 		if svixhelper.IsRateLimited(err) {
 			return nil, rateLimited(err)
@@ -61,7 +63,7 @@ func (h *Handler) Handle(ctx context.Context) (*schema.WebhookHistoryResponse, e
 
 	// Build a cache of endpoint IDs to URLs.
 	endpointURLs := make(map[string]string)
-	for _, ep := range endpoints.Data {
+	for _, ep := range endpoints {
 		endpointURLs[ep.Id] = ep.Url
 	}
 
@@ -70,7 +72,7 @@ func (h *Handler) Handle(ctx context.Context) (*schema.WebhookHistoryResponse, e
 	// Collect attempts from all endpoints. Made, not declared, so an
 	// organization with endpoints and no delivery answers [] rather than null.
 	history := make([]schema.WebhookHistoryEntry, 0)
-	for _, ep := range endpoints.Data {
+	for _, ep := range endpoints {
 		attempts, err := h.svixClient.MessageAttempt.ListByEndpoint(ctx, appID, ep.Id, &svix.MessageAttemptListByEndpointOptions{
 			Limit: new(attemptsPerEndpoint),
 			// Each attempt comes back carrying its message, and with it the

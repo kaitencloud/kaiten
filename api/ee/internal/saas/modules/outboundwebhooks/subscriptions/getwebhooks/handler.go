@@ -29,7 +29,9 @@ func (h *Handler) Handle(ctx context.Context) ([]*schema.Webhook, error) {
 
 	appID := externalid.DeriveOrganizationID(p.ExternalOrganizationID).String()
 
-	endpoints, err := h.svixClient.Endpoint.List(ctx, appID, nil)
+	// Every endpoint, not Svix's first page of them: the answer has no cursor
+	// to ask for the rest with, so what it leaves out no client can reach.
+	endpoints, err := svixhelper.ListAllEndpoints(ctx, h.svixClient, appID)
 	if err != nil {
 		if svixhelper.IsNotFound(err) {
 			// No Svix application yet for this org -- nothing configured.
@@ -39,8 +41,8 @@ func (h *Handler) Handle(ctx context.Context) ([]*schema.Webhook, error) {
 		return nil, svixhelper.MapError(err)
 	}
 
-	webhooks := make([]*schema.Webhook, 0, len(endpoints.Data))
-	for _, endpoint := range endpoints.Data {
+	webhooks := make([]*schema.Webhook, 0, len(endpoints))
+	for _, endpoint := range endpoints {
 		webhooks = append(webhooks, &schema.Webhook{
 			ID:         endpoint.Id,
 			URL:        endpoint.Url,
