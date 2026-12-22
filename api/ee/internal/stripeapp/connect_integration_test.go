@@ -339,6 +339,85 @@ func TestAFailedExchangePutsBackUnderTheRefreshLockOnCore(t *testing.T) {
 		"free once the exchange ended")
 }
 
+// statementInFlight is the connection's database, whose Activated runs a
+// statement that lasts, and runs during while it does.
+type statementInFlight struct {
+	connections
+	db     *pgConnections
+	during func()
+}
+
+func (s statementInFlight) Activated(ctx context.Context, org uuid.UUID, connector string) (bool, error) {
+	timer := time.AfterFunc(20*time.Millisecond, s.during)
+	defer timer.Stop()
+	if _, err := s.db.uof.DBTX(ctx).Exec(ctx, `SELECT pg_sleep(0.2)`); err != nil {
+		return false, err
+	}
+	return s.connections.Activated(ctx, org, connector)
+}
+
+// A request cancelled while one of the exchange's statements runs, once the
+// code is sent and the tokens and the settings written: pgx would end the
+// session, and with it the refresh lock and the state's row lock. The
+// exchange no longer stops with its request from the send on, so the
+// statement finishes, and the exchange either puts back under the lock or
+// connects.
+func TestARequestCancelledDuringAStatementOnCore(t *testing.T) {
+	t.Run("refused at the activation: the put-back is under the lock", func(t *testing.T) {
+		counter := &scriptedCounter{limit: -1, refuse: []int{5}}
+		c := connectionOnCore(t, counter)
+		org := c.cl.OrganizationID()
+		state := c.authorize(t)
+		var held []bool
+		probe := func() {
+			err := ledgerOn(c.pool, 100*time.Millisecond).Locked(context.WithoutCancel(c.ctx), org, func(context.Context) error { return nil })
+			held = append(held, errors.Is(err, errLockTimeout))
+		}
+		c.connector.vault = probedVault{tokenVault: c.connector.vault, probe: probe}
+		c.connector.settings = probedSettings{settingsStore: c.connector.settings, probe: probe}
+		request, cancel := context.WithCancel(c.ctx)
+		defer cancel()
+		db := c.connector.connections.(*pgConnections)
+		c.connector.connections = statementInFlight{connections: db, db: db, during: cancel}
+
+		_, err := c.connector.Exchange(request, c.cl, stripeConnector, "ac_1", state)
+
+		require.Equal(t, "ExchangeConnectorAuthorization.EntitlementLimitReached", apiErrorOf(t, err).Code)
+		require.ErrorIs(t, request.Err(), context.Canceled, "the request was cancelled during the statement")
+		require.Equal(t, []bool{true, true, true, true}, held,
+			"the tokens and the settings written, then the settings and the tokens put back, each under the lock")
+		_, found, err := (&vaultTokens{basePath: vaultBase, connector: stripeConnector}).Read(c.ctx, org)
+		require.NoError(t, err)
+		require.False(t, found, "no token set")
+		var used bool
+		require.NoError(t, c.pool.QueryRow(c.ctx,
+			`SELECT used_at IS NOT NULL FROM connector_authorization_state WHERE organization_id = $1`, org).Scan(&used))
+		require.True(t, used, "the code is spent at Stripe: so is the state")
+	})
+
+	t.Run("nothing refused: the exchange connects", func(t *testing.T) {
+		c := connectionOnCore(t, nil)
+		org := c.cl.OrganizationID()
+		state := c.authorize(t)
+		request, cancel := context.WithCancel(c.ctx)
+		defer cancel()
+		db := c.connector.connections.(*pgConnections)
+		c.connector.connections = statementInFlight{connections: db, db: db, during: cancel}
+
+		_, err := c.connector.Exchange(request, c.cl, stripeConnector, "ac_1", state)
+
+		require.NoError(t, err)
+		require.ErrorIs(t, request.Err(), context.Canceled, "the request was cancelled during the statement")
+		var status string
+		require.NoError(t, c.pool.QueryRow(c.ctx,
+			`SELECT status FROM organization_connector_oauth WHERE organization_id = $1`, org).Scan(&status))
+		require.Equal(t, "ACTIVE", status, "committed")
+		token, err := c.tokens.AccessToken(c.ctx, org)
+		require.NoError(t, err)
+		require.Equal(t, "ek_test_Core1", token)
+	})
+}
+
 // Deleting the organization, as the Platform API, the admin CLI and Clerk's
 // webhook all do, deletes what the connection kept in Vault: the settings
 // through Core, the tokens through the token store. Vault down, the

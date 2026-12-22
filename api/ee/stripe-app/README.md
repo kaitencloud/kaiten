@@ -195,10 +195,21 @@ new versions docs.stripe.com/stripe-apps/versions-and-releases. For this app:
   once it wrote puts back what was there, in its transaction, under the
   refresh lock. Over a connection still ACTIVE on the same account and
   mode, it keeps the pair Stripe just issued, since Stripe retires the old
-  one: the connection keeps working. After a commit that fails, nothing is
-  put back, since the commit may have reached PostgreSQL; the connection
-  then reads as connected, or as not connected and mended by connecting
-  again.
+  one, and writes it if it failed before it did (Stripe unreachable for the
+  credential check, the database failing): the connection keeps working.
+  After a commit that fails, nothing is put back, since the commit may have
+  reached PostgreSQL; the connection then reads as connected, or as not
+  connected and mended by connecting again.
+- **An exchange finishes once its code is sent.** From the call to Stripe
+  on, the exchange no longer stops with its request: its transaction runs
+  on a context of its own, bounded at 5 minutes, so that a statement is not
+  cut short, which would end the database session and release the locks
+  the put-back is under. A pod killed in that window (the grace period
+  again) rolls the transaction back without putting back what it wrote in
+  Vault: the organization may read as not connected (its settings
+  replaced, no record), or, over a connection ACTIVE on the same account
+  and mode, keeps working if the new pair was written and is lost at its
+  next refresh if not. Connecting again mends either.
 - **Closing an organization** deletes its connector settings and the app's
   tokens from Vault, once the deletion is committed. The admin CLI's
   `organization delete` says which secrets it could not reach.
