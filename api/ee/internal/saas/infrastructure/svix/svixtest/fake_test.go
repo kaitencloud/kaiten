@@ -109,6 +109,81 @@ func TestEndpoints(t *testing.T) {
 	})
 }
 
+// Endpoints are listed the way Svix lists anything: PageSize at a time when no
+// limit is sent, at most MaxPageSize, an iterator with every page that holds
+// an item -- the last one too -- and done once nothing follows.
+func TestEndpointsAreListedAPageAtATime(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	fake := New(t, appID)
+	for i := range PageSize + 1 {
+		fake.AddEndpoint(models.EndpointOut{Id: fmt.Sprintf("ep_%03d", i), Url: "https://example.com/hook"})
+	}
+	client := fake.Client()
+
+	first, err := client.Endpoint.List(ctx, appID, nil)
+	require.NoError(t, err)
+	require.Len(t, first.Data, PageSize)
+	assert.Equal(t, "ep_000", first.Data[0].Id)
+	assert.False(t, first.Done)
+	require.NotNil(t, first.Iterator)
+	assert.Equal(t, "ep_049", *first.Iterator)
+
+	last, err := client.Endpoint.List(ctx, appID, &svix.EndpointListOptions{Iterator: first.Iterator})
+	require.NoError(t, err)
+	require.Len(t, last.Data, 1)
+	assert.Equal(t, "ep_050", last.Data[0].Id)
+	assert.True(t, last.Done)
+	require.NotNil(t, last.Iterator, "the last page names its last item too")
+	assert.Equal(t, "ep_050", *last.Iterator)
+
+	after, err := client.Endpoint.List(ctx, appID, &svix.EndpointListOptions{Iterator: last.Iterator})
+	require.NoError(t, err)
+	assert.Empty(t, after.Data)
+	assert.True(t, after.Done)
+	assert.Nil(t, after.Iterator, "a page with no item has no iterator")
+
+	t.Run("a page that holds exactly the rest is the last one", func(t *testing.T) {
+		all, err := client.Endpoint.List(ctx, appID, &svix.EndpointListOptions{Limit: new(uint64(PageSize + 1))})
+		require.NoError(t, err)
+		assert.Len(t, all.Data, PageSize+1)
+		assert.True(t, all.Done)
+	})
+
+	t.Run("the largest limit is served, a larger one refused", func(t *testing.T) {
+		all, err := client.Endpoint.List(ctx, appID, &svix.EndpointListOptions{Limit: new(uint64(MaxPageSize))})
+		require.NoError(t, err)
+		assert.Len(t, all.Data, PageSize+1)
+
+		_, err = client.Endpoint.List(ctx, appID, &svix.EndpointListOptions{Limit: new(uint64(MaxPageSize + 1))})
+		assert.Equal(t, http.StatusUnprocessableEntity, svixhelper.Status(err))
+	})
+}
+
+// ForceAfter lets the first requests through, so a test can fail a later page
+// of a listing.
+func TestALaterRequestCanBeForced(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	fake := New(t, appID)
+	fake.AddEndpoint(models.EndpointOut{Id: "ep_1", Url: "https://example.com/hook"})
+	fake.ForceAfter("GET /endpoint", 2, http.StatusBadGateway, "")
+	client := fake.Client()
+
+	for range 2 {
+		list, err := client.Endpoint.List(ctx, appID, nil)
+		require.NoError(t, err)
+		assert.Len(t, list.Data, 1)
+	}
+	for range 2 {
+		_, err := client.Endpoint.List(ctx, appID, nil)
+		assert.Equal(t, http.StatusBadGateway, svixhelper.Status(err))
+	}
+	assert.Len(t, fake.Requests(), 4, "a forced request is recorded like any other")
+}
+
 func TestRequestsAreRecordedAndCanBeForced(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
