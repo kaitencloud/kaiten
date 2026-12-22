@@ -41,6 +41,7 @@ export function StripeConnectorDetail({
   return (
     <Page className="h-full min-h-0 overflow-hidden">
       <StripeHeader
+        accountId={settings.oauth?.accountId}
         mayDisconnect={mayDisconnect}
         standing={standing}
         throughOAuth={settings.oauth !== undefined}

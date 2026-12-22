@@ -86,6 +86,17 @@ func TestOAuthConnectionSendsTheCurrentAccessToken(t *testing.T) {
 	require.Empty(t, source.rejections)
 }
 
+// The customer's link opens the connection's account, named in the settings.
+func TestOAuthCustomerLinkOpensTheAccount(t *testing.T) {
+	f := oauthFixture(t, &tokens{current: "ek_test_T1"})
+
+	c, id := f.customer(t)
+	record, err := f.adapter.EnsureCustomer(f.ctx, f.ref, c)
+
+	require.NoError(t, err)
+	require.Equal(t, "https://dashboard.stripe.com/b/acct_1?destination=%2Ftest%2Fcustomers%2F"+id, record.WebURL)
+}
+
 func TestOAuthConnectionWithoutATokenSource(t *testing.T) {
 	f := oauthFixture(t, nil)
 

@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -124,11 +125,22 @@ func (a *Adapter) connect(ctx context.Context, ref provider.Ref) (*stripego.Clie
 	return a.client(bearer, httpClient), settings, nil
 }
 
-func dashboardURL(livemode bool, kind, id string) string {
-	if livemode {
-		return "https://dashboard.stripe.com/" + kind + "/" + id
+// dashboardURL is where an object of the connection's account opens in the
+// Stripe Dashboard. One Dashboard login may reach several accounts, and a
+// path alone opens in whichever is current: an OAUTH connection, whose
+// settings name the account, links through the account's own entry
+// (/b/<account>?destination=<path>, the form Stripe's own messages use). A
+// KEY connection's settings name no account (Prepare deletes it), so its
+// links stay a path.
+func dashboardURL(s *Settings, kind, id string) string {
+	path := "/" + kind + "/" + id
+	if !s.Livemode() {
+		path = "/test" + path
 	}
-	return "https://dashboard.stripe.com/test/" + kind + "/" + id
+	if s.Kind == ConnectionOAuth && s.AccountID != "" {
+		return "https://dashboard.stripe.com/b/" + url.PathEscape(s.AccountID) + "?" + url.Values{"destination": {path}}.Encode()
+	}
+	return "https://dashboard.stripe.com" + path
 }
 
 // EnsureCustomer implements provider.Adapter: it creates the Stripe customer,
@@ -169,7 +181,7 @@ func (a *Adapter) EnsureCustomer(ctx context.Context, ref provider.Ref, customer
 		if err != nil {
 			return provider.CustomerRecord{}, classify(err, objectNone)
 		}
-		return provider.CustomerRecord{ExternalID: created.ID, WebURL: dashboardURL(settings.Livemode(), "customers", created.ID)}, nil
+		return provider.CustomerRecord{ExternalID: created.ID, WebURL: dashboardURL(settings, "customers", created.ID)}, nil
 	}
 
 	existing, err := sc.V1Customers.Retrieve(ctx, customer.ExternalID, nil)
@@ -190,7 +202,7 @@ func (a *Adapter) EnsureCustomer(ctx context.Context, ref provider.Ref, customer
 			return provider.CustomerRecord{}, classify(err, objectCustomer)
 		}
 	}
-	return provider.CustomerRecord{ExternalID: existing.ID, WebURL: dashboardURL(settings.Livemode(), "customers", existing.ID)}, nil
+	return provider.CustomerRecord{ExternalID: existing.ID, WebURL: dashboardURL(settings, "customers", existing.ID)}, nil
 }
 
 // findCustomer is the live Stripe customer created for a Kaiten customer of

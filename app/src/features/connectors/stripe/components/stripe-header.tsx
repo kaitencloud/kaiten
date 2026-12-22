@@ -12,6 +12,8 @@ import { getStripeStatus } from '../utils/stripe-status';
 import { StripeDisconnectDialog } from './stripe-disconnect-dialog';
 
 type StripeHeaderProps = {
+  /** The account an OAuth connection reaches, which the link to the dashboard opens. */
+  accountId?: string;
   /** Whether the session may disconnect it, once it is connected. */
   mayDisconnect?: boolean;
   /** Where Stripe stands; none while that is not known yet. */
@@ -54,6 +56,7 @@ function ModeBadge({ livemode }: { livemode: boolean | undefined }) {
  * connection is still on: it can be disconnected, and reaches no account to open.
  */
 export function StripeHeader({
+  accountId,
   mayDisconnect,
   standing,
   throughOAuth = false,
@@ -63,6 +66,7 @@ export function StripeHeader({
   const on = connected || standing?.state === 'lost';
   const livemode =
     standing?.state === 'connected' ? standing.livemode : undefined;
+  const dashboardUrl = stripeDashboardUrl(livemode, accountId);
   const [disconnecting, setDisconnecting] = useState(false);
   // On a phone the actions sit in the top bar's menu instead of a line of
   // buttons of their own under the title.
@@ -74,11 +78,7 @@ export function StripeHeader({
             label: t('Pages.Integrations.Connectors.Stripe.openInStripe'),
             icon: ExternalLink,
             onSelect: () => {
-              window.open(
-                stripeDashboardUrl(livemode),
-                '_blank',
-                'noopener,noreferrer',
-              );
+              window.open(dashboardUrl, '_blank', 'noopener,noreferrer');
             },
           },
         ]
@@ -124,7 +124,7 @@ export function StripeHeader({
                 nativeButton={false}
                 render={
                   <a
-                    href={stripeDashboardUrl(livemode)}
+                    href={dashboardUrl}
                     rel="noopener noreferrer"
                     target="_blank"
                   >
