@@ -21,6 +21,12 @@ helm template kaiten-infra charts/kaiten-infra -f charts/kaiten-infra/examples/f
 grep -q '^kind: RabbitmqCluster$' "$render/foundation"
 grep -q '^kind: Queue$' "$render/foundation"
 ! grep -Eq '^kind: (Job|DebeziumServer)$' "$render/foundation" || exit 1
+# The free-disk alarm sits below the 2Gi volume, not at the operator's 2GB.
+grep -Fxq '      disk_free_limit.absolute = 500MB' "$render/foundation"
+helm template kaiten-infra charts/kaiten-infra -f charts/kaiten-infra/examples/foundation-values.yaml \
+    --set-string rabbitmq.diskFreeLimit= --show-only templates/rabbitmq-cluster.yaml > "$render/disk-limit"
+! grep -Fq 'disk_free_limit' "$render/disk-limit" || exit 1
+grep -Fxq '      loopback_users = none' "$render/disk-limit"
 helm template kaiten charts/kaiten -f charts/kaiten/examples/prepare-core-values.yaml \
     --set-string api.image.tag=26.01.1 > "$render/prepare"
 [ "$(grep -c '^kind: Job$' "$render/prepare")" -eq 1 ]
