@@ -122,6 +122,10 @@ function StageNote({ metadata }: { metadata: Record<string, unknown> }) {
   );
 }
 
+// The card is in a narrow column: a value takes all the room its label leaves, and the pencil that
+// comes before it needs a place between the two.
+const EDITED_TEXT_ROW = 'gap-7';
+
 /**
  * The beta stage of the flag, and at a stage customers may see, the copy shown
  * to them: keys of its metadata, each saved alone. Leaving a beta keeps the
@@ -147,7 +151,10 @@ export function FeatureFlagBetaCard({
       </DetailCard.Header>
       <DetailCard.Content>
         <DetailCard.Rows>
+          {/* A stage of the organization's own can be longer than the column. */}
           <DetailCard.Row
+            align="start"
+            className={EDITED_TEXT_ROW}
             label={t(
               'Pages.FeatureFlags.Mutation.Form.Step1.Beta.Labels.stage',
             )}
@@ -156,6 +163,8 @@ export function FeatureFlagBetaCard({
           {listed ? (
             <>
               <DetailCard.Row
+                align="start"
+                className={EDITED_TEXT_ROW}
                 label={t(COPY_KEYS.title.label)}
                 value={
                   <FeatureFlagBetaCopyField {...fieldProps} copyKey="title" />
@@ -163,6 +172,7 @@ export function FeatureFlagBetaCard({
               />
               <DetailCard.Row
                 align="start"
+                className={EDITED_TEXT_ROW}
                 label={t(COPY_KEYS.description.label)}
                 value={
                   <FeatureFlagBetaCopyField
