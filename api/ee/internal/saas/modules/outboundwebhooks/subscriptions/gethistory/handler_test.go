@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -216,6 +217,38 @@ func TestHandle_NoSvixApplicationIsAnEmptyHistory(t *testing.T) {
 	body, err := json.Marshal(history)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"history": []}`, string(body))
+}
+
+// A Svix that cannot be reached is a history that failed, never an
+// organization with no delivery -- including for the organization whose
+// application id contains "404". The transport error names the request URL,
+// and the URL the application id: read from its text, as it used to be, the
+// error passed for a missing application and the answer was an empty history.
+func TestHandle_AnUnreachableSvixIsNotAnEmptyHistory(t *testing.T) {
+	t.Parallel()
+
+	var organizationID, appID string
+	for i := 0; !strings.Contains(appID, "404"); i++ {
+		require.Less(t, i, 100_000, "no organization whose application id holds 404")
+		organizationID = fmt.Sprintf("org_%d", i)
+		appID = externalid.DeriveOrganizationID(organizationID).String()
+	}
+
+	server := httptest.NewServer(http.NotFoundHandler())
+	serverURL, err := url.Parse(server.URL)
+	require.NoError(t, err)
+	server.Close()
+	client, err := svix.New("testsk_fake", &svix.SvixOptions{ServerUrl: serverURL, RetrySchedule: &[]time.Duration{}})
+	require.NoError(t, err)
+
+	history, err := NewHandler(client).Handle(principal.ContextWithPrincipal(context.Background(), &principal.Principal{
+		ExternalOrganizationID: organizationID,
+		Scopes:                 []string{"read:webhooks"},
+	}))
+
+	require.Error(t, err)
+	assert.Nil(t, history)
+	require.Contains(t, err.Error(), appID, "the transport error names the application id")
 }
 
 // A message Svix no longer has leaves nothing to look up: its deliveries stay

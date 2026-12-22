@@ -55,7 +55,11 @@ func (h *Handler) Handle(ctx context.Context) (*schema.WebhookHistoryResponse, e
 		if svixhelper.IsRateLimited(err) {
 			return nil, rateLimited(err)
 		}
-		if svixhelper.IsNotFound(err) {
+		// From the status, not the text: a transport error's text holds the
+		// request URL, and with it the application id, which can contain
+		// "404". Read as an application that does not exist, it would answer
+		// an empty history for a Svix that could not be reached.
+		if svixhelper.IsNotFoundStatus(err) {
 			return &schema.WebhookHistoryResponse{History: []schema.WebhookHistoryEntry{}}, nil
 		}
 		return nil, err
