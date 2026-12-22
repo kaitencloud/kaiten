@@ -71,6 +71,11 @@ type memConnections struct {
 	// failUpsert fails the record's write: the database failing once Stripe
 	// accepted the code.
 	failUpsert bool
+	// commitErr fails the commit of a transaction whose function succeeded.
+	// The commit reached the database, its answer lost, unless
+	// commitRolledBack says it never did.
+	commitErr        error
+	commitRolledBack bool
 
 	// refreshLocks is the token store's ledger whose organization locks
 	// LockRefresh takes, until the transaction ends.
@@ -103,7 +108,20 @@ func (m *memConnections) Transact(ctx context.Context, fn func(context.Context) 
 		m.states, m.records, m.connected = states, records, connected
 		return err
 	}
-	return nil
+	if m.commitErr != nil && m.commitRolledBack {
+		m.states, m.records, m.connected = states, records, connected
+	}
+	return m.commitErr
+}
+
+// refreshLockHeld reports whether the organization's refresh lock is held.
+func (m *memConnections) refreshLockHeld(org uuid.UUID) bool {
+	lock, _ := m.refreshLocks.locks.LoadOrStore(org, &sync.Mutex{})
+	if lock.(*sync.Mutex).TryLock() {
+		lock.(*sync.Mutex).Unlock()
+		return false
+	}
+	return true
 }
 
 func (m *memConnections) CreateState(_ context.Context, s authState, now time.Time) error {
@@ -180,6 +198,8 @@ type memSettings struct {
 	failRead  bool
 	failWrite bool
 	deleted   int
+	// onChange runs as each write or deletion is asked.
+	onChange func()
 }
 
 func (s *memSettings) Get(ctx context.Context, _ uuid.UUID, _ string) (map[string]any, error) {
@@ -196,6 +216,9 @@ func (s *memSettings) Get(ctx context.Context, _ uuid.UUID, _ string) (map[strin
 }
 
 func (s *memSettings) Replace(ctx context.Context, _ uuid.UUID, _ string, settings map[string]any) error {
+	if s.onChange != nil {
+		s.onChange()
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -207,6 +230,9 @@ func (s *memSettings) Replace(ctx context.Context, _ uuid.UUID, _ string, settin
 }
 
 func (s *memSettings) Delete(ctx context.Context, _ uuid.UUID, _ string) error {
+	if s.onChange != nil {
+		s.onChange()
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -761,15 +787,16 @@ func TestExchangeRefusedAtActivationPutsBackWhatItWrote(t *testing.T) {
 }
 
 // refreshInFlight starts a refresh of the organization's previous grant (an
-// expired rt_0) and holds it once Stripe rotated the pair to rt_1, before it
-// saves it, under the refresh lock. exchange runs then, and the refresh is
-// let go once the exchange asked for the lock (or finished without it).
-func refreshInFlight(t *testing.T, f *connectFixture, exchange func() error) (refreshErr, exchangeErr error) {
+// expired rt_0, of the mode livemode says) and holds it once Stripe rotated
+// the pair to rt_1, before it saves it, under the refresh lock. exchange runs
+// then, and the refresh is let go once the exchange asked for the lock (or
+// finished without it).
+func refreshInFlight(t *testing.T, f *connectFixture, livemode bool, exchange func() error) (refreshErr, exchangeErr error) {
 	t.Helper()
 	org := f.cl.OrganizationID()
 	f.vault.sets[org] = tokenSet{AccessToken: "ek_test_0", RefreshToken: "rt_0", AccessTokenExpiresAt: f.now} // expired
 	ledger := newLedger()
-	ledger.records[org] = record{Livemode: false}
+	ledger.records[org] = record{Livemode: livemode}
 	f.connections.refreshLocks = ledger
 	f.connections.lockRequested = make(chan struct{}, 1)
 	inFlight, release := make(chan struct{}), make(chan struct{})
@@ -808,7 +835,7 @@ func TestAnExchangeWaitsForARefreshInFlight(t *testing.T) {
 	f.stripe.codes["ac_new"] = grant{AccessToken: "ek_test_App", RefreshToken: "rt_App", StripeUserID: "acct_1", Livemode: false}
 	state := f.authorize(t)
 
-	refreshErr, exchangeErr := refreshInFlight(t, f, func() error {
+	refreshErr, exchangeErr := refreshInFlight(t, f, false, func() error {
 		_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_new", state)
 		return err
 	})
@@ -819,11 +846,11 @@ func TestAnExchangeWaitsForARefreshInFlight(t *testing.T) {
 		f.vault.sets[org], "the new grant's pair is kept")
 }
 
-// The same refresh in flight, and an exchange refused at its activation: the
-// token set it puts back is the one it read under the lock, the pair the
-// refresh saved, not the one the refresh replaced, whose refresh token
-// Stripe no longer takes.
-func TestARefusedExchangePutsBackThePairARefreshSaved(t *testing.T) {
+// The same refresh in flight, and an exchange refused at its activation that
+// re-authorizes the connection ACTIVE on this account and mode: Stripe
+// retired the pair the refresh saved when it issued the exchange's, so the
+// exchange's pair is the one kept.
+func TestARefusedReauthorizationKeepsTheNewPairOverARefreshedOne(t *testing.T) {
 	f := newConnectFixture(t)
 	org := f.cl.OrganizationID()
 	f.connections.records[org] = oauthRecord{AccountID: "acct_1"}
@@ -831,7 +858,35 @@ func TestARefusedExchangePutsBackThePairARefreshSaved(t *testing.T) {
 	f.core.activateErr = kaitenerrors.Conflict("ActivateConnector.EntitlementLimitReached", "Active connector limit reached for this organization")
 	state := f.authorize(t)
 
-	refreshErr, exchangeErr := refreshInFlight(t, f, func() error {
+	refreshErr, exchangeErr := refreshInFlight(t, f, false, func() error {
+		_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_new", state)
+		return err
+	})
+
+	require.NoError(t, refreshErr)
+	c, _ := apiCode(t, exchangeErr)
+	require.Equal(t, "ExchangeConnectorAuthorization.EntitlementLimitReached", c)
+	require.Equal(t, tokenSet{AccessToken: "ek_test_App", RefreshToken: "rt_App", AccessTokenExpiresAt: f.now.Add(accessTokenLifetime)},
+		f.vault.sets[org], "the pair Stripe issued last is kept")
+}
+
+// A refresh in flight of the live connection, and an exchange of a test-mode
+// code on the same account refused at its activation: Stripe's live grant
+// still stands, so the token set put back is the one read under the lock,
+// the pair the refresh saved, not the one the refresh replaced, whose
+// refresh token Stripe no longer takes.
+func TestARefusedExchangePutsBackThePairARefreshSaved(t *testing.T) {
+	f := newConnectFixture(t)
+	org := f.cl.OrganizationID()
+	liveKey := filepath.Join(t.TempDir(), "live")
+	require.NoError(t, os.WriteFile(liveKey, []byte("rk_live_App"), 0o600))
+	f.connector.cfg.Live = Mode{InstallURL: "https://marketplace.stripe.com/oauth/v2/authorize?client_id=ca_1", KeyFile: liveKey}
+	f.connections.records[org] = oauthRecord{AccountID: "acct_1", Livemode: true}
+	f.stripe.codes["ac_new"] = grant{AccessToken: "ek_test_App", RefreshToken: "rt_App", StripeUserID: "acct_1", Livemode: false}
+	f.core.activateErr = kaitenerrors.Conflict("ActivateConnector.EntitlementLimitReached", "Active connector limit reached for this organization")
+	state := f.authorize(t)
+
+	refreshErr, exchangeErr := refreshInFlight(t, f, true, func() error {
 		_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_new", state)
 		return err
 	})
@@ -841,6 +896,161 @@ func TestARefusedExchangePutsBackThePairARefreshSaved(t *testing.T) {
 	require.Equal(t, "ExchangeConnectorAuthorization.EntitlementLimitReached", c)
 	require.Equal(t, tokenSet{AccessToken: "ek_test_1", RefreshToken: "rt_1", AccessTokenExpiresAt: f.now.Add(accessTokenLifetime)},
 		f.vault.sets[org], "the refreshed pair is put back")
+	require.Equal(t, oauthRecord{AccountID: "acct_1", Livemode: true}, f.connections.records[org], "the live connection stands")
+}
+
+// A re-authorization of the connection ACTIVE on the same account and mode
+// that fails once it wrote: Stripe retired the old pair when it issued the
+// new one, so the new pair stays, and the connection keeps working on it.
+// Another mode, or a lost connection, gets its own token set back.
+func TestAFailedReauthorizationOfAnActiveConnection(t *testing.T) {
+	oldTokens := func(f *connectFixture) tokenSet {
+		return tokenSet{AccessToken: "ek_test_old", RefreshToken: "rt_old", AccessTokenExpiresAt: f.now.Add(30 * time.Minute)}
+	}
+	newTokens := func(f *connectFixture) tokenSet {
+		return tokenSet{AccessToken: "ek_test_1", RefreshToken: "rt_1", AccessTokenExpiresAt: f.now.Add(accessTokenLifetime)}
+	}
+	for name, tc := range map[string]struct {
+		previous oauthRecord
+		fail     func(f *connectFixture)
+		want     func(f *connectFixture) tokenSet
+	}{
+		"the database failing: the new pair stays": {
+			previous: oauthRecord{AccountID: "acct_1"},
+			fail:     func(f *connectFixture) { f.connections.failUpsert = true },
+			want:     newTokens,
+		},
+		"the activation refused: the new pair stays": {
+			previous: oauthRecord{AccountID: "acct_1"},
+			fail: func(f *connectFixture) {
+				f.core.activateErr = kaitenerrors.Forbidden("ActivateConnector.NotEntitled", "the licence went")
+			},
+			want: newTokens,
+		},
+		"the settings not saved: the new pair stays": {
+			previous: oauthRecord{AccountID: "acct_1"},
+			fail:     func(f *connectFixture) { f.settings.failWrite = true },
+			want:     newTokens,
+		},
+		"a connection of the other mode gets its pair back": {
+			previous: oauthRecord{AccountID: "acct_1", Livemode: true},
+			fail:     func(f *connectFixture) { f.connections.failUpsert = true },
+			want:     oldTokens,
+		},
+		"a lost connection gets its pair back, with its record": {
+			previous: oauthRecord{AccountID: "acct_1", Lost: true},
+			fail:     func(f *connectFixture) { f.connections.failUpsert = true },
+			want:     oldTokens,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newConnectFixture(t)
+			org := f.cl.OrganizationID()
+			previousSettings := map[string]any{"connectionKind": "OAUTH", "livemode": tc.previous.Livemode, "stripeAccountId": "acct_1", "autoFinalize": false}
+			f.settings.stored = maps.Clone(previousSettings)
+			f.vault.sets[org] = oldTokens(f)
+			f.connections.activated = true
+			f.connections.records[org] = tc.previous
+			state := f.authorize(t)
+			tc.fail(f)
+
+			_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+
+			require.Error(t, err)
+			require.Equal(t, tc.want(f), f.vault.sets[org])
+			require.Equal(t, previousSettings, f.settings.stored, "the settings it replaced come back")
+			require.Equal(t, tc.previous, f.connections.records[org], "the record is as it was")
+			for _, s := range f.connections.states {
+				require.NotNil(t, s.UsedAt, "the code is spent at Stripe: so is the state")
+			}
+		})
+	}
+}
+
+// A failed exchange puts back what it wrote before its transaction ends, so
+// under the refresh lock still: a refresh or another exchange waiting for the
+// lock never reads the half-written settings and tokens, nor has what it
+// writes then overwritten by a late put-back.
+func TestAFailedExchangePutsBackUnderTheLock(t *testing.T) {
+	for name, fail := range map[string]func(f *connectFixture){
+		"the activation refused": func(f *connectFixture) {
+			f.core.activateErr = kaitenerrors.Conflict("ActivateConnector.EntitlementLimitReached", "Active connector limit reached for this organization")
+		},
+		"the database failing":   func(f *connectFixture) { f.connections.failUpsert = true },
+		"the settings not saved": func(f *connectFixture) { f.settings.failWrite = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newConnectFixture(t)
+			org := f.cl.OrganizationID()
+			before := maps.Clone(f.settings.stored)
+			state := f.authorize(t)
+			fail(f)
+			var changes, unlocked int
+			probe := func() {
+				changes++
+				if !f.connections.refreshLockHeld(org) {
+					unlocked++
+				}
+			}
+			f.vault.onChange, f.settings.onChange = probe, probe
+
+			_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+
+			require.Error(t, err)
+			require.GreaterOrEqual(t, changes, 3, "the writes, then the put-back")
+			require.Zero(t, unlocked, "every write and every put-back happens under the lock")
+			if !f.settings.failWrite {
+				require.Equal(t, before, f.settings.stored)
+			}
+			require.False(t, f.vault.stored(org), "the new tokens are put back to none")
+		})
+	}
+}
+
+// A commit that fails once the exchange's function succeeded may have
+// reached PostgreSQL, its answer lost: nothing is put back, so the tokens of a
+// committed connection are never deleted. The state is spent all the same.
+func TestACommitThatFailsPutsNothingBack(t *testing.T) {
+	newTokens := func(f *connectFixture) tokenSet {
+		return tokenSet{AccessToken: "ek_test_1", RefreshToken: "rt_1", AccessTokenExpiresAt: f.now.Add(accessTokenLifetime)}
+	}
+	oauth := map[string]any{"connectionKind": "OAUTH", "livemode": false, "stripeAccountId": "acct_1", "autoFinalize": false}
+
+	t.Run("committed, its answer lost: the connection works", func(t *testing.T) {
+		f := newConnectFixture(t)
+		org := f.cl.OrganizationID()
+		state := f.authorize(t)
+		lost := errors.New("commit: connection reset by peer")
+		f.connections.commitErr = lost
+
+		_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+
+		require.ErrorIs(t, err, lost)
+		require.Equal(t, newTokens(f), f.vault.sets[org], "the committed connection's tokens stay")
+		require.Equal(t, oauth, f.settings.stored)
+		require.Equal(t, oauthRecord{AccountID: "acct_1"}, f.connections.records[org])
+		require.NotNil(t, f.connections.states[hex.EncodeToString(digest(state))].UsedAt)
+	})
+
+	t.Run("rolled back: what was written stays, and a new connection mends it", func(t *testing.T) {
+		f := newConnectFixture(t)
+		org := f.cl.OrganizationID()
+		state := f.authorize(t)
+		f.connections.commitErr, f.connections.commitRolledBack = errors.New("commit: serialization failure"), true
+
+		_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+
+		require.Error(t, err)
+		require.Equal(t, newTokens(f), f.vault.sets[org], "nothing is put back once the function returned")
+		require.Equal(t, oauth, f.settings.stored)
+		require.Empty(t, f.connections.records, "no record: the connection reads as not connected")
+
+		f.connections.commitErr, f.connections.commitRolledBack = nil, false
+		f.stripe.codes["ac_2"] = grant{AccessToken: "ek_test_2", RefreshToken: "rt_2", StripeUserID: "acct_1", Livemode: false}
+		_, err = f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_2", f.authorize(t))
+		require.NoError(t, err, "a new connection mends it")
+		require.Equal(t, oauthRecord{AccountID: "acct_1"}, f.connections.records[org])
+	})
 }
 
 // The refresh lock not obtained in time: the code is not sent, nothing is
