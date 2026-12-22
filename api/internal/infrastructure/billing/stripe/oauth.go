@@ -37,7 +37,11 @@ type OAuthTokens interface {
 	// Forget deletes the organization's tokens and its connection's record,
 	// once the connector's settings no longer describe an OAUTH connection
 	// (CR-003 §6). It cannot revoke the tokens: the authorization stays
-	// granted in the Stripe account. Nothing to forget is no error.
+	// granted in the Stripe account. Nothing to forget is no error. The
+	// record goes even when the tokens cannot be deleted, which is then
+	// answered: a LOST record left under a key would keep the
+	// organization's invoices out of the push batch, and the tokens are
+	// forgotten again at the next settings write or deletion.
 	Forget(ctx context.Context, organizationID uuid.UUID) error
 }
 

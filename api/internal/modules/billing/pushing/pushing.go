@@ -117,6 +117,7 @@ func (p *Pusher) Pass(ctx context.Context) (pushed int, err error) {
 	if err != nil {
 		return 0, err
 	}
+	p.logLeftOut(ctx, q, now, kinds, names, connectorKinds)
 	for _, id := range ids {
 		lost := false
 		err := telemetry.Unit(ctx, telemetry.JobInvoicePush, func() error {
@@ -144,6 +145,35 @@ func (p *Pusher) Pass(ctx context.Context) (pushed int, err error) {
 		pushed++
 	}
 	return pushed, nil
+}
+
+// logLeftOut says how many due invoices the claim left out for a lost
+// connection, and whose: an organization connected again pushes them at the
+// next pass, and one whose record is lost by mistake (a key stored over a
+// connection whose record could not be deleted) would otherwise wait unseen.
+// A count that fails is logged, and the pass goes on.
+func (p *Pusher) logLeftOut(ctx context.Context, q *db.Queries, now time.Time, kinds, names, connectorKinds []string) {
+	if len(names) == 0 {
+		return // no connector, no record to leave an organization out
+	}
+	rows, err := q.CountPushLeftOutLost(ctx, db.CountPushLeftOutLostParams{
+		Kinds: kinds, Now: invoices.Timestamp(now), ConnectorNames: names, ConnectorKinds: connectorKinds,
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "invoice push could not count the invoices it leaves out for lost connections", "error", err)
+		return
+	}
+	if len(rows) == 0 {
+		return
+	}
+	var total int64
+	organizations := make([]string, 0, len(rows))
+	for _, row := range rows {
+		total += row.Invoices
+		organizations = append(organizations, row.OrganizationID.String())
+	}
+	slog.WarnContext(ctx, "invoice push leaves out the due invoices of organizations whose provider connection is lost",
+		"invoices", total, "organization_ids", organizations)
 }
 
 // connectorBindings are the connector that activates each provider, as two

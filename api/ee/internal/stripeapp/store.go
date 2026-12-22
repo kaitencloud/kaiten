@@ -152,6 +152,15 @@ func (l *pgLedger) Delete(ctx context.Context, organizationID uuid.UUID) error {
 	})
 }
 
+// DeleteLost deletes the record when it is LOST, in a statement of its own.
+// Against an exchange holding the lock, the deletion waits for its row and
+// reads it again once committed: ACTIVE then, it is kept.
+func (l *pgLedger) DeleteLost(ctx context.Context, organizationID uuid.UUID) error {
+	return l.queries(ctx).DeleteLostOrganizationConnectorOAuth(ctx, connectorsdb.DeleteLostOrganizationConnectorOAuthParams{
+		OrganizationID: organizationID, ConnectorName: l.connector,
+	})
+}
+
 // vaultTokens keeps the token set at <base>/<org>/<connector>/oauth, beside
 // the connector's settings and never inside them: a settings write rewrites
 // the settings, and would put back a refresh token Stripe already killed.
