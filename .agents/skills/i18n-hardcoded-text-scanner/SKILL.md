@@ -15,12 +15,16 @@ Replace hardcoded visible text with structured translation keys.
 2. Scan changed UI code for hardcoded strings in:
    - JSX text nodes, button labels, table headers, dialog titles/descriptions, toasts.
 3. Determine target key namespace:
-   - `Common.*`, `Functionals.*`, `Errors.*`, `Pages.<Feature>.*`, `Features.<Feature>.*`.
+   - `Common.*`, `Functionals.*`, `Errors.*`, `Pages.<Feature>.*`, `Features.<Feature>.*`;
+   - `Cloud.*` for text only the Cloud edition (`app/ee`) shows, never used
+     from `app/src`.
 4. Add each missing key to both locale files, with the same key path:
    - `app/src/lib/i18n/locales/en.ts` first (the reference locale);
    - `app/src/lib/i18n/locales/fr.ts` (French, registered next to English in
-     `app/src/lib/i18n/config.ts`); the two files must stay in step: the parity
-     check below fails on any key present in one file and absent from the other.
+     `app/src/lib/i18n/resources.ts`); the two files must stay in step: the parity
+     check below fails on any key present in one file and absent from the other;
+   - for a `Cloud.*` key, `app/ee/locales/en.ts` and `fr.ts` instead, which
+     the same checks read where `app/ee` is checked out.
 5. Replace UI text with `t(...)` calls and keep key structure predictable.
 6. Validate that no newly introduced visible string remains hardcoded, then
    run the two locale checks from `app/`: parity between `en.ts` and `fr.ts`, and

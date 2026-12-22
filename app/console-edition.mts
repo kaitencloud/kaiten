@@ -33,6 +33,7 @@ export function consoleInputs(
     return {
       cloud: false as const,
       edition: resolve(root, 'src/lib/edition/community.ts'),
+      locales: resolve(root, 'src/lib/i18n/community-locales.ts'),
       router: { ...sharedRouter },
       routeTree: resolve(root, 'src/routeTree.gen.ts'),
       tsconfig: resolve(root, 'tsconfig.json'),
@@ -54,6 +55,7 @@ export function consoleInputs(
   return {
     cloud: true as const,
     edition: resolve(root, 'ee/edition.ts'),
+    locales: resolve(root, 'ee/locales/index.ts'),
     routeTree,
     tsconfig,
     cacheDir: resolve(work, 'vite'),

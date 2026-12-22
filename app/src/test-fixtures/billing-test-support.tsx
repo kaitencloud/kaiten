@@ -9,17 +9,29 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 // For its side effect: the REST client then throws an `ApiError`, the status and
 // the problem of a refusal, which is what the screens read the API's words from.
 import '@/lib/api/bootstrap';
-import en from '@/lib/i18n/locales/en';
-import fr from '@/lib/i18n/locales/fr';
+import { translations } from '@/lib/i18n/resources';
 
 /**
- * The real English and French texts for the test file that calls it: the i18n
- * instance of the unit tests holds none, and answers a key with itself.
+ * The real English and French texts for the test file that calls it, with the
+ * text of the edition the tests run in: the i18n instance of the unit tests
+ * holds none, and answers a key with itself.
  */
 export function useBillingTexts() {
   beforeAll(async () => {
-    testI18n.addResourceBundle('en', 'translation', en, true, true);
-    testI18n.addResourceBundle('fr', 'translation', fr, true, true);
+    testI18n.addResourceBundle(
+      'en',
+      'translation',
+      translations.en,
+      true,
+      true,
+    );
+    testI18n.addResourceBundle(
+      'fr',
+      'translation',
+      translations.fr,
+      true,
+      true,
+    );
     await testI18n.changeLanguage('en');
   });
 

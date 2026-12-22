@@ -45,7 +45,7 @@ export function StripeAppReconnect({ livemode }: StripeAppReconnectProps) {
       ) : (
         <ExternalLink />
       )}
-      {t('Pages.Integrations.Connectors.Stripe.App.reconnect')}
+      {t('Cloud.StripeApp.reconnect')}
     </Button>
   );
 }

@@ -311,11 +311,12 @@ export const NotEntitled: Story = {
 };
 
 /**
- * What the connector stores of a connection made through Kaiten Cloud's Stripe App:
- * no key, the account it reaches. The Cloud edition's own ways to connect are its
- * places on the page, which the Community edition these stories run in leaves empty.
+ * What the connector stores of a connection made through OAuth: no key, the account
+ * it reaches. An edition's own ways to connect, and its own words for such a
+ * connection, are its places on the page, which the Community edition these stories
+ * run in leaves empty.
  */
-const storedThroughApp: ConnectorSettings = {
+const storedThroughOAuth: ConnectorSettings = {
   configured: true,
   connector_name: STRIPE_CONNECTOR_NAME,
   settings: {
@@ -328,10 +329,10 @@ const storedThroughApp: ConnectorSettings = {
   },
 };
 
-// Connected through the Stripe App (Kaiten Cloud): the card names the account, and
-// a key typed there replaces the app.
-export const ConnectedThroughApp: Story = {
-  args: { stripeSettings: storedThroughApp },
+// Connected through OAuth: the card names the account, and a key typed there
+// replaces the authorization.
+export const ConnectedThroughOAuth: Story = {
+  args: { stripeSettings: storedThroughOAuth },
   parameters: { msw: { handlers: [standing('appConnected')] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -341,16 +342,16 @@ export const ConnectedThroughApp: Story = {
     ).toBeVisible();
     await expect(await keyField(canvas)).toHaveAttribute(
       'placeholder',
-      'Stripe App authorization stored — enter a key to use it instead',
+      'Stripe authorization stored — enter a key to use it instead',
     );
   },
 };
 
-// Lost (Kaiten Cloud): Stripe refused to renew Kaiten's access. The page says so and
-// that invoices wait, and asks for a key; the Cloud edition adds its way to connect
+// Lost: Stripe refused to renew Kaiten's access. The page says so and that invoices
+// wait, and asks for a key; an edition that offers OAuth adds its way to connect
 // again to the notice.
 export const ConnectionLost: Story = {
-  args: { stripeSettings: storedThroughApp },
+  args: { stripeSettings: storedThroughOAuth },
   parameters: { msw: { handlers: [standing('appLost')] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

@@ -32,9 +32,9 @@ export type ProviderUnavailableReason =
  * Where a provider stands for the organization:
  * - `connected`: its connector is active, and `livemode` says which account it reaches;
  * - `lost`: its connector is active and reaches nothing any more. Only a connection
- *   made through OAuth, which Kaiten Cloud offers, is ever lost: the provider refused
- *   to renew Kaiten's access (the app was uninstalled, or its access revoked), or the
- *   renewed access could not be saved. Invoices wait until it is connected again;
+ *   made through OAuth, which an edition may offer, is ever lost: the provider refused
+ *   to renew Kaiten's access (that access was revoked), or the renewed access could
+ *   not be saved. Invoices wait until it is connected again;
  * - `available`: it can be connected here and is not;
  * - `unavailable`: it cannot be connected, for a reason the page says;
  * - `unlisted`: the API does not list it at all (a release older than the provider,

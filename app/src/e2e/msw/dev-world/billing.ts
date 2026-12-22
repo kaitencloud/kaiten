@@ -42,9 +42,8 @@ const STRIPE_OPTIONS = {
 
 /**
  * What the Stripe connector stores for a standing: a restricted key, or what the
- * connector records of a connection made through Kaiten Cloud's Stripe App (no key,
- * the account it reaches), which a lost connection keeps. Nothing where it is not
- * connected.
+ * connector records of a connection made through OAuth (no key, the account it
+ * reaches), which a lost connection keeps. Nothing where it is not connected.
  */
 export const storedStripeConnection = (
   stripe: StripeStanding,

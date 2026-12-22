@@ -5,7 +5,8 @@
     "paths": {
       "@/*": ["../src/*"],
       "@route-tree": ["../.kaiten-cloud/routeTree.gen.ts"],
-      "@edition": ["./edition.ts"]
+      "@edition": ["./edition.ts"],
+      "@edition-locales": ["./locales/index.ts"]
     }
   }
 }

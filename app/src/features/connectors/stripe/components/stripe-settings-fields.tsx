@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ProviderStanding } from '@/domains/billing';
 import { STRIPE_TAX_BEHAVIORS, type StripeTaxBehavior } from '../constants';
+import { stripeOAuthWordingKey } from '../utils/stripe-oauth-wording';
 import { getKeyMode, type StripeSettings } from '../utils/stripe-settings';
 
 // One word for each way Kaiten's amounts relate to tax: a way the connector adds
@@ -14,12 +15,12 @@ const TAX_BEHAVIOR_LABEL_KEYS = {
 } as const satisfies Record<StripeTaxBehavior, string>;
 
 type StripeSettingsFieldsProps = {
-  /** What connects Stripe is stored (a key, or the Stripe App's authorization): an empty key keeps it. */
+  /** What connects Stripe is stored (a key, or an authorization Stripe granted): an empty key keeps it. */
   credentialOnFile: boolean;
   disabled: boolean;
   /** The form of the card, typed by `useAppForm`. */
   form: any;
-  /** What is stored: says whether the credential on file is a key or the Stripe App. */
+  /** What is stored: says whether the credential on file is a key or an OAuth authorization. */
   settings: StripeSettings;
   standing: ProviderStanding | undefined;
 };
@@ -27,9 +28,9 @@ type StripeSettingsFieldsProps = {
 /**
  * The fields of the connection. The key is a password field (a secret typed once),
  * whose hint says which account the key being typed reaches, and which account the
- * stored one does when the connector is on; connected through the Stripe App, it says
- * so, and that a key typed replaces it. The options say how invoices are built and
- * pushed.
+ * stored one does when the connector is on; connected through OAuth, it says so, in the
+ * edition's words where it has its own, and that a key typed replaces it. The options
+ * say how invoices are built and pushed.
  */
 export function StripeSettingsFields({
   credentialOnFile,
@@ -51,7 +52,7 @@ export function StripeSettingsFields({
       return t('Pages.Integrations.Connectors.Stripe.Settings.keyPlaceholder');
     }
     if (!settings.keyOnFile) {
-      return t('Pages.Integrations.Connectors.Stripe.Settings.appPlaceholder');
+      return t(stripeOAuthWordingKey('keyPlaceholder'));
     }
 
     return storedMode

@@ -57,9 +57,7 @@ function NotConnected({ children, description }: NotConnectedProps) {
         <CardHeader>
           <div className="flex items-center gap-2">
             <PlugZap className="size-5 text-muted-foreground" />
-            <CardTitle>
-              {t('Pages.Integrations.Connectors.Stripe.App.Callback.title')}
-            </CardTitle>
+            <CardTitle>{t('Cloud.StripeApp.Callback.title')}</CardTitle>
           </div>
           {description ? (
             <CardDescription>{description}</CardDescription>
@@ -77,7 +75,7 @@ function NotConnected({ children, description }: NotConnectedProps) {
                 replace
                 to="/integrations/connectors/$connectorId"
               >
-                {t('Pages.Integrations.Connectors.Stripe.App.Callback.back')}
+                {t('Cloud.StripeApp.Callback.back')}
               </Link>
             }
             role="link"
@@ -107,9 +105,7 @@ function Exchange({ onConnected, returned }: StripeAppCallbackProps) {
     const message = t('Pages.Integrations.Connectors.Stripe.Toast.connected');
     if (replacesKey) {
       toast.success(message, {
-        description: t(
-          'Pages.Integrations.Connectors.Stripe.App.Toast.deleteKey',
-        ),
+        description: t('Cloud.StripeApp.Toast.deleteKey'),
       });
     } else {
       toast.success(message);
@@ -123,11 +119,7 @@ function Exchange({ onConnected, returned }: StripeAppCallbackProps) {
 
   if (returned.outcome === 'declined') {
     return (
-      <NotConnected
-        description={t(
-          'Pages.Integrations.Connectors.Stripe.App.Callback.declined',
-        )}
-      />
+      <NotConnected description={t('Cloud.StripeApp.Callback.declined')} />
     );
   }
   if (exchange.failure) {
@@ -136,22 +128,14 @@ function Exchange({ onConnected, returned }: StripeAppCallbackProps) {
         <ProblemAlert error={exchange.failure} onRetry={exchange.retry} />
         {isRefusedAfterInstall(exchange.failure) ? (
           <p className="text-sm text-muted-foreground">
-            {t(
-              'Pages.Integrations.Connectors.Stripe.App.Callback.appInstalled',
-            )}
+            {t('Cloud.StripeApp.Callback.appInstalled')}
           </p>
         ) : null}
       </NotConnected>
     );
   }
 
-  return (
-    <RoutePending
-      message={t(
-        'Pages.Integrations.Connectors.Stripe.App.Callback.connecting',
-      )}
-    />
-  );
+  return <RoutePending message={t('Cloud.StripeApp.Callback.connecting')} />;
 }
 
 /**
@@ -170,11 +154,7 @@ export function StripeAppCallback(props: StripeAppCallbackProps) {
   const { isPending } = useBillingProvider('STRIPE');
 
   return isPending ? (
-    <RoutePending
-      message={t(
-        'Pages.Integrations.Connectors.Stripe.App.Callback.connecting',
-      )}
-    />
+    <RoutePending message={t('Cloud.StripeApp.Callback.connecting')} />
   ) : (
     <Exchange {...props} />
   );

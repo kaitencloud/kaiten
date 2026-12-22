@@ -60,8 +60,8 @@ describe('reading the settings of the Stripe connector', () => {
   });
 });
 
-describe('a connection made through the Stripe App', () => {
-  const app = stored({
+describe('a connection made through OAuth', () => {
+  const oauth = stored({
     autoFinalize: true,
     automaticTax: false,
     connectionKind: 'OAUTH',
@@ -71,23 +71,23 @@ describe('a connection made through the Stripe App', () => {
   });
 
   it('is read with the account and the mode the connector recorded, and no key', () => {
-    expect(readStripeSettings(app)).toMatchObject({
-      app: { accountId: 'acct_1Live', livemode: true },
+    expect(readStripeSettings(oauth)).toMatchObject({
+      oauth: { accountId: 'acct_1Live', livemode: true },
       keyOnFile: false,
     });
   });
 
-  it('is no app connection for a key, nor without the kind the connector writes', () => {
-    expect(readStripeSettings(stored({ stripeSecretKey: '***' })).app).toBe(
+  it('is no OAuth connection for a key, nor without the kind the connector writes', () => {
+    expect(readStripeSettings(stored({ stripeSecretKey: '***' })).oauth).toBe(
       undefined,
     );
     expect(
-      readStripeSettings(stored({ stripeAccountId: 'acct_1Live' })).app,
+      readStripeSettings(stored({ stripeAccountId: 'acct_1Live' })).oauth,
     ).toBe(undefined);
   });
 
   it('holds a credential while it works, and none once it is lost', () => {
-    const settings = readStripeSettings(app);
+    const settings = readStripeSettings(oauth);
 
     expect(hasCredentialOnFile(settings, false)).toBe(true);
     expect(hasCredentialOnFile(settings, true)).toBe(false);

@@ -11,6 +11,7 @@ it out. The console is built as the Cloud edition with
 ```txt
 app/ee/
 ├── edition.ts       # what the edition puts in the places the shared screens leave
+├── locales/         # the Cloud's own text (en, fr), under `Cloud.*`
 ├── routes/          # Cloud-only routes, merged into the shared route tree
 └── features/
     └── stripe-app/  # connecting Stripe through Kaiten's Stripe App
@@ -24,9 +25,15 @@ code never imports `app/ee`: it renders the places of `@/lib/edition`, which
 `edition.ts` fills. `pnpm run check:architecture` reads `app/src` only, so
 those rules are kept here by review.
 
-User-visible text goes through i18n like the rest of the console, in
-`app/src/lib/i18n/locales/en.ts` and `fr.ts`, which keeps both languages in
-step under `check:i18n-parity`.
+User-visible text goes through i18n like the rest of the console. Text only the
+Cloud shows lives here, in `locales/en.ts` and `fr.ts`, under the `Cloud` root
+(`Cloud.StripeApp.*`), so that a Community build ships none of it; the console
+merges it into the shared text when i18n starts (`@edition-locales`, see
+[an edition's own text](../docs/01-architecture/console-editions.md#an-editions-own-text)).
+A Cloud screen also reads the shared text (`Pages.Integrations.Connectors.Stripe.Mode.*`).
+`check:i18n-parity` keeps the two languages in step and refuses a root the
+shared locales use; `check:i18n-keys` checks the keys `ee/` uses against both
+texts, and those of `src/` against the shared text only.
 
 ## Stripe App (`features/stripe-app`)
 
@@ -39,6 +46,7 @@ change request is CR-003 of the billing specification; the API side is
 | --- | --- |
 | `stripeConnector.Connect` (`StripeAppConnect`) | Above the key on the Stripe connector's page: a card that connects through the app, in a test or a live account where the deployment offers both (`capabilities.providers[].oauth`). Recommended where Stripe is not connected; offered, with a secondary button, to replace a key that connects it. Nothing once the app connects Stripe, while it is lost, where no mode is offered, or for a session that may not write the settings. |
 | `stripeConnector.Reconnect` (`StripeAppReconnect`) | In the notice of a lost connection: connects again in the mode the lost connection reached. A refusal is a toast, since the button sits in a notice. |
+| `stripeConnector.oauthWording` | What the Stripe page says of a connection made through OAuth, which on Kaiten Cloud is the app's: the description of the connection, the key's placeholder, the toast once a key replaces it, the disconnect dialog and the notice once it is lost, in `Cloud.StripeApp.Connection.*`. The Community edition shows the page's own neutral words. |
 | `/integrations/connectors/stripe/callback` | Where Stripe sends the person back. With a `code` and a `state`, it exchanges them once, then opens the connector's page with a toast, which also asks to delete the key the app replaced. Without, the person declined, and nothing is sent. A refusal stays on the page in the API's words; a Stripe that could not be reached can be asked again with the same code, anything else starts again from the connector's page, and a refusal that came once Stripe accepted the code says the app stays installed. |
 
 The two operations, `POST /connectors/{connectorName}/oauth/authorization` and
@@ -79,7 +87,9 @@ flow runs only on a deployment the manifest lists.
 
 `features/stripe-app/utils/stripe-app-utils.test.ts` (the modes offered, what the
 app offers, what the redirect brought back),
-`components/stripe-app-connect.test.tsx` (the card and the reconnect action) and
+`components/stripe-app-connect.test.tsx` (the card and the reconnect action),
 `components/stripe-app-callback.test.tsx` (one exchange under `StrictMode`, the
-toasts, a decline, the refusals and a retry). Run them from `app/` with
+toasts, a decline, the refusals and a retry) and `edition.test.ts` (the words
+`oauthWording` gives, in English and French, as the page always said them).
+Run them from `app/` with
 `KAITEN_CONSOLE_EDITION=cloud pnpm exec vp test run --project=unit ee/`.

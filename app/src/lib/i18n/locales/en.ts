@@ -5148,36 +5148,8 @@ export default {
           Lost: {
             title: 'The connection to Stripe was lost',
             description:
-              'Kaiten’s access to your Stripe account stopped working: Stripe refused to renew it, as it does once the app is uninstalled or its access revoked, or the renewed access could not be saved. Nothing reaches Stripe until it is connected again, and invoices wait meanwhile.',
+              'Kaiten’s access to your Stripe account stopped working: Stripe refused to renew it, as it does once that access is revoked, or the renewed access could not be saved. Nothing reaches Stripe until it is connected again, and invoices wait meanwhile.',
             tile: 'Invoices wait until it is reconnected',
-          },
-          App: {
-            title: 'Connect with the Stripe App',
-            recommended: 'Recommended',
-            description:
-              'Choose your Stripe account and allow Kaiten’s access there: no key to create, paste or rotate. Kaiten’s app asks only for what invoicing needs.',
-            replaceTitle: 'Use the Stripe App instead of the key',
-            replaceDescription:
-              'The Stripe App replaces the restricted key: no key to keep or rotate. Once connected, delete the key in Stripe, which Kaiten cannot do.',
-            modeLabel: 'Account',
-            modeHint:
-              'An account in test mode charges nothing: a way to try invoicing out.',
-            connect: 'Connect with Stripe',
-            reconnect: 'Reconnect with Stripe',
-            Callback: {
-              breadcrumb: 'Connection',
-              connecting: 'Connecting Stripe…',
-              title: 'Stripe was not connected',
-              declined:
-                'You left Stripe without allowing Kaiten’s access. Nothing has changed.',
-              appInstalled:
-                'Kaiten’s app stays installed in that Stripe account: you can uninstall it from Stripe.',
-              back: 'Back to the Stripe connector',
-            },
-            Toast: {
-              deleteKey:
-                'Kaiten no longer uses the restricted key: delete it in Stripe, under Developers → API keys.',
-            },
           },
           Unavailable: {
             VAULT_NOT_CONFIGURED: {
@@ -5204,14 +5176,14 @@ export default {
             title: 'Connection',
             description:
               'The restricted key of your Stripe account, and how Kaiten builds and pushes invoices to it.',
-            descriptionApp:
-              'Connected through Kaiten’s Stripe App: how Kaiten builds and pushes invoices. A restricted key typed here replaces the app’s connection.',
-            appAccount: 'Account {{account}}',
+            descriptionOAuth:
+              'Connected through an authorization Stripe granted: how Kaiten builds and pushes invoices. A restricted key typed here replaces it.',
+            oauthAccount: 'Account {{account}}',
             readOnly:
               'You can read these settings and not change them: the connector is configured by someone who can write the settings of the organization.',
             connect: 'Connect Stripe',
             reconnect: 'Connect Stripe with the stored key',
-            reconnectApp: 'Connect Stripe with the stored authorization',
+            reconnectOAuth: 'Connect Stripe with the stored authorization',
             save: 'Save changes',
             keyLabel: 'Restricted API key',
             keyPlaceholder: 'rk_test_…',
@@ -5219,8 +5191,8 @@ export default {
               'Key set ({{mode}}) — enter a new key to replace it',
             keyOnFilePlaceholderNoMode:
               'Key set — enter a new key to replace it',
-            appPlaceholder:
-              'Stripe App authorization stored — enter a key to use it instead',
+            oauthPlaceholder:
+              'Stripe authorization stored — enter a key to use it instead',
             keyHint:
               'Create it in Stripe, under Developers → API keys. Kaiten stores it in Vault, checks it with a read-only call and never shows it again.',
             keyReaches: 'This key reaches a Stripe account in {{mode}}.',
@@ -5277,15 +5249,15 @@ export default {
             connected: 'Stripe connected.',
             saved: 'Stripe settings saved.',
             disconnected: 'Stripe disconnected.',
-            uninstallApp:
-              'Kaiten cannot take back the access its Stripe App was given: uninstall the app from your Stripe account.',
+            oauthReplaced:
+              'Kaiten cannot take back the access Stripe granted it: revoke it in your Stripe account.',
           },
           Disconnect: {
             title: 'Disconnect Stripe?',
             description:
               'Kaiten stops pushing invoices to Stripe and reading them back. The key stays stored, so that connecting again does not ask for it. Invoices already in Stripe are not touched.',
-            descriptionApp:
-              'Kaiten stops pushing invoices to Stripe and reading them back. Invoices already in Stripe are not touched. Kaiten cannot take back the access its app was given: uninstall the app from your Stripe account for that.',
+            descriptionOAuth:
+              'Kaiten stops pushing invoices to Stripe and reading them back. Invoices already in Stripe are not touched. Kaiten cannot take back the access Stripe granted it: revoke it in your Stripe account for that.',
             confirm: 'Disconnect',
             subscriptions_one:
               '{{count}} subscription that is not canceled is still collected through Stripe.',

@@ -31,6 +31,10 @@ const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 
 vi.mock('@/lib/auth-token', () => ({ getAuthToken }));
 vi.mock('sonner', () => ({ toast }));
+// The page as the Community edition shows it, whatever the edition the tests run
+// in: what an edition puts in its places is tested in stripe-connector-edition.test.tsx,
+// and the Cloud edition's own screens under app/ee.
+vi.mock('@/lib/edition', () => import('@/lib/edition/community'));
 
 useBillingTexts();
 
@@ -534,10 +538,10 @@ describe('disconnecting Stripe', () => {
 });
 
 /**
- * What the connector stores of a connection made through Kaiten's Stripe App: no
- * key, and the account it reaches, which the connector writes itself.
+ * What the connector stores of a connection made through OAuth: no key, and the
+ * account it reaches, which the connector writes itself.
  */
-const storedApp = (
+const storedOAuth = (
   settings: Record<string, unknown> = {},
 ): ConnectorSettings => ({
   configured: true,
@@ -553,18 +557,21 @@ const storedApp = (
   },
 });
 
-// What follows holds in either edition: what the Cloud edition adds to the page
-// (the Stripe App's own way to connect) is tested with it, under app/ee.
-describe('a connection made through the Stripe App (Kaiten Cloud)', () => {
+// In the page's own words, which name no edition: an edition's words for such a
+// connection are tested in stripe-connector-edition.test.tsx.
+describe('a connection made through OAuth', () => {
   it('names the account and saves the options with no key asked for', async () => {
     standing('appConnected');
     const saves = serveSaves();
-    renderWithClient(<StripeConnectorDetail stripeSettings={storedApp()} />);
+    renderWithClient(<StripeConnectorDetail stripeSettings={storedOAuth()} />);
 
     expect(await screen.findByText('Account acct_1Test')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Connected through an authorization Stripe granted/),
+    ).toBeInTheDocument();
     expect(await keyField()).toHaveAttribute(
       'placeholder',
-      'Stripe App authorization stored — enter a key to use it instead',
+      'Stripe authorization stored — enter a key to use it instead',
     );
     await userEvent.click(
       await screen.findByLabelText('Compute tax automatically'),
@@ -582,10 +589,10 @@ describe('a connection made through the Stripe App (Kaiten Cloud)', () => {
     );
   });
 
-  it('is replaced by a key typed over it, and asks to uninstall the app, which Kaiten cannot', async () => {
+  it('is replaced by a key typed over it, and asks to revoke the access in Stripe, which Kaiten cannot', async () => {
     standing('appConnected');
     const saves = serveSaves();
-    renderWithClient(<StripeConnectorDetail stripeSettings={storedApp()} />);
+    renderWithClient(<StripeConnectorDetail stripeSettings={storedOAuth()} />);
 
     await typeKey('rk_test_key');
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -598,7 +605,7 @@ describe('a connection made through the Stripe App (Kaiten Cloud)', () => {
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith('Stripe settings saved.', {
         description:
-          'Kaiten cannot take back the access its Stripe App was given: uninstall the app from your Stripe account.',
+          'Kaiten cannot take back the access Stripe granted it: revoke it in your Stripe account.',
       }),
     );
   });
@@ -606,7 +613,7 @@ describe('a connection made through the Stripe App (Kaiten Cloud)', () => {
   it('connects again with the authorization it still holds, without asking for a key', async () => {
     standing('appOffered');
     const saves = serveSaves();
-    renderWithClient(<StripeConnectorDetail stripeSettings={storedApp()} />);
+    renderWithClient(<StripeConnectorDetail stripeSettings={storedOAuth()} />);
 
     const reconnect = await screen.findByRole('button', {
       name: 'Connect Stripe with the stored authorization',
@@ -618,16 +625,16 @@ describe('a connection made through the Stripe App (Kaiten Cloud)', () => {
     expect(saves[0]?.body.settings).not.toHaveProperty('stripeSecretKey');
   });
 
-  it('says, as it disconnects, that only uninstalling the app takes its access away', async () => {
+  it('says, as it disconnects, that only the Stripe account can take its access away', async () => {
     standing('appConnected');
-    renderWithClient(<StripeConnectorDetail stripeSettings={storedApp()} />);
+    renderWithClient(<StripeConnectorDetail stripeSettings={storedOAuth()} />);
 
     await userEvent.click(
       await screen.findByRole('button', { name: 'Disconnect' }),
     );
 
     expect(await screen.findByRole('alertdialog')).toHaveTextContent(
-      'uninstall the app from your Stripe account for that',
+      'revoke it in your Stripe account for that',
     );
   });
 });
@@ -635,7 +642,7 @@ describe('a connection made through the Stripe App (Kaiten Cloud)', () => {
 describe('a lost connection', () => {
   it('says it is lost and that invoices wait, and asks for a key to connect with one', async () => {
     standing('appLost');
-    renderWithClient(<StripeConnectorDetail stripeSettings={storedApp()} />);
+    renderWithClient(<StripeConnectorDetail stripeSettings={storedOAuth()} />);
 
     const notice = await screen.findByTestId('stripe-lost');
     expect(notice).toHaveTextContent('The connection to Stripe was lost');
@@ -653,7 +660,7 @@ describe('a lost connection', () => {
 
   it('can be disconnected, and has no account to open in Stripe', async () => {
     standing('appLost');
-    renderWithClient(<StripeConnectorDetail stripeSettings={storedApp()} />);
+    renderWithClient(<StripeConnectorDetail stripeSettings={storedOAuth()} />);
 
     expect(
       await screen.findByRole('button', { name: 'Disconnect' }),

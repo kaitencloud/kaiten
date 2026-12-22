@@ -20,11 +20,11 @@ type StripeConnectorDetailProps = {
  * once connected, the way out. The standing is read from the billing capabilities,
  * which list Stripe with whether it is available, connected, and which account it
  * reaches; the settings are the connector's own and say whether a key is on file, or
- * the Stripe App connected it. The route loads the capabilities before the page
- * opens, so the standing is known on arrival.
+ * an OAuth authorization connected it. The route loads the capabilities before the
+ * page opens, so the standing is known on arrival.
  *
- * The edition may offer another way to connect, above the key: Kaiten Cloud offers
- * its Stripe App there.
+ * The edition may offer another way to connect, above the key, and say in its own
+ * words what the page says of a connection made through OAuth (`@/lib/edition`).
  */
 export function StripeConnectorDetail({
   stripeSettings,
@@ -43,7 +43,7 @@ export function StripeConnectorDetail({
       <StripeHeader
         mayDisconnect={mayDisconnect}
         standing={standing}
-        throughApp={settings.app !== undefined}
+        throughOAuth={settings.oauth !== undefined}
       />
       {/* The page scrolls here. Where nothing in it can be focused (a connector that
           cannot be connected), a keyboard reaches the rest only by focusing the region. */}
@@ -54,7 +54,7 @@ export function StripeConnectorDetail({
         tabIndex={0}
       >
         <StripeStandingNotice
-          livemode={settings.app?.livemode}
+          livemode={settings.oauth?.livemode}
           standing={standing}
         />
         <Connect />

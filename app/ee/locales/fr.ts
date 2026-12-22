@@ -1,0 +1,45 @@
+// The Cloud edition's own text (fr): the same keys as ./en.ts.
+export default {
+  Cloud: {
+    StripeApp: {
+      title: 'Connecter avec l’app Stripe',
+      recommended: 'Recommandé',
+      description:
+        'Choisissez votre compte Stripe et autorisez-y l’accès de Kaiten : aucune clé à créer, à coller ni à renouveler. L’app de Kaiten ne demande que ce dont la facturation a besoin.',
+      replaceTitle: 'Utiliser l’app Stripe plutôt que la clé',
+      replaceDescription:
+        'L’app Stripe remplace la clé restreinte : plus de clé à conserver ni à renouveler. Une fois connecté, supprimez la clé dans Stripe, ce que Kaiten ne peut pas faire.',
+      modeLabel: 'Compte',
+      modeHint:
+        'Un compte en mode test n’encaisse rien : de quoi essayer la facturation.',
+      connect: 'Connecter avec Stripe',
+      reconnect: 'Reconnecter avec Stripe',
+      Callback: {
+        breadcrumb: 'Connexion',
+        connecting: 'Connexion de Stripe…',
+        title: 'Stripe n’a pas été connecté',
+        declined:
+          'Vous avez quitté Stripe sans autoriser l’accès de Kaiten. Rien n’a changé.',
+        appInstalled:
+          'L’app de Kaiten reste installée sur ce compte Stripe : vous pouvez la désinstaller depuis Stripe.',
+        back: 'Retour au connecteur Stripe',
+      },
+      Toast: {
+        deleteKey:
+          'Kaiten n’utilise plus la clé restreinte : supprimez-la dans Stripe, sous Développeurs → Clés API.',
+      },
+      Connection: {
+        settingsDescription:
+          'Connecté par l’app Stripe de Kaiten : la façon dont Kaiten construit et envoie les factures. Une clé restreinte saisie ici remplace la connexion de l’app.',
+        keyPlaceholder:
+          'Autorisation de l’app Stripe enregistrée — saisissez une clé pour l’utiliser à la place',
+        keyReplaced:
+          'Kaiten ne peut pas reprendre l’accès donné à son app Stripe : désinstallez l’app de votre compte Stripe.',
+        disconnectDescription:
+          'Kaiten cesse d’envoyer les factures à Stripe et de les relire. Les factures déjà dans Stripe ne sont pas touchées. Kaiten ne peut pas reprendre l’accès donné à son app : désinstallez l’app de votre compte Stripe pour cela.',
+        lostDescription:
+          'L’accès de Kaiten à votre compte Stripe ne fonctionne plus : Stripe a refusé de le renouveler, comme il le fait quand l’app est désinstallée ou son accès révoqué, ou l’accès renouvelé n’a pas pu être enregistré. Rien n’atteint Stripe tant qu’il n’est pas reconnecté, et les factures attendent d’ici là.',
+      },
+    },
+  },
+} as const;

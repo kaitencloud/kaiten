@@ -296,9 +296,9 @@ export function createDevMockConfig({
     ).serializeForMsw(),
     billing: billing.serializeForMsw(),
     connectors: new ConnectorAppModel({
-      // Saved with a restricted key of a test account, or through Kaiten Cloud's
-      // Stripe App, and active: what routes to Stripe (Acme US) keeps it from
-      // being disconnected.
+      // Saved with a restricted key of a test account, or through OAuth, and
+      // active: what routes to Stripe (Acme US) keeps it from being
+      // disconnected.
       stripe: storedStripeConnection(stripe),
       syncedRecords: syncedWithAttio(world),
     }).serializeForMsw(),

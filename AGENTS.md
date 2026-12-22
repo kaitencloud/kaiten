@@ -110,7 +110,8 @@ Regenerate them instead; the hooks in `.claude/settings.json` and
 
 - Write documentation, code comments and commit messages in English.
 - User-visible text goes through i18n: add each key to both
-  `app/src/lib/i18n/locales/en.ts` and `fr.ts` (`pnpm run check:i18n-parity`,
+  `app/src/lib/i18n/locales/en.ts` and `fr.ts` or, for text only the Cloud
+  edition shows, `app/ee/locales/en.ts` and `fr.ts` (`pnpm run check:i18n-parity`,
   `pnpm run check:i18n-keys`).
 - Verify that a command exists (`package.json` scripts, `Taskfile.yml`) before
   you write it into a doc or a skill.

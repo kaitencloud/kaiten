@@ -2,22 +2,22 @@ import type { ConnectorSettings } from '@/api-client';
 import { STRIPE_SETTING_DEFAULTS, type StripeTaxBehavior } from '../constants';
 
 /**
- * A connection made through Kaiten's Stripe App, which Kaiten Cloud offers: no key is
- * stored, the authorization Stripe granted is. The connector records which account it
- * reaches, and in which mode.
+ * A connection made through OAuth, which an edition may offer: no key is stored, the
+ * authorization Stripe granted is. The connector records which account it reaches, and
+ * in which mode.
  */
-export type StripeAppConnection = {
+export type StripeOAuthConnection = {
   accountId: string | undefined;
   livemode: boolean | undefined;
 };
 
 /**
  * What the connector stores of Stripe, as the page reads it: the options, and how it
- * is connected (a key on file, or the Stripe App).
+ * is connected (a key on file, or OAuth).
  */
 export type StripeSettings = {
-  /** Present when it was connected through the Stripe App rather than with a key. */
-  app: StripeAppConnection | undefined;
+  /** Present when it was connected through OAuth rather than with a key. */
+  oauth: StripeOAuthConnection | undefined;
   autoFinalize: boolean;
   automaticTax: boolean;
   /** The API never returns the key: it says whether there is one (`***`). */
@@ -29,13 +29,13 @@ const isTaxBehavior = (value: unknown): value is StripeTaxBehavior =>
   value === 'EXCLUSIVE' || value === 'INCLUSIVE';
 
 /**
- * The Stripe App connection the settings record. The connector writes
+ * The OAuth connection the settings record. The connector writes
  * `connectionKind`, `stripeAccountId` and `livemode` itself (a write never sets
  * them), and only for such a connection.
  */
-function readAppConnection(
+function readOAuthConnection(
   settings: Record<string, unknown>,
-): StripeAppConnection | undefined {
+): StripeOAuthConnection | undefined {
   const { connectionKind, livemode, stripeAccountId } = settings;
   if (connectionKind !== 'OAUTH') {
     return undefined;
@@ -56,7 +56,7 @@ export function readStripeSettings(
   const { autoFinalize, automaticTax, stripeSecretKey, taxBehavior } = settings;
 
   return {
-    app: readAppConnection(settings),
+    oauth: readOAuthConnection(settings),
     autoFinalize:
       typeof autoFinalize === 'boolean'
         ? autoFinalize
@@ -74,15 +74,15 @@ export function readStripeSettings(
 
 /**
  * Whether the connector holds what connects Stripe, so that a save with no key
- * typed keeps it: a key, or the Stripe App's authorization while it still works. A
- * lost connection holds nothing that works, and only a key, or connecting through
- * the app again, connects it.
+ * typed keeps it: a key, or the OAuth authorization while it still works. A lost
+ * connection holds nothing that works, and only a key, or connecting through OAuth
+ * again, connects it.
  */
 export function hasCredentialOnFile(
   settings: StripeSettings,
   lost: boolean,
 ): boolean {
-  return settings.keyOnFile || (settings.app !== undefined && !lost);
+  return settings.keyOnFile || (settings.oauth !== undefined && !lost);
 }
 
 /**
