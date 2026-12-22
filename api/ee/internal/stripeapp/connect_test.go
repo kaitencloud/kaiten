@@ -71,15 +71,33 @@ type memConnections struct {
 	// failUpsert fails the record's write: the database failing once Stripe
 	// accepted the code.
 	failUpsert bool
+
+	// refreshLocks is the token store's ledger whose organization locks
+	// LockRefresh takes, until the transaction ends.
+	refreshLocks *memLedger
+	held         []*sync.Mutex
+	lockCalls    int
+	lockErr      error
+	// lockRequested, when set, hears each LockRefresh before it waits.
+	lockRequested chan struct{}
 }
 
 func newConnections() *memConnections {
-	return &memConnections{states: map[string]authState{}, records: map[uuid.UUID]oauthRecord{}, others: map[string]bool{}}
+	return &memConnections{
+		states: map[string]authState{}, records: map[uuid.UUID]oauthRecord{}, others: map[string]bool{},
+		refreshLocks: newLedger(),
+	}
 }
 
 func (m *memConnections) Transact(ctx context.Context, fn func(context.Context) error) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	defer func() {
+		for _, lock := range m.held {
+			lock.Unlock()
+		}
+		m.held = nil
+	}()
 	states, records, connected := maps.Clone(m.states), maps.Clone(m.records), m.connected
 	if err := fn(ctx); err != nil {
 		m.states, m.records, m.connected = states, records, connected
@@ -109,6 +127,23 @@ func (m *memConnections) SpendState(_ context.Context, digest []byte, now time.T
 		s.UsedAt = &now
 	}
 	m.states[hex.EncodeToString(digest)] = s
+	return nil
+}
+
+func (m *memConnections) LockRefresh(_ context.Context, org uuid.UUID, _ string) error {
+	m.lockCalls++
+	if m.lockRequested != nil {
+		select {
+		case m.lockRequested <- struct{}{}:
+		default:
+		}
+	}
+	if m.lockErr != nil {
+		return m.lockErr
+	}
+	lock, _ := m.refreshLocks.locks.LoadOrStore(org, &sync.Mutex{})
+	lock.(*sync.Mutex).Lock()
+	m.held = append(m.held, lock.(*sync.Mutex))
 	return nil
 }
 
@@ -356,6 +391,7 @@ func TestExchangeConnects(t *testing.T) {
 	require.Equal(t, "ek_test_1", f.core.verified[0].AccessToken, "the credential is checked with the new token, before anything is stored")
 	require.Equal(t, []map[string]any{f.settings.stored}, f.core.activated)
 	require.Zero(t, f.connections.connected, "activating announces it")
+	require.Equal(t, 1, f.connections.lockCalls, "the grant is stored under the refresh lock")
 
 	_, err = f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
 	c, _ := apiCode(t, err)
@@ -669,6 +705,73 @@ func TestExchangeRefusedAtActivationPutsBackWhatItWrote(t *testing.T) {
 		c, _ := apiCode(t, err)
 		require.Equal(t, "ExchangeConnectorAuthorization.StateInvalid", c, "the state is not exchanged twice")
 	})
+}
+
+// A refresh of the previous grant in flight when a new exchange stores its
+// own: the exchange waits for the refresh lock, so the pair it writes is the
+// one kept, not the refreshed one the refresh would write after it.
+func TestAnExchangeWaitsForARefreshInFlight(t *testing.T) {
+	f := newConnectFixture(t)
+	org := f.cl.OrganizationID()
+	f.connections.records[org] = oauthRecord{AccountID: "acct_1"}
+	f.stripe.codes["ac_new"] = grant{AccessToken: "ek_test_App", RefreshToken: "rt_App", StripeUserID: "acct_1", Livemode: false}
+	f.vault.sets[org] = tokenSet{AccessToken: "ek_test_0", RefreshToken: "rt_0", AccessTokenExpiresAt: f.now} // expired
+	ledger := newLedger()
+	ledger.records[org] = record{Livemode: false}
+	f.connections.refreshLocks = ledger
+	f.connections.lockRequested = make(chan struct{}, 1)
+	inFlight, release := make(chan struct{}), make(chan struct{})
+	refreshServer := &tokenServer{valid: "rt_0", onRefresh: func() { close(inFlight); <-release }}
+	server := httptest.NewServer(refreshServer)
+	t.Cleanup(server.Close)
+	tokens := &Tokens{
+		cfg: f.connector.cfg, ledger: ledger, vault: f.vault, api: oauthAPI{base: server.URL, client: server.Client()},
+		now: func() time.Time { return f.now }, sleep: func(time.Duration) {}, timeout: 5 * time.Second,
+	}
+	state := f.authorize(t)
+
+	refreshed := make(chan error, 1)
+	go func() {
+		_, err := tokens.AccessToken(t.Context(), org)
+		refreshed <- err
+	}()
+	<-inFlight
+	exchanged := make(chan error, 1)
+	go func() {
+		_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_new", state)
+		exchanged <- err
+	}()
+	select {
+	case <-f.connections.lockRequested:
+	case err := <-exchanged:
+		exchanged <- err // done without waiting: the assertions below say what it cost
+	}
+	close(release)
+
+	require.NoError(t, <-refreshed)
+	require.NoError(t, <-exchanged)
+	require.Equal(t, tokenSet{AccessToken: "ek_test_App", RefreshToken: "rt_App", AccessTokenExpiresAt: f.now.Add(accessTokenLifetime)},
+		f.vault.sets[org], "the new grant's pair is kept")
+}
+
+// The refresh lock not obtained in time: Stripe spent the code, the state
+// is left as it was, and nothing is stored.
+func TestExchangeWithoutTheRefreshLock(t *testing.T) {
+	f := newConnectFixture(t)
+	state := f.authorize(t)
+	f.connections.lockErr = errLockTimeout
+	before := maps.Clone(f.settings.stored)
+
+	_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+
+	c, status := apiCode(t, err)
+	require.Equal(t, "ExchangeConnectorAuthorization.StorageUnavailable", c)
+	require.Equal(t, http.StatusServiceUnavailable, status)
+	require.Equal(t, 1, f.stripe.exchanges)
+	require.False(t, f.vault.stored(f.cl.OrganizationID()))
+	require.Equal(t, before, f.settings.stored)
+	require.Empty(t, f.connections.records)
+	require.Empty(t, f.core.activated)
 }
 
 func TestExchangeEndsALoss(t *testing.T) {

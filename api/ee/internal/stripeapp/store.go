@@ -84,21 +84,45 @@ func (l *pgLedger) Record(ctx context.Context, organizationID uuid.UUID) (record
 // connector) for fn, waiting at most the lock timeout.
 func (l *pgLedger) Locked(ctx context.Context, organizationID uuid.UUID, fn func(ctx context.Context) error) error {
 	err := l.uof.Transact(ctx, func(ctx context.Context) error {
-		tx := l.uof.DBTX(ctx)
-		if _, err := tx.Exec(ctx, `SELECT set_config('lock_timeout', $1, true)`, fmt.Sprintf("%dms", l.lockTimeout.Milliseconds())); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
-			organizationID.String()+":"+l.connector+":oauth"); err != nil {
+		if err := lockRefresh(ctx, l.uof.DBTX(ctx), organizationID, l.connector, l.lockTimeout); err != nil {
 			return err
 		}
 		return fn(ctx)
 	})
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "55P03" { // lock_not_available
+	if isLockTimeout(err) {
 		return errLockTimeout
 	}
 	return err
+}
+
+// lockRefresh takes the refresh lock of an organization's connection to a
+// connector in tx, held until the transaction ends, waiting at most timeout:
+// errLockTimeout past it, which aborts the transaction. The refresh and the
+// exchange both take it, so neither writes a pair over the other's. The
+// transaction's lock_timeout is put back once the lock is held.
+func lockRefresh(ctx context.Context, tx uow.DBTX, organizationID uuid.UUID, connector string, timeout time.Duration) error {
+	var previous string
+	if err := tx.QueryRow(ctx, `SELECT current_setting('lock_timeout')`).Scan(&previous); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `SELECT set_config('lock_timeout', $1, true)`, fmt.Sprintf("%dms", timeout.Milliseconds())); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, organizationID.String()+":"+connector+":oauth")
+	if isLockTimeout(err) {
+		return errLockTimeout
+	}
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `SELECT set_config('lock_timeout', $1, true)`, previous)
+	return err
+}
+
+// isLockTimeout is PostgreSQL's lock_not_available.
+func isLockTimeout(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "55P03"
 }
 
 // MarkLost writes LOST and, when this call made the transition, the

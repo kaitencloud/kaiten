@@ -26,7 +26,7 @@ import (
 
 // NewConnector is the Stripe connector's OAuth connection on Core's database,
 // Vault and the Core facade bound at startup (Bind). timeout bounds each call
-// to Stripe.
+// to Stripe and the wait for the refresh lock.
 func NewConnector(cfg Config, pool *pgxpool.Pool, vaultBasePath string, timeout time.Duration) *Connector {
 	if timeout <= 0 {
 		timeout = defaultTimeout
@@ -34,7 +34,7 @@ func NewConnector(cfg Config, pool *pgxpool.Pool, vaultBasePath string, timeout 
 	uof := uow.NewUnitOfWork(pool)
 	c := &Connector{
 		cfg:         cfg,
-		connections: &pgConnections{uof: uof, outbox: outbox.NewScopedRepository(uof)},
+		connections: &pgConnections{uof: uof, outbox: outbox.NewScopedRepository(uof), lockTimeout: timeout},
 		settings:    vaultSettings{store: connectorsettings.NewStore(vaultBasePath)},
 		vault:       &vaultTokens{basePath: vaultBasePath, connector: stripeConnector},
 		api:         oauthAPI{base: cfg.apiBase(), client: &http.Client{Timeout: timeout}},
@@ -99,6 +99,8 @@ func (v vaultSettings) Delete(ctx context.Context, org uuid.UUID, connector stri
 type pgConnections struct {
 	uof    *uow.UnitOfWork
 	outbox *outbox.ScopedRepository
+	// lockTimeout bounds the wait for the refresh lock.
+	lockTimeout time.Duration
 }
 
 func (p *pgConnections) q(ctx context.Context) *connectorsdb.Queries {
@@ -111,6 +113,15 @@ func timestamp(t time.Time) pgtype.Timestamptz {
 
 func (p *pgConnections) Transact(ctx context.Context, fn func(ctx context.Context) error) error {
 	return p.uof.Transact(ctx, fn)
+}
+
+// LockRefresh takes the token store's refresh lock on the organization's
+// connection, until the transaction ends (lockRefresh).
+func (p *pgConnections) LockRefresh(ctx context.Context, org uuid.UUID, connector string) error {
+	if !uow.InTransaction(ctx) {
+		return errors.New("stripe app: the refresh lock is taken inside a transaction")
+	}
+	return lockRefresh(ctx, p.uof.DBTX(ctx), org, connector, p.lockTimeout)
 }
 
 func (p *pgConnections) CreateState(ctx context.Context, s authState, now time.Time) error {

@@ -207,3 +207,30 @@ func TestARefreshOutlivesItsCallerOnCoreDatabase(t *testing.T) {
 		"the lock went with the transaction")
 	require.NoError(t, pool.Ping(t.Context()))
 }
+
+// The exchange takes the refresh's own lock, in its transaction: a refresh
+// of the organization waits for it, another organization's does not, and the
+// transaction's lock_timeout is its own again once the lock is held.
+func TestTheExchangeHoldsTheRefreshLock(t *testing.T) {
+	pool, org := coreDatabase(t)
+	uof := uow.NewUnitOfWork(pool)
+	connections := &pgConnections{uof: uof, outbox: outbox.NewScopedRepository(uof), lockTimeout: 2 * time.Second}
+	impatient := ledgerOn(pool, 200*time.Millisecond)
+	noop := func(context.Context) error { return nil }
+
+	require.NoError(t, connections.Transact(t.Context(), func(ctx context.Context) error {
+		_, err := uof.DBTX(ctx).Exec(ctx, `SET LOCAL lock_timeout = '7s'`)
+		require.NoError(t, err)
+		require.NoError(t, connections.LockRefresh(ctx, org, connectorstripe.Name))
+
+		var setting string
+		require.NoError(t, uof.DBTX(ctx).QueryRow(ctx, `SHOW lock_timeout`).Scan(&setting))
+		require.Equal(t, "7s", setting, "the exchange's later statements keep their own")
+		require.ErrorIs(t, impatient.Locked(t.Context(), org, noop), errLockTimeout, "a refresh waits for the exchange")
+		require.NoError(t, impatient.Locked(t.Context(), uuid.New(), noop), "another organization is not held")
+		return nil
+	}))
+
+	require.NoError(t, impatient.Locked(t.Context(), org, noop), "free once the exchange committed")
+	require.Error(t, connections.LockRefresh(t.Context(), org, connectorstripe.Name), "only inside a transaction")
+}
