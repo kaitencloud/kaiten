@@ -75,7 +75,7 @@ export function FeatureFlagGeneralCard({
   const fieldProps = { featureFlag, onSaveFields };
 
   return (
-    <DetailCard>
+    <DetailCard className="xl:col-span-2">
       <DetailCard.Header>
         <DetailCard.Title>
           {t('Pages.FeatureFlags.Detail.Overview.general.title')}

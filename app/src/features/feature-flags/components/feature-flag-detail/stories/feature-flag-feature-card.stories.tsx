@@ -75,8 +75,8 @@ export const OneFeature: Story = {
     await expect(unlink).toBeVisible();
     await expect(canvas.queryByRole('link', { name: 'Link to a feature' })).toBeNull();
 
-    // One group in a card as wide as the page: the role is on the line of the stage, and "Unlink"
-    // on the line of the name, close to it.
+    // One group, in a card as wide as the page where the Overview has one column: the role is on the
+    // line of the stage, and "Unlink" on the line of the name, close to it.
     const row = link.closest('li') as HTMLElement;
     const stage = (row.querySelector('[data-stage]') as HTMLElement).getBoundingClientRect();
     const role = canvas

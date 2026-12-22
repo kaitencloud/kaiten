@@ -114,10 +114,11 @@ function FeatureOfFlagCard({ flagId, flagSlug }: CardProps) {
         <div
           {...keepFocus}
           aria-label={t('Pages.FeatureFlags.Detail.Overview.feature.title')}
-          // The card is as wide as the page and holds one row: its action stays close to the name.
+          // Below the width where the Overview has columns, the card is as wide as the page and holds
+          // one row: its action stays close to the name.
           className={cn(
             'outline-none',
-            linked.features.length > 0 && 'max-w-md',
+            linked.features.length > 0 && 'max-xl:max-w-md',
           )}
           role="group"
           tabIndex={-1}

@@ -31,14 +31,17 @@ export function FeatureFlagDetailOverviewTab() {
 
   return (
     <div className="space-y-4">
-      <FeatureFlagGeneralCard onSaveFields={onSaveFields} />
-
-      <FeatureFlagBetaCard
-        featureFlag={featureFlag}
-        onSaveFields={onSaveFields}
-      />
-
-      <FeatureFlagFeatureCard featureFlag={featureFlag} />
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
+        <FeatureFlagGeneralCard onSaveFields={onSaveFields} />
+        {/* Two short cards stack in the third column, beside the long one. */}
+        <div className="grid grid-cols-1 gap-4">
+          <FeatureFlagFeatureCard featureFlag={featureFlag} />
+          <FeatureFlagBetaCard
+            featureFlag={featureFlag}
+            onSaveFields={onSaveFields}
+          />
+        </div>
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
