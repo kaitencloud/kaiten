@@ -12,6 +12,27 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteLostOrganizationConnectorOAuth = `-- name: DeleteLostOrganizationConnectorOAuth :exec
+DELETE FROM organization_connector_oauth
+WHERE organization_id = $1
+  AND connector_name = $2
+  AND status = 'LOST'
+`
+
+type DeleteLostOrganizationConnectorOAuthParams struct {
+	OrganizationID uuid.UUID `json:"organization_id"`
+	ConnectorName  string    `json:"connector_name"`
+}
+
+// The same record, only when it is LOST, for a token store that could not
+// take the refresh lock: no refresh makes a LOST record ACTIVE again, and an
+// exchange that does holds the lock, so its row, ACTIVE once it commits, is
+// left alone.
+func (q *Queries) DeleteLostOrganizationConnectorOAuth(ctx context.Context, arg DeleteLostOrganizationConnectorOAuthParams) error {
+	_, err := q.db.Exec(ctx, deleteLostOrganizationConnectorOAuth, arg.OrganizationID, arg.ConnectorName)
+	return err
+}
+
 const deleteOrganizationConnectorOAuth = `-- name: DeleteOrganizationConnectorOAuth :exec
 DELETE FROM organization_connector_oauth
 WHERE organization_id = $1
@@ -25,8 +46,11 @@ type DeleteOrganizationConnectorOAuthParams struct {
 
 // The record of an OAuth connection the connector's settings no longer
 // describe (CR-003 §6): a key replaced it, or the settings were deleted. The
-// Cloud edition's token store deletes it once the tokens are gone, so that a
-// record left by a failure marks what is still to forget.
+// Cloud edition's token store deletes it under the refresh lock, whether or
+// not Vault deletes the tokens: the record is never for a key, and a LOST one
+// left under a key would keep the organization's invoices out of the push
+// batch. Tokens left behind are forgotten at the next write or deletion of
+// the settings, record or not.
 func (q *Queries) DeleteOrganizationConnectorOAuth(ctx context.Context, arg DeleteOrganizationConnectorOAuthParams) error {
 	_, err := q.db.Exec(ctx, deleteOrganizationConnectorOAuth, arg.OrganizationID, arg.ConnectorName)
 	return err

@@ -58,6 +58,9 @@ type ledger interface {
 	MarkLost(ctx context.Context, organizationID uuid.UUID, reason string) error
 	// Delete deletes the record, in the transaction Locked runs.
 	Delete(ctx context.Context, organizationID uuid.UUID) error
+	// DeleteLost deletes the record when it is LOST, outside the lock: for
+	// a Forget that could not take it.
+	DeleteLost(ctx context.Context, organizationID uuid.UUID) error
 }
 
 // tokenVault is where the token set is kept.
@@ -88,7 +91,7 @@ type tokenVault interface {
 //     gone before the refresh is sent sends nothing.
 //   - A connection the settings no longer describe is forgotten: its tokens
 //     and its record are deleted when a key replaces it or the settings are
-//     deleted (CR-003 §6).
+//     deleted (CR-003 §6), the record even when Vault keeps the tokens.
 type Tokens struct {
 	cfg    Config
 	ledger ledger
@@ -132,19 +135,41 @@ func (t *Tokens) Renew(ctx context.Context, organizationID uuid.UUID, rejected s
 	return t.refresh(ctx, organizationID, rec, rejected)
 }
 
-// Forget implements stripe.OAuthTokens. Under the refresh lock, so that no
-// refresh writes the tokens back, the tokens go first and the record last: a
-// failure leaves the record, and the next settings write or deletion forgets
-// again. The tokens are deleted even without a record: a failed exchange puts
-// back the token set it replaced, and leaves its own behind only when that
-// put-back failed too.
+// Forget implements stripe.OAuthTokens, under the refresh lock, so that no
+// refresh writes the tokens back.
+//
+// The record goes first, and commits whatever Vault answers for the tokens:
+// the record is never for a key, and a LOST one left under the key that
+// replaced the connection would keep the organization's invoices out of the
+// push batch, while the key works. The tokens left by a Vault failure,
+// which is answered, are inert without a record (a call reads the
+// connection as lost before it reads them), and are deleted at the next
+// settings write or deletion: Forget deletes the tokens even without a
+// record, as also for those of a failed exchange whose put-back failed.
+//
+// The lock not obtained in time, a LOST record is deleted all the same,
+// outside it: no refresh makes it ACTIVE again, and an exchange that does
+// holds the lock, so its row is ACTIVE by the time the deletion reads it.
 func (t *Tokens) Forget(ctx context.Context, organizationID uuid.UUID) error {
-	return t.ledger.Locked(ctx, organizationID, func(ctx context.Context) error {
-		if err := t.vault.Delete(ctx, organizationID); err != nil {
-			return fmt.Errorf("stripe app: delete the OAuth tokens: %w", err)
+	var tokensErr error
+	err := t.ledger.Locked(ctx, organizationID, func(ctx context.Context) error {
+		if err := t.ledger.Delete(ctx, organizationID); err != nil {
+			return err
 		}
-		return t.ledger.Delete(ctx, organizationID)
+		if err := t.vault.Delete(ctx, organizationID); err != nil {
+			tokensErr = fmt.Errorf("stripe app: delete the OAuth tokens: %w", err)
+		}
+		return nil
 	})
+	if errors.Is(err, errLockTimeout) {
+		if lostErr := t.ledger.DeleteLost(ctx, organizationID); lostErr != nil {
+			return errors.Join(err, fmt.Errorf("stripe app: delete a lost connection's record: %w", lostErr))
+		}
+	}
+	if err != nil {
+		return err
+	}
+	return tokensErr
 }
 
 // active is the organization's record, when its connection is usable.

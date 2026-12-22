@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
@@ -160,7 +161,7 @@ func TestLedgerOnCoreDatabase(t *testing.T) {
 		require.ErrorIs(t, err, failure)
 		_, found, err := l.Record(ctx, org)
 		require.NoError(t, err)
-		require.True(t, found, "what is still to forget stays marked")
+		require.True(t, found, "a deletion rolled back is not one")
 
 		for range 2 {
 			require.NoError(t, l.Locked(ctx, org, func(ctx context.Context) error { return l.Delete(ctx, org) }))
@@ -233,4 +234,112 @@ func TestTheExchangeHoldsTheRefreshLock(t *testing.T) {
 
 	require.NoError(t, impatient.Locked(t.Context(), org, noop), "free once the exchange committed")
 	require.Error(t, connections.LockRefresh(t.Context(), org, connectorstripe.Name), "only inside a transaction")
+}
+
+// Forget on Core's database, for a key stored over a lost connection: the
+// LOST record goes even when Vault keeps the tokens, and when the lock is not
+// obtained in time, while the record an exchange holding the lock makes
+// ACTIVE meanwhile stays.
+func TestForgetOnCoreDatabase(t *testing.T) {
+	pool, org := coreDatabase(t)
+	ctx := t.Context()
+	exec := func(t *testing.T, query string) {
+		t.Helper()
+		_, err := pool.Exec(ctx, query, org)
+		require.NoError(t, err)
+	}
+	lost := func(t *testing.T) {
+		t.Helper()
+		exec(t, `INSERT INTO organization_connector_oauth (organization_id, connector_name, external_account_id, livemode, status, lost_at, lost_reason)
+		         VALUES ($1, 'kaiten.integration.billing.stripe', 'acct_1', true, 'LOST', now(), 'REFRESH_REFUSED')
+		         ON CONFLICT (organization_id, connector_name)
+		         DO UPDATE SET status = 'LOST', lost_at = now(), lost_reason = 'REFRESH_REFUSED'`)
+	}
+	status := func(t *testing.T) string {
+		t.Helper()
+		var s string
+		err := pool.QueryRow(ctx, `SELECT status FROM organization_connector_oauth WHERE organization_id = $1`, org).Scan(&s)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ""
+		}
+		require.NoError(t, err)
+		return s
+	}
+	tokensOn := func(lockTimeout time.Duration, vault *memVault) *Tokens {
+		return &Tokens{ledger: ledgerOn(pool, lockTimeout), vault: vault, now: time.Now, sleep: func(time.Duration) {}, timeout: time.Second}
+	}
+	withTokens := func() *memVault {
+		return &memVault{sets: map[uuid.UUID]tokenSet{org: {AccessToken: "ek_live_0", RefreshToken: "rt_0"}}}
+	}
+
+	t.Run("Vault keeping the tokens, the record goes", func(t *testing.T) {
+		lost(t)
+		vault := withTokens()
+		vault.failDelete = true
+
+		err := tokensOn(2*time.Second, vault).Forget(ctx, org)
+
+		require.ErrorContains(t, err, "delete the OAuth tokens")
+		require.Empty(t, status(t), "no record holds the organization's invoices back")
+		require.True(t, vault.stored(org))
+	})
+
+	t.Run("without the lock, a lost record goes", func(t *testing.T) {
+		lost(t)
+		held, release := make(chan struct{}), make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			err := ledgerOn(pool, 2*time.Second).Locked(ctx, org, func(context.Context) error {
+				close(held)
+				<-release
+				return nil
+			})
+			require.NoError(t, err)
+		})
+		<-held
+		vault := withTokens()
+
+		err := tokensOn(200*time.Millisecond, vault).Forget(ctx, org)
+		close(release)
+		wg.Wait()
+
+		require.ErrorIs(t, err, errLockTimeout)
+		require.Empty(t, status(t))
+		require.True(t, vault.stored(org), "the tokens wait for a forget that has the lock")
+	})
+
+	t.Run("without the lock, the record an exchange makes ACTIVE stays", func(t *testing.T) {
+		lost(t)
+		uof := uow.NewUnitOfWork(pool)
+		connections := &pgConnections{uof: uof, outbox: outbox.NewScopedRepository(uof), lockTimeout: 2 * time.Second}
+		held, release := make(chan struct{}), make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			err := connections.Transact(ctx, func(ctx context.Context) error {
+				if err := connections.LockRefresh(ctx, org, connectorstripe.Name); err != nil {
+					return err
+				}
+				_, err := uof.DBTX(ctx).Exec(ctx, `UPDATE organization_connector_oauth SET status = 'ACTIVE', lost_at = NULL, lost_reason = NULL
+				                                   WHERE organization_id = $1`, org)
+				close(held)
+				<-release
+				return err
+			})
+			require.NoError(t, err)
+		})
+		<-held
+		forgot := make(chan error, 1)
+		go func() { forgot <- tokensOn(200*time.Millisecond, withTokens()).Forget(ctx, org) }()
+		// The deletion waits for the exchange's row once the lock timed out.
+		require.Eventually(t, func() bool {
+			var waiting int
+			err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_locks WHERE NOT granted AND locktype = 'transactionid'`).Scan(&waiting)
+			return err == nil && waiting > 0
+		}, 5*time.Second, 20*time.Millisecond)
+		close(release)
+		wg.Wait()
+
+		require.ErrorIs(t, <-forgot, errLockTimeout)
+		require.Equal(t, "ACTIVE", status(t), "the new connection stays")
+	})
 }

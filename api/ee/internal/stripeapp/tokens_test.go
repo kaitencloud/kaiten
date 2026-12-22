@@ -26,6 +26,9 @@ type memLedger struct {
 	records map[uuid.UUID]record
 	losses  map[uuid.UUID][]string // the reasons announced, once per loss
 	fail    error
+	// lockErr is answered by Locked, which then runs nothing: the lock not
+	// obtained in time.
+	lockErr error
 }
 
 func newLedger() *memLedger {
@@ -40,6 +43,9 @@ func (l *memLedger) Record(_ context.Context, org uuid.UUID) (record, bool, erro
 }
 
 func (l *memLedger) Locked(ctx context.Context, org uuid.UUID, fn func(context.Context) error) error {
+	if l.lockErr != nil {
+		return l.lockErr
+	}
 	lock, _ := l.locks.LoadOrStore(org, &sync.Mutex{})
 	lock.(*sync.Mutex).Lock()
 	defer lock.(*sync.Mutex).Unlock()
@@ -66,6 +72,15 @@ func (l *memLedger) Delete(_ context.Context, org uuid.UUID) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.records, org)
+	return nil
+}
+
+func (l *memLedger) DeleteLost(_ context.Context, org uuid.UUID) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.records[org].Lost {
+		delete(l.records, org)
+	}
 	return nil
 }
 
@@ -545,20 +560,59 @@ func TestForgetDeletesTokensWithoutARecord(t *testing.T) {
 	require.False(t, f.vault.stored(f.org))
 }
 
-// The record goes last: a forget that failed leaves it, and the next one
-// deletes both.
-func TestAFailedForgetKeepsTheRecord(t *testing.T) {
-	f := newFixture(t)
-	f.vault.failDelete = true
+// The record goes whatever Vault answers: a LOST record left under the key
+// that replaced the connection would keep the organization's invoices out of
+// the push batch. The failure is answered, and the next forget deletes the
+// tokens, record or not.
+func TestAForgetWhoseTokensStayStillDeletesTheRecord(t *testing.T) {
+	for name, rec := range map[string]record{"active": {}, "lost": {Lost: true}} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.ledger.records[f.org] = rec
+			f.vault.failDelete = true
 
-	require.Error(t, f.tokens.Forget(t.Context(), f.org))
-	require.Contains(t, f.ledger.records, f.org)
-	require.True(t, f.vault.stored(f.org))
+			err := f.tokens.Forget(t.Context(), f.org)
 
-	f.vault.failDelete = false
-	require.NoError(t, f.tokens.Forget(t.Context(), f.org))
-	require.False(t, f.vault.stored(f.org))
-	require.NotContains(t, f.ledger.records, f.org)
+			require.ErrorContains(t, err, "delete the OAuth tokens")
+			require.NotContains(t, f.ledger.records, f.org, "the record goes all the same")
+			require.True(t, f.vault.stored(f.org))
+			_, err = f.tokens.AccessToken(t.Context(), f.org)
+			_, c := code(t, err)
+			require.Equal(t, provider.CodeConnectionLost, c, "the tokens left are not used")
+			require.Zero(t, f.stripe.refreshes)
+
+			f.vault.failDelete = false
+			require.NoError(t, f.tokens.Forget(t.Context(), f.org))
+			require.False(t, f.vault.stored(f.org))
+		})
+	}
+}
+
+// The lock not obtained in time: a LOST record goes all the same, which no
+// refresh makes ACTIVE again; an ACTIVE one, which a refresh or an exchange
+// holding the lock may be using, stays for the next forget, and so do the
+// tokens. The lock's failure is answered.
+func TestAForgetWithoutTheLock(t *testing.T) {
+	for name, tc := range map[string]struct {
+		rec  record
+		kept bool
+	}{
+		"a lost record goes":     {rec: record{Lost: true}, kept: false},
+		"an active record stays": {rec: record{}, kept: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.ledger.records[f.org] = tc.rec
+			f.ledger.lockErr = errLockTimeout
+
+			err := f.tokens.Forget(t.Context(), f.org)
+
+			require.ErrorIs(t, err, errLockTimeout)
+			_, found := f.ledger.records[f.org]
+			require.Equal(t, tc.kept, found)
+			require.True(t, f.vault.stored(f.org), "the tokens are deleted under the lock only")
+		})
+	}
 }
 
 // Forget waits for a refresh holding the lock, so the pair the refresh saves
