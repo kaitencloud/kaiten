@@ -2,7 +2,9 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../_support/app-test';
 import { startInLanguage } from '../_support/language';
 import { installBillingAppMocks } from '../_support/mocks/install-billing-app-mocks';
+import { installConnectorAppMocks } from '../_support/mocks/install-connector-app-mocks';
 import { installDashboardAppMocks } from '../_support/mocks/install-dashboard-app-mocks';
+import { ConnectorAppModel } from '../_support/model/connector-app-model';
 import { SESSION_SCOPES, signInWithScopes } from '../_support/session-scopes';
 import {
   createDashboardBillingModel,
@@ -73,6 +75,28 @@ test.describe('dashboard billing', () => {
       .click();
 
     await expect(page).toHaveURL(/\/invoices\?view=overdue$/);
+  });
+
+  test('says first that the connection to the payment provider was lost, and leads to its connector', async ({
+    page,
+  }) => {
+    await installDashboardAppMocks(page, createDashboardReadModel());
+    await installBillingAppMocks(page, createDashboardBillingModel('appLost'));
+    await installConnectorAppMocks(page, new ConnectorAppModel());
+    await page.goto('/dashboard?view=billing');
+
+    const first = page
+      .getByTestId('dashboard-attention')
+      .getByRole('listitem')
+      .first();
+    await expect(first).toContainText('The connection to Stripe was lost');
+    await expect(first).toContainText(
+      'Nothing reaches Stripe until it is connected again, and invoices wait meanwhile',
+    );
+    await expect(tab(page, /^Billing 4$/)).toBeVisible();
+    await first.getByRole('link', { name: 'Connector' }).click();
+
+    await expect(page).toHaveURL(/\/integrations\/connectors\/stripe$/);
   });
 
   test('the count of a tab is the total of its card, what customers owe included', async ({

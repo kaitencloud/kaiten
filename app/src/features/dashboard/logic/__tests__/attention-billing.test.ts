@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import en from '@/lib/i18n/locales/en';
 import { healthWith, syncedStripe } from '@/test-fixtures/billing-health-fixtures';
+import { stripeProvider } from '../../../../../e2e/app/_support/model/billing-capabilities';
 import { billingQuietChecks, buildBillingAttention } from '../attention';
 import { t } from './summary-fixtures';
 
@@ -91,6 +92,68 @@ describe('the billing attention', () => {
       expect(checks).toHaveProperty(id);
       expect(lines.billing).toHaveProperty(`${id}_one`);
       expect(lines.billing).toHaveProperty(`${id}_other`);
+    });
+  });
+
+  describe('a payment provider whose connection was lost', () => {
+    const quiet = healthWith({ providerSync: [syncedStripe()] });
+
+    it('comes first, as a failure, with the way to its connector', () => {
+      const [lost, ...rest] = buildBillingAttention(EVERYTHING, t, 'en', {
+        mayOpenConnector: true,
+        providers: [stripeProvider('appLost')],
+      });
+
+      expect(lost).toEqual({
+        action: {
+          label: 'Pages.Dashboard.attention.lines.billing.actions.connector',
+          to: '/integrations/connectors/stripe',
+        },
+        count: 1,
+        detail:
+          'Pages.Dashboard.attention.lines.billing.connection.lostDetail {"provider":"Features.Billing.ProviderKind.STRIPE"}',
+        id: 'billing-lost-STRIPE',
+        title:
+          'Pages.Dashboard.attention.lines.billing.connection.lost {"provider":"Features.Billing.ProviderKind.STRIPE"}',
+        tone: 'destructive',
+      });
+      expect(rest.map(({ id }) => id)).toEqual(
+        buildBillingAttention(EVERYTHING, t, 'en').map(({ id }) => id),
+      );
+    });
+
+    it('leads nowhere for a session that may not open the connector', () => {
+      const [lost] = buildBillingAttention(quiet, t, 'en', {
+        providers: [stripeProvider('appLost')],
+      });
+
+      expect(lost).toMatchObject({ id: 'billing-lost-STRIPE' });
+      expect(lost?.action).toBeUndefined();
+    });
+
+    it('says nothing of a provider connected, or one that can be', () => {
+      for (const standing of [
+        'connected',
+        'appConnected',
+        'available',
+        'notEntitled',
+      ] as const) {
+        expect(
+          buildBillingAttention(quiet, t, 'en', {
+            mayOpenConnector: true,
+            providers: [stripeProvider(standing)],
+          }),
+        ).toEqual([]);
+      }
+    });
+
+    // The keys are put together at run time, which check:i18n-keys does not read.
+    it('has its words', () => {
+      const { billing } = en.Pages.Dashboard.attention.lines;
+
+      expect(billing.connection.lost).toContain('{{provider}}');
+      expect(billing.connection.lostDetail).toContain('{{provider}}');
+      expect(billing.actions.connector).toBe('Connector');
     });
   });
 });

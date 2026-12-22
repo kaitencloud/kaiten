@@ -760,6 +760,11 @@ export default {
               '{{count}} invoices differ from what the payment provider has',
             closeBacklog_one: '{{count}} period ended and has not closed',
             closeBacklog_other: '{{count}} periods ended and have not closed',
+            connection: {
+              lost: 'The connection to {{provider}} was lost',
+              lostDetail:
+                'Nothing reaches {{provider}} until it is connected again, and invoices wait meanwhile',
+            },
             sync: {
               failing: 'The sync with {{provider}} is failing',
               partial: 'The last sync with {{provider}} left invoices behind',
@@ -784,6 +789,7 @@ export default {
               invoices: 'Invoices',
               instances: 'Instances',
               settings: 'Settings',
+              connector: 'Connector',
             },
           },
         },

@@ -3,7 +3,9 @@ import { Gauge } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   billingHealthQueryOptions,
+  useBillingCapabilities,
   useBillingScreenOffered,
+  useCanPerform,
 } from '@/domains/billing';
 import {
   dashboardSummaryQueryOptions,
@@ -68,8 +70,17 @@ export function DashboardPage({
     ...billingHealthQueryOptions,
     enabled: billingOffered,
   });
+  // A payment provider whose connection was lost is told on Billing, with the way
+  // to its connector for a session that may open it.
+  const { capabilities } = useBillingCapabilities();
+  const mayOpenConnector = useCanPerform('connector.settings.read');
   const lines = {
-    billing: health.data ? buildBillingAttention(health.data, t, locale) : [],
+    billing: health.data
+      ? buildBillingAttention(health.data, t, locale, {
+          mayOpenConnector,
+          providers: capabilities?.providers,
+        })
+      : [],
     customers: buildCustomersAttention(summary, t, locale, health.data),
     integration: buildIntegrationAttention(summary, t, locale),
     offer: buildOfferAttention(summary, t, locale),

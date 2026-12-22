@@ -257,6 +257,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
   ['dashboard/createDashboardReadModel', createDashboardReadModel],
   ['dashboard/createCalmDashboardModel', createCalmDashboardModel],
   ['dashboard/createDashboardBillingModel', createDashboardBillingModel],
+  [
+    "dashboard/createDashboardBillingModel('appLost')",
+    () => createDashboardBillingModel('appLost'),
+  ],
   ['dashboard/createDashboardFlagsModel', createDashboardFlagsModel],
   ['dashboard/createEmptyDashboardModel', createEmptyDashboardModel],
   [
