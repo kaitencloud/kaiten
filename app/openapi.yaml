@@ -38965,7 +38965,7 @@ webhooks:
         - billing
   com.kaiten.billing_provider.v1.connection_lost:
     post:
-      description: "Triggered when an organization's OAuth connection to a payment provider stops working (Kaiten Cloud): nothing is pushed to the provider or read from it until the organization connects it again. The connector stays activated."
+      description: "Triggered when an organization's OAuth connection to a payment provider stops working, where the deployment offers one: nothing is pushed to the provider or read from it until the organization connects it again. The connector stays activated."
       operationId: onBillingProviderConnectionLost
       requestBody:
         content:

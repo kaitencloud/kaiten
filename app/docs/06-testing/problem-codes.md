@@ -45,7 +45,7 @@ When the check fails, the mock or the test is wrong, not the file: answer with t
 
 ## Codes of the Cloud edition
 
-The three files list no code of the Cloud edition (`api/ee`), and nothing generates one that does. The generator reads Core's module, and Core names no Cloud operation: a Core rule that an edition reuses outside Core's own routes answers a refusal with no code (`connectorhooks.CredentialRefusal`, for the credential an OAuth exchange brings), which the edition answers under its own operation. The Cloud console's tests stand in for those calls with `vi.mock` rather than Mock Service Worker, so the check never meets their codes. The list is in [`app/ee/README.md`](../../ee/README.md#problem-codes), and its source of truth in the tests of `api/ee/internal/stripeapp`.
+The three files list no code of the Cloud edition (`api/ee`), and nothing generates one that does. The generator reads Core's module, and Core names no Cloud operation: a Core rule that an edition reuses outside Core's own routes answers a refusal with no code (`connectorhooks.CredentialRefusal`, for the credential an OAuth exchange brings), which the edition answers under its own operation. The Cloud console's tests stand in for those calls with `vi.mock` rather than Mock Service Worker, so the check never meets their codes. The list is in `app/ee/README.md` (Problem codes), which only the Cloud source carries, and its source of truth in the tests of `api/ee/internal/stripeapp`.
 
 ## A code the API does not know, on purpose
 
