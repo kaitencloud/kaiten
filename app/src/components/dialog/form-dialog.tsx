@@ -28,11 +28,6 @@ export interface FormDialogProps {
    * whose first decision is not its first field names the control that is.
    */
   initialFocus?: ComponentProps<typeof DialogContent>['initialFocus'];
-  /**
-   * What takes the focus when the dialog closes: the control that opened it by default. A dialog
-   * whose opener may be gone by then names the control that stays.
-   */
-  finalFocus?: ComponentProps<typeof DialogContent>['finalFocus'];
 }
 
 /**
@@ -63,7 +58,6 @@ function Root({
   className,
   disablePointerDismissal,
   initialFocus,
-  finalFocus,
 }: FormDialogProps) {
   return (
     <Dialog
@@ -73,7 +67,6 @@ function Root({
     >
       <DialogContent
         className={cn('flex max-h-[90vh] flex-col sm:max-w-lg', className)}
-        finalFocus={finalFocus}
         initialFocus={initialFocus}
       >
         {children}
