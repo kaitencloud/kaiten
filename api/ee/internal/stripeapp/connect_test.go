@@ -780,8 +780,9 @@ func TestAnExchangeWaitsForARefreshInFlight(t *testing.T) {
 		f.vault.sets[org], "the new grant's pair is kept")
 }
 
-// The refresh lock not obtained in time: Stripe spent the code, the state
-// is left as it was, and nothing is stored.
+// The refresh lock not obtained in time: the code is not sent, nothing is
+// stored, and the state and the code are left usable, so the console's
+// retry of the same code and state connects.
 func TestExchangeWithoutTheRefreshLock(t *testing.T) {
 	f := newConnectFixture(t)
 	state := f.authorize(t)
@@ -793,11 +794,20 @@ func TestExchangeWithoutTheRefreshLock(t *testing.T) {
 	c, status := apiCode(t, err)
 	require.Equal(t, "ExchangeConnectorAuthorization.StorageUnavailable", c)
 	require.Equal(t, http.StatusServiceUnavailable, status)
-	require.Equal(t, 1, f.stripe.exchanges)
+	require.Zero(t, f.stripe.exchanges, "the code is not spent")
 	require.False(t, f.vault.stored(f.cl.OrganizationID()))
 	require.Equal(t, before, f.settings.stored)
 	require.Empty(t, f.connections.records)
 	require.Empty(t, f.core.activated)
+	require.Nil(t, f.connections.states[hex.EncodeToString(digest(state))].UsedAt, "the state is not spent")
+
+	f.connections.lockErr = nil
+	got, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+
+	require.NoError(t, err, "the retry of the same code and state connects")
+	require.True(t, got.Activated)
+	require.Equal(t, oauthRecord{AccountID: "acct_1"}, f.connections.records[f.cl.OrganizationID()])
+	require.Equal(t, 1, f.stripe.exchanges)
 }
 
 func TestExchangeEndsALoss(t *testing.T) {
