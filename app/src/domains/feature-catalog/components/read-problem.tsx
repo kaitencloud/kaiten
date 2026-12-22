@@ -51,7 +51,8 @@ export function ReadProblemAlert({ error, titleKey }: ReadProblemAlertProps) {
   return (
     <Alert variant="destructive">
       <TriangleAlert />
-      <AlertTitle>{t(titleKey)}</AlertTitle>
+      {/* The alert can be narrow, as in the row of a card on a phone: its title wraps. */}
+      <AlertTitle className="line-clamp-none">{t(titleKey)}</AlertTitle>
       <AlertDescription>
         <p>{text}</p>
       </AlertDescription>
