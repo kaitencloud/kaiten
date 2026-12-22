@@ -64,6 +64,27 @@ function renderLinked(
 }
 
 describe('the Features linked to a flag or an entitlement', () => {
+  it('draws under each Feature what a screen that manages the link hands on', async () => {
+    serve([CHECKOUT, EXPORTS]);
+    renderWithScopes(
+      <LinkedFeatures
+        emptyText={EMPTY}
+        filter={{ flag: 'checkout-gate' }}
+        needsScopeText={NEEDS_SCOPE}
+      >
+        {(feature) => <button type="button">Unlink {feature.name}</button>}
+      </LinkedFeatures>,
+    );
+
+    const link = await screen.findByRole('link', { name: 'Report exports' });
+    expect(
+      within(link.closest('li') as HTMLElement).getByRole('button', {
+        name: 'Unlink Report exports',
+      }),
+    ).toBeVisible();
+    expect(screen.getAllByRole('button')).toHaveLength(2);
+  });
+
   it('names a Feature as a link to its page, with the badge of its stage', async () => {
     serve([CHECKOUT]);
     renderLinked();

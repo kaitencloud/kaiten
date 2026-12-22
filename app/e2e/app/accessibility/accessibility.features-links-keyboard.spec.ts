@@ -4,6 +4,7 @@ import { expectFocusTrapped } from '../_support/assertions/focus';
 import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
 import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
 import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
+import { FlagFeatureLinkDriver } from '../_support/drivers/flag-feature-link.driver';
 import { LinkedFeaturesCardDriver } from '../_support/drivers/linked-features-card.driver';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
 import { updateMswMocks } from '../_support/mocks/install-app-mocks';
@@ -26,7 +27,8 @@ import { LONG_LINKS_FEATURE } from '../feature-catalog/feature-catalog.links-lon
 // each row goes away: back on the control that opened it. When that control is gone, the link to a
 // dialog that had the last object there was to link leaves the focus on the title of the page, as
 // every dialog that is a route does, and a row that was unlinked leaves it on the link of the
-// card, or on the switch of the ended links, which the card always has.
+// card, or on the switch of the ended links, which the card always has. The same from the page of a
+// flag, for the one Feature it serves.
 
 test.use({ locale: 'en-US', timezoneId: 'UTC' });
 
@@ -461,5 +463,84 @@ test.describe('the Features of an entitlement, from the keyboard alone', () => {
     await expect(card.moreButton()).toHaveCount(0);
     // The sixth row is the first the button added.
     await expect(card.rows().nth(5).getByRole('link')).toBeFocused();
+  });
+});
+
+test.describe('the Feature of a flag, from the keyboard alone', () => {
+  test('links a Feature with a role, changes the role and unlinks, with the focus where it belongs after each', async ({
+    page,
+  }) => {
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    await page.goto('/feature-flags/dark-theme-toggle');
+    const card = new FlagFeatureLinkDriver(page);
+    const writes = recordWrites(page, FLAG_LINKS);
+
+    await card.linkButton().focus();
+    await page.keyboard.press('Enter');
+    await expect(card.featureField()).toBeFocused();
+    await expectFocusTrapped(page, card.linkDialog());
+    await card.featureField().focus();
+    await page.keyboard.press('Enter');
+    await expect(card.searchField()).toBeFocused();
+    await page.keyboard.type('bulk');
+    await expect(page.getByRole('option')).toHaveCount(1);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(card.featureField()).toContainText('Bulk import');
+    // The list closes and gives the focus back to its field before the next stop is asked for.
+    await expect(card.featureField()).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(card.roleSelect()).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.getByRole('option', { name: 'Gating', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(card.roleSelect()).toContainText('Gating');
+    await expect(card.roleSelect()).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(
+      card.linkDialog().getByRole('button', { name: 'Cancel' }),
+    ).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(card.submitLinkButton()).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expectToast(page, 'Linked to Bulk import');
+    await expect(card.linkDialog()).toHaveCount(0);
+    // The link that opened the dialog is gone, so the focus is on the title of the page.
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+
+    await card.roleTrigger('Dark theme toggle').focus();
+    await page.keyboard.press('Enter');
+    const editor = card.inline().editor('Edit the role of Dark theme toggle');
+    await editor
+      .getByRole('group')
+      .getByRole('button', { name: 'Rollout', exact: true })
+      .focus();
+    await page.keyboard.press('Enter');
+    await expect(editor).toBeHidden();
+    await expect(card.roleTrigger('Dark theme toggle')).toHaveText('Rollout');
+    await expect(card.roleTrigger('Dark theme toggle')).toBeFocused();
+
+    await card.unlinkButton('Bulk import').focus();
+    await page.keyboard.press('Enter');
+    await expect(card.cancelUnlinkButton('Bulk import')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(card.unlinkDialog('Bulk import')).toBeHidden();
+    await expect(card.unlinkButton('Bulk import')).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(card.cancelUnlinkButton('Bulk import')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(card.confirmUnlinkButton('Bulk import')).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expectToast(page, 'Unlinked from Bulk import');
+    // The row that had the focus is gone: it is on the link that offers another Feature.
+    await expect(card.linkButton()).toBeFocused();
+    expect(writes.map(({ method }) => method)).toEqual([
+      'PUT',
+      'PUT',
+      'DELETE',
+    ]);
   });
 });

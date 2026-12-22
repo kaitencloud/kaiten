@@ -78,6 +78,7 @@ import { Route as CustomersNewIndexRouteImport } from './routes/customers/new/in
 import { Route as FeatureFlagsFeatureFlagSlugIndexRouteImport } from './routes/feature-flags/$featureFlagSlug/index'
 import { Route as FeatureFlagsFeatureFlagSlugAuditTrailRouteImport } from './routes/feature-flags/$featureFlagSlug/audit-trail'
 import { Route as FeatureFlagsFeatureFlagSlugEvaluationRouteImport } from './routes/feature-flags/$featureFlagSlug/evaluation'
+import { Route as FeatureFlagsFeatureFlagSlugLinkFeatureRouteImport } from './routes/feature-flags/$featureFlagSlug/link-feature'
 import { Route as FeatureFlagsFeatureFlagSlugTargetingRouteImport } from './routes/feature-flags/$featureFlagSlug/targeting'
 import { Route as FeatureFlagsFeatureFlagSlugVariantsRouteImport } from './routes/feature-flags/$featureFlagSlug/variants'
 import { Route as FeatureFlagsNewIndexRouteImport } from './routes/feature-flags/new/index'
@@ -524,6 +525,12 @@ const FeatureFlagsFeatureFlagSlugEvaluationRoute =
   FeatureFlagsFeatureFlagSlugEvaluationRouteImport.update({
     id: '/evaluation',
     path: '/evaluation',
+    getParentRoute: () => FeatureFlagsFeatureFlagSlugRouteRoute,
+  } as any)
+const FeatureFlagsFeatureFlagSlugLinkFeatureRoute =
+  FeatureFlagsFeatureFlagSlugLinkFeatureRouteImport.update({
+    id: '/link-feature',
+    path: '/link-feature',
     getParentRoute: () => FeatureFlagsFeatureFlagSlugRouteRoute,
   } as any)
 const FeatureFlagsFeatureFlagSlugTargetingRoute =
@@ -1049,6 +1056,7 @@ export interface FileRoutesByFullPath {
   '/customers/$customerSlug/overview': typeof CustomersCustomerSlugOverviewRoute
   '/feature-flags/$featureFlagSlug/audit-trail': typeof FeatureFlagsFeatureFlagSlugAuditTrailRoute
   '/feature-flags/$featureFlagSlug/evaluation': typeof FeatureFlagsFeatureFlagSlugEvaluationRoute
+  '/feature-flags/$featureFlagSlug/link-feature': typeof FeatureFlagsFeatureFlagSlugLinkFeatureRoute
   '/feature-flags/$featureFlagSlug/targeting': typeof FeatureFlagsFeatureFlagSlugTargetingRoute
   '/feature-flags/$featureFlagSlug/variants': typeof FeatureFlagsFeatureFlagSlugVariantsRoute
   '/integrations/connectors/$connectorId': typeof IntegrationsConnectorsConnectorIdRoute
@@ -1173,6 +1181,7 @@ export interface FileRoutesByTo {
   '/customers/$customerSlug/overview': typeof CustomersCustomerSlugOverviewRoute
   '/feature-flags/$featureFlagSlug/audit-trail': typeof FeatureFlagsFeatureFlagSlugAuditTrailRoute
   '/feature-flags/$featureFlagSlug/evaluation': typeof FeatureFlagsFeatureFlagSlugEvaluationRoute
+  '/feature-flags/$featureFlagSlug/link-feature': typeof FeatureFlagsFeatureFlagSlugLinkFeatureRoute
   '/feature-flags/$featureFlagSlug/targeting': typeof FeatureFlagsFeatureFlagSlugTargetingRoute
   '/feature-flags/$featureFlagSlug/variants': typeof FeatureFlagsFeatureFlagSlugVariantsRoute
   '/integrations/connectors/$connectorId': typeof IntegrationsConnectorsConnectorIdRoute
@@ -1322,6 +1331,7 @@ export interface FileRoutesById {
   '/customers/$customerSlug/overview': typeof CustomersCustomerSlugOverviewRoute
   '/feature-flags/$featureFlagSlug/audit-trail': typeof FeatureFlagsFeatureFlagSlugAuditTrailRoute
   '/feature-flags/$featureFlagSlug/evaluation': typeof FeatureFlagsFeatureFlagSlugEvaluationRoute
+  '/feature-flags/$featureFlagSlug/link-feature': typeof FeatureFlagsFeatureFlagSlugLinkFeatureRoute
   '/feature-flags/$featureFlagSlug/targeting': typeof FeatureFlagsFeatureFlagSlugTargetingRoute
   '/feature-flags/$featureFlagSlug/variants': typeof FeatureFlagsFeatureFlagSlugVariantsRoute
   '/integrations/connectors/$connectorId': typeof IntegrationsConnectorsConnectorIdRoute
@@ -1473,6 +1483,7 @@ export interface FileRouteTypes {
     | '/customers/$customerSlug/overview'
     | '/feature-flags/$featureFlagSlug/audit-trail'
     | '/feature-flags/$featureFlagSlug/evaluation'
+    | '/feature-flags/$featureFlagSlug/link-feature'
     | '/feature-flags/$featureFlagSlug/targeting'
     | '/feature-flags/$featureFlagSlug/variants'
     | '/integrations/connectors/$connectorId'
@@ -1597,6 +1608,7 @@ export interface FileRouteTypes {
     | '/customers/$customerSlug/overview'
     | '/feature-flags/$featureFlagSlug/audit-trail'
     | '/feature-flags/$featureFlagSlug/evaluation'
+    | '/feature-flags/$featureFlagSlug/link-feature'
     | '/feature-flags/$featureFlagSlug/targeting'
     | '/feature-flags/$featureFlagSlug/variants'
     | '/integrations/connectors/$connectorId'
@@ -1745,6 +1757,7 @@ export interface FileRouteTypes {
     | '/customers/$customerSlug/overview'
     | '/feature-flags/$featureFlagSlug/audit-trail'
     | '/feature-flags/$featureFlagSlug/evaluation'
+    | '/feature-flags/$featureFlagSlug/link-feature'
     | '/feature-flags/$featureFlagSlug/targeting'
     | '/feature-flags/$featureFlagSlug/variants'
     | '/integrations/connectors/$connectorId'
@@ -2364,6 +2377,13 @@ declare module '@tanstack/react-router' {
       path: '/evaluation'
       fullPath: '/feature-flags/$featureFlagSlug/evaluation'
       preLoaderRoute: typeof FeatureFlagsFeatureFlagSlugEvaluationRouteImport
+      parentRoute: typeof FeatureFlagsFeatureFlagSlugRouteRoute
+    }
+    '/feature-flags/$featureFlagSlug/link-feature': {
+      id: '/feature-flags/$featureFlagSlug/link-feature'
+      path: '/link-feature'
+      fullPath: '/feature-flags/$featureFlagSlug/link-feature'
+      preLoaderRoute: typeof FeatureFlagsFeatureFlagSlugLinkFeatureRouteImport
       parentRoute: typeof FeatureFlagsFeatureFlagSlugRouteRoute
     }
     '/feature-flags/$featureFlagSlug/targeting': {
@@ -3383,6 +3403,7 @@ const CatalogVouchersRouteRouteWithChildren =
 interface FeatureFlagsFeatureFlagSlugRouteRouteChildren {
   FeatureFlagsFeatureFlagSlugAuditTrailRoute: typeof FeatureFlagsFeatureFlagSlugAuditTrailRoute
   FeatureFlagsFeatureFlagSlugEvaluationRoute: typeof FeatureFlagsFeatureFlagSlugEvaluationRoute
+  FeatureFlagsFeatureFlagSlugLinkFeatureRoute: typeof FeatureFlagsFeatureFlagSlugLinkFeatureRoute
   FeatureFlagsFeatureFlagSlugTargetingRoute: typeof FeatureFlagsFeatureFlagSlugTargetingRoute
   FeatureFlagsFeatureFlagSlugVariantsRoute: typeof FeatureFlagsFeatureFlagSlugVariantsRoute
   FeatureFlagsFeatureFlagSlugIndexRoute: typeof FeatureFlagsFeatureFlagSlugIndexRoute
@@ -3394,6 +3415,8 @@ const FeatureFlagsFeatureFlagSlugRouteRouteChildren: FeatureFlagsFeatureFlagSlug
       FeatureFlagsFeatureFlagSlugAuditTrailRoute,
     FeatureFlagsFeatureFlagSlugEvaluationRoute:
       FeatureFlagsFeatureFlagSlugEvaluationRoute,
+    FeatureFlagsFeatureFlagSlugLinkFeatureRoute:
+      FeatureFlagsFeatureFlagSlugLinkFeatureRoute,
     FeatureFlagsFeatureFlagSlugTargetingRoute:
       FeatureFlagsFeatureFlagSlugTargetingRoute,
     FeatureFlagsFeatureFlagSlugVariantsRoute:

@@ -10,6 +10,7 @@ import {
   roleBodyOf,
   useLinkFeatureFlag,
   useLinkRefusalSentence,
+  isOutdatedLinkRefusal,
 } from '@/domains/feature-catalog';
 import { useAppForm } from '@/hooks/form';
 import { useSingleFlight } from '@/hooks/use-single-flight';
@@ -24,7 +25,6 @@ import {
   FLAG_LINK_REFUSAL_FIELDS,
   FLAG_NOT_FOUND,
 } from '../utils/feature-flag-link-refusals';
-import { isOutdatedLinkRefusal } from '../utils/outdated-link-refusal';
 
 type UseLinkFeatureFlagFormOptions = {
   featureSlug: string;

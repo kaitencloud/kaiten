@@ -40,14 +40,14 @@ export const LINKED_FEATURES_WORDS: Record<
 /**
  * The card that shows the Features linked to a flag ("Feature", on its Overview tab) or to an
  * entitlement ("Features", on its Overview tab): each Feature by its name, as a link to its page,
- * with the badge of its stage, or the sentence that there is none. The card only shows: a link is
- * made and ended from the page of the Feature.
+ * with the badge of its stage, or the sentence that there is none. What the page of a flag does to
+ * the link is `FlagFeatureLinkDriver`, which builds on this one.
  */
 export class LinkedFeaturesCardDriver {
   private readonly words: LinkedFeaturesWords;
 
   constructor(
-    private readonly page: Page,
+    protected readonly page: Page,
     kind: 'entitlement' | 'flag',
     language: 'en' | 'fr' = 'en',
   ) {

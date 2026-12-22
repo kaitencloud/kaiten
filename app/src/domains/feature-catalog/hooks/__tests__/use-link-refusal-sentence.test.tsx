@@ -137,6 +137,43 @@ describe('what the console says of a refusal of a link', () => {
     expect(reads.count).toBe(0);
   });
 
+  // The page of a flag, where "this feature" would name nothing.
+  it.each([
+    [
+      'LinkFeatureToFlag.NotFound',
+      'The feature “PDF export” no longer exists.',
+      'La fonctionnalité « PDF export » n’existe plus.',
+    ],
+    [
+      'UnlinkFeatureFromFlag.NotFound',
+      'The feature “PDF export” no longer exists.',
+      'La fonctionnalité « PDF export » n’existe plus.',
+    ],
+    [
+      'UnlinkFeatureFromFlag.NotLinked',
+      'This flag is no longer linked to the feature “PDF export”.',
+      'Ce flag n’est plus lié à la fonctionnalité « PDF export ».',
+    ],
+    [
+      'UnlinkFeatureFromFlag.FlagNotFound',
+      'This flag no longer exists.',
+      'Ce flag n’existe plus.',
+    ],
+  ] as const)(
+    'names the Feature, for a screen that is not its page, when %s speaks of it',
+    async (code, en, fr) => {
+      const say = sentenceHook();
+
+      await expect(
+        say.current(refused(code), 'a', 'PDF export'),
+      ).resolves.toBe(en);
+      await testI18n.changeLanguage('fr');
+      await expect(
+        say.current(refused(code), 'a', 'PDF export'),
+      ).resolves.toBe(fr);
+    },
+  );
+
   it('names the Feature that has the flag, read from the Features the flag serves', async () => {
     const reads = serveHolder('PDF export');
 

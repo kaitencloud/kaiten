@@ -5,6 +5,7 @@ import { isProblemCode } from '@/lib/errors';
 import {
   FLAG_LINKED_ELSEWHERE,
   linkRefusalKeyOf,
+  namedLinkRefusalKeyOf,
 } from '../logic/feature-link-refusals';
 import { featuresLinkedToFlagQueryOptions } from '../queries';
 
@@ -47,7 +48,8 @@ async function nameOfFeatureWith(queryClient: QueryClient, flagSlug: string) {
  * that Feature, read with the Features the flag serves, and names none when that read gives none
  * or does not answer in ten seconds.
  * Undefined for a refusal the console has no words for, which is shown as any other error is.
- * `flagSlug` is the flag a write of its link was about.
+ * `flagSlug` is the flag a write of its link was about. `featureName` is the Feature it was about,
+ * for a screen that is not that Feature's page: a sentence that speaks of the Feature names it.
  */
 export function useLinkRefusalSentence() {
   const queryClient = useQueryClient();
@@ -56,6 +58,7 @@ export function useLinkRefusalSentence() {
   return async (
     error: unknown,
     flagSlug?: string,
+    featureName?: string,
   ): Promise<string | undefined> => {
     if (isProblemCode(getProblemCode(error), FLAG_LINKED_ELSEWHERE)) {
       const name = flagSlug
@@ -67,6 +70,10 @@ export function useLinkRefusalSentence() {
             name,
           })
         : t('Features.FeatureCatalog.linkRefusals.flagLinkedElsewhereUnnamed');
+    }
+    const namedKey = featureName ? namedLinkRefusalKeyOf(error) : undefined;
+    if (namedKey !== undefined) {
+      return t(namedKey, { name: featureName });
     }
     const key = linkRefusalKeyOf(error);
 

@@ -10,11 +10,17 @@ import { useTranslation } from 'react-i18next';
 import { FormDialog } from '@/components/dialog';
 import { Button } from '@/components/ui/button';
 import { ProblemAlert, useLeaveRestrictedDialog } from '@/domains/billing';
-import { pickerOf, useHeldLinkDialog } from '@/domains/feature-catalog';
+import {
+  LinkDialogLoading,
+  LinkDialogNotice,
+  LinkDialogProblem,
+  pickerOf,
+  useHeldLinkDialog,
+  useLinkDialogAccess,
+} from '@/domains/feature-catalog';
 import { createFormSubmitHandler } from '@/hooks/form';
 import { OPERATION_SCOPES } from '@/lib/api/operation-scopes.gen';
 import { useFeatureFlagLinks } from '../../hooks/use-feature-flag-links';
-import { useLinkDialogAccess } from '../../hooks/use-link-dialog-access';
 import { useLinkFeatureFlagForm } from '../../hooks/use-link-feature-flag-form';
 import { useOrganizationFlags } from '../../hooks/use-organization-flags';
 import {
@@ -22,11 +28,6 @@ import {
   linkableFlags,
 } from '../../utils/feature-flag-links';
 import { LinkFeatureFlagFields } from './link-feature-flag-fields';
-import {
-  LinkDialogLoading,
-  LinkDialogNotice,
-  LinkDialogProblem,
-} from './shared/link-dialog-states';
 
 type LinkFeatureFlagDialogProps = {
   featureSlug: string;

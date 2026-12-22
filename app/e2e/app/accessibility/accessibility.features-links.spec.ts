@@ -8,6 +8,7 @@ import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver
 import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
 import { FeatureFlagDetailDriver } from '../_support/drivers/feature-flag-detail.driver';
 import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
+import { FlagFeatureLinkDriver } from '../_support/drivers/flag-feature-link.driver';
 import { LinkedFeaturesCardDriver } from '../_support/drivers/linked-features-card.driver';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
 import { SESSION_SCOPES, signInWithScopes } from '../_support/session-scopes';
@@ -27,8 +28,9 @@ import {
 // The cards of a Feature's links as a person who cannot use a mouse or a screen meets them: no
 // violation on the page of a Feature with live links, with the links that ended shown, with no
 // link at all, or for a session that may only read; none in the two dialogs that link or in the
-// confirmation that unlinks; and none on the cards of the page of a flag and of an entitlement.
-// Each in both themes.
+// confirmation that unlinks; none on the cards of the page of a flag and of an entitlement, nor in
+// the dialog, the confirmation and the editor of a role the page of a flag opens. Each in both
+// themes.
 
 test.use({ locale: 'en-US', timezoneId: 'UTC' });
 
@@ -300,6 +302,71 @@ test.describe('accessibility of the cards of the Features on the page of a flag 
       new LinkedFeaturesCardDriver(page, 'flag').needsScope(),
     ).toBeVisible();
 
+    await expectAccessibleInBothThemes(page);
+  });
+});
+
+test.describe('accessibility of what the page of a flag does to its link to a Feature', () => {
+  async function openFlag(
+    page: Parameters<typeof installFeatureCatalogWorld>[0],
+    slug: string,
+    name: string,
+  ) {
+    const flag = new FeatureFlagDetailDriver(page);
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    await flag.goto(slug);
+    await flag.expectLoaded(name);
+
+    return new FlagFeatureLinkDriver(page);
+  }
+
+  test('has none in the dialog that links it, with a Feature and a role chosen, in either theme, and gives the focus back', async ({
+    page,
+  }) => {
+    const card = await openFlag(page, 'dark-theme-toggle', 'Dark theme toggle');
+
+    await card.openLinkDialog();
+    await card.chooseFeature('bulk', /Bulk import/);
+    await card.chooseRoleInDialog('Gating');
+    await expectAccessibleInBothThemes(page);
+    await expectDialogAccessible(page, card.linkDialog());
+    await expect(card.linkButton()).toBeFocused();
+  });
+
+  test('has none in the list of choices of the Features, in either theme', async ({
+    page,
+  }) => {
+    const card = await openFlag(page, 'dark-theme-toggle', 'Dark theme toggle');
+
+    await card.openLinkDialog();
+    await card.featureField().click();
+    await expect(page.getByRole('option').first()).toBeVisible();
+
+    await expectAccessibleInBothThemes(page);
+  });
+
+  test('has none in the confirmation that unlinks, nor in the editor of the role, which name what they act on, in either theme', async ({
+    page,
+  }) => {
+    const card = await openFlag(page, 'new-checkout-flow', 'New checkout flow');
+
+    await expect(card.unlinkButton('New checkout')).toHaveAccessibleName(
+      'Unlink from New checkout',
+    );
+    await expect(
+      card.roleTrigger('New checkout flow'),
+    ).toHaveAccessibleDescription('Edit the role of New checkout flow');
+    await card.openUnlinkDialog('New checkout');
+    await expectAccessibleInBothThemes(page);
+    await expectDialogAccessible(page, card.unlinkDialog('New checkout'));
+    await expect(card.unlinkButton('New checkout')).toBeFocused();
+
+    // Opened from the keyboard: a pointer over the value dims it, which is the editors' own hover.
+    await card.roleTrigger('New checkout flow').focus();
+    await page.keyboard.press('Enter');
+    await expect(
+      card.inline().editor('Edit the role of New checkout flow'),
+    ).toBeVisible();
     await expectAccessibleInBothThemes(page);
   });
 });

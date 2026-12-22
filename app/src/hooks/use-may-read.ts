@@ -1,5 +1,5 @@
-import { useGrantedScopes } from '@/hooks/use-granted-scopes';
 import { hasScope } from '@/lib/granted-scopes';
+import { useGrantedScopes } from './use-granted-scopes';
 
 /**
  * Whether the signed-in session holds the scopes of a read, as far as its token says, and

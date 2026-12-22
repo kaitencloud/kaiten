@@ -1,26 +1,68 @@
+import { Link } from '@tanstack/react-router';
+import { Plus } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { FeatureFlag } from '@/api-client';
-import { LinkedFeatures } from '@/domains/feature-catalog';
+import type { Feature, FeatureFlag } from '@/api-client';
+import { Button } from '@/components/ui/button';
+import {
+  LinkedFeatures,
+  useFeatureWriteAccess,
+  useLinkedFeatures,
+} from '@/domains/feature-catalog';
 import { DetailCard } from '@/functionals/detail-card';
+import { useKeepFocus } from '@/hooks/use-keep-focus';
+import { FeatureFlagFeatureLink } from './feature-flag-feature-link';
+import { UnlinkFromFeatureDialog } from './unlink-from-feature-dialog';
 
 type FeatureFlagFeatureCardProps = {
   featureFlag: FeatureFlag;
 };
 
-/**
- * The Feature the flag serves, by its name and stage. A flag serves one Feature at a time, so
- * there is one at most; the read is read only, for the link is made and ended from the page of the
- * Feature. A session that may not list Features is told so here, and a read that fails stays in
- * this card.
- */
-export function FeatureFlagFeatureCard({
-  featureFlag,
-}: FeatureFlagFeatureCardProps) {
-  const { t } = useTranslation();
+type CardProps = {
+  flagId: string;
+  flagSlug: string;
+};
 
-  if (!featureFlag.slug) {
-    return null;
-  }
+// Where the focus goes once a Feature is unlinked: to the link that offers another. That link is
+// drawn only once the card has the answer that the flag serves no Feature, which can come after the
+// confirmation has closed, so it takes the focus when it appears, unless the person has put it
+// somewhere else meanwhile.
+function useOpenerFocus() {
+  const opener = useRef<HTMLElement | null>(null);
+  const awaited = useRef(false);
+
+  return {
+    focusOpener: () => {
+      awaited.current = opener.current === null;
+
+      return opener.current;
+    },
+    // `Button` types its element as a button and draws an anchor.
+    openerRef: (element: HTMLElement | null) => {
+      opener.current = element;
+      if (element && awaited.current) {
+        awaited.current = false;
+        if (document.activeElement === document.body) {
+          element.focus();
+        }
+      }
+    },
+  };
+}
+
+function FeatureOfFlagCard({ flagId, flagSlug }: CardProps) {
+  const { t } = useTranslation();
+  const access = useFeatureWriteAccess();
+  // The read `LinkedFeatures` draws, under the same key: one request for both.
+  const linked = useLinkedFeatures({ flag: flagSlug });
+  const [unlinking, setUnlinking] = useState<Feature | null>(null);
+  const { focusOpener, openerRef } = useOpenerFocus();
+  // The row and its editor go away when the flag turns out to serve another Feature, or none, as
+  // a refused role can show: the card's content takes the focus they held.
+  const keepFocus = useKeepFocus<HTMLDivElement>();
+  // A flag serves one Feature at a time, so there is nothing to offer while it serves one.
+  const offersLink =
+    access.allowed && linked.state === 'ready' && linked.features.length === 0;
 
   return (
     <DetailCard>
@@ -31,16 +73,78 @@ export function FeatureFlagFeatureCard({
         <DetailCard.Description>
           {t('Pages.FeatureFlags.Detail.Overview.feature.description')}
         </DetailCard.Description>
+        {offersLink ? (
+          <DetailCard.Action>
+            <Button
+              nativeButton={false}
+              ref={openerRef}
+              render={
+                <Link
+                  params={{ featureFlagSlug: flagSlug }}
+                  search={(previous) => previous}
+                  to="/feature-flags/$featureFlagSlug/link-feature"
+                />
+              }
+              role="link"
+              size="sm"
+            >
+              <Plus aria-hidden className="size-4" />
+              {t('Features.FeatureCatalog.linkToFeature.title')}
+            </Button>
+          </DetailCard.Action>
+        ) : null}
       </DetailCard.Header>
       <DetailCard.Content>
-        <LinkedFeatures
-          emptyText={t('Pages.FeatureFlags.Detail.Overview.feature.empty')}
-          filter={{ flag: featureFlag.slug }}
-          needsScopeText={t(
-            'Pages.FeatureFlags.Detail.Overview.feature.needsScope',
-          )}
-        />
+        <div
+          {...keepFocus}
+          aria-label={t('Pages.FeatureFlags.Detail.Overview.feature.title')}
+          className="outline-none"
+          role="group"
+          tabIndex={-1}
+        >
+          <LinkedFeatures
+            emptyText={t('Pages.FeatureFlags.Detail.Overview.feature.empty')}
+            filter={{ flag: flagSlug }}
+            needsScopeText={t(
+              'Pages.FeatureFlags.Detail.Overview.feature.needsScope',
+            )}
+          >
+            {(feature) => (
+              <FeatureFlagFeatureLink
+                feature={feature}
+                flagId={flagId}
+                onUnlink={setUnlinking}
+                readOnly={!access.allowed}
+              />
+            )}
+          </LinkedFeatures>
+        </div>
       </DetailCard.Content>
+      {unlinking ? (
+        <UnlinkFromFeatureDialog
+          feature={unlinking}
+          flagSlug={flagSlug}
+          focusAfterUnlink={focusOpener}
+          onClose={() => setUnlinking(null)}
+        />
+      ) : null}
     </DetailCard>
   );
+}
+
+/**
+ * The Feature the flag serves, by its name and stage, with the role the Feature gives the flag. A
+ * flag serves one Feature at a time, so there is one at most.
+ *
+ * A session that may write a Feature changes the role where it is shown and unlinks the Feature
+ * after a confirmation, or, when the flag serves none, links one through a dialog with an address
+ * of its own. A session that may only read sees the role as text. A session that may not list
+ * Features is told so here, and a read that fails stays in this card.
+ */
+export function FeatureFlagFeatureCard({
+  featureFlag,
+}: FeatureFlagFeatureCardProps) {
+  const { id, slug } = featureFlag;
+
+  return slug ? <FeatureOfFlagCard flagId={id} flagSlug={slug} /> : null;
 }

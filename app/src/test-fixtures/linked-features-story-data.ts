@@ -1,7 +1,13 @@
 import { delay, HttpResponse } from 'msw';
-import type { Feature } from '@/api-client';
-import { handleListFeatures } from '@/api-client/msw.gen';
-import { buildFeature } from './storybook-feature-catalog-fixtures';
+import type { Feature, FeatureFlag, FeatureFlagLink } from '@/api-client';
+import {
+  handleListFeatureLinkedFlags,
+  handleListFeatures,
+} from '@/api-client/msw.gen';
+import {
+  buildFeature,
+  buildFeatureFlagLink,
+} from './storybook-feature-catalog-fixtures';
 
 /** The Features the stories of a flag's page and of an entitlement's page link to their object. */
 export const CHECKOUT = buildFeature({
@@ -74,5 +80,20 @@ export const failedLinkedFeaturesHandlers = () => [
       { code: 'UNAVAILABLE', detail: 'Features are down.', status: 503 },
       { status: 503 },
     ),
+  ),
+];
+
+/** The links of a Feature answer one live link to `flag`, with `role`: what a flag's page reads the role from. */
+export const linkedFlagHandlers = (
+  flag: FeatureFlag,
+  role: FeatureFlagLink['role'] = null,
+) => [
+  handleListFeatureLinkedFlags(() =>
+    HttpResponse.json([
+      buildFeatureFlagLink({
+        flag: { id: flag.id, name: flag.name, slug: flag.slug ?? '' },
+        role,
+      }),
+    ]),
   ),
 ];

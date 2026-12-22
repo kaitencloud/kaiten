@@ -15,21 +15,26 @@ import {
  * a session whose token carries the scopes a test names.
  */
 
-/** The router a card of linked Features reads: the link to the page of a Feature. */
+/** The router a card of linked Features reads: the link to the page of a Feature, and to a dialog. */
 export function createFeatureLinkRouterModule() {
   return {
     Link: ({
       children,
       params,
+      search: _search,
       to,
       ...props
     }: AnchorHTMLAttributes<HTMLAnchorElement> & {
       params?: Record<string, string>;
+      search?: unknown;
       to: string;
     }) => (
       <a
         {...props}
-        href={to.replace('$featureSlug', params?.featureSlug ?? '')}
+        href={Object.entries(params ?? {}).reduce(
+          (path, [name, value]) => path.replace(`$${name}`, value),
+          to,
+        )}
       >
         {children}
       </a>

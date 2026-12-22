@@ -9,6 +9,7 @@ import {
   refusalSaying,
   useLinkFeatureEntitlement,
   useLinkRefusalSentence,
+  isOutdatedLinkRefusal,
 } from '@/domains/feature-catalog';
 import { useAppForm } from '@/hooks/form';
 import { useSingleFlight } from '@/hooks/use-single-flight';
@@ -23,7 +24,6 @@ import {
   ENTITLEMENT_LINK_REFUSAL_FIELDS,
   ENTITLEMENT_NOT_FOUND,
 } from '../utils/feature-entitlement-link-refusals';
-import { isOutdatedLinkRefusal } from '../utils/outdated-link-refusal';
 
 type UseLinkFeatureEntitlementFormOptions = {
   featureSlug: string;

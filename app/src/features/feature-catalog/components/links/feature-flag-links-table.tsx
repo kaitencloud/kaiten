@@ -1,7 +1,11 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FeatureFlagLink } from '@/api-client';
-import { FeatureFlagRoleField, FlagRoleText } from '@/domains/feature-catalog';
+import {
+  FeatureFlagRoleField,
+  FlagRoleText,
+  UnlinkLinkButton,
+} from '@/domains/feature-catalog';
 import {
   type ColumnDef,
   createActionsColumn,
@@ -14,7 +18,6 @@ import {
   FlagTypeCell,
 } from './feature-flag-link-cells';
 import { LinkedCell } from './shared/linked-cell';
-import { UnlinkLinkButton } from './shared/unlink-link-button';
 
 type FeatureFlagLinksTableProps = {
   featureSlug: string;

@@ -5080,6 +5080,31 @@ export default {
             empty: 'Ce flag ne déploie aucune fonctionnalité.',
             needsScope:
               'Afficher la fonctionnalité de ce flag demande le scope read:features, que votre session n’a pas.',
+            roleLoading: 'Chargement du rôle',
+            roleProblem: 'Le rôle n’a pas pu être lu',
+            unlink: 'Délier',
+            unlinkAria: 'Délier de la fonctionnalité {{name}}',
+            Dialog: {
+              description:
+                'Choisissez la fonctionnalité que ce flag déploie, et le rôle qu’elle lui donne s’il en a un.',
+              nothingLeft:
+                'Il n’y a aucune fonctionnalité à laquelle lier ce flag.',
+              Descriptions: {
+                feature:
+                  'Un flag sert une seule fonctionnalité à la fois. Les fonctionnalités archivées ne sont pas proposées.',
+                role: 'La façon dont la fonctionnalité utilise ce flag. Facultatif.',
+              },
+            },
+            Unlink: {
+              title: 'Délier de « {{name}} » ?',
+              description:
+                'Le lien prend fin. Il reste dans l’historique de la fonctionnalité, et le flag pourra être lié de nouveau.',
+              confirm: 'Délier',
+            },
+            Toasts: {
+              linked: 'Lié à la fonctionnalité {{name}}',
+              unlinked: 'Délié de la fonctionnalité {{name}}',
+            },
           },
           defaultVariant: {
             title: 'Stratégie de variante par défaut',
@@ -9444,13 +9469,32 @@ export default {
         flagLinkedElsewhereUnnamed:
           'Ce flag sert déjà une autre fonctionnalité.',
         featureGone: 'Cette fonctionnalité n’existe plus.',
+        featureGoneNamed: 'La fonctionnalité « {{name}} » n’existe plus.',
         flagGone: 'Ce flag n’existe plus.',
         entitlementGone: 'Ce droit n’existe plus.',
         flagNotLinked: 'Ce flag n’est plus lié à cette fonctionnalité.',
+        flagNotLinkedNamed:
+          'Ce flag n’est plus lié à la fonctionnalité « {{name}} ».',
         entitlementNotLinked: 'Ce droit n’est plus lié à cette fonctionnalité.',
         entitlementCombined:
           'Ce droit est combiné : il n’est jamais accordé, liez les droits qu’il additionne.',
         invalidRole: 'Une fonctionnalité ne peut pas donner ce rôle à un flag.',
+      },
+      linkToFeature: {
+        title: 'Lier à une fonctionnalité',
+        submit: 'Lier',
+        needsInput: 'Choisissez une fonctionnalité à lier.',
+        readFailed: 'Les fonctionnalités n’ont pas pu être lues',
+        searchPlaceholder: 'Rechercher par nom',
+        Labels: {
+          feature: 'Fonctionnalité',
+        },
+        Placeholders: {
+          feature: 'Choisir une fonctionnalité',
+        },
+        Errors: {
+          featureRequired: 'Choisissez une fonctionnalité.',
+        },
       },
       linked: {
         loading: 'Chargement des fonctionnalités liées',

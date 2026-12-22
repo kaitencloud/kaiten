@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Feature } from '@/api-client';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,11 @@ import { FeatureStageBadge } from './feature-stage-badge';
 import { ReadProblem } from './read-problem';
 
 type LinkedFeaturesProps = {
+  /**
+   * What a row carries under the name of its Feature, for a screen that manages the link: its
+   * role, the action that ends it. A card that only shows leaves it out.
+   */
+  children?: (feature: Feature) => ReactNode;
   /** What is said when the object is linked to no Feature. */
   emptyText: string;
   /** The flag or the entitlement whose Features are shown, by slug. */
@@ -22,20 +27,25 @@ type LinkedFeaturesProps = {
   previewSize?: number;
 };
 
-function LinkedFeatureRow({ feature }: { feature: Feature }) {
+type LinkedFeatureRowProps = {
+  children?: ReactNode;
+  feature: Feature;
+};
+
+function LinkedFeatureRow({ children, feature }: LinkedFeatureRowProps) {
   return (
-    <li
-      className="flex items-start justify-between gap-4"
-      data-testid="linked-feature"
-    >
-      <Link
-        className="min-w-0 text-sm font-medium break-words hover:underline"
-        params={{ featureSlug: feature.slug }}
-        to="/catalog/features/$featureSlug"
-      >
-        {feature.name}
-      </Link>
-      <FeatureStageBadge className="shrink-0" stage={feature.stage} />
+    <li className="grid gap-3" data-testid="linked-feature">
+      <div className="flex items-start justify-between gap-4">
+        <Link
+          className="min-w-0 text-sm font-medium break-words hover:underline"
+          params={{ featureSlug: feature.slug }}
+          to="/catalog/features/$featureSlug"
+        >
+          {feature.name}
+        </Link>
+        <FeatureStageBadge className="shrink-0" stage={feature.stage} />
+      </div>
+      {children}
     </li>
   );
 }
@@ -45,11 +55,12 @@ function LinkedFeatureRow({ feature }: { feature: Feature }) {
  * with the badge of its stage. It reads them itself and draws what the read is in: a skeleton
  * while it waits, a sentence when the session may not list Features, the problem with a way to ask
  * again when the read fails, the sentence of the page when there is none, and the list. The page
- * that holds it stays whole whatever the read does. It only shows: a link is made and ended from
- * the page of the Feature. When the list is folded, "Show n more" unfolds it and gives the focus
+ * that holds it stays whole whatever the read does. It writes nothing itself: what a screen does to
+ * a link it hands on as `children`, drawn under each Feature. When the list is folded, "Show n more" unfolds it and gives the focus
  * to the first Feature it adds.
  */
 export function LinkedFeatures({
+  children,
   emptyText,
   filter,
   needsScopeText,
@@ -120,7 +131,9 @@ export function LinkedFeatures({
     <>
       <ul className="grid gap-3" data-testid="linked-features" ref={list}>
         {shown.map((feature) => (
-          <LinkedFeatureRow feature={feature} key={feature.id} />
+          <LinkedFeatureRow feature={feature} key={feature.id}>
+            {children?.(feature)}
+          </LinkedFeatureRow>
         ))}
       </ul>
       {hidden > 0 ? (

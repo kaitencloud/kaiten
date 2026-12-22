@@ -1,6 +1,6 @@
 import type { ActionAccess } from '@/domains/billing';
-import { useFeatureWriteAccess } from '@/domains/feature-catalog';
-import { useMayRead } from './use-may-read';
+import { useMayRead } from '@/hooks/use-may-read';
+import { useFeatureWriteAccess } from './use-feature-write-access';
 
 /**
  * Whether the session may use a dialog that links: it writes a Feature, and it reads the objects

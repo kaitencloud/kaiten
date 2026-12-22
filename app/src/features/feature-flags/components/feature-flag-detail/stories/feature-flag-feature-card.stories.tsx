@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { QueryClient } from '@tanstack/react-query';
-import { expect, within } from 'storybook/test';
+import { delay, HttpResponse } from 'msw';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { handleListFeatureLinkedFlags } from '@/api-client/msw.gen';
 import { grantedScopesQueryKey } from '@/lib/granted-scopes';
 import {
   CHECKOUT,
@@ -8,6 +10,7 @@ import {
   LONG_NAME_FEATURE,
   REPORT_EXPORTS,
   linkedFeaturesHandlers,
+  linkedFlagHandlers,
   slowLinkedFeaturesHandlers,
 } from '@/test-fixtures/linked-features-story-data';
 import { buildFeatureFlag } from '@/test-fixtures/storybook-feature-catalog-fixtures';
@@ -49,9 +52,15 @@ export const Loading: Story = {
   },
 };
 
-// The flag serves one Feature: its name, which opens its page, and its stage.
+const servedHandlers = (features = [CHECKOUT], role: 'ROLLOUT' | null = 'ROLLOUT') => [
+  ...linkedFeaturesHandlers(features),
+  ...linkedFlagHandlers(FLAG, role),
+];
+
+// The flag serves one Feature: its name, which opens its page, its stage, the role the Feature
+// gives the flag, edited where it is shown, and the action that unlinks. Nothing offers a link.
 export const OneFeature: Story = {
-  parameters: { msw: { handlers: linkedFeaturesHandlers([CHECKOUT]) } },
+  parameters: { msw: { handlers: servedHandlers() } },
   render: () => renderCard(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -59,6 +68,84 @@ export const OneFeature: Story = {
     const link = await canvas.findByRole('link', { name: 'New checkout' });
     await expect(link).toHaveAttribute('href', '/catalog/features/new-checkout');
     await expect(within(link.closest('li') as HTMLElement).getByText('Beta')).toBeVisible();
+    await expect(
+      await canvas.findByRole('button', { description: 'Edit the role of Checkout gate' }),
+    ).toHaveTextContent('Rollout');
+    await expect(canvas.getByRole('button', { name: 'Unlink from New checkout' })).toBeVisible();
+    await expect(canvas.queryByRole('link', { name: 'Link to a feature' })).toBeNull();
+  },
+};
+
+// A session that may read and not write: the role is text, and there is no action.
+export const OneFeatureForAReader: Story = {
+  parameters: { msw: { handlers: servedHandlers() } },
+  render: () => renderCard(['read:features', 'read:feature_flags']),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(await canvas.findByText('Rollout')).toBeVisible();
+    await expect(canvas.queryByRole('button')).toBeNull();
+  },
+};
+
+// The role is read from the links of the Feature: a skeleton stands in its place meanwhile.
+export const RoleLoading: Story = {
+  parameters: {
+    msw: {
+      handlers: [
+        ...linkedFeaturesHandlers([CHECKOUT]),
+        handleListFeatureLinkedFlags(async () => {
+          await delay('infinite');
+
+          return HttpResponse.json([]);
+        }),
+      ],
+    },
+  },
+  render: () => renderCard(),
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByRole('status', { name: 'Loading the role' }),
+    ).toBeVisible();
+  },
+};
+
+export const RoleFailed: Story = {
+  parameters: {
+    msw: {
+      handlers: [
+        ...linkedFeaturesHandlers([CHECKOUT]),
+        handleListFeatureLinkedFlags(() =>
+          HttpResponse.json(
+            { code: 'UNAVAILABLE', detail: 'The links are down.', status: 503 },
+            { status: 503 },
+          ),
+        ),
+      ],
+    },
+  },
+  render: () => renderCard(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(await canvas.findByText('The role could not be read')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Unlink from New checkout' })).toBeVisible();
+  },
+};
+
+// Unlinking is asked for, and confirmed in a dialog that says what stays.
+export const Unlinking: Story = {
+  parameters: { msw: { handlers: servedHandlers() } },
+  render: () => renderCard(),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole('button', { name: 'Unlink from New checkout' }),
+    );
+
+    const body = within(canvasElement.ownerDocument.body);
+    const confirmation = await body.findByRole('alertdialog', { name: 'Unlink from New checkout?' });
+    // The dialog fades in.
+    await waitFor(() => expect(confirmation).toBeVisible());
   },
 };
 
@@ -76,14 +163,29 @@ export const SeveralFeatures: Story = {
   },
 };
 
-// A flag that serves no Feature says so, in a muted sentence.
+// A flag that serves no Feature says so, in a muted sentence, and offers to link one.
 export const NoFeature: Story = {
   parameters: { msw: { handlers: linkedFeaturesHandlers([]) } },
   render: () => renderCard(),
   play: async ({ canvasElement }) => {
-    await expect(
-      await within(canvasElement).findByText('This flag releases no feature.'),
-    ).toBeVisible();
+    const canvas = within(canvasElement);
+
+    await expect(await canvas.findByText('This flag releases no feature.')).toBeVisible();
+    await expect(canvas.getByRole('link', { name: 'Link to a feature' })).toHaveAttribute(
+      'href',
+      '/feature-flags/checkout-gate/link-feature',
+    );
+  },
+};
+
+export const NoFeatureForAReader: Story = {
+  parameters: { msw: { handlers: linkedFeaturesHandlers([]) } },
+  render: () => renderCard(['read:features']),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await canvas.findByText('This flag releases no feature.');
+    await expect(canvas.queryByRole('link')).toBeNull();
   },
 };
 
@@ -120,7 +222,7 @@ export const SessionWithoutFeatures: Story = {
 
 // A long name wraps inside its row and keeps the stage beside it, within the card.
 export const LongFeatureName: Story = {
-  parameters: { msw: { handlers: linkedFeaturesHandlers([LONG_NAME_FEATURE]) } },
+  parameters: { msw: { handlers: servedHandlers([LONG_NAME_FEATURE], null) } },
   render: () => (
     <div style={{ maxWidth: 360 }}>{renderCard()}</div>
   ),

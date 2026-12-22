@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import type { FeatureFlag } from '@/api-client';
+import { useMayRead } from '@/hooks/use-may-read';
 import { allFeatureFlagsOptions } from '@/lib/api/all-pages-query-options';
 import { OPERATION_SCOPES } from '@/lib/api/operation-scopes.gen';
 import {
   type OrganizationReadState,
   organizationReadState,
 } from '../utils/feature-links';
-import { useMayRead } from './use-may-read';
 
 /** What the screens of a Feature know of the flags of the organization. */
 type OrganizationFlags = {

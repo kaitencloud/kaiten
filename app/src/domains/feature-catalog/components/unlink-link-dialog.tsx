@@ -17,6 +17,8 @@ import { useLinkRefusalSentence } from '../hooks/use-link-refusal-sentence';
 import { refusalSaying } from '../logic/feature-link-refusals';
 
 type UnlinkLinkDialogProps = {
+  /** The name of the Feature, for a screen that is not its page: a refusal then names it. */
+  featureName?: string;
   /**
    * The control of the card that is always there: it takes the focus once the link is gone, since
    * the row that held the button that asked is gone too, and when that button is gone behind the
@@ -44,6 +46,7 @@ type UnlinkLinkDialogProps = {
  * a refusal as not linked does.
  */
 export function UnlinkLinkDialog({
+  featureName,
   focusAfterUnlink,
   onClose,
   texts,
@@ -67,7 +70,8 @@ export function UnlinkLinkDialog({
       unlinked.current = true;
       onClose();
     } catch (failure) {
-      setError(refusalSaying(failure, await sentenceOf(failure)));
+      const sentence = await sentenceOf(failure, undefined, featureName);
+      setError(refusalSaying(failure, sentence));
     } finally {
       setPending(false);
     }

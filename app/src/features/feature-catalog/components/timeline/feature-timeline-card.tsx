@@ -8,8 +8,8 @@ import {
   PagedListSkeleton,
 } from '@/domains/billing';
 import { DetailCard } from '@/functionals/detail-card';
+import { useKeepFocus } from '@/hooks/use-keep-focus';
 import { dataModelIcons } from '@/lib/data-model-icons';
-import { useKeepFocus } from '../../hooks/use-keep-focus';
 import { useMoreEntriesAnnouncement } from '../../hooks/use-more-entries-announcement';
 import { useOrganizationFlags } from '../../hooks/use-organization-flags';
 import { featureHistoryQueryOptions } from '../../queries';

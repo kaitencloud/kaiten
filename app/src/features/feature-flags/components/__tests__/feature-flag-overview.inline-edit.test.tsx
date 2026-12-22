@@ -24,6 +24,8 @@ const client = vi.hoisted(() => ({ current: undefined as never }));
 
 vi.mock('sonner', () => ({ toast }));
 vi.mock('@tanstack/react-router', () => ({
+  // The card of the Feature the flag serves offers a link to the dialog that links one.
+  Link: () => null,
   useRouteContext: () => ({ queryClient: client.current }),
 }));
 

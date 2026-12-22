@@ -3,7 +3,7 @@ import { FormDialog } from '@/components/dialog';
 import { DialogFormSkeleton } from '@/components/dialog/dialog-form-skeleton';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { ReadProblem } from '@/domains/feature-catalog';
+import { ReadProblem } from './read-problem';
 
 // What a dialog that links shows in place of its form: the lists it reads are on their way or were
 // refused, or there is nothing left to link. Each is a body and the footer that leaves the dialog.

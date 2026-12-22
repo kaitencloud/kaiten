@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FeatureEntitlementLink } from '@/api-client';
+import { UnlinkLinkButton } from '@/domains/feature-catalog';
 import {
   type ColumnDef,
   createActionsColumn,
@@ -12,7 +13,6 @@ import {
   EntitlementTypeCell,
 } from './feature-entitlement-link-cells';
 import { LinkedCell } from './shared/linked-cell';
-import { UnlinkLinkButton } from './shared/unlink-link-button';
 
 type FeatureEntitlementLinksTableProps = {
   /** The session may write a Feature: live links can be unlinked. */

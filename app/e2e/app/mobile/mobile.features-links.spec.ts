@@ -13,6 +13,7 @@ import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver
 import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
 import { FeatureFlagDetailDriver } from '../_support/drivers/feature-flag-detail.driver';
 import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
+import { FlagFeatureLinkDriver } from '../_support/drivers/flag-feature-link.driver';
 import { LinkedFeaturesCardDriver } from '../_support/drivers/linked-features-card.driver';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
 import {
@@ -30,7 +31,8 @@ import {
 // whose two cards hold links with names no phone has room for keeps the width of the screen, each
 // table scrolling inside its card; the two dialogs that link and the confirmation that unlinks fit
 // the screen with their buttons within reach and a tap does what a click does; and the cards of the
-// page of a flag and of an entitlement, with a Feature whose name is as long, do not widen their page.
+// page of a flag and of an entitlement, with a Feature whose name is as long, do not widen their page,
+// and what the page of a flag opens to manage its link fits the screen too.
 
 const WIDTH = 375;
 
@@ -358,6 +360,71 @@ test.describe('the cards of the Features on the page of a flag and of an entitle
     await expectOnScreen(page, card.card());
     await expectReachable(page, card.link(LONG_LINKS_FEATURE.name));
     await expectInside(card.card(), card.stage(LONG_LINKS_FEATURE.name));
+  });
+
+  test('the page of a flag links a Feature whose name is long with a tap, and unlinks it, its dialogs fitting the screen', async ({
+    page,
+  }) => {
+    const flag = new FeatureFlagDetailDriver(page);
+    await installFeatureCatalogWorld(
+      page,
+      createLongLinksFeatureCatalogModel(),
+      {
+        entitlements: createLongLinkedEntitlementsModel(),
+        flags: createLongLinkedFlagsModel(),
+      },
+    );
+    await flag.goto(FREE_FLAG.slug);
+    await flag.expectLoaded(FREE_FLAG.name);
+    const card = new FlagFeatureLinkDriver(page);
+    await expect(card.linkButton()).toBeVisible();
+    await settle(page);
+    await expectNoHorizontalScroll(page, WIDTH);
+    await expectInside(card.card(), card.linkButton());
+
+    await card.linkButton().tap();
+    await expect(card.linkDialog()).toBeVisible();
+    await card.featureField().tap();
+    const option = page.getByRole('option', {
+      name: new RegExp(LONG_LINKS_FEATURE.name),
+    });
+    await expect(option).toBeVisible();
+    await settle(page);
+    await expectOnScreen(page, option);
+    await option.tap();
+    await settle(page);
+
+    await expectOnScreen(page, card.linkDialog());
+    await expectNoHorizontalScroll(page, WIDTH);
+    for (const control of [
+      card.featureField(),
+      card.roleSelect(),
+      card.linkDialog().getByRole('button', { name: 'Cancel' }),
+      card.submitLinkButton(),
+    ]) {
+      await expectInside(card.linkDialog(), control);
+      await expectReachable(page, control);
+    }
+    await card.submitLinkButton().tap();
+    await expect(card.linkDialog()).toBeHidden();
+    await card.expectNames([LONG_LINKS_FEATURE.name]);
+    await settle(page);
+    await expectNoHorizontalScroll(page, WIDTH);
+    await expectInside(card.card(), card.roleTrigger(FREE_FLAG.name));
+    await expectReachable(page, card.unlinkButton(LONG_LINKS_FEATURE.name));
+
+    await card.unlinkButton(LONG_LINKS_FEATURE.name).tap();
+    const dialog = card.unlinkDialog(LONG_LINKS_FEATURE.name);
+    await expect(dialog).toBeVisible();
+    await settle(page);
+    await expectOnScreen(page, dialog);
+    await expectNoHorizontalScroll(page, WIDTH);
+    await expectReachable(
+      page,
+      card.cancelUnlinkButton(LONG_LINKS_FEATURE.name),
+    );
+    await card.confirmUnlinkButton(LONG_LINKS_FEATURE.name).tap();
+    await expect(card.empty()).toBeVisible();
   });
 
   test('the page of an entitlement keeps the width of the screen with a Feature whose name is long', async ({

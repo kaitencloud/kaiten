@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Entitlement } from '@/api-client';
+import { useMayRead } from '@/hooks/use-may-read';
 import { allEntitlementsOptions } from '@/lib/api/all-pages-query-options';
 import { OPERATION_SCOPES } from '@/lib/api/operation-scopes.gen';
 import {
   type OrganizationReadState,
   organizationReadState,
 } from '../utils/feature-links';
-import { useMayRead } from './use-may-read';
 
 /** What the card of a Feature's entitlements knows of the entitlements of the organization. */
 type OrganizationEntitlements = {

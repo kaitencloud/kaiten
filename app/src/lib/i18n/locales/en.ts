@@ -4999,6 +4999,30 @@ export default {
             empty: 'This flag releases no feature.',
             needsScope:
               'Showing the feature of this flag needs the read:features scope, which your session does not hold.',
+            roleLoading: 'Loading the role',
+            roleProblem: 'The role could not be read',
+            unlink: 'Unlink',
+            unlinkAria: 'Unlink from {{name}}',
+            Dialog: {
+              description:
+                'Choose the feature this flag releases, and the role the feature gives it if it has one.',
+              nothingLeft: 'There is no feature to link this flag to.',
+              Descriptions: {
+                feature:
+                  'A flag serves one feature at a time. Archived features are not listed.',
+                role: 'How the feature uses this flag. Optional.',
+              },
+            },
+            Unlink: {
+              title: 'Unlink from {{name}}?',
+              description:
+                'The link ends. It stays in the history of the feature, and the flag can be linked again.',
+              confirm: 'Unlink',
+            },
+            Toasts: {
+              linked: 'Linked to {{name}}',
+              unlinked: 'Unlinked from {{name}}',
+            },
           },
           defaultVariant: {
             title: 'Default Variant Strategy',
@@ -9283,14 +9307,33 @@ export default {
         flagLinkedElsewhere: 'This flag already serves the feature “{{name}}”.',
         flagLinkedElsewhereUnnamed: 'This flag already serves another feature.',
         featureGone: 'This feature no longer exists.',
+        featureGoneNamed: 'The feature “{{name}}” no longer exists.',
         flagGone: 'This flag no longer exists.',
         entitlementGone: 'This entitlement no longer exists.',
         flagNotLinked: 'This flag is no longer linked to this feature.',
+        flagNotLinkedNamed:
+          'This flag is no longer linked to the feature “{{name}}”.',
         entitlementNotLinked:
           'This entitlement is no longer linked to this feature.',
         entitlementCombined:
           'This entitlement is combined: it is never granted, so link the entitlements it sums.',
         invalidRole: 'A feature cannot give a flag this role.',
+      },
+      linkToFeature: {
+        title: 'Link to a feature',
+        submit: 'Link',
+        needsInput: 'Choose a feature to link.',
+        readFailed: 'The features could not be read',
+        searchPlaceholder: 'Search by name',
+        Labels: {
+          feature: 'Feature',
+        },
+        Placeholders: {
+          feature: 'Choose a feature',
+        },
+        Errors: {
+          featureRequired: 'Choose a feature.',
+        },
       },
       linked: {
         loading: 'Loading the linked features',

@@ -46,6 +46,8 @@ const renderRole = (value: string | null | undefined) =>
   renderRoleOption(ROLE_OPTIONS.find((option) => option === value) ?? NO_ROLE);
 
 type FeatureFlagRoleFieldProps = {
+  /** The name of the Feature, for a screen that is not its page: a refusal then names it. */
+  featureName?: string;
   featureSlug: string;
   link: FeatureFlagLink;
   /** The session may not write a Feature: the role is read as text. */
@@ -59,12 +61,13 @@ type FeatureFlagRoleFieldProps = {
  * write a Feature reads the role as text.
  */
 export function FeatureFlagRoleField({
+  featureName,
   featureSlug,
   link,
   readOnly,
 }: FeatureFlagRoleFieldProps) {
   const { t } = useTranslation();
-  const setRole = useSetFlagLinkRole(featureSlug);
+  const setRole = useSetFlagLinkRole(featureSlug, featureName);
   const name = link.flag.name;
 
   if (readOnly) {

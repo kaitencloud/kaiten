@@ -11,11 +11,17 @@ import { FormDialog } from '@/components/dialog';
 import { Button } from '@/components/ui/button';
 import { useAiAccess } from '@/domains/ai-credits';
 import { ProblemAlert, useLeaveRestrictedDialog } from '@/domains/billing';
-import { pickerOf, useHeldLinkDialog } from '@/domains/feature-catalog';
+import {
+  LinkDialogLoading,
+  LinkDialogNotice,
+  LinkDialogProblem,
+  pickerOf,
+  useHeldLinkDialog,
+  useLinkDialogAccess,
+} from '@/domains/feature-catalog';
 import { createFormSubmitHandler } from '@/hooks/form';
 import { OPERATION_SCOPES } from '@/lib/api/operation-scopes.gen';
 import { useFeatureEntitlementLinks } from '../../hooks/use-feature-entitlement-links';
-import { useLinkDialogAccess } from '../../hooks/use-link-dialog-access';
 import { useLinkFeatureEntitlementForm } from '../../hooks/use-link-feature-entitlement-form';
 import { useOrganizationEntitlements } from '../../hooks/use-organization-entitlements';
 import {
@@ -23,11 +29,6 @@ import {
   linkableEntitlements,
 } from '../../utils/feature-entitlement-links';
 import { LinkFeatureEntitlementFields } from './link-feature-entitlement-fields';
-import {
-  LinkDialogLoading,
-  LinkDialogNotice,
-  LinkDialogProblem,
-} from './shared/link-dialog-states';
 
 type LinkFeatureEntitlementDialogProps = {
   featureSlug: string;

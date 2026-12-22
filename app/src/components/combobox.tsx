@@ -25,6 +25,11 @@ export type ComboboxProps<TOption = unknown> = {
   searchPlaceholder: string;
   options: TOption[];
   value?: string;
+  /**
+   * What the trigger shows for a value that none of the options holds, in place of the value
+   * itself: the name of a choice that the list, read again, no longer has.
+   */
+  valueLabel?: string;
   onSelect: (value: string) => void;
   getOptionLabel: (option: TOption) => string;
   getOptionValue: (option: TOption) => string;
@@ -91,6 +96,7 @@ export const Combobox = <TOption,>({
   searchPlaceholder,
   options,
   value,
+  valueLabel,
   onSelect,
   getOptionLabel,
   getOptionValue,
@@ -117,7 +123,7 @@ export const Combobox = <TOption,>({
     : undefined;
   const displayValue = selectedOption
     ? getOptionLabel(selectedOption)
-    : value || placeholder;
+    : (value && valueLabel) || value || placeholder;
 
   // Nothing to clear when nothing is selected, so the entry only appears once
   // the field holds a value.

@@ -16,9 +16,9 @@ what a link is made of are here, in the layer every feature may import, written 
 of extracted from the first screen and reworked by each one that follows.
 
 `features/feature-catalog` uses the vocabulary, and writes the links from the page of a
-Feature. The page of a feature flag and the page of an entitlement use the read of the
-Features linked to their object and what draws them, and only show: the writes of a link have
-the page of a Feature as their one caller. No page of a Release or an Instance shows a Feature. Part of what
+Feature. `features/feature-flags` links, gives a role to and unlinks the Feature of a flag from
+the flag's page. The page of an entitlement uses the read of the Features linked to it and what
+draws them, and only shows. No page of a Release or an Instance shows a Feature. Part of what
 `index.ts` exports has no caller outside `features/feature-catalog`: it is what a screen that
 shows a Feature or one of its links is built against.
 
@@ -44,16 +44,24 @@ shows a Feature or one of its links is built against.
   problem with a way to ask again, the sentence of the page when there is none, and the list,
   each Feature by its name as a link to its page with the badge of its stage. Given a
   `previewSize` it folds the rest behind "Show n more", which hands the focus to the first
-  Feature it adds. It only shows: a link is made and ended from the page of the Feature.
-  `ReadProblem` and `ReadProblemAlert` say a refusal of a read in the API's words, and are
-  what the cards of the Feature's own links use too.
+  Feature it adds. It writes nothing itself: what a screen does to a link it hands on as
+  `children`, drawn under each Feature. `ReadProblem` and `ReadProblemAlert` say a refusal of
+  a read in the API's words, and are what the cards of the Feature's own links use too.
+- **The link of a Feature to one flag**: `useFlagLinkOfFeature(featureSlug, flag)`, for the
+  page of the flag. The role of a link is not on the Feature, so it is read from the links of
+  the Feature, under the key the page of the Feature reads them by, and matched by the flag's
+  id.
+- **What picking a Feature takes**: `useFeaturesToLink()`, every Feature that is not archived,
+  read under the key of the list of Features, and `featureChoiceLabelOf`, what a picker shows
+  of each: its name and its stage, with its slug when another has the same name.
 - **What a deletion refreshes**: `invalidateFeaturesOfDeletedObject(queryClient, { flag } |
   { entitlement })`, called by the delete of an entitlement (no screen deletes a flag yet; the
   one that does calls it with `{ flag }`). The links of the object end with it
   and each Feature that held one gets an entry in its history, so the links and the history
   of every Feature read are marked stale and the lists narrowed by the object are read again.
 - **Who may write**: `useFeatureWriteAccess()`, the gate of every control that leads to a
-  write of a Feature, its links included.
+  write of a Feature, its links included. `useLinkDialogAccess(readScopes)` is that gate and
+  the right to read what a dialog's picker offers.
 - **The links of a Feature**: `featureLinkedFlagsQueryOptions(slug, includeEnded)` and
   `featureLinkedEntitlementsQueryOptions(slug, includeEnded)`, arrays the API does not page,
   and the writes, `useLinkFeatureFlag`, `useUnlinkFeatureFlag`, `useLinkFeatureEntitlement`
@@ -70,8 +78,11 @@ shows a Feature or one of its links is built against.
   writes one (`roleBodyOf`), `FlagRoleText`, and `FeatureFlagRoleField`, the role edited where
   it is shown.
 - **What the dialogs of a link share**: `UnlinkLinkDialog`, the confirmation that ends one,
-  and `useHeldLinkDialog` with `pickerOf`, for a dialog that links: nothing closes it while its
-  request is out, and it opens on its picker.
+  and `UnlinkLinkButton`, the action that asks for it; for a dialog that links,
+  `useHeldLinkDialog` with `pickerOf` (nothing closes it while its request is out, and it opens
+  on its picker), `LinkDialogLoading`, `LinkDialogProblem` and `LinkDialogNotice` (what stands
+  in the place of its form), and `isOutdatedLinkRefusal`, a refusal about a choice changed
+  since it was sent.
 - **A value a Feature has not got**: `EMPTY_VALUE` and `EMPTY_VALUE_CLASS_NAME`, the dash of
   the screens of a Feature.
 
@@ -84,7 +95,8 @@ The icon of the entity is not here: it is `dataModelIcons.feature` in
   `features/feature-catalog`, and so do the creation, the edit, the change of stage and the
   delete of a Feature with their schemas and forms, the reads of the Feature itself and of its
   history, the dialogs that link from the page of a Feature with their forms, and where each
-  shows a refusal.
+  shows a refusal. The dialog that links from the page of a flag belongs to
+  `features/feature-flags`, with its form.
 - A reading of a target against today's date, "late", "reached" or "passed". A target is
   what was set, and `FeatureTargetLabel` draws it as it is.
 - A stage the API did not send. The contract types `Feature.stage` optional and always
@@ -102,18 +114,20 @@ The icon of the entity is not here: it is `dataModelIcons.feature` in
 app/src/domains/feature-catalog/
 ├── components/   # FeatureStageBadge, FeatureStageMark, FeatureTargetLabel, and the look of each
 │                 # stage (feature-stage-looks.ts); LinkedFeatures and ReadProblem; the role of
-│                 # a link (feature-flag-role-field.tsx); unlink-link-dialog.tsx and
-│                 # link-dialog.ts; empty-value.ts; stories/ shows the badge and the label in
-│                 # both themes
-├── hooks/        # useFeaturePeriodFormatter, useLinkedFeatures, useFeatureWriteAccess, the
-│                 # writes of a link (use-feature-links.ts), useSetFlagLinkRole
+│                 # a link (feature-flag-role-field.tsx); unlink-link-dialog.tsx,
+│                 # unlink-link-button.tsx, link-dialog.ts and link-dialog-states.tsx;
+│                 # empty-value.ts; stories/ shows the badge and the label in both themes
+├── hooks/        # useFeaturePeriodFormatter, useLinkedFeatures, useFlagLinkOfFeature,
+│                 # useFeaturesToLink, useFeatureWriteAccess, useLinkDialogAccess,
+│                 # the writes of a link (use-feature-links.ts), useSetFlagLinkRole
 ├── queries/      # the Features linked to a flag, and to an entitlement; the links of a Feature;
 │                 # what a write to a link, a write to a Feature and the deletion of a flag or
 │                 # an entitlement refresh
 ├── logic/        # feature-stage.ts (the stages, their rank, the keys of their names),
 │                 # feature-period.ts (reading, spelling, dates, order of a period),
 │                 # feature-period-format.ts (how a period reads in a language),
-│                 # flag-link-role.ts, feature-link-refusals.ts
+│                 # feature-choice.ts, flag-link-role.ts, feature-link-refusals.ts,
+│                 # outdated-link-refusal.ts
 ├── __tests__/    # and one beside hooks/ and queries/
 ├── index.ts
 └── README.md
@@ -195,7 +209,9 @@ app/src/domains/feature-catalog/
   as for a session that may not list Features, finds none, or does not answer in ten seconds, after
   which it is aborted: a dialog waits for it. A sentence is translated before it is shown, since a
   field and a toast take no values. Any other failure (a missing scope, a failure of the API) is
-  shown as every error of the console is.
+  shown as every error of the console is. On a screen that is not the Feature's page, where
+  "this feature" would name nothing, the caller gives the Feature's name and the sentences that
+  speak of the Feature name it.
 - **The role of a link** is one of four, or none. A write restates the link, so a body with no
   role is how a link is left with none. `FeatureFlagRoleField` saves a pick at once, and reads
   as `FlagRoleText` for a session that may not write.
@@ -213,14 +229,16 @@ in English and in French (and in a time zone west of Greenwich), of the three co
 the stage and the target and their hook, of `LinkedFeatures`
 (`__tests__/linked-features.test.tsx`: each state of the read, what a session that may not
 list Features is not asked for, the fold behind "Show n more" and the focus it hands on), of
-the roles and of what each refusal of a link says has changed. `queries/__tests__/` holds the
+the roles, of what each refusal of a link says has changed and of what a picker shows of a
+Feature. `queries/__tests__/` holds the
 two reads of the linked Features (the filter each puts in the request and in its key, the
 pages walked to the end, and the invalidation of the list of Features that reaches them), the
 keys of the links of a Feature and what each write refreshes; `hooks/__tests__/` the gate, the
-four writes of a link against mocked requests, and the sentence of each refusal of a link in
-English and in French, with the read of the Feature that has a flag. The role editor and the confirmation are
-read through the cards of the page of a Feature, and what the dialogs that link share through
-those dialogs, in `features/feature-catalog`. `components/stories/feature-stage-badge.stories.tsx` and
+four writes of a link against mocked requests, the sentence of each refusal of a link in
+English and in French, with the read of the Feature that has a flag, the link of a Feature to
+one flag and the Features a picker offers. The role editor and the confirmation are read
+through the cards of the page of a Feature and of a flag, and what the dialogs that link share
+through those dialogs, in `features/feature-catalog` and `features/feature-flags`. `components/stories/feature-stage-badge.stories.tsx` and
 `feature-target-label.stories.tsx` show the six stages, the marks, the badge on each surface,
 the four period shapes, a Feature with no target and the longest stage with the longest
 month. They run as tests with a blocking accessibility check, in the dark theme of the
@@ -231,7 +249,8 @@ the surfaces and the targets in the light theme too.
 
 `index.ts` exports what is listed above: the components of a stage and of a target,
 `LinkedFeatures`, `ReadProblem` and `ReadProblemAlert`, `FeatureFlagRoleField`,
-`FlagRoleText`, `UnlinkLinkDialog`, `useHeldLinkDialog` and `pickerOf`, `refusalSaying`, the
+`FlagRoleText`, `UnlinkLinkDialog`, `UnlinkLinkButton`, `useHeldLinkDialog` and `pickerOf`,
+the states of a link dialog, `refusalSaying`, `isOutdatedLinkRefusal`, `featureChoiceLabelOf`, the
 dash of an absent value, the hooks, the query options, the invalidations of a Feature's reads, and the logic and
 the types. `useSetFlagLinkRole`, `invalidateFlagLink` and `invalidateEntitlementLink` stay
 inside the domain: the role field and the link hooks are their only users. Features and routes

@@ -3,6 +3,7 @@ import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver
 import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
 import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
 import { FeatureLifecycleDriver } from '../_support/drivers/feature-lifecycle.driver';
+import { FlagFeatureLinkDriver } from '../_support/drivers/flag-feature-link.driver';
 import { LinkedFeaturesCardDriver } from '../_support/drivers/linked-features-card.driver';
 import { startInLanguage } from '../_support/language';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
@@ -12,8 +13,8 @@ import { createFeatureLinksCatalogModel } from './feature-catalog.scenarios';
 
 // The links of a Feature, flags and entitlements, read in French: the two cards with their rows,
 // their ended links and their states, the two dialogs that link, the confirmation that unlinks, the
-// toasts, the warning on archiving with its plural, the timeline rows that name a role, and the
-// cards of the page of a flag and of an entitlement. Each is read with no key and no English
+// toasts, the warning on archiving with its plural, the timeline rows that name a role, the cards of
+// the page of a flag and of an entitlement, and the link managed from the page of a flag. Each is read with no key and no English
 // left but what the API wrote: the names of the Features, the flags and the entitlements. A
 // refusal of a link is in the console's words. The French of the roles is quoted in the sentences
 // of the timeline.
@@ -324,6 +325,46 @@ test.describe('the cards of a flag and of an entitlement, in French', () => {
       'Ce flag ne déploie aucune fonctionnalité.',
     );
     await expectReadInFrench(card.card(), written);
+  });
+
+  test('the link managed from the page of a flag: the dialog, the role, the confirmation and the toasts', async ({
+    page,
+  }) => {
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    const written = writtenByTheApi(createFeatureLinksCatalogModel());
+    const card = new FlagFeatureLinkDriver(page, 'fr');
+    await page.goto('/feature-flags/dark-theme-toggle');
+
+    await expect(card.linkButton()).toHaveText('Lier à une fonctionnalité');
+    const dialog = await card.openLinkDialog();
+    await expect(dialog).toContainText(
+      'Choisissez la fonctionnalité que ce flag déploie',
+    );
+    await expectReadInFrench(dialog, written);
+    await card.featureField().click();
+    await expect(
+      page.getByRole('option', { name: 'New checkout · Bêta' }),
+    ).toBeVisible();
+    await card.searchField().fill('bulk');
+    await page
+      .getByRole('option', { name: 'Bulk import · Disponible' })
+      .click();
+    await card.chooseRoleInDialog('Coupe-circuit');
+    await card.submitLinkButton().click();
+    await expectToast(page, 'Lié à la fonctionnalité Bulk import');
+
+    await card.expectNames(['Bulk import']);
+    await expect(card.roleTrigger('Dark theme toggle')).toHaveText(
+      'Coupe-circuit',
+    );
+    await expectReadInFrench(card.card(), written);
+
+    const confirmation = await card.openUnlinkDialog('Bulk import');
+    await expect(confirmation).toContainText('Le lien prend fin.');
+    await expectReadInFrench(confirmation, written);
+    await card.confirmUnlinkButton('Bulk import').click();
+    await expectToast(page, 'Délié de la fonctionnalité Bulk import');
+    await expect(card.empty()).toBeVisible();
   });
 
   test('the Features of an entitlement, and the sentence of one that grants none', async ({
