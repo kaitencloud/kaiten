@@ -172,4 +172,13 @@ describe('what a failed exchange offers', () => {
     );
     expect(stripeAppRemedy(failed(400))).toBe('none');
   });
+
+  it('connects again after a failure of Kaiten’s own, which spends the state once Stripe took the code', () => {
+    expect(stripeAppRemedy(failed(500, 'INTERNAL'))).toBe('connectAgain');
+    expect(stripeAppRemedy(failed(503, 'Some.Unavailable'))).toBe(
+      'connectAgain',
+    );
+    // A refusal names its own remedy, or none.
+    expect(stripeAppRemedy(failed(422, 'Some.Refusal'))).toBe('none');
+  });
 });
