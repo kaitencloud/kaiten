@@ -29,7 +29,7 @@ import (
 // to Stripe.
 func NewConnector(cfg Config, pool *pgxpool.Pool, vaultBasePath string, timeout time.Duration) *Connector {
 	if timeout <= 0 {
-		timeout = 30 * time.Second
+		timeout = defaultTimeout
 	}
 	uof := uow.NewUnitOfWork(pool)
 	c := &Connector{

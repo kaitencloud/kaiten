@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -15,6 +17,7 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/provider"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/database/migrate"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/outbox"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/uow"
@@ -166,4 +169,41 @@ func TestLedgerOnCoreDatabase(t *testing.T) {
 		require.NoError(t, err)
 		require.False(t, found)
 	})
+}
+
+// A refresh whose caller leaves once Stripe rotated the pair, on Core's
+// database: the pair is saved, the record stays ACTIVE, and the lock goes
+// with the transaction the caller's context can no longer commit.
+func TestARefreshOutlivesItsCallerOnCoreDatabase(t *testing.T) {
+	pool, org := coreDatabase(t)
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "live"), []byte("rk_live_App"), 0o600))
+	stripeServer := &tokenServer{valid: "rt_0"}
+	server := httptest.NewServer(stripeServer)
+	t.Cleanup(server.Close)
+	now := time.Now()
+	vault := &memVault{sets: map[uuid.UUID]tokenSet{org: {AccessToken: "ek_live_0", RefreshToken: "rt_0", AccessTokenExpiresAt: now}}}
+	ledger := ledgerOn(pool, 2*time.Second)
+	tokens := &Tokens{
+		cfg:    Config{Live: Mode{InstallURL: "https://marketplace.stripe.com/oauth/v2/authorize?client_id=ca_1", KeyFile: filepath.Join(dir, "live")}},
+		ledger: ledger, vault: vault, api: oauthAPI{base: server.URL, client: server.Client()},
+		now: func() time.Time { return now }, sleep: func(time.Duration) {}, timeout: 5 * time.Second,
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stripeServer.onRefresh = cancel
+
+	_, err := tokens.AccessToken(ctx, org)
+
+	class, _ := code(t, err)
+	require.Equal(t, provider.ClassUnavailable, class, "the caller is gone: no verdict")
+	require.Equal(t, "rt_1", vault.sets[org].RefreshToken, "the pair Stripe issued is saved")
+	rec, found, err := ledger.Record(t.Context(), org)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.False(t, rec.Lost)
+	require.Empty(t, lossEvents(t, pool, org))
+	require.NoError(t, ledgerOn(pool, 2*time.Second).Locked(t.Context(), org, func(context.Context) error { return nil }),
+		"the lock went with the transaction")
+	require.NoError(t, pool.Ping(t.Context()))
 }

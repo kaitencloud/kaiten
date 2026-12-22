@@ -26,21 +26,26 @@ import (
 
 // NewTokens is the token store of the Stripe connector's OAuth connections,
 // on Core's database and the connectors' Vault base path. timeout bounds the
-// wait for the refresh lock and each call to Stripe.
+// wait for the refresh lock, each call to Stripe, and the save of a pair
+// Stripe issued.
 func NewTokens(cfg Config, pool *pgxpool.Pool, vaultBasePath string, timeout time.Duration) *Tokens {
 	if timeout <= 0 {
-		timeout = 30 * time.Second
+		timeout = defaultTimeout
 	}
 	uof := uow.NewUnitOfWork(pool)
 	return &Tokens{
-		cfg:    cfg,
-		ledger: &pgLedger{uof: uof, outbox: outbox.NewScopedRepository(uof), connector: stripeConnector, lockTimeout: timeout},
-		vault:  &vaultTokens{basePath: vaultBasePath, connector: stripeConnector},
-		api:    oauthAPI{base: cfg.apiBase(), client: &http.Client{Timeout: timeout}},
-		now:    time.Now,
-		sleep:  time.Sleep,
+		cfg:     cfg,
+		ledger:  &pgLedger{uof: uof, outbox: outbox.NewScopedRepository(uof), connector: stripeConnector, lockTimeout: timeout},
+		vault:   &vaultTokens{basePath: vaultBasePath, connector: stripeConnector},
+		api:     oauthAPI{base: cfg.apiBase(), client: &http.Client{Timeout: timeout}},
+		now:     time.Now,
+		sleep:   time.Sleep,
+		timeout: timeout,
 	}
 }
+
+// defaultTimeout is the timeout when none is configured.
+const defaultTimeout = 30 * time.Second
 
 // stripeConnector is the connector whose connections the app makes.
 const stripeConnector = connectorstripe.Name

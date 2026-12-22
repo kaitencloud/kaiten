@@ -46,7 +46,10 @@ func (l *memLedger) Locked(ctx context.Context, org uuid.UUID, fn func(context.C
 	return fn(ctx)
 }
 
-func (l *memLedger) MarkLost(_ context.Context, org uuid.UUID, reason string) error {
+func (l *memLedger) MarkLost(ctx context.Context, org uuid.UUID, reason string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	rec := l.records[org]
@@ -67,7 +70,7 @@ func (l *memLedger) Delete(_ context.Context, org uuid.UUID) error {
 }
 
 // memVault is a token vault in memory that can refuse its writes, reads and
-// deletions.
+// deletions. Like the real one, it fails a call whose context is done.
 type memVault struct {
 	mu         sync.Mutex
 	sets       map[uuid.UUID]tokenSet
@@ -75,22 +78,43 @@ type memVault struct {
 	failWrite  bool
 	failRead   bool
 	failDelete bool
+	// blockWrite holds each write until its context is done.
+	blockWrite bool
+	// afterRead runs after each read that succeeded.
+	afterRead func()
 }
 
-func (v *memVault) Read(_ context.Context, org uuid.UUID) (tokenSet, bool, error) {
+func (v *memVault) Read(ctx context.Context, org uuid.UUID) (tokenSet, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return tokenSet{}, false, err
+	}
 	v.mu.Lock()
-	defer v.mu.Unlock()
 	if v.failRead {
+		v.mu.Unlock()
 		return tokenSet{}, false, errors.New("vault: connection refused")
 	}
 	set, found := v.sets[org]
+	after := v.afterRead
+	v.mu.Unlock()
+	if after != nil {
+		after()
+	}
 	return set, found, nil
 }
 
-func (v *memVault) Write(_ context.Context, org uuid.UUID, set tokenSet) error {
+func (v *memVault) Write(ctx context.Context, org uuid.UUID, set tokenSet) error {
+	v.mu.Lock()
+	v.writes++
+	block := v.blockWrite
+	v.mu.Unlock()
+	if block {
+		<-ctx.Done()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	v.writes++
 	if v.failWrite {
 		return errors.New("vault: connection refused")
 	}
@@ -125,6 +149,8 @@ type tokenServer struct {
 	keys      []string
 	status    int // when set, every answer has this status
 	issued    int
+	// onRefresh runs once a refresh rotated the pair, before Stripe answers.
+	onRefresh func()
 }
 
 func (s *tokenServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -150,6 +176,9 @@ func (s *tokenServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	s.issued++
 	s.valid = fmt.Sprintf("rt_%d", s.issued)
+	if s.onRefresh != nil {
+		s.onRefresh()
+	}
 	_, _ = fmt.Fprintf(w, `{"access_token":"ek_test_%d","refresh_token":%q,"livemode":false,"stripe_user_id":"acct_1","token_type":"bearer"}`, s.issued, s.valid)
 }
 
@@ -181,7 +210,7 @@ func newFixture(t *testing.T) *fixture {
 			Test: Mode{InstallURL: "https://marketplace.stripe.com/oauth/v2/test/authorize?client_id=ca_1", KeyFile: filepath.Join(dir, "test")},
 		},
 		ledger: f.ledger, vault: f.vault, api: oauthAPI{base: server.URL, client: server.Client()},
-		now: func() time.Time { return f.now }, sleep: func(time.Duration) {},
+		now: func() time.Time { return f.now }, sleep: func(time.Duration) {}, timeout: 5 * time.Second,
 	}
 	f.ledger.records[f.org] = record{Livemode: false}
 	f.vault.sets[f.org] = tokenSet{AccessToken: "ek_test_0", RefreshToken: "rt_0", AccessTokenExpiresAt: f.now.Add(time.Hour)}
@@ -311,6 +340,78 @@ func TestARefreshedPairThatCannotBeSavedLosesTheConnection(t *testing.T) {
 	require.Equal(t, "ek_test_1", token, "usable for this call")
 	require.Equal(t, saveAttempts, f.vault.writes)
 	require.Equal(t, []string{reasonTokenNotSaved}, f.ledger.losses[f.org])
+}
+
+// Once the refresh is sent, Stripe has rotated the pair whatever the caller
+// does: a caller that leaves meanwhile, cancelled or past its deadline, does
+// not take the new refresh token with it, and a loss found then is recorded
+// on a context of its own.
+func TestARefreshOutlivesItsCaller(t *testing.T) {
+	saved := func(t *testing.T, f *fixture) {
+		t.Helper()
+		require.Equal(t, tokenSet{AccessToken: "ek_test_1", RefreshToken: "rt_1", AccessTokenExpiresAt: f.now.Add(time.Hour)}, f.vault.sets[f.org])
+		require.Empty(t, f.ledger.losses[f.org])
+		f.stripe.onRefresh = nil
+		token, err := f.tokens.Renew(t.Context(), f.org, "ek_test_1")
+		require.NoError(t, err, "the refresh token saved is the one Stripe issued")
+		require.Equal(t, "ek_test_2", token)
+	}
+
+	t.Run("the caller cancelled while Stripe answers", func(t *testing.T) {
+		f := newFixture(t)
+		f.expire()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		f.stripe.onRefresh = cancel
+
+		_, _ = f.tokens.AccessToken(ctx, f.org)
+
+		require.Equal(t, 1, f.stripe.refreshes)
+		saved(t, f)
+	})
+
+	t.Run("the caller's deadline passed while Stripe answers", func(t *testing.T) {
+		f := newFixture(t)
+		f.expire()
+		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		defer cancel()
+		f.stripe.onRefresh = func() { time.Sleep(150 * time.Millisecond) }
+
+		_, _ = f.tokens.AccessToken(ctx, f.org)
+
+		require.ErrorIs(t, ctx.Err(), context.DeadlineExceeded)
+		saved(t, f)
+	})
+
+	t.Run("a caller gone before the refresh is sent sends nothing", func(t *testing.T) {
+		f := newFixture(t)
+		before := f.vault.sets[f.org]
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		f.vault.afterRead = cancel // gone once the lock's read of Vault is done
+
+		_, err := f.tokens.Renew(ctx, f.org, "ek_test_0")
+
+		class, c := code(t, err)
+		require.Equal(t, provider.ClassUnavailable, class)
+		require.Equal(t, "refresh_unavailable", c)
+		require.Zero(t, f.stripe.refreshes)
+		require.Equal(t, before, f.vault.sets[f.org])
+		require.Empty(t, f.ledger.losses[f.org])
+	})
+
+	t.Run("a save that used up its time still records the loss", func(t *testing.T) {
+		f := newFixture(t)
+		f.expire()
+		f.tokens.timeout = 100 * time.Millisecond
+		f.vault.blockWrite = true
+
+		token, err := f.tokens.AccessToken(t.Context(), f.org)
+
+		require.NoError(t, err)
+		require.Equal(t, "ek_test_1", token, "usable for this call")
+		require.Equal(t, []string{reasonTokenNotSaved}, f.ledger.losses[f.org])
+	})
 }
 
 func TestFailuresThatDecideNothing(t *testing.T) {
