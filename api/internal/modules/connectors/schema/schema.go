@@ -48,7 +48,7 @@ type ConnectorOAuth struct {
 	Livemode    bool       `json:"livemode" doc:"Whether the connection reaches the provider's live account rather than a test one"`
 	ConnectedAt time.Time  `json:"connectedAt" doc:"When the organization connected it"`
 	LostAt      *time.Time `json:"lostAt,omitempty" doc:"When it was lost. Absent while it is ACTIVE."`
-	LostReason  *string    `json:"lostReason,omitempty" enum:"REFRESH_REFUSED,TOKEN_NOT_SAVED,APP_UNINSTALLED" doc:"Why: the provider refused a token refresh (a revoked authorization), a refreshed token could not be saved, or the app was uninstalled. Absent while it is ACTIVE."`
+	LostReason  *string    `json:"lostReason,omitempty" enum:"REFRESH_REFUSED,TOKEN_NOT_SAVED,APP_UNINSTALLED" doc:"Why: the provider refused a token refresh (a revoked authorization), a refreshed token could not be saved, or the provider reported the authorization withdrawn. Absent while it is ACTIVE."`
 }
 
 // ConnectorSettings is the one schema for this resource, reused unmodified as

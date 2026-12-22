@@ -20,9 +20,9 @@ const (
 )
 
 // ConnectionKind is how the organization's Stripe account is reached: a
-// restricted key it pasted, or the OAuth connection of Kaiten's Stripe App,
-// which only the Cloud edition offers (CR-003). One connection per
-// organization, of one kind.
+// restricted key it pasted, or an OAuth authorization Stripe granted, which
+// only a deployment that supplies OAuthTokens offers (CR-003). One connection
+// per organization, of one kind.
 type ConnectionKind string
 
 const (

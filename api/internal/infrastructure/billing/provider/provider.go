@@ -436,7 +436,7 @@ var ErrUnsupported = errors.New("the billing provider does not support this oper
 var ErrNotConnected = errors.New("the billing provider is not connected for this organization")
 
 // ErrConnectionLost is an OAUTH connection whose credential Kaiten lost (a
-// refresh refused, a token it could not save, the app uninstalled): the
+// refresh refused, a token it could not save, the authorization withdrawn): the
 // organization must connect again (CR-003). It is a way of not being
 // connected, so errors.Is(err, ErrNotConnected) holds for it.
 var ErrConnectionLost = fmt.Errorf("%w: its connection was lost, and it must be connected again", ErrNotConnected)

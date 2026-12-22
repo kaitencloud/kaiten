@@ -1340,13 +1340,13 @@ components:
           description: Whether it is set up for the organization; NOOP always is
           type: boolean
         connectionKind:
-          description: "How the connection was made: a key the organization pasted, or OAuth (Kaiten's Stripe App, Kaiten Cloud only). Absent when not connected, and for NOOP; OAUTH while connectionLost"
+          description: "How the connection was made: a key the organization pasted, or an OAuth authorization the provider granted, where the deployment offers one. Absent when not connected, and for NOOP; OAUTH while connectionLost"
           enum:
             - KEY
             - OAUTH
           type: string
         connectionLost:
-          description: "True when the OAuth connection was lost (a refresh refused, the app uninstalled): connected is false, and the organization must connect again. Absent otherwise"
+          description: "True when the OAuth connection was lost (a refresh refused, the authorization withdrawn): connected is false, and the organization must connect again. Absent otherwise"
           type: boolean
         kind:
           enum:
@@ -2845,7 +2845,7 @@ components:
           format: uuid
           type: string
         connectionKind:
-          description: "How it was connected: a key the organization pasted, or OAuth (Kaiten's Stripe App, Kaiten Cloud only). Absent when the settings do not tell"
+          description: "How it was connected: a key the organization pasted, or an OAuth authorization the provider granted, where the deployment offers one. Absent when the settings do not tell"
           enum:
             - KEY
             - OAUTH
@@ -2909,7 +2909,7 @@ components:
             - STRIPE
           type: string
         reason:
-          description: "Why: the provider refused a token refresh (a revoked authorization), a refreshed token could not be saved, or the app was uninstalled"
+          description: "Why: the provider refused a token refresh (a revoked authorization), a refreshed token could not be saved, or the provider reported the authorization withdrawn"
           enum:
             - REFRESH_REFUSED
             - TOKEN_NOT_SAVED
@@ -3002,7 +3002,7 @@ components:
           format: date-time
           type: string
         lostReason:
-          description: "Why: the provider refused a token refresh (a revoked authorization), a refreshed token could not be saved, or the app was uninstalled. Absent while it is ACTIVE."
+          description: "Why: the provider refused a token refresh (a revoked authorization), a refreshed token could not be saved, or the provider reported the authorization withdrawn. Absent while it is ACTIVE."
           enum:
             - REFRESH_REFUSED
             - TOKEN_NOT_SAVED
