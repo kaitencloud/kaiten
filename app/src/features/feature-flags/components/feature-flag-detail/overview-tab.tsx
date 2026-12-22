@@ -42,7 +42,7 @@ export function FeatureFlagDetailOverviewTab() {
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2 xl:col-span-2">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 xl:col-span-2">
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">
