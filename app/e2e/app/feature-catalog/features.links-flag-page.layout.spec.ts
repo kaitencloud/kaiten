@@ -119,7 +119,9 @@ test('opens the list of the roles under the role, whole, in the narrow column', 
   expect(list.x).toBeLessThan(trigger.right);
   expect(list.right).toBeGreaterThan(trigger.x);
   // Each role can be pressed: none is cut off by the card or by the one under it.
-  for (const role of await editor.getByRole('button').all()) {
+  const roles = editor.getByRole('button');
+  await expect(roles).toHaveCount(5);
+  for (const role of await roles.all()) {
     await role.click({ trial: true });
   }
 });

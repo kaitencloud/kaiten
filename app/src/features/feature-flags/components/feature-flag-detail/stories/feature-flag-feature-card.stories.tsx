@@ -58,8 +58,10 @@ const servedHandlers = (features = [CHECKOUT], role: 'ROLLOUT' | null = 'ROLLOUT
 ];
 
 // The flag serves one Feature: its name, which opens its page, its stage, the role the Feature
-// gives the flag, edited where it is shown, and the action that unlinks. Nothing offers a link.
+// gives the flag, edited where it is shown, and the action that unlinks. Nothing offers a link. The
+// window is one where the Overview has one column, which is where the card is as wide as the page.
 export const OneFeature: Story = {
+  globals: { viewport: { value: 'tablet', isRotated: false } },
   parameters: { msw: { handlers: servedHandlers() } },
   render: () => renderCard(),
   play: async ({ canvasElement }) => {
