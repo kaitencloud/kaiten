@@ -611,8 +611,10 @@ type ClaimPushBatchParams struct {
 // again claims them. connector_names and connector_kinds are aligned arrays,
 // the connector that activates each provider kind; a kind with none is
 // claimed as before. The record is the connector's, read whatever the
-// connection's kind: the token store deletes it once a key replaces the
-// connection or its settings are deleted.
+// connection's kind: it is never for a key, and the token store deletes it
+// once a key replaces the connection or its settings are deleted, even when
+// Vault keeps the tokens. CountPushLeftOutLost counts what this leaves out,
+// for each pass to say so.
 func (q *Queries) ClaimPushBatch(ctx context.Context, arg ClaimPushBatchParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, claimPushBatch,
 		arg.LeaseUntil,
@@ -775,6 +777,64 @@ func (q *Queries) CountProviderRouting(ctx context.Context, arg CountProviderRou
 	var i CountProviderRoutingRow
 	err := row.Scan(&i.ActiveSubscriptions, &i.OpenInvoices)
 	return i, err
+}
+
+const countPushLeftOutLost = `-- name: CountPushLeftOutLost :many
+SELECT q.organization_id, count(*)::bigint AS invoices
+FROM instance_invoice q
+WHERE q.provider_kind <> 'NOOP'
+  AND q.provider_kind::text = ANY ($1::text[])
+  AND (q.status IN ('DRAFT', 'PUSH_FAILED')
+    OR (q.status = 'PUSHED' AND q.collection_method = 'CHARGE_AUTOMATICALLY'))
+  AND q.hold_reason IS NULL
+  AND q.next_push_at <= $2
+  AND EXISTS (SELECT 1
+              FROM organization_connector_oauth o
+              WHERE o.organization_id = q.organization_id
+                AND o.connector_name = ($3::text[])[array_position($4::text[], q.provider_kind::text)]
+                AND o.status = 'LOST')
+GROUP BY q.organization_id
+ORDER BY q.organization_id
+`
+
+type CountPushLeftOutLostParams struct {
+	Kinds          []string         `json:"kinds"`
+	Now            pgtype.Timestamp `json:"now"`
+	ConnectorNames []string         `json:"connector_names"`
+	ConnectorKinds []string         `json:"connector_kinds"`
+}
+
+type CountPushLeftOutLostRow struct {
+	OrganizationID uuid.UUID `json:"organization_id"`
+	Invoices       int64     `json:"invoices"`
+}
+
+// The due invoices ClaimPushBatch leaves out for a LOST connection, by
+// organization: the same queue and the same connectors, the record's test
+// reversed. Each pass logs them, so that an organization held back is seen.
+func (q *Queries) CountPushLeftOutLost(ctx context.Context, arg CountPushLeftOutLostParams) ([]CountPushLeftOutLostRow, error) {
+	rows, err := q.db.Query(ctx, countPushLeftOutLost,
+		arg.Kinds,
+		arg.Now,
+		arg.ConnectorNames,
+		arg.ConnectorKinds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountPushLeftOutLostRow
+	for rows.Next() {
+		var i CountPushLeftOutLostRow
+		if err := rows.Scan(&i.OrganizationID, &i.Invoices); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const expirePaymentMethods = `-- name: ExpirePaymentMethods :execrows

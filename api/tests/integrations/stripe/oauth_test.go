@@ -3,6 +3,7 @@ package stripe_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"sync"
@@ -31,6 +32,9 @@ type oauthTokens struct {
 	mu        sync.Mutex
 	token     string
 	forgotten []forgotten
+	// forget, when a test sets it, is what Forget does once it noted the
+	// call.
+	forget func(ctx context.Context, organizationID uuid.UUID) error
 }
 
 // forgotten is one Forget: the organization, and the Stripe settings stored
@@ -63,9 +67,26 @@ func (s *oauthTokens) Forget(ctx context.Context, organizationID uuid.UUID) erro
 		return err
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.forgotten = append(s.forgotten, forgotten{organizationID: organizationID, stored: stored})
+	forget := s.forget
+	s.mu.Unlock()
+	if forget != nil {
+		return forget(ctx, organizationID)
+	}
 	return nil
+}
+
+// forgetWith makes Forget do forget, for the test.
+func (s *oauthTokens) forgetWith(t *testing.T, forget func(ctx context.Context, organizationID uuid.UUID) error) {
+	t.Helper()
+	s.mu.Lock()
+	s.forget = forget
+	s.mu.Unlock()
+	t.Cleanup(func() {
+		s.mu.Lock()
+		s.forget = nil
+		s.mu.Unlock()
+	})
 }
 
 // watchForgets answers what the token store is asked to forget from now on.
@@ -273,6 +294,117 @@ func TestALostConnectionLeavesTheBatch(t *testing.T) {
 		          VALUES ($1, $2, 'acct_other', false, 'LOST', now(), 'REFRESH_REFUSED')`, org, attio.Name)
 	}), "a lost connection of another connector holds nothing back")
 	require.True(t, claimed(t, [2][]string{{}, {}}, nil), "a provider no connector activates is claimed as before")
+}
+
+// warnings records what is logged at warn and above while a test runs. The
+// push job logs on its own goroutine, so the handler is safe for concurrent
+// use.
+type warnings struct {
+	mu      sync.Mutex
+	records []slog.Record
+}
+
+func recordWarnings(t *testing.T) *warnings {
+	t.Helper()
+	w := &warnings{}
+	previous := slog.Default()
+	slog.SetDefault(slog.New(w))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	return w
+}
+
+func (w *warnings) Enabled(_ context.Context, level slog.Level) bool { return level >= slog.LevelWarn }
+
+func (w *warnings) Handle(_ context.Context, r slog.Record) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.records = append(w.records, r.Clone())
+	return nil
+}
+
+func (w *warnings) WithAttrs([]slog.Attr) slog.Handler { return w }
+
+func (w *warnings) WithGroup(string) slog.Handler { return w }
+
+// leftOut answers the due invoices the last pass that named the organization
+// said it left out for a lost connection; zero when none named it.
+func (w *warnings) leftOut(organizationID uuid.UUID) int64 {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var count int64
+	for _, r := range w.records {
+		if r.Message != "invoice push leaves out the due invoices of organizations whose provider connection is lost" {
+			continue
+		}
+		var invoices int64
+		var named bool
+		r.Attrs(func(a slog.Attr) bool {
+			switch a.Key {
+			case "invoices":
+				invoices = a.Value.Int64()
+			case "organization_ids":
+				ids, _ := a.Value.Any().([]string)
+				named = slices.Contains(ids, organizationID.String())
+			}
+			return true
+		})
+		if named {
+			count = invoices
+		}
+	}
+	return count
+}
+
+// CR-003 §6: a key stored over a lost connection brings the organization's
+// invoices back into the push batch, even when the token store cannot delete
+// the tokens from Vault: it deletes the record all the same (the Cloud
+// edition's does; this one stands for it), so no LOST record stays under a
+// key. While the connection is lost, each pass says what it leaves out, and
+// whose.
+func TestAKeyOverALostConnection(t *testing.T) {
+	fresh(t)
+	org := testDb.DefaultData.OrganizationID
+	connect(t, nil)
+	asOAuth(t, org)
+	fake.Delay(stripefake.OpCreateInvoice, 500*time.Millisecond)
+	started := subscribe(t, newSold(t, "key"))
+	id := started.ActivationInvoice.ID
+	logged := recordWarnings(t)
+	setLost(t, org, true)
+	fake.RejectKey("ek_test_OAuth1", http.StatusBadRequest, "invalid_request_error", "parameter_invalid", "refused")
+
+	require.Eventually(t, func() bool { return logged.leftOut(org) == 1 }, 10*time.Second, 25*time.Millisecond,
+		"a pass says it leaves the lost organization's invoice out")
+	require.NotEqual(t, "PUSHED", invoice(t, id).Status)
+
+	// The key replaces the connection; the token store deletes the record,
+	// then Vault refuses to delete the tokens.
+	tokens.forgetWith(t, func(ctx context.Context, organizationID uuid.UUID) error {
+		_, err := testServer.Dependencies.DB.Exec(ctx,
+			`DELETE FROM organization_connector_oauth WHERE organization_id = $1 AND connector_name = $2`, organizationID, connector)
+		if err != nil {
+			return err
+		}
+		return errors.New("vault: connection refused")
+	})
+	fake.Delay(stripefake.OpCreateInvoice, 0)
+	written := call(t, "PUT", "/api/connectors/"+connector+"/settings", map[string]any{"settings": map[string]any{"stripeSecretKey": "rk_test_A2"}})
+	require.GreaterOrEqual(t, written.StatusCode, http.StatusInternalServerError, "the token store's failure is answered")
+
+	stripe := capabilities(t)
+	require.True(t, stripe.Connected, "the key is stored, and connects Stripe")
+	require.Equal(t, provider.ConnectionKey, *stripe.ConnectionKind)
+	var records int
+	require.NoError(t, testServer.Dependencies.DB.QueryRow(t.Context(),
+		`SELECT count(*) FROM organization_connector_oauth WHERE organization_id = $1`, org).Scan(&records))
+	require.Zero(t, records, "no LOST record stays under the key")
+	pushed := waitFor(t, id, func(i invoices.Invoice) bool { return i.Status == "PUSHED" },
+		"the next pass claims the invoice and pushes it with the key")
+	require.Equal(t, []string{deref(pushed.Provider.ExternalInvoiceID)},
+		fake.Invoices(stripefake.DefaultAccount, id.String()), "exactly one Stripe invoice")
+	finalized := fake.CallsOf(stripefake.OpFinalizeInvoice)
+	require.NotEmpty(t, finalized)
+	require.Equal(t, "Bearer rk_test_A2", finalized[len(finalized)-1].Authorization)
 }
 
 // The record's states are whole: a lost connection says when and why, an
