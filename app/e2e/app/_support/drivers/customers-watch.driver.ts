@@ -56,16 +56,19 @@ export class CustomersWatchDriver {
       .filter({ has: this.page.locator('[data-level]') });
   }
 
-  /** The names of the customers, in the order the table shows them. */
+  /**
+   * The names of the customers, in the order the table shows them.
+   *
+   * Read in one evaluation over the rows. The table filters and sorts while a
+   * spec polls this, the search after a debounce: rows taken first and read one
+   * by one can be gone in between, and the read of a row that is gone waits out
+   * the action timeout, past the one of the poll.
+   */
   async customerNames(): Promise<string[]> {
-    const rows = await this.customerRows().all();
-
-    return Promise.all(
-      rows.map(async (row) =>
-        (
-          (await row.locator('td').first().locator('a').first().innerText()) ??
-          ''
-        ).trim(),
+    return this.customerRows().evaluateAll((rows) =>
+      rows.map(
+        (row) =>
+          row.querySelector('td')?.querySelector('a')?.innerText.trim() ?? '',
       ),
     );
   }
