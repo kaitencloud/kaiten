@@ -8,14 +8,19 @@ const EXCHANGE = 'ExchangeConnectorAuthorization';
  * The refusals of an exchange that leave the app installed in the Stripe account.
  * Stripe redirects with a code only once the app is installed there, so it is
  * installed whoever refuses the code: Kaiten, for a state it did not issue or no
- * longer holds (`StateInvalid`, decided before Stripe is called); Stripe, for a code
- * that expired (it lives five minutes) or was used (`CodeRejected`); or a check once
- * Stripe accepted it. Kaiten cannot uninstall the app.
+ * longer holds (`StateInvalid`, decided before Stripe is called), or for what it
+ * checks again as the exchange starts (the licence, the active-connector limit, the
+ * mode offered); Stripe, for a code that expired (it lives five minutes) or was used
+ * (`CodeRejected`); or a check once Stripe accepted it. Kaiten cannot uninstall the
+ * app.
  */
 const REFUSED_AFTER_INSTALL: ReadonlySet<string> = new Set([
   `${EXCHANGE}.AccountChanged`,
   `${EXCHANGE}.AccountInUse`,
   `${EXCHANGE}.CredentialsRejected`,
+  `${EXCHANGE}.EntitlementLimitReached`,
+  `${EXCHANGE}.NotEntitled`,
+  `${EXCHANGE}.OAuthNotOffered`,
   `${EXCHANGE}.StateInvalid`,
   `${EXCHANGE}.CodeRejected`,
   `${EXCHANGE}.StorageUnavailable`,
