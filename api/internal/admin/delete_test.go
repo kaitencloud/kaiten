@@ -2,12 +2,15 @@ package admin
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 
+	connectorsettings "github.com/kaitencloud/kaiten/api/internal/modules/connectors/settings"
+	connectorstripe "github.com/kaitencloud/kaiten/api/internal/modules/connectors/stripe"
 	"github.com/kaitencloud/kaiten/api/internal/platform/platformidentity"
 	"github.com/kaitencloud/kaiten/api/pkg/externalid"
 )
@@ -106,6 +109,54 @@ func TestOrganizationDeleteTakesTheTenantAndItsSystemMembership(t *testing.T) {
 	require.Zero(t, countActiveMemberships(t, organizationExternalID, platformidentity.ID))
 }
 
+// The command deletes the organization's connector settings from the Vault
+// it is given, under the base path it is given: the variables the API server
+// reads, since this binary reads no configuration file.
+func TestOrganizationDeleteDeletesTheConnectorSettingsFromVault(t *testing.T) {
+	dsn := requireTestDB(t).ConnectionString
+	organizationExternalID := ensureOrganizationForTest(t, dsn)
+	neighbourExternalID := ensureOrganizationForTest(t, dsn)
+	file := filepath.Join(t.TempDir(), "vault.json")
+	t.Setenv("VAULT_ADDR", "")
+	t.Setenv("VAULT_FAKE_FILE_PATH", file)
+	t.Setenv("VAULT_CONNECTORS_BASE_PATH", "acme/connectors")
+	store := connectorsettings.NewStore("acme/connectors")
+	organizationID, neighbourID := organizationIDForTest(t, organizationExternalID), organizationIDForTest(t, neighbourExternalID)
+	for _, org := range []uuid.UUID{organizationID, neighbourID} {
+		require.NoError(t, store.Replace(t.Context(), org, connectorstripe.Name, map[string]any{"secretKey": "rk_test_x"}))
+	}
+
+	result := runAdminTools(t, dsn, "organization", "delete",
+		"--external-id", organizationExternalID, "--yes")
+
+	require.NoError(t, result.Err)
+	_, err := store.Get(t.Context(), organizationID, connectorstripe.Name)
+	require.ErrorIs(t, err, connectorsettings.ErrNotFound, "the organization's settings are deleted under the configured path")
+	_, err = store.Get(t.Context(), neighbourID, connectorstripe.Name)
+	require.NoError(t, err, "the neighbour's are kept")
+	require.NotContains(t, result.Logs, "rk_test_x")
+}
+
+// Without a Vault, the command deletes nothing there and names the path to
+// delete by hand.
+func TestOrganizationDeleteWithoutVaultNamesThePathToDeleteByHand(t *testing.T) {
+	dsn := requireTestDB(t).ConnectionString
+	organizationExternalID := ensureOrganizationForTest(t, dsn)
+	organizationID := organizationIDForTest(t, organizationExternalID)
+	t.Setenv("VAULT_ADDR", "")
+	t.Setenv("VAULT_FAKE_FILE_PATH", "")
+	t.Setenv("VAULT_CONNECTORS_BASE_PATH", "")
+
+	result := runAdminTools(t, dsn, "organization", "delete",
+		"--external-id", organizationExternalID, "--yes")
+
+	require.NoError(t, result.Err, "the deletion does not fail")
+	require.False(t, organizationExists(t, organizationExternalID))
+	require.Contains(t, result.Logs, `"level":"WARN"`)
+	require.Contains(t, result.Logs, "no Vault configured")
+	require.Contains(t, result.Logs, `"vault_path":"kaiten/connectors/`+organizationID.String()+`"`)
+}
+
 func TestDeleteCommandsReportAnUnknownTarget(t *testing.T) {
 	dsn := requireTestDB(t).ConnectionString
 
@@ -183,6 +234,16 @@ func ensureOrganizationForTest(t *testing.T, dsn string) string {
 		"--external-id", externalID, "--name", "Delete Me").Err)
 
 	return externalID
+}
+
+func organizationIDForTest(t *testing.T, externalID string) uuid.UUID {
+	t.Helper()
+
+	var id uuid.UUID
+	require.NoError(t, requireTestDB(t).DbPool.QueryRow(context.Background(),
+		`SELECT id FROM organization WHERE external_id = $1`, externalID).Scan(&id))
+
+	return id
 }
 
 func organizationExists(t *testing.T, externalID string) bool {

@@ -77,8 +77,15 @@ func (s *Store) Delete(ctx context.Context, organizationID uuid.UUID, connectorN
 	return client.DeleteSecret(ctx)
 }
 
+// OrganizationPath is the Vault path every connector's secrets of the
+// organization are kept under: what to delete by hand when they could not
+// be deleted for it.
+func (s *Store) OrganizationPath(organizationID uuid.UUID) string {
+	return s.basePath + "/" + organizationID.String()
+}
+
 func (s *Store) secretPath(organizationID uuid.UUID, connectorName string) string {
-	return fmt.Sprintf("%s/%s/%s/settings", s.basePath, organizationID.String(), strings.TrimSpace(connectorName))
+	return fmt.Sprintf("%s/%s/settings", s.OrganizationPath(organizationID), strings.TrimSpace(connectorName))
 }
 
 func cloneMap(input map[string]any) map[string]any {

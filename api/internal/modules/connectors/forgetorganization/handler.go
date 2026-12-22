@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 
@@ -61,28 +62,28 @@ func NewUseCase(deps Deps) *UseCase {
 //
 // It runs once the organization's rows are gone, so nothing it calls may
 // need them. A failure does not stop the others: the error joins every one,
-// naming its connector, never a value. Without a Vault there is nothing to
-// delete.
+// naming its connector, never a value, under the organization's Vault path.
+//
+// Without a Vault in this process nothing is deleted, and a warning names
+// the organization's path: a deployment without one keeps nothing there, but
+// a process configured apart from the API server's (an operator's admin
+// CLI without VAULT_ADDR) leaves the secrets the server wrote.
 func (h *UseCase) Execute(ctx context.Context, organizationID uuid.UUID) error {
 	if !h.deps.VaultConfigured() {
+		if names, _ := h.connectorNames(ctx); len(names) > 0 {
+			slog.WarnContext(ctx, "organization deleted in a process with no Vault configured (VAULT_ADDR): "+
+				"its connector secrets were not deleted; if this deployment keeps connector settings in Vault, delete what is under the path by hand",
+				"organization_id", organizationID, "vault_path", h.store.OrganizationPath(organizationID), "connectors", names)
+		}
 		return nil
 	}
+	names, err := h.connectorNames(ctx)
 	var errs []error
-	names := map[string]bool{}
-	for name := range h.deps.Hooks {
-		names[name] = true
+	if err != nil {
+		// The connectors with hooks are still forgotten.
+		errs = append(errs, err)
 	}
-	if h.deps.Connectors != nil {
-		connectors, err := h.deps.Connectors.ListConnectors(ctx)
-		if err != nil {
-			// The connectors with hooks are still forgotten.
-			errs = append(errs, fmt.Errorf("list the connectors: %w", err))
-		}
-		for _, connector := range connectors {
-			names[connector.Name] = true
-		}
-	}
-	for _, name := range slices.Sorted(maps.Keys(names)) {
+	for _, name := range names {
 		if err := h.store.Delete(ctx, organizationID, name); err != nil {
 			errs = append(errs, fmt.Errorf("connector %s: delete the settings: %w", name, err))
 		}
@@ -92,5 +93,29 @@ func (h *UseCase) Execute(ctx context.Context, organizationID uuid.UUID) error {
 			errs = append(errs, fmt.Errorf("connector %s: delete what it keeps beside the settings: %w", name, err))
 		}
 	}
-	return errors.Join(errs...)
+	if len(errs) > 0 {
+		return fmt.Errorf("under %s: %w", h.store.OrganizationPath(organizationID), errors.Join(errs...))
+	}
+	return nil
+}
+
+// connectorNames are the connectors the deployment knows or has hooks for,
+// sorted. A listing that fails still answers the hooked ones, with its
+// error.
+func (h *UseCase) connectorNames(ctx context.Context) ([]string, error) {
+	var listErr error
+	names := map[string]bool{}
+	for name := range h.deps.Hooks {
+		names[name] = true
+	}
+	if h.deps.Connectors != nil {
+		connectors, err := h.deps.Connectors.ListConnectors(ctx)
+		if err != nil {
+			listErr = fmt.Errorf("list the connectors: %w", err)
+		}
+		for _, connector := range connectors {
+			names[connector.Name] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(names)), listErr
 }

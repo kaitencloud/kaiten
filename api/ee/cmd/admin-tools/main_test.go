@@ -24,6 +24,8 @@ func TestCloudAdminMain(t *testing.T) {
 	}{
 		{args: "--help", want: "kaiten-admin-tools"},
 		{args: "migrate --help", want: "Manage the retained SaaS database schema"},
+		{args: "organization delete --help", want: "Vault is outside the cascade"},
+		{args: "organization delete --help", want: "this command leaves the Stripe App's OAuth tokens"},
 		{args: "migrate core --help", want: "down-to"},
 		{args: "migrate saas --help", core: invalidDSN, saas: invalidDSN, want: saasEnv},
 		{args: "migrate saas up --help", core: invalidDSN, saas: invalidDSN, want: "Apply pending SaaS migrations"},

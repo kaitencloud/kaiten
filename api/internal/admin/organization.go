@@ -95,6 +95,21 @@ the organization's usage history cannot be rebuilt by replaying events.
 system:kaiten's membership goes with it, through that same cascade. That is the
 one permitted way for it to go: ` + "`organization membership delete`" + ` refuses it.
 
+Vault is outside the cascade. Once the deletion has committed, the organization's
+connector settings, which can hold a provider's key, are deleted from
+<VAULT_CONNECTORS_BASE_PATH>/<organization id>/<connector>/settings, through the
+Vault this process is given: VAULT_ADDR and its credentials, and
+VAULT_CONNECTORS_BASE_PATH when the deployment does not use the default
+kaiten/connectors (this binary reads no configuration file). Without VAULT_ADDR
+nothing is deleted from Vault, and a warning names the path to delete by hand.
+A Vault failure never fails the deletion, and nothing retries it: the warning or
+error it logs names what to delete by hand.
+
+What an edition keeps beside the settings through a store of its own is deleted by
+the API server's deletion, not by this command: the Platform API's
+` + "`delete-organization`" + ` deletes it, and this command leaves it in Vault under the
+organization's path.
+
 Guarded behind --yes, and behind naming the tenant by its external id rather than
 its uuid, so the confirmation and the target are both explicit.`,
 		Args: cobra.NoArgs,
