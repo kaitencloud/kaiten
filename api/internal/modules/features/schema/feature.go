@@ -106,14 +106,15 @@ type FeatureWarning struct {
 // HistoryKind is the kind of fact a history entry records.
 type HistoryKind string
 
-// The kinds recorded so far. CARRIED is in the contract already, because
-// adding a value to a response enum later would be a breaking change; the
-// step that records it adds it here.
+// The kinds of history entries, as the database stores them. The contract
+// published CARRIED before the database could store it, because adding a value
+// to a response enum later would be a breaking change.
 const (
 	KindStage           HistoryKind = "STAGE"
 	KindTarget          HistoryKind = "TARGET"
 	KindFlagLink        HistoryKind = "FLAG_LINK"
 	KindEntitlementLink HistoryKind = "ENTITLEMENT_LINK"
+	KindCarried         HistoryKind = "CARRIED"
 )
 
 // FeatureHistoryEntry is one dated fact about a Feature: flat, with one

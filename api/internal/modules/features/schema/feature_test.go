@@ -64,15 +64,15 @@ func TestTheTagFilterIsBoundedAsAFeaturesTags(t *testing.T) {
 	}
 }
 
-// The history publishes every kind lot 1 will record, since adding a value
-// to a response enum later breaks the contract; the kinds recorded today are
-// among them.
+// The history publishes every kind it will record, since adding a value
+// to a response enum later breaks the contract; the kinds the database stores
+// are among them.
 func TestTheHistoryKindEnumCoversTheKindsRecorded(t *testing.T) {
 	field, ok := reflect.TypeFor[schema.FeatureHistoryEntry]().FieldByName("Kind")
 	require.True(t, ok)
 	published := strings.Split(field.Tag.Get("enum"), ",")
 	require.Equal(t, []string{"STAGE", "TARGET", "FLAG_LINK", "ENTITLEMENT_LINK", "CARRIED"}, published)
-	for _, kind := range []schema.HistoryKind{schema.KindStage, schema.KindTarget, schema.KindFlagLink, schema.KindEntitlementLink} {
+	for _, kind := range []schema.HistoryKind{schema.KindStage, schema.KindTarget, schema.KindFlagLink, schema.KindEntitlementLink, schema.KindCarried} {
 		require.Contains(t, published, string(kind))
 	}
 }
