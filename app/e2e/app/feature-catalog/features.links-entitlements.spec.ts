@@ -99,9 +99,11 @@ test.describe('the entitlements of a Feature', () => {
     await entitlements.openLinkDialog();
     await entitlements.entitlementField().click();
 
-    for (const name of [/API calls/, /Import rows/]) {
-      await expect(page.getByRole('option', { name })).toBeVisible();
-    }
+    // In the order of their names, not in the order the API answers.
+    await expect(page.getByRole('option')).toHaveText([
+      'API calls (api-calls)',
+      'Import rows (import-rows)',
+    ]);
     // Linked to this Feature already.
     await expect(page.getByRole('option', { name: /Seats/ })).toHaveCount(0);
     await expect(

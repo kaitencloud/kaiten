@@ -102,15 +102,15 @@ async function chooseEntitlement(user: User, search: string, name: RegExp) {
 }
 
 describe('linking an entitlement', () => {
-  it('offers the entitlements the Feature is not linked to, by name and slug, and neither a combined one nor one with no slug', async () => {
+  it('offers the entitlements the Feature is not linked to, by name and slug in the order of the names, and neither a combined one nor one with no slug', async () => {
     const user = userEvent.setup();
     serveEntitlementLinks({ links: [SEATS, SSO] });
     renderDialog();
 
     expect(await offeredEntitlements(user)).toEqual([
-      'Audit retention (audit-retention)',
       'AI credits (ai-credits)',
       'API calls (api-calls)',
+      'Audit retention (audit-retention)',
       'Import rows (import-rows)',
     ]);
   });
@@ -122,8 +122,8 @@ describe('linking an entitlement', () => {
     renderDialog();
 
     expect(await offeredEntitlements(user)).toEqual([
-      'Audit retention (audit-retention)',
       'API calls (api-calls)',
+      'Audit retention (audit-retention)',
       'Import rows (import-rows)',
     ]);
   });

@@ -59,6 +59,9 @@ shows a Feature or one of its links is built against.
   `useFeaturesToLink`, every Feature that is not archived, read under the key of the list of
   Features, and `featureChoiceLabelOf`, what the picker shows of each: its name and its stage,
   with its slug when another has the same name.
+- **The order of what a picker that links offers**: `choicesByName(choices, locale)`, by name in
+  the language of the console, then by slug. The three pickers use it: flags, entitlements and
+  Features.
 - **What a deletion refreshes**: `invalidateFeaturesOfDeletedObject(queryClient, { flag } |
   { entitlement })`, called by the delete of an entitlement (no screen deletes a flag yet; the
   one that does calls it with `{ flag }`). The links of the object end with it
@@ -136,8 +139,9 @@ app/src/domains/feature-catalog/
 ├── logic/        # feature-stage.ts (the stages, their rank, the keys of their names),
 │                 # feature-period.ts (reading, spelling, dates, order of a period),
 │                 # feature-period-format.ts (how a period reads in a language),
-│                 # feature-choice.ts, flag-link-role.ts, feature-link-refusals.ts,
-│                 # outdated-link-refusal.ts, link-to-feature.schema.ts and its form options
+│                 # choices-by-name.ts, feature-choice.ts, flag-link-role.ts,
+│                 # feature-link-refusals.ts, outdated-link-refusal.ts,
+│                 # link-to-feature.schema.ts and its form options
 ├── __tests__/    # and one beside hooks/ and queries/
 ├── index.ts
 └── README.md
@@ -250,7 +254,7 @@ the stage and the target and their hook, of `LinkedFeatures`
 (`__tests__/linked-features.test.tsx`: each state of the read, what a session that may not
 list Features is not asked for, the fold behind "Show n more" and the focus it hands on), of
 the roles, of what each refusal of a link says has changed and of what a picker shows of a
-Feature. `queries/__tests__/` holds the
+Feature and in which order it lists its choices. `queries/__tests__/` holds the
 two reads of the linked Features (the filter each puts in the request and in its key, the
 pages walked to the end, and the invalidation of the list of Features that reaches them), the
 keys of the links of a Feature and what each write refreshes; `hooks/__tests__/` the gate, the

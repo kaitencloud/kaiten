@@ -132,9 +132,17 @@ test.describe('the feature flags of a Feature', () => {
     await expect(page.getByRole('option', { name: /Import beta/ })).toHaveCount(
       0,
     );
-    await expect(
-      page.getByRole('option', { name: /Import wizard/ }),
-    ).toBeVisible();
+    // They are in the order of their names, not in the order the API answers.
+    await expect(page.getByRole('option')).toHaveText([
+      'Checkout banner (checkout-banner)',
+      'Checkout experiment (checkout-experiment)',
+      'Checkout kill switch (checkout-kill-switch)',
+      'Checkout rollout (checkout-rollout)',
+      'CSV columns (csv-columns)',
+      'Dark theme toggle (dark-theme-toggle)',
+      'Import wizard (import-wizard)',
+      'New checkout flow (new-checkout-flow)',
+    ]);
 
     await page.keyboard.press('Escape');
     await flags.chooseFlag('new checkout flow', /New checkout flow/);

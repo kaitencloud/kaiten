@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { choicesByName } from '@/domains/feature-catalog';
 import { withForm } from '@/hooks/form';
 import { featureEntitlementLinkFormOpts } from '../../schemas';
 import {
@@ -11,9 +12,9 @@ const entitlementSlugOf = (entitlement: LinkableEntitlement) =>
 
 /**
  * What a link asks: the entitlement to link, searched by its name or its slug among those the
- * Feature is not linked to and that can be linked at all. The list can be read again while the
- * dialog is open and no longer hold the entitlement chosen: whoever draws the fields keeps it as
- * it was when chosen, and it keeps its name here.
+ * Feature is not linked to and that can be linked at all, in the order of their names. The list
+ * can be read again while the dialog is open and no longer hold the entitlement chosen: whoever
+ * draws the fields keeps it as it was when chosen, and it keeps its name here.
  */
 export const LinkFeatureEntitlementFields = withForm({
   ...featureEntitlementLinkFormOpts,
@@ -28,7 +29,7 @@ export const LinkFeatureEntitlementFields = withForm({
     form,
     onChoose,
   }) {
-    const { t } = useTranslation();
+    const { i18n, t } = useTranslation();
 
     return (
       <form.AppField
@@ -50,7 +51,7 @@ export const LinkFeatureEntitlementFields = withForm({
             label={t(
               'Pages.Features.Detail.Links.Entitlements.Dialog.Labels.entitlement',
             )}
-            options={[...entitlements]}
+            options={choicesByName(entitlements, i18n.language)}
             placeholder={t(
               'Pages.Features.Detail.Links.Entitlements.Dialog.Placeholders.entitlement',
             )}

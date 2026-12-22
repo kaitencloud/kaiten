@@ -131,6 +131,38 @@ describe('the dialog that links to a Feature', () => {
     ]);
   });
 
+  it('offers the Features in the order of their names, whatever their stage, which a search keeps', async () => {
+    const user = userEvent.setup();
+    const feature = (name: string, slug: string, stage: Feature['stage']) =>
+      buildFeature({ name, slug, stage });
+    serve({
+      catalogue: [
+        feature('Report 10', 'report-10', 'ALPHA'),
+        feature('Zones', 'zones', 'ALPHA'),
+        feature('report 2', 'report-2', 'GA'),
+        feature('Écrans', 'ecrans', 'PLANNED'),
+      ],
+    });
+    renderDialog();
+    await theDialog();
+
+    await user.click(await picker());
+    expect(await optionTexts()).toEqual([
+      'Écrans · Planned',
+      'report 2 · Generally available',
+      'Report 10 · Alpha',
+      'Zones · Alpha',
+    ]);
+
+    await user.type(screen.getByPlaceholderText('Search by name'), 'report');
+    await waitFor(async () =>
+      expect(await optionTexts()).toEqual([
+        'report 2 · Generally available',
+        'Report 10 · Alpha',
+      ]),
+    );
+  });
+
   it('asks for a role only where the link has one, and sends what was chosen before it closes', async () => {
     const user = userEvent.setup();
     serve();

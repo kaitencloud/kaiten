@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import {
+  choicesByName,
   ROLE_LABEL_KEYS,
   ROLE_OPTIONS,
   type RoleOption,
@@ -15,10 +16,10 @@ const flagSlugOf = (flag: LinkableFlag) => flag.slug;
 
 /**
  * What a link asks: the flag to link, searched by its name or its slug among those the Feature
- * is not linked to, and, if the Feature is to use it in a certain way, the role, which is
- * "None" until one is chosen. The flags can be read again while the dialog is open and no longer
- * hold the flag chosen: whoever draws the fields keeps it as it was when chosen, and it keeps its
- * name here.
+ * is not linked to, in the order of their names, and, if the Feature is to use it in a certain
+ * way, the role, which is "None" until one is chosen. The flags can be read again while the dialog
+ * is open and no longer hold the flag chosen: whoever draws the fields keeps it as it was when
+ * chosen, and it keeps its name here.
  */
 export const LinkFeatureFlagFields = withForm({
   ...featureFlagLinkFormOpts,
@@ -33,7 +34,7 @@ export const LinkFeatureFlagFields = withForm({
     form,
     onChoose,
   }) {
-    const { t } = useTranslation();
+    const { i18n, t } = useTranslation();
 
     return (
       <div className="space-y-6">
@@ -52,7 +53,7 @@ export const LinkFeatureFlagFields = withForm({
               getOptionLabel={flagChoiceLabel}
               getOptionValue={flagSlugOf}
               label={t('Pages.Features.Detail.Links.Flags.Dialog.Labels.flag')}
-              options={[...flags]}
+              options={choicesByName(flags, i18n.language)}
               placeholder={t(
                 'Pages.Features.Detail.Links.Flags.Dialog.Placeholders.flag',
               )}

@@ -3,6 +3,7 @@ export {
   FLAG_LINKED_ELSEWHERE,
   refusalSaying,
 } from './feature-link-refusals';
+export { choicesByName } from './choices-by-name';
 export { featureChoiceLabelOf, featureNameAmong } from './feature-choice';
 export { isOutdatedLinkRefusal } from './outdated-link-refusal';
 export {

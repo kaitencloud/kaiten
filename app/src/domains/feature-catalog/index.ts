@@ -52,6 +52,7 @@ export {
 } from './queries';
 export {
   buildFeaturePeriod,
+  choicesByName,
   compareFeaturePeriods,
   ENTITLEMENT_IS_COMBINED,
   FEATURE_PERIOD_UNIT_LABEL_KEYS,

@@ -147,6 +147,34 @@ describe('linking a flag', () => {
     ]);
   });
 
+  it('offers the flags in the order of their names, not in the order of the API, which a search keeps', async () => {
+    const user = userEvent.setup();
+    serveFlagLinks({ flags: [...FLAGS].reverse(), links: [GATE] });
+    renderDialog();
+    const offered = () =>
+      screen.getAllByRole('option').map((option) => option.textContent);
+
+    await user.click(await picker());
+    await screen.findAllByRole('option');
+    expect(offered()).toEqual([
+      'Checkout banner (checkout-banner)',
+      'Checkout rollout (checkout-rollout)',
+      'Dark theme toggle (dark-theme-toggle)',
+      'Import wizard (import-wizard)',
+    ]);
+
+    await user.type(
+      screen.getByPlaceholderText('Search by name or slug'),
+      'checkout',
+    );
+    await waitFor(() =>
+      expect(offered()).toEqual([
+        'Checkout banner (checkout-banner)',
+        'Checkout rollout (checkout-rollout)',
+      ]),
+    );
+  });
+
   it('searches the flags by name or by slug', async () => {
     const user = userEvent.setup();
     serveFlagLinks({ links: [GATE] });

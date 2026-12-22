@@ -336,9 +336,21 @@ test.describe('the links of an entitlement, managed from its page', () => {
     await card.openLinkDialog();
     await card.featureField().click();
 
-    await expect(
-      page.getByRole('option', { name: 'New checkout · Beta' }),
-    ).toBeVisible();
+    // In the order of their names, whatever their stage.
+    await expect(page.getByRole('option')).toHaveText([
+      'AI summaries · Alpha',
+      'Audit log · Generally available',
+      'Bulk import · Generally available',
+      'CSV export · Generally available',
+      'Dark mode · Planned',
+      'Dashboard widgets · Beta',
+      'Legacy XML export · Deprecated',
+      'New checkout · Beta',
+      'Role-based access control with custom roles, per-project permissions and delegated administration · Beta',
+      'Saved views · Planned',
+      'Scheduled reports · Planned',
+      'Single sign-on · Beta',
+    ]);
     // Linked already.
     await expect(
       page.getByRole('option', { name: /Team workspaces/ }),
