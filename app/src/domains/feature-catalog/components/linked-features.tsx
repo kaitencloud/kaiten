@@ -44,7 +44,7 @@ function LinkedFeatureRow({
     <li className="flex items-start gap-4" data-testid="linked-feature">
       <div className="grid max-w-xs min-w-0 flex-1 gap-1">
         <Link
-          className="w-fit max-w-full min-w-0 text-sm font-medium break-words hover:underline"
+          className="w-fit max-w-full min-w-0 text-sm font-medium break-words underline underline-offset-4"
           params={{ featureSlug: feature.slug }}
           to="/catalog/features/$featureSlug"
         >

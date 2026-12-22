@@ -96,6 +96,8 @@ describe('the Features linked to a flag or an entitlement', () => {
 
     const link = await screen.findByRole('link', { name: 'New checkout' });
     expect(link).toHaveAttribute('href', '/catalog/features/new-checkout');
+    // Seen as a link before it is hovered.
+    expect(link).toHaveClass('underline', 'underline-offset-4');
     const row = link.closest('li') as HTMLElement;
     expect(row.querySelector('[data-stage]')).toHaveAttribute(
       'data-stage',
