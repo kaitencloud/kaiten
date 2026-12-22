@@ -84,46 +84,65 @@ func (h *UseCase) Execute(ctx context.Context, connectorName string) (*schema.Co
 	return h.execute(ctx, connectorName, nil, false)
 }
 
-// Check answers what Execute would refuse (not registered, not entitled, no
-// Vault, no room for one more active connector) without activating anything,
-// for a caller that must do work of its own between deciding and activating.
+// Check answers what Execute would refuse before it counts (not registered,
+// not entitled, no Vault) without activating or writing anything, for a
+// caller that must do work of its own between deciding and activating, and
+// that activating then refuses at the limit (updatesettings).
+func (h *UseCase) Check(ctx context.Context, connectorName string) error {
+	_, _, err := h.check(ctx, connectorName)
+	return err
+}
+
+// CheckWithLimit is Check, and whether the organization has room for one
+// more active connector: for a caller that sends the organization elsewhere
+// before it activates (an OAuth connection, sent to its provider), and must
+// not send it there to be refused on its return.
 //
 // The limit is the licensing authority's verdict, which only setting the
-// counter asks for: Check sets it to the count once this connector is active,
-// as Execute does, then back to what is active now. A connector already
-// active is neither counted nor refused, and writes nothing.
-func (h *UseCase) Check(ctx context.Context, connectorName string) error {
-	user, err := h.deps.UserProvider.GetUser(ctx)
+// counter asks for: CheckWithLimit sets it to the count once this connector
+// is active, as Execute does, then back to what is active now. A connector
+// already active is neither counted nor refused, and writes nothing.
+func (h *UseCase) CheckWithLimit(ctx context.Context, connectorName string) error {
+	organizationID, normalizedName, err := h.check(ctx, connectorName)
 	if err != nil {
 		return err
 	}
-	normalizedName, err := common.ValidateConnectorName(connectorName, "ActivateConnector.InvalidConnectorName")
-	if err != nil {
-		return err
-	}
-	connector, err := h.lookup(ctx, normalizedName)
-	if err != nil {
-		return err
-	}
-	if err := h.requireEntitlement(ctx, user.OrganizationID, connector); err != nil {
-		return err
-	}
-	if err := common.RequireVault("ActivateConnector", connector.SettingsSchema); err != nil {
-		return err
-	}
-	_, counted, err := h.enforceLimit(ctx, user.OrganizationID, normalizedName)
+	_, counted, err := h.enforceLimit(ctx, organizationID, normalizedName)
 	if err != nil {
 		return err
 	}
 	if counted {
 		// Nothing was activated: the counter goes back to what is active now,
 		// as after a failed activation.
-		if now, err := h.activations.Count(ctx, user.OrganizationID); err == nil {
-			dogfooding.SyncStock(ctx, h.deps.StockReporter, user.OrganizationID,
+		if now, err := h.activations.Count(ctx, organizationID); err == nil {
+			dogfooding.SyncStock(ctx, h.deps.StockReporter, organizationID,
 				dogfooding.ConnectorEntitlementSlug, now)
 		}
 	}
 	return nil
+}
+
+// check is Check, with the organization and the normalized connector name.
+func (h *UseCase) check(ctx context.Context, connectorName string) (uuid.UUID, string, error) {
+	user, err := h.deps.UserProvider.GetUser(ctx)
+	if err != nil {
+		return uuid.Nil, "", err
+	}
+	normalizedName, err := common.ValidateConnectorName(connectorName, "ActivateConnector.InvalidConnectorName")
+	if err != nil {
+		return uuid.Nil, "", err
+	}
+	connector, err := h.lookup(ctx, normalizedName)
+	if err != nil {
+		return uuid.Nil, "", err
+	}
+	if err := h.requireEntitlement(ctx, user.OrganizationID, connector); err != nil {
+		return uuid.Nil, "", err
+	}
+	if err := common.RequireVault("ActivateConnector", connector.SettingsSchema); err != nil {
+		return uuid.Nil, "", err
+	}
+	return user.OrganizationID, normalizedName, nil
 }
 
 // ExecuteWithSettings is Execute for a caller about to store settings

@@ -82,11 +82,11 @@ func TestActivationIsGatedByTheNumberOfActiveConnectors(t *testing.T) {
 	require.Equal(t, []float64{1, 2, 0, 1}, counter.set())
 }
 
-// Check, which an OAuth connection asks before it sends anyone to the provider,
-// refuses an organization at its limit as activating would, and leaves the
-// counter as it found it: it sets the count once the connector is active, which
-// is how the licensing authority is asked, then sets it back.
-func TestCheckAsksTheLimitAndSetsTheCounterBack(t *testing.T) {
+// CheckWithLimit, which an OAuth connection asks before it sends anyone to the
+// provider, refuses an organization at its limit as activating would, and leaves
+// the counter as it found it: it sets the count once the connector is active,
+// which is how the licensing authority is asked, then sets it back.
+func TestCheckWithLimitAsksTheLimitAndSetsTheCounterBack(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
 
 	const second = "kaiten.integration.crm.second"
@@ -95,14 +95,7 @@ func TestCheckAsksTheLimitAndSetsTheCounterBack(t *testing.T) {
 
 	useFakeVault(t)
 	counter := &gatedCounter{limit: 1}
-	check := activateconnector.NewUseCase(activateconnector.Deps{
-		UserProvider: &currentuser.StaticUserProvider{
-			UserID: testDb.DefaultData.UserID, OrganizationID: testDb.DefaultData.OrganizationID,
-		},
-		Queries:       db.New(testDb.DbPool),
-		Entitlements:  &stubEntitlements{entitled: true},
-		StockReporter: counter,
-	}).Check
+	check := newActivateUseCase(counter).CheckWithLimit
 
 	require.NoError(t, check(t.Context(), connectorName))
 	require.Equal(t, []float64{1, 0}, counter.set(), "asked with this connector active, then set back")
@@ -126,4 +119,47 @@ func TestCheckAsksTheLimitAndSetsTheCounterBack(t *testing.T) {
 
 	require.NoError(t, check(t.Context(), connectorName), "a connector already active takes no room")
 	require.Equal(t, []float64{1, 0, 1, 2}, counter.set(), "and writes no counter")
+}
+
+// A settings save is refused at the limit by the activation it composes, after
+// the connector's own checks: the check it asks first counts nothing, so a save
+// that turns a connector on sets the counter once, as an activation does.
+func TestASettingsSaveCountsOnceAndCheckLeavesTheLimitToIt(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+
+	const second = "kaiten.integration.crm.second"
+	registerConnector(t, connectorName, entitlementSlug)
+	registerConnector(t, second, nil)
+
+	useFakeVault(t)
+	counter := &gatedCounter{limit: 1}
+	server := tests.NewTestServer(testDb, tests.TestServerOptions{
+		OrganizationID:        &testDb.DefaultData.OrganizationID,
+		ConnectorEntitlements: &stubEntitlements{entitled: true},
+		UsageReporter:         counter,
+	})
+
+	require.Equal(t, http.StatusOK, putSettings(t, server, connectorName))
+	require.Equal(t, []float64{1}, counter.set(), "the save that activates counts once")
+
+	require.NoError(t, newActivateUseCase(counter).Check(t.Context(), second),
+		"Check leaves the limit to the activation")
+	require.Equal(t, []float64{1}, counter.set(), "and writes no counter")
+
+	require.Equal(t, http.StatusConflict, putSettings(t, server, second))
+	require.Equal(t, []float64{1, 2}, counter.set(), "refused by the activation, once")
+	assert.False(t, getState(t, server, second).Activated)
+}
+
+// newActivateUseCase is the activation use case of the default organization,
+// whose counter is counter.
+func newActivateUseCase(counter *gatedCounter) *activateconnector.UseCase {
+	return activateconnector.NewUseCase(activateconnector.Deps{
+		UserProvider: &currentuser.StaticUserProvider{
+			UserID: testDb.DefaultData.UserID, OrganizationID: testDb.DefaultData.OrganizationID,
+		},
+		Queries:       db.New(testDb.DbPool),
+		Entitlements:  &stubEntitlements{entitled: true},
+		StockReporter: counter,
+	})
 }
