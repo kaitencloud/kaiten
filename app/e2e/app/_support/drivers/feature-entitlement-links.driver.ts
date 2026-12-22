@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { expectNarrowedTo } from '../assertions/combobox';
 
 /** The words of the card of a Feature's entitlements, in the language it is read in. */
 type EntitlementLinksWords = {
@@ -178,10 +179,8 @@ export class FeatureEntitlementLinksDriver {
   async chooseEntitlement(search: string, option: string | RegExp) {
     await this.entitlementField().click();
     await this.page.getByPlaceholder(this.words.searchPlaceholder).fill(search);
-    // The option moves up as the search leaves others out: a click before that would miss it.
-    await expect(
-      this.page.getByRole('option').filter({ hasNotText: search }),
-    ).toHaveCount(0);
+    // Waits until the list has narrowed to the search before clicking.
+    await expectNarrowedTo(this.page, search);
     await this.page.getByRole('option', { name: option }).click();
   }
 

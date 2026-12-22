@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { expectNarrowedTo } from '../assertions/combobox';
 import { LinkedFeaturesCardDriver } from './linked-features-card.driver';
 
 /** The words of what the page of a flag or of an entitlement does to a link, in the language it is read in. */
@@ -106,10 +107,8 @@ export class ObjectFeatureLinkDriver extends LinkedFeaturesCardDriver {
   async chooseFeature(search: string, option: string | RegExp) {
     await this.featureField().click();
     await this.searchField().fill(search);
-    // The option moves up as the search leaves others out: a click before that would miss it.
-    await expect(
-      this.page.getByRole('option').filter({ hasNotText: search }),
-    ).toHaveCount(0);
+    // Waits until the list has narrowed to the search before clicking.
+    await expectNarrowedTo(this.page, search);
     await this.page.getByRole('option', { name: option }).click();
   }
 
