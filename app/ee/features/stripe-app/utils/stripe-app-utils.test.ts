@@ -151,7 +151,10 @@ describe('what a failed exchange offers', () => {
     ['the account in use', 409, 'AccountInUse', 'uninstall'],
     ['another account than the customers’', 409, 'AccountChanged', 'uninstall'],
     ['the credential refused', 422, 'CredentialsRejected', 'uninstall'],
-    ['the licence', 403, 'NotEntitled', 'none'],
+    ['the licence, checked again as the exchange starts', 403, 'NotEntitled', 'uninstall'],
+    ['the active-connector limit, checked again', 409, 'EntitlementLimitReached', 'uninstall'],
+    ['the mode no longer offered', 422, 'OAuthNotOffered', 'uninstall'],
+    ['an invalid connector name', 400, 'InvalidConnectorName', 'none'],
   ] as const)('%s: %s', (_case, status, reason, remedy) => {
     expect(
       stripeAppRemedy(failed(status, `ExchangeConnectorAuthorization.${reason}`)),
