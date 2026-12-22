@@ -1,8 +1,8 @@
 // Package activateconnector turns a registered connector on for one organization.
 //
-// The three questions it asks, in this order, are the three states the frontend has
-// to be able to distinguish -- and asking them in this order is what keeps the
-// answers from leaking into each other:
+// The questions it asks, in this order, are the states the frontend has to be able
+// to distinguish -- and asking them in this order is what keeps the answers from
+// leaking into each other:
 //
 //  1. Is the connector registered at all? If not, 404: there is nothing to activate,
 //     and the organization's license is irrelevant.
@@ -85,8 +85,13 @@ func (h *UseCase) Execute(ctx context.Context, connectorName string) (*schema.Co
 }
 
 // Check answers what Execute would refuse (not registered, not entitled, no
-// Vault) without activating anything, for a caller that must do work of its
-// own between deciding and activating.
+// Vault, no room for one more active connector) without activating anything,
+// for a caller that must do work of its own between deciding and activating.
+//
+// The limit is the licensing authority's verdict, which only setting the
+// counter asks for: Check sets it to the count once this connector is active,
+// as Execute does, then back to what is active now. A connector already
+// active is neither counted nor refused, and writes nothing.
 func (h *UseCase) Check(ctx context.Context, connectorName string) error {
 	user, err := h.deps.UserProvider.GetUser(ctx)
 	if err != nil {
@@ -103,7 +108,22 @@ func (h *UseCase) Check(ctx context.Context, connectorName string) error {
 	if err := h.requireEntitlement(ctx, user.OrganizationID, connector); err != nil {
 		return err
 	}
-	return common.RequireVault("ActivateConnector", connector.SettingsSchema)
+	if err := common.RequireVault("ActivateConnector", connector.SettingsSchema); err != nil {
+		return err
+	}
+	_, counted, err := h.enforceLimit(ctx, user.OrganizationID, normalizedName)
+	if err != nil {
+		return err
+	}
+	if counted {
+		// Nothing was activated: the counter goes back to what is active now,
+		// as after a failed activation.
+		if now, err := h.activations.Count(ctx, user.OrganizationID); err == nil {
+			dogfooding.SyncStock(ctx, h.deps.StockReporter, user.OrganizationID,
+				dogfooding.ConnectorEntitlementSlug, now)
+		}
+	}
+	return nil
 }
 
 // ExecuteWithSettings is Execute for a caller about to store settings

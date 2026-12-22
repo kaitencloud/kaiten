@@ -13,6 +13,10 @@ import (
 
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/dogfooding"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/services"
+	"github.com/kaitencloud/kaiten/api/internal/modules/connectors/activateconnector"
+	"github.com/kaitencloud/kaiten/api/internal/modules/connectors/infrastructure/db"
+	"github.com/kaitencloud/kaiten/api/internal/platform/currentuser"
+	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
 	"github.com/kaitencloud/kaiten/api/tests"
 )
 
@@ -76,4 +80,50 @@ func TestActivationIsGatedByTheNumberOfActiveConnectors(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, activate(t, server, second))
 	require.Equal(t, []float64{1, 2, 0, 1}, counter.set())
+}
+
+// Check, which an OAuth connection asks before it sends anyone to the provider,
+// refuses an organization at its limit as activating would, and leaves the
+// counter as it found it: it sets the count once the connector is active, which
+// is how the licensing authority is asked, then sets it back.
+func TestCheckAsksTheLimitAndSetsTheCounterBack(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+
+	const second = "kaiten.integration.crm.second"
+	registerConnector(t, connectorName, entitlementSlug)
+	registerConnector(t, second, nil)
+
+	useFakeVault(t)
+	counter := &gatedCounter{limit: 1}
+	check := activateconnector.NewUseCase(activateconnector.Deps{
+		UserProvider: &currentuser.StaticUserProvider{
+			UserID: testDb.DefaultData.UserID, OrganizationID: testDb.DefaultData.OrganizationID,
+		},
+		Queries:       db.New(testDb.DbPool),
+		Entitlements:  &stubEntitlements{entitled: true},
+		StockReporter: counter,
+	}).Check
+
+	require.NoError(t, check(t.Context(), connectorName))
+	require.Equal(t, []float64{1, 0}, counter.set(), "asked with this connector active, then set back")
+	assert.False(t, getState(t, newServer(t, &stubEntitlements{entitled: true}), connectorName).Activated,
+		"a check activates nothing")
+
+	server := tests.NewTestServer(testDb, tests.TestServerOptions{
+		OrganizationID:        &testDb.DefaultData.OrganizationID,
+		ConnectorEntitlements: &stubEntitlements{entitled: true},
+		UsageReporter:         counter,
+	})
+	require.Equal(t, http.StatusOK, activate(t, server, connectorName))
+	require.Equal(t, []float64{1, 0, 1}, counter.set())
+
+	err := check(t.Context(), second)
+	var apiErr *kaitenerrors.Error
+	require.ErrorAs(t, err, &apiErr, "at the limit, the check refuses as activating would")
+	require.Equal(t, activateconnector.EntitlementLimitReachedCode, apiErr.Code)
+	require.Equal(t, http.StatusConflict, apiErr.HTTPStatus())
+	require.Equal(t, []float64{1, 0, 1, 2}, counter.set(), "refused: nothing to set back")
+
+	require.NoError(t, check(t.Context(), connectorName), "a connector already active takes no room")
+	require.Equal(t, []float64{1, 0, 1, 2}, counter.set(), "and writes no counter")
 }

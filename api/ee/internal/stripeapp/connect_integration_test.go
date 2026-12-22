@@ -4,21 +4,27 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kaitencloud/kaiten/api/config"
 	billingstripe "github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/stripe"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/stripe/stripefake"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/dogfooding"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/http/server"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/services"
 	"github.com/kaitencloud/kaiten/api/internal/kaiten"
 	"github.com/kaitencloud/kaiten/api/internal/platform/auth"
 	"github.com/kaitencloud/kaiten/api/internal/platform/caller"
@@ -26,15 +32,25 @@ import (
 	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
 )
 
-// The whole connection on Core in process: a user provisioned at first sign
-// in, Core's connectors facade with its scope check, its licence and Vault
-// refusals and its activation, the Stripe adapter checking the new token
-// against the Stripe fake, and the record, the state and the events in
-// Core's database.
-func TestConnectionOnCore(t *testing.T) {
+// onCore is the connection on Core in process, for one organization signed in
+// as its first user: Core's server with the token store and the connection
+// bound, the Stripe fake the adapter calls and Stripe's token endpoint, which
+// exchanges ac_1 once.
+type onCore struct {
+	pool      *pgxpool.Pool
+	connector *Connector
+	tokens    *Tokens
+	stripeAPI *stripefake.Fake
+	cl        caller.OrganizationCaller
+	vaultBase string
+}
+
+// connectionOnCore starts it. reporter is the server's usage reporter, which
+// sets the active-connector counter when it is a services.StockReporter; nil
+// reports nothing.
+func connectionOnCore(t *testing.T, ctx context.Context, reporter services.UsageReporter) *onCore {
+	t.Helper()
 	pool := coreSchema(t)
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
 	dir := t.TempDir()
 	t.Setenv("VAULT_ADDR", "")
 	t.Setenv("VAULT_FAKE_FILE_PATH", filepath.Join(dir, "vault.json"))
@@ -45,7 +61,7 @@ func TestConnectionOnCore(t *testing.T) {
 		"ac_1": {AccessToken: "ek_test_Core1", RefreshToken: "rt_Core1", StripeUserID: "acct_Core1", Livemode: false},
 	}}
 	exchange := httptest.NewServer(tokenEndpoint)
-	defer exchange.Close()
+	t.Cleanup(exchange.Close)
 
 	cfg := Config{
 		Test:        Mode{InstallURL: "https://marketplace.stripe.com/oauth/v2/test/authorize?client_id=ca_1", KeyFile: filepath.Join(dir, "key")},
@@ -63,7 +79,7 @@ func TestConnectionOnCore(t *testing.T) {
 	var credentials *auth.OrganizationCredentials
 	var coreConfig config.Config
 	coreConfig.Connectors.VaultBasePath = vaultBase
-	srv, err := server.New(ctx, server.Dependencies{
+	deps := server.Dependencies{
 		DB: pool, UserProvider: &currentuser.ContextUserProvider{},
 		Stripe: billingstripe.Options{BaseURL: stripeAPI.URL(), HTTPClient: stripeAPI.Client(), OAuth: tokens},
 		BindEditionCore: func(app *kaiten.Kaiten, resolve func(auth.ProviderJWTVerifier) *auth.OrganizationCredentials) {
@@ -75,21 +91,80 @@ func TestConnectionOnCore(t *testing.T) {
 				return nil
 			})
 		},
-	}, coreConfig)
+	}
+	if reporter != nil {
+		deps.UsageReporter, deps.ConnectorEntitlements = reporter, services.AlwaysEntitled{}
+	}
+	srv, err := server.New(ctx, deps, coreConfig)
 	require.NoError(t, err)
-	defer srv.Close()
+	t.Cleanup(srv.Close)
 
 	resolved, err := credentials.Resolve(ctx, bearer)
 	require.NoError(t, err)
 	cl, err := caller.Organization(resolved)
 	require.NoError(t, err)
-	org := cl.OrganizationID()
+	return &onCore{pool: pool, connector: connector, tokens: tokens, stripeAPI: stripeAPI, cl: cl, vaultBase: vaultBase}
+}
 
-	out, err := connector.Authorize(ctx, cl, stripeConnector, false)
+// authorize starts a connection in test mode and answers its state.
+func (o *onCore) authorize(t *testing.T, ctx context.Context) string {
+	t.Helper()
+	out, err := o.connector.Authorize(ctx, o.cl, stripeConnector, false)
 	require.NoError(t, err)
 	link, err := url.Parse(out.AuthorizeURL)
 	require.NoError(t, err)
-	state := link.Query().Get("state")
+	return link.Query().Get("state")
+}
+
+// scriptedCounter is the licensing authority's active-connector counter: it
+// records each value set, and refuses the calls listed (1 is the first).
+type scriptedCounter struct {
+	services.NoopUsageReporter
+
+	mu     sync.Mutex
+	refuse []int
+	limit  float64 // a value above it is refused too; negative for none
+	values []float64
+}
+
+func (c *scriptedCounter) SetUsage(_ context.Context, _ uuid.UUID, slug string, value float64) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if slug != dogfooding.ConnectorEntitlementSlug {
+		return nil
+	}
+	c.values = append(c.values, value)
+	if slices.Contains(c.refuse, len(c.values)) || (c.limit >= 0 && value > c.limit) {
+		return fmt.Errorf("enforce %q limit: %w", slug, dogfooding.ErrThresholdExceeded)
+	}
+	return nil
+}
+
+func (c *scriptedCounter) set() []float64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.values)
+}
+
+func apiErrorOf(t *testing.T, err error) *kaitenerrors.Error {
+	t.Helper()
+	var apiErr *kaitenerrors.Error
+	require.ErrorAs(t, err, &apiErr)
+	return apiErr
+}
+
+// The whole connection on Core in process: a user provisioned at first sign
+// in, Core's connectors facade with its scope check, its licence and Vault
+// refusals and its activation, the Stripe adapter checking the new token
+// against the Stripe fake, and the record, the state and the events in
+// Core's database.
+func TestConnectionOnCore(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	core := connectionOnCore(t, ctx, nil)
+	pool, connector, tokens, stripeAPI, cl := core.pool, core.connector, core.tokens, core.stripeAPI, core.cl
+	org := cl.OrganizationID()
+	state := core.authorize(t, ctx)
 
 	connected, err := connector.Exchange(ctx, cl, stripeConnector, "ac_1", state)
 	require.NoError(t, err)
@@ -118,7 +193,24 @@ func TestConnectionOnCore(t *testing.T) {
 	require.Equal(t, "ek_test_Core1", token, "the token store serves what the exchange stored")
 
 	_, err = connector.Exchange(ctx, cl, stripeConnector, "ac_1", state)
-	var apiErr *kaitenerrors.Error
-	require.ErrorAs(t, err, &apiErr)
-	require.Equal(t, "ExchangeConnectorAuthorization.StateInvalid", apiErr.Code)
+	require.Equal(t, "ExchangeConnectorAuthorization.StateInvalid", apiErrorOf(t, err).Code)
+}
+
+// An organization with no room for one more active connector is refused
+// before it is sent to Stripe: no state is issued.
+func TestAuthorizeStopsAtTheConnectorLimit(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	counter := &scriptedCounter{limit: 0}
+	core := connectionOnCore(t, ctx, counter)
+
+	_, err := core.connector.Authorize(ctx, core.cl, stripeConnector, false)
+
+	apiErr := apiErrorOf(t, err)
+	require.Equal(t, "CreateConnectorAuthorization.EntitlementLimitReached", apiErr.Code)
+	require.Equal(t, http.StatusConflict, apiErr.HTTPStatus())
+	var states int
+	require.NoError(t, core.pool.QueryRow(ctx, `SELECT count(*) FROM connector_authorization_state`).Scan(&states))
+	require.Zero(t, states)
+	require.Equal(t, []float64{1}, counter.set(), "refused: nothing to set back")
 }

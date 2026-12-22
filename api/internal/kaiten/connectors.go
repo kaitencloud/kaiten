@@ -150,7 +150,10 @@ func (c Connectors) DeleteSettings(
 // itself and activates.
 
 // CheckActivation answers what Activate would refuse (not registered, not
-// entitled, no Vault), under ActivateConnector's codes, without activating.
+// entitled, no Vault, the organization's active-connector limit reached),
+// under ActivateConnector's codes, without activating. The limit is asked of
+// the licensing authority as activating asks it, by setting the counter to the
+// count with this connector active, which is then set back.
 func (c Connectors) CheckActivation(
 	ctx context.Context, cl caller.OrganizationCaller, name string,
 ) error {

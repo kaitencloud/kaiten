@@ -104,7 +104,9 @@ type Connector struct {
 
 // Authorize answers the install link for the requested mode, with a new
 // state bound to the organization, the user and the connector. Nothing about
-// the connection changes.
+// the connection changes. What activating would refuse, the organization's
+// active-connector limit included, is refused here, before anyone is sent to
+// Stripe.
 func (c *Connector) Authorize(ctx context.Context, cl caller.OrganizationCaller, connectorName string, livemode bool) (Authorization, error) {
 	name, err := c.offered(opAuthorize, connectorName)
 	if err != nil {
