@@ -200,6 +200,9 @@ func (t *Tokens) refresh(ctx context.Context, organizationID uuid.UUID, rec reco
 		}
 		key, err := t.cfg.key(rec.Livemode)
 		if err != nil {
+			// Unreadable, or of the other mode, which Stripe would answer
+			// as a refused grant: the deployment's fault, never a verdict
+			// on the connection, and nothing is sent.
 			slog.ErrorContext(ctx, "stripe app: the key of the connection's mode cannot be read", "livemode", rec.Livemode, "error", err)
 			outcome = unavailable("app_key_unavailable")
 			return nil

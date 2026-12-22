@@ -458,6 +458,27 @@ func TestFailuresThatDecideNothing(t *testing.T) {
 	})
 }
 
+// A test key mounted as the live one: Stripe would answer every refresh of
+// a live connection as a refused grant, and every one would be lost within
+// the hour. The key is refused before Stripe is called, with no verdict.
+func TestAKeyOfTheOtherModeDecidesNothing(t *testing.T) {
+	f := newFixture(t)
+	require.NoError(t, os.WriteFile(f.tokens.cfg.Live.KeyFile, []byte("rk_test_App\n"), 0o600))
+	f.ledger.records[f.org] = record{Livemode: true}
+	f.expire()
+	before := f.vault.sets[f.org]
+
+	_, err := f.tokens.AccessToken(t.Context(), f.org)
+
+	class, c := code(t, err)
+	require.Equal(t, provider.ClassUnavailable, class)
+	require.Equal(t, "app_key_unavailable", c)
+	require.Zero(t, f.stripe.refreshes)
+	require.Empty(t, f.stripe.keys, "Stripe is not called")
+	require.Empty(t, f.ledger.losses[f.org], "no verdict on the connection")
+	require.Equal(t, before, f.vault.sets[f.org])
+}
+
 func TestAConnectionWithoutAUsableRecordOrTokens(t *testing.T) {
 	t.Run("no record", func(t *testing.T) {
 		f := newFixture(t)

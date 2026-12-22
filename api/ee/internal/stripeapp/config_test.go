@@ -1,6 +1,8 @@
 package stripeapp
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -65,6 +67,72 @@ func TestConfigFromEnv(t *testing.T) {
 			require.False(t, configured)
 		})
 	}
+}
+
+// A key file of the other mode would have Stripe refuse every grant of the
+// mode as a bad one: startup fails on it when the file is readable, and each
+// use refuses it. Neither says the key.
+func TestConfigRefusesAKeyOfTheOtherMode(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, key string) string {
+		path := filepath.Join(dir, name)
+		require.NoError(t, os.WriteFile(path, []byte(key+"\n"), 0o600))
+		return path
+	}
+	restrictedTest, restrictedLive := write("rk_test", "rk_test_Secret1"), write("rk_live", "rk_live_Secret2")
+	secretTest, publishable := write("sk_test", "sk_test_Secret3"), write("pk_live", "pk_live_Secret4")
+
+	for name, tc := range map[string]struct {
+		values  map[string]string
+		problem string
+	}{
+		"a test key in the live file": {
+			values:  map[string]string{envInstallURLLive: liveLink, envKeyFileLive: restrictedTest, envRedirectURI: callback},
+			problem: "KAITEN_EE_STRIPE_APP_KEY_LIVE_FILE holds a test-mode key, not a live-mode one",
+		},
+		"a live key in the test file": {
+			values:  map[string]string{envInstallURLTest: testLink, envKeyFileTest: restrictedLive, envRedirectURI: callback},
+			problem: "KAITEN_EE_STRIPE_APP_KEY_TEST_FILE holds a live-mode key, not a test-mode one",
+		},
+		"no secret or restricted key": {
+			values:  map[string]string{envInstallURLLive: liveLink, envKeyFileLive: publishable, envRedirectURI: callback},
+			problem: "KAITEN_EE_STRIPE_APP_KEY_LIVE_FILE holds no Stripe secret or restricted key",
+		},
+	} {
+		t.Run(name+": startup fails", func(t *testing.T) {
+			setEnv(t, tc.values)
+			_, configured, err := ConfigFromEnv()
+			require.Error(t, err)
+			require.False(t, configured)
+			require.Contains(t, err.Error(), tc.problem)
+			require.NotContains(t, err.Error(), "Secret", "the key is never said")
+		})
+	}
+
+	t.Run("each file holding a key of its mode", func(t *testing.T) {
+		setEnv(t, map[string]string{
+			envInstallURLLive: liveLink, envKeyFileLive: restrictedLive,
+			envInstallURLTest: testLink, envKeyFileTest: secretTest, envRedirectURI: callback,
+		})
+		cfg, configured, err := ConfigFromEnv()
+		require.NoError(t, err)
+		require.True(t, configured)
+		live, err := cfg.key(true)
+		require.NoError(t, err)
+		require.Equal(t, "rk_live_Secret2", live)
+		test, err := cfg.key(false)
+		require.NoError(t, err)
+		require.Equal(t, "sk_test_Secret3", test)
+	})
+
+	t.Run("a key file swapped after startup is refused at its use", func(t *testing.T) {
+		cfg := Config{Live: Mode{InstallURL: liveLink, KeyFile: publishable}, Test: Mode{InstallURL: testLink, KeyFile: restrictedLive}}
+		for _, livemode := range []bool{true, false} {
+			_, err := cfg.key(livemode)
+			require.ErrorIs(t, err, errKeyMode)
+			require.NotContains(t, err.Error(), "Secret")
+		}
+	})
 }
 
 func TestErrorCodeNeverReadsTheMessage(t *testing.T) {

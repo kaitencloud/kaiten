@@ -66,7 +66,8 @@ type Mode struct {
 	InstallURL string
 	// KeyFile holds the publishing account's restricted key of this mode,
 	// with only "Connect OAuth: write". Read at each use, so a rotated
-	// mounted secret is picked up.
+	// mounted secret is picked up; a key of the other mode is refused, at
+	// startup and at each use.
 	KeyFile string
 }
 
@@ -94,7 +95,9 @@ func (c Config) mode(livemode bool) Mode {
 	return c.Test
 }
 
-// key reads the publishing account's key for a mode.
+// key reads the publishing account's key for a mode. A key of the other
+// mode is an error: Stripe would refuse every grant sent with it as a bad
+// grant, and every connection of the mode would be lost at its next refresh.
 func (c Config) key(livemode bool) (string, error) {
 	m := c.mode(livemode)
 	if m.KeyFile == "" {
@@ -107,7 +110,43 @@ func (c Config) key(livemode bool) (string, error) {
 	if key == "" {
 		return "", errors.New("stripeapp: the key file is empty")
 	}
+	if !keyMatchesMode(key, livemode) {
+		return "", fmt.Errorf("%w: %s holds %s", errKeyMode, keyFileEnv(livemode), keyKind(key))
+	}
 	return key, nil
+}
+
+// errKeyMode is a key file holding no key of its mode: a configuration
+// error of this deployment, never a verdict on a connection.
+var errKeyMode = errors.New("stripeapp: the key file holds no key of its mode")
+
+// keyMatchesMode reports whether key is a secret or restricted key of the
+// mode.
+func keyMatchesMode(key string, livemode bool) bool {
+	if livemode {
+		return strings.HasPrefix(key, "rk_live_") || strings.HasPrefix(key, "sk_live_")
+	}
+	return strings.HasPrefix(key, "rk_test_") || strings.HasPrefix(key, "sk_test_")
+}
+
+// keyKind says what kind of key a file holds, never the key.
+func keyKind(key string) string {
+	switch {
+	case keyMatchesMode(key, true):
+		return "a live-mode key"
+	case keyMatchesMode(key, false):
+		return "a test-mode key"
+	default:
+		return "no Stripe secret or restricted key"
+	}
+}
+
+// keyFileEnv is the variable naming a mode's key file.
+func keyFileEnv(livemode bool) string {
+	if livemode {
+		return envKeyFileLive
+	}
+	return envKeyFileTest
 }
 
 func (c Config) apiBase() string {
@@ -136,12 +175,16 @@ func ConfigFromEnv() (cfg Config, configured bool, err error) {
 	return cfg, true, nil
 }
 
+// validate checks the configuration. A key file readable at startup is
+// checked to hold a key of its mode; one that is not readable yet is read,
+// and checked, at each use.
 func (c Config) validate() error {
 	var problems []string
 	for _, mode := range []struct {
-		name string
-		m    Mode
-	}{{"LIVE", c.Live}, {"TEST", c.Test}} {
+		name     string
+		livemode bool
+		m        Mode
+	}{{"LIVE", true, c.Live}, {"TEST", false, c.Test}} {
 		name, m := mode.name, mode.m
 		switch {
 		case m.InstallURL != "" && m.KeyFile == "":
@@ -150,6 +193,11 @@ func (c Config) validate() error {
 			problems = append(problems, fmt.Sprintf("KAITEN_EE_STRIPE_APP_KEY_%s_FILE is set without KAITEN_EE_STRIPE_APP_INSTALL_URL_%s", name, name))
 		case m.InstallURL != "" && !isHTTPS(m.InstallURL):
 			problems = append(problems, fmt.Sprintf("KAITEN_EE_STRIPE_APP_INSTALL_URL_%s is not an https URL", name))
+		}
+		if m.offered() {
+			if key, err := secretfile.Read(m.KeyFile); err == nil && key != "" && !keyMatchesMode(key, mode.livemode) {
+				problems = append(problems, fmt.Sprintf("KAITEN_EE_STRIPE_APP_KEY_%s_FILE holds %s, not a %s-mode one", name, keyKind(key), strings.ToLower(name)))
+			}
 		}
 	}
 	if !c.Live.offered() && !c.Test.offered() {
