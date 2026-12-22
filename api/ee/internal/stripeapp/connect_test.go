@@ -290,6 +290,16 @@ func TestAuthorizeRefusals(t *testing.T) {
 		require.Equal(t, http.StatusForbidden, status)
 		require.Empty(t, f.connections.states, "nobody is sent to Stripe for nothing")
 	})
+
+	t.Run("an organization at its active-connector limit", func(t *testing.T) {
+		f := newConnectFixture(t)
+		f.core.checkErr = kaitenerrors.Conflict("ActivateConnector.EntitlementLimitReached", "Active connector limit reached for this organization")
+		_, err := f.connector.Authorize(t.Context(), f.cl, stripeConnector, false)
+		c, status := apiCode(t, err)
+		require.Equal(t, "CreateConnectorAuthorization.EntitlementLimitReached", c)
+		require.Equal(t, http.StatusConflict, status)
+		require.Empty(t, f.connections.states, "not sent to Stripe to be refused on the way back")
+	})
 }
 
 func TestExchangeConnects(t *testing.T) {
