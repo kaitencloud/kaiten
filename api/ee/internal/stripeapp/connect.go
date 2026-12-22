@@ -165,8 +165,25 @@ type exchangeWrites struct {
 	settings  map[string]any // the connector's settings before; empty for none
 	tokens    tokenSet       // the token set before, when hadTokens
 	hadTokens bool
+	// keepTokens keeps the new pair whatever happens: the connection it
+	// replaces is ACTIVE on the same account and mode, and Stripe retires
+	// that connection's pair when it issues this one. Putting the old pair
+	// back would leave the record pointing to a dead refresh token, lost at
+	// the next refresh; the new pair keeps the connection working. Were the
+	// old pair still good, the new one reaches the same account in the same
+	// mode all the same.
+	keepTokens bool
 	// Set before each write is tried: a write that failed may have happened.
 	tokensWritten, settingsWritten bool
+}
+
+// exchangeRun is what one exchange decided and wrote, as its transaction
+// leaves it.
+type exchangeRun struct {
+	refusal   error // decided inside, answered once the transaction committed
+	record    oauthRecord
+	written   exchangeWrites
+	codeSpent bool
 }
 
 // Exchange trades the code for a connection: the state is checked and
@@ -185,8 +202,23 @@ type exchangeWrites struct {
 // The tokens and the settings live in Vault, which the transaction does not
 // cover. An exchange that fails after writing them, its activation refused or
 // the database failing, puts back what was there (the settings of a key, of
-// a lost connection, or none; the token set of a lost connection, or none),
-// even once its request is cancelled, so that nothing is left half written.
+// the connection replaced, or none; the token set of the connection
+// replaced, or none), even once its request is cancelled, so that nothing is
+// left half written.
+// It does so inside its transaction, before it ends, so under the refresh
+// lock and the state's row lock still: no refresh and no other exchange reads
+// what it wrote, or writes over what it puts back. The new pair stays when
+// the connection replaced is ACTIVE on the same account and mode: Stripe
+// retired the old pair when it issued the new one (keepTokens).
+//
+// Nothing is put back once the transaction's function returned: a commit
+// that fails may have reached PostgreSQL, its answer lost, and the
+// connection be committed. Putting back then would delete the tokens of a
+// committed connection, which reads as lost at the next call with no way to
+// tell. Leaving what was written is the safer side: committed, the
+// connection works; not committed, Vault holds OAUTH settings and a pair no
+// record points to, which reads as not connected, a new connection mends,
+// and the next settings write or deletion forgets.
 func (c *Connector) Exchange(ctx context.Context, cl caller.OrganizationCaller, connectorName, code, state string) (*connectorschema.ConnectorState, error) {
 	name, err := c.offered(opExchange, connectorName)
 	if err != nil {
@@ -196,171 +228,28 @@ func (c *Connector) Exchange(ctx context.Context, cl caller.OrganizationCaller, 
 		return nil, err
 	}
 	org, key := cl.OrganizationID(), digest(state)
-	var refusal error // decided inside, answered once the transaction committed
-	var record oauthRecord
-	var written exchangeWrites
-	codeSpent := false
+	var run exchangeRun
 	err = c.connections.Transact(ctx, func(ctx context.Context) error {
-		st, found, err := c.connections.LockState(ctx, key)
-		if err != nil {
-			return err
+		err := c.exchangeTx(ctx, cl, name, code, key, &run)
+		if err != nil || run.refusal != nil {
+			// Before the transaction ends, so under its locks still.
+			c.putBack(ctx, org, name, run.written)
 		}
-		now := c.now()
-		if !found || st.UsedAt != nil || !now.Before(st.ExpiresAt) ||
-			st.OrganizationID != org || st.UserID != cl.UserID() || st.Connector != name {
-			refusal = stateInvalid()
-			return nil
-		}
-		if !c.cfg.mode(st.Livemode).offered() {
-			refusal = notOffered(opExchange)
-			return nil
-		}
-		spend := func(err error) error {
-			refusal = err
-			return c.connections.SpendState(ctx, key, now)
-		}
-
-		appKey, err := c.cfg.key(st.Livemode)
-		if err != nil {
-			slog.ErrorContext(ctx, "stripe app: the key of the requested mode cannot be read", "livemode", st.Livemode, "error", err)
-			return providerUnavailable()
-		}
-		// Under the refresh lock from here on, taken before the code is
-		// sent: a refresh in flight of the previous grant saves its pair
-		// first, and the record read below is the one it left (a loss it
-		// found included). A lock not obtained in time aborts the
-		// transaction before Stripe saw the code, so the state and the code
-		// both stay usable and a retry can succeed.
-		if err := c.connections.LockRefresh(ctx, org, name); err != nil {
-			if errors.Is(err, errLockTimeout) {
-				slog.WarnContext(ctx, "stripe app: the refresh lock was not obtained for a new connection", "organization_id", org)
-				return storageUnavailable()
-			}
-			return err
-		}
-		// What the new connection replaces, read before the code is sent,
-		// for a failure to put it back, and under the lock, so that no
-		// refresh replaces the token set read. Unread, the code is not sent:
-		// the transaction is aborted, and the state and the code stay usable.
-		current, err := c.settings.Get(ctx, org, name)
-		if err != nil {
-			slog.ErrorContext(ctx, "stripe app: the connector's settings could not be read", "organization_id", org, "error", err)
-			return storageUnavailable()
-		}
-		prior, hadTokens, err := c.vault.Read(ctx, org)
-		if err != nil {
-			slog.ErrorContext(ctx, "stripe app: the token set could not be read", "organization_id", org, "error", err)
-			return storageUnavailable()
-		}
-		written.settings, written.tokens, written.hadTokens = current, prior, hadTokens
-
-		issued, err := c.api.exchange(ctx, appKey, code)
-		var refused *errRefused
-		var keyRefused *errKeyRefused
-		switch {
-		case errors.As(err, &refused):
-			return spend(codeRejected(refused.code, refused.requestID))
-		case errors.As(err, &keyRefused):
-			slog.ErrorContext(ctx, "stripe app: Stripe refused the app's key", "livemode", st.Livemode, "error", keyRefused)
-			return providerUnavailable()
-		case err != nil:
-			return providerUnavailable()
-		}
-
-		// The code is spent at Stripe from here on.
-		codeSpent = true
-		if issued.Livemode != st.Livemode || !strings.HasPrefix(issued.StripeUserID, "acct_") {
-			slog.ErrorContext(ctx, "stripe app: the exchange answered another mode than its link's; check the install links",
-				"requested_livemode", st.Livemode, "answered_livemode", issued.Livemode)
-			return spend(codeRejected("mode_mismatch", ""))
-		}
-		previous, hadRecord, err := c.connections.Record(ctx, org, name)
-		if err != nil {
-			return err
-		}
-		if hadRecord && previous.AccountID != issued.StripeUserID {
-			return spend(accountChanged())
-		}
-		credential := &billingstripe.Settings{
-			Kind: billingstripe.ConnectionOAuth, AccountID: issued.StripeUserID, Live: issued.Livemode,
-			AccessToken: issued.AccessToken, TaxBehavior: billingstripe.TaxExclusive, AutoFinalize: true,
-		}
-		if err := c.core().VerifyCredential(ctx, cl, name, credential); err != nil {
-			// Core refuses the credential with no code: answered under the
-			// exchange's own. A scope refusal comes with its code.
-			var refused *connectorhooks.CredentialRefusal
-			if errors.As(err, &refused) {
-				return spend(credentialRefused(refused))
-			}
-			var apiErr *kaitenerrors.Error
-			if errors.As(err, &apiErr) {
-				return spend(err)
-			}
-			return err
-		}
-		taken, err := c.connections.OtherOrganizationOnAccount(ctx, org, name, issued.StripeUserID, issued.Livemode)
-		if err != nil {
-			return err
-		}
-		if taken {
-			return spend(accountInUse())
-		}
-
-		// The tokens first, then the settings replacing the key's, then the
-		// record, the state and the activation in this transaction.
-		written.tokensWritten = true
-		if err := c.vault.Write(ctx, org, tokenSet{
-			AccessToken: issued.AccessToken, RefreshToken: issued.RefreshToken, AccessTokenExpiresAt: now.Add(accessTokenLifetime),
-		}); err != nil {
-			slog.ErrorContext(ctx, "stripe app: the tokens of a new connection could not be saved", "organization_id", org, "error", err)
-			return spend(storageUnavailable())
-		}
-		settings := oauthSettings(current, issued)
-		written.settingsWritten = true
-		if err := c.settings.Replace(ctx, org, name, settings); err != nil {
-			slog.ErrorContext(ctx, "stripe app: the settings of a new connection could not be saved", "organization_id", org, "error", err)
-			return spend(storageUnavailable())
-		}
-		wasActivated, err := c.connections.Activated(ctx, org, name)
-		if err != nil {
-			return err
-		}
-		if err := c.connections.UpsertRecord(ctx, org, name, issued.StripeUserID, issued.Livemode, cl.UserID(), now); err != nil {
-			return err
-		}
-		if err := c.connections.SpendState(ctx, key, now); err != nil {
-			return err
-		}
-		if err := c.core().ActivateWithSettings(ctx, cl, name, settings); err != nil {
-			return underOperation(err, opExchange)
-		}
-		// Activating announced connected if it activated. A connection
-		// already activated and lost is connected again: say so too.
-		if wasActivated && hadRecord && previous.Lost {
-			if err := c.connections.AnnounceConnected(ctx, org, name, issued.Livemode); err != nil {
-				return err
-			}
-		}
-		record = oauthRecord{AccountID: issued.StripeUserID, Livemode: issued.Livemode}
-		return nil
+		return err
 	})
-	if err != nil || refusal != nil {
-		// The request may be gone: what follows must happen all the same.
+	if err != nil && run.codeSpent {
+		// A rollback, or a commit that may not have happened, gave the
+		// state back; the code it was for is spent. The request may be
+		// gone: this must happen all the same.
 		after, cancel := context.WithTimeout(context.WithoutCancel(ctx), putBackTimeout)
-		defer cancel()
-		if written.tokensWritten {
-			c.putBack(after, org, name, written)
-		}
-		if err != nil && codeSpent {
-			// The rollback gave the state back; the code it was for is spent.
-			c.spendState(after, key)
-		}
+		c.spendState(after, key)
+		cancel()
 	}
 	if err != nil {
 		return nil, err
 	}
-	if refusal != nil {
-		return nil, refusal
+	if run.refusal != nil {
+		return nil, run.refusal
 	}
 	connected, err := c.core().GetState(ctx, cl, name)
 	if err != nil {
@@ -368,18 +257,178 @@ func (c *Connector) Exchange(ctx context.Context, cl caller.OrganizationCaller, 
 		slog.WarnContext(ctx, "stripe app: connected, and the connector state could not be read back", "error", err)
 		return &connectorschema.ConnectorState{
 			ConnectorName: name, Available: true, Entitled: true, Activated: true,
-			OAuth: &connectorschema.ConnectorOAuth{Status: "ACTIVE", AccountID: record.AccountID, Livemode: record.Livemode, ConnectedAt: c.now()},
+			OAuth: &connectorschema.ConnectorOAuth{Status: "ACTIVE", AccountID: run.record.AccountID, Livemode: run.record.Livemode, ConnectedAt: c.now()},
 		}, nil
 	}
 	return connected, nil
 }
 
+// exchangeTx is the exchange's transaction: what it decides goes in run,
+// and an error rolls it back.
+func (c *Connector) exchangeTx(ctx context.Context, cl caller.OrganizationCaller, name, code string, key []byte, run *exchangeRun) error {
+	org := cl.OrganizationID()
+	st, found, err := c.connections.LockState(ctx, key)
+	if err != nil {
+		return err
+	}
+	now := c.now()
+	if !found || st.UsedAt != nil || !now.Before(st.ExpiresAt) ||
+		st.OrganizationID != org || st.UserID != cl.UserID() || st.Connector != name {
+		run.refusal = stateInvalid()
+		return nil
+	}
+	if !c.cfg.mode(st.Livemode).offered() {
+		run.refusal = notOffered(opExchange)
+		return nil
+	}
+	spend := func(err error) error {
+		run.refusal = err
+		return c.connections.SpendState(ctx, key, now)
+	}
+
+	appKey, err := c.cfg.key(st.Livemode)
+	if err != nil {
+		slog.ErrorContext(ctx, "stripe app: the key of the requested mode cannot be read", "livemode", st.Livemode, "error", err)
+		return providerUnavailable()
+	}
+	// Under the refresh lock from here on, taken before the code is sent: a
+	// refresh in flight of the previous grant saves its pair first, and the
+	// record read below is the one it left (a loss it found included). A
+	// lock not obtained in time aborts the transaction before Stripe saw the
+	// code, so the state and the code both stay usable and a retry can
+	// succeed.
+	if err := c.connections.LockRefresh(ctx, org, name); err != nil {
+		if errors.Is(err, errLockTimeout) {
+			slog.WarnContext(ctx, "stripe app: the refresh lock was not obtained for a new connection", "organization_id", org)
+			return storageUnavailable()
+		}
+		return err
+	}
+	// What the new connection replaces, read before the code is sent, for a
+	// failure to put it back, and under the lock, so that no refresh
+	// replaces the token set read. Unread, the code is not sent: the
+	// transaction is aborted, and the state and the code stay usable.
+	current, err := c.settings.Get(ctx, org, name)
+	if err != nil {
+		slog.ErrorContext(ctx, "stripe app: the connector's settings could not be read", "organization_id", org, "error", err)
+		return storageUnavailable()
+	}
+	prior, hadTokens, err := c.vault.Read(ctx, org)
+	if err != nil {
+		slog.ErrorContext(ctx, "stripe app: the token set could not be read", "organization_id", org, "error", err)
+		return storageUnavailable()
+	}
+	run.written.settings, run.written.tokens, run.written.hadTokens = current, prior, hadTokens
+
+	issued, err := c.api.exchange(ctx, appKey, code)
+	var refused *errRefused
+	var keyRefused *errKeyRefused
+	switch {
+	case errors.As(err, &refused):
+		return spend(codeRejected(refused.code, refused.requestID))
+	case errors.As(err, &keyRefused):
+		slog.ErrorContext(ctx, "stripe app: Stripe refused the app's key", "livemode", st.Livemode, "error", keyRefused)
+		return providerUnavailable()
+	case err != nil:
+		return providerUnavailable()
+	}
+
+	// The code is spent at Stripe from here on.
+	run.codeSpent = true
+	if issued.Livemode != st.Livemode || !strings.HasPrefix(issued.StripeUserID, "acct_") {
+		slog.ErrorContext(ctx, "stripe app: the exchange answered another mode than its link's; check the install links",
+			"requested_livemode", st.Livemode, "answered_livemode", issued.Livemode)
+		return spend(codeRejected("mode_mismatch", ""))
+	}
+	previous, hadRecord, err := c.connections.Record(ctx, org, name)
+	if err != nil {
+		return err
+	}
+	if hadRecord && previous.AccountID != issued.StripeUserID {
+		return spend(accountChanged())
+	}
+	credential := &billingstripe.Settings{
+		Kind: billingstripe.ConnectionOAuth, AccountID: issued.StripeUserID, Live: issued.Livemode,
+		AccessToken: issued.AccessToken, TaxBehavior: billingstripe.TaxExclusive, AutoFinalize: true,
+	}
+	if err := c.core().VerifyCredential(ctx, cl, name, credential); err != nil {
+		// Core refuses the credential with no code: answered under the
+		// exchange's own. A scope refusal comes with its code.
+		var refused *connectorhooks.CredentialRefusal
+		if errors.As(err, &refused) {
+			return spend(credentialRefused(refused))
+		}
+		var apiErr *kaitenerrors.Error
+		if errors.As(err, &apiErr) {
+			return spend(err)
+		}
+		return err
+	}
+	taken, err := c.connections.OtherOrganizationOnAccount(ctx, org, name, issued.StripeUserID, issued.Livemode)
+	if err != nil {
+		return err
+	}
+	if taken {
+		return spend(accountInUse())
+	}
+
+	// The tokens first, then the settings replacing the key's, then the
+	// record, the state and the activation in this transaction. A
+	// re-authorization of the connection still ACTIVE on this account and
+	// mode retired its pair at Stripe: the new one stays, whatever follows.
+	run.written.keepTokens = hadRecord && !previous.Lost &&
+		previous.AccountID == issued.StripeUserID && previous.Livemode == issued.Livemode
+	run.written.tokensWritten = true
+	if err := c.vault.Write(ctx, org, tokenSet{
+		AccessToken: issued.AccessToken, RefreshToken: issued.RefreshToken, AccessTokenExpiresAt: now.Add(accessTokenLifetime),
+	}); err != nil {
+		slog.ErrorContext(ctx, "stripe app: the tokens of a new connection could not be saved", "organization_id", org, "error", err)
+		return spend(storageUnavailable())
+	}
+	settings := oauthSettings(current, issued)
+	run.written.settingsWritten = true
+	if err := c.settings.Replace(ctx, org, name, settings); err != nil {
+		slog.ErrorContext(ctx, "stripe app: the settings of a new connection could not be saved", "organization_id", org, "error", err)
+		return spend(storageUnavailable())
+	}
+	wasActivated, err := c.connections.Activated(ctx, org, name)
+	if err != nil {
+		return err
+	}
+	if err := c.connections.UpsertRecord(ctx, org, name, issued.StripeUserID, issued.Livemode, cl.UserID(), now); err != nil {
+		return err
+	}
+	if err := c.connections.SpendState(ctx, key, now); err != nil {
+		return err
+	}
+	if err := c.core().ActivateWithSettings(ctx, cl, name, settings); err != nil {
+		return underOperation(err, opExchange)
+	}
+	// Activating announced connected if it activated. A connection already
+	// activated and lost is connected again: say so too.
+	if wasActivated && hadRecord && previous.Lost {
+		if err := c.connections.AnnounceConnected(ctx, org, name, issued.Livemode); err != nil {
+			return err
+		}
+	}
+	run.record = oauthRecord{AccountID: issued.StripeUserID, Livemode: issued.Livemode}
+	return nil
+}
+
 // putBack restores what a failed exchange wrote outside the database: the
-// settings it replaced, or none, and the token set it replaced, or none. A
-// lost connection's token set goes back with its record, which the rollback
-// kept; it is not Tokens.Forget, which would delete that record. Best
-// effort: a failure is logged, and the exchange answers its own error.
+// settings it replaced, or none, and the token set it replaced, or none,
+// unless it keeps the new pair (keepTokens). A lost connection's token set
+// goes back with its record, which the rollback kept; it is not
+// Tokens.Forget, which would delete that record. It runs in the exchange's
+// transaction, before it ends, and on a context of its own: the request may
+// be gone. Best effort: a failure is logged, and the exchange answers its own
+// error.
 func (c *Connector) putBack(ctx context.Context, org uuid.UUID, name string, w exchangeWrites) {
+	if !w.tokensWritten {
+		return // nothing written: the settings are written after the tokens
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), putBackTimeout)
+	defer cancel()
 	if w.settingsWritten {
 		var err error
 		if len(w.settings) == 0 {
@@ -391,6 +440,9 @@ func (c *Connector) putBack(ctx context.Context, org uuid.UUID, name string, w e
 			slog.ErrorContext(ctx, "stripe app: a failed exchange could not put the connector's settings back",
 				"organization_id", org, "error", err)
 		}
+	}
+	if w.keepTokens {
+		return
 	}
 	var err error
 	if w.hadTokens {

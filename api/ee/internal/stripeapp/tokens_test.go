@@ -82,6 +82,8 @@ type memVault struct {
 	blockWrite bool
 	// afterRead runs after each read that succeeded.
 	afterRead func()
+	// onChange runs as each write or deletion is asked.
+	onChange func()
 }
 
 func (v *memVault) Read(ctx context.Context, org uuid.UUID) (tokenSet, bool, error) {
@@ -105,8 +107,11 @@ func (v *memVault) Read(ctx context.Context, org uuid.UUID) (tokenSet, bool, err
 func (v *memVault) Write(ctx context.Context, org uuid.UUID, set tokenSet) error {
 	v.mu.Lock()
 	v.writes++
-	block := v.blockWrite
+	block, change := v.blockWrite, v.onChange
 	v.mu.Unlock()
+	if change != nil {
+		change()
+	}
 	if block {
 		<-ctx.Done()
 	}
@@ -123,6 +128,12 @@ func (v *memVault) Write(ctx context.Context, org uuid.UUID, set tokenSet) error
 }
 
 func (v *memVault) Delete(_ context.Context, org uuid.UUID) error {
+	v.mu.Lock()
+	change := v.onChange
+	v.mu.Unlock()
+	if change != nil {
+		change()
+	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.failDelete {
