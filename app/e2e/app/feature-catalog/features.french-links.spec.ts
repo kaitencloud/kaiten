@@ -1,6 +1,7 @@
 import { expect, expectToast, test } from '../_support/app-test';
 import { expectInside } from '../_support/assertions/layout';
 import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
+import { EntitlementDetailDriver } from '../_support/drivers/entitlement-detail.driver';
 import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
 import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
 import { FeatureLifecycleDriver } from '../_support/drivers/feature-lifecycle.driver';
@@ -10,14 +11,22 @@ import { ObjectFeatureLinkDriver } from '../_support/drivers/object-feature-link
 import { startInLanguage } from '../_support/language';
 import { updateMswMocks } from '../_support/mocks/install-app-mocks';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
+import { SESSION_SCOPES, signInWithScopes } from '../_support/session-scopes';
+import { createEmptyEntitlementsModel } from '../entitlements/entitlements.scenarios';
+import { createEmptyFeatureFlagsModel } from '../feature-flags/feature-flags.scenarios';
 import { expectReadInFrench, writtenByTheApi } from './feature-catalog.french';
 import { LINKED_FEATURES } from './feature-catalog.links-world';
-import { createFeatureLinksCatalogModel } from './feature-catalog.scenarios';
+import {
+  createEmptyFeatureCatalogModel,
+  createFeatureLinksCatalogModel,
+} from './feature-catalog.scenarios';
 
 // The links of a Feature, flags and entitlements, read in French: the two cards with their rows,
 // their ended links and their states, the two dialogs that link, the confirmation that unlinks, the
 // toasts, the warning on archiving with its plural, the timeline rows that name a role, the cards of
-// the page of a flag and of an entitlement, and the links managed from those two pages. Each is read with no key and no English
+// the page of a flag and of an entitlement, the links managed from those two pages, what a session
+// that may not read the Features is told there, and what each dialog says when there is nothing to
+// send. Each is read with no key and no English
 // left but what the API wrote: the names of the Features, the flags and the entitlements. A
 // refusal of a link is in the console's words. The French of the roles is quoted in the sentences
 // of the timeline.
@@ -430,6 +439,20 @@ test.describe('the cards of a flag and of an entitlement, in French', () => {
     }
   });
 
+  test('the link to the dialog stays inside the card of a flag, on a phone and in three columns', async ({
+    page,
+  }) => {
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    const card = new FlagFeatureLinkDriver(page, 'fr');
+    await page.goto('/feature-flags/dark-theme-toggle');
+    await expect(card.linkButton()).toBeVisible();
+
+    for (const width of [320, 375, 1280]) {
+      await page.setViewportSize({ height: 812, width });
+      await expectInside(card.card(), card.linkButton());
+    }
+  });
+
   test('the Features of an entitlement, and the sentence of one that grants none', async ({
     page,
   }) => {
@@ -444,6 +467,130 @@ test.describe('the cards of a flag and of an entitlement, in French', () => {
 
     await page.goto('/catalog/entitlements/api-calls');
     await expect(card.empty()).toBeVisible();
+    await expectReadInFrench(card.card(), written);
+  });
+});
+
+test.describe('the pages of a flag and of an entitlement, in French, when there is nothing to do', () => {
+  test('a session that may not read the Features is told so on both pages', async ({
+    page,
+  }) => {
+    // The name of the scope is the token's, and is written as it is in both languages.
+    const written = [
+      ...writtenByTheApi(createFeatureLinksCatalogModel()),
+      'read:features',
+    ];
+    await signInWithScopes(page, SESSION_SCOPES.flagsReader);
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    await page.goto('/feature-flags/new-checkout-flow');
+    const flag = new LinkedFeaturesCardDriver(page, 'flag', 'fr');
+
+    await expect(flag.needsScope()).toHaveText(
+      'Afficher la fonctionnalité de ce flag demande le scope read:features, que votre session n’a pas.',
+    );
+    await expectReadInFrench(flag.card(), written);
+
+    await signInWithScopes(page, SESSION_SCOPES.entitlementsReader);
+    await page.goto('/catalog/entitlements/seats');
+    const entitlement = new LinkedFeaturesCardDriver(page, 'entitlement', 'fr');
+
+    await expect(entitlement.needsScope()).toHaveText(
+      'Afficher les fonctionnalités de ce droit demande le scope read:features, que votre session n’a pas.',
+    );
+    await expectReadInFrench(entitlement.card(), written);
+  });
+
+  test('the dialog of a flag says which Feature it serves, and the role refused is said with its name', async ({
+    page,
+  }) => {
+    const model = createFeatureLinksCatalogModel();
+    model.setNextProblem('linkFeatureToFlag', {
+      code: 'LinkFeatureToFlag.NotFound',
+      detail: 'Feature "new-checkout" not found',
+      status: 404,
+    });
+    const written = writtenByTheApi(createFeatureLinksCatalogModel());
+    await installFeatureCatalogWorld(page, model);
+    const card = new FlagFeatureLinkDriver(page, 'fr');
+    await page.goto(card.linkDialogPath('new-checkout-flow'));
+
+    await expect(card.linkDialog()).toContainText(
+      `Ce flag sert déjà la fonctionnalité « ${CHECKOUT.name} ».`,
+    );
+    await expect(card.linkDialog()).not.toContainText('Choisissez');
+    await expectReadInFrench(card.linkDialog(), written);
+    await page.keyboard.press('Escape');
+
+    await card.changeRole('New checkout flow', 'Déploiement progressif');
+    await expectToast(
+      page,
+      `La fonctionnalité « ${CHECKOUT.name} » n’existe plus.`,
+    );
+  });
+
+  test('each dialog says there is no Feature yet in an organization that has none', async ({
+    page,
+  }) => {
+    await installFeatureCatalogWorld(page, createEmptyFeatureCatalogModel());
+
+    for (const [kind, path] of [
+      ['flag', '/feature-flags/dark-theme-toggle/link-feature'],
+      ['entitlement', '/catalog/entitlements/seats/link-feature'],
+    ] as const) {
+      const card = new ObjectFeatureLinkDriver(page, kind, 'fr');
+      await page.goto(path);
+
+      await expect(card.linkDialog()).toContainText(
+        'Votre organisation n’a pas encore de fonctionnalité.',
+      );
+      await expectReadInFrench(card.linkDialog(), []);
+    }
+  });
+
+  test('the dialogs of a Feature say there is no flag and no entitlement yet in an organization that has none', async ({
+    page,
+  }) => {
+    const model = createFeatureLinksCatalogModel();
+    const written = writtenByTheApi(model);
+    await installFeatureCatalogWorld(page, model, {
+      entitlements: createEmptyEntitlementsModel(),
+      flags: createEmptyFeatureFlagsModel(),
+    });
+    await new FeatureCatalogDriver(page, 'fr').gotoFeature(
+      CHECKOUT.slug,
+      CHECKOUT.name,
+    );
+
+    for (const [links, sentence] of [
+      [
+        new FeatureFlagLinksDriver(page, 'fr'),
+        'Votre organisation n’a pas encore de flag.',
+      ],
+      [
+        new FeatureEntitlementLinksDriver(page, 'fr'),
+        'Votre organisation n’a pas encore de droit.',
+      ],
+    ] as const) {
+      await page.goto(links.linkDialogPath(CHECKOUT.slug));
+
+      await expect(links.linkDialog()).toContainText(sentence);
+      await expect(links.linkDialog()).not.toContainText('Choisissez');
+      await expectReadInFrench(links.linkDialog(), written);
+    }
+  });
+
+  test('the card of a combined entitlement says why it has no Feature', async ({
+    page,
+  }) => {
+    const written = writtenByTheApi(createFeatureLinksCatalogModel());
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    await page.goto('/catalog/entitlements/total-usage');
+    await new EntitlementDetailDriver(page).expectLoaded('Total usage');
+    const card = new LinkedFeaturesCardDriver(page, 'entitlement', 'fr');
+
+    await expect(card.card()).toContainText(
+      'Un droit combiné n’est jamais accordé, donc aucune fonctionnalité ne lui est liée.',
+    );
     await expectReadInFrench(card.card(), written);
   });
 });

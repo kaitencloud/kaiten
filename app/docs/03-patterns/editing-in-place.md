@@ -22,7 +22,11 @@ pencil, a click opens a small popover. This page says how a feature wires them.
   and no page of its own (the role a Feature gives a flag it is linked to,
   `domains/feature-catalog/components/feature-flag-role-field.tsx`) edits
   it in its cell with an `InlineSelect`, saved at once as in a card, with the
-  same Undo. The editor opens over the row, a keyboard opens it with Enter and
+  same Undo. A list in a cell opens under the value, no wider than its options
+  (`align="start"` and a `contentClassName` on the field, not on the shared
+  default): the list a card opens, at the end of its row and as wide as a
+  searchable one, covers the column beside it. The editor opens over the row, a
+  keyboard opens it with Enter and
   leaves it with Escape on the value, and the value is a button named by what
   it does ("Edit the role of Checkout banner"). A session without the right
   reads the property as text, and the row's actions column is not drawn for it.

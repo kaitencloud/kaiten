@@ -26,7 +26,7 @@ export function EntitlementCell({ row }: { row: EntitlementLinkRow }) {
 
   return (
     <div className="space-y-0.5 whitespace-normal">
-      <p className="font-medium break-words">
+      <p className="font-medium wrap-anywhere">
         {row.pageSlug === null ? (
           entitlement.name
         ) : (
@@ -39,7 +39,7 @@ export function EntitlementCell({ row }: { row: EntitlementLinkRow }) {
           </Link>
         )}
       </p>
-      <p className="font-mono text-xs break-all text-muted-foreground">
+      <p className="font-mono text-xs wrap-anywhere text-muted-foreground">
         {entitlement.slug}
       </p>
     </div>

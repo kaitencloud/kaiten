@@ -1,4 +1,5 @@
 import { expect, expectToast, recordWrites, test } from '../_support/app-test';
+import { settle } from '../_support/assertions/accessibility';
 import { expectErrorToast } from '../_support/assertions/toast';
 import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
 import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
@@ -374,6 +375,32 @@ test.describe('the role in its cell', () => {
     await expect(editor).toBeHidden();
     await expect(flags.row('Checkout banner')).toContainText('A/B test');
     await expect(trigger).toBeFocused();
+  });
+
+  test.describe('on a wide screen', () => {
+    test.use({ viewport: { height: 900, width: 1440 } });
+
+    test('opens its list under the value, no wider than the roles it offers', async ({
+      page,
+    }) => {
+      const { flags } = await openFeature(page, CHECKOUT);
+      const trigger = flags.roleTrigger('Checkout banner');
+
+      await trigger.click();
+      const editor = flags.inline().editor('Edit the role of Checkout banner');
+      await expect(editor).toBeVisible();
+      await settle(page);
+
+      const [from, list] = await Promise.all([
+        trigger.boundingBox(),
+        editor.boundingBox(),
+      ]);
+      expect(Math.abs((list?.x ?? 0) - (from?.x ?? 0))).toBeLessThanOrEqual(1);
+      expect(list?.y).toBeGreaterThan(from?.y ?? 0);
+      // Wide enough for its longest role, and not the width of a searchable list.
+      expect(list?.width).toBeGreaterThanOrEqual(160);
+      expect(list?.width).toBeLessThan(220);
+    });
   });
 
   test.describe('on a phone', () => {

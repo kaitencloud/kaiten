@@ -12,6 +12,7 @@ export {
   FeatureStageMark,
   FeatureTargetLabel,
   FlagRoleText,
+  LinkDialogHeader,
   LinkDialogLoading,
   LinkDialogNotice,
   LinkDialogProblem,
@@ -23,6 +24,7 @@ export {
   UnlinkLinkButton,
   UnlinkLinkDialog,
   useHeldLinkDialog,
+  useLatePickerFocus,
 } from './components';
 export {
   type LinkedFeaturesReading,
@@ -56,6 +58,7 @@ export {
   FEATURE_PERIOD_UNITS,
   FEATURE_STAGE_LABEL_KEYS,
   FEATURE_STAGES,
+  featureNameAmong,
   type FeaturePeriod,
   type FeaturePeriodUnit,
   type FeatureStage,

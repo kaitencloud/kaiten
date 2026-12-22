@@ -3,8 +3,10 @@ import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver
 import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
 import { FeatureFlagDetailDriver } from '../_support/drivers/feature-flag-detail.driver';
 import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
+import { FlagFeatureLinkDriver } from '../_support/drivers/flag-feature-link.driver';
 import { EntitlementDetailDriver } from '../_support/drivers/entitlement-detail.driver';
 import { LinkedFeaturesCardDriver } from '../_support/drivers/linked-features-card.driver';
+import { ObjectFeatureLinkDriver } from '../_support/drivers/object-feature-link.driver';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
 import { SESSION_SCOPES, signInWithScopes } from '../_support/session-scopes';
 import { LINKED_FEATURES } from './feature-catalog.links-world';
@@ -14,9 +16,12 @@ import { createFeatureLinksCatalogModel } from './feature-catalog.scenarios';
 // the links and is offered nothing to write; a writer that may not read the flags or the
 // entitlements is told why it cannot link and is asked for nothing it may not read; and the card of
 // a flag's page and of an entitlement's page, which list the Features, say so to a session that may
-// not read them. The dialogs that link have an address, which can be typed, the ones of a flag's and
-// of an entitlement's page included: a session that may not link is told so there and left on the
-// page. What the API refuses a session that the console offered is the Feature's other access specs.
+// not read them. The pages of a flag and of an entitlement, which manage the same links, offer a
+// session that may only read nothing, and a session that writes what it may write, whatever it may
+// read of the other objects. The dialogs that link have an address, which can be typed, the ones of
+// a flag's and of an entitlement's page included: a session that may not link is told so there and
+// left on the page. What the API refuses a session that the console offered is the Feature's other
+// access specs.
 
 test.use({ locale: 'en-US', timezoneId: 'UTC' });
 
@@ -352,5 +357,102 @@ test.describe('the pages of a flag and of an entitlement, for a session that may
     await expect(card.rows()).toHaveCount(0);
     await expect(card.card().getByRole('link')).toHaveCount(0);
     expect(reads).toEqual([]);
+  });
+});
+
+test.describe('the pages of a flag and of an entitlement, by what a session may read and write', () => {
+  async function openFlag(
+    page: Parameters<typeof installFeatureCatalogWorld>[0],
+    scopes: readonly string[],
+    slug: string,
+    name: string,
+  ) {
+    const flag = new FeatureFlagDetailDriver(page);
+    await signInWithScopes(page, scopes);
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    await flag.goto(slug);
+    await flag.expectLoaded(name);
+
+    return new FlagFeatureLinkDriver(page);
+  }
+
+  async function openSeats(
+    page: Parameters<typeof installFeatureCatalogWorld>[0],
+    scopes: readonly string[],
+  ) {
+    const entitlement = new EntitlementDetailDriver(page);
+    await signInWithScopes(page, scopes);
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    await entitlement.goto('seats');
+    await entitlement.expectLoaded('Seats');
+
+    return new ObjectFeatureLinkDriver(page, 'entitlement');
+  }
+
+  test('offer a session that reads everything and writes nothing no link, no editor and no unlink', async ({
+    page,
+  }) => {
+    const writes = recordWrites(page, LINK_WRITES);
+    const flag = await openFlag(
+      page,
+      SESSION_SCOPES.readsEverything,
+      'new-checkout-flow',
+      'New checkout flow',
+    );
+    await flag.expectNames(['New checkout']);
+    await expect(flag.card().getByText('Gating')).toBeVisible();
+    await expect(flag.card().getByRole('button')).toHaveCount(0);
+
+    await page.goto('/feature-flags/dark-theme-toggle');
+    await expect(flag.empty()).toBeVisible();
+    await expect(flag.linkButton()).toHaveCount(0);
+
+    await page.goto('/catalog/entitlements/seats');
+    const entitlement = new ObjectFeatureLinkDriver(page, 'entitlement');
+    await entitlement.expectNames(['Team workspaces']);
+    await expect(entitlement.card().getByRole('button')).toHaveCount(0);
+    await expect(entitlement.linkButton()).toHaveCount(0);
+    expect(writes).toEqual([]);
+  });
+
+  test('offer the link of a flag, its role and its unlink to a session that writes the Features and reads the flags only', async ({
+    page,
+  }) => {
+    const entitlementReads = recordWrites(page, ENTITLEMENT_READS, ['GET']);
+    const card = await openFlag(
+      page,
+      SESSION_SCOPES.featuresWriterWithFlags,
+      'new-checkout-flow',
+      'New checkout flow',
+    );
+
+    await expect(card.roleTrigger('New checkout flow')).toBeVisible();
+    await expect(card.unlinkButton('New checkout')).toBeVisible();
+
+    await page.goto('/feature-flags/dark-theme-toggle');
+    await card.openLinkDialog();
+    await card.featureField().click();
+    await expect(
+      page.getByRole('option', { name: /Bulk import/ }),
+    ).toBeVisible();
+    expect(entitlementReads).toEqual([]);
+  });
+
+  test('offer the link of an entitlement and its unlink to a session that writes the Features and reads the entitlements only', async ({
+    page,
+  }) => {
+    const flagReads = recordWrites(page, FLAG_READS, ['GET']);
+    const card = await openSeats(
+      page,
+      SESSION_SCOPES.featuresWriterWithEntitlements,
+    );
+
+    await expect(card.unlinkButton('Team workspaces')).toBeVisible();
+    await card.openLinkDialog();
+    await card.featureField().click();
+    await expect(
+      page.getByRole('option', { name: /Bulk import/ }),
+    ).toBeVisible();
+    expect(flagReads).toEqual([]);
   });
 });

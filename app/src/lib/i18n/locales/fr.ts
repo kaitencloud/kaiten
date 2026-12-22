@@ -4312,7 +4312,7 @@ export default {
               description:
                 'Choisissez une fonctionnalité que ce droit accorde.',
               nothingLeft:
-                'Il n’y a aucune fonctionnalité à laquelle lier ce droit.',
+                'Ce droit est déjà lié à toutes les fonctionnalités non archivées.',
               Descriptions: {
                 feature:
                   'Les fonctionnalités archivées et celles déjà liées ne sont pas proposées.',
@@ -4518,6 +4518,7 @@ export default {
                 'Choisissez un flag de votre organisation à lier à cette fonctionnalité, et le rôle que la fonctionnalité lui donne s’il y en a un.',
               submit: 'Lier',
               needsInput: 'Choisissez un flag à lier.',
+              noFlag: 'Votre organisation n’a pas encore de flag.',
               nothingLeft:
                 'Il ne reste aucun flag à lier à cette fonctionnalité.',
               searchPlaceholder: 'Rechercher par nom ou slug',
@@ -4584,6 +4585,7 @@ export default {
                 'Choisissez un droit de votre organisation à lier à cette fonctionnalité.',
               submit: 'Lier',
               needsInput: 'Choisissez un droit à lier.',
+              noEntitlement: 'Votre organisation n’a pas encore de droit.',
               nothingLeft:
                 'Il ne reste aucun droit à lier à cette fonctionnalité.',
               searchPlaceholder: 'Rechercher par nom ou slug',
@@ -5109,8 +5111,6 @@ export default {
             Dialog: {
               description:
                 'Choisissez la fonctionnalité que ce flag déploie, et le rôle qu’elle lui donne s’il en a un.',
-              nothingLeft:
-                'Il n’y a aucune fonctionnalité à laquelle lier ce flag.',
               Descriptions: {
                 feature:
                   'Un flag sert une seule fonctionnalité à la fois. Les fonctionnalités archivées ne sont pas proposées.',
@@ -9509,6 +9509,9 @@ export default {
         submit: 'Lier',
         needsInput: 'Choisissez une fonctionnalité à lier.',
         readFailed: 'Les fonctionnalités n’ont pas pu être lues',
+        noFeature: 'Votre organisation n’a pas encore de fonctionnalité.',
+        allArchived:
+          'Toutes les fonctionnalités sont archivées, et une fonctionnalité archivée n’est pas proposée.',
         searchPlaceholder: 'Rechercher par nom',
         Labels: {
           feature: 'Fonctionnalité',

@@ -1,5 +1,4 @@
 import { useTranslation } from 'react-i18next';
-import type { Feature } from '@/api-client';
 import {
   UnlinkLinkDialog,
   useUnlinkFeatureEntitlement,
@@ -7,7 +6,9 @@ import {
 
 type UnlinkFromFeatureDialogProps = {
   entitlementSlug: string;
-  feature: Feature;
+  /** What the Feature is called on the card, which tells two of the same name apart. */
+  featureName: string;
+  featureSlug: string;
   /** The control that takes the focus once the Feature is unlinked. */
   focusAfterUnlink: () => HTMLElement | null;
   onClose: () => void;
@@ -19,13 +20,13 @@ type UnlinkFromFeatureDialogProps = {
  */
 export function UnlinkFromFeatureDialog({
   entitlementSlug,
-  feature,
+  featureName: name,
+  featureSlug,
   focusAfterUnlink,
   onClose,
 }: UnlinkFromFeatureDialogProps) {
   const { t } = useTranslation();
   const { mutateAsync } = useUnlinkFeatureEntitlement();
-  const { name, slug } = feature;
 
   return (
     <UnlinkLinkDialog
@@ -49,7 +50,7 @@ export function UnlinkFromFeatureDialog({
       }}
       unlink={() =>
         mutateAsync({
-          path: { entitlementSlug, featureSlug: slug },
+          path: { entitlementSlug, featureSlug },
         })
       }
     />

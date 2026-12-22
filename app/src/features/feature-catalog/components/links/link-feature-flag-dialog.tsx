@@ -11,11 +11,13 @@ import { FormDialog } from '@/components/dialog';
 import { Button } from '@/components/ui/button';
 import { ProblemAlert, useLeaveRestrictedDialog } from '@/domains/billing';
 import {
+  LinkDialogHeader,
   LinkDialogLoading,
   LinkDialogNotice,
   LinkDialogProblem,
   pickerOf,
   useHeldLinkDialog,
+  useLatePickerFocus,
   useLinkDialogAccess,
 } from '@/domains/feature-catalog';
 import { createFormSubmitHandler } from '@/hooks/form';
@@ -57,20 +59,20 @@ function LinkFeatureFlagForm({
 }: FormProps) {
   const { t } = useTranslation();
   const formId = useId();
+  // The flag chosen, as it was when chosen: it can be deleted or linked meanwhile, and the lists
+  // read again then no longer offer it, while the picker and the toast still speak of it.
+  const [chosen, setChosen] = useState<LinkableFlag>();
   const { form, pending, problem } = useLinkFeatureFlagForm({
     featureSlug,
     nameOf: (flagSlug) =>
-      flags.find((flag) => flag.slug === flagSlug)?.name ?? flagSlug,
+      flags.find((flag) => flag.slug === flagSlug)?.name ??
+      chosen?.name ??
+      flagSlug,
     onClose: () => onOpenChange(false),
   });
 
   useEffect(() => onHold(pending), [onHold, pending]);
-  useEffect(() => {
-    const picker = takesFocus ? pickerOf(formRef.current) : true;
-    if (picker !== true) {
-      picker.focus();
-    }
-  }, [formRef, takesFocus]);
+  useLatePickerFocus(formRef, takesFocus);
 
   return (
     <form.AppForm>
@@ -80,7 +82,12 @@ function LinkFeatureFlagForm({
           onSubmit={createFormSubmitHandler(form.handleSubmit)}
           ref={formRef}
         >
-          <LinkFeatureFlagFields flags={flags} form={form} />
+          <LinkFeatureFlagFields
+            chosen={chosen}
+            flags={flags}
+            form={form}
+            onChoose={setChosen}
+          />
         </form>
         {problem ? <ProblemAlert autoFocus error={problem} /> : null}
       </FormDialog.Content>
@@ -127,45 +134,65 @@ function LinkFeatureFlagContent(props: ContentProps) {
   }
   const close = () => onOpenChange(false);
 
-  if (drawn) {
-    return (
-      <LinkFeatureFlagForm
-        {...props}
-        flags={flags}
-        takesFocus={openedWithoutForm}
-      />
-    );
-  }
-  if (links.isError && links.data === undefined) {
-    return (
-      <LinkDialogProblem
-        error={links.error}
-        onClose={close}
-        onRetry={() => void links.refetch()}
-        testId="link-feature-flag-problem"
-        titleKey="Pages.Features.Detail.Links.Flags.Problem.title"
-      />
-    );
-  }
-  if (organization.state === 'failed') {
-    return (
-      <LinkDialogProblem
-        error={organization.error}
-        onClose={close}
-        onRetry={organization.retry}
-        testId="link-feature-flag-problem"
-        titleKey="Pages.Features.Detail.Links.Flags.flagsFailed"
-      />
-    );
-  }
-  if (!read) {
+  // Why there is nothing to send, once the lists are read and offer nothing.
+  const notice =
+    drawn || !read
+      ? undefined
+      : organization.flags?.length === 0
+        ? t('Pages.Features.Detail.Links.Flags.Dialog.noFlag')
+        : t('Pages.Features.Detail.Links.Flags.Dialog.nothingLeft');
+
+  function body() {
+    if (drawn) {
+      return (
+        <LinkFeatureFlagForm
+          {...props}
+          flags={flags}
+          takesFocus={openedWithoutForm}
+        />
+      );
+    }
+    if (notice) {
+      return <LinkDialogNotice onClose={close}>{notice}</LinkDialogNotice>;
+    }
+    if (links.isError && links.data === undefined) {
+      return (
+        <LinkDialogProblem
+          error={links.error}
+          onClose={close}
+          onRetry={() => void links.refetch()}
+          testId="link-feature-flag-problem"
+          titleKey="Pages.Features.Detail.Links.Flags.Problem.title"
+        />
+      );
+    }
+    if (organization.state === 'failed') {
+      return (
+        <LinkDialogProblem
+          error={organization.error}
+          onClose={close}
+          onRetry={organization.retry}
+          testId="link-feature-flag-problem"
+          titleKey="Pages.Features.Detail.Links.Flags.flagsFailed"
+        />
+      );
+    }
+
     return <LinkDialogLoading fields={2} onClose={close} />;
   }
 
   return (
-    <LinkDialogNotice onClose={close}>
-      {t('Pages.Features.Detail.Links.Flags.Dialog.nothingLeft')}
-    </LinkDialogNotice>
+    <>
+      <LinkDialogHeader
+        description={
+          notice
+            ? undefined
+            : t('Pages.Features.Detail.Links.Flags.Dialog.description')
+        }
+        title={t('Pages.Features.Detail.Links.Flags.Dialog.title')}
+      />
+      {body()}
+    </>
   );
 }
 
@@ -174,7 +201,6 @@ function OpenDialog({
   onOpenChange,
   open,
 }: LinkFeatureFlagDialogProps) {
-  const { t } = useTranslation();
   const formRef = useRef<HTMLFormElement>(null);
   const { handleOpenChange, held, setHeld } = useHeldLinkDialog(onOpenChange);
 
@@ -185,14 +211,6 @@ function OpenDialog({
       onOpenChange={handleOpenChange}
       open={open}
     >
-      <FormDialog.Header>
-        <FormDialog.Title>
-          {t('Pages.Features.Detail.Links.Flags.Dialog.title')}
-        </FormDialog.Title>
-        <FormDialog.Description>
-          {t('Pages.Features.Detail.Links.Flags.Dialog.description')}
-        </FormDialog.Description>
-      </FormDialog.Header>
       <LinkFeatureFlagContent
         featureSlug={featureSlug}
         formRef={formRef}

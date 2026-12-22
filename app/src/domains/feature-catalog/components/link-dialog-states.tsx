@@ -5,8 +5,29 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ReadProblem } from './read-problem';
 
-// What a dialog that links shows in place of its form: the lists it reads are on their way or were
-// refused, or there is nothing left to link. Each is a body and the footer that leaves the dialog.
+// The header of a dialog that links, and what it shows in place of its form: the lists it reads are
+// on their way or were refused, or there is nothing to link. Each of those is a body and the footer
+// that leaves the dialog.
+
+type LinkDialogHeaderProps = {
+  /** What the dialog asks to choose: a dialog with nothing to choose leaves it out. */
+  description?: string;
+  title: string;
+};
+
+export function LinkDialogHeader({
+  description,
+  title,
+}: LinkDialogHeaderProps) {
+  return (
+    <FormDialog.Header>
+      <FormDialog.Title>{title}</FormDialog.Title>
+      {description ? (
+        <FormDialog.Description>{description}</FormDialog.Description>
+      ) : null}
+    </FormDialog.Header>
+  );
+}
 
 type ExitProps = {
   label: string;
@@ -68,7 +89,7 @@ export function LinkDialogProblem({
   );
 }
 
-/** What the dialog says when there is nothing left to link: no picker, and nothing to send. */
+/** What the dialog says when there is nothing to link: no picker, and nothing to send. */
 export function LinkDialogNotice({
   children,
   onClose,

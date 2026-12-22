@@ -345,15 +345,29 @@ describe('the dialog that links a flag to a Feature', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it('says there is no Feature to link to when every one is archived', async () => {
-    serveFeatureOfFlag({ catalogue: [RETIRED] });
-    renderDialog();
+  it.each([
+    [
+      'every Feature is archived',
+      [RETIRED],
+      'Every feature is archived, and an archived feature is not offered.',
+    ],
+    [
+      'the organization has no Feature',
+      [],
+      'Your organization has no feature yet.',
+    ],
+  ])(
+    'says why there is nothing to send when %s, and asks to choose nothing',
+    async (_why, catalogue, sentence) => {
+      serveFeatureOfFlag({ catalogue });
+      renderDialog();
+      const dialog = await theDialog();
 
-    expect(
-      await screen.findByText('There is no feature to link this flag to.'),
-    ).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Link' })).toBeNull();
-  });
+      expect(await within(dialog).findByText(sentence)).toBeVisible();
+      expect(dialog).not.toHaveTextContent('Choose');
+      expect(within(dialog).queryByRole('button', { name: 'Link' })).toBeNull();
+    },
+  );
 
   it('keeps a failed read in the dialog, with a way to read again', async () => {
     const user = userEvent.setup();

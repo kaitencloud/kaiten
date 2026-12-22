@@ -11,16 +11,35 @@ const entitlementSlugOf = (entitlement: LinkableEntitlement) =>
 
 /**
  * What a link asks: the entitlement to link, searched by its name or its slug among those the
- * Feature is not linked to and that can be linked at all.
+ * Feature is not linked to and that can be linked at all. The list can be read again while the
+ * dialog is open and no longer hold the entitlement chosen: whoever draws the fields keeps it as
+ * it was when chosen, and it keeps its name here.
  */
 export const LinkFeatureEntitlementFields = withForm({
   ...featureEntitlementLinkFormOpts,
-  props: { entitlements: [] as LinkableEntitlement[] },
-  render: function LinkFeatureEntitlementFieldsRender({ entitlements, form }) {
+  props: {
+    chosen: undefined as LinkableEntitlement | undefined,
+    entitlements: [] as LinkableEntitlement[],
+    onChoose: (_entitlement: LinkableEntitlement | undefined) => {},
+  },
+  render: function LinkFeatureEntitlementFieldsRender({
+    chosen,
+    entitlements,
+    form,
+    onChoose,
+  }) {
     const { t } = useTranslation();
 
     return (
-      <form.AppField name="entitlementSlug">
+      <form.AppField
+        listeners={{
+          onChange: ({ value }) =>
+            onChoose(
+              entitlements.find((entitlement) => entitlement.slug === value),
+            ),
+        }}
+        name="entitlementSlug"
+      >
         {(field) => (
           <field.ComboboxField
             description={t(
@@ -39,6 +58,7 @@ export const LinkFeatureEntitlementFields = withForm({
             searchPlaceholder={t(
               'Pages.Features.Detail.Links.Entitlements.Dialog.searchPlaceholder',
             )}
+            valueLabel={chosen ? entitlementChoiceLabel(chosen) : undefined}
           />
         )}
       </form.AppField>

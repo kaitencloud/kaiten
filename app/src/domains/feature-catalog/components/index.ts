@@ -3,8 +3,9 @@ export { FeatureFlagRoleField, FlagRoleText } from './feature-flag-role-field';
 export { FeatureStageBadge } from './feature-stage-badge';
 export { FeatureStageMark } from './feature-stage-mark';
 export { FeatureTargetLabel } from './feature-target-label';
-export { pickerOf, useHeldLinkDialog } from './link-dialog';
+export { pickerOf, useHeldLinkDialog, useLatePickerFocus } from './link-dialog';
 export {
+  LinkDialogHeader,
   LinkDialogLoading,
   LinkDialogNotice,
   LinkDialogProblem,

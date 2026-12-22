@@ -12,6 +12,7 @@ import {
   EntitlementCell,
   EntitlementTypeCell,
 } from './feature-entitlement-link-cells';
+import { FIRST_COLUMN_META } from './shared/first-column';
 import { LinkedCell } from './shared/linked-cell';
 
 type FeatureEntitlementLinksTableProps = {
@@ -47,6 +48,7 @@ export function FeatureEntitlementLinksTable({
           'Pages.Features.Detail.Links.Entitlements.Columns.entitlement',
         ),
         id: 'entitlement',
+        meta: FIRST_COLUMN_META,
       },
       {
         cell: ({ row }) => <EntitlementTypeCell row={row.original} />,

@@ -111,6 +111,44 @@ async function unlink(user: ReturnType<typeof userEvent.setup>, name: string) {
   return confirmation;
 }
 
+describe('two linked Features that carry the same name', () => {
+  const [first, second] = ['exports', 'exports-v2'].map((slug) =>
+    buildFeature({ name: 'Report exports', slug, stage: 'GA' }),
+  ) as [Feature, Feature];
+  const other = buildFeature({
+    name: 'Team workspaces',
+    slug: 'team-workspaces',
+    stage: 'GA',
+  });
+
+  it('are told apart by their slug in the action that unlinks each, its confirmation and its toast, and the other reads as before', async () => {
+    const user = userEvent.setup();
+    const writes = serveFeaturesOfSeats([first, second, other]);
+    renderCard();
+
+    await screen.findByRole('button', {
+      name: 'Unlink from Team workspaces',
+    });
+    expect(unlinkButton('Report exports (exports)')).toBeInTheDocument();
+    expect(unlinkButton('Report exports')).toBeNull();
+
+    await unlink(user, 'Report exports (exports-v2)');
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        'Unlinked from Report exports (exports-v2)',
+      ),
+    );
+    expect(writes).toEqual([{ entitlement: 'seats', feature: 'exports-v2' }]);
+    // Alone with its name again, it reads as any other.
+    expect(
+      await screen.findByRole('button', {
+        name: 'Unlink from Report exports',
+      }),
+    ).toBeVisible();
+  });
+});
+
 describe('the opener on the card of the Features of an entitlement', () => {
   it.each([
     ['holds no Feature', 0],

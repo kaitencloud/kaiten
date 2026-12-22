@@ -27,7 +27,7 @@ export function FlagCell({ row }: { row: FlagLinkRow }) {
 
   return (
     <div className="space-y-0.5 whitespace-normal">
-      <p className="font-medium break-words">
+      <p className="font-medium wrap-anywhere">
         {row.pageSlug === null ? (
           flag.name
         ) : (
@@ -40,7 +40,7 @@ export function FlagCell({ row }: { row: FlagLinkRow }) {
           </Link>
         )}
       </p>
-      <p className="font-mono text-xs break-all text-muted-foreground">
+      <p className="font-mono text-xs wrap-anywhere text-muted-foreground">
         {flag.slug}
       </p>
     </div>

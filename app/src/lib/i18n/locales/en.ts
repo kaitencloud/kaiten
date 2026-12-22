@@ -4241,7 +4241,8 @@ export default {
             unlinkAria: 'Unlink from {{name}}',
             Dialog: {
               description: 'Choose a feature this entitlement grants.',
-              nothingLeft: 'There is no feature to link this entitlement to.',
+              nothingLeft:
+                'This entitlement is already linked to every feature that is not archived.',
               Descriptions: {
                 feature:
                   'Archived features and those already linked are not listed.',
@@ -4446,6 +4447,7 @@ export default {
                 'Choose a feature flag of your organization to link to this feature, and the role the feature gives it if it has one.',
               submit: 'Link',
               needsInput: 'Choose a flag to link.',
+              noFlag: 'Your organization has no feature flag yet.',
               nothingLeft: 'No feature flag is left to link to this feature.',
               searchPlaceholder: 'Search by name or slug',
               Labels: {
@@ -4511,6 +4513,7 @@ export default {
                 'Choose an entitlement of your organization to link to this feature.',
               submit: 'Link',
               needsInput: 'Choose an entitlement to link.',
+              noEntitlement: 'Your organization has no entitlement yet.',
               nothingLeft: 'No entitlement is left to link to this feature.',
               searchPlaceholder: 'Search by name or slug',
               Labels: {
@@ -5026,7 +5029,6 @@ export default {
             Dialog: {
               description:
                 'Choose the feature this flag releases, and the role the feature gives it if it has one.',
-              nothingLeft: 'There is no feature to link this flag to.',
               Descriptions: {
                 feature:
                   'A flag serves one feature at a time. Archived features are not listed.',
@@ -9346,6 +9348,9 @@ export default {
         submit: 'Link',
         needsInput: 'Choose a feature to link.',
         readFailed: 'The features could not be read',
+        noFeature: 'Your organization has no feature yet.',
+        allArchived:
+          'Every feature is archived, and an archived feature is not offered.',
         searchPlaceholder: 'Search by name',
         Labels: {
           feature: 'Feature',

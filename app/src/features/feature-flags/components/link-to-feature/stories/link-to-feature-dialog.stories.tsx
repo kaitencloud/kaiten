@@ -143,7 +143,7 @@ export const NoFeatureToLink: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement);
 
-    await expectShown(await dialog.findByText('There is no feature to link this flag to.'));
+    await expectShown(await dialog.findByText('Your organization has no feature yet.'));
   },
 };
 

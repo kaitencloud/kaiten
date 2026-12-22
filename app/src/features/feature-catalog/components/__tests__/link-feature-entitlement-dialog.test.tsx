@@ -1,5 +1,6 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Suspense } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
 import {
@@ -14,6 +15,7 @@ import { renderScreen } from './feature-catalog-test-support';
 import {
   ENTITLEMENTS,
   READER,
+  RETENTION,
   SEATS,
   serveEntitlementLinks,
   SSO,
@@ -53,18 +55,25 @@ beforeEach(() => {
 
 type User = ReturnType<typeof userEvent.setup>;
 
+const dialogOf = (onOpenChange: (open: boolean) => void) => (
+  <LinkFeatureEntitlementDialog
+    featureSlug="new-checkout"
+    onOpenChange={onOpenChange}
+    open
+  />
+);
+
 function renderDialog(scopes: string[] = WRITER) {
   const onOpenChange = vi.fn<(open: boolean) => void>();
-  const view = renderScreen(
-    <LinkFeatureEntitlementDialog
-      featureSlug="new-checkout"
-      onOpenChange={onOpenChange}
-      open
-    />,
-    scopes,
-  );
+  const view = renderScreen(dialogOf(onOpenChange), scopes);
+  // Draws the dialog again in place, under the boundary `renderScreen` puts around it, so that
+  // it is not mounted anew.
+  const drawAgain = () =>
+    view.rerender(
+      <Suspense fallback={null}>{dialogOf(onOpenChange)}</Suspense>,
+    );
 
-  return { ...view, onOpenChange };
+  return { ...view, drawAgain, onOpenChange };
 }
 
 const theDialog = () =>
@@ -388,6 +397,27 @@ describe('linking an entitlement', () => {
   });
 });
 
+describe('an entitlement that leaves the list while the dialog is open', () => {
+  it('keeps its name in the picker and in the toast, when someone else linked it meanwhile', async () => {
+    const user = userEvent.setup();
+    serveEntitlementLinks({ links: [SEATS] });
+    const { client } = renderDialog();
+    await chooseEntitlement(user, 'audit', /Audit retention/);
+
+    serveEntitlementLinks({ links: [SEATS, RETENTION] });
+    await act(() => client.refetchQueries());
+
+    expect(await picker()).toHaveAccessibleName(
+      'Entitlement Audit retention (audit-retention)',
+    );
+    await user.click(submit());
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Linked to Audit retention'),
+    );
+  });
+});
+
 describe('the dialog that links an entitlement, opened by its address', () => {
   it('opens on the picker of the entitlement, the required field', async () => {
     serveEntitlementLinks({ links: [SEATS] });
@@ -396,17 +426,40 @@ describe('the dialog that links an entitlement, opened by its address', () => {
     await waitFor(async () => expect(await picker()).toHaveFocus());
   });
 
-  it('waits to know whether AI is available, for that decides whether the credits are offered', async () => {
+  it('draws its form without waiting to know whether AI is available, and offers the credits once it is', async () => {
+    const user = userEvent.setup();
     rollout.isPending = true;
-    serveEntitlementLinks({ links: [SEATS] });
-    renderDialog();
-    const dialog = await theDialog();
+    rollout.available = false;
+    serveEntitlementLinks({ links: [SEATS, SSO] });
+    const { drawAgain } = renderDialog();
 
-    expect(within(dialog).getByRole('status')).toHaveAttribute(
-      'aria-busy',
-      'true',
+    await waitFor(async () => expect(await picker()).toHaveFocus());
+    expect(await offeredEntitlements(user)).not.toContain(
+      'AI credits (ai-credits)',
     );
-    expect(within(dialog).queryByRole('button', { name: 'Link' })).toBeNull();
+    await user.keyboard('{Escape}');
+
+    rollout.isPending = false;
+    rollout.available = true;
+    drawAgain();
+
+    expect(await offeredEntitlements(user)).toContain(
+      'AI credits (ai-credits)',
+    );
+  });
+
+  it('keeps what it has drawn while the capability is asked for again', async () => {
+    serveEntitlementLinks({ entitlements: ENTITLEMENTS.slice(0, 2), links: [SEATS, SSO] });
+    const { drawAgain } = renderDialog();
+    const dialog = await theDialog();
+    expect(await within(dialog).findByText(NOTHING_LEFT)).toBeVisible();
+
+    // A read that failed and is made again is pending once more.
+    rollout.isPending = true;
+    drawAgain();
+
+    expect(within(dialog).getByText(NOTHING_LEFT)).toBeVisible();
+    expect(within(dialog).queryByRole('status')).toBeNull();
   });
 
   it.each([
@@ -457,10 +510,26 @@ describe('the dialog that links an entitlement, opened by its address', () => {
     const dialog = await theDialog();
 
     expect(await within(dialog).findByText(NOTHING_LEFT)).toBeVisible();
+    // There is nothing to choose, and nothing asks to.
+    expect(dialog).not.toHaveTextContent('Choose');
     expect(
       within(dialog).queryByRole('button', { name: /^Entitlement/ }),
     ).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Link' })).toBeNull();
+  });
+
+  it('says an organization with no entitlement has none yet', async () => {
+    serveEntitlementLinks({ entitlements: [], links: [] });
+    renderDialog();
+    const dialog = await theDialog();
+
+    expect(
+      await within(dialog).findByText(
+        'Your organization has no entitlement yet.',
+      ),
+    ).toBeVisible();
+    expect(dialog).not.toHaveTextContent('Choose');
+    expect(dialog).not.toHaveTextContent('left to link');
   });
 
   it.each([

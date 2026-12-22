@@ -7,6 +7,7 @@ import {
   expectOnScreen,
   expectReachable,
   expectScrollsInside,
+  expectWordsWhole,
 } from '../_support/assertions/layout';
 import { EntitlementDetailDriver } from '../_support/drivers/entitlement-detail.driver';
 import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
@@ -22,7 +23,9 @@ import {
   LONG_LINK_FLAGS,
   LONG_LINKS_FEATURE,
 } from '../feature-catalog/feature-catalog.links-long-world';
+import { LINKED_FEATURES } from '../feature-catalog/feature-catalog.links-world';
 import {
+  createFeatureLinksCatalogModel,
   createLongLinkedEntitlementsModel,
   createLongLinkedFlagsModel,
   createLongLinksFeatureCatalogModel,
@@ -33,7 +36,8 @@ import {
 // table scrolling inside its card; the two dialogs that link and the confirmation that unlinks fit
 // the screen with their buttons within reach and a tap does what a click does; and the cards of the
 // page of a flag and of an entitlement, with a Feature whose name is as long, do not widen their page,
-// and what those pages open to manage their links fits the screen too.
+// and what those pages open to manage their links fits the screen too, what they say when there is
+// nothing to send and when a write is refused included.
 
 const WIDTH = 375;
 
@@ -141,6 +145,45 @@ test.describe('the cards of the links of a Feature, on the narrowest phone', () 
     expect(writes.map(({ body }) => body)).toEqual([{ role: 'GATING' }]);
     await expectNoHorizontalScroll(page, WIDTH);
   });
+});
+
+test.describe('the first column of the tables of a Feature, on a phone', () => {
+  // The floor of the first column, under which a name is one word to a line.
+  const FLOOR = 208;
+
+  for (const width of [375, 320]) {
+    test(`keeps room for a name and its slug at ${width} px, which wrap between words and not inside them`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ height: 812, width });
+      const features = new FeatureCatalogDriver(page);
+      const flags = new FeatureFlagLinksDriver(page);
+      const entitlements = new FeatureEntitlementLinksDriver(page);
+      await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+
+      for (const [feature, links, name] of [
+        [LINKED_FEATURES.severalFlags, flags, 'Checkout kill switch'],
+        [LINKED_FEATURES.entitlementsOnly, entitlements, 'Audit retention'],
+      ] as const) {
+        await features.gotoFeature(feature.slug, feature.name);
+        const cell = links.row(name).getByRole('cell').first();
+        await expect(cell).toBeVisible();
+        await settle(page);
+
+        const header = links.card().getByRole('columnheader').first();
+        for (const column of [header, cell]) {
+          expect((await column.boundingBox())?.width).toBeGreaterThanOrEqual(
+            FLOOR,
+          );
+        }
+        for (const row of await links.rows().all()) {
+          await expectWordsWhole(row.getByRole('cell').first());
+        }
+        await expectNoHorizontalScroll(page, width);
+        await expectScrollsInside(links.card().getByRole('table'));
+      }
+    });
+  }
 });
 
 test.describe('the dialogs of the links of a Feature, on the narrowest phone', () => {
@@ -517,4 +560,110 @@ test.describe('the cards of the Features on the page of a flag and of an entitle
     await card.confirmUnlinkButton(LONG_LINKS_FEATURE.name).tap();
     await expect(card.empty()).toBeVisible();
   });
+});
+
+test.describe('what the pages of a flag and of an entitlement say when there is nothing to do or a write is refused, on the narrowest phone', () => {
+  const install = (
+    page: Parameters<typeof installFeatureCatalogWorld>[0],
+    model = createLongLinksFeatureCatalogModel(),
+  ) =>
+    installFeatureCatalogWorld(page, model, {
+      entitlements: createLongLinkedEntitlementsModel(),
+      flags: createLongLinkedFlagsModel(),
+    });
+
+  test('the dialog of a flag that serves a Feature whose name is long wraps it inside itself', async ({
+    page,
+  }) => {
+    await install(page);
+    const card = new FlagFeatureLinkDriver(page);
+    await page.goto(card.linkDialogPath(WORDY_FLAG.slug));
+    const notice = card
+      .linkDialog()
+      .getByText(
+        `This flag already serves the feature “${LONG_LINKS_FEATURE.name}”.`,
+      );
+    await expect(notice).toBeVisible();
+    await settle(page);
+
+    await expectOnScreen(page, card.linkDialog());
+    await expectInside(card.linkDialog(), notice);
+    await expectNoHorizontalScroll(page, WIDTH);
+  });
+
+  for (const kind of ['flag', 'entitlement'] as const) {
+    test(`the refusals of the page of the ${kind}, in its dialog and in its confirmation, fit the screen with a long name`, async ({
+      page,
+    }) => {
+      const [linked, free, link, unlink] =
+        kind === 'flag'
+          ? ([
+              WORDY_FLAG,
+              FREE_FLAG,
+              'linkFeatureToFlag',
+              'unlinkFeatureFromFlag',
+            ] as const)
+          : ([
+              WORDY_ENTITLEMENT,
+              FREE_ENTITLEMENT,
+              'linkFeatureToEntitlement',
+              'unlinkFeatureFromEntitlement',
+            ] as const);
+      const operations = {
+        linkFeatureToFlag: 'LinkFeatureToFlag.NotFound',
+        linkFeatureToEntitlement: 'LinkFeatureToEntitlement.NotFound',
+        unlinkFeatureFromFlag: 'UnlinkFeatureFromFlag.NotFound',
+        unlinkFeatureFromEntitlement: 'UnlinkFeatureFromEntitlement.NotFound',
+      } as const;
+      const model = createLongLinksFeatureCatalogModel();
+      for (const operation of [link, unlink]) {
+        model.setNextProblem(operation, {
+          code: operations[operation],
+          detail: 'Feature "checkout-redesign" not found',
+          status: 404,
+        });
+      }
+      await install(page, model);
+      const card =
+        kind === 'flag'
+          ? new FlagFeatureLinkDriver(page)
+          : new ObjectFeatureLinkDriver(page, kind);
+      const sentence = `The feature “${LONG_LINKS_FEATURE.name}” no longer exists.`;
+      const open = async (slug: string) =>
+        page.goto(
+          kind === 'flag'
+            ? `/feature-flags/${slug}`
+            : `/catalog/entitlements/${slug}`,
+        );
+
+      await open(free.slug);
+      await card.linkButton().tap();
+      await card.featureField().tap();
+      await page
+        .getByRole('option', { name: new RegExp(LONG_LINKS_FEATURE.name) })
+        .tap();
+      await card.submitLinkButton().tap();
+      const inDialog = card.linkDialog().getByText(sentence);
+      await expect(inDialog).toBeVisible();
+      await settle(page);
+      await expectOnScreen(page, card.linkDialog());
+      await expectInside(card.linkDialog(), inDialog);
+      await expectNoHorizontalScroll(page, WIDTH);
+
+      await open(linked.slug);
+      await card.unlinkButton(LONG_LINKS_FEATURE.name).tap();
+      await card.confirmUnlinkButton(LONG_LINKS_FEATURE.name).tap();
+      const dialog = card.unlinkDialog(LONG_LINKS_FEATURE.name);
+      const inConfirmation = dialog.getByText(sentence);
+      await expect(inConfirmation).toBeVisible();
+      await settle(page);
+      await expectOnScreen(page, dialog);
+      await expectInside(dialog, inConfirmation);
+      await expectReachable(
+        page,
+        card.cancelUnlinkButton(LONG_LINKS_FEATURE.name),
+      );
+      await expectNoHorizontalScroll(page, WIDTH);
+    });
+  }
 });

@@ -76,6 +76,10 @@ export function FeatureFlagRoleField({
 
   return (
     <InlineSelect
+      // Under its value and no wider than the roles: a table's cell has columns and rows around
+      // it, which a list as wide as a searchable one covers.
+      align="start"
+      contentClassName="w-auto min-w-40"
       fieldLabel={t('Features.FeatureCatalog.roleField.label')}
       getOptionLabel={(option) => t(ROLE_LABEL_KEYS[option])}
       getOptionValue={getOptionValue}

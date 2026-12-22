@@ -12,11 +12,13 @@ import { Button } from '@/components/ui/button';
 import { useAiAccess } from '@/domains/ai-credits';
 import { ProblemAlert, useLeaveRestrictedDialog } from '@/domains/billing';
 import {
+  LinkDialogHeader,
   LinkDialogLoading,
   LinkDialogNotice,
   LinkDialogProblem,
   pickerOf,
   useHeldLinkDialog,
+  useLatePickerFocus,
   useLinkDialogAccess,
 } from '@/domains/feature-catalog';
 import { createFormSubmitHandler } from '@/hooks/form';
@@ -58,21 +60,21 @@ function LinkFeatureEntitlementForm({
 }: FormProps) {
   const { t } = useTranslation();
   const formId = useId();
+  // The entitlement chosen, as it was when chosen: it can be deleted or linked meanwhile, and the
+  // lists read again then no longer offer it, while the picker and the toast still speak of it.
+  const [chosen, setChosen] = useState<LinkableEntitlement>();
   const { form, pending, problem } = useLinkFeatureEntitlementForm({
     featureSlug,
     nameOf: (entitlementSlug) =>
       entitlements.find((entitlement) => entitlement.slug === entitlementSlug)
-        ?.name ?? entitlementSlug,
+        ?.name ??
+      chosen?.name ??
+      entitlementSlug,
     onClose: () => onOpenChange(false),
   });
 
   useEffect(() => onHold(pending), [onHold, pending]);
-  useEffect(() => {
-    const picker = takesFocus ? pickerOf(formRef.current) : true;
-    if (picker !== true) {
-      picker.focus();
-    }
-  }, [formRef, takesFocus]);
+  useLatePickerFocus(formRef, takesFocus);
 
   return (
     <form.AppForm>
@@ -83,8 +85,10 @@ function LinkFeatureEntitlementForm({
           ref={formRef}
         >
           <LinkFeatureEntitlementFields
+            chosen={chosen}
             entitlements={entitlements}
             form={form}
+            onChoose={setChosen}
           />
         </form>
         {problem ? <ProblemAlert autoFocus error={problem} /> : null}
@@ -127,11 +131,10 @@ function LinkFeatureEntitlementContent(props: ContentProps) {
       ),
     [ai.available, links.data, organization.entitlements],
   );
-  // Whether AI is available decides whether the credits are offered, so it is read first too.
+  // The form does not wait to know whether AI is available, which only decides whether the
+  // credits are offered: they join the picker once it is.
   const read =
-    !ai.isPending &&
-    links.data !== undefined &&
-    organization.entitlements !== undefined;
+    links.data !== undefined && organization.entitlements !== undefined;
   const offered = read && entitlements.length > 0;
   const [openedWithoutForm] = useState(!offered);
   // Once drawn, the form stays: its write reads these lists again before the dialog leaves, and
@@ -142,45 +145,65 @@ function LinkFeatureEntitlementContent(props: ContentProps) {
   }
   const close = () => onOpenChange(false);
 
-  if (drawn) {
-    return (
-      <LinkFeatureEntitlementForm
-        {...props}
-        entitlements={entitlements}
-        takesFocus={openedWithoutForm}
-      />
-    );
-  }
-  if (links.isError && links.data === undefined) {
-    return (
-      <LinkDialogProblem
-        error={links.error}
-        onClose={close}
-        onRetry={() => void links.refetch()}
-        testId="link-feature-entitlement-problem"
-        titleKey="Pages.Features.Detail.Links.Entitlements.Problem.title"
-      />
-    );
-  }
-  if (organization.state === 'failed') {
-    return (
-      <LinkDialogProblem
-        error={organization.error}
-        onClose={close}
-        onRetry={organization.retry}
-        testId="link-feature-entitlement-problem"
-        titleKey="Pages.Features.Detail.Links.Entitlements.entitlementsFailed"
-      />
-    );
-  }
-  if (!read) {
+  // Why there is nothing to send, once the lists are read and offer nothing.
+  const notice =
+    drawn || !read
+      ? undefined
+      : organization.entitlements?.length === 0
+        ? t('Pages.Features.Detail.Links.Entitlements.Dialog.noEntitlement')
+        : t('Pages.Features.Detail.Links.Entitlements.Dialog.nothingLeft');
+
+  function body() {
+    if (drawn) {
+      return (
+        <LinkFeatureEntitlementForm
+          {...props}
+          entitlements={entitlements}
+          takesFocus={openedWithoutForm}
+        />
+      );
+    }
+    if (notice) {
+      return <LinkDialogNotice onClose={close}>{notice}</LinkDialogNotice>;
+    }
+    if (links.isError && links.data === undefined) {
+      return (
+        <LinkDialogProblem
+          error={links.error}
+          onClose={close}
+          onRetry={() => void links.refetch()}
+          testId="link-feature-entitlement-problem"
+          titleKey="Pages.Features.Detail.Links.Entitlements.Problem.title"
+        />
+      );
+    }
+    if (organization.state === 'failed') {
+      return (
+        <LinkDialogProblem
+          error={organization.error}
+          onClose={close}
+          onRetry={organization.retry}
+          testId="link-feature-entitlement-problem"
+          titleKey="Pages.Features.Detail.Links.Entitlements.entitlementsFailed"
+        />
+      );
+    }
+
     return <LinkDialogLoading fields={1} onClose={close} />;
   }
 
   return (
-    <LinkDialogNotice onClose={close}>
-      {t('Pages.Features.Detail.Links.Entitlements.Dialog.nothingLeft')}
-    </LinkDialogNotice>
+    <>
+      <LinkDialogHeader
+        description={
+          notice
+            ? undefined
+            : t('Pages.Features.Detail.Links.Entitlements.Dialog.description')
+        }
+        title={t('Pages.Features.Detail.Links.Entitlements.Dialog.title')}
+      />
+      {body()}
+    </>
   );
 }
 
@@ -189,7 +212,6 @@ function OpenDialog({
   onOpenChange,
   open,
 }: LinkFeatureEntitlementDialogProps) {
-  const { t } = useTranslation();
   const formRef = useRef<HTMLFormElement>(null);
   const { handleOpenChange, held, setHeld } = useHeldLinkDialog(onOpenChange);
 
@@ -200,14 +222,6 @@ function OpenDialog({
       onOpenChange={handleOpenChange}
       open={open}
     >
-      <FormDialog.Header>
-        <FormDialog.Title>
-          {t('Pages.Features.Detail.Links.Entitlements.Dialog.title')}
-        </FormDialog.Title>
-        <FormDialog.Description>
-          {t('Pages.Features.Detail.Links.Entitlements.Dialog.description')}
-        </FormDialog.Description>
-      </FormDialog.Header>
       <LinkFeatureEntitlementContent
         featureSlug={featureSlug}
         formRef={formRef}

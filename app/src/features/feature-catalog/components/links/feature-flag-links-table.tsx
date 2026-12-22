@@ -17,6 +17,7 @@ import {
   FlagCell,
   FlagTypeCell,
 } from './feature-flag-link-cells';
+import { FIRST_COLUMN_META } from './shared/first-column';
 import { LinkedCell } from './shared/linked-cell';
 
 type FeatureFlagLinksTableProps = {
@@ -52,6 +53,7 @@ export function FeatureFlagLinksTable({
         enableSorting: false,
         header: t('Pages.Features.Detail.Links.Flags.Columns.flag'),
         id: 'flag',
+        meta: FIRST_COLUMN_META,
       },
       {
         cell: ({ row }) => <FlagTypeCell row={row.original} />,

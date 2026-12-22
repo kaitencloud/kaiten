@@ -16,17 +16,34 @@ const flagSlugOf = (flag: LinkableFlag) => flag.slug;
 /**
  * What a link asks: the flag to link, searched by its name or its slug among those the Feature
  * is not linked to, and, if the Feature is to use it in a certain way, the role, which is
- * "None" until one is chosen.
+ * "None" until one is chosen. The flags can be read again while the dialog is open and no longer
+ * hold the flag chosen: whoever draws the fields keeps it as it was when chosen, and it keeps its
+ * name here.
  */
 export const LinkFeatureFlagFields = withForm({
   ...featureFlagLinkFormOpts,
-  props: { flags: [] as LinkableFlag[] },
-  render: function LinkFeatureFlagFieldsRender({ flags, form }) {
+  props: {
+    chosen: undefined as LinkableFlag | undefined,
+    flags: [] as LinkableFlag[],
+    onChoose: (_flag: LinkableFlag | undefined) => {},
+  },
+  render: function LinkFeatureFlagFieldsRender({
+    chosen,
+    flags,
+    form,
+    onChoose,
+  }) {
     const { t } = useTranslation();
 
     return (
       <div className="space-y-6">
-        <form.AppField name="flagSlug">
+        <form.AppField
+          listeners={{
+            onChange: ({ value }) =>
+              onChoose(flags.find((flag) => flag.slug === value)),
+          }}
+          name="flagSlug"
+        >
           {(field) => (
             <field.ComboboxField
               description={t(
@@ -43,6 +60,7 @@ export const LinkFeatureFlagFields = withForm({
               searchPlaceholder={t(
                 'Pages.Features.Detail.Links.Flags.Dialog.searchPlaceholder',
               )}
+              valueLabel={chosen ? flagChoiceLabel(chosen) : undefined}
             />
           )}
         </form.AppField>

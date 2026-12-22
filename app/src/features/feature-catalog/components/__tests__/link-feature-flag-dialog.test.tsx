@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -12,7 +12,10 @@ import {
 } from '@/api-client/msw.gen';
 import { featureLinkedFlagsQueryOptions } from '@/domains/feature-catalog';
 import { grantedScopesQueryKey } from '@/lib/granted-scopes';
-import { buildFeature } from '../../../../../e2e/app/_support/fixtures';
+import {
+  buildFeature,
+  buildFeatureFlagLink,
+} from '../../../../../e2e/app/_support/fixtures';
 import {
   createTestClient,
   refusal,
@@ -388,6 +391,34 @@ describe('linking a flag', () => {
   });
 });
 
+describe('a flag that leaves the list while the dialog is open', () => {
+  it('keeps its name in the picker and in the toast, when someone else linked it meanwhile', async () => {
+    const user = userEvent.setup();
+    serveFlagLinks({ links: [GATE] });
+    const { client } = renderDialog();
+    await chooseFlag(user, 'import', /Import wizard/);
+
+    serveFlagLinks({
+      links: [
+        GATE,
+        buildFeatureFlagLink({
+          flag: { name: 'Import wizard', slug: 'import-wizard' },
+        }),
+      ],
+    });
+    await act(() => client.refetchQueries());
+
+    expect(await picker()).toHaveAccessibleName(
+      'Flag Import wizard (import-wizard)',
+    );
+    await user.click(submit());
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Linked to Import wizard'),
+    );
+  });
+});
+
 describe('while the request that links a flag is out', () => {
   it('is closed neither by Cancel nor by Escape', async () => {
     const user = userEvent.setup();
@@ -615,6 +646,8 @@ describe('the dialog that links a flag, opened by its address', () => {
     const dialog = await theDialog();
 
     expect(await within(dialog).findByText(NOTHING_LEFT)).toBeVisible();
+    // There is nothing to choose, and nothing asks to.
+    expect(dialog).not.toHaveTextContent('Choose');
     expect(within(dialog).queryByRole('button', { name: /^Flag/ })).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Link' })).toBeNull();
     // The one in the footer, before the cross.
@@ -622,6 +655,20 @@ describe('the dialog that links a flag, opened by its address', () => {
       within(dialog).getAllByRole('button', { name: 'Close' })[0]!,
     );
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('says an organization with no flag has none yet', async () => {
+    serveFlagLinks({ flags: [], links: [] });
+    renderDialog();
+    const dialog = await theDialog();
+
+    expect(
+      await within(dialog).findByText(
+        'Your organization has no feature flag yet.',
+      ),
+    ).toBeVisible();
+    expect(dialog).not.toHaveTextContent('Choose');
+    expect(dialog).not.toHaveTextContent('left to link');
   });
 
   it.each([

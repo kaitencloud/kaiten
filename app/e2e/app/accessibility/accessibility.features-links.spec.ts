@@ -17,6 +17,7 @@ import { FEATURES } from '../feature-catalog/feature-catalog.world';
 import { LINKED_FEATURES } from '../feature-catalog/feature-catalog.links-world';
 import { LONG_LINKS_FEATURE } from '../feature-catalog/feature-catalog.links-long-world';
 import {
+  createEmptyFeatureCatalogModel,
   createFeatureLinksCatalogModel,
   createLinkableEntitlementsModel,
   createLinkableFlagsModel,
@@ -29,9 +30,10 @@ import {
 // The cards of a Feature's links as a person who cannot use a mouse or a screen meets them: no
 // violation on the page of a Feature with live links, with the links that ended shown, with no
 // link at all, or for a session that may only read; none in the two dialogs that link or in the
-// confirmation that unlinks; none on the cards of the page of a flag and of an entitlement, nor in
-// the dialog, the confirmation and the editor of a role the page of a flag opens. Each in both
-// themes.
+// confirmation that unlinks; none on the cards of the page of a flag and of an entitlement, for a
+// session that may write as for one that may only read, nor in the dialogs, the confirmations and
+// the editor of a role those pages open, with what they say when there is nothing to send and when
+// a write is refused. Each in both themes.
 
 test.use({ locale: 'en-US', timezoneId: 'UTC' });
 
@@ -414,5 +416,136 @@ test.describe('accessibility of what the page of an entitlement does to its link
     await expectAccessibleInBothThemes(page);
     await expectDialogAccessible(page, card.unlinkDialog('Team workspaces'));
     await expect(card.unlinkButton('Team workspaces')).toBeFocused();
+  });
+});
+
+test.describe('accessibility of the pages of a flag and of an entitlement when there is nothing to do or a write is refused', () => {
+  test('has none on their cards for a session that may only read, nor on the card of a combined entitlement, in either theme', async ({
+    page,
+  }) => {
+    await signInWithScopes(page, SESSION_SCOPES.featuresReaderOfLinks);
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+
+    await page.goto('/feature-flags/new-checkout-flow');
+    const flag = new LinkedFeaturesCardDriver(page, 'flag');
+    await flag.expectNames(['New checkout']);
+    await expectAccessibleInBothThemes(page);
+
+    await page.goto('/catalog/entitlements/seats');
+    const entitlement = new LinkedFeaturesCardDriver(page, 'entitlement');
+    await entitlement.expectNames(['Team workspaces']);
+    await expectAccessibleInBothThemes(page);
+
+    await page.goto('/catalog/entitlements/api-calls');
+    await expect(entitlement.empty()).toBeVisible();
+    await expectAccessibleInBothThemes(page);
+
+    await page.goto('/catalog/entitlements/total-usage');
+    await expect(entitlement.card()).toContainText(
+      'A combined entitlement is never granted',
+    );
+    await expectAccessibleInBothThemes(page);
+  });
+
+  test('has none in the dialog of a flag that serves a Feature, which has nothing to send, in either theme', async ({
+    page,
+  }) => {
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    const card = new FlagFeatureLinkDriver(page);
+    await page.goto(card.linkDialogPath('new-checkout-flow'));
+
+    await expect(card.linkDialog()).toContainText(
+      'This flag already serves the feature',
+    );
+    await expectAccessibleInBothThemes(page);
+    await expectDialogAccessible(page, card.linkDialog());
+  });
+
+  test('has none in the dialogs that have no Feature to offer, in either theme', async ({
+    page,
+  }) => {
+    await installFeatureCatalogWorld(page, createEmptyFeatureCatalogModel());
+
+    for (const [kind, path] of [
+      ['flag', '/feature-flags/dark-theme-toggle/link-feature'],
+      ['entitlement', '/catalog/entitlements/seats/link-feature'],
+    ] as const) {
+      const card = new ObjectFeatureLinkDriver(page, kind);
+      await page.goto(path);
+      await expect(card.linkDialog()).toContainText(
+        'Your organization has no feature yet.',
+      );
+      await expectAccessibleInBothThemes(page);
+    }
+  });
+
+  test('has none in the dialog and the confirmation of a flag that say why a write was refused, in either theme', async ({
+    page,
+  }) => {
+    const model = createFeatureLinksCatalogModel();
+    model.setNextProblem('linkFeatureToFlag', {
+      code: 'LinkFeatureToFlag.NotFound',
+      detail: 'Feature "bulk-import" not found',
+      status: 404,
+    });
+    model.setNextProblem('unlinkFeatureFromFlag', {
+      code: 'UnlinkFeatureFromFlag.NotFound',
+      detail: 'Feature "new-checkout" not found',
+      status: 404,
+    });
+    await installFeatureCatalogWorld(page, model);
+    const card = new FlagFeatureLinkDriver(page);
+
+    await page.goto('/feature-flags/dark-theme-toggle');
+    await card.openLinkDialog();
+    await card.chooseFeature('bulk', /Bulk import/);
+    await card.submitLinkButton().click();
+    await expect(card.linkDialog()).toContainText(
+      'The feature “Bulk import” no longer exists.',
+    );
+    await expectAccessibleInBothThemes(page);
+
+    await page.goto('/feature-flags/new-checkout-flow');
+    await card.openUnlinkDialog('New checkout');
+    await card.confirmUnlinkButton('New checkout').click();
+    await expect(card.unlinkDialog('New checkout')).toContainText(
+      'The feature “New checkout” no longer exists.',
+    );
+    await expectAccessibleInBothThemes(page);
+  });
+
+  test('has none in the dialog and the confirmation of an entitlement that say why a write was refused, in either theme', async ({
+    page,
+  }) => {
+    const model = createFeatureLinksCatalogModel();
+    model.setNextProblem('linkFeatureToEntitlement', {
+      code: 'LinkFeatureToEntitlement.NotFound',
+      detail: 'Feature "bulk-import" not found',
+      status: 404,
+    });
+    model.setNextProblem('unlinkFeatureFromEntitlement', {
+      code: 'UnlinkFeatureFromEntitlement.NotFound',
+      detail: 'Feature "team-workspaces" not found',
+      status: 404,
+    });
+    await installFeatureCatalogWorld(page, model);
+    const card = new ObjectFeatureLinkDriver(page, 'entitlement');
+
+    await page.goto('/catalog/entitlements/seats');
+    await card.openLinkDialog();
+    await card.chooseFeature('bulk', /Bulk import/);
+    await card.submitLinkButton().click();
+    await expect(card.linkDialog()).toContainText(
+      'The feature “Bulk import” no longer exists.',
+    );
+    await expectAccessibleInBothThemes(page);
+
+    await page.goto('/catalog/entitlements/seats');
+    await card.openUnlinkDialog('Team workspaces');
+    await card.confirmUnlinkButton('Team workspaces').click();
+    await expect(card.unlinkDialog('Team workspaces')).toContainText(
+      'The feature “Team workspaces” no longer exists.',
+    );
+    await expectAccessibleInBothThemes(page);
   });
 });

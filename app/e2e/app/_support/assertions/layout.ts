@@ -49,6 +49,34 @@ export async function expectFitsItsContainer(table: Locator) {
 }
 
 /**
+ * No word of what the element holds is broken over two lines: a name or a slug too long for its
+ * column wraps between its words, at a space or a hyphen, and not in the middle of one.
+ */
+export async function expectWordsWhole(element: Locator) {
+  const broken = await element.evaluate((root) => {
+    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const words: string[] = [];
+    let node = texts.nextNode();
+
+    while (node) {
+      for (const word of node.textContent?.matchAll(/[^\s-]+/g) ?? []) {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        if (range.getClientRects().length > 1) {
+          words.push(word[0]);
+        }
+      }
+      node = texts.nextNode();
+    }
+
+    return words;
+  });
+
+  expect(broken).toEqual([]);
+}
+
+/**
  * What a container holds is wholly inside it, on the horizontal axis: a row of
  * buttons that is wider than the card it is in is cut off by the card, or spills
  * out of it, and the page does not scroll to say so.

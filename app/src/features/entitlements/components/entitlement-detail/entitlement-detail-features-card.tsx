@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { Entitlement, Feature } from '@/api-client';
 import { Button } from '@/components/ui/button';
 import {
+  featureNameAmong,
   LinkedFeatures,
   UnlinkLinkButton,
   useFeatureWriteAccess,
@@ -63,7 +64,13 @@ function LinkedFeaturesCard({ slug }: { slug: string }) {
   const access = useFeatureWriteAccess();
   // The read `LinkedFeatures` draws, under the same key: one request for both.
   const linked = useLinkedFeatures({ entitlement: slug });
-  const [unlinking, setUnlinking] = useState<Feature | null>(null);
+  // The Feature being unlinked, by the name the confirmation was asked under.
+  const [unlinking, setUnlinking] = useState<{
+    feature: Feature;
+    name: string;
+  } | null>(null);
+  // Two Features can carry the same name: their actions then tell them apart.
+  const nameOf = featureNameAmong(linked.features);
   // `Button` types its element as a button and draws an anchor.
   const opener = useRef<HTMLButtonElement>(null);
   // A row can go away under the focus, as when the list read again no longer holds its Feature:
@@ -77,10 +84,10 @@ function LinkedFeaturesCard({ slug }: { slug: string }) {
     <div className="-mt-2">
       <UnlinkLinkButton
         ariaLabel={t('Pages.Entitlements.Detail.Overview.features.unlinkAria', {
-          name: feature.name,
+          name: nameOf(feature),
         })}
         label={t('Pages.Entitlements.Detail.Overview.features.unlink')}
-        onUnlink={() => setUnlinking(feature)}
+        onUnlink={() => setUnlinking({ feature, name: nameOf(feature) })}
       />
     </div>
   );
@@ -132,7 +139,8 @@ function LinkedFeaturesCard({ slug }: { slug: string }) {
       {unlinking ? (
         <UnlinkFromFeatureDialog
           entitlementSlug={slug}
-          feature={unlinking}
+          featureName={unlinking.name}
+          featureSlug={unlinking.feature.slug}
           focusAfterUnlink={() => opener.current}
           onClose={() => setUnlinking(null)}
         />

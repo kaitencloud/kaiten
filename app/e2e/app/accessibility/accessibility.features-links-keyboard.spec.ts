@@ -442,6 +442,68 @@ test.describe('a dialog that links, opened by its address', () => {
   });
 });
 
+test.describe('a dialog that links, whose read failed, from the keyboard alone', () => {
+  const DOWN = { code: 'UNAVAILABLE', detail: 'It is down.', status: 503 };
+
+  const CASES = [
+    {
+      name: 'the flags of a Feature',
+      operation: 'listFeatureLinkedFlags',
+      path: `/catalog/features/${BULK_IMPORT.slug}/link-flag`,
+      picker: /^Flag /,
+      problem: 'link-feature-flag-problem',
+    },
+    {
+      name: 'the entitlements of a Feature',
+      operation: 'listFeatureLinkedEntitlements',
+      path: `/catalog/features/${BULK_IMPORT.slug}/link-entitlement`,
+      picker: /^Entitlement /,
+      problem: 'link-feature-entitlement-problem',
+    },
+    {
+      name: 'the Feature of a flag',
+      operation: 'listFeatures',
+      path: '/feature-flags/dark-theme-toggle/link-feature',
+      picker: /^Feature /,
+      problem: 'link-to-feature-problem',
+    },
+    {
+      name: 'the Features of an entitlement',
+      operation: 'listFeatures',
+      path: '/catalog/entitlements/api-calls/link-feature',
+      picker: /^Feature /,
+      problem: 'link-to-feature-problem',
+    },
+  ] as const;
+
+  for (const { name, operation, path, picker, problem } of CASES) {
+    test(`puts the focus on the picker once a Retry has read ${name}, for the Retry goes away`, async ({
+      page,
+    }) => {
+      const model = createFeatureLinksCatalogModel();
+      model.setNextProblem(operation, DOWN);
+      await installFeatureCatalogWorld(page, model);
+      await page.goto(path);
+      const dialog = page.getByRole('dialog');
+
+      await dialog
+        .getByTestId(problem)
+        .getByRole('button', { name: 'Retry' })
+        .press('Enter');
+
+      await expect(dialog.getByRole('button', { name: picker })).toBeFocused();
+      // The focus stays there: nothing takes it back to the dialog a frame later.
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          ),
+      );
+      await expect(dialog.getByRole('button', { name: picker })).toBeFocused();
+    });
+  }
+});
+
 test.describe('the Features of an entitlement, from the keyboard alone', () => {
   test('puts the focus on the first Feature that "Show 2 more features" adds, for the button goes away when it is pressed', async ({
     page,
@@ -545,6 +607,97 @@ test.describe('the Feature of a flag, from the keyboard alone', () => {
       'DELETE',
     ]);
   });
+});
+
+test.describe('leaving what the pages of a flag and of an entitlement open, from the keyboard alone', () => {
+  const PAGES = [
+    {
+      kind: 'flag',
+      object: 'flag',
+      path: '/feature-flags/dark-theme-toggle',
+      served: '/feature-flags/new-checkout-flow',
+      feature: 'New checkout',
+      unlink: () => ['new-checkout', 'new-checkout-flow'] as const,
+      refusal: 'This flag is no longer linked to the feature “New checkout”.',
+    },
+    {
+      kind: 'entitlement',
+      object: 'entitlement',
+      path: '/catalog/entitlements/seats',
+      served: '/catalog/entitlements/seats',
+      feature: 'Team workspaces',
+      unlink: () => ['team-workspaces', 'seats'] as const,
+      refusal:
+        'This entitlement is no longer linked to the feature “Team workspaces”.',
+    },
+  ] as const;
+
+  for (const {
+    kind,
+    object,
+    path,
+    served,
+    feature,
+    unlink,
+    refusal,
+  } of PAGES) {
+    test(`holds the focus in the dialog of the ${object}, and gives it back to the button on Escape and on Cancel`, async ({
+      page,
+    }) => {
+      await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+      await page.goto(path);
+      const card = new ObjectFeatureLinkDriver(page, kind);
+
+      await card.linkButton().focus();
+      await page.keyboard.press('Enter');
+      await expect(card.featureField()).toBeFocused();
+      await expectFocusTrapped(page, card.linkDialog());
+      await page.keyboard.press('Escape');
+      await expect(card.linkDialog()).toHaveCount(0);
+      await expect(card.linkButton()).toBeFocused();
+
+      await page.keyboard.press('Enter');
+      await expect(card.featureField()).toBeFocused();
+      await card
+        .linkDialog()
+        .getByRole('button', { name: 'Cancel' })
+        .press('Enter');
+      await expect(card.linkDialog()).toHaveCount(0);
+      await expect(card.linkButton()).toBeFocused();
+    });
+
+    test(`gives the focus to the button that links when an unlink of the ${object} is refused because the link was gone already, and the confirmation is cancelled`, async ({
+      page,
+    }) => {
+      const model = createFeatureLinksCatalogModel();
+      await installFeatureCatalogWorld(page, model);
+      await page.goto(served);
+      const card = new ObjectFeatureLinkDriver(page, kind);
+      await card.expectNames([feature]);
+
+      // Another person unlinks it after this page read it.
+      const [from, what] = unlink();
+      if (kind === 'flag') {
+        model.unlinkFeatureFromFlag(from, what);
+      } else {
+        model.unlinkFeatureFromEntitlement(from, what);
+      }
+      await updateMswMocks(page, 'featureCatalog', model);
+      await card.unlinkButton(feature).focus();
+      await page.keyboard.press('Enter');
+      await expect(card.cancelUnlinkButton(feature)).toBeFocused();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
+      await expect(card.unlinkDialog(feature)).toContainText(refusal);
+      // The focus is still on the button pressed, so Escape is the next thing to do.
+      await expect(card.confirmUnlinkButton(feature)).toBeFocused();
+      await page.keyboard.press('Escape');
+
+      await expect(card.unlinkDialog(feature)).toHaveCount(0);
+      await expect(card.empty()).toBeVisible();
+      await expect(card.linkButton()).toBeFocused();
+    });
+  }
 });
 
 test.describe('the links of an entitlement to Features, from the keyboard alone', () => {

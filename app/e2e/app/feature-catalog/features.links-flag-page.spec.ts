@@ -1,4 +1,5 @@
 import { expect, expectToast, recordWrites, test } from '../_support/app-test';
+import { holdRequests } from '../_support/assertions/requests';
 import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
 import { FeatureFlagDetailDriver } from '../_support/drivers/feature-flag-detail.driver';
 import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
@@ -308,6 +309,42 @@ test.describe('the link of a flag, managed from its page', () => {
     await expect(features.entries().first()).toContainText(
       'Unlinked from feature flag New checkout flow (role: Gating)',
     );
+  });
+
+  test('holds the confirmation while the unlink is out, so that the refusal that comes is read in it', async ({
+    page,
+  }) => {
+    const held = await holdRequests(page, {
+      methods: ['DELETE'],
+      pathname: LINK_WRITES,
+    });
+    const model = createFeatureLinksCatalogModel();
+    model.setNextProblem('unlinkFeatureFromFlag', {
+      code: 'UnlinkFeatureFromFlag.NotFound',
+      detail: 'Feature "new-checkout" not found',
+      status: 404,
+    });
+    const flag = new FeatureFlagDetailDriver(page);
+    await installFeatureCatalogWorld(page, model);
+    await flag.goto('new-checkout-flow');
+    await flag.expectLoaded('New checkout flow');
+    const card = new FlagFeatureLinkDriver(page);
+
+    await card.openUnlinkDialog('New checkout');
+    await card.confirmUnlinkButton('New checkout').press('Enter');
+    await expect.poll(() => held.reached()).toBe(1);
+
+    await expect(card.cancelUnlinkButton('New checkout')).toBeDisabled();
+    await expect(card.confirmUnlinkButton('New checkout')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(card.unlinkDialog('New checkout')).toBeVisible();
+
+    await held.release();
+
+    await expect(card.unlinkDialog('New checkout')).toContainText(
+      'The feature “New checkout” no longer exists.',
+    );
+    await expect(card.cancelUnlinkButton('New checkout')).toBeEnabled();
   });
 
   test('names the Feature in the refusal of a role, since the page is not its own', async ({

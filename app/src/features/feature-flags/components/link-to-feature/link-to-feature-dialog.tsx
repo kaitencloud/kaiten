@@ -45,9 +45,6 @@ export function LinkToFeatureDialog({
           t('Pages.FeatureFlags.Detail.Overview.feature.Toasts.linked', {
             name,
           }),
-        nothingLeft: t(
-          'Pages.FeatureFlags.Detail.Overview.feature.Dialog.nothingLeft',
-        ),
         roleDescription: t(
           'Pages.FeatureFlags.Detail.Overview.feature.Dialog.Descriptions.role',
         ),

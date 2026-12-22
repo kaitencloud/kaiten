@@ -85,9 +85,12 @@ shows a Feature or one of its links is built against.
 - **What the dialogs of a link share**: `UnlinkLinkDialog`, the confirmation that ends one,
   and `UnlinkLinkButton`, the action that asks for it; for a dialog that links,
   `useHeldLinkDialog` with `pickerOf` (nothing closes it while its request is out, and it opens
-  on its picker), `LinkDialogLoading`, `LinkDialogProblem` and `LinkDialogNotice` (what stands
-  in the place of its form), and `isOutdatedLinkRefusal`, a refusal about a choice changed
-  since it was sent.
+  on its picker), `useLatePickerFocus` (the picker of a form drawn after the dialog opened),
+  `LinkDialogHeader`, `LinkDialogLoading`, `LinkDialogProblem` and `LinkDialogNotice` (its header,
+  and what stands in the place of its form), and `isOutdatedLinkRefusal`, a refusal about a choice
+  changed since it was sent.
+- **Names told apart**: `featureNameAmong(listed)`, the name of a Feature, with its slug when
+  another of those listed has the same name, for a screen that acts on one of them.
 - **A value a Feature has not got**: `EMPTY_VALUE` and `EMPTY_VALUE_CLASS_NAME`, the dash of
   the screens of a Feature.
 
@@ -226,11 +229,15 @@ app/src/domains/feature-catalog/
   every Feature that is not archived, once it is open, so that its address opens too and the page
   asks for nothing more until then. A flag serves one Feature at a time: one that serves a Feature
   is told which, with nothing to send. An entitlement may have several: those it has are left out.
-  With no Feature to offer the dialog says so. The Feature chosen keeps its name in the picker and
-  in a refusal once the list no longer offers it.
+  With no Feature to offer the dialog says why, under its title alone: the organization has none,
+  every one is archived, or the entitlement is linked to all the others. The Feature chosen keeps
+  its name in the picker and in a refusal once the list no longer offers it. A form drawn after the
+  dialog opened, a Retry included, gives its picker the focus.
 - **A link is ended after a confirmation.** `UnlinkLinkDialog` takes the words of the screen
-  and the request: a refusal is read in it, in the console's words, and it stays open; once the link is ended the focus
-  goes to the control the screen names, since the one that asked is gone with what it was on.
+  and the request. Nothing closes it while the request is out, and the button pressed keeps the
+  focus: a refusal is read in it, in the console's words, and it stays open. A refusal that comes
+  after the page was left is said in a toast. Once the link is ended the focus goes to the control
+  the screen names, since the one that asked is gone with what it was on.
 
 ## Tests
 
@@ -249,10 +256,14 @@ pages walked to the end, and the invalidation of the list of Features that reach
 keys of the links of a Feature and what each write refreshes; `hooks/__tests__/` the gate, the
 four writes of a link against mocked requests, the sentence of each refusal of a link in
 English and in French, with the read of the Feature that has a flag, the link of a Feature to
-one flag and the Features a picker offers. The role editor and the confirmation are read
-through the cards of the page of a Feature, of a flag and of an entitlement, and what the dialogs
-that link share through those dialogs, in `features/feature-catalog`, `features/feature-flags`
-and `features/entitlements`. `components/stories/feature-stage-badge.stories.tsx` and
+one flag, the Features a picker offers and the form of the dialog that links from the page of an
+object. That dialog is read in `__tests__/link-to-feature-form-dialog.test.tsx` (what it offers
+and sends, why there is nothing to send, a failed read, a session that may not link), its values
+in `__tests__/link-to-feature-schema.test.ts`, and the confirmation while its request is out in
+`__tests__/unlink-link-dialog.test.tsx`. The role editor, and the rest of the confirmation, are
+read through the cards of the page of a Feature, of a flag and of an entitlement, and what the
+dialogs that link share also through those dialogs, in `features/feature-catalog`,
+`features/feature-flags` and `features/entitlements`. `components/stories/feature-stage-badge.stories.tsx` and
 `feature-target-label.stories.tsx` show the six stages, the marks, the badge on each surface,
 the four period shapes, a Feature with no target and the longest stage with the longest
 month. They run as tests with a blocking accessibility check, in the dark theme of the
@@ -263,8 +274,9 @@ the surfaces and the targets in the light theme too.
 
 `index.ts` exports what is listed above: the components of a stage and of a target,
 `LinkedFeatures`, `ReadProblem` and `ReadProblemAlert`, `FeatureFlagRoleField`,
-`FlagRoleText`, `UnlinkLinkDialog`, `UnlinkLinkButton`, `useHeldLinkDialog` and `pickerOf`,
-the states of a link dialog, `LinkToFeatureFormDialog`, `refusalSaying`, `isOutdatedLinkRefusal`,
+`FlagRoleText`, `UnlinkLinkDialog`, `UnlinkLinkButton`, `useHeldLinkDialog`, `pickerOf` and
+`useLatePickerFocus`, the header and the states of a link dialog, `LinkToFeatureFormDialog`,
+`featureNameAmong`, `refusalSaying`, `isOutdatedLinkRefusal`,
 the dash of an absent value, the hooks, the query options, the invalidations of a Feature's reads,
 and the logic and the types. `useSetFlagLinkRole`, `invalidateFlagLink` and
 `invalidateEntitlementLink` stay inside the domain: the role field and the link hooks are their

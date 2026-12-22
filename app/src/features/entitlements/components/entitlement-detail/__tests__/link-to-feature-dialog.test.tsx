@@ -249,18 +249,31 @@ describe('the dialog that links an entitlement to a Feature', () => {
   });
 
   it.each([
-    ['every Feature is linked or archived', [WORKSPACES, RETIRED], [WORKSPACES]],
-    ['every Feature is archived', [RETIRED], []],
-  ])('says there is no Feature to link to when %s', async (_why, catalogue, linked) => {
+    [
+      'every Feature is linked or archived',
+      [WORKSPACES, RETIRED],
+      [WORKSPACES],
+      'This entitlement is already linked to every feature that is not archived.',
+    ],
+    [
+      'every Feature is archived',
+      [RETIRED],
+      [],
+      'Every feature is archived, and an archived feature is not offered.',
+    ],
+    [
+      'the organization has no Feature',
+      [],
+      [],
+      'Your organization has no feature yet.',
+    ],
+  ])('says why there is nothing to send when %s', async (_why, catalogue, linked, sentence) => {
     serveFeatures({ catalogue, linked });
     const { onOpenChange } = renderDialog();
     const dialog = await theDialog();
 
-    expect(
-      await within(dialog).findByText(
-        'There is no feature to link this entitlement to.',
-      ),
-    ).toBeVisible();
+    expect(await within(dialog).findByText(sentence)).toBeVisible();
+    expect(dialog).not.toHaveTextContent('Choose');
     expect(within(dialog).queryByRole('button', { name: 'Link' })).toBeNull();
     // The footer's button, after the cross of the dialog.
     await userEvent

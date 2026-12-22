@@ -139,7 +139,9 @@ export const NoFeatureToLink: Story = {
     const dialog = await dialogOf(canvasElement);
 
     await expectShown(
-      await dialog.findByText('There is no feature to link this entitlement to.'),
+      await dialog.findByText(
+        'This entitlement is already linked to every feature that is not archived.',
+      ),
     );
     await expect(dialog.queryByRole('button', { name: 'Link' })).toBeNull();
   },

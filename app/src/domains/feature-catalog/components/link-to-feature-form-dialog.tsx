@@ -14,8 +14,9 @@ import {
   useLinkedFeatures,
 } from '../hooks/use-linked-features';
 import type { LinkToFeatureValues } from '../logic/link-to-feature.schema';
-import { pickerOf, useHeldLinkDialog } from './link-dialog';
+import { pickerOf, useHeldLinkDialog, useLatePickerFocus } from './link-dialog';
 import {
+  LinkDialogHeader,
   LinkDialogLoading,
   LinkDialogNotice,
   LinkDialogProblem,
@@ -28,8 +29,11 @@ type LinkToFeatureTexts = {
   featureDescription: string;
   /** What the toast says once the Feature is linked, by its name. */
   linked: (name: string) => string;
-  /** What is said when there is no Feature to offer. */
-  nothingLeft: string;
+  /**
+   * What is said when every Feature that is not archived is linked already, to an object that may
+   * have several. A flag serves one, and one that serves a Feature is told which.
+   */
+  nothingLeft?: string;
   /** What the role is for. A link that has no role leaves it out, and none is asked for. */
   roleDescription?: string;
 };
@@ -91,12 +95,7 @@ function LinkToFeatureForm({
   const pending = linking || submitting;
 
   useEffect(() => onHold(pending), [onHold, pending]);
-  useEffect(() => {
-    const picker = takesFocus ? pickerOf(formRef.current) : true;
-    if (picker !== true) {
-      picker.focus();
-    }
-  }, [formRef, takesFocus]);
+  useLatePickerFocus(formRef, takesFocus);
 
   return (
     <form.AppForm>
@@ -164,51 +163,68 @@ function LinkToFeatureContent(props: ContentProps) {
   }
   const close = () => onOpenChange(false);
 
-  if (drawn) {
-    return (
-      <LinkToFeatureForm
-        {...props}
-        features={options ?? []}
-        takesFocus={openedWithoutForm}
-      />
-    );
-  }
-  if (served) {
-    return (
-      <LinkDialogNotice onClose={close}>
-        {t('Features.FeatureCatalog.linkRefusals.flagLinkedElsewhere', {
-          name: served.name,
-        })}
-      </LinkDialogNotice>
-    );
-  }
-  const linkedFailed = linked.state === 'failed';
-  if (linkedFailed || catalogue.isError) {
-    // Both reads can fail together, as the API being down does: one press reads both again.
-    const retry = () => {
-      if (linkedFailed) {
-        linked.retry();
-      }
-      if (catalogue.isError) {
-        catalogue.retry();
-      }
-    };
+  // Why there is nothing to send, once that is known: the object serves a Feature already, or
+  // there is no Feature to offer it.
+  function whyNothingToSend(): string | undefined {
+    if (served) {
+      return t('Features.FeatureCatalog.linkRefusals.flagLinkedElsewhere', {
+        name: served.name,
+      });
+    }
+    if (linked.state !== 'ready' || options === undefined || offered) {
+      return undefined;
+    }
+    if (catalogue.noneAtAll) {
+      return t('Features.FeatureCatalog.linkToFeature.noFeature');
+    }
 
-    return (
-      <LinkDialogProblem
-        error={linkedFailed ? linked.error : catalogue.error}
-        onClose={close}
-        onRetry={retry}
-        testId="link-to-feature-problem"
-        titleKey={
-          linkedFailed
-            ? 'Features.FeatureCatalog.linked.problem'
-            : 'Features.FeatureCatalog.linkToFeature.readFailed'
-        }
-      />
-    );
+    return catalogue.features?.length === 0
+      ? t('Features.FeatureCatalog.linkToFeature.allArchived')
+      : texts.nothingLeft;
   }
-  if (linked.state !== 'ready' || options === undefined) {
+
+  const notice = drawn ? undefined : whyNothingToSend();
+
+  function body() {
+    if (drawn) {
+      return (
+        <LinkToFeatureForm
+          {...props}
+          features={options ?? []}
+          takesFocus={openedWithoutForm}
+        />
+      );
+    }
+    if (notice) {
+      return <LinkDialogNotice onClose={close}>{notice}</LinkDialogNotice>;
+    }
+    const linkedFailed = linked.state === 'failed';
+    if (linkedFailed || catalogue.isError) {
+      // Both reads can fail together, as the API being down does: one press reads both again.
+      const retry = () => {
+        if (linkedFailed) {
+          linked.retry();
+        }
+        if (catalogue.isError) {
+          catalogue.retry();
+        }
+      };
+
+      return (
+        <LinkDialogProblem
+          error={linkedFailed ? linked.error : catalogue.error}
+          onClose={close}
+          onRetry={retry}
+          testId="link-to-feature-problem"
+          titleKey={
+            linkedFailed
+              ? 'Features.FeatureCatalog.linked.problem'
+              : 'Features.FeatureCatalog.linkToFeature.readFailed'
+          }
+        />
+      );
+    }
+
     return (
       <LinkDialogLoading
         fields={texts.roleDescription ? 2 : 1}
@@ -218,12 +234,17 @@ function LinkToFeatureContent(props: ContentProps) {
   }
 
   return (
-    <LinkDialogNotice onClose={close}>{texts.nothingLeft}</LinkDialogNotice>
+    <>
+      <LinkDialogHeader
+        description={notice ? undefined : texts.description}
+        title={t('Features.FeatureCatalog.linkToFeature.title')}
+      />
+      {body()}
+    </>
   );
 }
 
 function OpenDialog({ open, ...props }: LinkToFeatureFormDialogProps) {
-  const { t } = useTranslation();
   const formRef = useRef<HTMLFormElement>(null);
   const { handleOpenChange, held, setHeld } = useHeldLinkDialog(
     props.onOpenChange,
@@ -236,14 +257,6 @@ function OpenDialog({ open, ...props }: LinkToFeatureFormDialogProps) {
       onOpenChange={handleOpenChange}
       open={open}
     >
-      <FormDialog.Header>
-        <FormDialog.Title>
-          {t('Features.FeatureCatalog.linkToFeature.title')}
-        </FormDialog.Title>
-        <FormDialog.Description>
-          {props.texts.description}
-        </FormDialog.Description>
-      </FormDialog.Header>
       <LinkToFeatureContent {...props} formRef={formRef} onHold={setHeld} />
     </FormDialog>
   );

@@ -10,6 +10,8 @@ type FeaturesToLink = {
   /** The Features that are not archived, once they are read. */
   features: readonly Feature[] | undefined;
   isError: boolean;
+  /** The organization has no Feature at all, the archived ones included. */
+  noneAtAll: boolean;
   /** Asks again after a failure. */
   retry: () => void;
 };
@@ -33,6 +35,7 @@ export function useFeaturesToLink(): FeaturesToLink {
     error,
     features,
     isError: isError && data === undefined,
+    noneAtAll: data?.items.length === 0,
     retry: () => void refetch(),
   };
 }

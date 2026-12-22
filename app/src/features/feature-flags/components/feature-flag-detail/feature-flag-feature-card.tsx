@@ -66,13 +66,17 @@ function FeatureOfFlagCard({ flagId, flagSlug }: CardProps) {
 
   return (
     <DetailCard>
-      <DetailCard.Header>
-        <DetailCard.Title>
-          {t('Pages.FeatureFlags.Detail.Overview.feature.title')}
-        </DetailCard.Title>
-        <DetailCard.Description>
-          {t('Pages.FeatureFlags.Detail.Overview.feature.description')}
-        </DetailCard.Description>
+      {/* The card is narrow on a phone and the action's words are long in some languages: the
+          action goes under the text when the title leaves it no room. */}
+      <DetailCard.Header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="w-min grow">
+          <DetailCard.Title>
+            {t('Pages.FeatureFlags.Detail.Overview.feature.title')}
+          </DetailCard.Title>
+          <DetailCard.Description>
+            {t('Pages.FeatureFlags.Detail.Overview.feature.description')}
+          </DetailCard.Description>
+        </div>
         {offersLink ? (
           <DetailCard.Action>
             <Button
