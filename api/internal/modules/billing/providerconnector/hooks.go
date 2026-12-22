@@ -305,7 +305,7 @@ func RegisterWebhooks(api huma.API) {
 			Data:        (*ConnectionLost)(nil),
 			OperationID: "onBillingProviderConnectionLost",
 			Summary:     "Billing Provider Connection Lost Webhook",
-			Description: "Triggered when an organization's OAuth connection to a payment provider stops working (Kaiten Cloud): nothing is pushed to the provider or read from it until the organization connects it again. The connector stays activated.",
+			Description: "Triggered when an organization's OAuth connection to a payment provider stops working, where the deployment offers one: nothing is pushed to the provider or read from it until the organization connects it again. The connector stays activated.",
 			Tags:        []string{"webhooks", "billing"},
 		},
 	)
