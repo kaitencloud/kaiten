@@ -107,19 +107,30 @@ func (h *UseCase) CheckWithLimit(ctx context.Context, connectorName string) erro
 	if err != nil {
 		return err
 	}
-	_, counted, err := h.enforceLimit(ctx, organizationID, normalizedName)
+	held, counted, err := h.enforceLimit(ctx, organizationID, normalizedName)
 	if err != nil {
 		return err
 	}
 	if counted {
 		// Nothing was activated: the counter goes back to what is active now,
 		// as after a failed activation.
-		if now, err := h.activations.Count(ctx, organizationID); err == nil {
-			dogfooding.SyncStock(ctx, h.deps.StockReporter, organizationID,
-				dogfooding.ConnectorEntitlementSlug, now)
-		}
+		h.setCounterBack(ctx, organizationID, held)
 	}
 	return nil
+}
+
+// setCounterBack sets the active-connector counter to what is active now,
+// once a counted activation did not happen. A count that fails is logged, and
+// the counter goes back to held, the count read before it was set: never left
+// one too high until the next change.
+func (h *UseCase) setCounterBack(ctx context.Context, organizationID uuid.UUID, held int64) {
+	now, err := h.activations.Count(ctx, organizationID)
+	if err != nil {
+		slog.WarnContext(ctx, "active connectors could not be counted again: the counter goes back to the count read before",
+			"organization_id", organizationID, "count", held, "error", err)
+		now = held
+	}
+	dogfooding.SyncStock(ctx, h.deps.StockReporter, organizationID, dogfooding.ConnectorEntitlementSlug, now)
 }
 
 // check is Check, with the organization and the normalized connector name.
@@ -221,10 +232,7 @@ func (h *UseCase) execute(ctx context.Context, connectorName string, settings ma
 		if counted {
 			// The counter was set for an activation that did not happen: set it
 			// to what is active now, which a concurrent activation may have changed.
-			if now, countErr := h.activations.Count(ctx, user.OrganizationID); countErr == nil {
-				dogfooding.SyncStock(ctx, h.deps.StockReporter, user.OrganizationID,
-					dogfooding.ConnectorEntitlementSlug, now)
-			}
+			h.setCounterBack(ctx, user.OrganizationID, held)
 		}
 		return nil, err
 	}
