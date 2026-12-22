@@ -8,6 +8,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/pkg/externalid"
 	svix "github.com/svix/svix-webhooks/go"
 	"github.com/svix/svix-webhooks/go/models"
+	"golang.org/x/sync/errgroup"
 
 	svixhelper "github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/svix"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/outboundwebhooks/subscriptions/schema"
@@ -21,6 +22,14 @@ import (
 // is sent; it is written out so the bound is read here instead of inherited
 // from a Svix default.
 const attemptsPerEndpoint uint64 = 50
+
+// attemptReaders is how many endpoints have their attempts read from Svix at
+// the same time. Svix has no listing of an application's attempts, only of one
+// endpoint's, so the history costs one request per endpoint: read one after
+// the other, an organization with many endpoints waits for the sum of them.
+// The bound keeps one history from spending the rate of the Svix key every
+// organization shares.
+const attemptReaders = 8
 
 // unavailable is the answer to Svix answering 429 on any call the history
 // makes. Every organization's calls go through one Svix key, so the rate
@@ -55,7 +64,11 @@ func (h *Handler) Handle(ctx context.Context) (*schema.WebhookHistoryResponse, e
 		if svixhelper.IsRateLimited(err) {
 			return nil, rateLimited(err)
 		}
-		if svixhelper.IsNotFound(err) {
+		// From the status, not the text: a transport error's text holds the
+		// request URL, and with it the application id, which can contain
+		// "404". Read as an application that does not exist, it would answer
+		// an empty history for a Svix that could not be reached.
+		if svixhelper.IsNotFoundStatus(err) {
 			return &schema.WebhookHistoryResponse{History: []schema.WebhookHistoryEntry{}}, nil
 		}
 		return nil, err
@@ -67,32 +80,19 @@ func (h *Handler) Handle(ctx context.Context) (*schema.WebhookHistoryResponse, e
 		endpointURLs[ep.Id] = ep.Url
 	}
 
+	attemptsByEndpoint, err := h.readAttempts(ctx, appID, endpoints)
+	if err != nil {
+		return nil, err
+	}
+
 	eventTypes := newEventTypeResolver(h.svixClient, appID)
 
-	// Collect attempts from all endpoints. Made, not declared, so an
-	// organization with endpoints and no delivery answers [] rather than null.
+	// Collect attempts from all endpoints, in the order Svix lists the
+	// endpoints. Made, not declared, so an organization with endpoints and no
+	// delivery answers [] rather than null.
 	history := make([]schema.WebhookHistoryEntry, 0)
-	for _, ep := range endpoints {
-		attempts, err := h.svixClient.MessageAttempt.ListByEndpoint(ctx, appID, ep.Id, &svix.MessageAttemptListByEndpointOptions{
-			Limit: new(attemptsPerEndpoint),
-			// Each attempt comes back carrying its message, and with it the
-			// event type the entry reports. Svix leaves the payload out
-			// whatever this flag says.
-			WithMsg: new(true),
-		})
-		if err != nil {
-			// Svix over its rate fails the request: skipping the endpoint
-			// would answer an incomplete history as if it were whole, and a
-			// retry a moment later can answer all of it.
-			if svixhelper.IsRateLimited(err) {
-				return nil, rateLimited(err)
-			}
-			// Skip endpoints that fail (e.g. deleted in the meantime).
-			slog.WarnContext(ctx, "failed to list delivery attempts from Svix, leaving the endpoint out of the history", "error", err, "appID", appID, "endpointID", ep.Id)
-			continue
-		}
-
-		for _, attempt := range attempts.Data {
+	for _, attempts := range attemptsByEndpoint {
+		for _, attempt := range attempts {
 			eventType, err := eventTypes.resolve(ctx, attempt)
 			if err != nil {
 				return nil, err
@@ -115,6 +115,49 @@ func (h *Handler) Handle(ctx context.Context) (*schema.WebhookHistoryResponse, e
 	}
 
 	return &schema.WebhookHistoryResponse{History: history}, nil
+}
+
+// readAttempts reads the most recent attempts of every endpoint, at most
+// attemptReaders endpoints at a time, and returns them in the order of
+// endpoints, whichever answer came first.
+func (h *Handler) readAttempts(ctx context.Context, appID string, endpoints []models.EndpointOut) ([][]models.MessageAttemptOut, error) {
+	attemptsByEndpoint := make([][]models.MessageAttemptOut, len(endpoints))
+
+	readers, ctx := errgroup.WithContext(ctx)
+	readers.SetLimit(attemptReaders)
+	for i, ep := range endpoints {
+		readers.Go(func() error {
+			attempts, err := h.svixClient.MessageAttempt.ListByEndpoint(ctx, appID, ep.Id, &svix.MessageAttemptListByEndpointOptions{
+				Limit: new(attemptsPerEndpoint),
+				// Each attempt comes back carrying its message, and with it
+				// the event type the entry reports. Svix leaves the payload
+				// out whatever this flag says.
+				WithMsg: new(true),
+			})
+			switch {
+			case err == nil:
+				attemptsByEndpoint[i] = attempts.Data
+				return nil
+			case ctx.Err() != nil:
+				// The request is over, or another endpoint failed it: this
+				// endpoint did not fail, it was not read.
+				return ctx.Err()
+			case svixhelper.IsRateLimited(err):
+				// Svix over its rate fails the request: skipping the endpoint
+				// would answer an incomplete history as if it were whole, and
+				// a retry a moment later can answer all of it.
+				return rateLimited(err)
+			default:
+				// Skip endpoints that fail (e.g. deleted in the meantime).
+				slog.WarnContext(ctx, "failed to list delivery attempts from Svix, leaving the endpoint out of the history", "error", err, "appID", appID, "endpointID", ep.Id)
+				return nil
+			}
+		})
+	}
+	if err := readers.Wait(); err != nil {
+		return nil, err
+	}
+	return attemptsByEndpoint, nil
 }
 
 // eventTypeResolver finds the event type of the message each delivery attempt
