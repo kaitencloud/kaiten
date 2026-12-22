@@ -783,11 +783,11 @@ const COMPONENT_TOKENS = ["input", "ring"];
  * The track of a switch that is off, in each theme.
  *
  * A switch draws no outline, so its track is the only thing that shows where the
- * control is, and the hairline token cannot carry that: it was 1.10:1 in dark, and
- * only the knob could be seen. The class is read from the component rather than
- * copied here, so that a change of the class is measured as well as a change of the
- * token it names. The knob has off classes of its own, further down the file: only
- * what comes before it is read.
+ * control is, and the hairline token cannot carry that: at 80% it was 1.10:1 in
+ * dark, and only the knob could be seen. The class is read from the component rather
+ * than copied here, so that a change of the class is measured as well as a change of
+ * the token it names. The knob has off classes of its own, further down the file:
+ * only what comes before it is read.
  */
 const SWITCH_SOURCE = "app/src/components/ui/switch.tsx";
 const SWITCH_OFF_TRACK = (() => {
@@ -795,7 +795,12 @@ const SWITCH_OFF_TRACK = (() => {
   const fill = (variant) => {
     const [, token, alpha] =
       new RegExp(`["\\s]${variant}data-unchecked:bg-([\\w-]+)(?:/(\\d+))?(?=["\\s])`).exec(source) ?? [];
-    return token ? { token, alpha: alpha === undefined ? 1 : Number(alpha) / 100 } : null;
+    if (!token) return null;
+    return {
+      token,
+      alpha: alpha === undefined ? 1 : Number(alpha) / 100,
+      name: `--${token}${alpha === undefined ? "" : `/${alpha}`}`,
+    };
   };
   const light = fill("");
   return { light, dark: fill("dark:") ?? light };
@@ -820,6 +825,9 @@ const resolveOn = (theme, token, surface) => {
  *
  * Same contract as KNOWN_BELOW_AA: a debt with a reason, not a dispensation, and the
  * staleness check below fails the run the moment one starts passing.
+ *
+ * The switch's entry names the fill it was recorded for, opacity included: another
+ * fill below the floor is a new gap, not this one.
  */
 const KNOWN_BELOW_STRUCTURE = new Map([
   [
@@ -836,9 +844,8 @@ const KNOWN_BELOW_STRUCTURE = new Map([
       "~#8a8a8a, which visibly changes every form on a light page.",
   ],
   [
-    "light|track|switch off",
-    "1.13:1 — the off track is --input here, and older than this rule. Closing it " +
-      "changes every switch of the light theme.",
+    "light|track|switch off --input",
+    "1.13:1 — older than this rule. Closing it changes every switch of the light theme.",
   ],
 ]);
 
@@ -907,14 +914,12 @@ for (const theme of THEMES) {
     theme: theme.name,
     rule: "track",
     floor: UI_COMPONENT,
-    token: "switch off",
+    token: `switch off ${track.name}`,
     surface: `--${tracks[0].name}`,
     rendered: formatHex(tracks[0].colour),
     ratio: tracks[0].ratio,
     passes: tracks[0].ratio >= UI_COMPONENT,
-    note:
-      `--${track.token} at ${Math.round(track.alpha * 100)}%, worst of ${tracks.length} surfaces; ` +
-      `--${tracks[0].name} is the one that fails first`,
+    note: `worst of ${tracks.length} surfaces; --${tracks[0].name} is the one that fails first`,
   });
 
   // 3. Page levels: a step in luminance, or a border that carries it alone.
@@ -968,8 +973,10 @@ for (const record of structural) {
   else structuralFailures.push(record);
 }
 
+// An entry that matches no failing rule is stale, whether its rule now passes or the
+// fill it names is no longer used.
 const staleStructural = [...KNOWN_BELOW_STRUCTURE.keys()].filter(
-  (key) => !structuralAccepted.has(key) && structural.some((r) => structuralKey(r) === key),
+  (key) => !structuralAccepted.has(key),
 );
 
 if (process.env.VERBOSE) {
@@ -984,15 +991,6 @@ if (process.env.VERBOSE) {
         `(${record.rendered})  ${record.ratio.toFixed(2)}:1  ${record.note}`,
     );
   }
-}
-
-if (staleStructural.length > 0) {
-  console.error(
-    `✗ ${staleStructural.length} entr(y/ies) in KNOWN_BELOW_STRUCTURE now pass — delete\n` +
-      `  them from scripts/check-token-contrast.mjs so the list keeps meaning something:\n\n` +
-      staleStructural.map((key) => `  ${key}`).join("\n"),
-  );
-  process.exit(1);
 }
 
 if (structuralFailures.length > 0) {
@@ -1016,6 +1014,18 @@ if (structuralFailures.length > 0) {
         .join("\n") +
       `\n\nRaise the surfaces or the border in @kaitencloud/theme, or record the gap in\n` +
       `KNOWN_BELOW_STRUCTURE with the reason it stays open. VERBOSE=1 prints every rule.`,
+  );
+  process.exit(1);
+}
+
+// After the failures: a fill replaced by another one that fails is both, and the new
+// gap is what has to be read first.
+if (staleStructural.length > 0) {
+  console.error(
+    `✗ ${staleStructural.length} entr(y/ies) in KNOWN_BELOW_STRUCTURE now pass, or name\n` +
+      `  a fill no longer used — delete them from scripts/check-token-contrast.mjs so the\n` +
+      `  list keeps meaning something:\n\n` +
+      staleStructural.map((key) => `  ${key}`).join("\n"),
   );
   process.exit(1);
 }
