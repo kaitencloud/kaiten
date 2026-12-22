@@ -435,7 +435,7 @@ page holds, or an export the API streams.
   Nothing is offered where billing is off, but `listedStanding` reads the entry
   whether it is on or not: the tile of the connectors says that the plan leaves Stripe
   out, or that it needs a Vault, where billing is off for that very reason.
-  A connection made through Kaiten Cloud's Stripe App can be lost (`connectionLost`:
+  A connection made through OAuth, which an edition may offer, can be lost (`connectionLost`:
   Stripe refused to renew Kaiten's access): its standing is then `lost`, not connected
   and not free to connect either, whatever `available` says, since the organization's
   invoices still go there and wait. It stays offered (`isProviderOffered`): it can be

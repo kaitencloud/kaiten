@@ -42,7 +42,7 @@ function ModeChoice({ disabled, mode, modes, onChange }: ModeChoiceProps) {
   return (
     <div className="space-y-2">
       <p className="text-sm font-medium" id={labelId}>
-        {t('Pages.Integrations.Connectors.Stripe.App.modeLabel')}
+        {t('Cloud.StripeApp.modeLabel')}
       </p>
       <ToggleGroup
         aria-describedby={hintId}
@@ -58,7 +58,7 @@ function ModeChoice({ disabled, mode, modes, onChange }: ModeChoiceProps) {
         {modes.map(renderMode)}
       </ToggleGroup>
       <p className="text-xs text-muted-foreground" id={hintId}>
-        {t('Pages.Integrations.Connectors.Stripe.App.modeHint')}
+        {t('Cloud.StripeApp.modeHint')}
       </p>
     </div>
   );
@@ -92,21 +92,21 @@ function ConnectCard({ livemode, modes, offer }: ConnectCardProps) {
               <h2 className="leading-none font-semibold">
                 {t(
                   replacing
-                    ? 'Pages.Integrations.Connectors.Stripe.App.replaceTitle'
-                    : 'Pages.Integrations.Connectors.Stripe.App.title',
+                    ? 'Cloud.StripeApp.replaceTitle'
+                    : 'Cloud.StripeApp.title',
                 )}
               </h2>
               {replacing ? null : (
                 <Badge className="font-normal" variant="secondary">
-                  {t('Pages.Integrations.Connectors.Stripe.App.recommended')}
+                  {t('Cloud.StripeApp.recommended')}
                 </Badge>
               )}
             </div>
             <p className="text-sm text-muted-foreground">
               {t(
                 replacing
-                  ? 'Pages.Integrations.Connectors.Stripe.App.replaceDescription'
-                  : 'Pages.Integrations.Connectors.Stripe.App.description',
+                  ? 'Cloud.StripeApp.replaceDescription'
+                  : 'Cloud.StripeApp.description',
               )}
             </p>
           </div>
@@ -140,7 +140,7 @@ function ConnectCard({ livemode, modes, offer }: ConnectCardProps) {
           ) : (
             <ExternalLink />
           )}
-          {t('Pages.Integrations.Connectors.Stripe.App.connect')}
+          {t('Cloud.StripeApp.connect')}
         </Button>
       </CardFooter>
     </Card>

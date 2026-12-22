@@ -35,6 +35,7 @@
       "@/*": ["./src/*"],
       "@route-tree": ["./src/routeTree.gen.ts"],
       "@edition": ["./src/lib/edition/community.ts"],
+      "@edition-locales": ["./src/lib/i18n/community-locales.ts"],
     },
     "plugins": [
       {

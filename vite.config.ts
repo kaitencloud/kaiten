@@ -40,6 +40,15 @@ const editionImport = {
   message:
     'Read the places of the edition from @/lib/edition: only src/lib/edition/index.ts imports @edition.',
 };
+// `@edition-locales` is the text of the edition (app/console-edition.mts),
+// which app/src/lib/i18n/resources.ts merges into the console's at start: every
+// other file translates with t(). Kept in step with the same rule in
+// app/vite.config.ts.
+const editionLocalesImport = {
+  name: '@edition-locales',
+  message:
+    'Translate with t(): only src/lib/i18n/resources.ts imports @edition-locales.',
+};
 
 export default defineConfig({
   fmt: {
@@ -166,7 +175,7 @@ export default defineConfig({
       ],
       'no-restricted-imports': [
         'error',
-        { ...headlessUiImports, paths: [editionImport] },
+        { ...headlessUiImports, paths: [editionImport, editionLocalesImport] },
       ],
       'no-unused-expressions': 'off',
       'no-unused-vars': 'off',
@@ -195,7 +204,12 @@ export default defineConfig({
             'error',
             {
               ...headlessUiImports,
-              paths: [routeMutationImport, routeUiStateImport, editionImport],
+              paths: [
+                routeMutationImport,
+                routeUiStateImport,
+                editionImport,
+                editionLocalesImport,
+              ],
             },
           ],
         },
@@ -209,14 +223,32 @@ export default defineConfig({
             'error',
             {
               ...headlessUiImports,
-              paths: [routeMutationImport, editionImport],
+              paths: [
+                routeMutationImport,
+                editionImport,
+                editionLocalesImport,
+              ],
             },
           ],
         },
       },
       {
         files: ['app/src/lib/edition/index.ts'],
-        rules: { 'no-restricted-imports': ['error', headlessUiImports] },
+        rules: {
+          'no-restricted-imports': [
+            'error',
+            { ...headlessUiImports, paths: [editionLocalesImport] },
+          ],
+        },
+      },
+      {
+        files: ['app/src/lib/i18n/resources.ts'],
+        rules: {
+          'no-restricted-imports': [
+            'error',
+            { ...headlessUiImports, paths: [editionImport] },
+          ],
+        },
       },
     ],
     settings: {

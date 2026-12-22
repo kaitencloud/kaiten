@@ -59,12 +59,13 @@ The public entry points that follow from these rules:
 - A domain is imported as `@/domains/<name>`, its `index.ts`. Routes may use a domain's query options in a loader.
 - The three `feature-flags` submodules are private because the check hard-codes them in `FEATURE_LOCAL_MODULES` (`app/scripts/architecture-rules.ts`). To make another submodule private, add it to that list; nothing else declares it.
 
-`pnpm run lint` enforces four more rules, declared in `app/vite.config.ts` and mirrored in the root `vite.config.ts`. `check:lint-parity` compares their rule ASTs while preserving explicit scope differences. Lint does not scan tests, stories, `src/components/ui/`, the generated `src/api-client/` or `routeTree.gen.ts`.
+`pnpm run lint` enforces five more rules, declared in `app/vite.config.ts` and mirrored in the root `vite.config.ts`. `check:lint-parity` compares their rule ASTs while preserving explicit scope differences. Lint does not scan tests, stories, `src/components/ui/`, the generated `src/api-client/` or `routeTree.gen.ts`.
 
 | Rule | Where | Forbids |
 | --- | --- | --- |
 | `no-restricted-imports` | `src` and `e2e`, except `src/components/ui/` | importing `@base-ui/**`. Every other file uses the wrappers of `@/components/ui/`, or adds one there. |
 | `no-restricted-imports` | `src` and `e2e`, except `src/lib/edition/index.ts` | importing `@edition`, the edition resolved at build time. Shared code reads its places from `@/lib/edition`, which `edition-place` keeps to features and routes. |
+| `no-restricted-imports` | `src` and `e2e`, except `src/lib/i18n/resources.ts` | importing `@edition-locales`, the edition's own text resolved at build time. `resources.ts` merges it into the console's text at start; every other file translates with `t()`. |
 | `no-restricted-imports` | `src/routes/**` and the Cloud edition's `ee/routes/**` | importing `useMutation` from `@tanstack/react-query`, or `useState` or `useReducer` from `react`. Under `src/routes/-components/` only `useMutation` is refused: the app shell keeps local state. |
 | `unicorn/filename-case` | `src` and `e2e` | file names that are not kebab-case. A leading `_` (`__root.tsx`) and `$param` route files are accepted; directory names are not checked. |
 

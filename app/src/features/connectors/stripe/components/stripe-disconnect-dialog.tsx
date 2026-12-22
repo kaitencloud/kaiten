@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { ProblemAlert } from '@/domains/billing';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useStripeConnector } from '../hooks';
+import { stripeOAuthWordingKey } from '../utils/stripe-oauth-wording';
 import { readStripeRouting } from '../utils/stripe-refusals';
 
 /** What still uses Stripe, in words, one line for each thing that does. */
@@ -58,9 +59,9 @@ function RoutingList({
  * settled, still routes to Stripe: they would be stranded, impossible to push or to
  * read back. The dialog then stays open on the API's own words, with how many there
  * are, and the connector stays connected. The key stays stored, so that connecting
- * again does not ask for it. Connected through the Stripe App, the dialog says how
- * to take Kaiten's access away instead: Kaiten cannot, only uninstalling the app from
- * the Stripe account does.
+ * again does not ask for it. Connected through OAuth, the dialog says how to take
+ * Kaiten's access away instead, in the edition's words where it has its own: Kaiten
+ * cannot, only the Stripe account can.
  *
  * Given `open`, it has no button of its own: the header's menu on a phone opens
  * it, and `onOpenChange` hears it close.
@@ -68,12 +69,12 @@ function RoutingList({
 export function StripeDisconnectDialog({
   open: openProp,
   onOpenChange,
-  throughApp = false,
+  throughOAuth = false,
 }: {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** Connected through the Stripe App rather than with a key. */
-  throughApp?: boolean;
+  /** Connected through OAuth rather than with a key. */
+  throughOAuth?: boolean;
 } = {}) {
   const { t } = useTranslation();
   const connector = useStripeConnector();
@@ -137,8 +138,8 @@ export function StripeDisconnectDialog({
           </AlertDialogTitle>
           <AlertDialogDescription>
             {t(
-              throughApp
-                ? 'Pages.Integrations.Connectors.Stripe.Disconnect.descriptionApp'
+              throughOAuth
+                ? stripeOAuthWordingKey('disconnectDescription')
                 : 'Pages.Integrations.Connectors.Stripe.Disconnect.description',
             )}
           </AlertDialogDescription>

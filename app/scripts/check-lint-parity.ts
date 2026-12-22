@@ -10,7 +10,7 @@ export function lintRulesSignature(source: string): unknown[] {
   const selected: unknown[] = [];
   new Visitor({
     VariableDeclarator(node) {
-      if (node.id.type === 'Identifier' && ['editionImport', 'headlessUiImports', 'routeMutationImport', 'routeUiStateImport'].includes(node.id.name)) {
+      if (node.id.type === 'Identifier' && ['editionImport', 'editionLocalesImport', 'headlessUiImports', 'routeMutationImport', 'routeUiStateImport'].includes(node.id.name)) {
         selected.push(node.init);
       }
     },
@@ -35,7 +35,7 @@ export function checkLintParity() {
   const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const rootRules = lintRulesSignature(readFileSync(resolve(app, '../vite.config.ts'), 'utf8'));
   const appRules = lintRulesSignature(readFileSync(resolve(app, 'vite.config.ts'), 'utf8'));
-  if (rootRules.length !== 5 || !isDeepStrictEqual(rootRules, appRules)) {
+  if (rootRules.length !== 6 || !isDeepStrictEqual(rootRules, appRules)) {
     throw new Error('Root/app lint rules differ. Keep rule settings identical; only source scopes may differ.');
   }
   console.log('[lint-parity] Root/app rules match; source scopes remain explicit.');

@@ -44,6 +44,16 @@ const { Connect } = edition.stripeConnector;
 <Connect />
 ```
 
+A place can also be text. The shared screen then says it in its own,
+edition-neutral words, and an edition that has words of its own gives the key
+of its text (see [An edition's own text](#an-editions-own-text)), which the
+screen shows instead. `stripeConnector.oauthWording` is one: the Stripe page
+speaks of "an authorization Stripe granted", and the Cloud edition, whose OAuth
+connection is its Stripe App, says "Kaiten's Stripe App"
+(`features/connectors/stripe/utils/stripe-oauth-wording.ts` picks the key). A
+text place is a record of keys rather than a hook or a component: some of its
+texts are not JSX (an input's placeholder, a toast built in a submit handler).
+
 `@edition`, which `@/lib/edition` re-exports, is resolved at build time like
 `@route-tree`: to `src/lib/edition/community.ts` for the Community edition,
 which fills every place with nothing, and to `ee/edition.ts` for the Cloud one,
@@ -61,11 +71,31 @@ routes.
 
 To add one: declare the place in `ConsoleEdition`, fill it with nothing in
 `community.ts` and with the Cloud component in `ee/edition.ts`, and render it
-where the shared screen leaves it. `app/ee/README.md` describes the Cloud side.
+where the shared screen leaves it. For a text place, give the shared screen a
+neutral key of the shared locales as the fallback, leave the place empty in
+`community.ts`, and give `ee/edition.ts` keys of `ee/locales`.
+`app/ee/README.md` describes the Cloud side.
+
+## An edition's own text
+
+The text only the Cloud edition shows lives in `ee/locales/en.ts` and `fr.ts`,
+under roots of its own (`Cloud.*`), never in the shared locales: a Community
+build ships none of it. `@edition-locales` is resolved like `@edition`: to
+`src/lib/i18n/community-locales.ts` (no text) for the Community edition, to
+`ee/locales/index.ts` for the Cloud one. `src/lib/i18n/resources.ts` merges it
+into the one `translation` namespace when i18n starts, and is the only file
+that imports the alias (lint): every other file translates with `t()`. It is
+there from the start, not added when a Cloud screen loads, because a route's
+`beforeLoad` title is read with `i18n.t` from the eager route tree, and a key
+registered later would stay raw. Shared code never names a `Cloud.*` key:
+`check:i18n-keys` checks the files of `src/` against the shared locales only.
 
 ## Checks of the Cloud edition
 
-The App CI jobs check the Community console. Its `Cloud Console` job checks the
+The App CI jobs check the Community console. Its i18n checks read `ee/locales`
+too, where `app/ee` is checked out: `check:i18n-parity` compares its English and
+French and refuses a root the shared locales use, and `check:i18n-keys` checks
+the files of `ee/` against both texts. Its `Cloud Console` job checks the
 other: the edition inputs (`node --test scripts/console-edition.test.mjs`), a
 Cloud build, which writes the Cloud route tree and type-checks with
 `ee/tsconfig.json`, the lint of `ee/` and the unit tests under `ee/`. Run the
@@ -129,7 +159,10 @@ diff -qr "$hold/ce.dist" app/dist
 
 Keep `app/.kaiten-cloud` present for the last CE build. Compare shared route
 IDs and parents across the two trees. They should match. Check CE chunks,
-CSS, any maps, and copied public assets for EE inputs. `/demo/status` is not
-a leakage marker; shared Community code already uses that API. Keep the exact input and output
+CSS, any maps, and copied public assets for EE inputs, and for the Cloud's
+text: `grep -rE "Stripe App|app Stripe|Kaiten’s app|Cloud\.StripeApp|ConnectorAuthorization" app/dist`
+finds nothing in a CE build, and the Cloud build holds "Connect with the
+Stripe App". `/demo/status` is not a leakage marker; shared Community code
+already uses that API, and neither is "Kaiten Cloud", which shared text names. Keep the exact input and output
 hashes with the test record. These checks do not certify OCI layers,
 publication, or a remote cache.

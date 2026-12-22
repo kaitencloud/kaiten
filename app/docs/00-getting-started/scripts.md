@@ -62,8 +62,8 @@ cleans its whole output directory, and the GraphQL client lives inside it. Only
 | `typecheck:e2e` | `tsc --noEmit` on the E2E suite (`tsconfig.e2e.json`). Runs in CI. |
 | `check:architecture` | Enforces the [import rules](../AI_CONTEXT.md#import-rules) between layers. Runs in CI. |
 | `check:e2e-contracts` | Builds every E2E scenario model and validates its seed against the API contract. Runs in CI. |
-| `check:i18n-parity` | Fails when the `en` and `fr` key trees differ. Runs in CI. |
-| `check:i18n-keys` | Fails when the code asks for a translation key that `en.ts` does not have. Runs in CI. |
+| `check:i18n-parity` | Fails when the `en` and `fr` key trees differ, in the shared locales and, where `app/ee` is there, in the Cloud edition's (`ee/locales`), which may share no root with them. Runs in CI. |
+| `check:i18n-keys` | Fails when the code asks for a translation key that `en.ts` does not have: `ee/locales/en.ts` too for a file of `ee/`, never for one of `src/`. Runs in CI. |
 | `check:api-error-i18n` | Fails when an API error code has no `Errors.api.<code>` translation. Runs in CI. |
 | `check:file-sizes` | Fails when a source file exceeds 350 lines (tests, stories, `components/ui`, locales and generated code are exempt). Runs in CI. |
 | `check:ci` | Chains the App CI checks, in the order of the workflow: `lint`, `typecheck`, `typecheck:e2e`, the six `check:*` guards (`check:architecture`, `check:e2e-contracts`, `check:i18n-parity`, `check:i18n-keys`, `check:api-error-i18n`, `check:file-sizes`), the token contrast check, `test` and `vp build`. It does not run `test:stories`, which App CI also runs. Run it before a pull request. |

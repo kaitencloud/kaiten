@@ -4,6 +4,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import type { ProviderStanding } from '@/domains/billing';
 import { edition } from '@/lib/edition';
 import { SELF_HOSTING_DOCS_URL } from '../constants';
+import { stripeOAuthWordingKey } from '../utils/stripe-oauth-wording';
 
 type StripeStandingNoticeProps = {
   /** The mode of the account a lost connection reached, when the connector recorded it. */
@@ -15,9 +16,9 @@ type StripeStandingNoticeProps = {
 /**
  * A connection that is on and reaches nothing any more: Stripe refused to renew
  * Kaiten's access, or the renewed access could not be saved. Nothing is pushed or
- * read meanwhile, and nothing is lost: invoices wait. The edition says how to
- * connect it again (Kaiten Cloud, which made it, offers to); a key, in the card
- * below, connects it too.
+ * read meanwhile, and nothing is lost: invoices wait. The edition that made the
+ * connection may say so in its own words, and how to connect it again; a key, in
+ * the card below, connects it too.
  */
 function LostNotice({ livemode }: { livemode: boolean | undefined }) {
   const { t } = useTranslation();
@@ -30,7 +31,7 @@ function LostNotice({ livemode }: { livemode: boolean | undefined }) {
         {t('Pages.Integrations.Connectors.Stripe.Lost.title')}
       </AlertTitle>
       <AlertDescription>
-        <p>{t('Pages.Integrations.Connectors.Stripe.Lost.description')}</p>
+        <p>{t(stripeOAuthWordingKey('lostDescription'))}</p>
         <Reconnect livemode={livemode} />
       </AlertDescription>
     </Alert>

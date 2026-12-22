@@ -25,8 +25,11 @@
  * `t(TABLE[x])` are still checked as key tables above.
  *
  * Scanned: `src/`, and `ee/` where it is there (the Cloud edition, which a
- * Community source export leaves out), since the Cloud's screens read their
- * text from the same locales.
+ * Community source export leaves out). A shared file is checked against the
+ * shared locales only, so that a key of the Cloud's own text (`Cloud.*`, in
+ * `ee/locales`) used in shared code fails: the Community edition would show it
+ * raw. A file of `ee/` is checked against both, since the Cloud's screens read
+ * the shared text and their own.
  *
  * Not scanned: the locale files themselves, generated code (`api-client/`,
  * `*.gen.ts`), unit tests and stories. A test or a story stubs `t` with its own
@@ -46,8 +49,13 @@ import { fileURLToPath } from 'node:url';
 import { parseSync, Visitor } from 'oxc-parser';
 import type { Expression, Node } from 'oxc-parser';
 import en from '../src/lib/i18n/locales/en';
+import {
+  editionLocalesDir,
+  loadEditionLocales,
+  type LocaleTree,
+} from './edition-locales';
 
-export type LocaleTree = Record<string, unknown>;
+export type { LocaleTree };
 
 export type KeyUsage = {
   /** The key as written in the source. */
@@ -76,6 +84,9 @@ const KEY_SEGMENT = '[A-Za-z0-9_-]+';
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx']);
 const EXCLUDED_PATHS: RegExp[] = [
   /^lib\/i18n\/locales\//,
+  // The Cloud edition's own text, `ee/locales` (paths are relative to the
+  // directory scanned).
+  /^locales\//,
   /^api-client\//,
   /\.gen\.ts$/,
   /\.test\.(ts|tsx)$/,
@@ -365,6 +376,37 @@ export function findMissingKeys(
   );
 }
 
+/** The locales a usage is checked against, the shared text and the edition's. */
+export type KeySources = {
+  core: LocaleTree;
+  /** The Cloud edition's own text; none in a Community source export. */
+  edition?: LocaleTree;
+};
+
+/** The top-level namespaces a stored key literal may start with, in either text. */
+export function rootNamespacesOf({ core, edition }: KeySources): string[] {
+  return [...new Set([...Object.keys(core), ...Object.keys(edition ?? {})])];
+}
+
+/**
+ * The usages whose key their file cannot read: a shared file reads the shared
+ * text only, a file of the edition (`fromEdition`) reads both.
+ */
+export function findMissingKeysBySource(
+  { core, edition }: KeySources,
+  usages: readonly KeyUsage[],
+  fromEdition: (usage: KeyUsage) => boolean,
+): KeyUsage[] {
+  const withEdition = { ...core, ...edition };
+  const shared = usages.filter((usage) => !fromEdition(usage));
+  const own = usages.filter(fromEdition);
+
+  return [
+    ...findMissingKeys(core, shared),
+    ...findMissingKeys(withEdition, own),
+  ];
+}
+
 function collectSourceFiles(srcDir: string, directory = srcDir): string[] {
   const files: string[] = [];
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -385,11 +427,17 @@ function collectSourceFiles(srcDir: string, directory = srcDir): string[] {
   return files.sort();
 }
 
-function runCli() {
+async function runCli() {
   const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const srcDir = resolve(appDir, 'src');
   const eeDir = resolve(appDir, 'ee');
-  const rootNamespaces = Object.keys(en);
+  const sources: KeySources = {
+    core: en as LocaleTree,
+    edition: (await loadEditionLocales(editionLocalesDir(appDir)))?.en,
+  };
+  const rootNamespaces = rootNamespacesOf(sources);
+  const fromEdition = (usage: KeyUsage) =>
+    !relative(eeDir, usage.file).startsWith('..');
 
   const usages: KeyUsage[] = [];
   let dynamicCount = 0;
@@ -407,7 +455,7 @@ function runCli() {
     dynamicCount += extraction.dynamicCount;
   }
 
-  const missing = findMissingKeys(en as LocaleTree, usages);
+  const missing = findMissingKeysBySource(sources, usages, fromEdition);
   const distinct = new Set(usages.map((usage) => usage.key)).size;
 
   if (missing.length > 0) {
@@ -424,7 +472,9 @@ function runCli() {
       );
     }
     console.error(
-      `\nAdd each key to src/lib/i18n/locales/en.ts and fr.ts. Until then the UI shows the inline default, or the raw key, in every language.`,
+      missing.some(fromEdition)
+        ? `\nAdd each key to src/lib/i18n/locales/en.ts and fr.ts, or, for a file of ee/ and text only the Cloud edition shows, to ee/locales/en.ts and fr.ts under \`Cloud\`. Until then the UI shows the inline default, or the raw key, in every language.`
+        : `\nAdd each key to src/lib/i18n/locales/en.ts and fr.ts: shared code never reads the Cloud edition's own text (\`Cloud.*\`). Until then the UI shows the inline default, or the raw key, in every language.`,
     );
     console.error(
       `[i18n-keys] ${dynamicCount} dynamic key(s) skipped (not statically known).`,
@@ -440,5 +490,5 @@ function runCli() {
 
 const entryPath = process.argv[1] ? resolve(process.argv[1]) : null;
 if (entryPath === fileURLToPath(import.meta.url)) {
-  runCli();
+  await runCli();
 }

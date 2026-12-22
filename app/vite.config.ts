@@ -56,6 +56,14 @@ const editionImport = {
   message:
     'Read the places of the edition from @/lib/edition: only src/lib/edition/index.ts imports @edition.',
 };
+// `@edition-locales` is the text of the edition (console-edition.mts), which
+// src/lib/i18n/resources.ts merges into the console's at start: every other
+// file translates with t().
+const editionLocalesImport = {
+  name: '@edition-locales',
+  message:
+    'Translate with t(): only src/lib/i18n/resources.ts imports @edition-locales.',
+};
 
 const dirname =
   typeof __dirname !== 'undefined'
@@ -173,7 +181,7 @@ export default defineConfig({
       ],
       'no-restricted-imports': [
         'error',
-        { ...headlessUiImports, paths: [editionImport] },
+        { ...headlessUiImports, paths: [editionImport, editionLocalesImport] },
       ],
       'no-unused-expressions': 'off',
       'no-unused-vars': 'off',
@@ -202,7 +210,12 @@ export default defineConfig({
             'error',
             {
               ...headlessUiImports,
-              paths: [routeMutationImport, routeUiStateImport, editionImport],
+              paths: [
+                routeMutationImport,
+                routeUiStateImport,
+                editionImport,
+                editionLocalesImport,
+              ],
             },
           ],
         },
@@ -216,14 +229,32 @@ export default defineConfig({
             'error',
             {
               ...headlessUiImports,
-              paths: [routeMutationImport, editionImport],
+              paths: [
+                routeMutationImport,
+                editionImport,
+                editionLocalesImport,
+              ],
             },
           ],
         },
       },
       {
         files: ['src/lib/edition/index.ts'],
-        rules: { 'no-restricted-imports': ['error', headlessUiImports] },
+        rules: {
+          'no-restricted-imports': [
+            'error',
+            { ...headlessUiImports, paths: [editionLocalesImport] },
+          ],
+        },
+      },
+      {
+        files: ['src/lib/i18n/resources.ts'],
+        rules: {
+          'no-restricted-imports': [
+            'error',
+            { ...headlessUiImports, paths: [editionImport] },
+          ],
+        },
       },
     ],
     settings: {
@@ -413,6 +444,9 @@ export default defineConfig({
   resolve: {
     alias: {
       '@route-tree': consoleEdition.routeTree,
+      // The edition's own text: see src/lib/i18n/resources.ts. Before
+      // `@edition`, and not `@edition/locales`, which `@edition` would match.
+      '@edition-locales': consoleEdition.locales,
       // What the edition adds to the shared screens: see src/lib/edition.
       '@edition': consoleEdition.edition,
       '@': resolve(dirname, './src'),

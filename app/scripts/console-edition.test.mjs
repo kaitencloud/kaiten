@@ -15,6 +15,7 @@ test('a clean CE input requires no EE files and keeps physical route defaults', 
     assert.deepEqual(consoleInputs(clean, 'ce'), {
       cloud: false,
       edition: resolve(clean, 'src/lib/edition/community.ts'),
+      locales: resolve(clean, 'src/lib/i18n/community-locales.ts'),
       router: { target: 'react', autoCodeSplitting: true },
       routeTree: resolve(clean, 'src/routeTree.gen.ts'),
       tsconfig: resolve(clean, 'tsconfig.json'),
@@ -50,6 +51,7 @@ test('explicit Cloud adds its own routes to the shared ones and separates its bu
     },
   });
   assert.equal(cloud.edition, resolve(fixture, 'ee/edition.ts'));
+  assert.equal(cloud.locales, resolve(fixture, 'ee/locales/index.ts'));
   const output = resolve(fixture, '.kaiten-cloud');
   for (const path of [
     cloud.routeTree,

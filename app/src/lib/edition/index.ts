@@ -5,4 +5,4 @@
  * never from `@edition`.
  */
 export { edition } from '@edition';
-export type { ConsoleEdition } from './types';
+export type { ConsoleEdition, StripeOAuthWording } from './types';

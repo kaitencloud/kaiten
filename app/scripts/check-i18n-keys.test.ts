@@ -1,10 +1,12 @@
 import {
   extractTranslationKeys,
   findMissingKeys,
+  findMissingKeysBySource,
   hasTranslation,
   isExcluded,
   type KeyUsage,
   type LocaleTree,
+  rootNamespacesOf,
 } from './check-i18n-keys';
 
 const ROOTS = ['Common', 'Pages'];
@@ -315,9 +317,55 @@ describe('findMissingKeys', () => {
   });
 });
 
+describe('the Cloud edition’s own text', () => {
+  const sources = {
+    core: { Common: { save: 'Save' } },
+    edition: { Cloud: { StripeApp: { title: 'Connect' } } },
+  };
+
+  function usage(file: string, key: string): KeyUsage {
+    return { file, line: 1, kind: 'call', key };
+  }
+
+  const fromEdition = (u: KeyUsage) => u.file.startsWith('ee/');
+
+  test('is read by a file of ee/, with the shared text', () => {
+    const usages = [
+      usage('ee/features/a.tsx', 'Cloud.StripeApp.title'),
+      usage('ee/features/a.tsx', 'Common.save'),
+    ];
+
+    expect(findMissingKeysBySource(sources, usages, fromEdition)).toEqual([]);
+  });
+
+  test('is never read by a shared file, which the Community edition would show raw', () => {
+    const shared = usage('src/features/a.tsx', 'Cloud.StripeApp.title');
+
+    expect(
+      findMissingKeysBySource(sources, [shared], fromEdition),
+    ).toEqual([shared]);
+  });
+
+  test('makes a stored Cloud key a table key, wherever it is written', () => {
+    const roots = rootNamespacesOf(sources);
+    const { usages } = extractTranslationKeys(
+      '/virtual/src/edition.ts',
+      "const place = { lostDescription: 'Cloud.StripeApp.title' };",
+      roots,
+    );
+
+    expect(roots).toEqual(['Common', 'Cloud']);
+    expect(usages.map(({ key, kind }) => ({ key, kind }))).toEqual([
+      { key: 'Cloud.StripeApp.title', kind: 'table' },
+    ]);
+    expect(rootNamespacesOf({ core: sources.core })).toEqual(['Common']);
+  });
+});
+
 describe('isExcluded', () => {
   test.each([
     'lib/i18n/locales/en.ts',
+    'locales/en.ts',
     'api-client/sdk.gen.ts',
     'lib/api/scopes.gen.ts',
     'routeTree.gen.ts',

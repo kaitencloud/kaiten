@@ -16,8 +16,8 @@ type StripeHeaderProps = {
   mayDisconnect?: boolean;
   /** Where Stripe stands; none while that is not known yet. */
   standing: ProviderStanding | undefined;
-  /** Connected through the Stripe App rather than with a key. */
-  throughApp?: boolean;
+  /** Connected through OAuth rather than with a key. */
+  throughOAuth?: boolean;
 };
 
 /** Which account the connection reaches, in words, beside the badge that says it is connected. */
@@ -56,7 +56,7 @@ function ModeBadge({ livemode }: { livemode: boolean | undefined }) {
 export function StripeHeader({
   mayDisconnect,
   standing,
-  throughApp = false,
+  throughOAuth = false,
 }: StripeHeaderProps) {
   const { t } = useTranslation();
   const connected = standing?.state === 'connected';
@@ -138,7 +138,7 @@ export function StripeHeader({
               />
             ) : null}
             {mayDisconnect ? (
-              <StripeDisconnectDialog throughApp={throughApp} />
+              <StripeDisconnectDialog throughOAuth={throughOAuth} />
             ) : null}
           </div>
         </Page.Actions>
@@ -147,7 +147,7 @@ export function StripeHeader({
         <StripeDisconnectDialog
           open={disconnecting}
           onOpenChange={setDisconnecting}
-          throughApp={throughApp}
+          throughOAuth={throughOAuth}
         />
       ) : null}
     </Page.Header>

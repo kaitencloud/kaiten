@@ -17,6 +17,7 @@ import {
   STRIPE_SETTINGS_REFUSAL_FIELDS,
   stripeSettingsToFormValues,
 } from '../schemas/stripe-settings.schema';
+import { stripeOAuthWordingKey } from '../utils/stripe-oauth-wording';
 import {
   hasCredentialOnFile,
   type StripeSettings,
@@ -32,7 +33,7 @@ type StripeSettingsCardProps = {
 
 /**
  * What the button does: saves the options of a connection that is on, connects again
- * with what is stored (the key, or the Stripe App's authorization), or connects with
+ * with what is stored (the key, or the authorization Stripe granted), or connects with
  * the key typed.
  */
 function submitLabelKey(
@@ -49,7 +50,7 @@ function submitLabelKey(
 
   return settings.keyOnFile
     ? 'Pages.Integrations.Connectors.Stripe.Settings.reconnect'
-    : 'Pages.Integrations.Connectors.Stripe.Settings.reconnectApp';
+    : 'Pages.Integrations.Connectors.Stripe.Settings.reconnectOAuth';
 }
 
 /**
@@ -60,10 +61,11 @@ function submitLabelKey(
  * key on the field, an account that changed or a Stripe that cannot be reached above
  * the button, in the API's own words, with what was typed kept.
  *
- * Connected through the Stripe App (Kaiten Cloud), the card edits the options of that
- * connection, and a key typed here replaces it: Kaiten cannot take back the access the
- * app was given, so the toast asks to uninstall the app from the Stripe account. A lost
- * connection keeps nothing that works, and the card asks for a key.
+ * Connected through OAuth (where an edition offers it), the card edits the options of
+ * that connection, and a key typed here replaces it: Kaiten cannot take back the access
+ * Stripe granted, so the toast says how to withdraw it, in the edition's words where it
+ * has its own (`stripeOAuthWordingKey`). A lost connection keeps nothing that works,
+ * and the card asks for a key.
  *
  * Nothing can be saved where Stripe cannot be connected (no Vault, a plan that
  * leaves it out): the button is there and off, beside the notice that says why. A
@@ -86,8 +88,8 @@ export function StripeSettingsCard({
     settings,
     standing?.state === 'lost',
   );
-  // The app connects Stripe now: not once lost, nor after a disconnection.
-  const throughApp = settings.app !== undefined && connected;
+  // OAuth connects Stripe now: not once lost, nor after a disconnection.
+  const throughOAuth = settings.oauth !== undefined && connected;
   const blocked =
     !standing ||
     standing.state === 'unavailable' ||
@@ -99,9 +101,9 @@ export function StripeSettingsCard({
     listeners: { onChange: () => setFailure(null) },
     onSubmit: async ({ formApi, value }) => {
       setFailure(null);
-      // A key typed over a connection made through the app replaces it.
-      const replacesApp =
-        settings.app !== undefined && value.stripeSecretKey.trim() !== '';
+      // A key typed over a connection made through OAuth replaces it.
+      const replacesOAuth =
+        settings.oauth !== undefined && value.stripeSecretKey.trim() !== '';
       try {
         await connector.save(value);
         const saved = t(
@@ -109,11 +111,9 @@ export function StripeSettingsCard({
             ? 'Pages.Integrations.Connectors.Stripe.Toast.saved'
             : 'Pages.Integrations.Connectors.Stripe.Toast.connected',
         );
-        if (replacesApp) {
+        if (replacesOAuth) {
           toast.success(saved, {
-            description: t(
-              'Pages.Integrations.Connectors.Stripe.Toast.uninstallApp',
-            ),
+            description: t(stripeOAuthWordingKey('keyReplaced')),
           });
         } else {
           toast.success(saved);
@@ -146,20 +146,20 @@ export function StripeSettingsCard({
                 </h2>
                 <p className="text-sm text-muted-foreground">
                   {t(
-                    throughApp
-                      ? 'Pages.Integrations.Connectors.Stripe.Settings.descriptionApp'
+                    throughOAuth
+                      ? stripeOAuthWordingKey('settingsDescription')
                       : 'Pages.Integrations.Connectors.Stripe.Settings.description',
                   )}
                 </p>
-                {throughApp && settings.app?.accountId ? (
+                {throughOAuth && settings.oauth?.accountId ? (
                   <p
                     className="font-mono text-xs text-muted-foreground"
-                    data-testid="stripe-app-account"
+                    data-testid="stripe-oauth-account"
                   >
                     {t(
-                      'Pages.Integrations.Connectors.Stripe.Settings.appAccount',
+                      'Pages.Integrations.Connectors.Stripe.Settings.oauthAccount',
                       {
-                        account: settings.app.accountId,
+                        account: settings.oauth.accountId,
                       },
                     )}
                   </p>

@@ -66,8 +66,8 @@ export const StripeConnected: Story = {
   },
 };
 
-// A lost connection (Kaiten Cloud) stays with the connected ones, says so, and leads
-// to its page to connect it again.
+// A lost connection (made through OAuth, where an edition offers it) stays with the
+// connected ones, says so, and leads to its page to connect it again.
 export const StripeLost: Story = {
   parameters: { msw: { handlers: standing('appLost') } },
   play: async ({ canvasElement }) => {

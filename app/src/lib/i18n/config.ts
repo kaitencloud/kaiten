@@ -5,8 +5,7 @@ import {
   getAppSettingsSnapshot,
   setLanguageSetting,
 } from '@/lib/settings';
-import enTranslation from './locales/en';
-import frTranslation from './locales/fr';
+import { translations } from './resources';
 
 // Default language
 const DEFAULT_LANGUAGE = APP_DEFAULT_LANGUAGE;
@@ -15,8 +14,8 @@ const INITIAL_LANGUAGE = getAppSettingsSnapshot().language ?? DEFAULT_LANGUAGE;
 // Initialize i18n instance
 i18n.use(initReactI18next).init({
   resources: {
-    en: { translation: enTranslation },
-    fr: { translation: frTranslation },
+    en: { translation: translations.en },
+    fr: { translation: translations.fr },
   },
   lng: INITIAL_LANGUAGE,
   fallbackLng: DEFAULT_LANGUAGE,

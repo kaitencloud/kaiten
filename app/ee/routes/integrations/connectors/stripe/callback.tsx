@@ -26,8 +26,7 @@ export const Route = createFileRoute(
     await requireBillingCapability(context.queryClient);
 
     return {
-      getTitle: () =>
-        i18n.t('Pages.Integrations.Connectors.Stripe.App.Callback.breadcrumb'),
+      getTitle: () => i18n.t('Cloud.StripeApp.Callback.breadcrumb'),
     };
   },
   component: StripeAppCallbackRoute,
