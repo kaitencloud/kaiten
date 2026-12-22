@@ -75,8 +75,16 @@ that `underOperation` answers under each operation's own prefix, pinned by
 
 | Operation | Codes |
 | --- | --- |
-| `CreateConnectorAuthorization` | `InvalidPayload` 400, `InvalidConnectorName` 400, `OAuthNotOffered` 422; from the activation: `NotRegistered` 404, `NotEntitled` 403, `EntitlementLimitReached` 409, `EntitlementVerificationUnavailable` 503, `VaultNotConfigured` 422, `ActivationFailed` 500 |
-| `ExchangeConnectorAuthorization` | The same, and `StateInvalid` 422, `CodeRejected` 422, `AccountChanged` 409, `AccountInUse` 409, `CredentialsRejected` 422, `ProviderUnavailable` 503 (`Retry-After` 30 s), `StorageUnavailable` 503 |
+| `CreateConnectorAuthorization` | `InvalidPayload` 400, `InvalidConnectorName` 400, `OAuthNotOffered` 422; from the activation's check: `NotRegistered` 404, `NotEntitled` 403, `EntitlementLimitReached` 409, `EntitlementVerificationUnavailable` 503, `VaultNotConfigured` 422, and Core's `Entitlement.VerificationUnavailable` 503 when the active-connector limit could not be read |
+| `ExchangeConnectorAuthorization` | Before the code is used: `InvalidPayload` 400, `InvalidConnectorName` 400, `OAuthNotOffered` 422, the activation's check again (as above), `StateInvalid` 422 and `ProviderUnavailable` 503 (`Retry-After` 30 s). Once Stripe answered: `CodeRejected` 422, `AccountChanged` 409, `AccountInUse` 409, `CredentialsRejected` 422, `CredentialsUnverified` 503, `StorageUnavailable` 503, and the activation's refusals, which can come again (those of the check, and `ActivationFailed` 500) |
+
+Only `ProviderUnavailable` leaves the state and the code usable: the same
+exchange can be sent again. Once Stripe accepted the code it is spent, and so
+is the state, whatever the answer; an exchange refused after it wrote the
+tokens and the settings puts back what was there. Connecting again, for a new
+code, is then the way on: Stripe answers a new authorization of an account
+that already installed the app with a new code. `CredentialsUnverified` is
+Stripe unreachable once it accepted the code, so it carries no `Retry-After`.
 
 The redirect URI the callback answers is one of the app manifest's
 `allowed_redirect_uris` (`api/ee/stripe-app/stripe-app.json`), and the API's

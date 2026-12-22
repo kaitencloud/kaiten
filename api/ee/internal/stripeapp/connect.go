@@ -32,6 +32,11 @@ const (
 // stateLifetime is how long an authorization's state can be exchanged.
 const stateLifetime = 10 * time.Minute
 
+// putBackTimeout bounds what a failed exchange does once its request may be
+// gone: putting back what it wrote outside the database, and spending the
+// state.
+const putBackTimeout = 10 * time.Second
+
 // Authorization is where "Connect Stripe" sends the user, and until when.
 type Authorization struct {
 	AuthorizeURL string    `json:"authorizeUrl"`
@@ -82,8 +87,11 @@ type connections interface {
 
 // settingsStore is the connectors' settings in Vault.
 type settingsStore interface {
+	// Get answers the settings; none stored reads as empty.
 	Get(ctx context.Context, organizationID uuid.UUID, connector string) (map[string]any, error)
 	Replace(ctx context.Context, organizationID uuid.UUID, connector string, settings map[string]any) error
+	// Delete deletes the settings; none is no error.
+	Delete(ctx context.Context, organizationID uuid.UUID, connector string) error
 }
 
 // Connector makes the Stripe connector's OAuth connections (CR-003 §4): the
@@ -141,12 +149,31 @@ func (c *Connector) Authorize(ctx context.Context, cl caller.OrganizationCaller,
 	return Authorization{AuthorizeURL: link, ExpiresAt: expires}, nil
 }
 
+// exchangeWrites is what an exchange wrote outside the database, and what
+// was there before, for a failed exchange to put back.
+type exchangeWrites struct {
+	settings  map[string]any // the connector's settings before; empty for none
+	tokens    tokenSet       // the token set before, when hadTokens
+	hadTokens bool
+	// Set before each write is tried: a write that failed may have happened.
+	tokensWritten, settingsWritten bool
+}
+
 // Exchange trades the code for a connection: the state is checked and
 // locked, the code exchanged, the credential and the account checked, then
 // the tokens, the settings, the record and the activation are written.
 //
-// Once Stripe accepted the code, it is spent: any refusal after that spends
-// the state too. Before, an unreachable Stripe leaves the state usable.
+// Before Stripe accepted the code, an unreachable Stripe leaves the state
+// usable (ProviderUnavailable): the same code can be sent again. Once Stripe
+// accepted it, the code is spent, and so is the state, whatever comes next:
+// a refusal spends it in the exchange's transaction, and a failure that rolls
+// that transaction back spends it in one of its own.
+//
+// The tokens and the settings live in Vault, which the transaction does not
+// cover. An exchange that fails after writing them, its activation refused or
+// the database failing, puts back what was there (the settings of a key, of
+// a lost connection, or none; the token set of a lost connection, or none),
+// even once its request is cancelled, so that nothing is left half written.
 func (c *Connector) Exchange(ctx context.Context, cl caller.OrganizationCaller, connectorName, code, state string) (*connectorschema.ConnectorState, error) {
 	name, err := c.offered(opExchange, connectorName)
 	if err != nil {
@@ -158,6 +185,8 @@ func (c *Connector) Exchange(ctx context.Context, cl caller.OrganizationCaller, 
 	org, key := cl.OrganizationID(), digest(state)
 	var refusal error // decided inside, answered once the transaction committed
 	var record oauthRecord
+	var written exchangeWrites
+	codeSpent := false
 	err = c.connections.Transact(ctx, func(ctx context.Context) error {
 		st, found, err := c.connections.LockState(ctx, key)
 		if err != nil {
@@ -197,6 +226,7 @@ func (c *Connector) Exchange(ctx context.Context, cl caller.OrganizationCaller, 
 		}
 
 		// The code is spent at Stripe from here on.
+		codeSpent = true
 		if issued.Livemode != st.Livemode || !strings.HasPrefix(issued.StripeUserID, "acct_") {
 			slog.ErrorContext(ctx, "stripe app: the exchange answered another mode than its link's; check the install links",
 				"requested_livemode", st.Livemode, "answered_livemode", issued.Livemode)
@@ -234,18 +264,31 @@ func (c *Connector) Exchange(ctx context.Context, cl caller.OrganizationCaller, 
 			return spend(accountInUse())
 		}
 
+		// What the new connection replaces, read before anything is written,
+		// for a failure to put it back.
+		current, err := c.settings.Get(ctx, org, name)
+		if err != nil {
+			slog.ErrorContext(ctx, "stripe app: the connector's settings could not be read", "organization_id", org, "error", err)
+			return spend(storageUnavailable())
+		}
+		prior, hadTokens, err := c.vault.Read(ctx, org)
+		if err != nil {
+			slog.ErrorContext(ctx, "stripe app: the token set could not be read", "organization_id", org, "error", err)
+			return spend(storageUnavailable())
+		}
+		written.settings, written.tokens, written.hadTokens = current, prior, hadTokens
+
 		// The tokens first, then the settings replacing the key's, then the
 		// record, the state and the activation in this transaction.
+		written.tokensWritten = true
 		if err := c.vault.Write(ctx, org, tokenSet{
 			AccessToken: issued.AccessToken, RefreshToken: issued.RefreshToken, AccessTokenExpiresAt: now.Add(accessTokenLifetime),
 		}); err != nil {
 			slog.ErrorContext(ctx, "stripe app: the tokens of a new connection could not be saved", "organization_id", org, "error", err)
 			return spend(storageUnavailable())
 		}
-		settings, err := c.oauthSettings(ctx, org, name, issued)
-		if err != nil {
-			return err
-		}
+		settings := oauthSettings(current, issued)
+		written.settingsWritten = true
 		if err := c.settings.Replace(ctx, org, name, settings); err != nil {
 			slog.ErrorContext(ctx, "stripe app: the settings of a new connection could not be saved", "organization_id", org, "error", err)
 			return spend(storageUnavailable())
@@ -273,6 +316,18 @@ func (c *Connector) Exchange(ctx context.Context, cl caller.OrganizationCaller, 
 		record = oauthRecord{AccountID: issued.StripeUserID, Livemode: issued.Livemode}
 		return nil
 	})
+	if err != nil || refusal != nil {
+		// The request may be gone: what follows must happen all the same.
+		after, cancel := context.WithTimeout(context.WithoutCancel(ctx), putBackTimeout)
+		defer cancel()
+		if written.tokensWritten {
+			c.putBack(after, org, name, written)
+		}
+		if err != nil && codeSpent {
+			// The rollback gave the state back; the code it was for is spent.
+			c.spendState(after, key)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -291,6 +346,47 @@ func (c *Connector) Exchange(ctx context.Context, cl caller.OrganizationCaller, 
 	return connected, nil
 }
 
+// putBack restores what a failed exchange wrote outside the database: the
+// settings it replaced, or none, and the token set it replaced, or none. A
+// lost connection's token set goes back with its record, which the rollback
+// kept; it is not Tokens.Forget, which would delete that record. Best
+// effort: a failure is logged, and the exchange answers its own error.
+func (c *Connector) putBack(ctx context.Context, org uuid.UUID, name string, w exchangeWrites) {
+	if w.settingsWritten {
+		var err error
+		if len(w.settings) == 0 {
+			err = c.settings.Delete(ctx, org, name)
+		} else {
+			err = c.settings.Replace(ctx, org, name, w.settings)
+		}
+		if err != nil {
+			slog.ErrorContext(ctx, "stripe app: a failed exchange could not put the connector's settings back",
+				"organization_id", org, "error", err)
+		}
+	}
+	var err error
+	if w.hadTokens {
+		err = c.vault.Write(ctx, org, w.tokens)
+	} else {
+		err = c.vault.Delete(ctx, org)
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "stripe app: a failed exchange could not put the token set back",
+			"organization_id", org, "error", err)
+	}
+}
+
+// spendState spends the state in a transaction of its own, for an exchange
+// whose transaction rolled back once Stripe had accepted the code.
+func (c *Connector) spendState(ctx context.Context, key []byte) {
+	err := c.connections.Transact(ctx, func(ctx context.Context) error {
+		return c.connections.SpendState(ctx, key, c.now())
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "stripe app: the state of a spent code could not be spent", "error", err)
+	}
+}
+
 // offered is the normalized connector name, when it is the one that has an
 // OAuth connection.
 func (c *Connector) offered(operation, connectorName string) (string, error) {
@@ -306,11 +402,7 @@ func (c *Connector) offered(operation, connectorName string) (string, error) {
 
 // oauthSettings are the settings of the new connection: the options kept
 // from the connector's current settings, no key.
-func (c *Connector) oauthSettings(ctx context.Context, org uuid.UUID, name string, issued grant) (map[string]any, error) {
-	current, err := c.settings.Get(ctx, org, name)
-	if err != nil {
-		return nil, err
-	}
+func oauthSettings(current map[string]any, issued grant) map[string]any {
 	settings := map[string]any{
 		connectorstripe.SettingConnectionKind: connectorstripe.ConnectionOAuth,
 		connectorstripe.SettingLivemode:       issued.Livemode,
@@ -321,7 +413,7 @@ func (c *Connector) oauthSettings(ctx context.Context, org uuid.UUID, name strin
 			settings[option] = value
 		}
 	}
-	return settings, nil
+	return settings
 }
 
 func (c *Connector) installURL(livemode bool, state string) (string, error) {
@@ -389,6 +481,8 @@ func accountInUse() error {
 		"another organization is connected to this Stripe account in this mode")
 }
 
+// providerUnavailable is Stripe unreachable before it accepted the code: the
+// state stays usable, and the same code can be sent again.
 func providerUnavailable() error {
 	return kaitenerrors.Unavailable(opExchange+".ProviderUnavailable",
 		"Stripe could not be reached to complete the connection; retry in a moment").WithRetryAfter(30 * time.Second)
@@ -399,9 +493,19 @@ func storageUnavailable() error {
 		"the connection could not be saved: start it again in a moment")
 }
 
+// credentialsUnverified is Stripe unreachable once it accepted the code: the
+// code is spent, so asking again cannot work, and no Retry-After says it
+// might. Connecting again issues a new code.
+func credentialsUnverified() error {
+	return kaitenerrors.Unavailable(opExchange+".CredentialsUnverified",
+		"Stripe accepted the authorization and could not be reached to check the access it granted: connect Stripe again in a moment")
+}
+
 // credentialRefused answers Core's refusal of the credential Stripe issued,
 // under the exchange's codes: the provider refused it, could not be reached
-// to check it, or it reaches another account than the customers'.
+// to check it (the code is spent by then: CredentialsUnverified, not the
+// ProviderUnavailable of a code still to exchange), or it reaches another
+// account than the customers'.
 func credentialRefused(r *connectorhooks.CredentialRefusal) error {
 	switch r.Reason {
 	case connectorhooks.CredentialRejected:
@@ -414,7 +518,6 @@ func credentialRefused(r *connectorhooks.CredentialRefusal) error {
 		return kaitenerrors.Conflict(opExchange+".AccountChanged",
 			"the account just connected is not the one, in the same mode, this organization's customers live in")
 	default:
-		return kaitenerrors.Unavailable(opExchange+".ProviderUnavailable",
-			"the payment provider could not be reached to check the credentials; retry in a moment").WithRetryAfter(30 * time.Second)
+		return credentialsUnverified()
 	}
 }

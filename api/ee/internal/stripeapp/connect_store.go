@@ -89,6 +89,11 @@ func (v vaultSettings) Replace(ctx context.Context, org uuid.UUID, connector str
 	return v.store.Replace(ctx, org, connector, settings)
 }
 
+// Delete deletes the settings; Vault answers none deleted without an error.
+func (v vaultSettings) Delete(ctx context.Context, org uuid.UUID, connector string) error {
+	return v.store.Delete(ctx, org, connector)
+}
+
 // pgConnections is connections on Core's database: the tables the connectors
 // module owns, and the outbox.
 type pgConnections struct {
