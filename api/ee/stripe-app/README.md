@@ -175,4 +175,10 @@ new versions docs.stripe.com/stripe-apps/versions-and-releases. For this app:
   refresh: create the new key in the publishing account, replace the secret
   the file is mounted from, check an exchange or a refresh on that
   deployment once the mount shows it, then roll the old key in Stripe. No
-  restart is needed.
+  restart is needed. A key of the other mode in a file (`rk_test_` where
+  live is expected, or the reverse) is refused at startup and at each use as
+  a configuration error: the connections stay as they are, and none is
+  marked lost.
+- **Closing an organization** deletes its connector settings and the app's
+  tokens from Vault, once the deletion is committed. The admin CLI's
+  `organization delete` says which secrets it could not reach.
