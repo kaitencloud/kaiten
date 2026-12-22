@@ -1,90 +1,13 @@
-import { Link } from '@tanstack/react-router';
-import { PlugZap } from 'lucide-react';
-import { type ReactNode, useCallback, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { RoutePending } from '@/components/route';
-import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import {
-  getProblem,
-  ProblemAlert,
-  STRIPE_CONNECTOR_ROUTE_ID,
-  useBillingProvider,
-} from '@/domains/billing';
+import { ProblemAlert, useBillingProvider } from '@/domains/billing';
 import { useStripeAppExchange } from '../hooks/use-stripe-app-exchange';
+import { stripeAppRemedy } from '../utils/stripe-app-failure';
 import type { StripeAppReturn } from '../utils/stripe-app-return';
-
-/**
- * The refusals that come once Stripe accepted the code: the app is installed in
- * that Stripe account by then, and Kaiten cannot uninstall it. They are Cloud
- * codes, which the tables generated from the Core API do not list.
- */
-const REFUSED_AFTER_INSTALL: ReadonlySet<string> = new Set([
-  'ExchangeConnectorAuthorization.AccountChanged',
-  'ExchangeConnectorAuthorization.AccountInUse',
-  'ExchangeConnectorAuthorization.CredentialsRejected',
-]);
-
-function isRefusedAfterInstall(error: unknown) {
-  const code = getProblem(error)?.code;
-
-  return code !== undefined && REFUSED_AFTER_INSTALL.has(code);
-}
-
-type NotConnectedProps = {
-  children?: ReactNode;
-  description?: string;
-};
-
-/** Stripe was not connected: why, and the way back to the connector, to start again. */
-function NotConnected({ children, description }: NotConnectedProps) {
-  const { t } = useTranslation();
-
-  return (
-    <div
-      className="flex min-h-[400px] items-center justify-center p-4"
-      data-testid="stripe-app-not-connected"
-    >
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <PlugZap className="size-5 text-muted-foreground" />
-            <CardTitle>{t('Cloud.StripeApp.Callback.title')}</CardTitle>
-          </div>
-          {description ? (
-            <CardDescription>{description}</CardDescription>
-          ) : null}
-        </CardHeader>
-        {children ? (
-          <CardContent className="space-y-3">{children}</CardContent>
-        ) : null}
-        <CardFooter>
-          <Button
-            nativeButton={false}
-            render={
-              <Link
-                params={{ connectorId: STRIPE_CONNECTOR_ROUTE_ID }}
-                replace
-                to="/integrations/connectors/$connectorId"
-              >
-                {t('Cloud.StripeApp.Callback.back')}
-              </Link>
-            }
-            role="link"
-          />
-        </CardFooter>
-      </Card>
-    </div>
-  );
-}
+import { StripeAppConnectAgain } from './stripe-app-connect-again';
+import { StripeAppNotConnected } from './stripe-app-not-connected';
 
 type StripeAppCallbackProps = {
   /** Opens the page of the Stripe connector, once Stripe is connected. */
@@ -92,6 +15,46 @@ type StripeAppCallbackProps = {
   /** What Stripe's redirect brought back. */
   returned: StripeAppReturn;
 };
+
+/** A failed exchange: the API's words, and what can be done about it. */
+function ExchangeFailed({
+  failure,
+  retry,
+}: {
+  failure: unknown;
+  retry: () => void;
+}) {
+  const { t } = useTranslation();
+  const remedy = stripeAppRemedy(failure);
+  // Retry is offered only where the same code can still work.
+  const alert = (
+    <ProblemAlert
+      error={failure}
+      onRetry={remedy === 'retry' ? retry : undefined}
+    />
+  );
+
+  if (remedy === 'connectAgain') {
+    return (
+      <StripeAppConnectAgain
+        description={t('Cloud.StripeApp.Callback.installedNotConnected')}
+      >
+        {alert}
+      </StripeAppConnectAgain>
+    );
+  }
+
+  return (
+    <StripeAppNotConnected>
+      {alert}
+      {remedy === 'uninstall' ? (
+        <p className="text-sm text-muted-foreground">
+          {t('Cloud.StripeApp.Callback.appInstalled')}
+        </p>
+      ) : null}
+    </StripeAppNotConnected>
+  );
+}
 
 /** The exchange, once where Stripe stood before it is known. */
 function Exchange({ onConnected, returned }: StripeAppCallbackProps) {
@@ -117,35 +80,52 @@ function Exchange({ onConnected, returned }: StripeAppCallbackProps) {
     connected,
   );
 
-  if (returned.outcome === 'declined') {
-    return (
-      <NotConnected description={t('Cloud.StripeApp.Callback.declined')} />
-    );
+  switch (returned.outcome) {
+    case 'declined':
+      return (
+        <StripeAppNotConnected
+          description={t('Cloud.StripeApp.Callback.declined')}
+        />
+      );
+    case 'installed':
+      return (
+        <StripeAppConnectAgain
+          description={t('Cloud.StripeApp.Callback.installedNotConnected')}
+        />
+      );
+    case 'nothing':
+      return (
+        <StripeAppNotConnected
+          description={t('Cloud.StripeApp.Callback.nothing')}
+        />
+      );
+    case 'authorized':
+      break;
   }
   if (exchange.failure) {
-    return (
-      <NotConnected>
-        <ProblemAlert error={exchange.failure} onRetry={exchange.retry} />
-        {isRefusedAfterInstall(exchange.failure) ? (
-          <p className="text-sm text-muted-foreground">
-            {t('Cloud.StripeApp.Callback.appInstalled')}
-          </p>
-        ) : null}
-      </NotConnected>
-    );
+    return <ExchangeFailed failure={exchange.failure} retry={exchange.retry} />;
   }
 
   return <RoutePending message={t('Cloud.StripeApp.Callback.connecting')} />;
 }
 
 /**
- * Where Stripe sends the person back after they chose an account and allowed
- * Kaiten's app, or declined to. An authorization is exchanged as the page opens,
- * once; connected, the page gives way to the connector's, with a toast that also
- * asks to delete the key the app replaced, which Kaiten cannot. A refusal stays on
- * this page in the API's words: a Stripe that could not be reached can be asked
- * again with the same code, anything else starts again from the connector's page.
- * Refused once the app was installed, the page says it stays installed.
+ * Where Stripe sends the person back once they chose an account for Kaiten's app.
+ * Stripe sends a code only once the app is installed in that account:
+ * - with Kaiten's state, the two are exchanged as the page opens, once; connected,
+ *   the page gives way to the connector's, with a toast that also asks to delete the
+ *   key the app replaced, which Kaiten cannot;
+ * - with no state (an install started from the Stripe App Marketplace, or a tab whose
+ *   state is gone), nothing is sent: the app is installed and connects nothing, and
+ *   the page offers to connect again, which Stripe answers with a new code;
+ * - without a code, `access_denied` is the person declining, and anything else says
+ *   only that nothing came back.
+ *
+ * A refused exchange stays on this page in the API's words. A Stripe that could not
+ * be reached before it took the code can be asked again with the same code; a code or
+ * a state that is spent or unknown, or an exchange stopped once Stripe took the code,
+ * is mended by connecting again; an account or a credential refused leaves the app
+ * installed, which the page says, since Kaiten cannot uninstall it.
  *
  * The exchange waits for where Stripe stood, which says whether a key is replaced.
  */

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
+import { ApiError } from '@/lib/errors';
 import { stripeProvider } from '../../../../e2e/app/_support/model/billing-capabilities';
+import { stripeAppRemedy } from './stripe-app-failure';
 import { appOffer, initialMode, offeredModes } from './stripe-app-modes';
 import {
   readStripeAppReturn,
@@ -72,30 +74,102 @@ describe("what Stripe's redirect brought back", () => {
     ).toEqual({ code: 'ac_1', outcome: 'authorized', state: 'st_1' });
   });
 
-  it('is a decline without both, and when Stripe sent an error instead', () => {
+  it('is an app installed and not connected when it carries a code alone: Stripe sends one only once the app is installed', () => {
     expect(
-      readStripeAppReturn(validateStripeAppCallbackSearch({ state: 'st_1' })),
-    ).toEqual({ outcome: 'declined' });
+      readStripeAppReturn(validateStripeAppCallbackSearch({ code: 'ac_1' })),
+    ).toEqual({ outcome: 'installed' });
+  });
+
+  it('is a decline when Stripe says the access was denied, with a state or without', () => {
     expect(
       readStripeAppReturn(
         validateStripeAppCallbackSearch({
           error: 'access_denied',
           error_description: 'The user denied your request',
+          state: 'st_1',
         }),
+      ),
+    ).toEqual({ outcome: 'declined' });
+    expect(
+      readStripeAppReturn(
+        validateStripeAppCallbackSearch({ error: 'access_denied' }),
       ),
     ).toEqual({ outcome: 'declined' });
   });
 
+  it('is nothing with neither a code nor a decline', () => {
+    expect(
+      readStripeAppReturn(validateStripeAppCallbackSearch({ state: 'st_1' })),
+    ).toEqual({ outcome: 'nothing' });
+    expect(readStripeAppReturn(validateStripeAppCallbackSearch({}))).toEqual({
+      outcome: 'nothing',
+    });
+    expect(
+      readStripeAppReturn(
+        validateStripeAppCallbackSearch({
+          error: 'invalid_request',
+          state: 'st_1',
+        }),
+      ),
+    ).toEqual({ outcome: 'nothing' });
+  });
+
   it('keeps nothing the API would refuse: no other type, nothing empty, nothing too long', () => {
+    const kept = validateStripeAppCallbackSearch({
+      code: 42,
+      error: 'e'.repeat(513),
+      state: 'a'.repeat(513),
+    });
+    expect(Object.keys(kept).sort()).toEqual(['code', 'error', 'state']);
+    expect(Object.values(kept)).toEqual([undefined, undefined, undefined]);
     expect(
       validateStripeAppCallbackSearch({
-        code: 42,
-        state: 'a'.repeat(513),
+        code: '',
+        error: 'access_denied',
+        error_description: 'never read',
+        state: 's',
       }),
-    ).toEqual({ code: undefined, state: undefined });
-    expect(validateStripeAppCallbackSearch({ code: '', state: 's' })).toEqual({
-      code: undefined,
-      state: 's',
+    ).toStrictEqual({ code: undefined, error: 'access_denied', state: 's' });
+  });
+});
+
+describe('what a failed exchange offers', () => {
+  const failed = (status: number, code?: string) =>
+    new ApiError({
+      data: code ? { code, detail: 'refused', status } : 'Bad gateway',
+      status,
     });
+
+  it.each([
+    ['Stripe unreachable before it took the code', 503, 'ProviderUnavailable', 'retry'],
+    ['a state unknown, used or expired', 422, 'StateInvalid', 'connectAgain'],
+    ['a code Stripe refused, expired or used', 422, 'CodeRejected', 'connectAgain'],
+    ['the connection not saved, once the code was used', 503, 'StorageUnavailable', 'connectAgain'],
+    ['the credential not checked, once the code was used', 503, 'CredentialsUnverified', 'connectAgain'],
+    ['the licence unread', 503, 'EntitlementVerificationUnavailable', 'connectAgain'],
+    ['the activation failing', 500, 'ActivationFailed', 'connectAgain'],
+    ['the account in use', 409, 'AccountInUse', 'uninstall'],
+    ['another account than the customers’', 409, 'AccountChanged', 'uninstall'],
+    ['the credential refused', 422, 'CredentialsRejected', 'uninstall'],
+    ['the licence', 403, 'NotEntitled', 'none'],
+  ] as const)('%s: %s', (_case, status, reason, remedy) => {
+    expect(
+      stripeAppRemedy(failed(status, `ExchangeConnectorAuthorization.${reason}`)),
+    ).toBe(remedy);
+  });
+
+  it('connects again when the limit could not be read, before or after the code', () => {
+    expect(
+      stripeAppRemedy(failed(503, 'Entitlement.VerificationUnavailable')),
+    ).toBe('connectAgain');
+  });
+
+  it('connects again when no answer of the API came back: the code may be used', () => {
+    expect(stripeAppRemedy(failed(503))).toBe('connectAgain');
+    expect(stripeAppRemedy(failed(502))).toBe('connectAgain');
+    expect(stripeAppRemedy(new TypeError('Failed to fetch'))).toBe(
+      'connectAgain',
+    );
+    expect(stripeAppRemedy(failed(400))).toBe('none');
   });
 });
