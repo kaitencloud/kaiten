@@ -4,14 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
 	"github.com/kaitencloud/kaiten/api/pkg/externalid"
+	fiberapi "github.com/kaitencloud/kaiten/api/pkg/fiberapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	svix "github.com/svix/svix-webhooks/go"
 	"github.com/svix/svix-webhooks/go/models"
 
 	svixhelper "github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/svix"
@@ -166,31 +173,176 @@ func TestHandle_NoSvixApplicationIsAnEmptyList(t *testing.T) {
 
 // A page Svix fails to list fails the request, on a later page as on the
 // first: the webhooks already read are not answered as if they were all of
-// them.
+// them. The answer follows the status Svix gave: a 429 is the shared Svix key
+// over its rate, a 503 worth retrying and not the caller's 429; anything else
+// is a listing that failed.
 func TestHandle_APageThatFailsFailsTheRequest(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name   string
-		served int
+		name       string
+		served     int
+		status     int
+		wantStatus int
+		wantCode   string
 	}{
-		{name: "the first page", served: 0},
-		{name: "the second page", served: 1},
+		{name: "the first page", served: 0, status: http.StatusInternalServerError, wantStatus: http.StatusInternalServerError, wantCode: "GetWebhooks.LookupFailed"},
+		{name: "the second page", served: 1, status: http.StatusInternalServerError, wantStatus: http.StatusInternalServerError, wantCode: "GetWebhooks.LookupFailed"},
+		{name: "the first page, a gateway failing", served: 0, status: http.StatusBadGateway, wantStatus: http.StatusInternalServerError, wantCode: "GetWebhooks.LookupFailed"},
+		{name: "the first page, svix over its rate", served: 0, status: http.StatusTooManyRequests, wantStatus: http.StatusServiceUnavailable, wantCode: "GetWebhooks.Unavailable"},
+		{name: "the second page, svix over its rate", served: 1, status: http.StatusTooManyRequests, wantStatus: http.StatusServiceUnavailable, wantCode: "GetWebhooks.Unavailable"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			fake, _ := givenWebhooks(t, int(svixhelper.EndpointPageSize)+1)
-			fake.ForceAfter("GET /endpoint", tt.served, http.StatusInternalServerError, "")
+			fake.ForceAfter("GET /endpoint", tt.served, tt.status, "")
 
 			webhooks, err := NewHandler(fake.Client()).Handle(contextWithPrincipal())
 
 			require.Error(t, err)
 			assert.Nil(t, webhooks)
-			assert.True(t, kaitenerrors.Is(err, kaitenerrors.KindInternal))
-			assert.Equal(t, "Svix.CommunicationFailure", kaitenerrors.GetCode(err))
+			assert.Equal(t, tt.wantCode, kaitenerrors.GetCode(err))
+			assert.Equal(t, tt.wantStatus, kaitenerrors.GetHTTPStatus(err))
+			assert.Equal(t, tt.status, svixhelper.Status(err), "the Svix error is the cause")
 			assert.Len(t, fake.Requests(), tt.served+1)
 		})
 	}
+}
+
+// unreachableSvix is a Svix client whose every request fails before any
+// answer: its server is closed.
+func unreachableSvix(t *testing.T) *svix.Svix {
+	t.Helper()
+
+	server := httptest.NewServer(http.NotFoundHandler())
+	serverURL, err := url.Parse(server.URL)
+	require.NoError(t, err)
+	server.Close()
+
+	client, err := svix.New("testsk_fake", &svix.SvixOptions{ServerUrl: serverURL, RetrySchedule: &[]time.Duration{}})
+	require.NoError(t, err)
+	return client
+}
+
+// organizationWhoseApplicationIDHolds returns an organization whose Svix
+// application id contains text, and that id.
+func organizationWhoseApplicationIDHolds(t *testing.T, text string) (organizationID, appID string) {
+	t.Helper()
+
+	for i := range 100_000 {
+		organizationID = fmt.Sprintf("org_%d", i)
+		appID = externalid.DeriveOrganizationID(organizationID).String()
+		if strings.Contains(appID, text) {
+			return organizationID, appID
+		}
+	}
+	t.Fatalf("no organization whose application id holds %q", text)
+	return "", ""
+}
+
+// A Svix that cannot be reached is a listing that failed, never an
+// organization with no webhook -- including for the organization whose
+// application id contains "404". The transport error names the request URL,
+// and the URL the application id: read from its text, as it used to be, the
+// error passed for a missing application and the answer was an empty list.
+func TestHandle_AnUnreachableSvixIsNotAnEmptyList(t *testing.T) {
+	t.Parallel()
+
+	organizationID, appID := organizationWhoseApplicationIDHolds(t, "404")
+	ctx := principal.ContextWithPrincipal(context.Background(), &principal.Principal{
+		ExternalOrganizationID: organizationID,
+		Scopes:                 []string{"read:webhooks"},
+	})
+
+	webhooks, err := NewHandler(unreachableSvix(t)).Handle(ctx)
+
+	require.Error(t, err)
+	assert.Nil(t, webhooks)
+	require.Contains(t, err.Error(), appID, "the transport error names the application id")
+	assert.Equal(t, "GetWebhooks.LookupFailed", kaitenerrors.GetCode(err))
+	assert.Equal(t, http.StatusInternalServerError, kaitenerrors.GetHTTPStatus(err))
+}
+
+// serve runs the route with an authenticated caller and returns the status
+// and body it answers.
+func serve(t *testing.T, client *svix.Svix) (int, string) {
+	t.Helper()
+
+	app := fiber.New(fiber.Config{ErrorHandler: fiberapi.SetErrorHandler()})
+	app.Use(func(c fiber.Ctx) error {
+		c.SetContext(contextWithPrincipal())
+		return c.Next()
+	})
+	RegisterEndpoint(app, NewHandler(client))
+
+	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/webhooks", nil))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = resp.Body.Close() })
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	return resp.StatusCode, string(body)
+}
+
+// A failed listing reaches the caller with the route's code and none of its
+// cause: not what Svix said, and not the request URL a transport error names,
+// which holds the address of the webhook service and the application id.
+func TestGetWebhooks_ThroughTheRouter_AFailureWithholdsItsCause(t *testing.T) {
+	t.Parallel()
+
+	code := func(t *testing.T, body string) string {
+		t.Helper()
+		var problem struct {
+			Code string `json:"code"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(body), &problem), body)
+		return problem.Code
+	}
+
+	t.Run("svix failing", func(t *testing.T) {
+		t.Parallel()
+		fake, _ := givenWebhooks(t, 1)
+		fake.Force("GET /endpoint", http.StatusInternalServerError, `{"code":"x","detail":"svix internals"}`)
+
+		status, body := serve(t, fake.Client())
+
+		assert.Equal(t, http.StatusInternalServerError, status)
+		assert.Equal(t, "GetWebhooks.LookupFailed", code(t, body))
+		assert.NotContains(t, body, "svix internals")
+		assert.NotContains(t, body, "status code")
+	})
+
+	t.Run("svix over its rate", func(t *testing.T) {
+		t.Parallel()
+		fake, _ := givenWebhooks(t, 1)
+		fake.Force("GET /endpoint", http.StatusTooManyRequests, "")
+
+		status, body := serve(t, fake.Client())
+
+		assert.Equal(t, http.StatusServiceUnavailable, status)
+		assert.Equal(t, "GetWebhooks.Unavailable", code(t, body))
+	})
+
+	t.Run("svix out of reach", func(t *testing.T) {
+		t.Parallel()
+
+		status, body := serve(t, unreachableSvix(t))
+
+		assert.Equal(t, http.StatusInternalServerError, status)
+		assert.Equal(t, "GetWebhooks.LookupFailed", code(t, body))
+		assert.NotContains(t, body, testAppID)
+		assert.NotContains(t, body, "127.0.0.1")
+	})
+
+	t.Run("no svix application", func(t *testing.T) {
+		t.Parallel()
+		fake, _ := givenWebhooks(t, 0)
+		fake.Force("GET /endpoint", http.StatusNotFound, "")
+
+		status, body := serve(t, fake.Client())
+
+		assert.Equal(t, http.StatusOK, status)
+		assert.JSONEq(t, `[]`, body)
+	})
 }
