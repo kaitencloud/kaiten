@@ -64,16 +64,26 @@ func TestDashboardURL(t *testing.T) {
 		settings Settings
 		want     string
 	}{
-		"a test key": {Settings{Kind: ConnectionKey, SecretKey: "rk_test_A1"},
-			"https://dashboard.stripe.com/test/customers/cus_1"},
-		"a live key": {Settings{Kind: ConnectionKey, SecretKey: "rk_live_A1"},
-			"https://dashboard.stripe.com/customers/cus_1"},
-		"an OAuth connection in test mode": {Settings{Kind: ConnectionOAuth, AccountID: "acct_1"},
-			"https://dashboard.stripe.com/b/acct_1?destination=%2Ftest%2Fcustomers%2Fcus_1"},
-		"an OAuth connection in live mode": {Settings{Kind: ConnectionOAuth, AccountID: "acct_1", Live: true},
-			"https://dashboard.stripe.com/b/acct_1?destination=%2Fcustomers%2Fcus_1"},
-		"an OAuth connection without its account": {Settings{Kind: ConnectionOAuth, Live: true},
-			"https://dashboard.stripe.com/customers/cus_1"},
+		"a test key": {
+			Settings{Kind: ConnectionKey, SecretKey: "rk_test_A1"},
+			"https://dashboard.stripe.com/test/customers/cus_1",
+		},
+		"a live key": {
+			Settings{Kind: ConnectionKey, SecretKey: "rk_live_A1"},
+			"https://dashboard.stripe.com/customers/cus_1",
+		},
+		"an OAuth connection in test mode": {
+			Settings{Kind: ConnectionOAuth, AccountID: "acct_1"},
+			"https://dashboard.stripe.com/b/acct_1?destination=%2Ftest%2Fcustomers%2Fcus_1",
+		},
+		"an OAuth connection in live mode": {
+			Settings{Kind: ConnectionOAuth, AccountID: "acct_1", Live: true},
+			"https://dashboard.stripe.com/b/acct_1?destination=%2Fcustomers%2Fcus_1",
+		},
+		"an OAuth connection without its account": {
+			Settings{Kind: ConnectionOAuth, Live: true},
+			"https://dashboard.stripe.com/customers/cus_1",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.Equal(t, tc.want, dashboardURL(&tc.settings, "customers", "cus_1"))
