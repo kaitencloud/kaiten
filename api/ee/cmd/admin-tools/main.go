@@ -20,6 +20,7 @@ func main() {
 	}
 	root.AddCommand(svixcatalog.NewCommand(), svixcatalog.NewImportCommand(), waitforapi.NewCommand())
 	root.AddCommand(saasadmin.Commands()...)
+	noteStripeAppTokens(root)
 	if err := admin.Execute(root); err != nil {
 		slog.Error("kaiten-admin-tools command failed", "error", err)
 		os.Exit(1)

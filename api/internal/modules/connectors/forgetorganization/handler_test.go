@@ -1,9 +1,11 @@
 package forgetorganization_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -161,6 +163,7 @@ func TestAFailureDoesNotStopTheOthers(t *testing.T) {
 
 	require.ErrorIs(t, err, f.stripe.err)
 	require.ErrorContains(t, err, "connector "+stripe)
+	require.ErrorContains(t, err, "under "+basePath+"/"+f.org.String()+":", "the path to delete by hand")
 	require.NotContains(t, err.Error(), "secret-", "no value is said")
 	require.Empty(t, f.left(t, f.org))
 	require.Equal(t, []uuid.UUID{f.org}, f.hookOnly.forgotten)
@@ -192,10 +195,23 @@ func TestAVaultDownFailsEveryConnectorAndStillRunsTheHooks(t *testing.T) {
 	require.Equal(t, []uuid.UUID{f.org}, f.stripe.forgotten)
 }
 
-func TestWithoutVaultNothingHappens(t *testing.T) {
+// captureLogs sends the default logger's records to a buffer for the test.
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	return &buf
+}
+
+// A process with no Vault (an operator's admin CLI without VAULT_ADDR)
+// deletes nothing, and says what it left and where.
+func TestWithoutVaultNothingIsDeletedAndThePathIsNamed(t *testing.T) {
 	f := newFixture(t)
+	logs := captureLogs(t)
 	useCase := forgetorganization.NewUseCase(forgetorganization.Deps{
-		ConnectorsVaultBasePath: basePath,
+		ConnectorsVaultBasePath: "acme/connectors/",
 		Connectors:              f.connectors,
 		Hooks:                   connectorhooks.Registry{stripe: f.stripe},
 		VaultConfigured:         func() bool { return false },
@@ -203,7 +219,26 @@ func TestWithoutVaultNothingHappens(t *testing.T) {
 
 	require.NoError(t, useCase.Execute(t.Context(), f.org))
 
-	require.Zero(t, f.connectors.calls)
 	require.Empty(t, f.stripe.forgotten)
 	require.Len(t, f.left(t, f.org), 3)
+	require.Contains(t, logs.String(), "level=WARN")
+	require.Contains(t, logs.String(), "no Vault configured")
+	require.Contains(t, logs.String(), "vault_path=acme/connectors/"+f.org.String())
+	require.Contains(t, logs.String(), attio)
+	require.Contains(t, logs.String(), stripe)
+}
+
+func TestWithoutVaultOrConnectorsNothingIsSaid(t *testing.T) {
+	f := newFixture(t)
+	logs := captureLogs(t)
+	useCase := forgetorganization.NewUseCase(forgetorganization.Deps{
+		ConnectorsVaultBasePath: basePath,
+		Connectors:              &lister{},
+		Hooks:                   nil,
+		VaultConfigured:         func() bool { return false },
+	})
+
+	require.NoError(t, useCase.Execute(t.Context(), f.org))
+
+	require.Empty(t, logs.String())
 }

@@ -84,6 +84,7 @@ func openApplication(ctx context.Context) (*kaiten.Kaiten, func(), error) {
 
 	app, err := kaiten.New(kaiten.Options{
 		DB:                pool,
+		Config:            coreConfigFromEnv(),
 		BackgroundWorkers: false,
 		UsageReporter:     usage,
 	})
@@ -121,6 +122,19 @@ func OpenBootstrapApplication(ctx context.Context) (*kaiten.Kaiten, func(), erro
 		app.Close()
 		pool.Close()
 	}, nil
+}
+
+// coreConfigFromEnv is the part of the application's settings these commands
+// act on, read from the variables the API server reads: where the
+// connectors' secrets live in Vault (VAULT_CONNECTORS_BASE_PATH), which
+// `organization delete` deletes the organization's from. This binary reads
+// no configuration file: a base path the server reads from its file must be
+// set here as the variable, or the deletion looks under the default path and
+// finds nothing to delete there. Everything else keeps its zero value.
+func coreConfigFromEnv() config.CoreConfig {
+	return config.CoreConfig{
+		Connectors: config.Connectors{VaultBasePath: strings.TrimSpace(os.Getenv("VAULT_CONNECTORS_BASE_PATH"))},
+	}
 }
 
 // usageReporterFromEnv builds the reporter the commands meter through, from the
