@@ -276,6 +276,69 @@ func TestExchangeRefusedAtActivationLeavesNothingHalfWritten(t *testing.T) {
 	require.False(t, found, "no token set")
 }
 
+// probedVault is a token vault that runs probe as each write or deletion is
+// asked.
+type probedVault struct {
+	tokenVault
+	probe func()
+}
+
+func (v probedVault) Write(ctx context.Context, org uuid.UUID, set tokenSet) error {
+	v.probe()
+	return v.tokenVault.Write(ctx, org, set)
+}
+
+func (v probedVault) Delete(ctx context.Context, org uuid.UUID) error {
+	v.probe()
+	return v.tokenVault.Delete(ctx, org)
+}
+
+// probedSettings is the settings store, likewise.
+type probedSettings struct {
+	settingsStore
+	probe func()
+}
+
+func (s probedSettings) Replace(ctx context.Context, org uuid.UUID, connector string, settings map[string]any) error {
+	s.probe()
+	return s.settingsStore.Replace(ctx, org, connector, settings)
+}
+
+func (s probedSettings) Delete(ctx context.Context, org uuid.UUID, connector string) error {
+	s.probe()
+	return s.settingsStore.Delete(ctx, org, connector)
+}
+
+// The same refusal at the activation, on Core's database: the exchange writes
+// the tokens and the settings, and puts them back, under the refresh lock,
+// which a refresh asking for it meanwhile finds held. No refresh or other
+// exchange reads them half written, or has what it writes once the lock is
+// free overwritten by a late put-back.
+func TestAFailedExchangePutsBackUnderTheRefreshLockOnCore(t *testing.T) {
+	counter := &scriptedCounter{limit: -1, refuse: []int{5}}
+	c := connectionOnCore(t, counter)
+	org := c.cl.OrganizationID()
+	state := c.authorize(t)
+	var held []bool
+	probe := func() {
+		err := ledgerOn(c.pool, 100*time.Millisecond).Locked(context.WithoutCancel(c.ctx), org, func(context.Context) error { return nil })
+		held = append(held, errors.Is(err, errLockTimeout))
+	}
+	c.connector.vault = probedVault{tokenVault: c.connector.vault, probe: probe}
+	c.connector.settings = probedSettings{settingsStore: c.connector.settings, probe: probe}
+
+	_, err := c.connector.Exchange(c.ctx, c.cl, stripeConnector, "ac_1", state)
+
+	require.Equal(t, "ExchangeConnectorAuthorization.EntitlementLimitReached", apiErrorOf(t, err).Code)
+	require.Equal(t, []bool{true, true, true, true}, held,
+		"the tokens and the settings written, then the settings and the tokens put back, each under the lock")
+	_, found, err := (&vaultTokens{basePath: vaultBase, connector: stripeConnector}).Read(c.ctx, org)
+	require.NoError(t, err)
+	require.False(t, found, "no token set")
+	require.NoError(t, ledgerOn(c.pool, 100*time.Millisecond).Locked(c.ctx, org, func(context.Context) error { return nil }),
+		"free once the exchange ended")
+}
+
 // Deleting the organization, as the Platform API, the admin CLI and Clerk's
 // webhook all do, deletes what the connection kept in Vault: the settings
 // through Core, the tokens through the token store. Vault down, the

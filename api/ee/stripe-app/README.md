@@ -179,6 +179,26 @@ new versions docs.stripe.com/stripe-apps/versions-and-releases. For this app:
   live is expected, or the reverse) is refused at startup and at each use as
   a configuration error: the connections stay as they are, and none is
   marked lost.
+- **A pod stopped during a refresh.** Once a refresh is sent, Stripe
+  rotates the pair whatever happens to the caller, so the token store
+  finishes on contexts of its own, under the refresh lock: the call to
+  Stripe, the save of the pair and a loss it records are each bounded by
+  `KAITEN_BILLING_PROVIDER_TIMEOUT` (30 s by default). That covers a request
+  that leaves, not a pod killed at the end of its grace period
+  (`terminationGracePeriodSeconds`, 30 s in the chart), which the
+  listeners' drain, up to 30 s, already takes from. A pod killed between
+  Stripe's answer and the save loses the only refresh token that works: the
+  next refresh is refused, the connection is lost, and the organization
+  connects again. Keep the provider timeout well under the grace period, or
+  raise the grace period with the timeout.
+- **A failed re-authorization keeps the new pair.** An exchange that fails
+  once it wrote puts back what was there, in its transaction, under the
+  refresh lock. Over a connection still ACTIVE on the same account and
+  mode, it keeps the pair Stripe just issued, since Stripe retires the old
+  one: the connection keeps working. After a commit that fails, nothing is
+  put back, since the commit may have reached PostgreSQL; the connection
+  then reads as connected, or as not connected and mended by connecting
+  again.
 - **Closing an organization** deletes its connector settings and the app's
   tokens from Vault, once the deletion is committed. The admin CLI's
   `organization delete` says which secrets it could not reach.
