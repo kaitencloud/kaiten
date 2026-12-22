@@ -346,6 +346,15 @@ func TestAuthorizeRefusals(t *testing.T) {
 		require.Equal(t, "CreateConnectorAuthorization.OAuthNotOffered", c)
 	})
 
+	t.Run("a key file of the other mode: nobody is sent to install the app", func(t *testing.T) {
+		f := newConnectFixture(t)
+		require.NoError(t, os.WriteFile(f.connector.cfg.Test.KeyFile, []byte("rk_live_App"), 0o600))
+		_, err := f.connector.Authorize(t.Context(), f.cl, stripeConnector, false)
+		c, _ := apiCode(t, err)
+		require.Equal(t, "CreateConnectorAuthorization.OAuthNotOffered", c)
+		require.Empty(t, f.connections.states)
+	})
+
 	t.Run("an invalid name", func(t *testing.T) {
 		f := newConnectFixture(t)
 		_, err := f.connector.Authorize(t.Context(), f.cl, "Stripe!", false)
@@ -444,6 +453,23 @@ func TestExchangeFailures(t *testing.T) {
 		f.stripe.status = 0
 		_, err = f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
 		require.NoError(t, err)
+	})
+
+	t.Run("a key file of the other mode: unavailable before Stripe, the state stays usable", func(t *testing.T) {
+		f := newConnectFixture(t)
+		state := f.authorize(t)
+		require.NoError(t, os.WriteFile(f.connector.cfg.Test.KeyFile, []byte("rk_live_App"), 0o600))
+		_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+		c, _ := apiCode(t, err)
+		require.Equal(t, "ExchangeConnectorAuthorization.ProviderUnavailable", c)
+		require.Zero(t, f.stripe.exchanges, "the code is not sent with the wrong key")
+		for _, s := range f.connections.states {
+			require.Nil(t, s.UsedAt)
+		}
+
+		require.NoError(t, os.WriteFile(f.connector.cfg.Test.KeyFile, []byte("rk_test_App"), 0o600))
+		_, err = f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+		require.NoError(t, err, "the same code works once the key is put right")
 	})
 
 	t.Run("the app's key refused: unavailable, the state stays usable", func(t *testing.T) {

@@ -128,6 +128,11 @@ func (c *Connector) Authorize(ctx context.Context, cl caller.OrganizationCaller,
 	if !c.cfg.mode(livemode).offered() {
 		return Authorization{}, notOffered(opAuthorize)
 	}
+	// Nobody is sent to install the app for an exchange that cannot run.
+	if _, err := c.cfg.key(livemode); err != nil {
+		slog.ErrorContext(ctx, "stripe app: the key of the requested mode cannot be read", "livemode", livemode, "error", err)
+		return Authorization{}, notOffered(opAuthorize)
+	}
 	if err := underOperation(c.core().CheckActivation(ctx, cl, name), opAuthorize); err != nil {
 		return Authorization{}, err
 	}
