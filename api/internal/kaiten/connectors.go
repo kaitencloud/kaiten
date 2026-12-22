@@ -161,7 +161,7 @@ func (c Connectors) CheckActivation(
 		return err
 	}
 
-	return c.uc.Activate.Check(bindOrganization(ctx, cl), name)
+	return c.uc.Activate.CheckWithLimit(bindOrganization(ctx, cl), name)
 }
 
 // ActivateWithSettings activates the connector for settings the caller has
