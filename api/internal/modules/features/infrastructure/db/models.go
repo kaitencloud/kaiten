@@ -107,6 +107,7 @@ const (
 	FeatureHistoryKindTARGET          FeatureHistoryKind = "TARGET"
 	FeatureHistoryKindFLAGLINK        FeatureHistoryKind = "FLAG_LINK"
 	FeatureHistoryKindENTITLEMENTLINK FeatureHistoryKind = "ENTITLEMENT_LINK"
+	FeatureHistoryKindCARRIED         FeatureHistoryKind = "CARRIED"
 )
 
 func (e *FeatureHistoryKind) Scan(src interface{}) error {
