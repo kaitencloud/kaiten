@@ -81,6 +81,11 @@ type tokenVault interface {
 //   - A lost connection is a state: a refresh Stripe refuses, or a refreshed
 //     pair that cannot be saved, marks the record LOST, once, and every call
 //     after answers connection_lost without calling Stripe.
+//   - A pair Stripe issued is saved even when its caller leaves: once the
+//     refresh is sent, Stripe rotates the refresh token whatever happens to
+//     the caller, so the call, the save and a loss it records run on their
+//     own contexts, bounded by the timeout, still under the lock. A caller
+//     gone before the refresh is sent sends nothing.
 //   - A connection the settings no longer describe is forgotten: its tokens
 //     and its record are deleted when a key replaces it or the settings are
 //     deleted (CR-003 §6).
@@ -91,6 +96,9 @@ type Tokens struct {
 	api    oauthAPI
 	now    func() time.Time
 	sleep  func(time.Duration)
+	// timeout bounds each step a refresh finishes on its own context: the
+	// call to Stripe, the save of the pair, the record of a loss.
+	timeout time.Duration
 }
 
 var _ stripe.OAuthTokens = (*Tokens)(nil)
@@ -152,6 +160,17 @@ func (t *Tokens) active(ctx context.Context, organizationID uuid.UUID) (record, 
 	return rec, nil
 }
 
+// detached is ctx without its cancellation and deadline, bounded by the
+// timeout instead: what a refresh Stripe may already have answered must
+// finish on. It keeps ctx's values, the lock's transaction among them.
+func (t *Tokens) detached(ctx context.Context) (context.Context, context.CancelFunc) {
+	timeout := t.timeout
+	if timeout <= 0 {
+		timeout = defaultTimeout
+	}
+	return context.WithTimeout(context.WithoutCancel(ctx), timeout)
+}
+
 func (t *Tokens) fresh(set tokenSet) bool {
 	return set.AccessToken != "" && t.now().Add(refreshMargin).Before(set.AccessTokenExpiresAt)
 }
@@ -185,7 +204,16 @@ func (t *Tokens) refresh(ctx context.Context, organizationID uuid.UUID, rec reco
 			outcome = unavailable("app_key_unavailable")
 			return nil
 		}
-		issued, err := t.api.refresh(ctx, key, set.RefreshToken)
+		if ctx.Err() != nil {
+			// The caller left before anything was sent: nothing to finish.
+			outcome = unavailable("refresh_unavailable")
+			return nil
+		}
+		// From the send on, Stripe may rotate the pair whatever the caller
+		// does: the call, the save and a loss finish on their own contexts.
+		callCtx, cancelCall := t.detached(ctx)
+		issued, err := t.api.refresh(callCtx, key, set.RefreshToken)
+		cancelCall()
 		var refused *errRefused
 		var keyRefused *errKeyRefused
 		switch {
@@ -193,7 +221,7 @@ func (t *Tokens) refresh(ctx context.Context, organizationID uuid.UUID, rec reco
 			slog.WarnContext(ctx, "stripe app: Stripe refused the refresh; the connection is lost",
 				"organization_id", organizationID, "stripe_code", refused.code, "stripe_request_id", refused.requestID)
 			outcome = lost()
-			return t.ledger.MarkLost(ctx, organizationID, reasonRefreshRefused)
+			return t.markLost(ctx, organizationID, reasonRefreshRefused)
 		case errors.As(err, &keyRefused):
 			slog.ErrorContext(ctx, "stripe app: Stripe refused the app's key", "livemode", rec.Livemode, "error", keyRefused)
 			outcome = unavailable("app_key_refused")
@@ -204,18 +232,28 @@ func (t *Tokens) refresh(ctx context.Context, organizationID uuid.UUID, rec reco
 		}
 		next := tokenSet{AccessToken: issued.AccessToken, RefreshToken: issued.RefreshToken, AccessTokenExpiresAt: t.now().Add(accessTokenLifetime)}
 		token = next.AccessToken // usable for this call, saved or not
-		if err := t.save(ctx, organizationID, next); err != nil {
+		persistCtx, cancelPersist := t.detached(ctx)
+		err = t.save(persistCtx, organizationID, next)
+		cancelPersist()
+		if err != nil {
 			// The only refresh token that works is in this process, and
 			// goes with it.
 			slog.ErrorContext(ctx, "stripe app: a refreshed token could not be saved; the connection is lost",
 				"organization_id", organizationID, "error", err)
-			return t.ledger.MarkLost(ctx, organizationID, reasonTokenNotSaved)
+			return t.markLost(ctx, organizationID, reasonTokenNotSaved)
 		}
 		return nil
 	})
 	if err != nil {
 		if errors.Is(err, errLockTimeout) {
 			return "", unavailable("lock_timeout")
+		}
+		if ctx.Err() != nil {
+			// The caller left: a pair Stripe issued is saved already, and a
+			// loss recorded meanwhile rolls back with the transaction, to be
+			// found again by the next call.
+			slog.InfoContext(ctx, "stripe app: the caller left during the refresh", "organization_id", organizationID, "error", err)
+			return "", unavailable("refresh_unavailable")
 		}
 		slog.WarnContext(ctx, "stripe app: the refresh could not run", "organization_id", organizationID, "error", err)
 		return "", unavailable("refresh_unavailable")
@@ -224,6 +262,17 @@ func (t *Tokens) refresh(ctx context.Context, organizationID uuid.UUID, rec reco
 		return "", outcome
 	}
 	return token, nil
+}
+
+// markLost records a loss the refresh found once it was sent, on a context
+// of its own: neither the caller leaving nor a save that used up its time
+// keeps it from being written. It is written in the lock's transaction,
+// which still commits on the caller's context: a caller gone by then rolls
+// it back, and the next call finds the loss again at Stripe.
+func (t *Tokens) markLost(ctx context.Context, organizationID uuid.UUID, reason string) error {
+	lossCtx, cancel := t.detached(ctx)
+	defer cancel()
+	return t.ledger.MarkLost(lossCtx, organizationID, reason)
 }
 
 // save writes the pair, retrying while the lock is held.
