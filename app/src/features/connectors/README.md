@@ -40,7 +40,6 @@ app/src/features/connectors/
     ├── components/        # detail page, header, standing notice, settings card and fields, disconnect dialog, overview
     │   └── stories/       # stripe-connector.stories.tsx
     ├── hooks/             # useStripeConnector (save, disconnect)
-    ├── queries/           # stripeSettingsQueryOptions
     ├── schemas/           # the form of the connection, and its body
     └── utils/             # reading the stored settings, the mode of a key, what still routes to Stripe, where Stripe stands as a tile
 ```
@@ -171,4 +170,4 @@ The API keeps connector settings, and so the Attio key, in Vault. Locally it use
 
 ## Public API
 
-`index.ts` exports `ConnectorsPageContent`, `ConnectorsPageShell`, `AttioConnectorDetail`, `attioSettingsQueryOptions`, `connectorPageTitle`, `McpServerDetail`, `MCP_SERVER_ASSISTANT`, `StripeConnectorDetail` and `stripeSettingsQueryOptions`. Only the two route files import them, as `@/features/connectors`. `attioSettingsQueryOptions` is defined in the `crm-sync` domain and re-exported here.
+`index.ts` exports `ConnectorsPageContent`, `ConnectorsPageShell`, `AttioConnectorDetail`, `attioSettingsQueryOptions`, `connectorPageTitle`, `McpServerDetail`, `MCP_SERVER_ASSISTANT`, `StripeConnectorDetail` and `stripeSettingsQueryOptions`. Only the two route files import them, as `@/features/connectors`. `attioSettingsQueryOptions` is defined in the `crm-sync` domain and `stripeSettingsQueryOptions` in the `billing` domain (the invoice page reads it too, for the account of an OAuth connection), and both are re-exported here.

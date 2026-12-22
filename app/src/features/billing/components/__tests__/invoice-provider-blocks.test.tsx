@@ -1,8 +1,12 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
+import { HttpResponse } from 'msw/http';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import type { Invoice, Reconciliation } from '@/api-client';
 import { server } from '@/__tests__/msw-server';
-import { handleGetBillingCapabilities } from '@/api-client/msw.gen';
+import {
+  handleGetBillingCapabilities,
+  handleGetConnectorSettings,
+} from '@/api-client/msw.gen';
 import {
   renderWithClient,
   useBillingTexts,
@@ -622,12 +626,22 @@ describe('a mismatch on an invoice Stripe already holds as paid', () => {
       }),
       status: 'PAID',
     });
-  const serveStanding = (standing: 'connected' | 'connectedLive' | 'available') =>
+  const serveStanding = (
+    standing: 'appConnected' | 'connected' | 'connectedLive' | 'available',
+  ) =>
     server.use(
       handleGetBillingCapabilities({
         body: billingCapabilitiesProfiles.stackWithStripe(standing),
       }),
     );
+  const oauthSettings = (accountId: string) =>
+    handleGetConnectorSettings({
+      body: {
+        configured: true,
+        connector_name: 'kaiten.integration.billing.stripe',
+        settings: { connectionKind: 'OAUTH', livemode: false, stripeAccountId: accountId },
+      },
+    });
 
   it('explains that it is settled in Stripe by hand, and links to the invoice in the test dashboard', async () => {
     serveStanding('connected');
@@ -650,6 +664,48 @@ describe('a mismatch on an invoice Stripe already holds as paid', () => {
       'href',
       'https://dashboard.stripe.com/invoices/in_1Abc',
     );
+  });
+
+  it('opens the invoice in the account an OAuth connection reaches, since a login may reach several', async () => {
+    serveStanding('appConnected');
+    server.use(oauthSettings('acct_1Test'));
+    renderWithClient(<ReconciliationCard invoice={paid()} />);
+
+    expect(await screen.findByRole('link', { name: 'Open the invoice in Stripe' })).toHaveAttribute(
+      'href',
+      'https://dashboard.stripe.com/b/acct_1Test?destination=%2Ftest%2Finvoices%2Fin_1Abc',
+    );
+  });
+
+  it('opens it in the current account when the settings that name the account cannot be read', async () => {
+    serveStanding('appConnected');
+    server.use(
+      handleGetConnectorSettings(() =>
+        HttpResponse.json(
+          { code: 'Auth.MissingScope', detail: 'missing read:organizations', status: 403 },
+          { status: 403 },
+        ),
+      ),
+    );
+    renderWithClient(<ReconciliationCard invoice={paid()} />);
+
+    expect(await screen.findByRole('link', { name: 'Open the invoice in Stripe' })).toHaveAttribute(
+      'href',
+      'https://dashboard.stripe.com/test/invoices/in_1Abc',
+    );
+  });
+
+  it('does not read the settings of a connection made with a key, which name no account', async () => {
+    serveStanding('connected');
+    const read = vi.fn(() => HttpResponse.json({}, { status: 500 }));
+    server.use(handleGetConnectorSettings(read));
+    renderWithClient(<ReconciliationCard invoice={paid()} />);
+
+    expect(await screen.findByRole('link', { name: 'Open the invoice in Stripe' })).toHaveAttribute(
+      'href',
+      'https://dashboard.stripe.com/test/invoices/in_1Abc',
+    );
+    expect(read).not.toHaveBeenCalled();
   });
 
   it('falls back to the page Stripe hosts when the mode of the connection is not known, and only over https', async () => {

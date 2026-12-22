@@ -12,6 +12,10 @@ export {
 } from './use-billing-screen-offered';
 export { useBillingProvider } from './use-billing-provider';
 export { useBoundaryRetry } from './use-boundary-retry';
+export {
+  type StripeOAuthAccount,
+  useStripeOAuthAccount,
+} from './use-stripe-oauth-account';
 export { useDeletionRefusal } from './use-deletion-refusal';
 export { useGrantedScopes } from './use-granted-scopes';
 export { useLeaveRestrictedDialog } from './use-leave-restricted-dialog';
