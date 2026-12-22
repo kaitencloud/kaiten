@@ -33,8 +33,8 @@ type LinkedFeatureRowProps = {
 };
 
 // The name, what is said of it under it, and the action at the end of the row: the row of a license
-// in the card "Linked licenses" of an entitlement. The text fills a narrow card, and is no wider in
-// a card as wide as the page, so that the action stays close to the Feature it concerns.
+// in the card "Linked licenses" of an entitlement. The text takes the room the action leaves, so that
+// a problem told in it does too.
 function LinkedFeatureRow({
   action,
   children,
@@ -42,7 +42,7 @@ function LinkedFeatureRow({
 }: LinkedFeatureRowProps) {
   return (
     <li className="flex items-start gap-4" data-testid="linked-feature">
-      <div className="grid max-w-xs min-w-0 flex-1 gap-1">
+      <div className="grid min-w-0 flex-1 gap-1">
         <Link
           className="w-fit max-w-full min-w-0 text-sm font-medium break-words underline underline-offset-4"
           params={{ featureSlug: feature.slug }}
@@ -142,7 +142,7 @@ export function LinkedFeatures({
 
   return (
     <>
-      <ul className="grid gap-4" data-testid="linked-features" ref={list}>
+      <ul className="grid gap-3" data-testid="linked-features" ref={list}>
         {shown.map((feature) => (
           <LinkedFeatureRow
             action={action?.(feature)}

@@ -12,6 +12,7 @@ import {
 } from '@/domains/feature-catalog';
 import { DetailCard } from '@/functionals/detail-card';
 import { useKeepFocus } from '@/hooks/use-keep-focus';
+import { cn } from '@/lib/utils';
 import { FeatureFlagFeatureRole } from './feature-flag-feature-role';
 import { UnlinkFromFeatureDialog } from './unlink-from-feature-dialog';
 
@@ -113,7 +114,11 @@ function FeatureOfFlagCard({ flagId, flagSlug }: CardProps) {
         <div
           {...keepFocus}
           aria-label={t('Pages.FeatureFlags.Detail.Overview.feature.title')}
-          className="outline-none"
+          // The card is as wide as the page and holds one row: its action stays close to the name.
+          className={cn(
+            'outline-none',
+            linked.features.length > 0 && 'max-w-md',
+          )}
           role="group"
           tabIndex={-1}
         >

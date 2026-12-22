@@ -38,7 +38,10 @@ const listedLinks = (canvas: ReturnType<typeof within>) =>
  */
 const expectUnlinkOnRowOf = async (link: HTMLElement) => {
   const row = link.closest('li') as HTMLElement;
-  const name = link.getClientRects()[0] as DOMRect;
+  // The link is a box around all its lines: its text has a rectangle for each.
+  const text = document.createRange();
+  text.selectNodeContents(link);
+  const name = text.getClientRects()[0] as DOMRect;
   const unlink = within(row)
     .getByRole('button', { name: /^Unlink from / })
     .getBoundingClientRect();
@@ -59,6 +62,7 @@ const expectUnlinkOnRowOf = async (link: HTMLElement) => {
 const renderCard = (
   scopes: readonly string[] | null = null,
   combined = false,
+  maxWidth = 420,
 ) => (
   <StorybookRouter
     initialEntries={['/catalog/entitlements/seats']}
@@ -66,7 +70,7 @@ const renderCard = (
       client.setQueryData(grantedScopesQueryKey, scopes)
     }
   >
-    <div style={{ maxWidth: 420 }}>
+    <div style={{ maxWidth }}>
       <EntitlementDetailFeaturesCard
         combined={combined}
         entitlement={ENTITLEMENT}
@@ -196,6 +200,25 @@ export const UnlinkConfirmation: Story = {
   },
 };
 
+// Below the width where the overview has columns, the card is as wide as the page: "Unlink" is at the
+// end of the row, as what a license grants is in the card above.
+export const WideCard: Story = {
+  parameters: {
+    msw: { handlers: linkedFeaturesHandlers([CHECKOUT, REPORT_EXPORTS]) },
+  },
+  render: () => renderCard(null, false, 960),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('link', { name: 'New checkout' });
+
+    const list = canvas.getByTestId('linked-features').getBoundingClientRect();
+    await expect(list.width).toBeGreaterThan(600);
+    for (const unlink of canvas.getAllByRole('button', { name: /^Unlink from / })) {
+      await expect(unlink.getBoundingClientRect().right).toBeCloseTo(list.right, 0);
+    }
+  },
+};
+
 // A combined entitlement is never granted, so nothing is linked to it and nothing is asked.
 export const Combined: Story = {
   parameters: { msw: { handlers: linkedFeaturesHandlers([CHECKOUT]) } },
@@ -253,6 +276,7 @@ export const LongFeatureName: Story = {
     const link = await canvas.findByRole('link', { name: /A feature whose name/ });
     const row = link.closest('li') as HTMLElement;
 
+    await expectUnlinkOnRowOf(link);
     await expect(link.scrollWidth).toBeLessThanOrEqual(link.clientWidth);
     await expect(row.getBoundingClientRect().right).toBeLessThanOrEqual(
       card.getBoundingClientRect().right,
