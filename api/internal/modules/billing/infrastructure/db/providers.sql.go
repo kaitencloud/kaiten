@@ -582,26 +582,44 @@ WHERE i.id IN (SELECT q.id
                    OR (q.status = 'PUSHED' AND q.collection_method = 'CHARGE_AUTOMATICALLY'))
                  AND q.hold_reason IS NULL
                  AND q.next_push_at <= $2
+                 AND NOT EXISTS (SELECT 1
+                                 FROM organization_connector_oauth o
+                                 WHERE o.organization_id = q.organization_id
+                                   AND o.connector_name = ($4::text[])[array_position($5::text[], q.provider_kind::text)]
+                                   AND o.status = 'LOST')
                ORDER BY q.next_push_at
-               LIMIT $4 FOR UPDATE SKIP LOCKED)
+               LIMIT $6 FOR UPDATE SKIP LOCKED)
 RETURNING i.id
 `
 
 type ClaimPushBatchParams struct {
-	LeaseUntil pgtype.Timestamp `json:"lease_until"`
-	Now        pgtype.Timestamp `json:"now"`
-	Kinds      []string         `json:"kinds"`
-	Batch      int32            `json:"batch"`
+	LeaseUntil     pgtype.Timestamp `json:"lease_until"`
+	Now            pgtype.Timestamp `json:"now"`
+	Kinds          []string         `json:"kinds"`
+	ConnectorNames []string         `json:"connector_names"`
+	ConnectorKinds []string         `json:"connector_kinds"`
+	Batch          int32            `json:"batch"`
 }
 
 // Leases the next invoices to push: due, not held, oldest first, skipping the
 // ones another replica holds. The lease (next_push_at moved to lease_until)
 // keeps another pass off an invoice while this one pushes it.
+//
+// An organization whose OAuth connection to the provider's connector is LOST
+// (CR-003) is left out: its invoices wait, due, without taking the batch from
+// other organizations' at every pass, and the first pass after it connects
+// again claims them. connector_names and connector_kinds are aligned arrays,
+// the connector that activates each provider kind; a kind with none is
+// claimed as before. The record is the connector's, read whatever the
+// connection's kind: the token store deletes it once a key replaces the
+// connection or its settings are deleted.
 func (q *Queries) ClaimPushBatch(ctx context.Context, arg ClaimPushBatchParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, claimPushBatch,
 		arg.LeaseUntil,
 		arg.Now,
 		arg.Kinds,
+		arg.ConnectorNames,
+		arg.ConnectorKinds,
 		arg.Batch,
 	)
 	if err != nil {
@@ -1866,10 +1884,11 @@ type ReleasePushLeaseParams struct {
 	ID  uuid.UUID        `json:"id"`
 }
 
-// A push that waits for the organization to connect its provider again
-// (CR-003): the pass gives the invoice back to the queue, due at once, so
-// that the first pass after the connection is back pushes it. No attempt is
-// counted and nothing else changes. Only an invoice still in the queue.
+// A push that found the organization's connection lost after the claim
+// (CR-003; the claim leaves out the ones lost before): the pass gives the
+// invoice back to the queue, due at once, so that the first pass after the
+// connection is back pushes it. No attempt is counted and nothing else
+// changes. Only an invoice still in the queue.
 func (q *Queries) ReleasePushLease(ctx context.Context, arg ReleasePushLeaseParams) error {
 	_, err := q.db.Exec(ctx, releasePushLease, arg.Now, arg.ID)
 	return err

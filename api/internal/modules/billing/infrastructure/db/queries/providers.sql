@@ -2,6 +2,15 @@
 -- Leases the next invoices to push: due, not held, oldest first, skipping the
 -- ones another replica holds. The lease (next_push_at moved to lease_until)
 -- keeps another pass off an invoice while this one pushes it.
+--
+-- An organization whose OAuth connection to the provider's connector is LOST
+-- (CR-003) is left out: its invoices wait, due, without taking the batch from
+-- other organizations' at every pass, and the first pass after it connects
+-- again claims them. connector_names and connector_kinds are aligned arrays,
+-- the connector that activates each provider kind; a kind with none is
+-- claimed as before. The record is the connector's, read whatever the
+-- connection's kind: the token store deletes it once a key replaces the
+-- connection or its settings are deleted.
 UPDATE instance_invoice i
 SET next_push_at = sqlc.arg(lease_until),
     updated_at   = sqlc.arg(now)
@@ -15,16 +24,22 @@ WHERE i.id IN (SELECT q.id
                    OR (q.status = 'PUSHED' AND q.collection_method = 'CHARGE_AUTOMATICALLY'))
                  AND q.hold_reason IS NULL
                  AND q.next_push_at <= sqlc.arg(now)
+                 AND NOT EXISTS (SELECT 1
+                                 FROM organization_connector_oauth o
+                                 WHERE o.organization_id = q.organization_id
+                                   AND o.connector_name = (sqlc.arg(connector_names)::text[])[array_position(sqlc.arg(connector_kinds)::text[], q.provider_kind::text)]
+                                   AND o.status = 'LOST')
                ORDER BY q.next_push_at
                LIMIT sqlc.arg(batch) FOR UPDATE SKIP LOCKED)
 RETURNING i.id;
 
 
 -- name: ReleasePushLease :exec
--- A push that waits for the organization to connect its provider again
--- (CR-003): the pass gives the invoice back to the queue, due at once, so
--- that the first pass after the connection is back pushes it. No attempt is
--- counted and nothing else changes. Only an invoice still in the queue.
+-- A push that found the organization's connection lost after the claim
+-- (CR-003; the claim leaves out the ones lost before): the pass gives the
+-- invoice back to the queue, due at once, so that the first pass after the
+-- connection is back pushes it. No attempt is counted and nothing else
+-- changes. Only an invoice still in the queue.
 UPDATE instance_invoice
 SET next_push_at = sqlc.arg(now),
     updated_at   = sqlc.arg(now)

@@ -105,8 +105,13 @@ func (p *Pusher) Pass(ctx context.Context) (pushed int, err error) {
 	if err != nil {
 		return 0, err
 	}
+	// An organization whose connection is lost is left out of the batch
+	// (CR-003): it would come back due at every pass and take the batch
+	// from the others.
+	names, connectorKinds := p.connectorBindings()
 	ids, err := q.ClaimPushBatch(ctx, db.ClaimPushBatchParams{
 		LeaseUntil: invoices.Timestamp(now.Add(lease)), Now: invoices.Timestamp(now), Kinds: kinds,
+		ConnectorNames: names, ConnectorKinds: connectorKinds,
 		Batch: int32(p.cfg.BatchSize), //nolint:gosec // bounded by the configuration
 	})
 	if err != nil {
@@ -123,8 +128,9 @@ func (p *Pusher) Pass(ctx context.Context) (pushed int, err error) {
 			return err
 		})
 		if lost {
-			// Due again at once: each pass looks again, without calling the
-			// provider, and the first one after a new connection pushes it.
+			// Lost after the claim: due again at once. The next pass leaves
+			// it out while the connection is lost, and the first one after
+			// a new connection pushes it.
 			if err := q.ReleasePushLease(ctx, db.ReleasePushLeaseParams{Now: invoices.Timestamp(now), ID: id}); err != nil {
 				slog.WarnContext(ctx, "invoice push lease could not be released", "invoice_id", id, "error", err)
 			}
@@ -138,6 +144,18 @@ func (p *Pusher) Pass(ctx context.Context) (pushed int, err error) {
 		pushed++
 	}
 	return pushed, nil
+}
+
+// connectorBindings are the connector that activates each provider, as two
+// aligned arrays, empty when the registry names none.
+func (p *Pusher) connectorBindings() (names, kinds []string) {
+	names, kinds = []string{}, []string{}
+	if namer, ok := p.deps.Providers.(provider.ConnectorNamer); ok {
+		for kind, name := range namer.Connectors() {
+			names, kinds = append(names, name), append(kinds, string(kind))
+		}
+	}
+	return names, kinds
 }
 
 // pushingKinds are the providers this deployment knows that push invoices:
