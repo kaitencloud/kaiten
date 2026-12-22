@@ -71,8 +71,24 @@ export const OneFeature: Story = {
     await expect(
       await canvas.findByRole('button', { description: 'Edit the role of Checkout gate' }),
     ).toHaveTextContent('Rollout');
-    await expect(canvas.getByRole('button', { name: 'Unlink from New checkout' })).toBeVisible();
+    const unlink = canvas.getByRole('button', { name: 'Unlink from New checkout' });
+    await expect(unlink).toBeVisible();
     await expect(canvas.queryByRole('link', { name: 'Link to a feature' })).toBeNull();
+
+    // One group in a card as wide as the page: the role is on the line of the stage, and "Unlink"
+    // on the line of the name, close to it.
+    const row = link.closest('li') as HTMLElement;
+    const stage = (row.querySelector('[data-stage]') as HTMLElement).getBoundingClientRect();
+    const role = canvas
+      .getByRole('button', { description: 'Edit the role of Checkout gate' })
+      .getBoundingClientRect();
+    await expect(role.top).toBeLessThan(stage.bottom);
+    await expect(role.bottom).toBeGreaterThan(stage.top);
+    const name = link.getBoundingClientRect();
+    const action = unlink.getBoundingClientRect();
+    await expect(action.top + action.height / 2).toBeGreaterThan(name.top);
+    await expect(action.top + action.height / 2).toBeLessThan(name.bottom);
+    await expect(action.right - name.left).toBeLessThan(480);
   },
 };
 
@@ -220,7 +236,7 @@ export const SessionWithoutFeatures: Story = {
   },
 };
 
-// A long name wraps inside its row and keeps the stage beside it, within the card.
+// A long name wraps inside its row, with its stage under it, within the card.
 export const LongFeatureName: Story = {
   parameters: { msw: { handlers: servedHandlers([LONG_NAME_FEATURE], null) } },
   render: () => (

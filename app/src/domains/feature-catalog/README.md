@@ -43,10 +43,11 @@ shows a Feature or one of its links is built against.
   never retried; it answers `needsScope`, `loading`, `failed` or `ready`. `LinkedFeatures`
   draws that read: a skeleton, one sentence for a session that may not list Features, the
   problem with a way to ask again, the sentence of the page when there is none, and the list,
-  each Feature by its name as a link to its page with the badge of its stage. Given a
+  each Feature by its name as a link to its page, with the badge of its stage under it. Given a
   `previewSize` it folds the rest behind "Show n more", which hands the focus to the first
-  Feature it adds. It writes nothing itself: what a screen does to a link it hands on as
-  `children`, drawn under each Feature. `ReadProblem` and `ReadProblemAlert` say a refusal of
+  Feature it adds. It writes nothing itself: a screen that manages the links hands on the
+  `action` drawn on the line of each name, and as `children` what a row says of the link beside
+  the stage. `ReadProblem` and `ReadProblemAlert` say a refusal of
   a read in the API's words, and are what the cards of the Feature's own links use too.
 - **The link of a Feature to one flag**: `useFlagLinkOfFeature(featureSlug, flag)`, for the
   page of the flag. The role of a link is not on the Feature, so it is read from the links of

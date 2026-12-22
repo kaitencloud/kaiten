@@ -134,7 +134,7 @@ describe('the card of the Feature a flag serves', () => {
     expect(asked).toEqual([]);
   });
 
-  it('lets a long name wrap, with its stage beside it', async () => {
+  it('lets a long name wrap, with its stage whole', async () => {
     const long = buildFeature({
       name: `${'Unbroken'.repeat(30)} checkout`,
       slug: 'long',

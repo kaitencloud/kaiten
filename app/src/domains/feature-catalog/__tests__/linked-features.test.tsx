@@ -64,25 +64,30 @@ function renderLinked(
 }
 
 describe('the Features linked to a flag or an entitlement', () => {
-  it('draws under each Feature what a screen that manages the link hands on', async () => {
+  it('draws in the row of each Feature what a screen that manages the link hands on: what it says of the link, then its action', async () => {
     serve([CHECKOUT, EXPORTS]);
     renderWithScopes(
       <LinkedFeatures
+        action={(feature) => (
+          <button type="button">Unlink {feature.name}</button>
+        )}
         emptyText={EMPTY}
         filter={{ flag: 'checkout-gate' }}
         needsScopeText={NEEDS_SCOPE}
       >
-        {(feature) => <button type="button">Unlink {feature.name}</button>}
+        {(feature) => <button type="button">Role of {feature.name}</button>}
       </LinkedFeatures>,
     );
 
-    const link = await screen.findByRole('link', { name: 'Report exports' });
-    expect(
-      within(link.closest('li') as HTMLElement).getByRole('button', {
-        name: 'Unlink Report exports',
-      }),
-    ).toBeVisible();
-    expect(screen.getAllByRole('button')).toHaveLength(2);
+    for (const { name } of [CHECKOUT, EXPORTS]) {
+      const link = await screen.findByRole('link', { name });
+      const row = within(link.closest('li') as HTMLElement);
+      // The order a keyboard goes through them.
+      expect(
+        row.getAllByRole('button').map((button) => button.textContent),
+      ).toEqual([`Role of ${name}`, `Unlink ${name}`]);
+    }
+    expect(screen.getAllByRole('button')).toHaveLength(4);
   });
 
   it('names a Feature as a link to its page, with the badge of its stage', async () => {
@@ -228,7 +233,7 @@ describe('the Features linked to a flag or an entitlement', () => {
     ).toBeVisible();
   });
 
-  it('lets a long name wrap inside its row and keeps the stage beside it', async () => {
+  it('lets a long name wrap inside its row and keeps the stage whole', async () => {
     const long = buildFeature({
       name: `${'Extraordinarily'.repeat(12)} checkout`,
       slug: 'long-name',

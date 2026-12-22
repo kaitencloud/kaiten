@@ -9,10 +9,9 @@ import { FeatureStageBadge } from './feature-stage-badge';
 import { ReadProblem } from './read-problem';
 
 type LinkedFeaturesProps = {
-  /**
-   * What a row carries under the name of its Feature, for a screen that manages the link: its
-   * role, the action that ends it. A card that only shows leaves it out.
-   */
+  /** The action of a row, at its end: what ends the link, for a screen that manages it. */
+  action?: (feature: Feature) => ReactNode;
+  /** What a row says of the link beside the stage of its Feature, such as its role. */
   children?: (feature: Feature) => ReactNode;
   /** What is said when the object is linked to no Feature. */
   emptyText: string;
@@ -28,24 +27,36 @@ type LinkedFeaturesProps = {
 };
 
 type LinkedFeatureRowProps = {
+  action?: ReactNode;
   children?: ReactNode;
   feature: Feature;
 };
 
-function LinkedFeatureRow({ children, feature }: LinkedFeatureRowProps) {
+// The name, what is said of it under it, and the action at the end of the row: the row of a license
+// in the card "Linked licenses" of an entitlement. The text fills a narrow card, and is no wider in
+// a card as wide as the page, so that the action stays close to the Feature it concerns.
+function LinkedFeatureRow({
+  action,
+  children,
+  feature,
+}: LinkedFeatureRowProps) {
   return (
-    <li className="grid gap-3" data-testid="linked-feature">
-      <div className="flex items-start justify-between gap-4">
+    <li className="flex items-start gap-4" data-testid="linked-feature">
+      <div className="grid max-w-xs min-w-0 flex-1 gap-1">
         <Link
-          className="min-w-0 text-sm font-medium break-words hover:underline"
+          className="w-fit max-w-full min-w-0 text-sm font-medium break-words hover:underline"
           params={{ featureSlug: feature.slug }}
           to="/catalog/features/$featureSlug"
         >
           {feature.name}
         </Link>
-        <FeatureStageBadge className="shrink-0" stage={feature.stage} />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+          <FeatureStageBadge className="shrink-0" stage={feature.stage} />
+          {children}
+        </div>
       </div>
-      {children}
+      {/* The button is taller than the line of the name: it is drawn on that line. */}
+      {action ? <div className="-mt-1.5 shrink-0">{action}</div> : null}
     </li>
   );
 }
@@ -55,11 +66,13 @@ function LinkedFeatureRow({ children, feature }: LinkedFeatureRowProps) {
  * with the badge of its stage. It reads them itself and draws what the read is in: a skeleton
  * while it waits, a sentence when the session may not list Features, the problem with a way to ask
  * again when the read fails, the sentence of the page when there is none, and the list. The page
- * that holds it stays whole whatever the read does. It writes nothing itself: what a screen does to
- * a link it hands on as `children`, drawn under each Feature. When the list is folded, "Show n more" unfolds it and gives the focus
- * to the first Feature it adds.
+ * that holds it stays whole whatever the read does. It writes nothing itself: a screen that manages
+ * the links hands on the `action` at the end of each row, and as `children` what the row says of the
+ * link beside the stage. When the list is folded, "Show n more" unfolds it and gives the focus to the
+ * first Feature it adds.
  */
 export function LinkedFeatures({
+  action,
   children,
   emptyText,
   filter,
@@ -129,9 +142,13 @@ export function LinkedFeatures({
 
   return (
     <>
-      <ul className="grid gap-3" data-testid="linked-features" ref={list}>
+      <ul className="grid gap-4" data-testid="linked-features" ref={list}>
         {shown.map((feature) => (
-          <LinkedFeatureRow feature={feature} key={feature.id}>
+          <LinkedFeatureRow
+            action={action?.(feature)}
+            feature={feature}
+            key={feature.id}
+          >
             {children?.(feature)}
           </LinkedFeatureRow>
         ))}

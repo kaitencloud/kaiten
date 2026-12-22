@@ -79,17 +79,14 @@ function LinkedFeaturesCard({ slug }: { slug: string }) {
   // An entitlement may be linked to several Features, so another is always offered.
   const offersLink = access.allowed && linked.state === 'ready';
 
-  // Drawn close under its Feature: with several listed, the action has to read as that row's.
   const unlinkAction = (feature: Feature) => (
-    <div className="-mt-2">
-      <UnlinkLinkButton
-        ariaLabel={t('Pages.Entitlements.Detail.Overview.features.unlinkAria', {
-          name: nameOf(feature),
-        })}
-        label={t('Pages.Entitlements.Detail.Overview.features.unlink')}
-        onUnlink={() => setUnlinking({ feature, name: nameOf(feature) })}
-      />
-    </div>
+    <UnlinkLinkButton
+      ariaLabel={t('Pages.Entitlements.Detail.Overview.features.unlinkAria', {
+        name: nameOf(feature),
+      })}
+      label={t('Pages.Entitlements.Detail.Overview.features.unlink')}
+      onUnlink={() => setUnlinking({ feature, name: nameOf(feature) })}
+    />
   );
 
   return (
@@ -125,15 +122,14 @@ function LinkedFeaturesCard({ slug }: { slug: string }) {
           tabIndex={-1}
         >
           <LinkedFeatures
+            action={access.allowed ? unlinkAction : undefined}
             emptyText={t('Pages.Entitlements.Detail.Overview.features.empty')}
             filter={{ entitlement: slug }}
             needsScopeText={t(
               'Pages.Entitlements.Detail.Overview.features.needsScope',
             )}
             previewSize={PREVIEW_SIZE}
-          >
-            {access.allowed ? unlinkAction : undefined}
-          </LinkedFeatures>
+          />
         </div>
       </DetailCard.Content>
       {unlinking ? (

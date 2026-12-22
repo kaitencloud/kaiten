@@ -175,7 +175,7 @@ describe('the card of the Features of an entitlement', () => {
     expect(asked).toEqual([]);
   });
 
-  it('lets a long name wrap, with its stage beside it', async () => {
+  it('lets a long name wrap, with its stage whole', async () => {
     serveLinkedFeatures([
       buildFeature({
         name: `${'Unbroken'.repeat(30)} export`,

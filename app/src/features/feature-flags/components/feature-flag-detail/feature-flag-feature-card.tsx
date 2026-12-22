@@ -6,12 +6,13 @@ import type { Feature, FeatureFlag } from '@/api-client';
 import { Button } from '@/components/ui/button';
 import {
   LinkedFeatures,
+  UnlinkLinkButton,
   useFeatureWriteAccess,
   useLinkedFeatures,
 } from '@/domains/feature-catalog';
 import { DetailCard } from '@/functionals/detail-card';
 import { useKeepFocus } from '@/hooks/use-keep-focus';
-import { FeatureFlagFeatureLink } from './feature-flag-feature-link';
+import { FeatureFlagFeatureRole } from './feature-flag-feature-role';
 import { UnlinkFromFeatureDialog } from './unlink-from-feature-dialog';
 
 type FeatureFlagFeatureCardProps = {
@@ -64,6 +65,16 @@ function FeatureOfFlagCard({ flagId, flagSlug }: CardProps) {
   const offersLink =
     access.allowed && linked.state === 'ready' && linked.features.length === 0;
 
+  const unlinkAction = (feature: Feature) => (
+    <UnlinkLinkButton
+      ariaLabel={t('Pages.FeatureFlags.Detail.Overview.feature.unlinkAria', {
+        name: feature.name,
+      })}
+      label={t('Pages.FeatureFlags.Detail.Overview.feature.unlink')}
+      onUnlink={() => setUnlinking(feature)}
+    />
+  );
+
   return (
     <DetailCard>
       {/* The card is narrow on a phone and the action's words are long in some languages: the
@@ -107,6 +118,7 @@ function FeatureOfFlagCard({ flagId, flagSlug }: CardProps) {
           tabIndex={-1}
         >
           <LinkedFeatures
+            action={access.allowed ? unlinkAction : undefined}
             emptyText={t('Pages.FeatureFlags.Detail.Overview.feature.empty')}
             filter={{ flag: flagSlug }}
             needsScopeText={t(
@@ -114,10 +126,9 @@ function FeatureOfFlagCard({ flagId, flagSlug }: CardProps) {
             )}
           >
             {(feature) => (
-              <FeatureFlagFeatureLink
+              <FeatureFlagFeatureRole
                 feature={feature}
                 flagId={flagId}
-                onUnlink={setUnlinking}
                 readOnly={!access.allowed}
               />
             )}

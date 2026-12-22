@@ -32,6 +32,29 @@ const ENTITLEMENT = buildEntitlement({ name: 'Seats', slug: 'seats' });
 const listedLinks = (canvas: ReturnType<typeof within>) =>
   within(canvas.getByTestId('linked-features')).getAllByRole('link');
 
+/**
+ * "Unlink" is on the row of its Feature: its middle is on the first line of the name, and it ends
+ * before the row below it starts.
+ */
+const expectUnlinkOnRowOf = async (link: HTMLElement) => {
+  const row = link.closest('li') as HTMLElement;
+  const name = link.getClientRects()[0] as DOMRect;
+  const unlink = within(row)
+    .getByRole('button', { name: /^Unlink from / })
+    .getBoundingClientRect();
+  const middle = unlink.top + unlink.height / 2;
+
+  await expect(middle).toBeGreaterThan(name.top);
+  await expect(middle).toBeLessThan(name.bottom);
+  await expect(unlink.left).toBeGreaterThan(name.right);
+  const next = row.nextElementSibling;
+  if (next) {
+    await expect(unlink.bottom).toBeLessThanOrEqual(
+      next.getBoundingClientRect().top,
+    );
+  }
+};
+
 // The card takes the third column of the overview, beside the long General card.
 const renderCard = (
   scopes: readonly string[] | null = null,
@@ -117,6 +140,9 @@ export const MoreThanFive: Story = {
     await expect(listedLinks(canvas)).toHaveLength(5);
     await userEvent.click(canvas.getByRole('button', { name: 'Show 3 more features' }));
     await expect(listedLinks(canvas)).toHaveLength(8);
+    for (const link of listedLinks(canvas)) {
+      await expectUnlinkOnRowOf(link);
+    }
   },
 };
 
@@ -215,7 +241,7 @@ export const SessionWithoutFeatures: Story = {
   },
 };
 
-// A long name wraps inside its row and keeps the stage beside it, within the card.
+// A long name wraps inside its row, with its stage under it, within the card.
 export const LongFeatureName: Story = {
   parameters: { msw: { handlers: linkedFeaturesHandlers([LONG_NAME_FEATURE]) } },
   render: () => renderCard(),

@@ -34,7 +34,7 @@ export const LEGACY_IMPORTER = buildFeature({
   stage: 'DEPRECATED',
 });
 
-/** A name too long for the card: it wraps inside the row, with its stage beside it. */
+/** A name too long for the card: it wraps inside the row, with its stage under it. */
 export const LONG_NAME_FEATURE = buildFeature({
   name: 'A feature whose name is so long that it has to wrap inside its row rather than push the stage out of the card of a phone',
   slug: 'a-feature-whose-name-is-so-long',
