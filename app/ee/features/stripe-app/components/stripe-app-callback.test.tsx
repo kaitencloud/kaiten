@@ -329,6 +329,16 @@ describe('an app installed and not connected', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
+  it('connects again after a failure of Kaiten’s own, which spends the state once Stripe took the code', async () => {
+    api.exchangeStripeAppAuthorization.mockRejectedValue(
+      refused(500, 'INTERNAL', 'An unexpected error occurred'),
+    );
+    renderCallback(AUTHORIZED);
+
+    expect(await connectAgain()).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
   it('shows a refusal of the new authorization in the card', async () => {
     api.createStripeAppAuthorization.mockRejectedValue(
       refused(

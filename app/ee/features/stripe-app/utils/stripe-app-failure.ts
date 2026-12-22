@@ -49,8 +49,10 @@ const RETRY_SAME_CODE: ReadonlySet<string> = new Set([
  * What the callback offers after a failed exchange:
  * - `retry`: send the same code again, which can work;
  * - `connectAgain`: start a new authorization, for a failure only a new code mends, or
- *   one whose answer never came (a gateway's 5xx, the network), when the code may have
- *   been used;
+ *   one the API names no remedy for: a server failure (Kaiten's own 500, which once
+ *   Stripe accepted the code spends the state all the same, or a gateway's 5xx) or an
+ *   answer that never came (the network), when the code may have been used. A new
+ *   authorization is always safe: Stripe answers it with a new code;
  * - `uninstall`: nothing Kaiten can do, and the app stays installed in that account;
  * - `none`: nothing to offer but the way back.
  */
@@ -58,17 +60,16 @@ export type StripeAppRemedy = 'connectAgain' | 'none' | 'retry' | 'uninstall';
 
 export function stripeAppRemedy(error: unknown): StripeAppRemedy {
   const code = getProblemCode(error);
-  if (code === undefined) {
-    const { status } = handleBillingProblem(error);
-
-    return status === undefined || status >= 500 ? 'connectAgain' : 'none';
-  }
-  if (RETRY_SAME_CODE.has(code)) {
+  if (code !== undefined && RETRY_SAME_CODE.has(code)) {
     return 'retry';
   }
-  if (CONNECT_AGAIN.has(code)) {
+  if (code !== undefined && CONNECT_AGAIN.has(code)) {
     return 'connectAgain';
   }
+  if (code !== undefined && REFUSED_AFTER_INSTALL.has(code)) {
+    return 'uninstall';
+  }
+  const { status } = handleBillingProblem(error);
 
-  return REFUSED_AFTER_INSTALL.has(code) ? 'uninstall' : 'none';
+  return status === undefined || status >= 500 ? 'connectAgain' : 'none';
 }
