@@ -3,9 +3,17 @@
 //
 // Core knows the connection's kind, reads its record and asks for its access
 // token through stripe.Options.OAuth. This package holds what only the Cloud
-// edition may: the app's install links and the publishing account's keys,
-// the token store that refreshes the access token under a lock, and, later,
-// the authorization and the exchange.
+// edition may:
+//
+//   - config.go: the app's install links and the publishing account's keys;
+//   - connect.go: the authorization, which sends the user to Stripe with a
+//     single-use state, and the exchange of the code Stripe sends back;
+//   - routes.go: the two tenant routes that serve them;
+//   - tokens.go and store.go: the token store, which refreshes the access
+//     token under a lock and marks a connection lost.
+//
+// The console's side is app/ee/features/stripe-app: the connect card, the
+// reconnect action and the callback.
 package stripeapp
 
 import (
@@ -50,9 +58,11 @@ var allowedRedirectURIs = []string{
 
 // Mode is one of the app's two install links and keys.
 type Mode struct {
-	// InstallURL is the link from the app's page in the Stripe Dashboard
-	// (Settings for live, External test for test mode), to which the
-	// authorization adds redirect_uri and state.
+	// InstallURL is the mode's link from the app's page in the Stripe
+	// Dashboard, to which the authorization adds redirect_uri and state: the
+	// External test link on every deployment, app.kaiten.sh included, until
+	// the app is published; then the public link of its Settings tab
+	// (api/ee/stripe-app/README.md).
 	InstallURL string
 	// KeyFile holds the publishing account's restricted key of this mode,
 	// with only "Connect OAuth: write". Read at each use, so a rotated

@@ -4,9 +4,16 @@ The app Stripe users install to connect their account to Kaiten Cloud (CR-003,
 kaitencloud/brain#130). It has no Dashboard interface and runs no code: it
 declares how Kaiten reaches an account (`stripe_api_access_type: oauth`),
 what Kaiten may do there, and where Stripe sends the user back. Everything
-that runs is in Kaiten: the token store in `api/ee/internal/stripeapp`, and,
-next, the authorization and exchange routes and the console's "Connect
-Stripe".
+that runs is in Kaiten:
+
+- `api/ee/internal/stripeapp`: the two tenant routes
+  (`POST /api/connectors/{connectorName}/oauth/authorization` and
+  `.../oauth/exchange`, `routes.go`), the authorization and the exchange
+  (`connect.go`), and the token store that refreshes the access token
+  (`tokens.go`, `store.go`).
+- `app/ee/features/stripe-app`: the console's connect card, the reconnect
+  action of a lost connection, and the callback where Stripe sends the user
+  back (`app/ee/README.md`).
 
 | File | What it is |
 | --- | --- |
@@ -70,7 +77,22 @@ both install links share one list.
   version and a new review. A deployment that never configures the app
   leaves its entry unused, which costs nothing.
 
-## Open until the external test
+## Install links
+
+Each mode has an install link, `KAITEN_EE_STRIPE_APP_INSTALL_URL_LIVE` and
+`KAITEN_EE_STRIPE_APP_INSTALL_URL_TEST`, to which the authorization adds
+`redirect_uri` and `state`.
+
+- **Until publication**, every deployment, `app.kaiten.sh` included, runs on
+  the links of the app's **External test** tab.
+- **Once published**, the links are the public ones of the app's
+  **Settings** tab (`https://marketplace.stripe.com/oauth/v2/authorize?client_id=…`).
+  Stripe does not take the External test link for a published app, and the
+  public link opens to nobody but its reviewers before publication. The
+  switch is a change of `KAITEN_EE_STRIPE_APP_INSTALL_URL_*` on each
+  deployment, with no new app version (see [Publishing](#publishing)).
+
+## External test (done 2026-12-22)
 
 Version 0.1.0 was uploaded on 2026-12-16 from Kaiten's live account. That
 upload registered the id `sh.kaiten.billing-connector`, and gave the app an
@@ -80,10 +102,77 @@ App ids are global across Stripe. Editing the manifest's `id` changes
 nothing now: `stripe apps update-public-id` does, at most five times, and
 an id once used stays reserved.
 
-Check 1 of CR-003 §14 settles the rest:
+The external test, on `npd.kaiten.cloud`, established:
 
-- **Whether a write permission implies its read.** Stripe's reference does
-  not say. Check 1 runs every call the adapter makes on an access token;
-  a refused read adds its `_read` permission here.
-- **`customer_portal_write`** is described as the portal's settings. Check 1
-  also tells whether it covers creating a portal session.
+- **The access token is a restricted key** (`rk_test_…`, `rk_live_…`), and
+  every call the adapter makes works on it with the manifest's permissions
+  as they are: no `_read` permission to add, and `customer_portal_write`
+  covers the portal session.
+- **Connecting again works.** Authorizing an account that already installed
+  the app answers a new code. The console's Connect again relies on it.
+- **Lifetimes.** Stripe's code lives five minutes; Kaiten's state, ten. A code
+  exchanged after five minutes is refused (`CodeRejected`), though its state
+  still holds.
+- **The state first.** The callback's exchange checks the state before it
+  calls Stripe: a code with a state Kaiten does not hold never reaches
+  Stripe (`StateInvalid`).
+- **A decline** sends the user back with `error=access_denied` and no code.
+
+Still open: checks 3 to 6 and 8 of CR-003 §14 (revocation and uninstall,
+the previous access token after a refresh, a rotated refresh token, two
+organizations on one account, the account id across modes).
+
+## Publishing
+
+Stripe's guide is docs.stripe.com/stripe-apps/publish-app, and its rules for
+new versions docs.stripe.com/stripe-apps/versions-and-releases. For this app:
+
+1. **Upload the version to publish** from the live account
+   (`stripe apps upload --live`, see [Uploading](#uploading)), with
+   `distribution_type: public`, which the manifest already has, and select
+   that version on the Dashboard's **Apps** page.
+2. **Write the listing** on that page. The name is the manifest's
+   (`Kaiten`: a listing's name may not say "Stripe" or "app"), the icon the
+   manifest's. The testing instructions walk through Connect with Stripe,
+   Connect again and a lost connection, with the credentials of a test
+   account (never a live one, and no second factor). The install link the
+   listing gives is the public one of the **Settings** tab, never the
+   External test one.
+3. **Submit it for review.** Stripe answers by e-mail within about four
+   business days, with an approval or comments to address and submit again.
+4. **Publish.** Once approved, **Review and publish** on the **Apps** page,
+   then **Publish**. Any later change to the app or the listing is a new
+   submission and a new review.
+5. **Switch the install links**, npd first: set
+   `KAITEN_EE_STRIPE_APP_INSTALL_URL_*` to the Settings links on
+   `npd.kaiten.cloud`, connect, reconnect and decline there, then do the same
+   on the production deployments.
+
+## After publication
+
+- **Versions are fixed forward.** A published build is neither edited nor
+  rolled back. A fix is a new `version` in the manifest, uploaded, built
+  ("Create new build" on the app's page) and reviewed; once approved, every
+  installed account moves to it. A version uploaded after the active one is
+  the only one that can be built.
+- **A permission change needs every account's consent again.** A build with
+  other permissions asks each installed account to re-authorize the app, and
+  Stripe answers a call that needs a permission not yet granted with an
+  invalid request error. So the Kaiten code that works with both the old and
+  the new set ships first, then the build; the code for the old set goes
+  once the accounts have re-authorized. `manifest_test.go` holds the
+  permissions to the adapter's calls.
+- **A redirect URI is a new version too**, and `allowedRedirectURIs` in
+  `internal/stripeapp/config.go` changes with it (see
+  [Redirect URIs](#redirect-uris)).
+- **Removal needs notice.** Taking the app or a version off the Marketplace
+  goes through Stripe (App Marketplace Agreement, "Removals"), and the
+  installed accounts are told beforehand: once the app is gone, Stripe
+  refuses its refreshes, and their connections are lost.
+- **Rotating a publishing key.** Each mode's restricted key, with only
+  "Connect OAuth: write", is the file `KAITEN_EE_STRIPE_APP_KEY_LIVE_FILE` or
+  `KAITEN_EE_STRIPE_APP_KEY_TEST_FILE` names, read at each exchange and
+  refresh: create the new key in the publishing account, replace the secret
+  the file is mounted from, check an exchange or a refresh on that
+  deployment once the mount shows it, then roll the old key in Stripe. No
+  restart is needed.
