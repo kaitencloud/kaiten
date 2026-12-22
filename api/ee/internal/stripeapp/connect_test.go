@@ -444,10 +444,11 @@ func TestExchangeFailures(t *testing.T) {
 		"the credential check: a scope missing": {code: "ac_1", mutate: func(f *connectFixture) {
 			f.core.verifyErr = kaitenerrors.Forbidden("Auth.InsufficientScope", "x")
 		}, want: "Auth.InsufficientScope", status: 403},
-		"an account in use":           {code: "ac_1", mutate: func(f *connectFixture) { f.connections.others["acct_1"] = true }, want: "ExchangeConnectorAuthorization.AccountInUse", status: 409},
-		"vault refuses the settings":  {code: "ac_1", mutate: func(f *connectFixture) { f.settings.failWrite = true }, want: "ExchangeConnectorAuthorization.StorageUnavailable", status: 503},
-		"vault refuses the tokens":    {code: "ac_1", mutate: func(f *connectFixture) { f.vault.failWrite = true }, want: "ExchangeConnectorAuthorization.StorageUnavailable", status: 503},
-		"the settings cannot be read": {code: "ac_1", mutate: func(f *connectFixture) { f.settings.failRead = true }, want: "ExchangeConnectorAuthorization.StorageUnavailable", status: 503},
+		"an account in use":            {code: "ac_1", mutate: func(f *connectFixture) { f.connections.others["acct_1"] = true }, want: "ExchangeConnectorAuthorization.AccountInUse", status: 409},
+		"vault refuses the settings":   {code: "ac_1", mutate: func(f *connectFixture) { f.settings.failWrite = true }, want: "ExchangeConnectorAuthorization.StorageUnavailable", status: 503},
+		"vault refuses the tokens":     {code: "ac_1", mutate: func(f *connectFixture) { f.vault.failWrite = true }, want: "ExchangeConnectorAuthorization.StorageUnavailable", status: 503},
+		"the settings cannot be read":  {code: "ac_1", mutate: func(f *connectFixture) { f.settings.failRead = true }, want: "ExchangeConnectorAuthorization.StorageUnavailable", status: 503},
+		"the token set cannot be read": {code: "ac_1", mutate: func(f *connectFixture) { f.vault.failRead = true }, want: "ExchangeConnectorAuthorization.StorageUnavailable", status: 503},
 		"another mode than asked": {code: "ac_live", mutate: func(f *connectFixture) {
 			f.stripe.codes["ac_live"] = grant{AccessToken: "ek_live_1", RefreshToken: "rt_1", StripeUserID: "acct_1", Livemode: true}
 		}, want: "ExchangeConnectorAuthorization.CodeRejected", status: 422},
@@ -469,7 +470,7 @@ func TestExchangeFailures(t *testing.T) {
 			require.Equal(t, before, f.settings.stored, "the settings are as they were")
 			require.False(t, f.vault.stored(f.cl.OrganizationID()), "no token set is left behind")
 			require.Empty(t, f.core.activated)
-			if name == "the settings cannot be read" {
+			if name == "the settings cannot be read" || name == "the token set cannot be read" {
 				require.Zero(t, f.vault.writes, "nothing is written before what it replaces is read")
 			}
 		})
@@ -585,6 +586,33 @@ func TestExchangeRefusedAtActivationPutsBackWhatItWrote(t *testing.T) {
 		require.Equal(t, lostTokens, f.vault.sets[org], "the set the record still points to")
 		require.Equal(t, oauthRecord{AccountID: "acct_1", Lost: true}, f.connections.records[org], "still lost")
 		require.Zero(t, f.connections.connected)
+	})
+
+	// Unread, the set would be taken for none, and a failure after the
+	// writes would delete the one the lost record still points to.
+	t.Run("a lost connection whose token set cannot be read is left as it was", func(t *testing.T) {
+		f := newConnectFixture(t)
+		org := f.cl.OrganizationID()
+		lostSettings := map[string]any{"connectionKind": "OAUTH", "livemode": false, "stripeAccountId": "acct_1"}
+		lostTokens := tokenSet{AccessToken: "ek_test_old", RefreshToken: "rt_old", AccessTokenExpiresAt: f.now.Add(-time.Hour)}
+		f.settings.stored = maps.Clone(lostSettings)
+		f.vault.sets[org] = lostTokens
+		f.connections.activated = true
+		f.connections.records[org] = oauthRecord{AccountID: "acct_1", Lost: true}
+		state := f.authorize(t)
+		f.vault.failRead = true
+		f.core.activateErr = kaitenerrors.Forbidden("ActivateConnector.NotEntitled", "the licence went")
+
+		_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+
+		c, status := apiCode(t, err)
+		require.Equal(t, "ExchangeConnectorAuthorization.StorageUnavailable", c)
+		require.Equal(t, http.StatusServiceUnavailable, status)
+		require.Zero(t, f.vault.writes, "nothing written over a set it could not read")
+		require.Equal(t, lostTokens, f.vault.sets[org], "the set the record still points to")
+		require.Equal(t, lostSettings, f.settings.stored)
+		require.Equal(t, oauthRecord{AccountID: "acct_1", Lost: true}, f.connections.records[org])
+		spent(t, f)
 	})
 
 	t.Run("even once the request is cancelled", func(t *testing.T) {
