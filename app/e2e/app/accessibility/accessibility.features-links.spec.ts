@@ -10,6 +10,7 @@ import { FeatureFlagDetailDriver } from '../_support/drivers/feature-flag-detail
 import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
 import { FlagFeatureLinkDriver } from '../_support/drivers/flag-feature-link.driver';
 import { LinkedFeaturesCardDriver } from '../_support/drivers/linked-features-card.driver';
+import { ObjectFeatureLinkDriver } from '../_support/drivers/object-feature-link.driver';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
 import { SESSION_SCOPES, signInWithScopes } from '../_support/session-scopes';
 import { FEATURES } from '../feature-catalog/feature-catalog.world';
@@ -368,5 +369,50 @@ test.describe('accessibility of what the page of a flag does to its link to a Fe
       card.inline().editor('Edit the role of New checkout flow'),
     ).toBeVisible();
     await expectAccessibleInBothThemes(page);
+  });
+});
+
+test.describe('accessibility of what the page of an entitlement does to its links to Features', () => {
+  async function openSeats(
+    page: Parameters<typeof installFeatureCatalogWorld>[0],
+  ) {
+    const entitlement = new EntitlementDetailDriver(page);
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    await entitlement.goto('seats');
+    await entitlement.expectLoaded('Seats');
+
+    return new ObjectFeatureLinkDriver(page, 'entitlement');
+  }
+
+  test('has none in the dialog that links one, with its list of Features and one chosen, in either theme, and gives the focus back', async ({
+    page,
+  }) => {
+    const card = await openSeats(page);
+
+    await card.openLinkDialog();
+    await card.featureField().click();
+    await expect(
+      page.getByRole('option', { name: /Bulk import/ }),
+    ).toBeVisible();
+    await expectAccessibleInBothThemes(page);
+    await page.getByRole('option', { name: /Bulk import/ }).click();
+    await expect(card.featureField()).toContainText('Bulk import');
+    await expectAccessibleInBothThemes(page);
+    await expectDialogAccessible(page, card.linkDialog());
+    await expect(card.linkButton()).toBeFocused();
+  });
+
+  test('has none in the confirmation that unlinks, which names what it acts on, in either theme', async ({
+    page,
+  }) => {
+    const card = await openSeats(page);
+
+    await expect(card.unlinkButton('Team workspaces')).toHaveAccessibleName(
+      'Unlink from Team workspaces',
+    );
+    await card.openUnlinkDialog('Team workspaces');
+    await expectAccessibleInBothThemes(page);
+    await expectDialogAccessible(page, card.unlinkDialog('Team workspaces'));
+    await expect(card.unlinkButton('Team workspaces')).toBeFocused();
   });
 });

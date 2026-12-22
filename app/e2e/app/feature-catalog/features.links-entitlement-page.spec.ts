@@ -4,16 +4,27 @@ import { EntitlementsListDriver } from '../_support/drivers/entitlements-list.dr
 import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
 import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
 import { LinkedFeaturesCardDriver } from '../_support/drivers/linked-features-card.driver';
+import { ObjectFeatureLinkDriver } from '../_support/drivers/object-feature-link.driver';
+import {
+  installAiCapability,
+  installFlagEvaluations,
+  updateMswMocks,
+} from '../_support/mocks/install-app-mocks';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
-import { signInWithScopes } from '../_support/session-scopes';
+import { SESSION_SCOPES, signInWithScopes } from '../_support/session-scopes';
 import { LINKED_FEATURES } from './feature-catalog.links-world';
-import { createFeatureLinksCatalogModel } from './feature-catalog.scenarios';
+import {
+  createFeatureLinksCatalogModel,
+  createSevenLinkedFeaturesCatalogModel,
+} from './feature-catalog.scenarios';
 
-// The card of the Features linked to an entitlement, on the Overview of the entitlement's page. It
-// lives in this folder, with the world of the links, because it spans two objects: the entitlement
-// and the Features linked to it, which the model of the Features and the model of the entitlements
-// serve together. `seats` is linked to Team workspaces (GA); `api-calls` to no Feature; `total-usage`
-// is combined, which no Feature is linked to.
+// The card of the Features linked to an entitlement, on the Overview of the entitlement's page:
+// what it shows, and the links managed from there (made through a dialog with an address of its
+// own, ended after a confirmation), each read back on the page of the Feature and in its timeline.
+// It lives in this folder, with the world of the links, because it spans two objects: the
+// entitlement and the Features linked to it, which the model of the Features and the model of the
+// entitlements serve together. `seats` is linked to Team workspaces (GA); `api-calls` to no
+// Feature; `total-usage` is combined, which no Feature is linked to.
 
 test.use({ locale: 'en-US', timezoneId: 'UTC' });
 
@@ -30,7 +41,20 @@ async function openEntitlement(
   await entitlement.goto(slug);
   await entitlement.expectLoaded(name);
 
-  return new LinkedFeaturesCardDriver(page, 'entitlement');
+  return new ObjectFeatureLinkDriver(page, 'entitlement');
+}
+
+/** The page of the Feature `name`, reached inside the session by its link on the card. */
+async function followToFeature(
+  page: Parameters<typeof installFeatureCatalogWorld>[0],
+  card: ObjectFeatureLinkDriver,
+  name: string,
+) {
+  const features = new FeatureCatalogDriver(page);
+  await card.link(name).click();
+  await features.expectPageLoaded(name);
+
+  return { features, links: new FeatureEntitlementLinksDriver(page) };
 }
 
 test.describe('the Features on the page of an entitlement', () => {
@@ -68,8 +92,12 @@ test.describe('the Features on the page of an entitlement', () => {
       expect.objectContaining({ search: '?entitlement=seats&limit=200' }),
     ]);
     expect(writes).toEqual([]);
-    // Read only: nothing in the card links or unlinks.
-    await expect(card.card().getByRole('button')).toHaveCount(0);
+    // The unlink of the one Feature is all the card acts with, beside the link that offers another.
+    await expect(card.card().getByRole('button')).toHaveCount(1);
+    await expect(card.linkButton()).toHaveAttribute(
+      'href',
+      card.linkDialogPath('seats'),
+    );
   });
 
   test('sits in the third column, under the licenses, on a wide screen', async ({
@@ -111,17 +139,20 @@ test.describe('the Features on the page of an entitlement', () => {
       'No feature is linked to this entitlement yet.',
     );
     await expect(card.rows()).toHaveCount(0);
+    await expect(card.linkButton()).toBeVisible();
   });
 
   test('says a combined entitlement is never linked, and does not ask', async ({
     page,
   }) => {
     const reads = recordWrites(page, FEATURES, ['GET']);
-    await openEntitlement(page, 'total-usage', 'Total usage');
+    const card = await openEntitlement(page, 'total-usage', 'Total usage');
 
     await expect(
       page.getByText(/A combined entitlement is never granted/),
     ).toBeVisible();
+    await expect(card.linkButton()).toHaveCount(0);
+    await expect(card.card().getByRole('button')).toHaveCount(0);
     expect(
       reads.filter((read) => read.search?.includes('entitlement=')),
     ).toEqual([]);
@@ -226,6 +257,9 @@ test.describe('the Features on the page of an entitlement', () => {
       'Showing the features of this entitlement needs the read:features scope, which your session does not hold.',
     );
     await expect(card.rows()).toHaveCount(0);
+    await expect(
+      new ObjectFeatureLinkDriver(page, 'entitlement').linkButton(),
+    ).toHaveCount(0);
     expect(reads).toEqual([]);
   });
 
@@ -250,5 +284,210 @@ test.describe('the Features on the page of an entitlement', () => {
     await card.problem().getByRole('button', { name: 'Retry' }).click();
 
     await card.expectNames(['Team workspaces']);
+  });
+});
+
+test.describe('the links of an entitlement, managed from its page', () => {
+  test('links a Feature, which the card, the page of the Feature and its timeline then show', async ({
+    page,
+  }) => {
+    const writes = recordWrites(page, LINK_WRITES);
+    const card = await openEntitlement(page, 'api-calls', 'API calls');
+
+    await card.openLinkDialog();
+    await expect(page).toHaveURL(card.linkDialogPath('api-calls'));
+    await card.chooseFeature('bulk', 'Bulk import · Generally available');
+    await card.submitLinkButton().click();
+
+    await expectToast(page, 'Linked to Bulk import');
+    await expect(card.linkDialog()).toHaveCount(0);
+    await expect(page).toHaveURL('/catalog/entitlements/api-calls');
+    await card.expectNames(['Bulk import']);
+    // An entitlement may be linked to several Features.
+    await expect(card.linkButton()).toBeVisible();
+    expect(writes).toEqual([
+      expect.objectContaining({
+        method: 'PUT',
+        pathname: '/api/features/bulk-import/entitlements/api-calls',
+      }),
+    ]);
+
+    const { features, links } = await followToFeature(
+      page,
+      card,
+      'Bulk import',
+    );
+    await expect(links.row('API calls')).toBeVisible();
+    await expect(features.entries().first()).toContainText(
+      'Linked to entitlement API calls',
+    );
+  });
+
+  test('offers the Features that are not archived and not linked yet, by name with their stage, without reading them before the dialog opens', async ({
+    page,
+  }) => {
+    const reads = recordWrites(page, FEATURES, ['GET']);
+    const card = await openEntitlement(page, 'seats', 'Seats');
+    await card.expectNames(['Team workspaces']);
+    expect(reads.map((read) => read.search)).toEqual([
+      '?entitlement=seats&limit=200',
+    ]);
+
+    await card.openLinkDialog();
+    await card.featureField().click();
+
+    await expect(
+      page.getByRole('option', { name: 'New checkout · Beta' }),
+    ).toBeVisible();
+    // Linked already.
+    await expect(
+      page.getByRole('option', { name: /Team workspaces/ }),
+    ).toHaveCount(0);
+    // Slack digest is archived.
+    await expect(
+      page.getByRole('option', { name: /Slack digest/ }),
+    ).toHaveCount(0);
+  });
+
+  test('unlinks after a confirmation, and the page of the Feature keeps the link in its history', async ({
+    page,
+  }) => {
+    const card = await openEntitlement(page, 'seats', 'Seats');
+    const features = new FeatureCatalogDriver(page);
+    const links = new FeatureEntitlementLinksDriver(page);
+    // The page of the Feature was read before the write: it must not be shown again as it was.
+    await card.link('Team workspaces').click();
+    await features.expectPageLoaded('Team workspaces');
+    await page.goBack();
+    await card.expectNames(['Team workspaces']);
+
+    await card.openUnlinkDialog('Team workspaces');
+    await card.confirmUnlinkButton('Team workspaces').click();
+
+    await expectToast(page, 'Unlinked from Team workspaces');
+    await expect(card.empty()).toHaveText(
+      'No feature is linked to this entitlement yet.',
+    );
+    await expect(card.linkButton()).toBeFocused();
+
+    await page.goForward();
+    await features.expectPageLoaded('Team workspaces');
+    await expect(links.row('Single sign-on')).toBeVisible();
+    await expect(links.row('Seats')).toHaveCount(0);
+    await expect(features.entries().first()).toContainText(
+      'Unlinked from entitlement Seats',
+    );
+  });
+
+  test('keeps a folded list folded, and an unfolded one unfolded, when a Feature is unlinked', async ({
+    page,
+  }) => {
+    const entitlement = new EntitlementDetailDriver(page);
+    await installFeatureCatalogWorld(
+      page,
+      createSevenLinkedFeaturesCatalogModel(),
+    );
+    await entitlement.goto('seats');
+    await entitlement.expectLoaded('Seats');
+    const card = new ObjectFeatureLinkDriver(page, 'entitlement');
+    await expect(card.rows()).toHaveCount(5);
+    const [first, second] = await card.names();
+
+    await card.openUnlinkDialog(first as string);
+    await card.confirmUnlinkButton(first as string).click();
+    await expectToast(page, `Unlinked from ${first}`);
+    await expect(card.moreButton()).toHaveText('Show 1 more feature');
+    await expect(card.rows()).toHaveCount(5);
+
+    await card.moreButton().click();
+    await expect(card.rows()).toHaveCount(6);
+    await card.openUnlinkDialog(second as string);
+    await card.confirmUnlinkButton(second as string).click();
+    await expectToast(page, `Unlinked from ${second}`);
+
+    await expect(card.rows()).toHaveCount(5);
+    await expect(card.moreButton()).toHaveCount(0);
+    await expect(card.linkButton()).toBeFocused();
+  });
+
+  test('says in the confirmation, naming the Feature, that a link ended meanwhile is no longer there', async ({
+    page,
+  }) => {
+    const model = createFeatureLinksCatalogModel();
+    const entitlement = new EntitlementDetailDriver(page);
+    await installFeatureCatalogWorld(page, model);
+    await entitlement.goto('seats');
+    await entitlement.expectLoaded('Seats');
+    const card = new ObjectFeatureLinkDriver(page, 'entitlement');
+    await card.expectNames(['Team workspaces']);
+
+    // Another person unlinks it after this page read it.
+    model.unlinkFeatureFromEntitlement('team-workspaces', 'seats');
+    await updateMswMocks(page, 'featureCatalog', model);
+    await card.openUnlinkDialog('Team workspaces');
+    await card.confirmUnlinkButton('Team workspaces').click();
+
+    await expect(card.unlinkDialog('Team workspaces')).toContainText(
+      'This entitlement is no longer linked to the feature “Team workspaces”.',
+    );
+    await card.cancelUnlinkButton('Team workspaces').click();
+    await expect(card.empty()).toBeVisible();
+    // The button that asked went with its row.
+    await expect(card.linkButton()).toBeFocused();
+  });
+
+  test('shows a session that may only read the list, and offers it nothing', async ({
+    page,
+  }) => {
+    const writes = recordWrites(page, LINK_WRITES);
+    await signInWithScopes(page, SESSION_SCOPES.featuresReaderOfLinks);
+    const card = await openEntitlement(page, 'seats', 'Seats');
+
+    await card.expectNames(['Team workspaces']);
+    await expect(card.card().getByRole('button')).toHaveCount(0);
+    await expect(card.linkButton()).toHaveCount(0);
+    expect(writes).toEqual([]);
+  });
+
+  test('replaces the address of the dialog of a combined entitlement with its page', async ({
+    page,
+  }) => {
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    const card = new ObjectFeatureLinkDriver(page, 'entitlement');
+
+    await page.goto(card.linkDialogPath('total-usage'));
+
+    await expect(page).toHaveURL('/catalog/entitlements/total-usage');
+    await expect(
+      page.getByText(/A combined entitlement is never granted/),
+    ).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('links an AI credit entitlement from its page once AI is available to the organization', async ({
+    page,
+  }) => {
+    await installAiCapability(page, true);
+    await installFlagEvaluations(page, { 'ai-credits': true });
+    const card = await openEntitlement(page, 'ai-credits', 'AI credits');
+
+    await card.openLinkDialog();
+    await card.chooseFeature('bulk', /Bulk import/);
+    await card.submitLinkButton().click();
+
+    await expectToast(page, 'Linked to Bulk import');
+    await card.expectNames(['Bulk import']);
+  });
+
+  test('keeps the dialog of an AI credit entitlement out of reach while AI is off', async ({
+    page,
+  }) => {
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    const card = new ObjectFeatureLinkDriver(page, 'entitlement');
+
+    await page.goto(card.linkDialogPath('ai-credits'));
+
+    await expect(page.getByText('Page not found').first()).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });

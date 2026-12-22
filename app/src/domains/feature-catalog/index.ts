@@ -1,8 +1,9 @@
 // What the pages of a Feature share with those of a flag and of an entitlement: its stage, the
 // period of its target and how both read, the Features linked to a flag or an entitlement, and
 // what a link is made of: who may write one, its reads, its writes and what they refresh, the role
-// of a flag's link and its editor, and what the link dialogs have in common. The pages and the
-// rest of their data stay in the features; see README.md.
+// of a flag's link and its editor, what the link dialogs have in common, and the dialog that links
+// a flag or an entitlement to a Feature from its own page. The pages and the rest of their data
+// stay in the features; see README.md.
 export {
   EMPTY_VALUE,
   EMPTY_VALUE_CLASS_NAME,
@@ -15,6 +16,7 @@ export {
   LinkDialogNotice,
   LinkDialogProblem,
   LinkedFeatures,
+  LinkToFeatureFormDialog,
   pickerOf,
   ReadProblem,
   ReadProblemAlert,
@@ -26,7 +28,6 @@ export {
   type LinkedFeaturesReading,
   type LinkedFeaturesFilter,
   useFeaturePeriodFormatter,
-  useFeaturesToLink,
   useFeatureWriteAccess,
   useFlagLinkOfFeature,
   useLinkDialogAccess,
@@ -55,7 +56,6 @@ export {
   FEATURE_PERIOD_UNITS,
   FEATURE_STAGE_LABEL_KEYS,
   FEATURE_STAGES,
-  featureChoiceLabelOf,
   type FeaturePeriod,
   type FeaturePeriodUnit,
   type FeatureStage,

@@ -15,6 +15,7 @@ import { FeatureFlagDetailDriver } from '../_support/drivers/feature-flag-detail
 import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
 import { FlagFeatureLinkDriver } from '../_support/drivers/flag-feature-link.driver';
 import { LinkedFeaturesCardDriver } from '../_support/drivers/linked-features-card.driver';
+import { ObjectFeatureLinkDriver } from '../_support/drivers/object-feature-link.driver';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
 import {
   LONG_LINK_ENTITLEMENTS,
@@ -32,7 +33,7 @@ import {
 // table scrolling inside its card; the two dialogs that link and the confirmation that unlinks fit
 // the screen with their buttons within reach and a tap does what a click does; and the cards of the
 // page of a flag and of an entitlement, with a Feature whose name is as long, do not widen their page,
-// and what the page of a flag opens to manage its link fits the screen too.
+// and what those pages open to manage their links fits the screen too.
 
 const WIDTH = 375;
 
@@ -48,10 +49,12 @@ const [WORDY_FLAG, UNBROKEN_FLAG, FREE_FLAG] = LONG_LINK_FLAGS as [
   (typeof LONG_LINK_FLAGS)[number],
   (typeof LONG_LINK_FLAGS)[number],
 ];
-const [WORDY_ENTITLEMENT, UNBROKEN_ENTITLEMENT] = LONG_LINK_ENTITLEMENTS as [
-  (typeof LONG_LINK_ENTITLEMENTS)[number],
-  (typeof LONG_LINK_ENTITLEMENTS)[number],
-];
+const [WORDY_ENTITLEMENT, UNBROKEN_ENTITLEMENT, FREE_ENTITLEMENT] =
+  LONG_LINK_ENTITLEMENTS as [
+    (typeof LONG_LINK_ENTITLEMENTS)[number],
+    (typeof LONG_LINK_ENTITLEMENTS)[number],
+    (typeof LONG_LINK_ENTITLEMENTS)[number],
+  ];
 
 async function openFeature(
   page: Parameters<typeof installFeatureCatalogWorld>[0],
@@ -449,5 +452,69 @@ test.describe('the cards of the Features on the page of a flag and of an entitle
     await expectOnScreen(page, card.card());
     await expectReachable(page, card.link(LONG_LINKS_FEATURE.name));
     await expectInside(card.card(), card.stage(LONG_LINKS_FEATURE.name));
+  });
+
+  test('the page of an entitlement links a Feature whose name is long with a tap, and unlinks it, its dialogs fitting the screen', async ({
+    page,
+  }) => {
+    const entitlement = new EntitlementDetailDriver(page);
+    await installFeatureCatalogWorld(
+      page,
+      createLongLinksFeatureCatalogModel(),
+      {
+        entitlements: createLongLinkedEntitlementsModel(),
+        flags: createLongLinkedFlagsModel(),
+      },
+    );
+    await entitlement.goto(FREE_ENTITLEMENT.slug);
+    await entitlement.expectLoaded(FREE_ENTITLEMENT.name);
+    const card = new ObjectFeatureLinkDriver(page, 'entitlement');
+    await expect(card.linkButton()).toBeVisible();
+    await settle(page);
+    await expectNoHorizontalScroll(page, WIDTH);
+    await expectInside(card.card(), card.linkButton());
+
+    await card.linkButton().tap();
+    await expect(card.linkDialog()).toBeVisible();
+    await card.featureField().tap();
+    const option = page.getByRole('option', {
+      name: new RegExp(LONG_LINKS_FEATURE.name),
+    });
+    await expect(option).toBeVisible();
+    await settle(page);
+    await expectOnScreen(page, option);
+    await option.tap();
+    await settle(page);
+
+    await expectOnScreen(page, card.linkDialog());
+    await expectNoHorizontalScroll(page, WIDTH);
+    for (const control of [
+      card.featureField(),
+      card.linkDialog().getByRole('button', { name: 'Cancel' }),
+      card.submitLinkButton(),
+    ]) {
+      await expectInside(card.linkDialog(), control);
+      await expectReachable(page, control);
+    }
+    await card.submitLinkButton().tap();
+    await expect(card.linkDialog()).toBeHidden();
+    await card.expectNames([LONG_LINKS_FEATURE.name]);
+    await settle(page);
+    await expectNoHorizontalScroll(page, WIDTH);
+    await expectInside(card.card(), card.linkButton());
+    await expectReachable(page, card.unlinkButton(LONG_LINKS_FEATURE.name));
+
+    await card.unlinkButton(LONG_LINKS_FEATURE.name).tap();
+    const dialog = card.unlinkDialog(LONG_LINKS_FEATURE.name);
+    await expect(dialog).toBeVisible();
+    await settle(page);
+    await expectOnScreen(page, dialog);
+    await expectNoHorizontalScroll(page, WIDTH);
+    await expectReachable(
+      page,
+      card.cancelUnlinkButton(LONG_LINKS_FEATURE.name),
+    );
+    await card.confirmUnlinkButton(LONG_LINKS_FEATURE.name).tap();
+    await expect(card.empty()).toBeVisible();
   });
 });

@@ -6,6 +6,7 @@ import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entit
 import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
 import { FlagFeatureLinkDriver } from '../_support/drivers/flag-feature-link.driver';
 import { LinkedFeaturesCardDriver } from '../_support/drivers/linked-features-card.driver';
+import { ObjectFeatureLinkDriver } from '../_support/drivers/object-feature-link.driver';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
 import { updateMswMocks } from '../_support/mocks/install-app-mocks';
 import { SESSION_SCOPES, signInWithScopes } from '../_support/session-scopes';
@@ -28,7 +29,8 @@ import { LONG_LINKS_FEATURE } from '../feature-catalog/feature-catalog.links-lon
 // dialog that had the last object there was to link leaves the focus on the title of the page, as
 // every dialog that is a route does, and a row that was unlinked leaves it on the link of the
 // card, or on the switch of the ended links, which the card always has. The same from the page of a
-// flag, for the one Feature it serves.
+// flag, for the one Feature it serves, and from the page of an entitlement, where the link that
+// opened the dialog stays.
 
 test.use({ locale: 'en-US', timezoneId: 'UTC' });
 
@@ -542,5 +544,59 @@ test.describe('the Feature of a flag, from the keyboard alone', () => {
       'PUT',
       'DELETE',
     ]);
+  });
+});
+
+test.describe('the links of an entitlement to Features, from the keyboard alone', () => {
+  test('links a Feature and unlinks it, with the focus where it belongs after each', async ({
+    page,
+  }) => {
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    await page.goto('/catalog/entitlements/api-calls');
+    const card = new ObjectFeatureLinkDriver(page, 'entitlement');
+    const writes = recordWrites(page, ENTITLEMENT_LINKS);
+
+    await card.linkButton().focus();
+    await page.keyboard.press('Enter');
+    await expect(card.featureField()).toBeFocused();
+    await expectFocusTrapped(page, card.linkDialog());
+    await card.featureField().focus();
+    await page.keyboard.press('Enter');
+    await expect(card.searchField()).toBeFocused();
+    await page.keyboard.type('bulk');
+    await expect(page.getByRole('option')).toHaveCount(1);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(card.featureField()).toContainText('Bulk import');
+    await expect(card.featureField()).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(
+      card.linkDialog().getByRole('button', { name: 'Cancel' }),
+    ).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(card.submitLinkButton()).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expectToast(page, 'Linked to Bulk import');
+    await expect(card.linkDialog()).toHaveCount(0);
+    await expect(card.linkButton()).toBeFocused();
+
+    await card.unlinkButton('Bulk import').focus();
+    await page.keyboard.press('Enter');
+    await expect(card.cancelUnlinkButton('Bulk import')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(card.unlinkDialog('Bulk import')).toBeHidden();
+    await expect(card.unlinkButton('Bulk import')).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(card.cancelUnlinkButton('Bulk import')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(card.confirmUnlinkButton('Bulk import')).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expectToast(page, 'Unlinked from Bulk import');
+    // The row that had the focus is gone: it is on the link that offers another Feature.
+    await expect(card.linkButton()).toBeFocused();
+    expect(writes.map(({ method }) => method)).toEqual(['PUT', 'DELETE']);
   });
 });

@@ -4306,6 +4306,28 @@ export default {
               'Un droit combiné n’est jamais accordé, donc aucune fonctionnalité ne lui est liée. Les fonctionnalités sont liées à ses sources.',
             needsScope:
               'Afficher les fonctionnalités de ce droit demande le scope read:features, que votre session n’a pas.',
+            unlink: 'Délier',
+            unlinkAria: 'Délier de la fonctionnalité {{name}}',
+            Dialog: {
+              description:
+                'Choisissez une fonctionnalité que ce droit accorde.',
+              nothingLeft:
+                'Il n’y a aucune fonctionnalité à laquelle lier ce droit.',
+              Descriptions: {
+                feature:
+                  'Les fonctionnalités archivées et celles déjà liées ne sont pas proposées.',
+              },
+            },
+            Unlink: {
+              title: 'Délier de « {{name}} » ?',
+              description:
+                'Le lien prend fin. Il reste dans l’historique de la fonctionnalité, et le droit pourra être lié de nouveau.',
+              confirm: 'Délier',
+            },
+            Toasts: {
+              linked: 'Lié à la fonctionnalité {{name}}',
+              unlinked: 'Délié de la fonctionnalité {{name}}',
+            },
           },
           sources: {
             title: 'Sources',
@@ -9476,6 +9498,8 @@ export default {
         flagNotLinkedNamed:
           'Ce flag n’est plus lié à la fonctionnalité « {{name}} ».',
         entitlementNotLinked: 'Ce droit n’est plus lié à cette fonctionnalité.',
+        entitlementNotLinkedNamed:
+          'Ce droit n’est plus lié à la fonctionnalité « {{name}} ».',
         entitlementCombined:
           'Ce droit est combiné : il n’est jamais accordé, liez les droits qu’il additionne.',
         invalidRole: 'Une fonctionnalité ne peut pas donner ce rôle à un flag.',

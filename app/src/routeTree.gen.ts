@@ -106,6 +106,7 @@ import { Route as CatalogEntitlementsEntitlementSlugIndexRouteImport } from './r
 import { Route as CatalogEntitlementsEntitlementSlugCalculationRouteImport } from './routes/catalog/entitlements/$entitlementSlug/calculation'
 import { Route as CatalogEntitlementsEntitlementSlugCustomersRouteImport } from './routes/catalog/entitlements/$entitlementSlug/customers'
 import { Route as CatalogEntitlementsEntitlementSlugLicensesRouteImport } from './routes/catalog/entitlements/$entitlementSlug/licenses'
+import { Route as CatalogEntitlementsEntitlementSlugLinkFeatureRouteImport } from './routes/catalog/entitlements/$entitlementSlug/link-feature'
 import { Route as CatalogEntitlementsEntitlementSlugPricingRouteImport } from './routes/catalog/entitlements/$entitlementSlug/pricing'
 import { Route as CatalogEntitlementsEntitlementSlugUsageRouteImport } from './routes/catalog/entitlements/$entitlementSlug/usage'
 import { Route as CatalogEntitlementsNewIndexRouteImport } from './routes/catalog/entitlements/new/index'
@@ -689,6 +690,12 @@ const CatalogEntitlementsEntitlementSlugLicensesRoute =
     path: '/licenses',
     getParentRoute: () => CatalogEntitlementsEntitlementSlugRouteRoute,
   } as any)
+const CatalogEntitlementsEntitlementSlugLinkFeatureRoute =
+  CatalogEntitlementsEntitlementSlugLinkFeatureRouteImport.update({
+    id: '/link-feature',
+    path: '/link-feature',
+    getParentRoute: () => CatalogEntitlementsEntitlementSlugRouteRoute,
+  } as any)
 const CatalogEntitlementsEntitlementSlugPricingRoute =
   CatalogEntitlementsEntitlementSlugPricingRouteImport.update({
     id: '/pricing',
@@ -1095,6 +1102,7 @@ export interface FileRoutesByFullPath {
   '/catalog/entitlements/$entitlementSlug/calculation': typeof CatalogEntitlementsEntitlementSlugCalculationRoute
   '/catalog/entitlements/$entitlementSlug/customers': typeof CatalogEntitlementsEntitlementSlugCustomersRoute
   '/catalog/entitlements/$entitlementSlug/licenses': typeof CatalogEntitlementsEntitlementSlugLicensesRoute
+  '/catalog/entitlements/$entitlementSlug/link-feature': typeof CatalogEntitlementsEntitlementSlugLinkFeatureRoute
   '/catalog/entitlements/$entitlementSlug/pricing': typeof CatalogEntitlementsEntitlementSlugPricingRoute
   '/catalog/entitlements/$entitlementSlug/usage': typeof CatalogEntitlementsEntitlementSlugUsageRoute
   '/catalog/features/$featureSlug/link-entitlement': typeof CatalogFeaturesFeatureSlugLinkEntitlementRoute
@@ -1219,6 +1227,7 @@ export interface FileRoutesByTo {
   '/catalog/entitlements/$entitlementSlug/calculation': typeof CatalogEntitlementsEntitlementSlugCalculationRoute
   '/catalog/entitlements/$entitlementSlug/customers': typeof CatalogEntitlementsEntitlementSlugCustomersRoute
   '/catalog/entitlements/$entitlementSlug/licenses': typeof CatalogEntitlementsEntitlementSlugLicensesRoute
+  '/catalog/entitlements/$entitlementSlug/link-feature': typeof CatalogEntitlementsEntitlementSlugLinkFeatureRoute
   '/catalog/entitlements/$entitlementSlug/pricing': typeof CatalogEntitlementsEntitlementSlugPricingRoute
   '/catalog/entitlements/$entitlementSlug/usage': typeof CatalogEntitlementsEntitlementSlugUsageRoute
   '/catalog/features/$featureSlug/link-entitlement': typeof CatalogFeaturesFeatureSlugLinkEntitlementRoute
@@ -1370,6 +1379,7 @@ export interface FileRoutesById {
   '/catalog/entitlements/$entitlementSlug/calculation': typeof CatalogEntitlementsEntitlementSlugCalculationRoute
   '/catalog/entitlements/$entitlementSlug/customers': typeof CatalogEntitlementsEntitlementSlugCustomersRoute
   '/catalog/entitlements/$entitlementSlug/licenses': typeof CatalogEntitlementsEntitlementSlugLicensesRoute
+  '/catalog/entitlements/$entitlementSlug/link-feature': typeof CatalogEntitlementsEntitlementSlugLinkFeatureRoute
   '/catalog/entitlements/$entitlementSlug/pricing': typeof CatalogEntitlementsEntitlementSlugPricingRoute
   '/catalog/entitlements/$entitlementSlug/usage': typeof CatalogEntitlementsEntitlementSlugUsageRoute
   '/catalog/features/$featureSlug/link-entitlement': typeof CatalogFeaturesFeatureSlugLinkEntitlementRoute
@@ -1522,6 +1532,7 @@ export interface FileRouteTypes {
     | '/catalog/entitlements/$entitlementSlug/calculation'
     | '/catalog/entitlements/$entitlementSlug/customers'
     | '/catalog/entitlements/$entitlementSlug/licenses'
+    | '/catalog/entitlements/$entitlementSlug/link-feature'
     | '/catalog/entitlements/$entitlementSlug/pricing'
     | '/catalog/entitlements/$entitlementSlug/usage'
     | '/catalog/features/$featureSlug/link-entitlement'
@@ -1646,6 +1657,7 @@ export interface FileRouteTypes {
     | '/catalog/entitlements/$entitlementSlug/calculation'
     | '/catalog/entitlements/$entitlementSlug/customers'
     | '/catalog/entitlements/$entitlementSlug/licenses'
+    | '/catalog/entitlements/$entitlementSlug/link-feature'
     | '/catalog/entitlements/$entitlementSlug/pricing'
     | '/catalog/entitlements/$entitlementSlug/usage'
     | '/catalog/features/$featureSlug/link-entitlement'
@@ -1796,6 +1808,7 @@ export interface FileRouteTypes {
     | '/catalog/entitlements/$entitlementSlug/calculation'
     | '/catalog/entitlements/$entitlementSlug/customers'
     | '/catalog/entitlements/$entitlementSlug/licenses'
+    | '/catalog/entitlements/$entitlementSlug/link-feature'
     | '/catalog/entitlements/$entitlementSlug/pricing'
     | '/catalog/entitlements/$entitlementSlug/usage'
     | '/catalog/features/$featureSlug/link-entitlement'
@@ -2575,6 +2588,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CatalogEntitlementsEntitlementSlugLicensesRouteImport
       parentRoute: typeof CatalogEntitlementsEntitlementSlugRouteRoute
     }
+    '/catalog/entitlements/$entitlementSlug/link-feature': {
+      id: '/catalog/entitlements/$entitlementSlug/link-feature'
+      path: '/link-feature'
+      fullPath: '/catalog/entitlements/$entitlementSlug/link-feature'
+      preLoaderRoute: typeof CatalogEntitlementsEntitlementSlugLinkFeatureRouteImport
+      parentRoute: typeof CatalogEntitlementsEntitlementSlugRouteRoute
+    }
     '/catalog/entitlements/$entitlementSlug/pricing': {
       id: '/catalog/entitlements/$entitlementSlug/pricing'
       path: '/pricing'
@@ -3304,6 +3324,7 @@ interface CatalogEntitlementsEntitlementSlugRouteRouteChildren {
   CatalogEntitlementsEntitlementSlugCalculationRoute: typeof CatalogEntitlementsEntitlementSlugCalculationRoute
   CatalogEntitlementsEntitlementSlugCustomersRoute: typeof CatalogEntitlementsEntitlementSlugCustomersRoute
   CatalogEntitlementsEntitlementSlugLicensesRoute: typeof CatalogEntitlementsEntitlementSlugLicensesRoute
+  CatalogEntitlementsEntitlementSlugLinkFeatureRoute: typeof CatalogEntitlementsEntitlementSlugLinkFeatureRoute
   CatalogEntitlementsEntitlementSlugPricingRoute: typeof CatalogEntitlementsEntitlementSlugPricingRoute
   CatalogEntitlementsEntitlementSlugUsageRoute: typeof CatalogEntitlementsEntitlementSlugUsageRoute
   CatalogEntitlementsEntitlementSlugIndexRoute: typeof CatalogEntitlementsEntitlementSlugIndexRoute
@@ -3317,6 +3338,8 @@ const CatalogEntitlementsEntitlementSlugRouteRouteChildren: CatalogEntitlementsE
       CatalogEntitlementsEntitlementSlugCustomersRoute,
     CatalogEntitlementsEntitlementSlugLicensesRoute:
       CatalogEntitlementsEntitlementSlugLicensesRoute,
+    CatalogEntitlementsEntitlementSlugLinkFeatureRoute:
+      CatalogEntitlementsEntitlementSlugLinkFeatureRoute,
     CatalogEntitlementsEntitlementSlugPricingRoute:
       CatalogEntitlementsEntitlementSlugPricingRoute,
     CatalogEntitlementsEntitlementSlugUsageRoute:

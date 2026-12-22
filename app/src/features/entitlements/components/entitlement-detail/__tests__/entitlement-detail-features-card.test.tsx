@@ -44,6 +44,10 @@ const features = (count: number) =>
     }),
   );
 
+// The names of the Features listed: the card also holds the link that offers another.
+const listedLinks = () =>
+  within(screen.getByTestId('linked-features')).getAllByRole('link');
+
 const renderCard = (scopes?: string[], entitlement = SEATS, combined = false) =>
   renderWithScopes(
     <EntitlementDetailFeaturesCard
@@ -81,7 +85,7 @@ describe('the card of the Features of an entitlement', () => {
     renderCard();
 
     await screen.findByRole('link', { name: 'Feature 1' });
-    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
+    expect(listedLinks().map((link) => link.textContent)).toEqual([
       'Feature 1',
       'Feature 2',
       'Feature 3',
@@ -98,12 +102,12 @@ describe('the card of the Features of an entitlement', () => {
     renderCard();
 
     await screen.findByRole('link', { name: 'Feature 1' });
-    expect(screen.getAllByRole('link')).toHaveLength(5);
+    expect(listedLinks()).toHaveLength(5);
     await user.click(
       screen.getByRole('button', { name: 'Show 3 more features' }),
     );
 
-    expect(screen.getAllByRole('link')).toHaveLength(8);
+    expect(listedLinks()).toHaveLength(8);
   });
 
   it('says in a muted sentence that none is linked', async () => {

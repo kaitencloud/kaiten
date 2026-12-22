@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { QueryClient } from '@tanstack/react-query';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { grantedScopesQueryKey } from '@/lib/granted-scopes';
 import {
   CHECKOUT,
@@ -27,6 +27,10 @@ export default meta;
 type Story = StoryObj;
 
 const ENTITLEMENT = buildEntitlement({ name: 'Seats', slug: 'seats' });
+
+// The names of the Features listed: the card also holds the link that offers another.
+const listedLinks = (canvas: ReturnType<typeof within>) =>
+  within(canvas.getByTestId('linked-features')).getAllByRole('link');
 
 // The card takes the third column of the overview, beside the long General card.
 const renderCard = (
@@ -71,6 +75,12 @@ export const OneFeature: Story = {
     await expect(
       within(link.closest('li') as HTMLElement).getByText('Generally available'),
     ).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Unlink from Report exports' }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('link', { name: 'Link to a feature' }),
+    ).toHaveAttribute('href', '/catalog/entitlements/seats/link-feature');
   },
 };
 
@@ -91,7 +101,7 @@ export const SeveralFeatures: Story = {
     const canvas = within(canvasElement);
 
     await canvas.findByRole('link', { name: 'New checkout' });
-    await expect(canvas.getAllByRole('link')).toHaveLength(4);
+    await expect(listedLinks(canvas)).toHaveLength(4);
     await expect(canvas.getByText('Deprecated')).toBeVisible();
   },
 };
@@ -104,9 +114,9 @@ export const MoreThanFive: Story = {
     const canvas = within(canvasElement);
 
     await canvas.findByRole('link', { name: 'New checkout' });
-    await expect(canvas.getAllByRole('link')).toHaveLength(5);
+    await expect(listedLinks(canvas)).toHaveLength(5);
     await userEvent.click(canvas.getByRole('button', { name: 'Show 3 more features' }));
-    await expect(canvas.getAllByRole('link')).toHaveLength(8);
+    await expect(listedLinks(canvas)).toHaveLength(8);
   },
 };
 
@@ -114,11 +124,49 @@ export const NoFeature: Story = {
   parameters: { msw: { handlers: linkedFeaturesHandlers([]) } },
   render: () => renderCard(),
   play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
     await expect(
-      await within(canvasElement).findByText(
-        'No feature is linked to this entitlement yet.',
-      ),
+      await canvas.findByText('No feature is linked to this entitlement yet.'),
     ).toBeVisible();
+    await expect(
+      canvas.getByRole('link', { name: 'Link to a feature' }),
+    ).toBeVisible();
+  },
+};
+
+// A session that may read the Features and not write them: the list, and nothing to do with it.
+export const Reader: Story = {
+  parameters: {
+    msw: { handlers: linkedFeaturesHandlers([CHECKOUT, REPORT_EXPORTS]) },
+  },
+  render: () => renderCard(['read:features', 'read:entitlements']),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await canvas.findByRole('link', { name: 'New checkout' });
+    await expect(canvas.queryByRole('button')).toBeNull();
+    await expect(
+      canvas.queryByRole('link', { name: 'Link to a feature' }),
+    ).toBeNull();
+  },
+};
+
+export const UnlinkConfirmation: Story = {
+  parameters: {
+    msw: { handlers: linkedFeaturesHandlers([CHECKOUT, REPORT_EXPORTS]) },
+  },
+  render: () => renderCard(),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole('button', {
+        name: 'Unlink from New checkout',
+      }),
+    );
+    const confirmation = await within(
+      canvasElement.ownerDocument.body,
+    ).findByRole('alertdialog', { name: 'Unlink from New checkout?' });
+    await waitFor(() => expect(confirmation).toBeVisible());
   },
 };
 
@@ -133,6 +181,7 @@ export const Combined: Story = {
       await canvas.findByText(/A combined entitlement is never granted/),
     ).toBeVisible();
     await expect(canvas.queryByRole('link')).toBeNull();
+    await expect(canvas.queryByRole('button')).toBeNull();
   },
 };
 
@@ -185,5 +234,14 @@ export const LongFeatureName: Story = {
     await expect(
       row.querySelector('[data-stage]')?.getBoundingClientRect().right,
     ).toBeLessThanOrEqual(card.getBoundingClientRect().right);
+    // The link that offers another, and the unlink of this one, stay within the card too.
+    for (const control of [
+      canvas.getByRole('link', { name: 'Link to a feature' }),
+      canvas.getByRole('button', { name: /^Unlink from A feature/ }),
+    ]) {
+      await expect(control.getBoundingClientRect().right).toBeLessThanOrEqual(
+        card.getBoundingClientRect().right,
+      );
+    }
   },
 };

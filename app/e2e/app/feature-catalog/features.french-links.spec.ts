@@ -1,11 +1,14 @@
 import { expect, expectToast, test } from '../_support/app-test';
+import { expectInside } from '../_support/assertions/layout';
 import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
 import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
 import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
 import { FeatureLifecycleDriver } from '../_support/drivers/feature-lifecycle.driver';
 import { FlagFeatureLinkDriver } from '../_support/drivers/flag-feature-link.driver';
 import { LinkedFeaturesCardDriver } from '../_support/drivers/linked-features-card.driver';
+import { ObjectFeatureLinkDriver } from '../_support/drivers/object-feature-link.driver';
 import { startInLanguage } from '../_support/language';
+import { updateMswMocks } from '../_support/mocks/install-app-mocks';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
 import { expectReadInFrench, writtenByTheApi } from './feature-catalog.french';
 import { LINKED_FEATURES } from './feature-catalog.links-world';
@@ -14,7 +17,7 @@ import { createFeatureLinksCatalogModel } from './feature-catalog.scenarios';
 // The links of a Feature, flags and entitlements, read in French: the two cards with their rows,
 // their ended links and their states, the two dialogs that link, the confirmation that unlinks, the
 // toasts, the warning on archiving with its plural, the timeline rows that name a role, the cards of
-// the page of a flag and of an entitlement, and the link managed from the page of a flag. Each is read with no key and no English
+// the page of a flag and of an entitlement, and the links managed from those two pages. Each is read with no key and no English
 // left but what the API wrote: the names of the Features, the flags and the entitlements. A
 // refusal of a link is in the console's words. The French of the roles is quoted in the sentences
 // of the timeline.
@@ -365,6 +368,66 @@ test.describe('the cards of a flag and of an entitlement, in French', () => {
     await card.confirmUnlinkButton('Bulk import').click();
     await expectToast(page, 'Délié de la fonctionnalité Bulk import');
     await expect(card.empty()).toBeVisible();
+  });
+
+  test('the links managed from the page of an entitlement: the dialog, the confirmation, a refusal and the toasts', async ({
+    page,
+  }) => {
+    const model = createFeatureLinksCatalogModel();
+    await installFeatureCatalogWorld(page, model);
+    const written = writtenByTheApi(createFeatureLinksCatalogModel());
+    const card = new ObjectFeatureLinkDriver(page, 'entitlement', 'fr');
+    await page.goto('/catalog/entitlements/seats');
+
+    await expect(card.linkButton()).toHaveText('Lier à une fonctionnalité');
+    const dialog = await card.openLinkDialog();
+    await expect(dialog).toContainText(
+      'Choisissez une fonctionnalité que ce droit accorde.',
+    );
+    await expectReadInFrench(dialog, written);
+    await card.featureField().click();
+    await expect(
+      page.getByRole('option', { name: 'New checkout · Bêta' }),
+    ).toBeVisible();
+    await card.searchField().fill('bulk');
+    await page
+      .getByRole('option', { name: 'Bulk import · Disponible' })
+      .click();
+    await card.submitLinkButton().click();
+    await expectToast(page, 'Lié à la fonctionnalité Bulk import');
+
+    await expect(card.link('Bulk import')).toBeVisible();
+    await expectReadInFrench(card.card(), written);
+
+    const confirmation = await card.openUnlinkDialog('Bulk import');
+    await expect(confirmation).toContainText('Le lien prend fin.');
+    await expectReadInFrench(confirmation, written);
+    await card.confirmUnlinkButton('Bulk import').click();
+    await expectToast(page, 'Délié de la fonctionnalité Bulk import');
+    await expect(card.link('Bulk import')).toHaveCount(0);
+
+    model.unlinkFeatureFromEntitlement('team-workspaces', 'seats');
+    await updateMswMocks(page, 'featureCatalog', model);
+    await card.openUnlinkDialog('Team workspaces');
+    await card.confirmUnlinkButton('Team workspaces').click();
+    await expect(card.unlinkDialog('Team workspaces')).toContainText(
+      'Ce droit n’est plus lié à la fonctionnalité « Team workspaces ».',
+    );
+  });
+
+  // The French words of the opener are too long to sit beside the title in a narrow card.
+  test('the link to the dialog stays inside the card of an entitlement, on a phone and in three columns', async ({
+    page,
+  }) => {
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    const card = new ObjectFeatureLinkDriver(page, 'entitlement', 'fr');
+    await page.goto('/catalog/entitlements/seats');
+    await card.expectNames(['Team workspaces']);
+
+    for (const width of [320, 375, 1280]) {
+      await page.setViewportSize({ height: 812, width });
+      await expectInside(card.card(), card.linkButton());
+    }
   });
 
   test('the Features of an entitlement, and the sentence of one that grants none', async ({

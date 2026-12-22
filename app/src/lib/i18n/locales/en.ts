@@ -4237,6 +4237,26 @@ export default {
               'A combined entitlement is never granted, so no feature is linked to it. Features are linked to its sources.',
             needsScope:
               'Showing the features of this entitlement needs the read:features scope, which your session does not hold.',
+            unlink: 'Unlink',
+            unlinkAria: 'Unlink from {{name}}',
+            Dialog: {
+              description: 'Choose a feature this entitlement grants.',
+              nothingLeft: 'There is no feature to link this entitlement to.',
+              Descriptions: {
+                feature:
+                  'Archived features and those already linked are not listed.',
+              },
+            },
+            Unlink: {
+              title: 'Unlink from {{name}}?',
+              description:
+                'The link ends. It stays in the history of the feature, and the entitlement can be linked again.',
+              confirm: 'Unlink',
+            },
+            Toasts: {
+              linked: 'Linked to {{name}}',
+              unlinked: 'Unlinked from {{name}}',
+            },
           },
           sources: {
             title: 'Sources',
@@ -9315,6 +9335,8 @@ export default {
           'This flag is no longer linked to the feature “{{name}}”.',
         entitlementNotLinked:
           'This entitlement is no longer linked to this feature.',
+        entitlementNotLinkedNamed:
+          'This entitlement is no longer linked to the feature “{{name}}”.',
         entitlementCombined:
           'This entitlement is combined: it is never granted, so link the entitlements it sums.',
         invalidRole: 'A feature cannot give a flag this role.',

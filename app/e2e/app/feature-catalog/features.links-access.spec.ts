@@ -14,9 +14,9 @@ import { createFeatureLinksCatalogModel } from './feature-catalog.scenarios';
 // the links and is offered nothing to write; a writer that may not read the flags or the
 // entitlements is told why it cannot link and is asked for nothing it may not read; and the card of
 // a flag's page and of an entitlement's page, which list the Features, say so to a session that may
-// not read them. The dialogs that link have an address, which can be typed, the one of a flag's page
-// included: a session that may not link is told so there and left on the page. What the API refuses
-// a session that the console offered is the Feature's other access specs.
+// not read them. The dialogs that link have an address, which can be typed, the ones of a flag's and
+// of an entitlement's page included: a session that may not link is told so there and left on the
+// page. What the API refuses a session that the console offered is the Feature's other access specs.
 
 test.use({ locale: 'en-US', timezoneId: 'UTC' });
 
@@ -284,6 +284,34 @@ test.describe('the address of the dialog that links a flag to a Feature, typed b
       await expect(page).toHaveURL('/feature-flags/dark-theme-toggle');
       const flag = new FeatureFlagDetailDriver(page);
       await flag.expectLoaded('Dark theme toggle');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      expect(writes).toEqual([]);
+    });
+  }
+});
+
+test.describe('the address of the dialog that links an entitlement to a Feature, typed by a session that may not link', () => {
+  const CASES = [
+    ['reads and does not write', SESSION_SCOPES.featuresReaderOfLinks],
+    [
+      'reads the entitlements and not the Features',
+      SESSION_SCOPES.entitlementsReader,
+    ],
+  ] as const;
+
+  for (const [who, scopes] of CASES) {
+    test(`for a session that ${who}: it is told so and left on the page of the entitlement, with no dialog`, async ({
+      page,
+    }) => {
+      const writes = recordWrites(page, LINK_WRITES);
+      await signInWithScopes(page, scopes);
+      await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+
+      await page.goto('/catalog/entitlements/seats/link-feature');
+
+      await expectToast(page, "You don't have access to this action.");
+      await expect(page).toHaveURL('/catalog/entitlements/seats');
+      await new EntitlementDetailDriver(page).expectLoaded('Seats');
       await expect(page.getByRole('dialog')).toHaveCount(0);
       expect(writes).toEqual([]);
     });

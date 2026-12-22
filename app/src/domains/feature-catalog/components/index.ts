@@ -10,6 +10,7 @@ export {
   LinkDialogProblem,
 } from './link-dialog-states';
 export { LinkedFeatures } from './linked-features';
+export { LinkToFeatureFormDialog } from './link-to-feature-form-dialog';
 export { ReadProblem, ReadProblemAlert } from './read-problem';
 export { UnlinkLinkButton } from './unlink-link-button';
 export { UnlinkLinkDialog } from './unlink-link-dialog';

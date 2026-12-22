@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { NO_ROLE } from '@/domains/feature-catalog';
+import { NO_ROLE } from './flag-link-role';
 
 // The texts of the refusals of the form, written out in full: no check reads a key built at run
 // time.
@@ -9,8 +9,8 @@ const KEYS = {
 } as const;
 
 /**
- * What the dialog that links a flag to a Feature holds: the slug of the Feature chosen (empty
- * until one is) and the role, which is `none` until one is chosen.
+ * What a dialog that links to a Feature holds: the slug of the Feature chosen (empty until one
+ * is) and the role, which is `none` until one is chosen. Only the link of a flag has a role.
  */
 export type LinkToFeatureValues = {
   featureSlug: string;
