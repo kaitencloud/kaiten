@@ -144,10 +144,10 @@ func (c Connectors) DeleteSettings(
 }
 
 // The three methods below are the parts of a connection made outside the
-// settings routes, for the Cloud edition's OAuth exchange (CR-003 §4): it
-// refuses what activating would refuse before it sends anyone to the
-// provider, verifies the credential the provider issued, then stores the
-// connection's settings itself and activates.
+// settings routes, such as an OAuth exchange (CR-003 §4): it refuses what
+// activating would refuse before it sends anyone to the provider, verifies
+// the credential the provider issued, then stores the connection's settings
+// itself and activates.
 
 // CheckActivation answers what Activate would refuse (not registered, not
 // entitled, no Vault), under ActivateConnector's codes, without activating.
@@ -179,9 +179,10 @@ func (c Connectors) ActivateWithSettings(
 var ErrCredentialNotVerifiable = updatesettings.ErrCredentialNotVerifiable
 
 // VerifyCredential runs the connector's checks of a new credential the caller
-// obtained itself: the ones a new key passes on a settings write, under the
-// exchange's codes. settings are the connector's own, carrying the
-// credential.
+// obtained itself: the ones a new key passes on a settings write. settings are
+// the connector's own, carrying the credential. A refusal of the credential is
+// a *connectorhooks.CredentialRefusal, with no code, which the caller answers
+// under its own operation; a missing scope is the scope's refusal.
 func (c Connectors) VerifyCredential(
 	ctx context.Context, cl caller.OrganizationCaller, name string, settings any,
 ) error {

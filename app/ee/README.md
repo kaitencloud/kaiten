@@ -48,14 +48,27 @@ state is good for one exchange, so the callback sends it once, not when React
 runs the effect again. The link to Stripe is followed only when it is an https
 address.
 
-Their problem codes (`CreateConnectorAuthorization.*`,
-`ExchangeConnectorAuthorization.*`) are not in `app/error-codes.json`, which the
-Go generator reads from Core: the tests stand in for the two calls
-(`vi.mock('../stripe-app.api')`) rather than answer them through Mock Service
-Worker, whose check knows only the listed codes. `pnpm run dev:mock` does not
-answer them either; `?stripe=appOffered`, `appConnected`,
+Their problem codes are listed below, not in `app/error-codes.json`: the Go
+generator reads Core, and Core answers none of them. Where the exchange reuses
+a Core rule, the check of the credential Stripe issued, Core refuses with no
+code and the exchange answers under its own. The tests stand in for the two
+calls (`vi.mock('../stripe-app.api')`) rather than answer them through Mock
+Service Worker, whose check knows only the listed codes. `pnpm run dev:mock` does
+not answer them either; `?stripe=appOffered`, `appConnected`,
 `keyConnectedAppOffered` and `appLost` open the connector's page in each standing
 of the app.
+
+### Problem codes
+
+The source of truth is `api/ee/internal/stripeapp`: the refusals of
+`connect.go` and `routes.go`, and those of Core's activation (`ActivateConnector.*`)
+that `underOperation` answers under each operation's own prefix, pinned by
+`connect_test.go` and `routes_test.go`.
+
+| Operation | Codes |
+| --- | --- |
+| `CreateConnectorAuthorization` | `InvalidPayload` 400, `InvalidConnectorName` 400, `OAuthNotOffered` 422; from the activation: `NotRegistered` 404, `NotEntitled` 403, `EntitlementLimitReached` 409, `EntitlementVerificationUnavailable` 503, `VaultNotConfigured` 422, `ActivationFailed` 500 |
+| `ExchangeConnectorAuthorization` | The same, and `StateInvalid` 422, `CodeRejected` 422, `AccountChanged` 409, `AccountInUse` 409, `CredentialsRejected` 422, `ProviderUnavailable` 503 (`Retry-After` 30 s), `StorageUnavailable` 503 |
 
 The redirect URI the callback answers is one of the app manifest's
 `allowed_redirect_uris` (`api/ee/stripe-app/stripe-app.json`), and the API's

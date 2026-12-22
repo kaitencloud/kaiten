@@ -18,11 +18,12 @@ type credentialVerifier interface {
 }
 
 // VerifyCredential runs, on a credential the caller obtained itself, the
-// checks a new key passes on a settings write, under the caller's codes. It
-// is the settings write's own rule, for an edition that makes a connection
-// outside the settings routes (the Cloud edition's OAuth exchange, CR-003
-// §4), which is why it lives here and takes this operation's scope. settings
-// are the connector's own, carrying the credential. It writes nothing.
+// checks a new key passes on a settings write. It is the settings write's own
+// rule, for a connection made outside the settings routes, which is why it
+// lives here and takes this operation's scope. settings are the connector's
+// own, carrying the credential. It writes nothing. A refusal is a
+// *connectorhooks.CredentialRefusal, with no code: the caller answers it under
+// its own operation.
 func (h *UseCase) VerifyCredential(
 	ctx context.Context, organizationID uuid.UUID, connectorName string, settings any,
 ) error {
