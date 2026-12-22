@@ -86,6 +86,7 @@ type Draft struct {
 //   - otherwise (NOOP) MANUAL, due after the terms' days, and PENDING in the
 //     handoff queue for the organization's accounting system.
 //
+// Its issuer is the route the provider takes, whichever of those it is.
 // Every line gets the identifier it keeps for the invoice's life.
 func Insert(ctx context.Context, q *db.Queries, d Draft) (db.InstanceInvoice, error) {
 	lines := d.Composition.Lines
@@ -137,6 +138,7 @@ func Insert(ctx context.Context, q *db.Queries, d Draft) (db.InstanceInvoice, er
 		HoldDetail:         nil,
 		HeldAt:             pgtype.Timestamp{},
 		ProviderKind:       sub.ProviderKind,
+		Issuer:             Issuer(d.Pushes),
 		CollectionMethod:   db.CollectionMethod(d.Terms.CollectionMethod),
 		IssuedAt:           pgtype.Timestamp{},
 		DaysUntilDue:       nil,
@@ -164,6 +166,19 @@ func Insert(ctx context.Context, q *db.Queries, d Draft) (db.InstanceInvoice, er
 		}
 	}
 	return q.InsertInvoice(ctx, params)
+}
+
+// Issuer is who issues an invoice of a provider: the provider itself when it
+// pushes invoices, else a system of the organization's, through the handoff
+// queue. It is written with the invoice's provider, by Insert and Rewrite,
+// and an issued invoice keeps it. A provider that charges without pushing
+// invoices hands them off too: the invoice is issued elsewhere and the
+// provider only collects it.
+func Issuer(pushes bool) db.InvoiceIssuer {
+	if pushes {
+		return db.InvoiceIssuerPROVIDER
+	}
+	return db.InvoiceIssuerHANDOFF
 }
 
 // issuance is how an invoice leaves composition, or its hold.
@@ -217,12 +232,14 @@ type Release struct {
 // provider is the subscription's current provider a recompose re-resolves
 // (§8.8: provider, collection method and terms are the subscription's
 // current ones, in place too), with terms' collection method; nil keeps the
-// invoice's, as a release issues it as composed.
+// invoice's, as a release issues it as composed. pushes is whether the
+// provider the invoice ends with pushes invoices: it decides the issuer
+// again, held or released.
 func Rewrite(ctx context.Context, q *db.Queries, row db.InstanceInvoice, composition *rating.Composition,
 	hold *Hold, release Release, terms Terms, pushes bool, now time.Time, provider *db.BillingProviderKind,
 ) (db.InstanceInvoice, error) {
 	params := db.RewriteInvoiceParams{
-		ProviderKind: nil, CollectionMethod: nil,
+		ProviderKind: nil, Issuer: Issuer(pushes), CollectionMethod: nil,
 		Lines: row.Lines, ServiceFrom: row.ServiceFrom, ServiceTo: row.ServiceTo,
 		SubtotalMinor: row.SubtotalMinor, DiscountTotalMinor: row.DiscountTotalMinor, TotalMinor: row.TotalMinor,
 		Status: db.InvoiceStatusDRAFT, HoldReason: row.HoldReason, HoldDetail: row.HoldDetail, HeldAt: row.HeldAt,
