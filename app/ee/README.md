@@ -76,15 +76,21 @@ that `underOperation` answers under each operation's own prefix, pinned by
 | Operation | Codes |
 | --- | --- |
 | `CreateConnectorAuthorization` | `InvalidPayload` 400, `InvalidConnectorName` 400, `OAuthNotOffered` 422; from the activation's check: `NotRegistered` 404, `NotEntitled` 403, `EntitlementLimitReached` 409, `EntitlementVerificationUnavailable` 503, `VaultNotConfigured` 422, and Core's `Entitlement.VerificationUnavailable` 503 when the active-connector limit could not be read |
-| `ExchangeConnectorAuthorization` | Before the code is used: `InvalidPayload` 400, `InvalidConnectorName` 400, `OAuthNotOffered` 422, the activation's check again (as above), `StateInvalid` 422 and `ProviderUnavailable` 503 (`Retry-After` 30 s). Once Stripe answered: `CodeRejected` 422, `AccountChanged` 409, `AccountInUse` 409, `CredentialsRejected` 422, `CredentialsUnverified` 503, `StorageUnavailable` 503, and the activation's refusals, which can come again (those of the check, and `ActivationFailed` 500) |
+| `ExchangeConnectorAuthorization` | Before the code is used: `InvalidPayload` 400, `InvalidConnectorName` 400, `OAuthNotOffered` 422, the activation's check again (as above), `StateInvalid` 422, `ProviderUnavailable` 503 (`Retry-After` 30 s), and `StorageUnavailable` 503 when the refresh lock or what the connection replaces could not be had. Once Stripe answered: `CodeRejected` 422, `AccountChanged` 409, `AccountInUse` 409, `CredentialsRejected` 422, `CredentialsUnverified` 503, `StorageUnavailable` 503 again, for a write, and the activation's refusals, which can come again (those of the check, and `ActivationFailed` 500) |
 
-Only `ProviderUnavailable` leaves the state and the code usable: the same
-exchange can be sent again. Once Stripe accepted the code it is spent, and so
-is the state, whatever the answer; an exchange refused after it wrote the
-tokens and the settings puts back what was there. Connecting again, for a new
-code, is then the way on: Stripe answers a new authorization of an account
-that already installed the app with a new code. `CredentialsUnverified` is
-Stripe unreachable once it accepted the code, so it carries no `Retry-After`.
+The exchange takes the token store's refresh lock, then reads the settings
+and the token set it replaces, before it sends the code to Stripe: a refusal
+before the code is used spends neither the state nor the code.
+`ProviderUnavailable` is answered only then, so the console's Retry sends the
+same exchange again for it. `StorageUnavailable` is answered before the code
+is used (the lock or the reads) and after it (a write), so the console offers
+Connect again for it, which is always safe. Once Stripe accepted the code it
+is spent, and so is the state, whatever the answer; an exchange refused after
+it wrote the tokens and the settings puts back what was there. Connecting
+again, for a new code, is then the way on: Stripe answers a new authorization
+of an account that already installed the app with a new code.
+`CredentialsUnverified` is Stripe unreachable once it accepted the code, so it
+carries no `Retry-After`.
 
 The redirect URI the callback answers is one of the app manifest's
 `allowed_redirect_uris` (`api/ee/stripe-app/stripe-app.json`), and the API's

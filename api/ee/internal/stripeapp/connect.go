@@ -170,16 +170,17 @@ type exchangeWrites struct {
 }
 
 // Exchange trades the code for a connection: the state is checked and
-// locked, the refresh lock taken, the code exchanged, the credential and the
-// account checked, then the tokens, the settings, the record and the
-// activation are written.
+// locked, the refresh lock taken, the settings and the token set it replaces
+// read, the code exchanged, the credential and the account checked, then the
+// tokens, the settings, the record and the activation are written.
 //
-// Before Stripe accepted the code, an unreachable Stripe (ProviderUnavailable)
-// or a refresh lock not obtained in time (StorageUnavailable) leaves the
-// state, and the code, usable: the same code can be sent again. Once Stripe
-// accepted it, the code is spent, and so is the state, whatever comes next:
-// a refusal spends it in the exchange's transaction, and a failure that rolls
-// that transaction back spends it in one of its own.
+// Before Stripe accepted the code, an unreachable Stripe (ProviderUnavailable),
+// a refresh lock not obtained in time or what the connection replaces not
+// read (StorageUnavailable) leaves the state, and the code, usable: the same
+// code can be sent again. Once Stripe accepted it, the code is spent, and so
+// is the state, whatever comes next: a refusal spends it in the exchange's
+// transaction, and a failure that rolls that transaction back spends it in
+// one of its own.
 //
 // The tokens and the settings live in Vault, which the transaction does not
 // cover. An exchange that fails after writing them, its activation refused or
@@ -237,6 +238,22 @@ func (c *Connector) Exchange(ctx context.Context, cl caller.OrganizationCaller, 
 			}
 			return err
 		}
+		// What the new connection replaces, read before the code is sent,
+		// for a failure to put it back, and under the lock, so that no
+		// refresh replaces the token set read. Unread, the code is not sent:
+		// the transaction is aborted, and the state and the code stay usable.
+		current, err := c.settings.Get(ctx, org, name)
+		if err != nil {
+			slog.ErrorContext(ctx, "stripe app: the connector's settings could not be read", "organization_id", org, "error", err)
+			return storageUnavailable()
+		}
+		prior, hadTokens, err := c.vault.Read(ctx, org)
+		if err != nil {
+			slog.ErrorContext(ctx, "stripe app: the token set could not be read", "organization_id", org, "error", err)
+			return storageUnavailable()
+		}
+		written.settings, written.tokens, written.hadTokens = current, prior, hadTokens
+
 		issued, err := c.api.exchange(ctx, appKey, code)
 		var refused *errRefused
 		var keyRefused *errKeyRefused
@@ -288,20 +305,6 @@ func (c *Connector) Exchange(ctx context.Context, cl caller.OrganizationCaller, 
 		if taken {
 			return spend(accountInUse())
 		}
-
-		// What the new connection replaces, read before anything is written,
-		// for a failure to put it back.
-		current, err := c.settings.Get(ctx, org, name)
-		if err != nil {
-			slog.ErrorContext(ctx, "stripe app: the connector's settings could not be read", "organization_id", org, "error", err)
-			return spend(storageUnavailable())
-		}
-		prior, hadTokens, err := c.vault.Read(ctx, org)
-		if err != nil {
-			slog.ErrorContext(ctx, "stripe app: the token set could not be read", "organization_id", org, "error", err)
-			return spend(storageUnavailable())
-		}
-		written.settings, written.tokens, written.hadTokens = current, prior, hadTokens
 
 		// The tokens first, then the settings replacing the key's, then the
 		// record, the state and the activation in this transaction.

@@ -26,9 +26,10 @@ const REFUSED_AFTER_INSTALL: ReadonlySet<string> = new Set([
  * The failures a new authorization mends, and only a new one: the state or the code
  * is spent or unknown, or the exchange stopped once Stripe had accepted the code
  * (what it wrote is put back). Stripe answers a new authorization of an account where
- * the app is installed with a new code. The licence check that could not answer is
- * answered both before and after the code is used, so a new authorization is what is
- * safe for it too.
+ * the app is installed with a new code. The licence check that could not answer, and
+ * `StorageUnavailable` (the refresh lock or what the exchange replaces not had before
+ * the code is sent, a write after), are answered both before and after the code is
+ * used, so a new authorization is what is safe for them too.
  */
 const CONNECT_AGAIN: ReadonlySet<string> = new Set([
   `${EXCHANGE}.StateInvalid`,
