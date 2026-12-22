@@ -1,10 +1,9 @@
 import { ExternalLink, Loader2, PlugZap } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter } from '@/components/ui/card';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   ProblemAlert,
   useActionAccess,
@@ -17,52 +16,7 @@ import {
   offeredModes,
   type StripeMode,
 } from '../utils/stripe-app-modes';
-
-type ModeChoiceProps = {
-  disabled: boolean;
-  mode: StripeMode;
-  modes: readonly StripeMode[];
-  onChange: (mode: StripeMode) => void;
-};
-
-/** Which kind of Stripe account to connect, where the deployment offers both. */
-function ModeChoice({ disabled, mode, modes, onChange }: ModeChoiceProps) {
-  const { t } = useTranslation();
-  const labelId = useId();
-  const hintId = useId();
-
-  function renderMode(value: StripeMode) {
-    return (
-      <ToggleGroupItem key={value} value={value}>
-        {t(`Pages.Integrations.Connectors.Stripe.Mode.${value}`)}
-      </ToggleGroupItem>
-    );
-  }
-
-  return (
-    <div className="space-y-2">
-      <p className="text-sm font-medium" id={labelId}>
-        {t('Cloud.StripeApp.modeLabel')}
-      </p>
-      <ToggleGroup
-        aria-describedby={hintId}
-        aria-labelledby={labelId}
-        disabled={disabled}
-        onValueChange={([next]) => {
-          if (next) onChange(next as StripeMode);
-        }}
-        size="sm"
-        value={[mode]}
-        variant="outline"
-      >
-        {modes.map(renderMode)}
-      </ToggleGroup>
-      <p className="text-xs text-muted-foreground" id={hintId}>
-        {t('Cloud.StripeApp.modeHint')}
-      </p>
-    </div>
-  );
-}
+import { ModeChoice } from './stripe-app-mode-choice';
 
 type ConnectCardProps = {
   /** The mode of the key being replaced, when there is one. */

@@ -1,11 +1,11 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
 import type { ConnectorState } from '@/api-client';
 import { handleGetBillingCapabilities } from '@/api-client/msw.gen';
-import { STRIPE_CONNECTOR_NAME } from '@/domains/billing';
+import { STRIPE_CONNECTOR_NAME, useActionAccess } from '@/domains/billing';
 import { ApiError } from '@/lib/errors';
 import {
   renderWithClient,
@@ -25,6 +25,7 @@ const api = vi.hoisted(() => ({
   createStripeAppAuthorization: vi.fn(),
   exchangeStripeAppAuthorization: vi.fn(),
 }));
+const leaveForStripe = vi.hoisted(() => vi.fn());
 
 vi.mock('@/lib/auth-token', () => ({ getAuthToken }));
 vi.mock('sonner', () => ({ toast }));
@@ -36,6 +37,7 @@ vi.mock('@tanstack/react-router', async () =>
 // The operations are Cloud routes: their problem codes are not in the tables
 // the mock server checks refusals against, so the calls are stood in for here.
 vi.mock('../stripe-app.api', () => api);
+vi.mock('../utils/leave-for-stripe', () => ({ leaveForStripe }));
 
 useBillingTexts();
 
@@ -44,6 +46,12 @@ const AUTHORIZED: StripeAppReturn = {
   outcome: 'authorized',
   state: 'st_1',
 };
+
+const AUTHORIZE_URL =
+  'https://marketplace.stripe.com/oauth/v2/authorize?client_id=ca_1&state=st_2';
+
+const INSTALLED_NOT_CONNECTED =
+  'Kaiten’s app is installed in your Stripe account, but it is not connected to this organization. Connect again: Stripe asks you to confirm the account, and Kaiten completes the connection.';
 
 const CONNECTED: ConnectorState = {
   activated: true,
@@ -64,6 +72,12 @@ beforeEach(() => {
   );
   api.exchangeStripeAppAuthorization.mockReset();
   api.exchangeStripeAppAuthorization.mockResolvedValue(CONNECTED);
+  api.createStripeAppAuthorization.mockReset();
+  api.createStripeAppAuthorization.mockResolvedValue({
+    authorizeUrl: AUTHORIZE_URL,
+    expiresAt: '2026-12-22T10:10:00Z',
+  });
+  leaveForStripe.mockReset();
   toast.success.mockReset();
   standing('appOffered');
 });
@@ -78,6 +92,16 @@ function standing(state: StripeStanding) {
 
 const refused = (status: number, code: string, detail: string) =>
   new ApiError({ data: { code, detail, status }, status });
+
+/** Says when what the session may do is known: a button it may not use is judged after. */
+function ScopesRead() {
+  const { isPending } = useActionAccess('connector.settings.update');
+
+  return isPending ? null : <p>scopes read</p>;
+}
+
+const connectAgain = () =>
+  screen.findByRole('button', { name: 'Connect again' });
 
 function renderCallback(returned: StripeAppReturn) {
   const onConnected = vi.fn();
@@ -137,25 +161,39 @@ describe('coming back from Stripe', () => {
     expect(onConnected).not.toHaveBeenCalled();
   });
 
+  it('says nothing changed when nothing came back to connect, and sends nothing', async () => {
+    renderCallback({ outcome: 'nothing' });
+
+    expect(
+      await screen.findByText(
+        'Stripe sent nothing back to connect. Nothing has changed.',
+      ),
+    ).toBeInTheDocument();
+    expect(api.exchangeStripeAppAuthorization).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Connect again' })).toBeNull();
+  });
+
   it('shows a refusal in the API’s words, with the way back to start again', async () => {
     api.exchangeStripeAppAuthorization.mockRejectedValue(
       refused(
-        422,
-        'ExchangeConnectorAuthorization.StateInvalid',
-        'the authorization is unknown, used or expired: start the connection again',
+        403,
+        'ExchangeConnectorAuthorization.NotEntitled',
+        'the connector is not included in the license of this organization',
       ),
     );
     const onConnected = renderCallback(AUTHORIZED);
 
     expect(
       await screen.findByText(
-        'the authorization is unknown, used or expired: start the connection again',
+        'the connector is not included in the license of this organization',
       ),
     ).toBeInTheDocument();
     expect(screen.getByText('Stripe was not connected')).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: 'Back to the Stripe connector' }),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Connect again' })).toBeNull();
     expect(
       screen.queryByText(/stays installed in that Stripe account/),
     ).toBeNull();
@@ -177,6 +215,8 @@ describe('coming back from Stripe', () => {
         'Kaiten’s app stays installed in that Stripe account: you can uninstall it from Stripe.',
       ),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Connect again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   it('asks again with the same code when Stripe could not be reached', async () => {
@@ -199,5 +239,136 @@ describe('coming back from Stripe', () => {
       'ac_1',
       'st_1',
     );
+  });
+});
+
+// Stripe sends a code only once the app is installed in the account: a code it
+// cannot be exchanged for leaves the app installed and connecting nothing, which
+// a new authorization mends, since Stripe answers it with a new code.
+describe('an app installed and not connected', () => {
+  it('says so when Stripe sent a code with no state, sends nothing, and connects again', async () => {
+    renderCallback({ outcome: 'installed' });
+
+    expect(
+      await screen.findByText(INSTALLED_NOT_CONNECTED),
+    ).toBeInTheDocument();
+    expect(api.exchangeStripeAppAuthorization).not.toHaveBeenCalled();
+    await userEvent.click(await connectAgain());
+
+    await waitFor(() =>
+      expect(leaveForStripe).toHaveBeenCalledWith(AUTHORIZE_URL),
+    );
+    expect(api.createStripeAppAuthorization).toHaveBeenCalledWith(false);
+  });
+
+  it('connects a live account when one is asked for', async () => {
+    renderCallback({ outcome: 'installed' });
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Live mode' }),
+    );
+    await userEvent.click(await connectAgain());
+
+    await waitFor(() =>
+      expect(api.createStripeAppAuthorization).toHaveBeenCalledWith(true),
+    );
+  });
+
+  it.each([
+    [
+      'a state Kaiten does not know',
+      422,
+      'StateInvalid',
+      'the authorization is unknown, used or expired: start the connection again',
+    ],
+    [
+      'a code Stripe refused, expired after five minutes',
+      422,
+      'CodeRejected',
+      'Stripe refused the authorization code: start the connection again',
+    ],
+    [
+      'the connection not saved once the code was used',
+      503,
+      'StorageUnavailable',
+      'the connection could not be saved: start it again in a moment',
+    ],
+    [
+      'Stripe unreachable once it took the code',
+      503,
+      'CredentialsUnverified',
+      'Stripe accepted the authorization and could not be reached to check the access it granted: connect Stripe again in a moment',
+    ],
+  ] as const)(
+    'after %s: the API’s words, and connect again rather than retry',
+    async (_case, status, reason, detail) => {
+      api.exchangeStripeAppAuthorization.mockRejectedValue(
+        refused(status, `ExchangeConnectorAuthorization.${reason}`, detail),
+      );
+      renderCallback(AUTHORIZED);
+
+      expect(await screen.findByText(detail)).toBeInTheDocument();
+      expect(screen.getByText(INSTALLED_NOT_CONNECTED)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+      await userEvent.click(await connectAgain());
+
+      await waitFor(() =>
+        expect(leaveForStripe).toHaveBeenCalledWith(AUTHORIZE_URL),
+      );
+      expect(api.exchangeStripeAppAuthorization).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('connects again when no answer of the API came back, as the code may be used', async () => {
+    api.exchangeStripeAppAuthorization.mockRejectedValue(
+      new ApiError({ data: 'Service Unavailable', status: 503 }),
+    );
+    renderCallback(AUTHORIZED);
+
+    expect(await connectAgain()).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('shows a refusal of the new authorization in the card', async () => {
+    api.createStripeAppAuthorization.mockRejectedValue(
+      refused(
+        409,
+        'CreateConnectorAuthorization.EntitlementLimitReached',
+        'Active connector limit reached for this organization',
+      ),
+    );
+    renderCallback({ outcome: 'installed' });
+
+    await userEvent.click(await connectAgain());
+
+    const card = screen.getByTestId('stripe-app-not-connected');
+    expect(
+      await within(card).findByText(
+        'Active connector limit reached for this organization',
+      ),
+    ).toBeInTheDocument();
+    expect(leaveForStripe).not.toHaveBeenCalled();
+  });
+
+  it('offers only the way back to a session that may not write the settings', async () => {
+    getAuthToken.mockResolvedValue(sessionToken(['read:organizations']));
+    renderWithClient(
+      <>
+        <StripeAppCallback
+          onConnected={vi.fn()}
+          returned={{ outcome: 'installed' }}
+        />
+        <ScopesRead />
+      </>,
+    );
+
+    expect(
+      await screen.findByText(INSTALLED_NOT_CONNECTED),
+    ).toBeInTheDocument();
+    await screen.findByText('scopes read');
+    expect(
+      screen.getByRole('link', { name: 'Back to the Stripe connector' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Connect again' })).toBeNull();
   });
 });

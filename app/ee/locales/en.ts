@@ -22,6 +22,10 @@ export default {
         title: 'Stripe was not connected',
         declined:
           'You left Stripe without allowing Kaiten’s access. Nothing has changed.',
+        installedNotConnected:
+          'Kaiten’s app is installed in your Stripe account, but it is not connected to this organization. Connect again: Stripe asks you to confirm the account, and Kaiten completes the connection.',
+        nothing: 'Stripe sent nothing back to connect. Nothing has changed.',
+        connectAgain: 'Connect again',
         appInstalled:
           'Kaiten’s app stays installed in that Stripe account: you can uninstall it from Stripe.',
         back: 'Back to the Stripe connector',

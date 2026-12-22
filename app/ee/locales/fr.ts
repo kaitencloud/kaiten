@@ -20,6 +20,10 @@ export default {
         title: 'Stripe n’a pas été connecté',
         declined:
           'Vous avez quitté Stripe sans autoriser l’accès de Kaiten. Rien n’a changé.',
+        installedNotConnected:
+          'L’app de Kaiten est installée sur votre compte Stripe, mais elle n’est pas connectée à cette organisation. Connectez-la à nouveau : Stripe vous demande de confirmer le compte, et Kaiten termine la connexion.',
+        nothing: 'Stripe n’a rien renvoyé à connecter. Rien n’a changé.',
+        connectAgain: 'Connecter à nouveau',
         appInstalled:
           'L’app de Kaiten reste installée sur ce compte Stripe : vous pouvez la désinstaller depuis Stripe.',
         back: 'Retour au connecteur Stripe',

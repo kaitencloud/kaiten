@@ -13,8 +13,11 @@ import {
 } from '../../../../features/stripe-app';
 
 // Where Stripe sends the person back once they chose an account for Kaiten's
-// Stripe App: the redirect URI the app declares (api/ee/stripe-app). Stripe
-// adds the code and the state to exchange, or nothing when the person declined.
+// Stripe App: the redirect URI the app declares (api/ee/stripe-app). Once the
+// app is installed, Stripe adds a code, with Kaiten's state when the install
+// started here (one started from the Stripe App Marketplace, or from a tab
+// whose state is gone, brings a code alone); a decline brings
+// error=access_denied instead.
 export const Route = createFileRoute(
   '/integrations/connectors/stripe/callback',
 )({
