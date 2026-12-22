@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { getSafeProviderUrl, getStripeInvoiceDashboardUrl } from '../logic';
+import {
+  getSafeProviderUrl,
+  getStripeDashboardUrl,
+  getStripeInvoiceDashboardUrl,
+} from '../logic';
 
 describe('the address of a page the payment provider hosts', () => {
   it('is kept when it is an https address', () => {
@@ -54,5 +58,46 @@ describe('the page of an invoice in the dashboard of Stripe', () => {
     expect(getStripeInvoiceDashboardUrl(true, 'cus_1')).toBeUndefined();
     expect(getStripeInvoiceDashboardUrl(true, 'in_1/../../x')).toBeUndefined();
     expect(getStripeInvoiceDashboardUrl(true, 'in_1?x=y')).toBeUndefined();
+    expect(
+      getStripeInvoiceDashboardUrl(true, 'in_1?x=y', 'acct_1Live'),
+    ).toBeUndefined();
+  });
+
+  it('opens in the account an OAuth connection reaches, since a login may reach several', () => {
+    expect(getStripeInvoiceDashboardUrl(false, 'in_1Abc', 'acct_1Test')).toBe(
+      'https://dashboard.stripe.com/b/acct_1Test?destination=%2Ftest%2Finvoices%2Fin_1Abc',
+    );
+    expect(getStripeInvoiceDashboardUrl(true, 'in_1Abc', 'acct_1Live')).toBe(
+      'https://dashboard.stripe.com/b/acct_1Live?destination=%2Finvoices%2Fin_1Abc',
+    );
+    expect(getStripeInvoiceDashboardUrl(undefined, 'in_1Abc', 'acct_1Live')).toBeUndefined();
+  });
+});
+
+describe('an address of the dashboard of Stripe', () => {
+  it('is the path alone when no account is named, as for a key', () => {
+    expect(getStripeDashboardUrl('/')).toBe('https://dashboard.stripe.com');
+    expect(getStripeDashboardUrl('/test')).toBe('https://dashboard.stripe.com/test');
+    expect(getStripeDashboardUrl('/test/customers/cus_1')).toBe(
+      'https://dashboard.stripe.com/test/customers/cus_1',
+    );
+  });
+
+  it('goes through the account’s own entry when one is named, with the path as its destination', () => {
+    expect(getStripeDashboardUrl('/', 'acct_1Live')).toBe(
+      'https://dashboard.stripe.com/b/acct_1Live?destination=%2F',
+    );
+    expect(getStripeDashboardUrl('/test', 'acct_1Test')).toBe(
+      'https://dashboard.stripe.com/b/acct_1Test?destination=%2Ftest',
+    );
+  });
+
+  it('puts no identifier that is not an account’s in the address', () => {
+    expect(getStripeDashboardUrl('/test', 'acct_1/../x')).toBe(
+      'https://dashboard.stripe.com/test',
+    );
+    expect(getStripeDashboardUrl('/test', 'cus_1')).toBe(
+      'https://dashboard.stripe.com/test',
+    );
   });
 });

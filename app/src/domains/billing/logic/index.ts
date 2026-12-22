@@ -77,8 +77,13 @@ export {
 } from './payment-method';
 export {
   getSafeProviderUrl,
+  getStripeDashboardUrl,
   getStripeInvoiceDashboardUrl,
 } from './provider-url';
+export {
+  readStripeOAuthConnection,
+  type StripeOAuthConnection,
+} from './stripe-oauth-connection';
 export {
   isPaidAtProviderRefusal,
   readRecomposeRefusal,

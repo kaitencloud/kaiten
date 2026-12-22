@@ -251,10 +251,18 @@ page holds, or an export the API streams.
   declares it always there. `getSafeProviderUrl` keeps an address of a page the provider
   hosts (the invoice, its PDF, the customer in its dashboard) only when it is https, so
   that a link to it cannot be anything else. `getStripeInvoiceDashboardUrl(livemode,
-  invoiceId)` is the page of an invoice in the dashboard of Stripe, where a credit note is
-  made: in the mode the connection reaches, since a link to the wrong one finds nothing, so
-  it is none while that mode is not known, and none for an identifier that is not an
-  invoice's.
+  invoiceId, accountId?)` is the page of an invoice in the dashboard of Stripe, where a
+  credit note is made: in the mode the connection reaches, since a link to the wrong one
+  finds nothing, so it is none while that mode is not known, and none for an identifier
+  that is not an invoice's. `getStripeDashboardUrl(path, accountId?)` builds any address
+  of the dashboard: one Dashboard login may reach several accounts, and a path alone opens
+  in whichever is current, so given the account an OAuth connection reaches it goes
+  through that account's own entry, `/b/<account>?destination=<path>`, as the API's
+  links to a customer do. `useStripeOAuthAccount(throughOAuth)` reads that account from
+  the connector's settings (`stripeSettingsQueryOptions`, which the connector's page
+  reads too, and `readStripeOAuthConnection`), only for a connection the capabilities
+  say was made through OAuth and for a session that may read them; otherwise the link
+  is the path alone.
 - `invalidateInstanceBillingQueries`, `invalidateInstanceAddonQueries`,
   `invalidateInvoiceQueries`, `invalidateLicensePriceQueries`,
   `invalidateBillingSettingsQueries`, `invalidateBillingProviderQueries` (a provider was

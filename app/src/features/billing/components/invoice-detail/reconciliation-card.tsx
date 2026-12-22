@@ -8,6 +8,7 @@ import {
   getSafeProviderUrl,
   getStripeInvoiceDashboardUrl,
   useBillingProvider,
+  useStripeOAuthAccount,
 } from '@/domains/billing';
 import { DetailCard } from '@/functionals/detail-card';
 import { Differences } from './reconciliation-differences';
@@ -37,23 +38,31 @@ function getMismatchKey(invoice: Invoice) {
 
 /**
  * The link to a paid invoice in Stripe, where its credit note and its refund are made by
- * hand. It goes to the dashboard, in the mode the connection reaches; when that mode is
- * not known (a link to the wrong one finds nothing), to the page Stripe hosts for the
- * invoice, only when the address is https; and to nothing when there is neither.
+ * hand. It goes to the dashboard, in the mode the connection reaches and, for an OAuth
+ * connection, in the account it reaches, since one Dashboard login may reach several;
+ * when that mode is not known (a link to the wrong one finds nothing), to the page Stripe
+ * hosts for the invoice, only when the address is https; and to nothing when there is
+ * neither.
  */
 function StripeInvoiceLink({ invoice }: { invoice: Invoice }) {
   const { t } = useTranslation();
-  const { isPending, standing } = useBillingProvider('STRIPE');
+  const { isPending, provider, standing } = useBillingProvider('STRIPE');
+  const connected = standing.state === 'connected';
+  const account = useStripeOAuthAccount(
+    connected && provider?.connectionKind === 'OAUTH',
+  );
   const href =
-    (standing.state === 'connected'
+    (connected
       ? getStripeInvoiceDashboardUrl(
           standing.livemode,
           invoice.provider?.externalInvoiceId,
+          account.accountId,
         )
       : undefined) ?? getSafeProviderUrl(invoice.provider?.hostedInvoiceUrl);
 
-  // Not while the mode is being read: the link would change under the person's cursor.
-  if (isPending || !href) {
+  // Not while the mode or the account is being read: the link would change under the
+  // person's cursor.
+  if (isPending || account.isPending || !href) {
     return null;
   }
 

@@ -47,4 +47,5 @@ export {
   invalidateProviderSyncQueries,
   invalidateVoucherQueries,
 } from './billing-query-invalidation';
+export { stripeSettingsQueryOptions } from './stripe-settings-query-options';
 export { usageReportPagesQueryOptions } from './usage-report-pages';

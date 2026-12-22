@@ -1,15 +1,9 @@
 import type { ConnectorSettings } from '@/api-client';
+import {
+  readStripeOAuthConnection,
+  type StripeOAuthConnection,
+} from '@/domains/billing';
 import { STRIPE_SETTING_DEFAULTS, type StripeTaxBehavior } from '../constants';
-
-/**
- * A connection made through OAuth, which an edition may offer: no key is stored, the
- * authorization Stripe granted is. The connector records which account it reaches, and
- * in which mode.
- */
-export type StripeOAuthConnection = {
-  accountId: string | undefined;
-  livemode: boolean | undefined;
-};
 
 /**
  * What the connector stores of Stripe, as the page reads it: the options, and how it
@@ -28,26 +22,6 @@ export type StripeSettings = {
 const isTaxBehavior = (value: unknown): value is StripeTaxBehavior =>
   value === 'EXCLUSIVE' || value === 'INCLUSIVE';
 
-/**
- * The OAuth connection the settings record. The connector writes
- * `connectionKind`, `stripeAccountId` and `livemode` itself (a write never sets
- * them), and only for such a connection.
- */
-function readOAuthConnection(
-  settings: Record<string, unknown>,
-): StripeOAuthConnection | undefined {
-  const { connectionKind, livemode, stripeAccountId } = settings;
-  if (connectionKind !== 'OAUTH') {
-    return undefined;
-  }
-
-  return {
-    accountId:
-      typeof stripeAccountId === 'string' ? stripeAccountId : undefined,
-    livemode: typeof livemode === 'boolean' ? livemode : undefined,
-  };
-}
-
 /** The settings the API returned, or the defaults of the connector when nothing is stored. */
 export function readStripeSettings(
   stored: ConnectorSettings | null | undefined,
@@ -56,7 +30,7 @@ export function readStripeSettings(
   const { autoFinalize, automaticTax, stripeSecretKey, taxBehavior } = settings;
 
   return {
-    oauth: readOAuthConnection(settings),
+    oauth: readStripeOAuthConnection(stored),
     autoFinalize:
       typeof autoFinalize === 'boolean'
         ? autoFinalize
