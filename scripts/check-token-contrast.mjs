@@ -728,7 +728,7 @@ if (failures.length > 0) {
  * from 6.00:1 to 7.22:1 across the very change that made the UI unreadable. A gate
  * that only measures ink cannot tell those two facts apart.
  *
- * Two rules, and only the first is WCAG's.
+ * Three rules, and only the last is not WCAG's.
  */
 
 // WCAG 2.1 SC 1.4.11 (Non-text Contrast): "visual information required to identify
@@ -780,6 +780,28 @@ const borderFor = (a, b) => (a === "sidebar" || b === "sidebar" ? "sidebar-borde
 const COMPONENT_TOKENS = ["input", "ring"];
 
 /**
+ * The track of a switch that is off, in each theme.
+ *
+ * A switch draws no outline, so its track is the only thing that shows where the
+ * control is, and the hairline token cannot carry that: it was 1.10:1 in dark, and
+ * only the knob could be seen. The class is read from the component rather than
+ * copied here, so that a change of the class is measured as well as a change of the
+ * token it names. The knob has off classes of its own, further down the file: only
+ * what comes before it is read.
+ */
+const SWITCH_SOURCE = "app/src/components/ui/switch.tsx";
+const SWITCH_OFF_TRACK = (() => {
+  const [source] = readFileSync(resolve(repoRoot, SWITCH_SOURCE), "utf8").split("<SwitchPrimitive.Thumb");
+  const fill = (variant) => {
+    const [, token, alpha] =
+      new RegExp(`["\\s]${variant}data-unchecked:bg-([\\w-]+)(?:/(\\d+))?(?=["\\s])`).exec(source) ?? [];
+    return token ? { token, alpha: alpha === undefined ? 1 : Number(alpha) / 100 } : null;
+  };
+  const light = fill("");
+  return { light, dark: fill("dark:") ?? light };
+})();
+
+/**
  * A token's colour ON a given surface.
  *
  * Opaque tokens ignore the surface. Translucent ones do not, and flattening one
@@ -812,6 +834,11 @@ const KNOWN_BELOW_STRUCTURE = new Map([
     "1.13:1 — the same gap, and older: light was never touched by the palette " +
       "rewrite. #e2e2e2 has been the field outline throughout. Reaching 3:1 means " +
       "~#8a8a8a, which visibly changes every form on a light page.",
+  ],
+  [
+    "light|track|switch off",
+    "1.13:1 — the off track is --input here, and older than this rule. Closing it " +
+      "changes every switch of the light theme.",
   ],
 ]);
 
@@ -859,7 +886,38 @@ for (const theme of THEMES) {
     });
   }
 
-  // 2. Page levels: a step in luminance, or a border that carries it alone.
+  // 2. The off track of a switch, held to the same floor on the same surfaces.
+  const track = SWITCH_OFF_TRACK[theme.name];
+  const tracks = surfaces
+    .map((s) => {
+      const fill = track && resolveOn(theme, track.token, s.rgb);
+      const colour = fill && composite(fill, s.rgb, track.alpha);
+      return colour && { ...s, colour, ratio: contrastRatio(colour, s.rgb) };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.ratio - b.ratio);
+  if (tracks.length === 0) {
+    console.error(
+      `✗ The off track of the switch cannot be measured in ${theme.name}: no\n` +
+        `  data-unchecked:bg-<token> naming a declared colour in ${SWITCH_SOURCE}.`,
+    );
+    process.exit(1);
+  }
+  structural.push({
+    theme: theme.name,
+    rule: "track",
+    floor: UI_COMPONENT,
+    token: "switch off",
+    surface: `--${tracks[0].name}`,
+    rendered: formatHex(tracks[0].colour),
+    ratio: tracks[0].ratio,
+    passes: tracks[0].ratio >= UI_COMPONENT,
+    note:
+      `--${track.token} at ${Math.round(track.alpha * 100)}%, worst of ${tracks.length} surfaces; ` +
+      `--${tracks[0].name} is the one that fails first`,
+  });
+
+  // 3. Page levels: a step in luminance, or a border that carries it alone.
   //    Recorded either way — a rule counted only when it fails is a rule the summary
   //    line cannot honestly count, and VERBOSE would never show the passing ones.
   for (const [a, b] of SURFACE_STACKS) {
@@ -940,6 +998,7 @@ if (staleStructural.length > 0) {
 if (structuralFailures.length > 0) {
   const why = {
     component: `below WCAG 2.1 SC 1.4.11 (${UI_COMPONENT}:1) — the outline is what identifies the control`,
+    track: `below WCAG 2.1 SC 1.4.11 (${UI_COMPONENT}:1) — a switch has no outline, its track is its boundary`,
     surface: `two stacked surfaces under ${SURFACE_STEP}:1, and no border visible enough to separate them`,
   };
   console.error(
