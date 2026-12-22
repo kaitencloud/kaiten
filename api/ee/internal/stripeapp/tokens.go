@@ -127,8 +127,9 @@ func (t *Tokens) Renew(ctx context.Context, organizationID uuid.UUID, rejected s
 // Forget implements stripe.OAuthTokens. Under the refresh lock, so that no
 // refresh writes the tokens back, the tokens go first and the record last: a
 // failure leaves the record, and the next settings write or deletion forgets
-// again. The tokens are deleted even without a record, which a failed
-// exchange may leave them without.
+// again. The tokens are deleted even without a record: a failed exchange puts
+// back the token set it replaced, and leaves its own behind only when that
+// put-back failed too.
 func (t *Tokens) Forget(ctx context.Context, organizationID uuid.UUID) error {
 	return t.ledger.Locked(ctx, organizationID, func(ctx context.Context) error {
 		if err := t.vault.Delete(ctx, organizationID); err != nil {

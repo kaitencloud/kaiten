@@ -3,6 +3,7 @@ package stripeapp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -26,6 +27,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/http/server"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/services"
 	"github.com/kaitencloud/kaiten/api/internal/kaiten"
+	connectorsettings "github.com/kaitencloud/kaiten/api/internal/modules/connectors/settings"
 	"github.com/kaitencloud/kaiten/api/internal/platform/auth"
 	"github.com/kaitencloud/kaiten/api/internal/platform/caller"
 	"github.com/kaitencloud/kaiten/api/internal/platform/currentuser"
@@ -213,4 +215,43 @@ func TestAuthorizeStopsAtTheConnectorLimit(t *testing.T) {
 	require.NoError(t, core.pool.QueryRow(ctx, `SELECT count(*) FROM connector_authorization_state`).Scan(&states))
 	require.Zero(t, states)
 	require.Equal(t, []float64{1}, counter.set(), "refused: nothing to set back")
+}
+
+// The limit reached between the check and the activation (another connector
+// activated meanwhile): the exchange, which spent the code and wrote the
+// tokens and the settings, leaves nothing of them behind.
+func TestExchangeRefusedAtActivationLeavesNothingHalfWritten(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	// The authorization's check and the exchange's each set 1 and back to 0;
+	// the activation's 1 is refused.
+	counter := &scriptedCounter{limit: -1, refuse: []int{5}}
+	core := connectionOnCore(t, ctx, counter)
+	org := core.cl.OrganizationID()
+	state := core.authorize(t, ctx)
+
+	_, err := core.connector.Exchange(ctx, core.cl, stripeConnector, "ac_1", state)
+
+	apiErr := apiErrorOf(t, err)
+	require.Equal(t, "ExchangeConnectorAuthorization.EntitlementLimitReached", apiErr.Code)
+	require.Equal(t, http.StatusConflict, apiErr.HTTPStatus())
+	require.Equal(t, []float64{1, 0, 1, 0, 1}, counter.set())
+
+	var records, activations int
+	require.NoError(t, core.pool.QueryRow(ctx,
+		`SELECT count(*) FROM organization_connector_oauth WHERE organization_id = $1`, org).Scan(&records))
+	require.NoError(t, core.pool.QueryRow(ctx,
+		`SELECT count(*) FROM organization_connector WHERE organization_id = $1`, org).Scan(&activations))
+	require.Zero(t, records, "no record")
+	require.Zero(t, activations, "no activation")
+	var used bool
+	require.NoError(t, core.pool.QueryRow(ctx,
+		`SELECT used_at IS NOT NULL FROM connector_authorization_state WHERE organization_id = $1`, org).Scan(&used))
+	require.True(t, used, "the code is spent at Stripe: so is the state")
+
+	_, err = connectorsettings.NewStore(core.vaultBase).Get(ctx, org, stripeConnector)
+	require.True(t, errors.Is(err, connectorsettings.ErrNotFound), "no settings: %v", err)
+	_, found, err := (&vaultTokens{basePath: core.vaultBase, connector: stripeConnector}).Read(ctx, org)
+	require.NoError(t, err)
+	require.False(t, found, "no token set")
 }

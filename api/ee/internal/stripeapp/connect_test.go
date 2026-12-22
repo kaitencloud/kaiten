@@ -31,6 +31,8 @@ type fakeCore struct {
 	checkErr, verifyErr, activateErr, stateErr error
 	verified                                   []*billingstripe.Settings
 	activated                                  []map[string]any
+	// onActivate runs as the activation is asked, before it answers.
+	onActivate func()
 }
 
 func (f *fakeCore) CheckActivation(context.Context, caller.OrganizationCaller, string) error {
@@ -43,6 +45,9 @@ func (f *fakeCore) VerifyCredential(_ context.Context, _ caller.OrganizationCall
 }
 
 func (f *fakeCore) ActivateWithSettings(_ context.Context, _ caller.OrganizationCaller, _ string, settings map[string]any) error {
+	if f.onActivate != nil {
+		f.onActivate()
+	}
 	if f.activateErr != nil {
 		return f.activateErr
 	}
@@ -63,6 +68,9 @@ type memConnections struct {
 	others    map[string]bool // accounts another organization holds
 	activated bool
 	connected int // connected events announced by the connection itself
+	// failUpsert fails the record's write: the database failing once Stripe
+	// accepted the code.
+	failUpsert bool
 }
 
 func newConnections() *memConnections {
@@ -114,6 +122,9 @@ func (m *memConnections) OtherOrganizationOnAccount(_ context.Context, _ uuid.UU
 }
 
 func (m *memConnections) UpsertRecord(_ context.Context, org uuid.UUID, _, account string, livemode bool, _ uuid.UUID, _ time.Time) error {
+	if m.failUpsert {
+		return errors.New("database down")
+	}
 	m.records[org] = oauthRecord{AccountID: account, Livemode: livemode}
 	return nil
 }
@@ -127,21 +138,48 @@ func (m *memConnections) AnnounceConnected(context.Context, uuid.UUID, string, b
 	return nil
 }
 
-// memSettings is the settings store, failing its writes on demand.
+// memSettings is the settings store, failing its reads and writes on
+// demand, and refusing a cancelled context as a call to Vault would.
 type memSettings struct {
-	stored    map[string]any
+	stored    map[string]any // nil when none is stored
+	failRead  bool
 	failWrite bool
+	deleted   int
 }
 
-func (s *memSettings) Get(context.Context, uuid.UUID, string) (map[string]any, error) {
+func (s *memSettings) Get(ctx context.Context, _ uuid.UUID, _ string) (map[string]any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if s.failRead {
+		return nil, errors.New("vault down")
+	}
+	if s.stored == nil {
+		return map[string]any{}, nil
+	}
 	return maps.Clone(s.stored), nil
 }
 
-func (s *memSettings) Replace(_ context.Context, _ uuid.UUID, _ string, settings map[string]any) error {
+func (s *memSettings) Replace(ctx context.Context, _ uuid.UUID, _ string, settings map[string]any) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if s.failWrite {
 		return errors.New("vault down")
 	}
 	s.stored = maps.Clone(settings)
+	return nil
+}
+
+func (s *memSettings) Delete(ctx context.Context, _ uuid.UUID, _ string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if s.failWrite {
+		return errors.New("vault down")
+	}
+	s.stored = nil
+	s.deleted++
 	return nil
 }
 
@@ -402,12 +440,14 @@ func TestExchangeFailures(t *testing.T) {
 		}, want: "ExchangeConnectorAuthorization.CredentialsRejected", status: 422},
 		"the credential check: Stripe unreachable": {code: "ac_1", mutate: func(f *connectFixture) {
 			f.core.verifyErr = &connectorhooks.CredentialRefusal{Reason: connectorhooks.CredentialProviderUnavailable}
-		}, want: "ExchangeConnectorAuthorization.ProviderUnavailable", status: 503},
+		}, want: "ExchangeConnectorAuthorization.CredentialsUnverified", status: 503},
 		"the credential check: a scope missing": {code: "ac_1", mutate: func(f *connectFixture) {
 			f.core.verifyErr = kaitenerrors.Forbidden("Auth.InsufficientScope", "x")
 		}, want: "Auth.InsufficientScope", status: 403},
-		"an account in use":          {code: "ac_1", mutate: func(f *connectFixture) { f.connections.others["acct_1"] = true }, want: "ExchangeConnectorAuthorization.AccountInUse", status: 409},
-		"vault refuses the settings": {code: "ac_1", mutate: func(f *connectFixture) { f.settings.failWrite = true }, want: "ExchangeConnectorAuthorization.StorageUnavailable", status: 503},
+		"an account in use":           {code: "ac_1", mutate: func(f *connectFixture) { f.connections.others["acct_1"] = true }, want: "ExchangeConnectorAuthorization.AccountInUse", status: 409},
+		"vault refuses the settings":  {code: "ac_1", mutate: func(f *connectFixture) { f.settings.failWrite = true }, want: "ExchangeConnectorAuthorization.StorageUnavailable", status: 503},
+		"vault refuses the tokens":    {code: "ac_1", mutate: func(f *connectFixture) { f.vault.failWrite = true }, want: "ExchangeConnectorAuthorization.StorageUnavailable", status: 503},
+		"the settings cannot be read": {code: "ac_1", mutate: func(f *connectFixture) { f.settings.failRead = true }, want: "ExchangeConnectorAuthorization.StorageUnavailable", status: 503},
 		"another mode than asked": {code: "ac_live", mutate: func(f *connectFixture) {
 			f.stripe.codes["ac_live"] = grant{AccessToken: "ek_live_1", RefreshToken: "rt_1", StripeUserID: "acct_1", Livemode: true}
 		}, want: "ExchangeConnectorAuthorization.CodeRejected", status: 422},
@@ -426,10 +466,12 @@ func TestExchangeFailures(t *testing.T) {
 			for _, s := range f.connections.states {
 				require.NotNil(t, s.UsedAt, "spent with the code")
 			}
-			if name != "vault refuses the settings" {
-				require.Equal(t, before, f.settings.stored, "nothing stored")
-			}
+			require.Equal(t, before, f.settings.stored, "the settings are as they were")
+			require.False(t, f.vault.stored(f.cl.OrganizationID()), "no token set is left behind")
 			require.Empty(t, f.core.activated)
+			if name == "the settings cannot be read" {
+				require.Zero(t, f.vault.writes, "nothing is written before what it replaces is read")
+			}
 		})
 	}
 
@@ -453,6 +495,17 @@ func TestExchangeFailures(t *testing.T) {
 		f.core.verifyErr = &connectorhooks.CredentialRefusal{Reason: connectorhooks.CredentialProviderUnavailable}
 		_, err = f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
 		require.ErrorAs(t, err, &apiErr)
+		require.Zero(t, apiErr.RetryAfter, "the code is spent: asking again cannot work, connecting again can")
+	})
+
+	t.Run("stripe unreachable before it accepted the code: a retry in 30 s can work", func(t *testing.T) {
+		f := newConnectFixture(t)
+		state := f.authorize(t)
+		f.stripe.status = http.StatusServiceUnavailable
+		_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+		var apiErr *kaitenerrors.Error
+		require.ErrorAs(t, err, &apiErr)
+		require.Equal(t, "ExchangeConnectorAuthorization.ProviderUnavailable", apiErr.Code)
 		require.Equal(t, 30*time.Second, apiErr.RetryAfter)
 	})
 
@@ -464,6 +517,129 @@ func TestExchangeFailures(t *testing.T) {
 		c, _ := apiCode(t, err)
 		require.Equal(t, "ExchangeConnectorAuthorization.NotEntitled", c)
 		require.Empty(t, f.connections.records)
+	})
+}
+
+// An exchange refused once it wrote the tokens and the settings (its
+// activation refused meanwhile, the database failing) puts back what was
+// there: Vault is not in the transaction that rolls the rest back.
+func TestExchangeRefusedAtActivationPutsBackWhatItWrote(t *testing.T) {
+	atTheLimit := kaitenerrors.Conflict("ActivateConnector.EntitlementLimitReached", "Active connector limit reached for this organization")
+	spent := func(t *testing.T, f *connectFixture) {
+		t.Helper()
+		require.NotEmpty(t, f.connections.states)
+		for _, s := range f.connections.states {
+			require.NotNil(t, s.UsedAt, "the code is spent at Stripe: so is the state")
+		}
+	}
+
+	t.Run("a key's settings come back, and the new tokens go", func(t *testing.T) {
+		f := newConnectFixture(t)
+		state := f.authorize(t)
+		before := maps.Clone(f.settings.stored)
+		f.core.activateErr = atTheLimit
+
+		_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+
+		c, status := apiCode(t, err)
+		require.Equal(t, "ExchangeConnectorAuthorization.EntitlementLimitReached", c)
+		require.Equal(t, http.StatusConflict, status)
+		require.Equal(t, before, f.settings.stored, "the key connects Stripe as before")
+		require.False(t, f.vault.stored(f.cl.OrganizationID()), "the new tokens are forgotten")
+		require.Empty(t, f.connections.records, "no record")
+		spent(t, f)
+	})
+
+	t.Run("no settings before, none after", func(t *testing.T) {
+		f := newConnectFixture(t)
+		f.settings.stored = nil
+		state := f.authorize(t)
+		f.core.activateErr = atTheLimit
+
+		_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+
+		c, _ := apiCode(t, err)
+		require.Equal(t, "ExchangeConnectorAuthorization.EntitlementLimitReached", c)
+		require.Nil(t, f.settings.stored)
+		require.Equal(t, 1, f.settings.deleted, "deleted, not written empty")
+		require.False(t, f.vault.stored(f.cl.OrganizationID()))
+	})
+
+	t.Run("a lost connection keeps its settings, its token set and its record", func(t *testing.T) {
+		f := newConnectFixture(t)
+		org := f.cl.OrganizationID()
+		lostSettings := map[string]any{"connectionKind": "OAUTH", "livemode": false, "stripeAccountId": "acct_1", "autoFinalize": false}
+		lostTokens := tokenSet{AccessToken: "ek_test_old", RefreshToken: "rt_old", AccessTokenExpiresAt: f.now.Add(-time.Hour)}
+		f.settings.stored = maps.Clone(lostSettings)
+		f.vault.sets[org] = lostTokens
+		f.connections.activated = true
+		f.connections.records[org] = oauthRecord{AccountID: "acct_1", Lost: true}
+		state := f.authorize(t)
+		f.core.activateErr = kaitenerrors.Forbidden("ActivateConnector.NotEntitled", "the licence went")
+
+		_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+
+		c, _ := apiCode(t, err)
+		require.Equal(t, "ExchangeConnectorAuthorization.NotEntitled", c)
+		require.Equal(t, lostSettings, f.settings.stored)
+		require.Equal(t, lostTokens, f.vault.sets[org], "the set the record still points to")
+		require.Equal(t, oauthRecord{AccountID: "acct_1", Lost: true}, f.connections.records[org], "still lost")
+		require.Zero(t, f.connections.connected)
+	})
+
+	t.Run("even once the request is cancelled", func(t *testing.T) {
+		f := newConnectFixture(t)
+		state := f.authorize(t)
+		before := maps.Clone(f.settings.stored)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		f.core.activateErr = atTheLimit
+		f.core.onActivate = cancel
+
+		_, err := f.connector.Exchange(ctx, f.cl, stripeConnector, "ac_1", state)
+
+		c, _ := apiCode(t, err)
+		require.Equal(t, "ExchangeConnectorAuthorization.EntitlementLimitReached", c)
+		require.Equal(t, before, f.settings.stored)
+		require.False(t, f.vault.stored(f.cl.OrganizationID()))
+		spent(t, f)
+	})
+
+	t.Run("a put-back that fails still answers the activation's refusal", func(t *testing.T) {
+		f := newConnectFixture(t)
+		state := f.authorize(t)
+		f.core.activateErr = atTheLimit
+		f.core.onActivate = func() {
+			f.settings.failWrite = true
+			f.vault.failWrite, f.vault.failDelete = true, true
+		}
+
+		_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+
+		c, status := apiCode(t, err)
+		require.Equal(t, "ExchangeConnectorAuthorization.EntitlementLimitReached", c)
+		require.Equal(t, http.StatusConflict, status)
+		spent(t, f)
+	})
+
+	t.Run("the database failing once Stripe accepted the code spends the state in a transaction of its own", func(t *testing.T) {
+		f := newConnectFixture(t)
+		state := f.authorize(t)
+		before := maps.Clone(f.settings.stored)
+		f.connections.failUpsert = true
+
+		_, err := f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+
+		require.EqualError(t, err, "database down")
+		spent(t, f)
+		require.Equal(t, before, f.settings.stored)
+		require.False(t, f.vault.stored(f.cl.OrganizationID()))
+		require.Empty(t, f.core.activated)
+
+		f.connections.failUpsert = false
+		_, err = f.connector.Exchange(t.Context(), f.cl, stripeConnector, "ac_1", state)
+		c, _ := apiCode(t, err)
+		require.Equal(t, "ExchangeConnectorAuthorization.StateInvalid", c, "the state is not exchanged twice")
 	})
 }
 
