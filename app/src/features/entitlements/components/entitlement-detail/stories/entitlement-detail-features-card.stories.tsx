@@ -33,8 +33,8 @@ const listedLinks = (canvas: ReturnType<typeof within>) =>
   within(canvas.getByTestId('linked-features')).getAllByRole('link');
 
 /**
- * "Unlink" is on the row of its Feature: its middle is on the first line of the name, and it ends
- * before the row below it starts.
+ * "Unlink" is on the row of its Feature: its middle is on the first line of the name, it is after
+ * the longest of its lines, and it ends before the row below it starts.
  */
 const expectUnlinkOnRowOf = async (link: HTMLElement) => {
   const row = link.closest('li') as HTMLElement;
@@ -49,7 +49,7 @@ const expectUnlinkOnRowOf = async (link: HTMLElement) => {
 
   await expect(middle).toBeGreaterThan(name.top);
   await expect(middle).toBeLessThan(name.bottom);
-  await expect(unlink.left).toBeGreaterThan(name.right);
+  await expect(unlink.left).toBeGreaterThan(link.getBoundingClientRect().right);
   const next = row.nextElementSibling;
   if (next) {
     await expect(unlink.bottom).toBeLessThanOrEqual(
