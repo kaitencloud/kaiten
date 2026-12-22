@@ -220,6 +220,9 @@ func newModules(opts Options, workers *services.WorkerRegistry) (modules, error)
 		Exceptions: entitlementModule.ExceptionExpiry,
 	})
 	customerModule := customers.NewUseCases(svc)
+	// Deleting an organization deletes what its connectors keep in Vault,
+	// which the database's cascade cannot reach.
+	connectorModule := connectors.NewUseCases(svc)
 
 	built := modules{
 		Models:     models.NewUseCases(svc),
@@ -230,7 +233,7 @@ func newModules(opts Options, workers *services.WorkerRegistry) (modules, error)
 		// the modules that own that data implement them.
 		Billing:         billingModule,
 		Components:      components.NewUseCases(svc),
-		Connectors:      connectors.NewUseCases(svc),
+		Connectors:      connectorModule,
 		Customers:       customerModule,
 		Dashboard:       dashboard.NewUseCases(svc),
 		DeploymentZones: deploymentzones.NewUseCases(svc),
@@ -242,7 +245,7 @@ func newModules(opts Options, workers *services.WorkerRegistry) (modules, error)
 		Integrations:    integrations.NewUseCases(svc),
 		Licenses:        licenses.NewUseCases(svc, billingModule.LicensePreview),
 		MetadataFields:  metadatafields.NewUseCases(svc),
-		Organization:    organization.NewUseCases(svc),
+		Organization:    organization.NewUseCases(svc, organization.Ports{ConnectorSecrets: connectorModule.ForgetOrganization}),
 		PublicSDK: publicsdk.NewUseCases(svc, publicsdk.Ports{
 			Subscriber:         billingModule.SubscribeInstance,
 			Activation:         billingModule.SubscribeInstance,

@@ -133,12 +133,22 @@ func (r systemActorResolver) SystemActorInOrganization(
 	return actorID, nil
 }
 
+// Ports are what this module's use cases need of other modules, declared by
+// the use case that consumes each and implemented by the module that owns
+// the data.
+type Ports struct {
+	// ConnectorSecrets deletes what an organization's connectors keep in
+	// Vault once the organization is deleted (the connectors module's
+	// ForgetOrganization). Nil leaves nothing to delete.
+	ConnectorSecrets deleteorganization.SecretsForgetter
+}
+
 // NewUseCases creates a new UseCases instance with all handlers initialized.
-func NewUseCases(svc services.Container) *UseCases {
+func NewUseCases(svc services.Container, ports Ports) *UseCases {
 	queries := db.New(svc.Pool)
 	return &UseCases{
 		GetOrganization:    getorganization.NewUseCase(queries),
-		DeleteOrganization: deleteorganization.NewUseCase(svc.Uof),
+		DeleteOrganization: deleteorganization.NewUseCase(svc.Uof, ports.ConnectorSecrets),
 		DeleteMembership:   deletemembership.NewUseCase(queries),
 		AddMembership:      addmembership.NewUseCase(svc.Uof),
 		EnsureOrganization: ensureorganization.NewUseCase(queries),

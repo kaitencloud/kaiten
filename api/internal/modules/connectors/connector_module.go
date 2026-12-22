@@ -7,6 +7,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/connectors/attio"
 	"github.com/kaitencloud/kaiten/api/internal/modules/connectors/deactivateconnector"
 	"github.com/kaitencloud/kaiten/api/internal/modules/connectors/deletesettings"
+	"github.com/kaitencloud/kaiten/api/internal/modules/connectors/forgetorganization"
 	"github.com/kaitencloud/kaiten/api/internal/modules/connectors/getconnector"
 	"github.com/kaitencloud/kaiten/api/internal/modules/connectors/getconnectors"
 	"github.com/kaitencloud/kaiten/api/internal/modules/connectors/getconnectorstate"
@@ -43,6 +44,12 @@ type UseCases struct {
 	GetSchema      *getsettingsschema.UseCase
 	UpdateSettings *updatesettings.UseCase
 	DeleteSettings *deletesettings.UseCase
+
+	// ForgetOrganization is this module's answer to the organization
+	// module's deleteorganization.SecretsForgetter port: once an
+	// organization is deleted, it deletes what its connectors keep in
+	// Vault, which the database's cascade cannot reach. It has no endpoint.
+	ForgetOrganization *forgetorganization.UseCase
 
 	// Attio is the built-in CDC consumer that mirrors customers and instances into
 	// Attio. It hangs off this module because the connector belongs to it, and it is
@@ -108,6 +115,12 @@ func NewUseCases(svc services.Container) *UseCases {
 			Uof:                     svc.Uof,
 			Hooks:                   svc.ConnectorHooks,
 			StockReporter:           svc.StockReporter,
+		}),
+		ForgetOrganization: forgetorganization.NewUseCase(forgetorganization.Deps{
+			ConnectorsVaultBasePath: svc.Config.Connectors.VaultBasePath,
+			Connectors:              queries,
+			Hooks:                   svc.ConnectorHooks,
+			VaultConfigured:         nil,
 		}),
 		Attio: newAttioConsumer(svc, queries),
 	}
