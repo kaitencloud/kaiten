@@ -11,11 +11,14 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/provider"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/billing/stripe/stripefake"
+	billingdb "github.com/kaitencloud/kaiten/api/internal/modules/billing/infrastructure/db"
 	"github.com/kaitencloud/kaiten/api/internal/modules/billing/invoices"
+	"github.com/kaitencloud/kaiten/api/internal/modules/connectors/attio"
 	connectorschema "github.com/kaitencloud/kaiten/api/internal/modules/connectors/schema"
 	connectorsettings "github.com/kaitencloud/kaiten/api/internal/modules/connectors/settings"
 	commonfixture "github.com/kaitencloud/kaiten/api/tests/integrations"
@@ -126,6 +129,15 @@ func setLost(t *testing.T, organizationID uuid.UUID, lost bool) {
 	require.Equal(t, int64(1), tag.RowsAffected())
 }
 
+// nextPushAt is when the push queue holds the invoice due.
+func nextPushAt(t *testing.T, id uuid.UUID) *time.Time {
+	t.Helper()
+	var at *time.Time
+	require.NoError(t, testServer.Dependencies.DB.QueryRow(t.Context(),
+		`SELECT next_push_at FROM instance_invoice WHERE id = $1`, id).Scan(&at))
+	return at
+}
+
 func connectorState(t *testing.T) connectorschema.ConnectorState {
 	t.Helper()
 	return commonfixture.AssertJSONResponse[connectorschema.ConnectorState](t,
@@ -169,12 +181,16 @@ func TestOAuthConnection(t *testing.T) {
 	// Whatever the push in flight did, the queue stops trying.
 	time.Sleep(900 * time.Millisecond)
 	settled := invoice(t, started.ActivationInvoice.ID)
+	due := nextPushAt(t, started.ActivationInvoice.ID)
 	calls := len(fake.Calls())
 	time.Sleep(time.Second)
 	waited := invoice(t, started.ActivationInvoice.ID)
 	require.NotEqual(t, "PUSHED", waited.Status)
 	require.Equal(t, settled.Provider.PushAttempts, waited.Provider.PushAttempts, "no attempt is counted while the connection is lost")
 	require.Len(t, fake.Calls(), calls, "and Stripe is not called")
+	require.NotNil(t, due)
+	require.Equal(t, due, nextPushAt(t, started.ActivationInvoice.ID),
+		"nor is it claimed and given back at every pass: the batch leaves it out")
 
 	stripe = capabilities(t)
 	require.False(t, stripe.Connected)
@@ -203,6 +219,60 @@ func TestOAuthConnection(t *testing.T) {
 	require.Equal(t, []string{deref(pushed.Provider.ExternalInvoiceID)},
 		fake.Invoices(stripefake.DefaultAccount, started.ActivationInvoice.ID.String()), "exactly one Stripe invoice")
 	require.True(t, capabilities(t).Connected)
+}
+
+// CR-003: the push batch leaves out an organization whose connection to the
+// connector of the invoice's provider is lost, so that its invoices do not
+// take the batch from the other organizations' at every pass. The claim is
+// read in a transaction rolled back, past any lease.
+func TestALostConnectionLeavesTheBatch(t *testing.T) {
+	fresh(t)
+	org := testDb.DefaultData.OrganizationID
+	connect(t, nil)
+	asOAuth(t, org)
+	fake.Delay(stripefake.OpCreateInvoice, 500*time.Millisecond)
+	started := subscribe(t, newSold(t, "batch"))
+	setLost(t, org, true)
+	fake.RejectKey("ek_test_OAuth1", http.StatusBadRequest, "invalid_request_error", "parameter_invalid", "refused")
+	time.Sleep(900 * time.Millisecond)
+	id := started.ActivationInvoice.ID
+	require.NotEqual(t, "PUSHED", invoice(t, id).Status, "still in the queue")
+
+	stripeBinding := [2][]string{{connector}, {"STRIPE"}}
+	claimed := func(t *testing.T, binding [2][]string, prepare func(tx pgx.Tx)) bool {
+		t.Helper()
+		tx, err := testServer.Dependencies.DB.Begin(t.Context())
+		require.NoError(t, err)
+		defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+		if prepare != nil {
+			prepare(tx)
+		}
+		now := time.Now().UTC().Add(11 * time.Minute)
+		ids, err := billingdb.New(tx).ClaimPushBatch(t.Context(), billingdb.ClaimPushBatchParams{
+			LeaseUntil: invoices.Timestamp(now.Add(10 * time.Minute)), Now: invoices.Timestamp(now), Kinds: []string{"STRIPE"},
+			ConnectorNames: binding[0], ConnectorKinds: binding[1], Batch: 50,
+		})
+		require.NoError(t, err)
+		return slices.Contains(ids, id)
+	}
+	exec := func(tx pgx.Tx, query string, args ...any) {
+		_, err := tx.Exec(t.Context(), query, args...)
+		require.NoError(t, err)
+	}
+	active := func(tx pgx.Tx) {
+		exec(tx, `UPDATE organization_connector_oauth SET status = 'ACTIVE', lost_at = NULL, lost_reason = NULL
+		          WHERE organization_id = $1 AND connector_name = $2`, org, connector)
+	}
+
+	require.False(t, claimed(t, stripeBinding, nil), "the lost organization's invoice is left out")
+	require.True(t, claimed(t, stripeBinding, active), "and claimed once the connection is active again")
+	require.True(t, claimed(t, stripeBinding, func(tx pgx.Tx) {
+		active(tx)
+		exec(tx, `INSERT INTO connector (name, version, settings_schema) VALUES ($1, '1.0.0', '{}'::jsonb) ON CONFLICT (name) DO NOTHING`, attio.Name)
+		exec(tx, `INSERT INTO organization_connector_oauth (organization_id, connector_name, external_account_id, livemode, status, lost_at, lost_reason)
+		          VALUES ($1, $2, 'acct_other', false, 'LOST', now(), 'REFRESH_REFUSED')`, org, attio.Name)
+	}), "a lost connection of another connector holds nothing back")
+	require.True(t, claimed(t, [2][]string{{}, {}}, nil), "a provider no connector activates is claimed as before")
 }
 
 // The record's states are whole: a lost connection says when and why, an
