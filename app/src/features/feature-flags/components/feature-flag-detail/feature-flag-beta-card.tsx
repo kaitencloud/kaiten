@@ -17,6 +17,7 @@ import { DetailCard } from '@/functionals/detail-card';
 import { InlineSelect, InlineText } from '@/functionals/inline-edit';
 
 import type { FeatureFlagFieldProps } from './feature-flag-general-fields';
+import { EDITED_TEXT_ROW } from './shared';
 
 function getStageValue(option: BetaStageOption) {
   return option;
@@ -121,10 +122,6 @@ function StageNote({ metadata }: { metadata: Record<string, unknown> }) {
     </p>
   );
 }
-
-// The card is in a narrow column: a value takes all the room its label leaves, and the pencil that
-// comes before it needs a place between the two.
-const EDITED_TEXT_ROW = 'gap-7';
 
 /**
  * The beta stage of the flag, and at a stage customers may see, the copy shown

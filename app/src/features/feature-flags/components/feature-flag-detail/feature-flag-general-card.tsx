@@ -8,6 +8,7 @@ import {
   FeatureFlagNameField,
   FeatureFlagStatusField,
 } from './feature-flag-general-fields';
+import { EDITED_TEXT_ROW } from './shared';
 
 type AuditStampProps = {
   actorName: string;
@@ -41,6 +42,10 @@ function AuditStamp({
     </div>
   );
 }
+
+// A slug has up to a hundred characters, and an event name and an owner any number: more than the
+// card has room for on one line.
+const WRAPPING_VALUE = 'shrink wrap-anywhere';
 
 function Code({ children }: { children: string | undefined }) {
   return (
@@ -87,11 +92,14 @@ export function FeatureFlagGeneralCard({
       <DetailCard.Content>
         <DetailCard.Rows>
           <DetailCard.Row
+            align="start"
+            className={EDITED_TEXT_ROW}
             label={t('Pages.FeatureFlags.Detail.Overview.general.fields.name')}
             value={<FeatureFlagNameField {...fieldProps} />}
           />
           <DetailCard.Row
             align="start"
+            className={EDITED_TEXT_ROW}
             label={t(
               'Pages.FeatureFlags.Detail.Overview.general.fields.description',
             )}
@@ -111,10 +119,12 @@ export function FeatureFlagGeneralCard({
               'Pages.FeatureFlags.Detail.Overview.general.fields.eventName',
             )}
             value={<Code>{eventName}</Code>}
+            valueClassName={WRAPPING_VALUE}
           />
           <DetailCard.Row
             label={t('Pages.FeatureFlags.Detail.Overview.general.fields.slug')}
             value={<Code>{featureFlag.slug}</Code>}
+            valueClassName={WRAPPING_VALUE}
           />
           <DetailCard.Row
             label={t(
@@ -125,6 +135,7 @@ export function FeatureFlagGeneralCard({
           <DetailCard.Row
             label={t('Pages.FeatureFlags.Detail.Overview.general.fields.owner')}
             value={owner}
+            valueClassName={WRAPPING_VALUE}
           />
         </DetailCard.Rows>
 
