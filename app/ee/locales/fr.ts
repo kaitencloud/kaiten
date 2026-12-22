@@ -22,11 +22,17 @@ export default {
           'Vous avez quitté Stripe sans autoriser l’accès de Kaiten. Rien n’a changé.',
         installedNotConnected:
           'L’app de Kaiten est installée sur votre compte Stripe, mais elle n’est pas connectée à cette organisation. Connectez-la à nouveau : Stripe vous demande de confirmer le compte, et Kaiten termine la connexion.',
+        installedConnected:
+          'L’app de Kaiten est installée sur le compte Stripe choisi, et cette organisation est déjà connectée à Stripe par l’app. Le connecteur Stripe indique quel compte, et c’est là que vous en connectez un autre.',
+        stillConnected:
+          'Cette organisation reste connectée à Stripe par l’app de Kaiten, comme avant. Pour connecter un autre compte ou un autre mode, partez du connecteur Stripe.',
         nothing: 'Stripe n’a rien renvoyé à connecter. Rien n’a changé.',
         connectAgain: 'Connecter à nouveau',
         appInstalled:
           'L’app de Kaiten reste installée sur ce compte Stripe : vous pouvez la désinstaller depuis Stripe.',
         back: 'Retour au connecteur Stripe',
+        connectedTitle: 'Stripe est connecté',
+        openConnector: 'Ouvrir le connecteur Stripe',
       },
       Toast: {
         deleteKey:
