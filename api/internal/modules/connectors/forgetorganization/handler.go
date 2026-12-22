@@ -35,7 +35,7 @@ type Deps struct {
 	Connectors              Lister
 	// Hooks are the connectors' lifecycle rules: SettingsDeleted deletes
 	// what a connector keeps beside its settings (an OAuth connection's
-	// tokens, on the Cloud edition).
+	// tokens, where the deployment offers one).
 	Hooks connectorhooks.Registry
 	// VaultConfigured reports whether this process can reach a Vault;
 	// vault.Configured when nil.
