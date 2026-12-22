@@ -149,6 +149,19 @@ export const RoleFailed: Story = {
   },
 };
 
+// In the row of a card on a phone, the title of the problem wraps rather than being cut.
+export const RoleFailedOnAPhone: Story = {
+  parameters: RoleFailed.parameters,
+  render: () => <div style={{ maxWidth: 343 }}>{renderCard()}</div>,
+  play: async ({ canvasElement }) => {
+    const title = await within(canvasElement).findByText('The role could not be read');
+    const line = Number.parseFloat(getComputedStyle(title).lineHeight);
+
+    await expect(title.clientHeight).toBeGreaterThan(line * 1.5);
+    await expect(title.scrollHeight).toBeLessThanOrEqual(title.clientHeight);
+  },
+};
+
 // Unlinking is asked for, and confirmed in a dialog that says what stays.
 export const Unlinking: Story = {
   parameters: { msw: { handlers: servedHandlers() } },
