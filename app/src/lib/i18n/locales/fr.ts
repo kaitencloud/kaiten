@@ -9332,6 +9332,152 @@ export default {
         releaseHistoryTitle: 'Historique des releases',
       },
     },
+    GuidedTours: {
+      menu: 'Parcours guidés',
+      next: 'Suivant',
+      previous: 'Précédent',
+      finish: 'Terminer',
+      close: 'Fermer le parcours',
+      customers: {
+        name: 'Créer votre premier client',
+        welcome: {
+          title: 'Bienvenue dans Kaiten',
+          text: 'En une minute, découvrez où se trouvent vos clients et comment en ajouter un.',
+        },
+        nav: {
+          title: 'Vos clients',
+          text: 'Toutes les entreprises à qui vous vendez sont ici. Cliquez sur Clients pour ouvrir la liste.',
+        },
+        create: {
+          title: 'Ajouter un client',
+          text: 'Cliquez sur ce bouton pour ouvrir le formulaire. Rien n’est créé tant que vous ne l’envoyez pas.',
+        },
+        form: {
+          title: 'Donnez-lui un nom',
+          text: 'Saisissez un nom : le slug suit tout seul. Vous pouvez essayer, puis continuer.',
+        },
+        done: {
+          title: 'C’est tout',
+          text: 'L’étape suivante pour un client est une instance, qui porte sa licence. Relancez ce parcours depuis la boussole, en haut.',
+        },
+      },
+      featureFlags: {
+        name: 'Découvrir les feature flags',
+        welcome: {
+          title: 'Livrer sans déployer',
+          text: 'Un feature flag active une partie de votre produit pour les clients que vous choisissez.',
+        },
+        nav: {
+          title: 'Vos feature flags',
+          text: 'Cliquez sur l’entrée du menu pour ouvrir la liste.',
+        },
+        create: {
+          title: 'Créer un flag',
+          text: 'Cliquez sur ce bouton pour ouvrir le formulaire. Rien n’est créé tant que vous ne l’envoyez pas.',
+        },
+        steps: {
+          title: 'Une étape à la fois',
+          text: 'Décrivez le flag, définissez ses variantes, puis dites qui reçoit laquelle.',
+        },
+        done: {
+          title: 'À vous de jouer',
+          text: 'Remplissez le formulaire quand vous voulez. Relancez ce parcours depuis la boussole, en haut.',
+        },
+      },
+      releases: {
+        name: 'Suivre une release jusqu’à ses zones',
+        welcome: {
+          title: 'D’une version à vos clients',
+          text: 'Découvrez ce que vous livrez, de quoi c’est fait et où cela tourne.',
+        },
+        nav: {
+          title: 'Vos releases',
+          text: 'Une release est un ensemble de versions de composants qui sortent en même temps. Cliquez sur Releases pour ouvrir la liste.',
+        },
+        components: {
+          title: 'De quoi une release est faite',
+          text: 'Les components sont les briques que vous versionnez. Cliquez sur cet onglet pour les voir.',
+        },
+        zones: {
+          title: 'Où une release tourne',
+          text: 'Une zone de déploiement fait tourner une release pour les instances qu’elle contient. Cliquez sur cet onglet pour voir les vôtres.',
+        },
+        done: {
+          title: 'Vous connaissez le chemin',
+          text: 'C’est d’ici que vous déployez une release dans une zone. Relancez ce parcours depuis la boussole, en haut.',
+        },
+      },
+      integration: {
+        name: 'Connecter votre produit',
+        welcome: {
+          title: 'Brancher votre code sur Kaiten',
+          text: 'Deux choses suffisent pour commencer : un token, et un premier flag à lire.',
+        },
+        account: {
+          title: 'Obtenir un token',
+          text: 'Un compte de service porte les tokens avec lesquels votre code s’identifie. Créez-en un par application, avec les seuls droits nécessaires.',
+        },
+        flag: {
+          title: 'Créer un flag à lire',
+          text: 'Votre code le lit avec OpenFeature ou un SDK Kaiten.',
+        },
+        done: {
+          title: 'Prêt à coder',
+          text: 'Créez d’abord le compte de service, puis le flag. Relancez ce parcours depuis la boussole, en haut.',
+        },
+      },
+      catalog: {
+        name: 'Construire votre offre',
+        welcome: {
+          title: 'Ce que vous vendez, en deux parties',
+          text: 'Les droits disent ce qu’un client peut utiliser. Les licences les réunissent en une offre.',
+        },
+        entitlements: {
+          title: 'D’abord les droits',
+          text: 'Une fonctionnalité, un quota ou un réglage : tout ce que vous pouvez accorder se crée ici.',
+        },
+        licenses: {
+          title: 'Ensuite les licences',
+          text: 'Une licence accorde un ensemble de droits. Elle a des versions : votre offre peut changer sans surprendre vos clients.',
+        },
+        done: {
+          title: 'À vous d’écrire votre offre',
+          text: 'Commencez par un droit et une licence. Relancez ce parcours depuis la boussole, en haut.',
+        },
+      },
+      WorkAreas: {
+        title: 'Que venez-vous faire dans Kaiten ?',
+        description:
+          'Choisissez une ou plusieurs réponses. Nous commençons par un court parcours ; les autres, et cette question, sont dans la boussole, en haut.',
+        descriptionPhone: 'Choisissez une ou plusieurs réponses.',
+        start: 'Lancer le parcours',
+        skip: 'Explorer par moi-même',
+        confirm: 'Continuer',
+        change: 'Modifier ma réponse',
+        integration: {
+          name: 'Intégration',
+          label: 'Brancher notre produit',
+          detail:
+            'Je connecte notre produit à Kaiten et je livre ses versions.',
+        },
+        offer: {
+          name: 'Offre',
+          label: 'Construire l’offre',
+          detail:
+            'Je décide de ce que chaque plan contient et de qui y a accès.',
+        },
+        customers: {
+          name: 'Clients',
+          label: 'Suivre les clients',
+          detail: 'Je suis les clients et leurs renouvellements.',
+        },
+        billing: {
+          name: 'Facturation',
+          label: 'Gérer la facturation',
+          detail: 'Je suis les factures et les paiements.',
+        },
+      },
+    },
     DemoSandbox: {
       Banner: {
         warning:

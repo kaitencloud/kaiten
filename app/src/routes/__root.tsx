@@ -13,7 +13,10 @@ import {
 import { Toaster } from '@/components/ui/sonner';
 import { useAppSettings } from '@/hooks/use-app-settings';
 import { PageActionsSlot, PageActionsSlotProvider } from '@/functionals/page';
-import { useDemoSandboxEnabled } from '@/hooks/use-feature-flag';
+import {
+  useDemoSandboxEnabled,
+  useOnboardingEnabled,
+} from '@/hooks/use-feature-flag';
 import { useIsSideNavLocked } from './-components/side-nav/use-sidenav-lock';
 import { PathBreadcrumbs } from './-components/path-breadcrumbs';
 import { SideNav } from './-components/side-nav/side-nav';
@@ -36,6 +39,11 @@ const DemoBanner = lazy(() =>
   })),
 );
 
+// Lazy for the same reason: behind the `onboarding` platform flag.
+const GuidedTours = lazy(() =>
+  import('@/features/guided-tours').then((m) => ({ default: m.GuidedTours })),
+);
+
 function RootLayout() {
   const showClerkControls =
     !isLocalAuth && import.meta.env.VITE_E2E_BYPASS_AUTH !== 'true';
@@ -48,6 +56,7 @@ function RootLayout() {
   // nav is locked open and its toggle hidden.
   const isSideNavLocked = useIsSideNavLocked();
   const demoSandboxEnabled = useDemoSandboxEnabled();
+  const onboardingEnabled = useOnboardingEnabled();
 
   return (
     <SidebarProvider
@@ -78,6 +87,11 @@ function RootLayout() {
               <div className="ml-auto flex items-center gap-2 sm:gap-3">
                 {/* A detail page's actions on a phone, in its "⋯" menu. */}
                 <PageActionsSlot />
+                {onboardingEnabled && (
+                  <Suspense fallback={null}>
+                    <GuidedTours />
+                  </Suspense>
+                )}
                 <NotificationBell />
                 <AnimatedThemeToggler className="cursor-pointer inline-flex items-center justify-center size-9 rounded-md hover:bg-accent hover:text-foreground" />
                 {showClerkControls && (

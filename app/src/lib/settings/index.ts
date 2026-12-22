@@ -12,5 +12,6 @@ export {
   setLanguageSetting,
   setSideNavExpandedSetting,
   setThemeSetting,
+  setWorkAreasSetting,
   updateAppSettings,
 } from './app-settings';

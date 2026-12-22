@@ -91,12 +91,14 @@ export function ServiceAccountList({
             <FilterToolbarQuickAccessFilters className="sm:shrink-0" />
           </FilterTableLayout.Search>
           <FilterTableLayout.Actions>
-            <GradientButton
-              onClick={() =>
-                navigate({ to: '/integrations/service-accounts/new' })
-              }
-              label={t('Pages.Integrations.ServiceAccounts.createButton')}
-            />
+            <div data-tour="new-service-account">
+              <GradientButton
+                onClick={() =>
+                  navigate({ to: '/integrations/service-accounts/new' })
+                }
+                label={t('Pages.Integrations.ServiceAccounts.createButton')}
+              />
+            </div>
           </FilterTableLayout.Actions>
         </FilterTableLayout.ToolbarRow>
         <FilterTableLayout.Filters />

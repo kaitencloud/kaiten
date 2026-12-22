@@ -93,6 +93,7 @@
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "date-fns": "^4.4.0",
+    "driver.js": "catalog:",
     "i18next": "^26.4.2",
     "js-cookie": "^3.0.8",
     "lucide-react": "catalog:",

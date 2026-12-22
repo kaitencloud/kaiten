@@ -16,11 +16,15 @@ export const APP_DEFAULT_THEME = 'dark';
 
 export const appThemeSchema = z.enum(['dark', 'light']);
 
+// `workAreas` is what the person said they come to do, empty if they passed the question
+// (features/guided-tours owns the list).
+// ponytail: one per browser, like the other settings; per user once the API keeps it.
 const storedAppSettingsSchema = z.object({
   id: z.literal(APP_SETTINGS_ID),
   sideNavExpanded: z.boolean(),
   theme: appThemeSchema.optional(),
   language: z.string().min(1).optional(),
+  workAreas: z.array(z.string()).optional(),
 });
 
 export const appSettingsSchema = z.object({
@@ -28,6 +32,7 @@ export const appSettingsSchema = z.object({
   sideNavExpanded: z.boolean(),
   theme: appThemeSchema,
   language: z.string().min(1),
+  workAreas: z.array(z.string()).optional(),
 });
 
 export type AppSettings = z.infer<typeof appSettingsSchema>;
@@ -240,6 +245,12 @@ export function setThemeSetting(theme: AppTheme) {
 export function setLanguageSetting(language: string) {
   updateAppSettings((draft) => {
     draft.language = language;
+  });
+}
+
+export function setWorkAreasSetting(workAreas: string[]) {
+  updateAppSettings((draft) => {
+    draft.workAreas = workAreas;
   });
 }
 

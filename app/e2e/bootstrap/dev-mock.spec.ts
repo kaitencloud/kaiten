@@ -1,4 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { startWithWorkAreas } from '../app/_support/language';
+
+// The mocked world has the onboarding on: its question would stand over each page.
+test.beforeEach(({ page }) => startWithWorkAreas(page));
 
 test('dev:mock boots its own world and reads it after reload without a stack', async ({
   page,

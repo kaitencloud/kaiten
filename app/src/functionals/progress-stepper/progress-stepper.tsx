@@ -36,7 +36,7 @@ export function ProgressStepper({
   );
 
   return (
-    <div className="shrink-0">
+    <div className="shrink-0" data-tour="create-steps">
       <div
         className="mb-3 grid gap-3"
         style={{

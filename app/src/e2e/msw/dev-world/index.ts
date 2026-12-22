@@ -289,6 +289,7 @@ export function createDevMockConfig({
       ...aiFlags.flagEvaluations,
       'plan-billing': plan === 'on',
       'beta-features': betaFeatures === 'on',
+      onboarding: true,
     },
     betaFeatures: new BetaFeaturesAppModel().serializeForMsw(),
     auditTrail: new AuditTrailAppModel(

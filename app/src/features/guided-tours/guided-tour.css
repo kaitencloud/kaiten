@@ -1,0 +1,43 @@
+/* In a layer, so that the Tailwind utilities put on the buttons win over the
+   library's own resets. */
+@import 'driver.js/dist/driver.css' layer(components);
+
+.driver-popover {
+  max-width: 22rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+  font-family: var(--font-sans);
+}
+
+.driver-popover-title {
+  padding-right: 1.5rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.driver-popover-description,
+.driver-popover-progress-text {
+  color: var(--muted-foreground);
+}
+
+.driver-popover-close-btn,
+.driver-popover-close-btn:hover,
+.driver-popover-close-btn:focus-visible {
+  color: var(--popover-foreground);
+}
+
+.driver-popover-arrow-side-left {
+  border-left-color: var(--popover);
+}
+.driver-popover-arrow-side-right {
+  border-right-color: var(--popover);
+}
+.driver-popover-arrow-side-top {
+  border-top-color: var(--popover);
+}
+.driver-popover-arrow-side-bottom {
+  border-bottom-color: var(--popover);
+}

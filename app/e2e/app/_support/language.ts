@@ -70,3 +70,25 @@ export async function initializeLanguage(page: Page, language: string) {
     { storageKey: APP_SETTINGS_STORAGE_KEY, storedLanguage: language },
   );
 }
+
+/**
+ * Makes the person one who already answered, so that the question of the
+ * onboarding (the `onboarding` platform flag) does not stand over the page.
+ */
+export async function startWithWorkAreas(page: Page, workAreas = ['offer']) {
+  const settings = appSettings('en');
+  await page.addInitScript(
+    ({ storageKey, value }) => {
+      window.localStorage.setItem(storageKey, JSON.stringify(value));
+    },
+    {
+      storageKey: APP_SETTINGS_STORAGE_KEY,
+      value: {
+        's:app': {
+          ...settings['s:app'],
+          data: { ...settings['s:app'].data, workAreas },
+        },
+      },
+    },
+  );
+}

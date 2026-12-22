@@ -9175,6 +9175,150 @@ export default {
         releaseHistoryTitle: 'Release history',
       },
     },
+    GuidedTours: {
+      menu: 'Guided tours',
+      next: 'Next',
+      previous: 'Previous',
+      finish: 'Finish',
+      close: 'Close the tour',
+      customers: {
+        name: 'Create your first customer',
+        welcome: {
+          title: 'Welcome to Kaiten',
+          text: 'In a minute, see where your customers live and how to add one.',
+        },
+        nav: {
+          title: 'Your customers',
+          text: 'Every company you sell to is here. Click Customers to open the list.',
+        },
+        create: {
+          title: 'Add a customer',
+          text: 'Click New Customer to open the form. Nothing is created until you submit it.',
+        },
+        form: {
+          title: 'Name it',
+          text: 'Type a name: the slug follows on its own. You can try it, then carry on.',
+        },
+        done: {
+          title: 'That is it',
+          text: 'The next step for a customer is an instance, which carries its license. Start this tour again from the compass at the top.',
+        },
+      },
+      featureFlags: {
+        name: 'Discover feature flags',
+        welcome: {
+          title: 'Release without deploying',
+          text: 'A feature flag turns a part of your product on for the customers you choose.',
+        },
+        nav: {
+          title: 'Your feature flags',
+          text: 'Click Feature Flags to open the list.',
+        },
+        create: {
+          title: 'Create a flag',
+          text: 'Click this button to open the form. Nothing is created until you submit it.',
+        },
+        steps: {
+          title: 'One step at a time',
+          text: 'Describe the flag, set its variants, then say who gets which one.',
+        },
+        done: {
+          title: 'Your turn',
+          text: 'Fill in the form when you are ready. Start this tour again from the compass at the top.',
+        },
+      },
+      releases: {
+        name: 'Follow a release to its zones',
+        welcome: {
+          title: 'From a version to your customers',
+          text: 'See what you ship, what it is made of and where it runs.',
+        },
+        nav: {
+          title: 'Your releases',
+          text: 'A release is a set of component versions that go out together. Click Releases to open the list.',
+        },
+        components: {
+          title: 'What a release is made of',
+          text: 'Components are the parts you version. Click this tab to see them.',
+        },
+        zones: {
+          title: 'Where a release runs',
+          text: 'A deployment zone runs one release for the instances in it. Click this tab to see yours.',
+        },
+        done: {
+          title: 'You know the way',
+          text: 'From here you deploy a release to a zone. Start this tour again from the compass at the top.',
+        },
+      },
+      integration: {
+        name: 'Connect your product',
+        welcome: {
+          title: 'Plug your code into Kaiten',
+          text: 'Two things are enough to start: a token, and a first flag to read.',
+        },
+        account: {
+          title: 'Get a token',
+          text: 'A service account holds the tokens your code signs in with. Create one per application, with only the rights it needs.',
+        },
+        flag: {
+          title: 'Create a flag to read',
+          text: 'Your code reads it through OpenFeature or a Kaiten SDK.',
+        },
+        done: {
+          title: 'Ready to code',
+          text: 'Create the service account first, then the flag. Start this tour again from the compass at the top.',
+        },
+      },
+      catalog: {
+        name: 'Build your offer',
+        welcome: {
+          title: 'What you sell, in two parts',
+          text: 'Entitlements say what a customer may use. Licenses put them together into an offer.',
+        },
+        entitlements: {
+          title: 'Entitlements first',
+          text: 'A feature, a quota or a setting: each thing you can grant is created here.',
+        },
+        licenses: {
+          title: 'Then licenses',
+          text: 'A license grants a set of entitlements, and has versions, so your offer can change without surprising your customers.',
+        },
+        done: {
+          title: 'Your offer is yours to write',
+          text: 'Start with one entitlement and one license. Start this tour again from the compass at the top.',
+        },
+      },
+      WorkAreas: {
+        title: 'What brings you to Kaiten?',
+        description:
+          'Pick one or more. We start with a short tour; the others, and this question, are in the compass at the top.',
+        descriptionPhone: 'Pick one or more.',
+        start: 'Start the tour',
+        skip: 'Explore on my own',
+        confirm: 'Continue',
+        change: 'Change my answer',
+        integration: {
+          name: 'Integration',
+          label: 'Connect our product',
+          detail: 'I connect our product to Kaiten and ship its versions.',
+        },
+        offer: {
+          name: 'Offer',
+          label: 'Build the offer',
+          detail: 'I decide what each plan includes and who gets it.',
+        },
+        customers: {
+          name: 'Customers',
+          label: 'Look after customers',
+          detail: 'I follow customers and their renewals.',
+        },
+        billing: {
+          name: 'Billing',
+          label: 'Manage billing',
+          detail: 'I follow invoices and payments.',
+        },
+      },
+    },
     DemoSandbox: {
       Banner: {
         warning:

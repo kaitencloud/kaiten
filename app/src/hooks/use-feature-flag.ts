@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   betaFeaturesFlagQueryOptions,
   demoSandboxFlagQueryOptions,
+  onboardingFlagQueryOptions,
   planBillingFlagQueryOptions,
 } from '@/lib/feature-flags';
 
@@ -30,4 +31,9 @@ export function usePlanBillingEnabled(): boolean {
  */
 export function useBetaFeaturesEnabled(): boolean {
   return useQuery(betaFeaturesFlagQueryOptions).data ?? false;
+}
+
+/** Whether this organization has the onboarding. `false` while the evaluation is in flight. */
+export function useOnboardingEnabled(): boolean {
+  return useQuery(onboardingFlagQueryOptions).data ?? false;
 }

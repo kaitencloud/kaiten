@@ -565,6 +565,11 @@ export default defineConfig({
           ) {
             return undefined;
           }
+          // driver.js is only reachable when a guided tour starts
+          // (features/guided-tours): it stays in that lazy chunk.
+          if (id.includes('/node_modules/driver.js/')) {
+            return undefined;
+          }
           // Other vendor libraries
           if (id.includes('node_modules')) {
             return 'vendor';

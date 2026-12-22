@@ -9,6 +9,7 @@ import {
   setLanguageSetting,
   setSideNavExpandedSetting,
   setThemeSetting,
+  setWorkAreasSetting,
 } from '@/lib/settings';
 
 export function useAppSettings() {
@@ -31,5 +32,6 @@ export function useAppSettings() {
     setLanguage: setLanguageSetting,
     setSideNavExpanded: setSideNavExpandedSetting,
     setTheme: setThemeSetting,
+    setWorkAreas: setWorkAreasSetting,
   };
 }

@@ -40,6 +40,8 @@ import {
  *   (every organization bought on kaiten.sh).
  * - `beta-features` (`BETA_FEATURES_FLAG`): the Beta features page, where Kaiten
  *   Cloud serves the endpoint that turns a beta on or off. Not a beta itself.
+ * - `onboarding` (`ONBOARDING_FLAG`): the question about what the person comes to do,
+ *   then the guided tours. Not in the bootstrap yet: off until the flag is created.
  *
  * A flag may also be a beta: its metadata names a `stage`, and `betaVariant`
  * for a flag that is not a boolean. Betas are not named here: the Beta features
@@ -58,13 +60,15 @@ export const DEMO_SANDBOX_FLAG = 'demo-sandbox';
 export const PLAN_BILLING_FLAG = 'plan-billing';
 export const AI_CREDITS_FLAG = 'ai-credits';
 export const BETA_FEATURES_FLAG = 'beta-features';
+export const ONBOARDING_FLAG = 'onboarding';
 
 /** Every platform flag this app reads. */
 type PlatformFlag =
   | typeof DEMO_SANDBOX_FLAG
   | typeof PLAN_BILLING_FLAG
   | typeof AI_CREDITS_FLAG
-  | typeof BETA_FEATURES_FLAG;
+  | typeof BETA_FEATURES_FLAG
+  | typeof ONBOARDING_FLAG;
 
 let providerReady: Promise<void> | null = null;
 let providerSubject: string | null = null;
@@ -225,6 +229,10 @@ export const planBillingFlagQueryOptions =
  */
 export const betaFeaturesFlagQueryOptions =
   platformFlagQueryOptions(BETA_FEATURES_FLAG);
+
+/** Whether this organization is asked what its people come to do and offered the guided tours. */
+export const onboardingFlagQueryOptions =
+  platformFlagQueryOptions(ONBOARDING_FLAG);
 
 let aiEvaluation: { subject: string; pending: Promise<boolean> } | null = null;
 
