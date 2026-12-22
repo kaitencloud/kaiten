@@ -78,7 +78,7 @@ func Manifest() builtinconnectors.Manifest {
 					"type":        "string",
 					"enum":        []any{ConnectionKey, ConnectionOAuth},
 					"readOnly":    true,
-					"description": "How the Stripe account is connected: a restricted key (KEY) or Kaiten's Stripe App (OAUTH, Kaiten Cloud only). Set by Kaiten",
+					"description": "How the Stripe account is connected: a restricted key (KEY) or an OAuth authorization Stripe granted (OAUTH, where the deployment offers one). Set by Kaiten",
 				},
 				SettingLivemode: map[string]any{
 					"type":        "boolean",

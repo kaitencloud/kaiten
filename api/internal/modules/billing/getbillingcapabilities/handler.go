@@ -39,8 +39,8 @@ type BillingProvider struct {
 	UnavailableReason *string              `json:"unavailableReason" enum:"NOT_ENTITLED,VAULT_NOT_CONFIGURED" doc:"Why it is not available; null when it is, and when the licensing authority cannot answer"`
 	Connected         bool                 `json:"connected" doc:"Whether it is set up for the organization; NOOP always is"`
 	Livemode          *bool                `json:"livemode" doc:"Whether the connection reaches the provider's live account rather than a test one; null when not connected, and for NOOP"`
-	ConnectionKind    *string              `json:"connectionKind,omitempty" enum:"KEY,OAUTH" doc:"How the connection was made: a key the organization pasted, or OAuth (Kaiten's Stripe App, Kaiten Cloud only). Absent when not connected, and for NOOP; OAUTH while connectionLost"`
-	ConnectionLost    bool                 `json:"connectionLost,omitempty" doc:"True when the OAuth connection was lost (a refresh refused, the app uninstalled): connected is false, and the organization must connect again. Absent otherwise"`
+	ConnectionKind    *string              `json:"connectionKind,omitempty" enum:"KEY,OAUTH" doc:"How the connection was made: a key the organization pasted, or an OAuth authorization the provider granted, where the deployment offers one. Absent when not connected, and for NOOP; OAUTH while connectionLost"`
+	ConnectionLost    bool                 `json:"connectionLost,omitempty" doc:"True when the OAuth connection was lost (a refresh refused, the authorization withdrawn): connected is false, and the organization must connect again. Absent otherwise"`
 	OAuth             *ProviderOAuth       `json:"oauth,omitempty" doc:"The modes in which this deployment offers to connect the provider through OAuth. Absent when it offers none, as on Community and self-hosted"`
 	Capabilities      ProviderCapabilities `json:"capabilities"`
 }

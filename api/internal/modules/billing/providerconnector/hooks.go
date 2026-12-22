@@ -46,7 +46,7 @@ type Connection struct {
 	ProviderKind   string  `json:"providerKind" enum:"STRIPE" doc:"The payment provider"`
 	ConnectorName  string  `json:"connectorName" doc:"The connector that configures it" example:"kaiten.integration.billing.stripe"`
 	Livemode       bool    `json:"livemode" doc:"Whether the connection reaches the provider's live account rather than a test one"`
-	ConnectionKind *string `json:"connectionKind,omitempty" enum:"KEY,OAUTH" doc:"How it was connected: a key the organization pasted, or OAuth (Kaiten's Stripe App, Kaiten Cloud only). Absent when the settings do not tell"`
+	ConnectionKind *string `json:"connectionKind,omitempty" enum:"KEY,OAUTH" doc:"How it was connected: a key the organization pasted, or an OAuth authorization the provider granted, where the deployment offers one. Absent when the settings do not tell"`
 }
 
 // ConnectionLost is the payload of billing_provider.v1.connection_lost
@@ -57,7 +57,7 @@ type ConnectionLost struct {
 	ConnectorName  string `json:"connectorName" doc:"The connector that configures it" example:"kaiten.integration.billing.stripe"`
 	Livemode       bool   `json:"livemode" doc:"Whether the connection reached the provider's live account rather than a test one"`
 	ConnectionKind string `json:"connectionKind" enum:"OAUTH" doc:"Only an OAuth connection is lost"`
-	Reason         string `json:"reason" enum:"REFRESH_REFUSED,TOKEN_NOT_SAVED,APP_UNINSTALLED" doc:"Why: the provider refused a token refresh (a revoked authorization), a refreshed token could not be saved, or the app was uninstalled"`
+	Reason         string `json:"reason" enum:"REFRESH_REFUSED,TOKEN_NOT_SAVED,APP_UNINSTALLED" doc:"Why: the provider refused a token refresh (a revoked authorization), a refreshed token could not be saved, or the provider reported the authorization withdrawn"`
 }
 
 // Routing is what still routes to the provider, as a refused disconnect
