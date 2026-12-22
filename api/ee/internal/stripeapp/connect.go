@@ -78,6 +78,11 @@ type connections interface {
 	// LockState reads a state and locks it until the transaction ends.
 	LockState(ctx context.Context, digest []byte) (state authState, found bool, err error)
 	SpendState(ctx context.Context, digest []byte, now time.Time) error
+	// LockRefresh takes the token store's refresh lock on the organization's
+	// connection until the transaction ends: no refresh writes its pair over
+	// the one the exchange writes. errLockTimeout when it is not obtained in
+	// time, which aborts the transaction.
+	LockRefresh(ctx context.Context, organizationID uuid.UUID, connector string) error
 	Record(ctx context.Context, organizationID uuid.UUID, connector string) (rec oauthRecord, found bool, err error)
 	OtherOrganizationOnAccount(ctx context.Context, organizationID uuid.UUID, connector, accountID string, livemode bool) (bool, error)
 	UpsertRecord(ctx context.Context, organizationID uuid.UUID, connector, accountID string, livemode bool, userID uuid.UUID, now time.Time) error
@@ -160,8 +165,9 @@ type exchangeWrites struct {
 }
 
 // Exchange trades the code for a connection: the state is checked and
-// locked, the code exchanged, the credential and the account checked, then
-// the tokens, the settings, the record and the activation are written.
+// locked, the code exchanged, the refresh lock taken, the credential and the
+// account checked, then the tokens, the settings, the record and the
+// activation are written.
 //
 // Before Stripe accepted the code, an unreachable Stripe leaves the state
 // usable (ProviderUnavailable): the same code can be sent again. Once Stripe
@@ -231,6 +237,18 @@ func (c *Connector) Exchange(ctx context.Context, cl caller.OrganizationCaller, 
 			slog.ErrorContext(ctx, "stripe app: the exchange answered another mode than its link's; check the install links",
 				"requested_livemode", st.Livemode, "answered_livemode", issued.Livemode)
 			return spend(codeRejected("mode_mismatch", ""))
+		}
+		// Under the refresh lock from here on: a refresh in flight of the
+		// previous grant saves its pair first, and the record read next is
+		// the one it left (a loss it found included).
+		if err := c.connections.LockRefresh(ctx, org, name); err != nil {
+			if errors.Is(err, errLockTimeout) {
+				// The transaction is aborted, and Stripe has spent the code:
+				// the state is spent on its own. The user starts again.
+				slog.WarnContext(ctx, "stripe app: the refresh lock was not obtained for a new connection", "organization_id", org)
+				return storageUnavailable()
+			}
+			return err
 		}
 		previous, hadRecord, err := c.connections.Record(ctx, org, name)
 		if err != nil {
