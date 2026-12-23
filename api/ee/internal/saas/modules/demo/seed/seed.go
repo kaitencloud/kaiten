@@ -8,10 +8,21 @@
 // internal/seeder/profiles/demo seeds directly against its database. The two
 // intentionally do not share code: each is free to grow fixtures the other
 // has no use for (stress-test volume in the OSS profile, SaaS-only entities
-// here) without either having to stay generic enough to serve both. What
-// both create is the same, value for value: data.go transcribes the OSS
-// profile's data.go, and this file follows its order of steps. What still
-// differs is what the public API cannot do, by design:
+// here) without either having to stay generic enough to serve both. data.go
+// transcribes the OSS profile's data.go as it stood in Kaiten 26.12.4, and this
+// file follows its order of steps.
+//
+// The OSS profile has since grown data this seed does not have: warning
+// thresholds, License terms that end at different dates, monthly counters
+// scaled to the part of the month elapsed, customer domains and billing
+// e-mails, lifecycle stages, a degraded instance, an add-on, voucher
+// redemptions and an exception on instances, six more flags, three of them
+// dated rollouts, the copy of order-forecast's beta, a discount campaign whose
+// end follows the seed's day, release notes, and release 2026.12.0. That difference is known: do not add it here, the two are to
+// become one dataset.
+//
+// Of what both create, what differs is what the public API cannot do, by
+// design:
 //   - Nothing is backdated. The OSS profile dates its instances and its
 //     deployment journal to the dataset's July and August 2026 history; here
 //     everything is created when the seed runs, in the same order, so the
