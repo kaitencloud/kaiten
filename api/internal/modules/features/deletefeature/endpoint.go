@@ -25,7 +25,8 @@ func RegisterEndpoint(api huma.API, app Deleter) {
 		Method:      http.MethodDelete,
 		Path:        "/features/{featureSlug}",
 		Summary:     "Delete a Feature",
-		Description: "Deletes a Feature that never left PLANNED, with its history, and frees its slug. One that has is history " +
+		Description: "Deletes a Feature that never left PLANNED, with its history, its links and the record of the Releases " +
+			"named for it (the Releases themselves stay), and frees its slug. One that has is history " +
 			"(409 DeleteFeature.LeftPlanned): archive it instead, by changing its stage to ARCHIVED. The Feature's deletable " +
 			"says which applies. Emits FEATURE_DELETED.",
 		Tags:          []string{"features"},

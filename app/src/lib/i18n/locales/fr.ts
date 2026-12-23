@@ -9320,6 +9320,8 @@ export default {
         ENTITLEMENT_USAGE_REPORT_ACCEPTED: 'Usage rapporté',
         ENTITLEMENT_USAGE_REPORT_REJECTED: 'Usage rejeté',
         ENTITLEMENT_VALUE_GET: 'Lecture de droit',
+        FEATURE_CARRIED_CHANGED:
+          'Lieux de livraison de la fonctionnalité modifiés',
         FEATURE_CREATED: 'Fonctionnalité créée',
         FEATURE_DELETED: 'Fonctionnalité supprimée',
         FEATURE_FLAG_CREATED: 'Feature flag créé',

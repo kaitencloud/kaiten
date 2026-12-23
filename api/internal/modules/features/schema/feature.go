@@ -122,7 +122,7 @@ const (
 // than reshaping the entry.
 type FeatureHistoryEntry struct {
 	ID              uuid.UUID                   `json:"id"`
-	Kind            HistoryKind                 `json:"kind" enum:"STAGE,TARGET,FLAG_LINK,ENTITLEMENT_LINK,CARRIED" doc:"What the entry records: STAGE a change of stage, with stage; TARGET a change of target, with target; FLAG_LINK a feature flag linked, unlinked, deleted while linked or given another role, with flagLink; ENTITLEMENT_LINK an entitlement linked, unlinked or deleted while linked, with entitlementLink. CARRIED arrives with a later step of the feature catalogue and is not recorded yet."`
+	Kind            HistoryKind                 `json:"kind" enum:"STAGE,TARGET,FLAG_LINK,ENTITLEMENT_LINK,CARRIED" doc:"What the entry records: STAGE a change of stage, with stage; TARGET a change of target, with target; FLAG_LINK a feature flag linked, unlinked, deleted while linked or given another role, with flagLink; ENTITLEMENT_LINK an entitlement linked, unlinked or deleted while linked, with entitlementLink; CARRIED a Release named as carrying the Feature, withdrawn, or deleted while it was named, with carried."`
 	OccurredAt      time.Time                   `json:"occurredAt" doc:"When the change was made"`
 	By              shared.User                 `json:"by" doc:"Who made the change"`
 	Note            *string                     `json:"note,omitempty" doc:"The note given with a change of stage, when one was"`
@@ -130,6 +130,7 @@ type FeatureHistoryEntry struct {
 	Target          *FeatureTargetMove          `json:"target,omitempty" doc:"With kind TARGET: the target before and after"`
 	FlagLink        *FeatureFlagLinkMove        `json:"flagLink,omitempty" doc:"With kind FLAG_LINK: what happened to the link of a feature flag"`
 	EntitlementLink *FeatureEntitlementLinkMove `json:"entitlementLink,omitempty" doc:"With kind ENTITLEMENT_LINK: what happened to the link of an entitlement"`
+	Carried         *FeatureCarriedMove         `json:"carried,omitempty" doc:"With kind CARRIED: what happened, and the Release it happened with"`
 }
 
 // FeatureStageMove is what a STAGE entry records.
@@ -157,12 +158,13 @@ func (FeatureTargetMove) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.
 	return nullable.Pointers(s, FeatureTargetMove{})
 }
 
-// FeatureRelease is the Release a STAGE entry names. The entry keeps a copy
-// of its slug and version, so a Release can still be deleted: its id is null
-// from then on.
+// FeatureRelease is a Release as the feature catalogue names it: in a STAGE
+// entry, in a CARRIED entry and in the link of a Feature to a Release. An
+// entry, and a link that has ended, keep a copy of its slug and version, so a
+// Release can still be deleted: its id is null from then on.
 type FeatureRelease struct {
 	ID      *uuid.UUID `json:"id" doc:"The Release; null once it is deleted"`
-	Slug    string     `json:"slug" example:"v2-4-0" doc:"The Release's slug when the change was made"`
+	Slug    string     `json:"slug" example:"v2-4-0" doc:"The Release's slug. It cannot change, and is kept once the Release is deleted"`
 	Version string     `json:"version" example:"2.4.0" doc:"The Release's version"`
 }
 
@@ -179,9 +181,9 @@ type FeatureUpdated struct {
 }
 
 // FeatureChanged is the payload of FEATURE_STAGE_CHANGED,
-// FEATURE_TARGET_CHANGED, FEATURE_LINKED_FLAGS_CHANGED and
-// FEATURE_LINKED_ENTITLEMENTS_CHANGED: the Feature after the change, and the
-// history entry that records it.
+// FEATURE_TARGET_CHANGED, FEATURE_LINKED_FLAGS_CHANGED,
+// FEATURE_LINKED_ENTITLEMENTS_CHANGED and FEATURE_CARRIED_CHANGED: the Feature
+// after the change, and the history entry that records it.
 type FeatureChanged struct {
 	Feature *Feature             `json:"feature" doc:"The Feature after the change"`
 	Entry   *FeatureHistoryEntry `json:"entry" doc:"The entry the change added to the Feature's history"`

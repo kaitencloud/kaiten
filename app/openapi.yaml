@@ -6321,6 +6321,22 @@ components:
         - updatedBy
         - updatedAt
       type: object
+    FeatureCarriedMove:
+      additionalProperties: false
+      properties:
+        action:
+          description: "What happened: LINKED, UNLINKED by a person, or DELETED when the Release was deleted while linked"
+          enum:
+            - LINKED
+            - UNLINKED
+            - DELETED
+          type: string
+        release:
+          $ref: "#/components/schemas/FeatureRelease"
+          description: The Release the entry is about; absent when the entry is about something else a Feature is carried by
+      required:
+        - action
+      type: object
     FeatureChangedDelivered:
       additionalProperties: false
       properties:
@@ -6852,6 +6868,9 @@ components:
         by:
           $ref: "#/components/schemas/User"
           description: Who made the change
+        carried:
+          $ref: "#/components/schemas/FeatureCarriedMove"
+          description: "With kind CARRIED: what happened, and the Release it happened with"
         entitlementLink:
           $ref: "#/components/schemas/FeatureEntitlementLinkMove"
           description: "With kind ENTITLEMENT_LINK: what happened to the link of an entitlement"
@@ -6861,7 +6880,7 @@ components:
         id:
           type: string
         kind:
-          description: "What the entry records: STAGE a change of stage, with stage; TARGET a change of target, with target; FLAG_LINK a feature flag linked, unlinked, deleted while linked or given another role, with flagLink; ENTITLEMENT_LINK an entitlement linked, unlinked or deleted while linked, with entitlementLink. CARRIED arrives with a later step of the feature catalogue and is not recorded yet."
+          description: "What the entry records: STAGE a change of stage, with stage; TARGET a change of target, with target; FLAG_LINK a feature flag linked, unlinked, deleted while linked or given another role, with flagLink; ENTITLEMENT_LINK an entitlement linked, unlinked or deleted while linked, with entitlementLink; CARRIED a Release named as carrying the Feature, withdrawn, or deleted while it was named, with carried."
           enum:
             - STAGE
             - TARGET
@@ -6994,7 +7013,7 @@ components:
             - string
             - "null"
         slug:
-          description: The Release's slug when the change was made
+          description: The Release's slug. It cannot change, and is kept once the Release is deleted
           examples:
             - v2-4-0
           type: string
@@ -7007,6 +7026,51 @@ components:
         - id
         - slug
         - version
+      type: object
+    FeatureReleaseLink:
+      additionalProperties: false
+      properties:
+        endedAs:
+          description: "How it ended: UNLINKED by a person, DELETED by the deletion of the Release; null while it is live"
+          enum:
+            - UNLINKED
+            - DELETED
+            - null
+          type:
+            - string
+            - "null"
+        endedAt:
+          description: When the link ended; null while it is live
+          format: date-time
+          type:
+            - string
+            - "null"
+        endedBy:
+          description: Who ended it; null while it is live
+          oneOf:
+            - $ref: "#/components/schemas/User"
+            - enum:
+                - null
+              type: "null"
+        id:
+          type: string
+        linkedAt:
+          description: When the Release was named
+          format: date-time
+          type: string
+        linkedBy:
+          $ref: "#/components/schemas/User"
+          description: Who named it
+        release:
+          $ref: "#/components/schemas/FeatureRelease"
+      required:
+        - id
+        - release
+        - linkedAt
+        - linkedBy
+        - endedAt
+        - endedBy
+        - endedAs
       type: object
     FeatureStageChange:
       additionalProperties: false
@@ -26644,7 +26708,7 @@ paths:
         - features
   /features/{featureSlug}:
     delete:
-      description: "Deletes a Feature that never left PLANNED, with its history, and frees its slug. One that has is history (409 DeleteFeature.LeftPlanned): archive it instead, by changing its stage to ARCHIVED. The Feature's deletable says which applies. Emits FEATURE_DELETED."
+      description: "Deletes a Feature that never left PLANNED, with its history, its links and the record of the Releases named for it (the Releases themselves stay), and frees its slug. One that has is history (409 DeleteFeature.LeftPlanned): archive it instead, by changing its stage to ARCHIVED. The Feature's deletable says which applies. Emits FEATURE_DELETED."
       operationId: deleteFeature
       parameters:
         - description: Feature slug
@@ -27287,7 +27351,7 @@ paths:
         - features
   /features/{featureSlug}/history:
     get:
-      description: "Every dated fact about a Feature, newest first in the order they were recorded: each change of stage (STAGE) and of target (TARGET), with who made it and when, from the entries that opened it at its creation. The history is never edited and has no retention. An unknown Feature is 404 ListFeatureHistory.NotFound. A cursor is refused (400 ListFeatureHistory.InvalidCursor) when it does not decode, names no entry, or names an entry that is not in this Feature's history, as another Feature's cursor does."
+      description: "Every dated fact about a Feature, newest first in the order they were recorded: each change of stage (STAGE) and of target (TARGET), with who made it and when, from the entries that opened it at its creation. It also holds each feature flag linked, unlinked, deleted while linked or given another role (FLAG_LINK), each entitlement linked, unlinked or deleted while linked (ENTITLEMENT_LINK), and each Release named as carrying the Feature, withdrawn, or deleted while named (CARRIED). The history is never edited and has no retention. An unknown Feature is 404 ListFeatureHistory.NotFound. A cursor is refused (400 ListFeatureHistory.InvalidCursor) when it does not decode, names no entry, or names an entry that is not in this Feature's history, as another Feature's cursor does."
       operationId: listFeatureHistory
       parameters:
         - description: Feature slug
@@ -27364,6 +27428,199 @@ paths:
         - bearerAuth:
             - read:features
       summary: List a Feature's history
+      tags:
+        - features
+  /features/{featureSlug}/releases:
+    get:
+      description: "The Releases named as carrying the Feature: the live entries, by the date each Release was named, newest first. With includeEnded the entries that have ended follow, in the same order: placed by when the Release was named, not by when the entry ended. A Release named again after it was withdrawn has a new entry and the ended one stays, so it is then listed more than once. A Release that is not listed is not known to lack the Feature, and one that only a change of stage names is not listed. Not paginated. An unknown Feature is 404 ListFeatureLinkedReleases.NotFound."
+      operationId: listFeatureLinkedReleases
+      parameters:
+        - description: Feature slug
+          in: path
+          name: featureSlug
+          required: true
+          schema:
+            description: Feature slug
+            examples:
+              - csv-export
+            type: string
+        - description: Also list the entries that have ended, after the live ones (default false)
+          explode: false
+          in: query
+          name: includeEnded
+          schema:
+            description: Also list the entries that have ended, after the live ones (default false)
+            type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/FeatureReleaseLink"
+                type: array
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - bearerAuth:
+            - read:features
+      summary: List the Releases named for a Feature
+      tags:
+        - features
+  /features/{featureSlug}/releases/{releaseSlug}:
+    delete:
+      description: "Ends the entry that names the Release for the Feature. This corrects the record: it does not say that the Feature left the Release. The entry is kept, with the Release's slug and version, and shows with includeEnded in listFeatureLinkedReleases. A pair that has no live entry is 404 UnlinkFeatureFromRelease.NotLinked. Records a CARRIED entry, UNLINKED, in the Feature's history and emits FEATURE_CARRIED_CHANGED. The Release itself is left as it is, and so are the other Features it is named for."
+      operationId: unlinkFeatureFromRelease
+      parameters:
+        - description: Feature slug
+          in: path
+          name: featureSlug
+          required: true
+          schema:
+            description: Feature slug
+            examples:
+              - csv-export
+            type: string
+        - description: Release slug
+          in: path
+          name: releaseSlug
+          required: true
+          schema:
+            description: Release slug
+            examples:
+              - v2-4-0
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - bearerAuth:
+            - write:features
+      summary: Withdraw a Release named for a Feature
+      tags:
+        - features
+    put:
+      description: "Records that a Release of the organization carries the Feature. It has no body and repeating it is harmless: a pair that is already recorded answers 200 with the entry as it is and writes nothing. An entry speaks of one Release alone: nothing is concluded for a later one, and a Release that is not named is not known to lack the Feature. A Release can be named for several Features. Nothing is written on the Release. Records a CARRIED entry, LINKED, in the Feature's history and emits FEATURE_CARRIED_CHANGED, unless nothing changes. Needs write:features only: the response names the Release and its version."
+      operationId: linkFeatureToRelease
+      parameters:
+        - description: Feature slug
+          in: path
+          name: featureSlug
+          required: true
+          schema:
+            description: Feature slug
+            examples:
+              - csv-export
+            type: string
+        - description: Release slug
+          in: path
+          name: releaseSlug
+          required: true
+          schema:
+            description: Release slug
+            examples:
+              - v2-4-0
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeatureReleaseLink"
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - bearerAuth:
+            - write:features
+      summary: Name a Release that carries a Feature
       tags:
         - features
   /instances:
@@ -41723,6 +41980,47 @@ webhooks:
       tags:
         - webhooks
         - entitlement-groups
+  com.kaiten.feature.v1.carried_changed:
+    post:
+      description: Triggered when a Release is named as carrying a Feature, withdrawn, or deleted while named, with the Feature after and the CARRIED entry of its history.
+      operationId: onFeatureCarriedChanged
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              properties:
+                data:
+                  $ref: "#/components/schemas/FeatureChangedDelivered"
+                headers:
+                  $ref: "#/components/schemas/EventHeaders"
+                name:
+                  description: Event name
+                  enum:
+                    - FEATURE_CARRIED_CHANGED
+                  examples:
+                    - FEATURE_CARRIED_CHANGED
+                  type: string
+                type:
+                  description: Event type
+                  enum:
+                    - com.kaiten.feature.v1.carried_changed
+                  examples:
+                    - com.kaiten.feature.v1.carried_changed
+                  type: string
+              required:
+                - name
+                - type
+                - data
+              type: object
+        required: true
+      responses:
+        "200":
+          description: Webhook processed successfully
+      summary: Feature Carried Changed Webhook
+      tags:
+        - webhooks
+        - features
   com.kaiten.feature.v1.created:
     post:
       description: Triggered when a Feature is declared, with the Feature. The entries that open its history are not announced on their own.

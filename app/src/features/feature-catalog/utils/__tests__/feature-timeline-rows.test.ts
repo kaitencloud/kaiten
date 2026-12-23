@@ -470,7 +470,7 @@ describe('toTimelineRow, for a change of a link', () => {
 });
 
 describe('toTimelineRow, for what the screen does not know', () => {
-  it('reads CARRIED, a kind the API lists and records later, as a row with its date and its author alone', () => {
+  it('reads CARRIED, a kind the screen does not draw yet, as a row with its date and its author alone', () => {
     expect(
       toTimelineRow(
         buildFeatureHistoryEntry({ by: ADA, id: 'entry-1', kind: 'CARRIED', occurredAt: AT }),

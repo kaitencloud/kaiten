@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/events"
@@ -649,4 +650,189 @@ func TestALinkHoldsTheEntitlementItNames(t *testing.T) {
 	answer := receive(t, linked)
 	require.Equal(t, http.StatusOK, answer.status, string(answer.body))
 	require.Equal(t, 1, entitlementLinkEntries(t))
+}
+
+// TestConcurrentLinksOfOneRelease_MakeOneEntry races eight identical requests
+// to name one Release for one Feature, several times over. The Feature's lock
+// orders them: the first makes the entry, and each other finds it live and
+// answers it. One entry in the list and in the history, one event, and every
+// request answers 200 with the same entry. Each round races on a Release of its
+// own, since a pair that is recorded already has nothing left to race for.
+func TestConcurrentLinksOfOneRelease_MakeOneEntry(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("contended"))
+	const rounds, requests = 10, 8
+
+	for round := range rounds {
+		slug := fmt.Sprintf("v%d-0-0", round+1)
+		newRelease(t, slug, fmt.Sprintf("%d.0.0", round+1))
+		mark := markOutbox(t)
+
+		answers := make([]sent, requests)
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		for i := range answers {
+			wg.Go(func() {
+				<-start
+				answers[i] = send(testServer, http.MethodPut, releaseLinkPath("contended", slug), nil)
+			})
+		}
+		close(start)
+		wg.Wait()
+
+		var made schema.FeatureReleaseLink
+		for i, answer := range answers {
+			require.NoError(t, answer.err)
+			require.Equal(t, http.StatusOK, answer.status, "round %d, request %d: %s", round, i, answer.body)
+			link := decode[schema.FeatureReleaseLink](t, answer.body)
+			if i == 0 {
+				made = link
+			}
+			require.Equal(t, made, link, "round %d, request %d answers the one entry", round, i)
+		}
+		require.Len(t, linkedReleases(t, "contended", true), round+1)
+		require.Equal(t, round+1, carriedEntries(t), "round %d", round)
+		requireEvents(t, featureEventsSince(t, mark), events.FeatureCarriedChanged)
+	}
+}
+
+// TestConcurrentLinksAndWithdrawalsOfOneRelease_KeepEveryEntryTrue races links
+// and withdrawals of one pair. Each takes the Feature's lock before it reads
+// the entry, so whatever order they get it in, the history alternates LINKED
+// and UNLINKED, the live entry is what the last one left, and there is one
+// event per history entry.
+func TestConcurrentLinksAndWithdrawalsOfOneRelease_KeepEveryEntryTrue(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("contended"))
+	newRelease(t, "v2-4-0", "2.4.0")
+	mark := markOutbox(t)
+
+	const requests = 8
+	answers := make([]sent, requests)
+	var wg sync.WaitGroup
+	for i := range answers {
+		method := http.MethodPut
+		if i%2 == 1 {
+			method = http.MethodDelete
+		}
+		wg.Go(func() {
+			answers[i] = send(testServer, method, releaseLinkPath("contended", "v2-4-0"), nil)
+		})
+	}
+	wg.Wait()
+
+	for i, answer := range answers {
+		require.NoError(t, answer.err)
+		if i%2 == 0 {
+			require.Equal(t, http.StatusOK, answer.status, "link %d: %s", i, answer.body)
+		} else {
+			require.Contains(t, []int{http.StatusNoContent, http.StatusNotFound}, answer.status, "withdrawal %d: %s", i, answer.body)
+		}
+	}
+	entries := history(t, "contended")
+	slices.Reverse(entries)
+	next := schema.LinkLinked
+	for i, entry := range entries[1:] {
+		require.Equal(t, next, entry.Carried.Action, "entry %d", i)
+		if next == schema.LinkLinked {
+			next = schema.LinkUnlinked
+		} else {
+			next = schema.LinkLinked
+		}
+	}
+	live := 0
+	if next == schema.LinkUnlinked {
+		live = 1
+	}
+	require.Len(t, linkedReleases(t, "contended", false), live)
+	require.Len(t, featureEventsSince(t, mark), len(entries)-1, "one event per entry")
+}
+
+// TestALinkWhoseReleaseIsDeletedMeanwhile_FindsNoRelease: a link locks the
+// Release it names before the Feature, so a deletion under way makes it wait on
+// the Release. Once the deletion commits, the link finds no Release and answers
+// what it answers for one that was never there, writing nothing.
+func TestALinkWhoseReleaseIsDeletedMeanwhile_FindsNoRelease(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("csv-export"))
+	newRelease(t, "v2-4-0", "2.4.0")
+	row := featureRow(t, testDb.DefaultData.OrganizationID, "csv-export")
+	mark := markOutbox(t)
+	var inFlight sync.WaitGroup
+	t.Cleanup(inFlight.Wait)
+	holder, err := testServer.Dependencies.DB.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	_, err = holder.Exec(t.Context(), `DELETE FROM release WHERE organization_id = $1 AND slug = 'v2-4-0'`, testDb.DefaultData.OrganizationID)
+	require.NoError(t, err)
+
+	linked := make(chan sent, 1)
+	inFlight.Go(func() { linked <- send(testServer, http.MethodPut, releaseLinkPath("csv-export", "v2-4-0"), nil) })
+	waitUntilWaitingFor(t, "LockReleaseForLink")
+	require.NoError(t, holder.Commit(t.Context()))
+
+	answer := receive(t, linked)
+	require.Equal(t, http.StatusNotFound, answer.status, string(answer.body))
+	require.Equal(t, "LinkFeatureToRelease.ReleaseNotFound", decode[apierrors.Problem](t, answer.body).Code)
+	require.Equal(t, row, featureRow(t, testDb.DefaultData.OrganizationID, "csv-export"))
+	require.Equal(t, "[]", releaseLinkRows(t, testDb.DefaultData.OrganizationID))
+	require.Len(t, history(t, "csv-export"), 1)
+	requireNoFeatureEventSince(t, mark)
+}
+
+// TestALinkHoldsTheReleaseItNames: the Release's row is held with a key share
+// until the link commits, so a deletion that starts meanwhile waits for it, and
+// a link in flight never meets the deletion's lock after the Feature's.
+func TestALinkHoldsTheReleaseItNames(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("csv-export"))
+	newRelease(t, "v2-4-0", "2.4.0")
+
+	requireHoldsTheRelease(t, http.MethodPut, releaseLinkPath("csv-export", "v2-4-0"), http.StatusOK)
+
+	require.Equal(t, 1, carriedEntries(t))
+}
+
+// TestAWithdrawalHoldsTheReleaseItNames: a withdrawal takes the same locks in
+// the same order as a link.
+func TestAWithdrawalHoldsTheReleaseItNames(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("csv-export"))
+	newRelease(t, "v2-4-0", "2.4.0")
+	linkRelease(t, "csv-export", "v2-4-0")
+
+	requireHoldsTheRelease(t, http.MethodDelete, releaseLinkPath("csv-export", "v2-4-0"), http.StatusNoContent)
+
+	require.Equal(t, 2, carriedEntries(t))
+}
+
+// requireHoldsTheRelease holds the Feature csv-export in a transaction of the
+// test, so that the request stops after it has locked what it names and before
+// it writes, and checks that a deletion of the Release v2-4-0 is then refused by
+// its lock timeout. The request then goes on and is answered with status.
+func requireHoldsTheRelease(t *testing.T, method, path string, status int) {
+	t.Helper()
+	var inFlight sync.WaitGroup
+	t.Cleanup(inFlight.Wait)
+	holder, _ := holdFeature(t, "csv-export", "UPDATE")
+	defer func() { _ = holder.Rollback(context.Background()) }()
+
+	answered := make(chan sent, 1)
+	inFlight.Go(func() { answered <- send(testServer, method, path, nil) })
+	waitUntilWaitingFor(t, "LockFeature")
+
+	deleter, err := testServer.Dependencies.DB.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = deleter.Rollback(context.Background()) }()
+	_, err = deleter.Exec(t.Context(), `SET LOCAL lock_timeout = '300ms'`)
+	require.NoError(t, err)
+	_, err = deleter.Exec(t.Context(), `DELETE FROM release WHERE organization_id = $1 AND slug = 'v2-4-0'`, testDb.DefaultData.OrganizationID)
+	var pgErr *pgconn.PgError
+	require.ErrorAs(t, err, &pgErr, "the request holds the Release")
+	require.Equal(t, "55P03", pgErr.Code, pgErr.Message)
+	require.NoError(t, deleter.Rollback(context.Background()))
+
+	require.NoError(t, holder.Commit(t.Context()))
+	answer := receive(t, answered)
+	require.Equal(t, status, answer.status, string(answer.body))
 }

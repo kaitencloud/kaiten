@@ -10,13 +10,16 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/getfeature"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/linkfeaturetoentitlement"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/linkfeaturetoflag"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/linkfeaturetorelease"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeaturehistory"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeaturelinkedentitlements"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeaturelinkedflags"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeaturelinkedreleases"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeatures"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/schema"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/unlinkfeaturefromentitlement"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/unlinkfeaturefromflag"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/unlinkfeaturefromrelease"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/updatefeature"
 	"github.com/kaitencloud/kaiten/api/internal/platform/caller"
 	"github.com/kaitencloud/kaiten/api/internal/shared/pagination"
@@ -119,4 +122,25 @@ func (f Features) ListLinkedEntitlements(ctx context.Context, cl caller.Organiza
 		return nil, err
 	}
 	return f.uc.ListFeatureLinkedEntitlements.Execute(bindOrganization(ctx, cl), slug, includeEnded)
+}
+
+func (f Features) LinkRelease(ctx context.Context, cl caller.OrganizationCaller, slug, releaseSlug string) (*schema.FeatureReleaseLink, error) {
+	if err := cl.Require(linkfeaturetorelease.RequiredScope); err != nil {
+		return nil, err
+	}
+	return f.uc.LinkFeatureToRelease.Execute(bindOrganization(ctx, cl), slug, releaseSlug)
+}
+
+func (f Features) UnlinkRelease(ctx context.Context, cl caller.OrganizationCaller, slug, releaseSlug string) error {
+	if err := cl.Require(unlinkfeaturefromrelease.RequiredScope); err != nil {
+		return err
+	}
+	return f.uc.UnlinkFeatureFromRelease.Execute(bindOrganization(ctx, cl), slug, releaseSlug)
+}
+
+func (f Features) ListLinkedReleases(ctx context.Context, cl caller.OrganizationCaller, slug string, includeEnded bool) ([]schema.FeatureReleaseLink, error) {
+	if err := cl.Require(listfeaturelinkedreleases.RequiredScope); err != nil {
+		return nil, err
+	}
+	return f.uc.ListFeatureLinkedReleases.Execute(bindOrganization(ctx, cl), slug, includeEnded)
 }

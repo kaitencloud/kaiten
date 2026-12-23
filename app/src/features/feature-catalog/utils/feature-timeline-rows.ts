@@ -262,9 +262,8 @@ function rowKindOf(
  * an entitlement says what happened to it, the name of what it links and where its page is, for
  * which `flags`, the flags of the organization when they are read, give the slug a flag has
  * now; for a feature flag it also carries the role the link has, had, or moved from. Any other
- * kind, one
- * the API records later than this build, and an entry without what its kind says it holds,
- * is a row with its date and its author and nothing the screen could word.
+ * kind, one this screen does not draw yet or does not know, and an entry without what its kind
+ * says it holds, is a row with its date and its author and nothing the screen could word.
  */
 export function toTimelineRow(
   entry: FeatureHistoryEntry,

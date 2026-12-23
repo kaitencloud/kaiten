@@ -16,16 +16,15 @@ import (
 	shared "github.com/kaitencloud/kaiten/api/internal/shared/user"
 )
 
-// releaseConstraint is feature_history's reference to the Release a STAGE
-// entry names.
-const releaseConstraint = "feature_history_release_id_fkey"
-
 // Entry is one fact a write records in a Feature's history. Build it with
-// StageEntry, TargetEntry, FlagLinkEntry or EntitlementLinkEntry.
+// StageEntry, TargetEntry, FlagLinkEntry, EntitlementLinkEntry or
+// CarriedEntry.
 type Entry struct {
 	kind db.FeatureHistoryKind
 	// STAGE: the stage left, nil at creation; the stage entered; the Release
-	// the change came with and the note, when given.
+	// the change came with and the note, when given. CARRIED uses release too:
+	// the Release named as carrying the Feature, and what happened, in
+	// linkAction.
 	from, to *db.FeatureStage
 	release  *Release
 	note     *string
@@ -76,6 +75,14 @@ func FlagLinkEntry(action schema.FeatureLinkAction, flag Flag, role, fromRole *s
 func EntitlementLinkEntry(action schema.FeatureLinkAction, entitlement Entitlement) Entry {
 	recorded := db.FeatureLinkAction(action)
 	return Entry{kind: db.FeatureHistoryKindENTITLEMENTLINK, linkAction: &recorded, entitlement: &entitlement}
+}
+
+// CarriedEntry records a fact about a Release named as carrying the Feature:
+// action is LINKED, UNLINKED or DELETED, and release is the Release as the
+// entry copies it.
+func CarriedEntry(action schema.FeatureLinkAction, release Release) Entry {
+	recorded := db.FeatureLinkAction(action)
+	return Entry{kind: db.FeatureHistoryKindCARRIED, linkAction: &recorded, release: &release}
 }
 
 // Record appends entry to a Feature's history, dated at, and answers it as
@@ -154,6 +161,7 @@ func ToEntry(row db.FeatureHistory, by string) (*schema.FeatureHistoryEntry, err
 		Target:          nil,
 		FlagLink:        nil,
 		EntitlementLink: nil,
+		Carried:         nil,
 	}
 	switch row.Kind {
 	case db.FeatureHistoryKindSTAGE:
@@ -207,6 +215,14 @@ func ToEntry(row db.FeatureHistory, by string) (*schema.FeatureHistoryEntry, err
 			Action:      schema.FeatureLinkAction(*row.LinkAction),
 			Entitlement: schema.FeatureHistoryEntitlement{ID: row.EntitlementID, Slug: *row.EntitlementSlug, Name: *row.EntitlementName},
 		}
+	case db.FeatureHistoryKindCARRIED:
+		if row.LinkAction == nil || row.ReleaseSlug == nil || row.ReleaseVersion == nil {
+			return nil, fmt.Errorf("feature history: CARRIED entry %s has no action or no Release", row.ID)
+		}
+		entry.Carried = &schema.FeatureCarriedMove{
+			Action:  schema.FeatureLinkAction(*row.LinkAction),
+			Release: &schema.FeatureRelease{ID: row.ReleaseID, Slug: *row.ReleaseSlug, Version: *row.ReleaseVersion},
+		}
 	}
 	return entry, nil
 }
@@ -227,7 +243,8 @@ type Entitlement struct {
 	Name string
 }
 
-// Release is the Release a STAGE entry names, as the entry copies it.
+// Release is the Release a STAGE or a CARRIED entry names, as the entry copies
+// it.
 type Release struct {
 	ID      uuid.UUID
 	Slug    string
@@ -247,12 +264,35 @@ func FindRelease(ctx context.Context, q *db.Queries, organizationID uuid.UUID, s
 	return Release{ID: row.ID, Slug: row.Slug, Version: row.Version}, true, nil
 }
 
-// ReleaseGone reports whether err is a STAGE entry refused because the
-// Release it names was deleted after FindRelease read it: the same answer as
-// a Release that was never there.
+// LockRelease reads the Release of the organization a write names and holds
+// its row with a KEY SHARE lock until the transaction ends, so the Release
+// cannot be deleted under the write; false when it has none by that slug. A
+// write calls it before it locks the Feature: the named object first and the
+// Feature after, as for a flag (LockFlag) and an entitlement. A read must not
+// call it.
+func LockRelease(ctx context.Context, q *db.Queries, organizationID uuid.UUID, slug string) (Release, bool, error) {
+	row, err := q.LockReleaseForLink(ctx, db.LockReleaseForLinkParams{OrganizationID: organizationID, Slug: slug})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Release{}, false, nil
+	}
+	if err != nil {
+		return Release{}, false, err
+	}
+	return Release{ID: row.ID, Slug: row.Slug, Version: row.Version}, true, nil
+}
+
+// releaseConstraints are the keys that refuse a link or an entry naming a
+// Release the organization no longer has: the link's and the history's.
+var releaseConstraints = []string{"feature_release_link_release_id_fkey", "feature_history_release_id_fkey"}
+
+// ReleaseGone reports whether err is a link, or an entry, refused because the
+// Release it names is gone: the same answer as a Release that was never there.
+// A change of stage reads the Release with FindRelease, which locks nothing,
+// so it can meet this. A link and an unlink hold the Release since
+// LockRelease, so for them it is a safety net.
 func ReleaseGone(err error) bool {
 	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == releaseConstraint
+	return errors.As(err, &pgErr) && pgErr.Code == "23503" && slices.Contains(releaseConstraints, pgErr.ConstraintName)
 }
 
 // flagConstraints are the keys that refuse a link or an entry naming a flag

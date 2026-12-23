@@ -14,5 +14,6 @@ var (
 	FeatureStageChanged              = events.New("FEATURE_STAGE_CHANGED", "com.kaiten.feature.v1.stage_changed")
 	FeatureLinkedFlagsChanged        = events.New("FEATURE_LINKED_FLAGS_CHANGED", "com.kaiten.feature.v1.linked_flags_changed")
 	FeatureLinkedEntitlementsChanged = events.New("FEATURE_LINKED_ENTITLEMENTS_CHANGED", "com.kaiten.feature.v1.linked_entitlements_changed")
+	FeatureCarriedChanged            = events.New("FEATURE_CARRIED_CHANGED", "com.kaiten.feature.v1.carried_changed")
 	FeatureDeleted                   = events.New("FEATURE_DELETED", "com.kaiten.feature.v1.deleted")
 )

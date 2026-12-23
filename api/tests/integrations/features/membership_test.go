@@ -24,6 +24,10 @@ func TestAFormerMember_IsRefusedTheWritesThatRecordTheActor(t *testing.T) {
 	newEntitlement(t, "seats")
 	newEntitlement(t, "storage")
 	linkEntitlement(t, "csv-export", "seats")
+	newRelease(t, "v2-4-0", "2.4.0")
+	newRelease(t, "v2-5-0", "2.5.0")
+	linked := linkRelease(t, "csv-export", "v2-4-0")
+	releaseRows := releaseLinkRows(t, testDb.DefaultData.OrganizationID)
 	row := featureRow(t, testDb.DefaultData.OrganizationID, "csv-export")
 	linkRows := flagLinkRows(t, testDb.DefaultData.OrganizationID)
 	entitlementRows := entitlementLinkRows(t, testDb.DefaultData.OrganizationID)
@@ -47,15 +51,23 @@ func TestAFormerMember_IsRefusedTheWritesThatRecordTheActor(t *testing.T) {
 		"AnUnlink":             {http.MethodDelete, "/features/csv-export/feature-flags/new-dashboard", nil},
 		"ANewEntitlementLink":  {http.MethodPut, "/features/csv-export/entitlements/storage", nil},
 		"AnEntitlementUnlink":  {http.MethodDelete, "/features/csv-export/entitlements/seats", nil},
+		"ANewReleaseNamed":     {http.MethodPut, "/features/csv-export/releases/v2-5-0", nil},
+		"AReleaseWithdrawn":    {http.MethodDelete, "/features/csv-export/releases/v2-4-0", nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			requireProblem(t, call(t, c.method, c.path, c.body), http.StatusForbidden, "CurrentUser.NotInOrganization")
 		})
 	}
 
+	// Nothing is to be written for a pair already recorded, so no actor is
+	// needed; a withdrawal of one that is not recorded is told so first.
+	require.Equal(t, linked, linkRelease(t, "csv-export", "v2-4-0"))
+	requireProblem(t, call(t, http.MethodDelete, releaseLinkPath("csv-export", "v2-5-0"), nil), http.StatusNotFound, "UnlinkFeatureFromRelease.NotLinked")
+
+	require.Equal(t, releaseRows, releaseLinkRows(t, testDb.DefaultData.OrganizationID), "no Release was named or withdrawn")
 	require.Equal(t, row, featureRow(t, testDb.DefaultData.OrganizationID, "csv-export"))
 	require.Equal(t, []string{"csv-export"}, slugs(listFeatures(t, "")))
-	require.Len(t, history(t, "csv-export"), 4)
+	require.Len(t, history(t, "csv-export"), 5)
 	require.Equal(t, linkRows, flagLinkRows(t, testDb.DefaultData.OrganizationID), "no link was made, changed or ended")
 	require.Equal(t, entitlementRows, entitlementLinkRows(t, testDb.DefaultData.OrganizationID), "no link of an entitlement either")
 	requireNoFeatureEventSince(t, mark)

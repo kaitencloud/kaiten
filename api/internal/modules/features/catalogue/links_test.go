@@ -232,3 +232,73 @@ func TestAnEndedEntitlementLinkWithoutItsCopyItsAuthorOrItsKindIsReported(t *tes
 		require.Error(t, err, name)
 	}
 }
+
+func liveReleaseLinkRow() db.GetReleaseLinkRow {
+	releaseID := uuid.New()
+	return db.GetReleaseLinkRow{
+		ID: uuid.New(), ReleaseID: &releaseID,
+		LinkedAt: instant(1), LinkedByID: uuid.New(), LinkedByName: "Ada",
+		LiveSlug: str("v2-4-0"), LiveVersion: str("2.4.0"),
+	}
+}
+
+func TestALiveReleaseLinkShowsTheReleasesSlugAndVersion(t *testing.T) {
+	row := liveReleaseLinkRow()
+
+	link, err := ToReleaseLink(row)
+	require.NoError(t, err)
+	require.Equal(t, &schema.FeatureReleaseLink{
+		ID:       row.ID,
+		Release:  schema.FeatureRelease{ID: row.ReleaseID, Slug: "v2-4-0", Version: "2.4.0"},
+		LinkedAt: row.LinkedAt.Time,
+		LinkedBy: shared.User{ID: row.LinkedByID, Name: "Ada"},
+	}, link)
+}
+
+func TestALiveReleaseLinkWhoseReleaseIsGoneIsReported(t *testing.T) {
+	row := liveReleaseLinkRow()
+	row.ReleaseID, row.LiveSlug, row.LiveVersion = nil, nil, nil
+	_, err := ToReleaseLink(row)
+	require.Error(t, err)
+}
+
+func TestAnEndedReleaseLinkOutlivesItsRelease(t *testing.T) {
+	row := liveReleaseLinkRow()
+	endedBy := uuid.New()
+	deleted := db.FeatureLinkActionDELETED
+	row.ReleaseID, row.LiveSlug, row.LiveVersion = nil, nil, nil
+	row.EndedAt, row.EndedByID, row.EndedByName, row.EndedAs = instant(2), &endedBy, str("Grace"), &deleted
+	row.CopiedSlug, row.CopiedVersion = str("v2-4-0"), str("2.4.0")
+
+	link, err := ToReleaseLink(row)
+	require.NoError(t, err)
+	require.Equal(t, schema.FeatureRelease{ID: nil, Slug: "v2-4-0", Version: "2.4.0"}, link.Release)
+	require.Equal(t, row.EndedAt.Time, *link.EndedAt)
+	require.Equal(t, shared.User{ID: endedBy, Name: "Grace"}, *link.EndedBy)
+	require.Equal(t, schema.LinkDeleted, *link.EndedAs)
+}
+
+func TestAnEndedReleaseLinkWithoutItsCopyItsAuthorOrItsKindIsReported(t *testing.T) {
+	complete := func() db.GetReleaseLinkRow {
+		row := liveReleaseLinkRow()
+		endedBy, unlinked := uuid.New(), db.FeatureLinkActionUNLINKED
+		row.EndedAt, row.EndedByID, row.EndedByName, row.EndedAs = instant(2), &endedBy, str("Grace"), &unlinked
+		row.CopiedSlug, row.CopiedVersion = str("v2-4-0"), str("2.4.0")
+		return row
+	}
+	_, err := ToReleaseLink(complete())
+	require.NoError(t, err)
+
+	for name, damage := range map[string]func(*db.GetReleaseLinkRow){
+		"no slug":               func(r *db.GetReleaseLinkRow) { r.CopiedSlug = nil },
+		"no version":            func(r *db.GetReleaseLinkRow) { r.CopiedVersion = nil },
+		"no author":             func(r *db.GetReleaseLinkRow) { r.EndedByID = nil },
+		"no name of its author": func(r *db.GetReleaseLinkRow) { r.EndedByName = nil },
+		"no kind":               func(r *db.GetReleaseLinkRow) { r.EndedAs = nil },
+	} {
+		row := complete()
+		damage(&row)
+		_, err := ToReleaseLink(row)
+		require.Error(t, err, name)
+	}
+}

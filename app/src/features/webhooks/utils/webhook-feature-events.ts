@@ -7,6 +7,10 @@ import type { WebhookEventEntries } from './webhook-event-catalogue';
 // entry's type is checked against the contract, a name that leaves it fails
 // typecheck, and the catalogue fails while an event is in no file.
 export const FEATURE_WEBHOOK_EVENTS = {
+  FEATURE_CARRIED_CHANGED: {
+    type: 'com.kaiten.feature.v1.carried_changed',
+    group: 'feature',
+  },
   FEATURE_CREATED: {
     type: 'com.kaiten.feature.v1.created',
     group: 'feature',
