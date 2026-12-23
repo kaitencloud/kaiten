@@ -4814,7 +4814,7 @@ export default {
         },
         Warnings: {
           GA_WITHOUT_CARRIER:
-            'Nothing records where this feature is carried: no change of its stage names the release it came with.',
+            'Nothing records where this feature is carried: no release is linked to it, and no change of its stage names the release it came with.',
           ARCHIVED_WITH_GRANTED_INSTANCES: {
             counted_one:
               '{{count}} instance is still granted an entitlement this feature is linked to.',
@@ -4822,6 +4822,18 @@ export default {
               '{{count}} instances are still granted an entitlement this feature is linked to.',
             uncounted:
               'Instances are still granted an entitlement this feature is linked to.',
+          },
+          ARCHIVED_WITH_CARRYING_ZONES: {
+            named_one:
+              '{{count}} deployment zone currently runs a release linked to this feature: {{zones}}.',
+            named_other:
+              '{{count}} deployment zones currently run a release linked to this feature: {{zones}}.',
+            counted_one:
+              '{{count}} deployment zone currently runs a release linked to this feature.',
+            counted_other:
+              '{{count}} deployment zones currently run a release linked to this feature.',
+            uncounted:
+              'Deployment zones currently run a release linked to this feature.',
           },
         },
       },

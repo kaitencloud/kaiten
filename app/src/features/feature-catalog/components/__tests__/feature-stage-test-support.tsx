@@ -42,7 +42,8 @@ export const RELEASES: ReleaseRow[] = [
   { id: 'release-draft', version: 'v2.0.0-draft' },
 ];
 
-// The warning the API raises for a move to GA that names no Release, as the mock raises it.
+// The warning the API raises for a move to GA with nothing to say where the Feature is carried,
+// as the mock raises it.
 export { GA_WITHOUT_CARRIER };
 
 export type StageRequest = { body: FeatureStageChange; slug: string };
