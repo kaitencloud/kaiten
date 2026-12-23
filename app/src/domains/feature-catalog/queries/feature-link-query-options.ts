@@ -1,6 +1,7 @@
 import {
   listFeatureLinkedEntitlementsOptions,
   listFeatureLinkedFlagsOptions,
+  listFeatureLinkedReleasesOptions,
 } from '@/api-client/@tanstack/react-query.gen';
 
 /**
@@ -25,6 +26,19 @@ export const featureLinkedEntitlementsQueryOptions = (
   includeEnded = false,
 ) =>
   listFeatureLinkedEntitlementsOptions({
+    path: { featureSlug },
+    query: { includeEnded },
+  });
+
+/**
+ * The Releases named as carrying a Feature, as `featureLinkedFlagsQueryOptions` reads the flags:
+ * the live entries first and, with `includeEnded`, the ended ones after them.
+ */
+export const featureLinkedReleasesQueryOptions = (
+  featureSlug: string,
+  includeEnded = false,
+) =>
+  listFeatureLinkedReleasesOptions({
     path: { featureSlug },
     query: { includeEnded },
   });

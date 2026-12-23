@@ -3,6 +3,7 @@ import {
   buildEntitlement,
   buildFeatureFlag,
   buildFeatureRecord,
+  DELETED_RELEASE,
   type FeatureRecord,
   GRACE,
 } from '../_support/fixtures';
@@ -10,12 +11,14 @@ import type {
   LinkableEntitlement,
   LinkableFlag,
 } from '../_support/model/feature-catalog-app-model';
+import { releaseOf } from './feature-catalog.world';
 
 /**
- * The links of the Features of one product to its feature flags and its entitlements: the flags and
- * the entitlements the organization has, the Features told with links, and the Instances granted an
- * entitlement. They are added to the Features of `feature-catalog.world.ts` by the scenario that
- * draws links, so that the Features the other scenarios and specs rely on stay as they are.
+ * The links of the Features of one product to its feature flags, its entitlements and its
+ * Releases: the flags and the entitlements the organization has, the Features told with links, and
+ * the Instances granted an entitlement. They are added to the Features of
+ * `feature-catalog.world.ts` by the scenario that draws links, so that the Features the other
+ * scenarios and specs rely on stay as they are. The Releases are those of that world.
  */
 
 /**
@@ -152,7 +155,11 @@ export const GRANTED_INSTANCES = {
 export const LINKED_FEATURES = {
   /** BETA, linked to five flags: each of the four roles and none, one role changed since. */
   severalFlags: { name: 'New checkout', slug: 'new-checkout' },
-  /** GA, with one live flag and a link of each kind that ended: unlinked, and the flag deleted. */
+  /**
+   * GA, with one live flag and a link of each kind that ended: unlinked, and the flag deleted. Its
+   * Releases too: v1.4.0 and v1.6.0 live (v1.6.0 was never deployed, so it can be deleted), v1.3.0
+   * withdrawn and v1.2.0 deleted while named.
+   */
   endedLinks: { name: 'Bulk import', slug: 'bulk-import' },
   /** GA, linked to three entitlements and no flag; three Instances are granted two of them. */
   entitlementsOnly: { name: 'Team workspaces', slug: 'team-workspaces' },
@@ -273,6 +280,11 @@ export function linkedFeatureRecords(): FeatureRecord[] {
             },
           },
         },
+        // The Release was deleted afterwards: both entries that name it have no id.
+        {
+          at: '2026-01-23T09:00:00.000Z',
+          carried: { action: 'LINKED', release: DELETED_RELEASE },
+        },
         {
           at: '2026-02-10T09:00:00.000Z',
           by: ADA,
@@ -300,6 +312,10 @@ export function linkedFeatureRecords(): FeatureRecord[] {
           },
         },
         {
+          at: '2026-02-21T09:00:00.000Z',
+          carried: { action: 'LINKED', release: releaseOf('release-1-3-0') },
+        },
+        {
           at: '2026-02-25T09:00:00.000Z',
           flagLink: {
             action: 'DELETED',
@@ -323,6 +339,10 @@ export function linkedFeatureRecords(): FeatureRecord[] {
           },
         },
         {
+          at: '2026-02-27T09:00:00.000Z',
+          carried: { action: 'DELETED', release: DELETED_RELEASE },
+        },
+        {
           at: '2026-03-02T09:00:00.000Z',
           flagLink: {
             action: 'LINKED',
@@ -336,6 +356,19 @@ export function linkedFeatureRecords(): FeatureRecord[] {
             action: 'UNLINKED',
             entitlement: entitlement('import-rows'),
           },
+        },
+        {
+          at: '2026-03-13T09:00:00.000Z',
+          by: ADA,
+          carried: { action: 'LINKED', release: releaseOf('release-1-4-0') },
+        },
+        {
+          at: '2026-03-13T10:00:00.000Z',
+          carried: { action: 'UNLINKED', release: releaseOf('release-1-3-0') },
+        },
+        {
+          at: '2026-03-25T10:00:00.000Z',
+          carried: { action: 'LINKED', release: releaseOf('release-1-6-0') },
         },
       ],
       tags: ['import'],

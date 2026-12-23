@@ -4,6 +4,7 @@ import {
   handleListEntitlements,
   handleListFeatureLinkedEntitlements,
   handleListFeatureLinkedFlags,
+  handleListFeatureLinkedReleases,
   handleListFeatures,
 } from '@/api-client/msw.gen';
 
@@ -45,12 +46,13 @@ export const emptyEntitlementsRead = () =>
   );
 
 /**
- * The five reads, for the network of the unit tests and of the stories, which a test or a story
+ * The six reads, for the network of the unit tests and of the stories, which a test or a story
  * that declares its own answer replaces.
  */
 export const emptyFeatureLinkReads = () => [
   handleListFeatureLinkedFlags(() => HttpResponse.json([])),
   handleListFeatureLinkedEntitlements(() => HttpResponse.json([])),
+  handleListFeatureLinkedReleases(() => HttpResponse.json([])),
   emptyLinkedFeaturesRead(),
   emptyFlagsRead(),
   emptyEntitlementsRead(),

@@ -4,11 +4,14 @@ import type {
   FeatureFlagLink,
   FeatureHistoryEntry,
   FeatureRelease,
+  FeatureReleaseLink,
   FeatureTarget,
   User,
 } from '@/api-client';
 import { TEST_USER } from './build-customer';
 import {
+  carriedOf,
+  type CarriedStep,
   entitlementLinkOf,
   type EntitlementLinkStep,
   flagLinkOf,
@@ -97,10 +100,13 @@ export function buildFeature({
  * stage it leaves, null on the entry that created the Feature, and the Release
  * it came with), a change of target (`target`, null on a side with none), a
  * change of a link to a feature flag (`flagLink`) or to an entitlement
- * (`entitlementLink`) or, for a kind nothing records yet (CARRIED), none of them.
+ * (`entitlementLink`), or a fact about a Release named as carrying the Feature
+ * (`carried`). An entry with none of them says its kind itself: it is one the
+ * timeline has no words for.
  */
 export function buildFeatureHistoryEntry({
   by = TEST_USER,
+  carried,
   entitlementLink,
   flagLink,
   id,
@@ -111,10 +117,11 @@ export function buildFeatureHistoryEntry({
   target,
 }: {
   by?: User;
+  carried?: FeatureHistoryEntry['carried'];
   entitlementLink?: FeatureHistoryEntry['entitlementLink'];
   flagLink?: FeatureHistoryEntry['flagLink'];
   id: string;
-  /** Left out, it is the kind of the member given: STAGE with a `stage`, TARGET with a `target`, FLAG_LINK with a `flagLink`, ENTITLEMENT_LINK with an `entitlementLink`. */
+  /** Left out, it is the kind of the member given: STAGE with a `stage`, TARGET with a `target`, FLAG_LINK with a `flagLink`, ENTITLEMENT_LINK with an `entitlementLink`, CARRIED with a `carried`. */
   kind?: FeatureHistoryEntry['kind'];
   note?: string;
   occurredAt?: string;
@@ -131,7 +138,9 @@ export function buildFeatureHistoryEntry({
           ? 'FLAG_LINK'
           : entitlementLink
             ? 'ENTITLEMENT_LINK'
-            : undefined);
+            : carried
+              ? 'CARRIED'
+              : undefined);
   if (entryKind === undefined) {
     throw new Error(
       'buildFeatureHistoryEntry: an entry with none of a stage, a target and a link needs its kind',
@@ -148,6 +157,7 @@ export function buildFeatureHistoryEntry({
     ...(target ? { target } : {}),
     ...(flagLink ? { flagLink } : {}),
     ...(entitlementLink ? { entitlementLink } : {}),
+    ...(carried ? { carried } : {}),
   };
 }
 
@@ -156,11 +166,13 @@ export type FeatureRecordStep = {
   at: string;
   /** Who recorded it; the Feature's own author when left out. */
   by?: User;
+  /** The fact about a Release named as carrying the Feature: no stage, no target, and the Feature itself is left as it is. */
+  carried?: CarriedStep;
   /** The fact of a link to an entitlement: no stage, no target, and the Feature itself is left as it is. */
   entitlementLink?: EntitlementLinkStep;
   /** The fact of a link to a feature flag: no stage, no target, and the Feature itself is left as it is. */
   flagLink?: FlagLinkStep;
-  /** A kind nothing records yet, with no stage and no target. */
+  /** The kind of a step that gives no member: an entry the timeline has no words for, such as a CARRIED one that names no Release. */
   kind?: FeatureHistoryEntry['kind'];
   note?: string;
   /** The Release a change of stage came with. */
@@ -179,6 +191,8 @@ export type FeatureRecord = {
   /** The links to feature flags the journal leaves. */
   flagLinks: FeatureFlagLink[];
   history: FeatureHistoryEntry[];
+  /** The entries of the Releases named as carrying the Feature that the journal leaves. */
+  releaseLinks: FeatureReleaseLink[];
 };
 
 /**
@@ -211,6 +225,7 @@ export function buildFeatureRecord({
   const history = steps.map((step, index) =>
     buildFeatureHistoryEntry({
       by: step.by ?? by,
+      carried: step.carried && carriedOf(step.carried),
       entitlementLink:
         step.entitlementLink && entitlementLinkOf(step.entitlementLink),
       flagLink: step.flagLink && flagLinkOf(step.flagLink),
@@ -233,12 +248,15 @@ export function buildFeatureRecord({
     throw new Error(`buildFeatureRecord: ${slug} has no change of stage`);
   }
   const lastTarget = [...history].reverse().find((entry) => entry.target);
-  // A link leaves the Feature as it is: its `updatedAt` is that of the last thing that changed it.
+  // A link leaves the Feature as it is, and so does naming a Release: its `updatedAt` is that of
+  // the last thing that changed it.
   const lastChange = [...history]
     .reverse()
     .find(
       (entry) =>
-        entry.kind !== 'FLAG_LINK' && entry.kind !== 'ENTITLEMENT_LINK',
+        entry.kind !== 'FLAG_LINK' &&
+        entry.kind !== 'ENTITLEMENT_LINK' &&
+        !entry.carried,
     );
   const types = {
     entitlements: new Map(
@@ -285,6 +303,7 @@ export function featureSeedOf(records: readonly FeatureRecord[]) {
     records.filter((record) => links(record).length > 0);
   const flagLinks = linked((record) => record.flagLinks);
   const entitlementLinks = linked((record) => record.entitlementLinks);
+  const releaseLinks = linked((record) => record.releaseLinks);
 
   return {
     ...(entitlementLinks.length > 0
@@ -308,5 +327,15 @@ export function featureSeedOf(records: readonly FeatureRecord[]) {
     history: Object.fromEntries(
       records.map((record) => [record.feature.slug, record.history]),
     ),
+    ...(releaseLinks.length > 0
+      ? {
+          releaseLinks: Object.fromEntries(
+            releaseLinks.map((record) => [
+              record.feature.slug,
+              record.releaseLinks,
+            ]),
+          ),
+        }
+      : {}),
   };
 }

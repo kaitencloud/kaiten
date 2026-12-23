@@ -2,13 +2,16 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   linkFeatureToEntitlementMutation,
   linkFeatureToFlagMutation,
+  linkFeatureToReleaseMutation,
   unlinkFeatureFromEntitlementMutation,
   unlinkFeatureFromFlagMutation,
+  unlinkFeatureFromReleaseMutation,
 } from '@/api-client/@tanstack/react-query.gen';
 import {
   invalidateEntitlementLink,
   invalidateFeatureQueries,
   invalidateFlagLink,
+  invalidateReleaseLink,
 } from '../queries';
 import { linkRefusalOf } from '../logic/feature-link-refusals';
 
@@ -35,16 +38,16 @@ function useRefreshOnRefusal() {
 }
 
 /*
- * The writes to the links of a Feature to the feature flags and the entitlements of the
- * organization. Each refreshes what shows the link before it says it is done: the Feature's links
- * of that kind, its timeline, which has a new entry, and the Features narrowed by that flag or
- * entitlement. The Feature's own page is left alone, for a link changes nothing it shows. Nothing
- * is optimistic, and none of them toasts: the control that asked says the link was made, or
- * why it was not.
+ * The writes to the links of a Feature to the feature flags, the entitlements and the Releases of
+ * the organization. Each refreshes what shows the link before it says it is done: the Feature's
+ * links of that kind, its timeline, which has a new entry, and, for a flag or an entitlement, the
+ * Features narrowed by it. The Feature's own page is left alone, for a link changes nothing it
+ * shows. Nothing is optimistic, and none of them toasts: the control that asked says the link was
+ * made, or why it was not.
  *
- * A refusal that says what the screen shows is out of date (the Feature or the flag is gone, the
- * flag is another Feature's, the pair is not linked) refreshes it as well, whether or not the
- * control shows the refusal.
+ * A refusal that says what the screen shows is out of date (the Feature, the flag or the Release is
+ * gone, the flag is another Feature's, the pair is not linked) refreshes it as well, whether or not
+ * the control shows the refusal.
  */
 
 /** The link of a Feature to a flag: made, or its role changed; a body that leaves out the role leaves it none. */
@@ -124,5 +127,37 @@ export function useUnlinkFeatureEntitlement() {
         path.featureSlug,
         path.entitlementSlug,
       ),
+  });
+}
+
+/** Names a Release as carrying a Feature. */
+export function useLinkFeatureRelease() {
+  const queryClient = useQueryClient();
+  const refreshOnRefusal = useRefreshOnRefusal();
+
+  return useMutation({
+    ...linkFeatureToReleaseMutation(),
+    onError: (error, { path }) =>
+      refreshOnRefusal(error, path.featureSlug, () =>
+        invalidateReleaseLink(queryClient, path.featureSlug),
+      ),
+    onSuccess: (_link, { path }) =>
+      invalidateReleaseLink(queryClient, path.featureSlug),
+  });
+}
+
+/** Withdraws a Release named for a Feature, which stays in its history. */
+export function useUnlinkFeatureRelease() {
+  const queryClient = useQueryClient();
+  const refreshOnRefusal = useRefreshOnRefusal();
+
+  return useMutation({
+    ...unlinkFeatureFromReleaseMutation(),
+    onError: (error, { path }) =>
+      refreshOnRefusal(error, path.featureSlug, () =>
+        invalidateReleaseLink(queryClient, path.featureSlug),
+      ),
+    onSuccess: (_none, { path }) =>
+      invalidateReleaseLink(queryClient, path.featureSlug),
   });
 }

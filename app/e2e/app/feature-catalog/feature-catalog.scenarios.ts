@@ -43,8 +43,8 @@ const world = {
  * six stages, two that can be deleted and one that cannot though it is PLANNED,
  * one created at GA, one whose target was postponed twice and then brought
  * forward, one with twenty tags and a long name, a Release since deleted and an
- * entry of a kind nothing records yet. `FEATURES` (feature-catalog.world.ts)
- * says which is which.
+ * entry of a Release named as carrying a Feature, which the timeline has no
+ * sentence for yet. `FEATURES` (feature-catalog.world.ts) says which is which.
  */
 export function createFeatureCatalogModel() {
   return new FeatureCatalogAppModel({
@@ -57,7 +57,8 @@ export function createFeatureCatalogModel() {
  * The Features of `createFeatureCatalogModel` and three more that are linked: one to five feature
  * flags in each of the four roles and in none, one with a link of each kind that ended (unlinked,
  * and the flag or the entitlement deleted) beside a live one, and one to three entitlements, two
- * of which Instances are granted. The flags and the entitlements of the organization, linked or
+ * of which Instances are granted. The one with the ended links also has Releases named as carrying
+ * it: two live, one of them a Release never deployed, one withdrawn and one deleted. The flags and the entitlements of the organization, linked or
  * free, are those of `createLinkableFlagsModel` and `createLinkableEntitlementsModel`, and the
  * model holds the same for a page that does not serve them. `feature-catalog.links-world.ts` says which is which.
  */

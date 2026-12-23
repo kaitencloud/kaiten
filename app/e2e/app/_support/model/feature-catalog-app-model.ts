@@ -43,7 +43,7 @@ import {
   sameTarget,
   stageWarnings,
 } from './feature-catalog-rules';
-import { FeatureCatalogLinkOperations } from './feature-catalog-link-operations';
+import { FeatureCatalogReleaseOperations } from './feature-catalog-release-operations';
 import type {
   FeatureCatalogOperation,
   SerializedFeatureCatalogAppModel,
@@ -66,13 +66,13 @@ export type {
  * The Features of the organization, as the API of the feature catalogue
  * serves them (`api/internal/modules/features`): a Feature, its stage and its
  * target, and the history that records every change of either, and the links
- * of a Feature to feature flags and to entitlements. It answers
- * the thirteen operations, with their statuses, codes and the order in which the
+ * of a Feature to feature flags, to entitlements and to Releases. It answers
+ * the sixteen operations, with their statuses, codes and the order in which the
  * handlers check, and a refusal is thrown as a problem document. A write is
  * dated a minute after the last, by the user of the seed. What it holds and
  * how is `FeatureCatalogStore`'s.
  */
-export class FeatureCatalogAppModel extends FeatureCatalogLinkOperations {
+export class FeatureCatalogAppModel extends FeatureCatalogReleaseOperations {
   private readonly errors = new ErrorInjector<FeatureCatalogOperation>();
   private problems = new ArmedProblems<FeatureCatalogOperation>();
 
@@ -86,6 +86,7 @@ export class FeatureCatalogAppModel extends FeatureCatalogLinkOperations {
       flags: state.flags,
       grantedInstances: state.grantedInstances,
       history: state.history,
+      releaseLinks: state.releaseLinks,
       releases: state.releases,
       user: state.user,
     });
@@ -97,6 +98,12 @@ export class FeatureCatalogAppModel extends FeatureCatalogLinkOperations {
     return model;
   }
 
+  /**
+   * The state as it is stored between two loads of a page. It holds what the
+   * model serves, so that it loads again: the Releases are the organization's,
+   * whichever model keeps them, and an entry that names one the organization
+   * does not have has no id.
+   */
   serializeForMsw(): SerializedFeatureCatalogAppModel {
     return {
       aiDisabled: this.aiDisabled,
@@ -108,9 +115,15 @@ export class FeatureCatalogAppModel extends FeatureCatalogLinkOperations {
       flagLinks: clone(this.flagLinks),
       flags: clone(this.flags),
       grantedInstances: clone(this.grantedInstances),
-      history: clone(this.history),
+      history: Object.fromEntries(
+        Object.entries(this.history).map(([slug, entries]) => [
+          slug,
+          entries.map((entry) => this.presentEntry(entry)),
+        ]),
+      ),
       pendingErrors: this.errors.snapshot(),
-      releases: clone(this.releases),
+      releaseLinks: clone(this.releaseLinks),
+      releases: [...clone(this.knownReleases())],
       sequence: this.sequence,
       user: clone(this.user),
     };
@@ -317,7 +330,7 @@ export class FeatureCatalogAppModel extends FeatureCatalogLinkOperations {
     const release =
       change.releaseSlug === undefined
         ? undefined
-        : this.releaseNamed(change.releaseSlug);
+        : this.releaseNamed(change.releaseSlug, 'ChangeFeatureStage');
     const warnings = stageWarnings(
       change.stage,
       release !== undefined,

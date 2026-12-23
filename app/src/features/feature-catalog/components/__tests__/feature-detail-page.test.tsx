@@ -36,7 +36,8 @@ afterEach(async () => {
 });
 
 // A Feature told from its journal: created at Planned with a target, moved twice, its target
-// postponed, postponed again and brought forward, and an entry of a kind nothing records yet.
+// postponed, postponed again and brought forward, and a CARRIED entry, which the timeline has no
+// sentence for yet.
 const SSO = buildFeatureRecord({
   by: ADA,
   description: 'Let a customer’s people sign in with their own identity provider.',
@@ -388,7 +389,7 @@ describe('the timeline of a Feature', () => {
     ]);
   });
 
-  it('draws an entry of a kind nothing records yet as its date and its author, with no sentence', async () => {
+  it('draws an entry the timeline has no sentence for yet as its date and its author', async () => {
     await renderPage();
 
     await waitFor(() => expect(entries()).toHaveLength(8));

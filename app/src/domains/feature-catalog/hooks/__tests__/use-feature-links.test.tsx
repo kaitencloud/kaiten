@@ -12,8 +12,10 @@ import {
 import {
   handleLinkFeatureToEntitlement,
   handleLinkFeatureToFlag,
+  handleLinkFeatureToRelease,
   handleUnlinkFeatureFromEntitlement,
   handleUnlinkFeatureFromFlag,
+  handleUnlinkFeatureFromRelease,
 } from '@/api-client/msw.gen';
 import {
   allFeaturesLinkedToOptions,
@@ -23,16 +25,20 @@ import { createTestClient, refusal } from '@/test-fixtures/billing-test-support'
 import {
   buildFeatureEntitlementLink,
   buildFeatureFlagLink,
+  buildFeatureReleaseLink,
 } from '../../../../../e2e/app/_support/fixtures';
 import {
   featureLinkedEntitlementsQueryOptions,
   featureLinkedFlagsQueryOptions,
+  featureLinkedReleasesQueryOptions,
 } from '../../queries/feature-link-query-options';
 import {
   useLinkFeatureEntitlement,
   useLinkFeatureFlag,
+  useLinkFeatureRelease,
   useUnlinkFeatureEntitlement,
   useUnlinkFeatureFlag,
+  useUnlinkFeatureRelease,
 } from '../use-feature-links';
 
 // The writes to the links of a Feature, as the console makes them: what each sends, what it refreshes
@@ -41,6 +47,9 @@ import {
 
 const FLAG = buildFeatureFlagLink({ flag: { slug: 'new-dashboard' }, role: 'GATING' });
 const SEATS = buildFeatureEntitlementLink({ entitlement: { slug: 'seats' } });
+const V140 = buildFeatureReleaseLink({
+  release: { slug: 'release-1-4-0', version: 'v1.4.0' },
+});
 
 // What the screens hold: the links of the Feature, its history, its page, the lists of Features, the
 // Features narrowed by the flag and by the entitlement, and the same links of another Feature.
@@ -64,6 +73,9 @@ function filledClient() {
       path: { featureSlug: 'pdf-export' },
       query: { limit: 50 },
     }),
+    otherReleases: featureLinkedReleasesQueryOptions('pdf-export').queryKey,
+    releases: featureLinkedReleasesQueryOptions('csv-export').queryKey,
+    releasesEnded: featureLinkedReleasesQueryOptions('csv-export', true).queryKey,
   };
   for (const key of Object.values(keys)) {
     client.setQueryData(key, { hasMore: false, items: [] });
@@ -86,6 +98,7 @@ const wrapperOf =
 
 const FLAG_PATH = { featureFlagSlug: 'new-dashboard', featureSlug: 'csv-export' };
 const ENTITLEMENT_PATH = { entitlementSlug: 'seats', featureSlug: 'csv-export' };
+const RELEASE_PATH = { featureSlug: 'csv-export', releaseSlug: 'release-1-4-0' };
 
 describe('the mutation that links a Feature to a flag', () => {
   it('sends the role, or none, and refreshes the links, the history and the Features of the flag, not the Feature itself', async () => {
@@ -311,6 +324,90 @@ describe('the mutations that link and unlink a Feature and an entitlement', () =
       'entitlements',
       'entitlementsEnded',
       'history',
+    ]);
+  });
+});
+
+describe('the mutations that name a Release for a Feature and withdraw it', () => {
+  it('name it, and refresh the Releases of the Feature and its history', async () => {
+    server.use(handleLinkFeatureToRelease(() => HttpResponse.json(V140)));
+    const { client, keys } = filledClient();
+    const { result } = renderHook(() => useLinkFeatureRelease(), {
+      wrapper: wrapperOf(client),
+    });
+
+    await expect(
+      act(() => result.current.mutateAsync({ path: RELEASE_PATH })),
+    ).resolves.toEqual(V140);
+
+    expect(staleKeys(client, keys)).toEqual(['history', 'releases', 'releasesEnded']);
+  });
+
+  it('withdraw it, and refresh the same', async () => {
+    const requests: string[] = [];
+    server.use(
+      handleUnlinkFeatureFromRelease(({ params }) => {
+        requests.push(`${String(params.featureSlug)}/${String(params.releaseSlug)}`);
+
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { client, keys } = filledClient();
+    const { result } = renderHook(() => useUnlinkFeatureRelease(), {
+      wrapper: wrapperOf(client),
+    });
+
+    await act(() => result.current.mutateAsync({ path: RELEASE_PATH }));
+
+    expect(requests).toEqual(['csv-export/release-1-4-0']);
+    expect(staleKeys(client, keys)).toEqual(['history', 'releases', 'releasesEnded']);
+  });
+
+  it.each([
+    ['UnlinkFeatureFromRelease.NotLinked', 'Release "release-1-4-0" is not named for Feature "csv-export"'],
+    ['UnlinkFeatureFromRelease.ReleaseNotFound', 'Release "release-1-4-0" not found'],
+  ] as const)('refresh the same after %s, and throw the refusal', async (code, detail) => {
+    server.use(
+      handleUnlinkFeatureFromRelease(() => refusal(404, { code, detail })),
+    );
+    const { client, keys } = filledClient();
+    const { result } = renderHook(() => useUnlinkFeatureRelease(), {
+      wrapper: wrapperOf(client),
+    });
+
+    await expect(
+      act(() => result.current.mutateAsync({ path: RELEASE_PATH })),
+    ).rejects.toMatchObject({ data: { code } });
+
+    expect(staleKeys(client, keys)).toEqual(['history', 'releases', 'releasesEnded']);
+  });
+
+  it('read the Feature again too when it is the Feature that is gone', async () => {
+    server.use(
+      handleLinkFeatureToRelease(() =>
+        refusal(404, {
+          code: 'LinkFeatureToRelease.NotFound',
+          detail: 'Feature "csv-export" not found',
+        }),
+      ),
+    );
+    const { client, keys } = filledClient();
+    const { result } = renderHook(() => useLinkFeatureRelease(), {
+      wrapper: wrapperOf(client),
+    });
+
+    await expect(
+      act(() => result.current.mutateAsync({ path: RELEASE_PATH })),
+    ).rejects.toBeDefined();
+
+    expect(staleKeys(client, keys)).toEqual([
+      'allFeatures',
+      'byEntitlement',
+      'byFlag',
+      'feature',
+      'history',
+      'releases',
+      'releasesEnded',
     ]);
   });
 });

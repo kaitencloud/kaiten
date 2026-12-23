@@ -42,8 +42,8 @@ test.describe('the list and the pages of the Features, read in French', () => {
     await expect(features.filteredEmpty()).toBeVisible();
     await expectReadInFrench(main, WRITTEN);
 
-    // The richest timeline, a Release that was deleted, nothing optional, an entry of a kind
-    // nothing records yet, a target that changed stage, and a Release that is linked.
+    // The richest timeline, a Release that was deleted, nothing optional, an entry the timeline
+    // has no sentence for yet, a target that changed stage, and a Release that is linked.
     for (const { name, slug } of [
       FEATURES.targetPostponedTwice,
       FEATURES.archivedWithDeletedRelease,

@@ -7,6 +7,8 @@ describe('linkRefusalOf', () => {
     'UnlinkFeatureFromFlag.NotFound',
     'LinkFeatureToEntitlement.NotFound',
     'UnlinkFeatureFromEntitlement.NotFound',
+    'LinkFeatureToRelease.NotFound',
+    'UnlinkFeatureFromRelease.NotFound',
   ])('says the Feature is gone for %s', (code) => {
     expect(linkRefusalOf({ code, detail: 'x', status: 404 })).toBe('feature');
   });
@@ -19,6 +21,9 @@ describe('linkRefusalOf', () => {
     'LinkFeatureToEntitlement.EntitlementNotFound',
     'UnlinkFeatureFromEntitlement.EntitlementNotFound',
     'UnlinkFeatureFromEntitlement.NotLinked',
+    'LinkFeatureToRelease.ReleaseNotFound',
+    'UnlinkFeatureFromRelease.ReleaseNotFound',
+    'UnlinkFeatureFromRelease.NotLinked',
   ])('says what the Feature was to be linked to has changed for %s', (code) => {
     expect(linkRefusalOf({ code, detail: 'x', status: 409 })).toBe('object');
   });

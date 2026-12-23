@@ -478,6 +478,22 @@ describe('toTimelineRow, for what the screen does not know', () => {
     ).toEqual({ by: ADA, id: 'entry-1', kind: 'other', occurredAt: AT });
   });
 
+  it('reads a Release named as carrying the Feature the same way, what it is about left unsaid', () => {
+    expect(
+      toTimelineRow(
+        buildFeatureHistoryEntry({
+          by: ADA,
+          carried: {
+            action: 'LINKED',
+            release: { id: 'release-1-4-0', slug: 'release-1-4-0', version: 'v1.4.0' },
+          },
+          id: 'entry-1',
+          occurredAt: AT,
+        }),
+      ),
+    ).toEqual({ by: ADA, id: 'entry-1', kind: 'other', occurredAt: AT });
+  });
+
   it('reads a kind this build has never heard of the same way', () => {
     const entry = {
       ...buildFeatureHistoryEntry({ by: ADA, id: 'entry-1', kind: 'CARRIED', occurredAt: AT }),

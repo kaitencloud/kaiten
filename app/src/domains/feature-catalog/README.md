@@ -4,8 +4,9 @@ What the pages of a Feature share with the pages of a feature flag and of an ent
 the stage a Feature is at, the period its target aims at, how both read in the console, the
 read of the Features linked to a flag or to an entitlement, and what a link is made of: who
 may write one, its reads and its writes, what they refresh, the role of a flag's link and its
-editor, what its dialogs have in common, and the dialog that links a flag or an entitlement to a
-Feature from its own page. The domain owns no page and no route: the list, the page of a Feature,
+editor, what its dialogs have in common, the dialog that links a flag or an entitlement to a
+Feature from its own page, and the reads and writes of the Releases named as carrying a
+Feature. The domain owns no page and no route: the list, the page of a Feature,
 its timeline, its cards of links and its dialogs are in
 [`features/feature-catalog`](../../features/feature-catalog/README.md).
 
@@ -19,7 +20,9 @@ of extracted from the first screen and reworked by each one that follows.
 `features/feature-catalog` uses the vocabulary, and writes the links from the page of a
 Feature. `features/feature-flags` links, gives a role to and unlinks the Feature of a flag from
 the flag's page, and `features/entitlements` links and unlinks the Features of an entitlement
-from the entitlement's page. No page of a Release or an Instance shows a Feature. Part of what
+from the entitlement's page. No page of a Release or an Instance shows a Feature, and no
+screen yet names a Release for one: the reads and writes of those entries have no caller, and the
+timeline of a Feature draws a `CARRIED` entry with its date and its author alone. Part of what
 `index.ts` exports has no caller outside `features/feature-catalog`: it is what a screen that
 shows a Feature or one of its links is built against.
 
@@ -75,10 +78,13 @@ shows a Feature or one of its links is built against.
   `featureLinkedEntitlementsQueryOptions(slug, includeEnded)`, arrays the API does not page,
   and the writes, `useLinkFeatureFlag`, `useUnlinkFeatureFlag`, `useLinkFeatureEntitlement`
   and `useUnlinkFeatureEntitlement`.
+- **The Releases named as carrying a Feature**: `featureLinkedReleasesQueryOptions(slug,
+  includeEnded)`, an array the API does not page, and the writes, `useLinkFeatureRelease` and
+  `useUnlinkFeatureRelease`.
 - **What a write refreshes**: `invalidateFeatureLists`, `invalidateFeatureQueries` and
   `invalidateFeatureHistory`, which the writes of a Feature in `features/feature-catalog` use
-  too, and, for a link, `invalidateFlagLink` and `invalidateEntitlementLink`, which the writes
-  above call.
+  too, and, for a link, `invalidateFlagLink`, `invalidateEntitlementLink` and
+  `invalidateReleaseLink`, which the writes above call.
 - **The words of a refusal of a link**: `useLinkRefusalSentence` gives the console's sentence
   for one, already translated, and `refusalSaying` puts it on the problem for what shows its
   `detail`. `FLAG_LINKED_ELSEWHERE` and `ENTITLEMENT_IS_COMBINED` are the two codes a dialog
@@ -116,9 +122,10 @@ The icon of the entity is not here: it is `dataModelIcons.feature` in
   stage that is none of the six, which a later API could send, is a neutral badge with the
   API's word, so that it does not fail the page; `FeatureStageMark` and the tables keyed by
   stage take the six only.
-- Anything that knows a Release or an Instance. Of a flag and of an entitlement it knows their
-  slugs and what a link says of them; what a flag or an entitlement is (its type, its beta
-  stage, which of them can be linked) is for the screen that draws it.
+- Anything that knows an Instance. Of a flag, of an entitlement and of a Release it knows their
+  slugs and what a link says of them (a Release's version with it); what a flag, an entitlement
+  or a Release is (its type, its beta stage, its components, where it is deployed, which of them
+  can be linked) is for the screen that draws it.
 
 ## Structure
 
@@ -132,11 +139,12 @@ app/src/domains/feature-catalog/
 │                 # empty-value.ts; stories/ shows the badge and the label in both themes
 ├── hooks/        # useFeaturePeriodFormatter, useLinkedFeatures, useFlagLinkOfFeature,
 │                 # useFeaturesToLink, useFeatureWriteAccess, useLinkDialogAccess,
-│                 # the writes of a link (use-feature-links.ts), useSetFlagLinkRole,
+│                 # the writes of a link and of a Release's entry (use-feature-links.ts),
+│                 # useSetFlagLinkRole,
 │                 # useLinkToFeatureForm
-├── queries/      # the Features linked to a flag, and to an entitlement; the links of a Feature;
-│                 # what a write to a link, a write to a Feature and the deletion of a flag or
-│                 # an entitlement refresh
+├── queries/      # the Features linked to a flag, and to an entitlement; the links of a Feature,
+│                 # the Releases named for it included; what a write to a link, a write to a
+│                 # Feature and the deletion of a flag or an entitlement refresh
 ├── logic/        # feature-stage.ts (the stages, their rank, the keys of their names),
 │                 # feature-period.ts (reading, spelling, dates, order of a period),
 │                 # feature-period-format.ts (how a period reads in a language),
@@ -199,8 +207,8 @@ app/src/domains/feature-catalog/
 - **Who may write a Feature.** `useFeatureWriteAccess` answers `{ allowed, isPending }`:
   whether the token holds the scope of every operation that changes a Feature, read from
   `OPERATION_SCOPES` (the creation, the update, the delete, the change of stage, and the link
-  and the unlink of a flag and of an entitlement). It is false while the token is read and
-  true for a token that says nothing of its scopes, which the API then judges with a 403 the
+  and the unlink of a flag, of an entitlement and of a Release). It is false while the token is
+  read and true for a token that says nothing of its scopes, which the API then judges with a 403 the
   screens show. A control that leads to a write is not drawn while it is pending or when it
   refuses. The gate is display only: the API checks the scope of every call.
 - **A write to a link refreshes the links of its kind, the history and the Features of its
@@ -208,16 +216,18 @@ app/src/domains/feature-catalog/
   `updatedAt` included, so `getFeature` is not read again; the timeline has a new entry; and
   the lists of Features narrowed by that flag or entitlement (read by the pages of the flag
   and of the entitlement) are read again whether or not one is on screen, through the key of
-  the list with the filter in it. A refusal that says the screen is out of date (a Feature, a
-  flag or an entitlement that is gone, a flag another Feature has, a pair that is not linked)
-  refreshes the same, and a Feature that is gone has its own queries read again too
-  (`logic/feature-link-refusals.ts`). A refusal that is only about the request (a role, a
+  the list with the filter in it. Naming a Release and withdrawing it refresh the Releases of the
+  Feature and its history alone: no list of Features is narrowed by a Release. A refusal that says
+  the screen is out of date (a Feature, a flag, an entitlement or a Release that is gone, a flag
+  another Feature has, a pair that is not linked) refreshes the same, and a Feature that is gone
+  has its own queries read again too (`logic/feature-link-refusals.ts`). A refusal that is only about the request (a role, a
   combined entitlement, AI usage off) refreshes nothing. No hook toasts: the control that
   asked says what happened.
 - **A refusal of a link is said in the console's words.** The API's sentences name the records by
-  their slugs, in quotes and in English, so each code of the four writes has a sentence of the
-  console (`logic/feature-link-refusals.ts`): a Feature, a flag or an entitlement that is gone, a
-  pair that is not linked, a combined entitlement, a role the API does not take, and AI usage off,
+  their slugs, in quotes and in English, so each code of the four writes to a flag or an
+  entitlement has a sentence of the console (`logic/feature-link-refusals.ts`; no screen names a
+  Release yet, and a refusal of those two writes reads as any other error does): a Feature, a
+  flag or an entitlement that is gone, a pair that is not linked, a combined entitlement, a role the API does not take, and AI usage off,
   in the words the console has for it everywhere. A flag that another Feature serves names that
   Feature: the problem carries no name, so it is read after the refusal from the Features the flag
   serves (`featuresLinkedToFlagQueryOptions`), and the sentence names none when that read fails,
@@ -259,8 +269,8 @@ Feature and in which order it lists its choices. `queries/__tests__/` holds the
 two reads of the linked Features (the filter each puts in the request and in its key, the
 pages walked to the end, and the invalidation of the list of Features that reaches them), the
 keys of the links of a Feature and what each write refreshes; `hooks/__tests__/` the gate, the
-four writes of a link against mocked requests, the sentence of each refusal of a link in
-English and in French, with the read of the Feature that has a flag, the link of a Feature to
+writes of a link and of a Release's entry against mocked requests, the sentence of each refusal
+of a link in English and in French, with the read of the Feature that has a flag, the link of a Feature to
 one flag, the Features a picker offers and the form of the dialog that links from the page of an
 object. That dialog is read in `__tests__/link-to-feature-form-dialog.test.tsx` (what it offers
 and sends, why there is nothing to send, a failed read, a session that may not link), its values
@@ -285,7 +295,8 @@ the surfaces and the targets in the light theme too.
 the dash of an absent value, the hooks, the query options, the invalidations of a Feature's reads,
 and the logic and the types. `useSetFlagLinkRole`, `invalidateFlagLink` and
 `invalidateEntitlementLink` stay inside the domain: the role field and the link hooks are their
-only users. So do `useFeaturesToLink`, `featureChoiceLabelOf` and the form of
+only users, as the two hooks of a Release's entry are of `invalidateReleaseLink`. So do
+`useFeaturesToLink`, `featureChoiceLabelOf` and the form of
 `LinkToFeatureFormDialog`, which only that dialog uses. Features and routes
 import it as `@/domains/feature-catalog`. The domain imports the generated types
 and client of `@/api-client`; `@/lib/api` for the reads of whole lists and the scopes of the
