@@ -19,6 +19,7 @@ import (
 func TestFeatureEvents(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
 	newRelease(t, "v2-4-0", "2.4.0")
+	newRelease(t, "v2-5-0", "2.5.0")
 	newFlag(t, "new-dashboard")
 	newFlag(t, "export-formats")
 	newEntitlement(t, "seats")
@@ -40,6 +41,7 @@ func TestFeatureEvents(t *testing.T) {
 			history(t, "csv-export")
 			linkedFlags(t, "csv-export", true)
 			linkedEntitlements(t, "csv-export", true)
+			linkedReleases(t, "csv-export", true)
 		}, nil},
 		{"APutOfTheName", func(t *testing.T) { putFeature(t, "csv-export", quarter) }, []kaitenevents.Metadata{events.FeatureUpdated}},
 		{"APutThatChangesNothing", func(t *testing.T) { putFeature(t, "csv-export", quarter) }, nil},
@@ -129,6 +131,27 @@ func TestFeatureEvents(t *testing.T) {
 			requireProblem(t, call(t, http.MethodDelete, entitlementLinkPath("csv-export", "missing-entitlement"), nil), http.StatusNotFound, "UnlinkFeatureFromEntitlement.EntitlementNotFound")
 			requireProblem(t, call(t, http.MethodDelete, entitlementLinkPath("missing-feature", "seats"), nil), http.StatusNotFound, "UnlinkFeatureFromEntitlement.NotFound")
 		}, nil},
+		{"ANamedRelease", func(t *testing.T) {
+			linkRelease(t, "csv-export", "v2-5-0")
+		}, []kaitenevents.Metadata{events.FeatureCarriedChanged}},
+		{"TheSameReleaseAgain", func(t *testing.T) {
+			linkRelease(t, "csv-export", "v2-5-0")
+		}, nil},
+		{"TheSameReleaseOnAnotherFeature", func(t *testing.T) {
+			linkRelease(t, "sketch", "v2-5-0")
+		}, []kaitenevents.Metadata{events.FeatureCarriedChanged}},
+		{"RefusedReleaseLinks", func(t *testing.T) {
+			requireProblem(t, putReleaseLink(t, "sketch", "v9-9-9"), http.StatusNotFound, "LinkFeatureToRelease.ReleaseNotFound")
+			requireProblem(t, putReleaseLink(t, "missing-feature", "v2-5-0"), http.StatusNotFound, "LinkFeatureToRelease.NotFound")
+		}, nil},
+		{"AWithdrawal", func(t *testing.T) {
+			unlinkRelease(t, "csv-export", "v2-5-0")
+		}, []kaitenevents.Metadata{events.FeatureCarriedChanged}},
+		{"RefusedWithdrawals", func(t *testing.T) {
+			requireProblem(t, call(t, http.MethodDelete, releaseLinkPath("csv-export", "v2-5-0"), nil), http.StatusNotFound, "UnlinkFeatureFromRelease.NotLinked")
+			requireProblem(t, call(t, http.MethodDelete, releaseLinkPath("csv-export", "v9-9-9"), nil), http.StatusNotFound, "UnlinkFeatureFromRelease.ReleaseNotFound")
+			requireProblem(t, call(t, http.MethodDelete, releaseLinkPath("missing-feature", "v2-5-0"), nil), http.StatusNotFound, "UnlinkFeatureFromRelease.NotFound")
+		}, nil},
 		{"ADelete", func(t *testing.T) {
 			require.Equal(t, http.StatusNoContent, call(t, http.MethodDelete, "/features/sketch", nil).StatusCode)
 		}, []kaitenevents.Metadata{events.FeatureDeleted}},
@@ -136,8 +159,9 @@ func TestFeatureEvents(t *testing.T) {
 			newFeature(t, minimal("scratch"))
 			linkFlag(t, "scratch", "export-formats", nil)
 			linkEntitlement(t, "scratch", "storage")
+			linkRelease(t, "scratch", "v2-5-0")
 			require.Equal(t, http.StatusNoContent, call(t, http.MethodDelete, "/features/scratch", nil).StatusCode)
-		}, []kaitenevents.Metadata{events.FeatureCreated, events.FeatureLinkedFlagsChanged, events.FeatureLinkedEntitlementsChanged, events.FeatureDeleted}},
+		}, []kaitenevents.Metadata{events.FeatureCreated, events.FeatureLinkedFlagsChanged, events.FeatureLinkedEntitlementsChanged, events.FeatureCarriedChanged, events.FeatureDeleted}},
 		{"ArchivingWhileInstancesAreGranted", func(t *testing.T) {
 			newFeature(t, minimal("granted"))
 			linkEntitlement(t, "granted", "seats")

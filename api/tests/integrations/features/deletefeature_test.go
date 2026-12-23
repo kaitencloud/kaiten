@@ -44,6 +44,28 @@ func TestDeleteFeature(t *testing.T) {
 		require.Len(t, history(t, "csv-export"), 1)
 	})
 
+	t.Run("AFeatureWithReleasesNamed_GoesWithItsEntries", func(t *testing.T) {
+		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+		created := newFeature(t, minimal("csv-export"))
+		newRelease(t, "v2-4-0", "2.4.0")
+		newRelease(t, "v2-5-0", "2.5.0")
+		linkRelease(t, "csv-export", "v2-4-0")
+		unlinkRelease(t, "csv-export", "v2-4-0")
+		linkRelease(t, "csv-export", "v2-5-0")
+		release := storedRelease(t, "v2-4-0")
+		other := storedRelease(t, "v2-5-0")
+		require.True(t, getFeature(t, "csv-export").Deletable)
+		mark := markOutbox(t)
+
+		require.Equal(t, http.StatusNoContent, call(t, http.MethodDelete, "/features/csv-export", nil).StatusCode)
+
+		require.Zero(t, historyRows(t, created.ID), "its history went with it")
+		require.Equal(t, "[]", releaseLinkRows(t, testDb.DefaultData.OrganizationID), "and so did its entries, live or ended")
+		requireEvents(t, featureEventsSince(t, mark), events.FeatureDeleted)
+		require.Equal(t, release, storedRelease(t, "v2-4-0"), "the Releases are untouched")
+		require.Equal(t, other, storedRelease(t, "v2-5-0"))
+	})
+
 	t.Run("AFeatureThatLeftPlanned_IsRefused", func(t *testing.T) {
 		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
 		for _, c := range []struct {

@@ -9162,6 +9162,7 @@ export default {
         ENTITLEMENT_USAGE_REPORT_ACCEPTED: 'Usage reported',
         ENTITLEMENT_USAGE_REPORT_REJECTED: 'Usage rejected',
         ENTITLEMENT_VALUE_GET: 'Entitlement read',
+        FEATURE_CARRIED_CHANGED: 'Feature carriers changed',
         FEATURE_CREATED: 'Feature created',
         FEATURE_DELETED: 'Feature deleted',
         FEATURE_FLAG_CREATED: 'Feature flag created',

@@ -92,16 +92,19 @@ func TestWriteErrorRefusesAnActorWhoLeftTheOrganization(t *testing.T) {
 	require.NoError(t, WriteError(nil))
 }
 
-// ReleaseGone reads the one refusal that means the Release a change names
-// was deleted under it: a foreign key violation on the entry's reference to
-// the Release, and nothing else.
-func TestReleaseGoneReadsTheReleasesForeignKeyAlone(t *testing.T) {
-	gone := &pgconn.PgError{Code: "23503", ConstraintName: "feature_history_release_id_fkey"}
-	require.True(t, ReleaseGone(gone))
-	require.True(t, ReleaseGone(fmt.Errorf("record entry: %w", gone)), "wrapped")
+// ReleaseGone reads the refusals that mean the Release a write names was
+// deleted under it: a foreign key violation on the link's reference to it or on
+// the entry's, and nothing else.
+func TestReleaseGoneReadsTheTwoReleaseForeignKeysAlone(t *testing.T) {
+	for _, constraint := range []string{"feature_release_link_release_id_fkey", "feature_history_release_id_fkey"} {
+		gone := &pgconn.PgError{Code: "23503", ConstraintName: constraint}
+		require.True(t, ReleaseGone(gone), constraint)
+		require.True(t, ReleaseGone(fmt.Errorf("record entry: %w", gone)), "%s, wrapped", constraint)
+		require.False(t, ReleaseGone(&pgconn.PgError{Code: "23514", ConstraintName: constraint}), "%s, not a foreign key violation", constraint)
+	}
 
 	require.False(t, ReleaseGone(&pgconn.PgError{Code: "23503", ConstraintName: "feature_history_feature_id_fkey"}), "the Feature's key")
-	require.False(t, ReleaseGone(&pgconn.PgError{Code: "23514", ConstraintName: "feature_history_release_id_fkey"}), "not a foreign key violation")
+	require.False(t, ReleaseGone(&pgconn.PgError{Code: "23503", ConstraintName: "feature_release_link_feature_id_fkey"}), "the link's Feature key")
 	require.False(t, ReleaseGone(errors.New("connection reset by peer")))
 	require.False(t, ReleaseGone(nil))
 }
