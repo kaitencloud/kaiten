@@ -5,9 +5,11 @@ import {
   listFeatureHistoryInfiniteQueryKey,
   listFeaturesQueryKey,
 } from '@/api-client/@tanstack/react-query.gen';
+import { releaseManagementOverviewQueryOptions } from '@/domains/release-management';
 import {
   allFeaturesLinkedToOptions,
   allFeaturesOptions,
+  allReleasesOptions,
 } from '@/lib/api/all-pages-query-options';
 import {
   invalidateEntitlementLink,
@@ -16,6 +18,7 @@ import {
   invalidateFeatureLinkedReleases,
   invalidateFeaturesLinkedTo,
   invalidateFlagLink,
+  invalidateReleaseChoices,
   invalidateReleaseLink,
 } from '../feature-link-invalidation';
 import {
@@ -55,6 +58,8 @@ function filledClient() {
       query: { limit: 50 },
     }),
     otherReleases: featureLinkedReleasesQueryOptions('pdf-export').queryKey,
+    releaseChoices: allReleasesOptions().queryKey,
+    releaseOverview: releaseManagementOverviewQueryOptions.queryKey,
     releases: featureLinkedReleasesQueryOptions('csv-export').queryKey,
     releasesEnded: featureLinkedReleasesQueryOptions('csv-export', true).queryKey,
   };
@@ -117,6 +122,19 @@ describe('after a Release is named for a Feature, or withdrawn', () => {
       'history',
       'releases',
       'releasesEnded',
+    ]);
+  });
+});
+
+describe('after a refusal that says a Release is gone', () => {
+  it('marks stale the Releases a link is chosen from and those the list of releases draws, and nothing else', async () => {
+    const { client, keys } = filledClient();
+
+    await invalidateReleaseChoices(client);
+
+    expect(staleKeys(client, keys)).toEqual([
+      'releaseChoices',
+      'releaseOverview',
     ]);
   });
 });

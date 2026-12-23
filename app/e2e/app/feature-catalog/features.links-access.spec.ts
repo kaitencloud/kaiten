@@ -3,6 +3,7 @@ import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver
 import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
 import { FeatureFlagDetailDriver } from '../_support/drivers/feature-flag-detail.driver';
 import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
+import { FeatureReleaseLinksDriver } from '../_support/drivers/feature-release-links.driver';
 import { FlagFeatureLinkDriver } from '../_support/drivers/flag-feature-link.driver';
 import { EntitlementDetailDriver } from '../_support/drivers/entitlement-detail.driver';
 import { LinkedFeaturesCardDriver } from '../_support/drivers/linked-features-card.driver';
@@ -13,31 +14,37 @@ import { LINKED_FEATURES } from './feature-catalog.links-world';
 import { createFeatureLinksCatalogModel } from './feature-catalog.scenarios';
 
 // What the cards of a Feature's links offer a session, by the scopes of its token: a reader sees
-// the links and is offered nothing to write; a writer that may not read the flags or the
-// entitlements is told why it cannot link and is asked for nothing it may not read; and the card of
-// a flag's page and of an entitlement's page, which list the Features, say so to a session that may
-// not read them. The pages of a flag and of an entitlement, which manage the same links, offer a
-// session that may only read nothing, and a session that writes what it may write, whatever it may
-// read of the other objects. The dialogs that link have an address, which can be typed, the ones of
-// a flag's and of an entitlement's page included: a session that may not link is told so there and
-// left on the page. What the API refuses a session that the console offered is the Feature's other
-// access specs.
+// the links and is offered nothing to write; a writer that may not read the flags, the
+// entitlements or the releases is told why it cannot link and is asked for nothing it may not read;
+// and the card of a flag's page and of an entitlement's page, which list the Features, say so to a
+// session that may not read them. The pages of a flag and of an entitlement, which manage the same
+// links, offer a session that may only read nothing, and a session that writes what it may write,
+// whatever it may read of the other objects. The dialogs that link have an address, which can be
+// typed, the ones of a flag's and of an entitlement's page included: a session that may not link is
+// told so there and left on the page. What the API refuses a session that the console offered is the
+// Feature's other access specs, and what the page of a release offers is
+// `features.links-release-page`.
 
 test.use({ locale: 'en-US', timezoneId: 'UTC' });
 
 const FLAG_READS = /^\/api\/feature-flags(\?.*)?$/;
 const ENTITLEMENT_READS = /^\/api\/entitlements(\?.*)?$/;
+const RELEASE_READS = /^\/api\/releases(\/.*)?$/;
 const FEATURE_READS = /^\/api\/features(\?.*)?$/;
 const LINK_WRITES =
-  /^\/api\/features\/[^/]+\/(feature-flags|entitlements)(\/.*)?$/;
+  /^\/api\/features\/[^/]+\/(feature-flags|entitlements|releases)(\/.*)?$/;
 
 const CHECKOUT = LINKED_FEATURES.severalFlags;
+// Linked to v1.6.0 and v1.4.0, with two links that ended behind the switch.
+const BULK_IMPORT = LINKED_FEATURES.endedLinks;
 const WORKSPACES = LINKED_FEATURES.entitlementsOnly;
 
 const NEEDS_FLAGS =
   'Linking a flag needs the right to read feature flags, which your session does not have.';
 const NEEDS_ENTITLEMENTS =
   'Linking an entitlement needs the right to read entitlements, which your session does not have.';
+const NEEDS_RELEASES =
+  'Linking a release needs the right to read releases, which your session does not have.';
 
 async function openFeature(
   page: Parameters<typeof installFeatureCatalogWorld>[0],
@@ -47,11 +54,12 @@ async function openFeature(
   const features = new FeatureCatalogDriver(page);
   const flags = new FeatureFlagLinksDriver(page);
   const entitlements = new FeatureEntitlementLinksDriver(page);
+  const releases = new FeatureReleaseLinksDriver(page);
   await signInWithScopes(page, scopes);
   await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
   await features.gotoFeature(feature.slug, feature.name);
 
-  return { entitlements, features, flags };
+  return { entitlements, features, flags, releases };
 }
 
 test.describe('a session that holds read:features only, on the cards of the links', () => {
@@ -222,6 +230,72 @@ test.describe('a session that writes the Features and may not read the entitleme
   });
 });
 
+test.describe('the card of the Releases of a Feature, by what a session may do', () => {
+  // The session may list the Releases and may not write: the card has no use for them.
+  test('shows a reader the Releases with no control, and asks for no Release, though it may read them', async ({
+    page,
+  }) => {
+    const releaseReads = recordWrites(page, RELEASE_READS, ['GET']);
+    const writes = recordWrites(page, LINK_WRITES);
+    const { releases } = await openFeature(page, BULK_IMPORT, [
+      'read:features',
+      'read:releases',
+    ]);
+
+    await releases.expectVersions(['v1.6.0', 'v1.4.0']);
+    expect(await releases.cells('v1.6.0')).toEqual([
+      'v1.6.0 release-1-6-0',
+      'Mar 25, 2026',
+    ]);
+    await expect(releases.card().getByRole('button')).toHaveCount(0);
+    await expect(releases.linkButton()).toHaveCount(0);
+    await expect(
+      releases.card().getByRole('columnheader', { name: 'Actions' }),
+    ).toHaveCount(0);
+    await expect(releases.card()).not.toContainText(NEEDS_RELEASES);
+    await releases.showEnded();
+    await releases.expectVersions(['v1.6.0', 'v1.4.0', 'v1.3.0', 'v1.2.0']);
+    await expect(releases.card().getByRole('button')).toHaveCount(0);
+    expect(releaseReads).toEqual([]);
+    expect(writes).toEqual([]);
+  });
+
+  test('tells a session that writes the Features and may not read the releases why it cannot link one, and asks for no Release', async ({
+    page,
+  }) => {
+    const releaseReads = recordWrites(page, RELEASE_READS, ['GET']);
+    const { releases } = await openFeature(
+      page,
+      BULK_IMPORT,
+      SESSION_SCOPES.featuresEditor,
+    );
+
+    await releases.expectVersions(['v1.6.0', 'v1.4.0']);
+    await expect(releases.card().getByText(NEEDS_RELEASES)).toBeVisible();
+    await expect(releases.linkButton()).toHaveCount(0);
+    // Ending a link takes no right on the releases.
+    await expect(releases.unlinkButton('v1.6.0')).toBeVisible();
+    expect(releaseReads).toEqual([]);
+  });
+
+  test('offers a session that writes the Features and reads the releases the link and the unlink', async ({
+    page,
+  }) => {
+    const { releases } = await openFeature(
+      page,
+      BULK_IMPORT,
+      SESSION_SCOPES.featuresEditorWithReleases,
+    );
+
+    await releases.expectVersions(['v1.6.0', 'v1.4.0']);
+    await expect(releases.unlinkButton('v1.6.0')).toBeVisible();
+    await expect(releases.card()).not.toContainText(NEEDS_RELEASES);
+    await releases.openLinkDialog();
+    await releases.releaseField().click();
+    await expect(page.getByRole('option')).toHaveText(['v1.5.0-rc1', 'v1.3.0']);
+  });
+});
+
 test.describe('the address of a dialog that links, typed by a session that may not link', () => {
   const CASES = [
     ['reads the Features only', SESSION_SCOPES.featuresReader, 'link-flag'],
@@ -240,6 +314,16 @@ test.describe('the address of a dialog that links, typed by a session that may n
       SESSION_SCOPES.featuresWriterWithFlags,
       'link-entitlement',
     ],
+    [
+      'reads the Features and the releases and writes nothing',
+      ['read:features', 'read:releases'],
+      'link-release',
+    ],
+    [
+      'writes the Features and may not read the releases',
+      SESSION_SCOPES.featuresEditor,
+      'link-release',
+    ],
   ] as const;
 
   for (const [who, scopes, dialog] of CASES) {
@@ -248,6 +332,7 @@ test.describe('the address of a dialog that links, typed by a session that may n
     }) => {
       const flagReads = recordWrites(page, FLAG_READS, ['GET']);
       const entitlementReads = recordWrites(page, ENTITLEMENT_READS, ['GET']);
+      const releaseReads = recordWrites(page, RELEASE_READS, ['GET']);
       const writes = recordWrites(page, LINK_WRITES);
       await signInWithScopes(page, scopes);
       await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
@@ -259,11 +344,12 @@ test.describe('the address of a dialog that links, typed by a session that may n
       await new FeatureCatalogDriver(page).expectPageLoaded(CHECKOUT.name);
       await expect(page.getByRole('dialog')).toHaveCount(0);
       // What the session may not read is not asked for, by the page or by the dialog.
-      if (dialog === 'link-flag') {
-        expect(flagReads).toEqual([]);
-      } else {
-        expect(entitlementReads).toEqual([]);
-      }
+      const unasked = {
+        'link-entitlement': entitlementReads,
+        'link-flag': flagReads,
+        'link-release': releaseReads,
+      };
+      expect(unasked[dialog]).toEqual([]);
       expect(writes).toEqual([]);
     });
   }

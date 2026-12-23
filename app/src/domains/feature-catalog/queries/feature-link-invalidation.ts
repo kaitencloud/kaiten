@@ -4,7 +4,9 @@ import {
   listFeatureLinkedFlagsQueryKey,
   listFeatureLinkedReleasesQueryKey,
   listFeaturesQueryKey,
+  listReleasesQueryKey,
 } from '@/api-client/@tanstack/react-query.gen';
+import { releaseManagementOverviewBaseQueryKey } from '@/domains/release-management';
 import type { FeaturesLinkedQuery } from '@/lib/api/all-pages-query-options';
 import { invalidateFeatureHistory } from './feature-query-invalidation';
 
@@ -101,5 +103,19 @@ export async function invalidateReleaseLink(
     invalidateFeatureLinkedReleases(queryClient, featureSlug),
     invalidateFeatureHistory(queryClient, featureSlug),
     invalidateFeaturesLinkedTo(queryClient, { release: releaseSlug }),
+  ]);
+}
+
+/**
+ * The Releases of the organization, read again after a refusal that says one of them is gone: the
+ * list a link or a change of stage chooses from, so that it is no longer offered, and the list of
+ * the releases' page, which is read through GraphQL, so that it is no longer listed.
+ */
+export async function invalidateReleaseChoices(queryClient: QueryClient) {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: listReleasesQueryKey() }),
+    queryClient.invalidateQueries({
+      queryKey: releaseManagementOverviewBaseQueryKey,
+    }),
   ]);
 }

@@ -4,8 +4,10 @@ import {
   buildFeatureFlag,
   buildFeatureRecord,
   type FeatureRecord,
+  TEST_USER,
 } from '../_support/fixtures';
 import type {
+  FeatureCatalogRelease,
   LinkableEntitlement,
   LinkableFlag,
 } from '../_support/model/feature-catalog-app-model';
@@ -158,4 +160,120 @@ export function sevenLinkedFeatureRecords(): FeatureRecord[] {
       ],
     });
   });
+}
+
+/**
+ * Releases whose versions no phone has room for: one in words, one in a single word with no place
+ * to break, and one free to be linked, for the dialog. The first has the id the API gives, a
+ * UUID, which its page writes whole. The page of a Release reads them from `longReleaseRecords`,
+ * the Features from this list.
+ */
+export const LONG_RELEASES: FeatureCatalogRelease[] = [
+  {
+    id: '7f3c9a52-4d1e-4b8a-9c06-2e5d8f1a7b34',
+    slug: 'release-with-every-payment-step-reworked-for-every-region',
+    version:
+      'v2026.3.0 with every payment step reworked for every region of the world',
+  },
+  {
+    id: 'release-long-unbroken',
+    slug: `r${UNBROKEN}`,
+    version: `v${UNBROKEN}`,
+  },
+  {
+    id: 'release-long-free',
+    slug: 'release-with-the-new-wallet-for-customers-who-paid-by-card',
+    version:
+      'v2026.4.0-rc1 with the new wallet for customers who paid by card last year',
+  },
+];
+
+/** What each of the long Releases ships: a name wider than a phone, in the table of its page. */
+const LONG_COMPONENT = {
+  createdAt: '2026-01-05T09:00:00.000Z',
+  createdBy: TEST_USER,
+  description: 'Takes a payment from the first step to the receipt.',
+  id: 'component-long-name',
+  name: 'Payment orchestration service with every step reworked for every region',
+  slug: 'payment-orchestration-service',
+  version: 'v2026.3.0',
+};
+
+/** The same Releases as the model of the Releases serves them. */
+export const longReleaseRecords = () =>
+  LONG_RELEASES.map((release) => ({
+    ...release,
+    components: [LONG_COMPONENT],
+    createdAt: '2026-01-10T09:00:00.000Z',
+    createdBy: TEST_USER,
+  }));
+
+/**
+ * A Feature whose name is one word with no place to break, and one free to be linked. The word is
+ * as long as a name may be, in wide letters: wider than the card of a Release's page at 1024 px.
+ */
+export const LONG_UNBROKEN_FEATURE = {
+  name: `G${'w'.repeat(99)}`,
+  slug: `g${UNBROKEN}`,
+} as const;
+
+export const LONG_FREE_FEATURE = {
+  name: 'Wallet offered to every customer who paid by card during the last year',
+  slug: 'wallet-offered-to-every-customer',
+} as const;
+
+/**
+ * The Features of the long Releases. The first Release is linked to the two long Features, the
+ * second to the one in words, which also holds a link to the third that was withdrawn: the third
+ * is free.
+ */
+export function longReleaseFeatureRecords(): FeatureRecord[] {
+  const [wordy, unbroken, free] = LONG_RELEASES as [
+    FeatureCatalogRelease,
+    FeatureCatalogRelease,
+    FeatureCatalogRelease,
+  ];
+  const planned = {
+    at: '2026-02-02T09:00:00.000Z',
+    stage: [null, 'PLANNED'] as [null, 'PLANNED'],
+  };
+
+  return [
+    buildFeatureRecord({
+      ...LONG_LINKS_FEATURE,
+      by: ADA,
+      steps: [
+        planned,
+        { at: '2026-02-16T10:00:00.000Z', stage: ['PLANNED', 'BETA'] },
+        {
+          at: '2026-03-01T09:00:00.000Z',
+          carried: { action: 'LINKED', release: free },
+        },
+        {
+          at: '2026-03-02T09:00:00.000Z',
+          carried: { action: 'UNLINKED', release: free },
+        },
+        {
+          at: '2026-03-03T09:00:00.000Z',
+          carried: { action: 'LINKED', release: wordy },
+        },
+        {
+          at: '2026-03-04T09:00:00.000Z',
+          carried: { action: 'LINKED', release: unbroken },
+        },
+      ],
+    }),
+    buildFeatureRecord({
+      ...LONG_UNBROKEN_FEATURE,
+      by: ADA,
+      steps: [
+        planned,
+        {
+          at: '2026-03-05T09:00:00.000Z',
+          carried: { action: 'LINKED', release: wordy },
+        },
+      ],
+    }),
+    buildFeatureRecord({ ...LONG_FREE_FEATURE, by: ADA, steps: [planned] }),
+  ];
 }

@@ -30,6 +30,10 @@ type ReleaseGeneralInformationCardProps = {
   t: ReleaseDetailTranslation;
 };
 
+// A version and a slug can be one long word, and an id is a UUID: more than the card has room
+// for on one line.
+const WRAPPING_VALUE = 'shrink wrap-anywhere';
+
 function ReleaseGeneralInformationCard({
   createdByName,
   locale,
@@ -61,6 +65,7 @@ function ReleaseGeneralInformationCard({
               'Version',
             )}
             value={release.version}
+            valueClassName={WRAPPING_VALUE}
           />
           <DetailCard.Row
             label={t(
@@ -72,6 +77,7 @@ function ReleaseGeneralInformationCard({
                 {release.slug ?? '—'}
               </code>
             }
+            valueClassName={WRAPPING_VALUE}
           />
           <DetailCard.Row
             label={t('Pages.Releases.Detail.Overview.general.fields.id', 'ID')}
@@ -80,6 +86,7 @@ function ReleaseGeneralInformationCard({
                 {release.id}
               </code>
             }
+            valueClassName={WRAPPING_VALUE}
           />
           <DetailCard.Row
             label={t(

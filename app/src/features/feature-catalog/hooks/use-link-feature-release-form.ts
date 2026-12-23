@@ -1,10 +1,8 @@
 import { type AnyFormApi, useStore } from '@tanstack/react-form';
-import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { listReleasesQueryKey } from '@/api-client/@tanstack/react-query.gen';
-import { getProblemCode, placeRefusalOnFields } from '@/domains/billing';
+import { placeRefusalOnFields } from '@/domains/billing';
 import {
   isOutdatedLinkRefusal,
   refusalSaying,
@@ -20,10 +18,7 @@ import {
   type FeatureReleaseLinkValues,
   initialFeatureReleaseLinkValues,
 } from '../schemas';
-import {
-  RELEASE_LINK_REFUSAL_FIELDS,
-  RELEASE_NOT_FOUND,
-} from '../utils/feature-release-link-refusals';
+import { RELEASE_LINK_REFUSAL_FIELDS } from '../utils/feature-release-link-refusals';
 
 type UseLinkFeatureReleaseFormOptions = {
   featureSlug: string;
@@ -37,7 +32,7 @@ type UseLinkFeatureReleaseFormOptions = {
  * The form of a link of the Feature to a Release. When the API accepts it the dialog closes and a
  * toast says the Release is linked. A refusal is said in the console's words and stays in the
  * dialog: one that the Release is to blame for (it is gone) on the field, with the Releases read
- * again, and the form keeps what was chosen. A refusal that no field is to blame for (the Feature
+ * again (`useLinkFeatureRelease`), and the form keeps what was chosen. A refusal that no field is to blame for (the Feature
  * gone, a session the API turns down, a failure) is in `problem`, for the dialog to show. A
  * refusal that comes after the dialog is gone is a toast, and one about a choice that was changed
  * before it came is dropped. The form sends once, however many times it is submitted before the
@@ -49,7 +44,6 @@ export function useLinkFeatureReleaseForm({
   versionOf,
 }: UseLinkFeatureReleaseFormOptions) {
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
   const mutation = useLinkFeatureRelease();
   const sentenceOf = useLinkRefusalSentence();
   const [problem, setProblem] = useState<unknown>(null);
@@ -77,12 +71,6 @@ export function useLinkFeatureReleaseForm({
       );
       onClose();
     } catch (error) {
-      if (getProblemCode(error) === RELEASE_NOT_FOUND) {
-        // The list the field offers still holds the Release: read it again.
-        void queryClient.invalidateQueries({
-          queryKey: listReleasesQueryKey(),
-        });
-      }
       const sentence = await sentenceOf(error);
       const refusal = refusalSaying(error, sentence);
       // With the dialog gone there is nowhere to show the refusal but a toast.

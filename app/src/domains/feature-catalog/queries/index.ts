@@ -1,6 +1,7 @@
 export {
   invalidateEntitlementLink,
   invalidateFlagLink,
+  invalidateReleaseChoices,
   invalidateReleaseLink,
 } from './feature-link-invalidation';
 export {

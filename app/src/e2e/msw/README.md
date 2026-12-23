@@ -183,8 +183,9 @@ list's, is a 400 `ListFeatureHistory.InvalidCursor`, after the 404 of a Feature 
 Release that is deleted (`deleteRelease`) stays in the entries that named it, with its slug and its
 version and no id. The Releases are the organization's: with a `releaseManagement` slot on the page,
 `handlers.ts` links the two, so that a Release created or deleted there is one a change of stage
-may name, or can no longer, and the model's own list serves a page without it. A deletion there also
-ends what names the Release (below). The slot of the Releases refuses, as the API does, to delete one
+may name, or can no longer, and the model's own list serves a page without it. That slot lists them as
+`GET /releases` does, the newest first, by creation date and then by id, whatever order its seed has.
+A deletion there also ends what names the Release (below). The slot of the Releases refuses, as the API does, to delete one
 a zone runs or ran (409 `DeleteRelease.InUseConflict`), and then nothing changes. The deployment
 zones are that slot's too: the model of the Features keeps none of its own. The model takes its
 Features with their history, its Releases, its user and its clock from its seed, holds the seed to

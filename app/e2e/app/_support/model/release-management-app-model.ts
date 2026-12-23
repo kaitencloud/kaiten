@@ -36,6 +36,11 @@ const DEFAULT_ACTOR: User = {
 
 const clone = <T>(value: T): T => structuredClone(value);
 
+/** The order of `GET /releases`: the newest first, by creation date, then by id. */
+const newestFirst = (left: Release, right: Release) =>
+  Date.parse(right.createdAt) - Date.parse(left.createdAt) ||
+  Number(right.id > left.id) - Number(right.id < left.id);
+
 const slugify = (value: string) =>
   value
     .toLowerCase()
@@ -290,11 +295,12 @@ export class ReleaseManagementAppModel {
   }
 
   // The list leaves each release's notes out, as GET /releases does: only the
-  // single read carries them.
+  // single read carries them. It answers in that list's order too, whatever
+  // order the seed declares the releases in.
   listReleases(): Release[] {
-    return clone(this.releases).map(
-      ({ releaseNote: _releaseNote, ...release }) => release,
-    );
+    return clone(this.releases)
+      .sort(newestFirst)
+      .map(({ releaseNote: _releaseNote, ...release }) => release);
   }
 
   getRelease(releaseSlug: string): Release {

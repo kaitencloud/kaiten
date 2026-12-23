@@ -154,7 +154,7 @@ const FORBIDDEN_WORDS = new Set(['feature', 'features', 'stade', 'stades']);
  * out whole.
  */
 export function writtenByTheApi(model: FeatureCatalogAppModel): string[] {
-  const { features, history, releases } = model.snapshot();
+  const { features, history, releaseLinks, releases } = model.snapshot();
   const { entitlements, flags } = model.serializeForMsw();
   const texts = new Set<string>(['E2E Tester']);
   for (const feature of features) {
@@ -182,7 +182,11 @@ export function writtenByTheApi(model: FeatureCatalogAppModel): string[] {
       }
     }
   }
-  for (const release of releases) {
+  // A link keeps the slug and the version of its Release, one that was deleted since included.
+  const linkedReleases = Object.values(releaseLinks)
+    .flat()
+    .map((link) => link.release);
+  for (const release of [...releases, ...linkedReleases]) {
     texts.add(release.slug);
     texts.add(release.version);
   }

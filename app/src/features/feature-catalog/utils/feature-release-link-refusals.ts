@@ -1,7 +1,7 @@
 import type { RefusalFields } from '@/domains/billing';
 
 /** The Release was deleted since the list of Releases was read. */
-export const RELEASE_NOT_FOUND = 'LinkFeatureToRelease.ReleaseNotFound';
+const RELEASE_NOT_FOUND = 'LinkFeatureToRelease.ReleaseNotFound';
 
 /**
  * The field of the dialog that links a Release each refusal is about: one that is gone. The field

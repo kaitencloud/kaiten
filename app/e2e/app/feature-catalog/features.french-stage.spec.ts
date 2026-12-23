@@ -100,10 +100,10 @@ test.describe('the dialog of a change of stage, in French', () => {
     await dialog.getByRole('button', { name: 'Release Aucune' }).click();
     const list = page.getByRole('dialog', { name: 'Rechercher une release' });
     await expect(page.getByRole('option')).toHaveText([
+      'v1.6.0',
       'v1.5.0-rc1',
       'v1.4.0',
       'v1.3.0',
-      'v1.6.0',
     ]);
     await expectReadInFrench(list, WRITTEN);
     await page.getByPlaceholder('Rechercher une release').fill('introuvable');

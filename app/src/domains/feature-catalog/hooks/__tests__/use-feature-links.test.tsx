@@ -1,5 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook } from '@testing-library/react';
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from '@tanstack/react-query';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { HttpResponse } from 'msw';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vite-plus/test';
@@ -13,6 +17,7 @@ import {
   handleLinkFeatureToEntitlement,
   handleLinkFeatureToFlag,
   handleLinkFeatureToRelease,
+  handleListReleases,
   handleUnlinkFeatureFromEntitlement,
   handleUnlinkFeatureFromFlag,
   handleUnlinkFeatureFromRelease,
@@ -20,6 +25,7 @@ import {
 import {
   allFeaturesLinkedToOptions,
   allFeaturesOptions,
+  allReleasesOptions,
 } from '@/lib/api/all-pages-query-options';
 import { createTestClient, refusal } from '@/test-fixtures/billing-test-support';
 import {
@@ -76,6 +82,7 @@ function filledClient() {
       query: { limit: 50 },
     }),
     otherReleases: featureLinkedReleasesQueryOptions('pdf-export').queryKey,
+    releaseChoices: allReleasesOptions().queryKey,
     releases: featureLinkedReleasesQueryOptions('csv-export').queryKey,
     releasesEnded: featureLinkedReleasesQueryOptions('csv-export', true).queryKey,
   };
@@ -367,9 +374,18 @@ describe('the mutations that name a Release for a Feature and withdraw it', () =
   });
 
   it.each([
-    ['UnlinkFeatureFromRelease.NotLinked', 'Release "release-1-4-0" is not named for Feature "csv-export"'],
-    ['UnlinkFeatureFromRelease.ReleaseNotFound', 'Release "release-1-4-0" not found'],
-  ] as const)('refresh the same after %s, and throw the refusal', async (code, detail) => {
+    [
+      'UnlinkFeatureFromRelease.NotLinked',
+      'Release "release-1-4-0" is not named for Feature "csv-export"',
+      ['byRelease', 'history', 'releases', 'releasesEnded'],
+    ],
+    // The Release is gone: the list it is chosen from still holds it, so it is read again too.
+    [
+      'UnlinkFeatureFromRelease.ReleaseNotFound',
+      'Release "release-1-4-0" not found',
+      ['byRelease', 'history', 'releaseChoices', 'releases', 'releasesEnded'],
+    ],
+  ] as const)('refresh what is out of date after %s, and throw the refusal', async (code, detail, stale) => {
     server.use(
       handleUnlinkFeatureFromRelease(() => refusal(404, { code, detail })),
     );
@@ -382,8 +398,88 @@ describe('the mutations that name a Release for a Feature and withdraw it', () =
       act(() => result.current.mutateAsync({ path: RELEASE_PATH })),
     ).rejects.toMatchObject({ data: { code } });
 
-    expect(staleKeys(client, keys)).toEqual(['byRelease', 'history', 'releases', 'releasesEnded']);
+    expect(staleKeys(client, keys)).toEqual(stale);
   });
+
+  it('read the Releases to choose from again when the Release to name is gone', async () => {
+    server.use(
+      handleLinkFeatureToRelease(() =>
+        refusal(404, {
+          code: 'LinkFeatureToRelease.ReleaseNotFound',
+          detail: 'Release "release-1-4-0" not found',
+        }),
+      ),
+    );
+    const { client, keys } = filledClient();
+    const { result } = renderHook(() => useLinkFeatureRelease(), {
+      wrapper: wrapperOf(client),
+    });
+
+    await expect(
+      act(() => result.current.mutateAsync({ path: RELEASE_PATH })),
+    ).rejects.toMatchObject({
+      data: { code: 'LinkFeatureToRelease.ReleaseNotFound' },
+    });
+
+    expect(staleKeys(client, keys)).toEqual([
+      'byRelease',
+      'history',
+      'releaseChoices',
+      'releases',
+      'releasesEnded',
+    ]);
+  });
+
+  it.each([
+    [
+      'the link',
+      useLinkFeatureRelease,
+      handleLinkFeatureToRelease,
+      'LinkFeatureToRelease.ReleaseNotFound',
+    ],
+    [
+      'the withdrawal',
+      useUnlinkFeatureRelease,
+      handleUnlinkFeatureFromRelease,
+      'UnlinkFeatureFromRelease.ReleaseNotFound',
+    ],
+  ] as const)(
+    'say the refusal of %s without waiting for the Releases to be read again',
+    async (_write, useWrite, handleWrite, code) => {
+      let reads = 0;
+      let answerReleases!: () => void;
+      const held = new Promise<void>((resolve) => {
+        answerReleases = resolve;
+      });
+      server.use(
+        handleListReleases(async () => {
+          reads += 1;
+          if (reads > 1) {
+            await held;
+          }
+
+          return HttpResponse.json({ hasMore: false, items: [] });
+        }),
+        handleWrite(() =>
+          refusal(404, { code, detail: 'Release "release-1-4-0" not found' }),
+        ),
+      );
+      // The list the dialog offers is on screen, so the refusal has it read again.
+      const { result } = renderHook(
+        () => ({ choices: useQuery(allReleasesOptions()), write: useWrite() }),
+        { wrapper: wrapperOf(createTestClient()) },
+      );
+      await waitFor(() => expect(result.current.choices.isSuccess).toBe(true));
+
+      act(() => result.current.write.mutate({ path: RELEASE_PATH }));
+
+      await waitFor(() => expect(result.current.write.isError).toBe(true));
+      expect(reads).toBe(2);
+      expect(result.current.choices.isFetching).toBe(true);
+      answerReleases();
+      await waitFor(() => expect(result.current.choices.isFetching).toBe(false));
+    },
+  );
 
   it('read the Feature again too when it is the Feature that is gone', async () => {
     server.use(
