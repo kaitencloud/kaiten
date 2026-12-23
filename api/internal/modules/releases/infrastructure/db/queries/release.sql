@@ -84,6 +84,20 @@ SELECT deleted.*,
 FROM deleted
   INNER JOIN "user" creator ON deleted.created_by_id = creator.id;
 
+-- name: LockReleaseForDelete :one
+-- The Release's row, locked before anything else of its deletion: the Features
+-- that name it are locked after it, the order every write that names a Release
+-- follows too (it takes the Release's row with a key share first), so the two
+-- can never wait for each other. Such a write in flight holds the row already:
+-- the deletion waits for it and then sees what it wrote. The id is read from the
+-- release table alone: a lock on a join with the author would take their row
+-- too.
+SELECT r.id
+FROM release r
+WHERE r.slug = sqlc.arg(slug)
+  AND r.organization_id = sqlc.arg(organization_id)
+FOR UPDATE;
+
 -- name: DeleteReleaseBySlug :one
 WITH deleted AS (
   DELETE FROM release r

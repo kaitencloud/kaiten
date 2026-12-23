@@ -40,6 +40,20 @@ func (r *CommandRepository) components(ctx context.Context) releaselink.Port {
 	return releaselink.New(r.uof.DBTX(ctx))
 }
 
+// LockRelease holds the Release's row until the transaction ends and answers
+// its id; DeleteRelease.NotFound when the organization has none by that slug.
+func (r *CommandRepository) LockRelease(ctx context.Context, organizationID uuid.UUID, slug string) (uuid.UUID, error) {
+	id, err := r.q(ctx).LockReleaseForDelete(ctx, db.LockReleaseForDeleteParams{Slug: slug, OrganizationID: organizationID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, releaseNotFound(slug)
+	}
+	return id, err
+}
+
+func releaseNotFound(slug string) error {
+	return kaitenerrors.NotFound("DeleteRelease.NotFound", fmt.Sprintf("Release with slug %q not found", slug))
+}
+
 func (r *CommandRepository) GetReleaseBySlug(ctx context.Context, organizationID uuid.UUID, slug string) (*schema.Release, error) {
 	params := db.GetOneReleaseBySlugParams{
 		Slug:           slug,
@@ -49,7 +63,7 @@ func (r *CommandRepository) GetReleaseBySlug(ctx context.Context, organizationID
 	rl, err := r.q(ctx).GetOneReleaseBySlug(ctx, params)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, kaitenerrors.NotFound("DeleteRelease.NotFound", fmt.Sprintf("Release with slug %q not found", slug))
+			return nil, releaseNotFound(slug)
 		}
 		return nil, err
 	}

@@ -136,9 +136,10 @@ func TestADeleteThatWaited_SeesTheChangeOfStageItWaitedFor(t *testing.T) {
 }
 
 // TestAChangeOfStageThatWaited_ForADelete_FindsNoFeature: a change of stage
-// takes the Feature's lock before anything else, so one that waited for a
-// delete finds the Feature gone and says so, rather than writing an entry
-// about it.
+// that names a Release takes the Release's lock first, then the Feature's; one
+// that names none, as here, takes the Feature's first. Either way it reads the
+// Feature under its lock, so one that waited for a delete finds the Feature
+// gone and says so, rather than writing an entry about it.
 func TestAChangeOfStageThatWaited_ForADelete_FindsNoFeature(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
 	newFeature(t, minimal("csv-export"))
@@ -199,10 +200,10 @@ func TestAChangeOfStageThatWaited_FollowsTheWriteItWaitedFor(t *testing.T) {
 }
 
 // TestAChangeOfStageWhoseReleaseGoesMeanwhile_FindsNoRelease: a change of
-// stage reads the Release it names without locking it, so the Release can
-// be deleted before the entry naming it is written. The entry's foreign key
-// then refuses it, and the change answers what it answers for a Release
-// that was never there, writing nothing.
+// stage locks the Release it names before the Feature, the order the Release's
+// deletion follows too, so a deletion under way makes the change wait on the
+// Release. Once the deletion commits, the change finds no Release and answers
+// what it answers for one that was never there, writing nothing.
 func TestAChangeOfStageWhoseReleaseGoesMeanwhile_FindsNoRelease(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
 	newFeature(t, minimal("csv-export"))
@@ -211,8 +212,8 @@ func TestAChangeOfStageWhoseReleaseGoesMeanwhile_FindsNoRelease(t *testing.T) {
 	mark := markOutbox(t)
 	var inFlight sync.WaitGroup
 	t.Cleanup(inFlight.Wait)
-	// The deletion is under way, not committed: the change still reads the
-	// Release, then waits on it when its entry's foreign key is checked.
+	// The deletion is under way, not committed: the change waits for the
+	// Release's row, which the deletion holds.
 	holder, err := testServer.Dependencies.DB.Begin(t.Context())
 	require.NoError(t, err)
 	defer func() { _ = holder.Rollback(context.Background()) }()
@@ -222,13 +223,13 @@ func TestAChangeOfStageWhoseReleaseGoesMeanwhile_FindsNoRelease(t *testing.T) {
 	changed := make(chan sent, 1)
 	payload := mustJSON(t, schema.FeatureStageChange{Stage: schema.GA, ReleaseSlug: ptr.To("v2-4-0")})
 	inFlight.Go(func() { changed <- send(testServer, http.MethodPost, "/features/csv-export/change-stage", payload) })
-	waitUntilWaitingFor(t, "InsertFeatureHistory")
+	waitUntilWaitingFor(t, "LockReleaseForLink")
 	require.NoError(t, holder.Commit(t.Context()))
 
 	answer := receive(t, changed)
 	require.Equal(t, http.StatusNotFound, answer.status, string(answer.body))
 	require.Equal(t, "ChangeFeatureStage.ReleaseNotFound", decode[apierrors.Problem](t, answer.body).Code)
-	require.Equal(t, row, featureRow(t, testDb.DefaultData.OrganizationID, "csv-export"), "the move went back with its entry")
+	require.Equal(t, row, featureRow(t, testDb.DefaultData.OrganizationID, "csv-export"), "the Feature is as it was")
 	require.Len(t, history(t, "csv-export"), 1)
 	requireNoFeatureEventSince(t, mark)
 }
@@ -788,7 +789,7 @@ func TestALinkHoldsTheReleaseItNames(t *testing.T) {
 	newFeature(t, minimal("csv-export"))
 	newRelease(t, "v2-4-0", "2.4.0")
 
-	requireHoldsTheRelease(t, http.MethodPut, releaseLinkPath("csv-export", "v2-4-0"), http.StatusOK)
+	requireHoldsTheRelease(t, http.MethodPut, releaseLinkPath("csv-export", "v2-4-0"), nil, http.StatusOK)
 
 	require.Equal(t, 1, carriedEntries(t))
 }
@@ -801,16 +802,29 @@ func TestAWithdrawalHoldsTheReleaseItNames(t *testing.T) {
 	newRelease(t, "v2-4-0", "2.4.0")
 	linkRelease(t, "csv-export", "v2-4-0")
 
-	requireHoldsTheRelease(t, http.MethodDelete, releaseLinkPath("csv-export", "v2-4-0"), http.StatusNoContent)
+	requireHoldsTheRelease(t, http.MethodDelete, releaseLinkPath("csv-export", "v2-4-0"), nil, http.StatusNoContent)
 
 	require.Equal(t, 2, carriedEntries(t))
+}
+
+// TestAChangeOfStageHoldsTheReleaseItNames: a change of stage that names a
+// Release takes the same locks in the same order as a link.
+func TestAChangeOfStageHoldsTheReleaseItNames(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("csv-export"))
+	newRelease(t, "v2-4-0", "2.4.0")
+	payload := mustJSON(t, schema.FeatureStageChange{Stage: schema.GA, ReleaseSlug: ptr.To("v2-4-0")})
+
+	requireHoldsTheRelease(t, http.MethodPost, "/features/csv-export/change-stage", payload, http.StatusOK)
+
+	require.Len(t, history(t, "csv-export"), 2)
 }
 
 // requireHoldsTheRelease holds the Feature csv-export in a transaction of the
 // test, so that the request stops after it has locked what it names and before
 // it writes, and checks that a deletion of the Release v2-4-0 is then refused by
 // its lock timeout. The request then goes on and is answered with status.
-func requireHoldsTheRelease(t *testing.T, method, path string, status int) {
+func requireHoldsTheRelease(t *testing.T, method, path string, payload []byte, status int) {
 	t.Helper()
 	var inFlight sync.WaitGroup
 	t.Cleanup(inFlight.Wait)
@@ -818,7 +832,7 @@ func requireHoldsTheRelease(t *testing.T, method, path string, status int) {
 	defer func() { _ = holder.Rollback(context.Background()) }()
 
 	answered := make(chan sent, 1)
-	inFlight.Go(func() { answered <- send(testServer, method, path, nil) })
+	inFlight.Go(func() { answered <- send(testServer, method, path, payload) })
 	waitUntilWaitingFor(t, "LockFeature")
 
 	deleter, err := testServer.Dependencies.DB.Begin(t.Context())
@@ -835,4 +849,152 @@ func requireHoldsTheRelease(t *testing.T, method, path string, status int) {
 	require.NoError(t, holder.Commit(t.Context()))
 	answer := receive(t, answered)
 	require.Equal(t, status, answer.status, string(answer.body))
+}
+
+// TestALinkNeedsNoMoreThanAKeyShareOfTheRelease: the Release's lock of a write
+// that names it is a key share and no stronger, so two people can name one
+// Release at once and whatever else holds it with a key share, as a deployment
+// does, never makes such a write wait. The test holds the row FOR NO KEY UPDATE:
+// a key share is the only row lock that does not wait for that one, so a link, a
+// withdrawal and a change of stage that names the Release each answer while the
+// row is held.
+func TestALinkNeedsNoMoreThanAKeyShareOfTheRelease(t *testing.T) {
+	stage := mustJSON(t, schema.FeatureStageChange{Stage: schema.GA, ReleaseSlug: ptr.To("v2-4-0")})
+	for _, write := range []struct {
+		name, method, path string
+		payload            []byte
+		named              bool // the Release is named for the Feature beforehand
+		status             int
+	}{
+		{name: "ALink", method: http.MethodPut, path: releaseLinkPath("csv-export", "v2-4-0"), status: http.StatusOK},
+		{name: "AWithdrawal", method: http.MethodDelete, path: releaseLinkPath("csv-export", "v2-4-0"), named: true, status: http.StatusNoContent},
+		{name: "AChangeOfStage", method: http.MethodPost, path: "/features/csv-export/change-stage", payload: stage, status: http.StatusOK},
+	} {
+		t.Run(write.name, func(t *testing.T) {
+			t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+			newFeature(t, minimal("csv-export"))
+			newRelease(t, "v2-4-0", "2.4.0")
+			if write.named {
+				linkRelease(t, "csv-export", "v2-4-0")
+			}
+			var inFlight sync.WaitGroup
+			t.Cleanup(inFlight.Wait)
+			holder, err := testServer.Dependencies.DB.Begin(t.Context())
+			require.NoError(t, err)
+			defer func() { _ = holder.Rollback(context.Background()) }()
+			_, err = holder.Exec(t.Context(), `SELECT 1 FROM release WHERE organization_id = $1 AND slug = 'v2-4-0' FOR NO KEY UPDATE`, testDb.DefaultData.OrganizationID)
+			require.NoError(t, err)
+
+			answered := make(chan sent, 1)
+			inFlight.Go(func() { answered <- send(testServer, write.method, write.path, write.payload) })
+
+			select {
+			case answer := <-answered:
+				require.NoError(t, answer.err)
+				require.Equal(t, write.status, answer.status, string(answer.body))
+			case <-time.After(10 * time.Second):
+				t.Fatal("the write waited for the Release: its lock is stronger than a key share")
+			}
+		})
+	}
+}
+
+// TestTheDeletionOfAReleaseWaitsForAFeatureWhoseEntryHasEnded: the deletion of
+// a Release locks every Feature with an entry naming it, one that has ended
+// included, since it empties that entry's release_id. It writes nothing for the
+// Feature once it holds it.
+func TestTheDeletionOfAReleaseWaitsForAFeatureWhoseEntryHasEnded(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	feature := newFeature(t, minimal("csv-export"))
+	newRelease(t, "v2-4-0", "2.4.0")
+	linkRelease(t, "csv-export", "v2-4-0")
+	unlinkRelease(t, "csv-export", "v2-4-0")
+	entries := historyRows(t, feature.ID)
+	mark := markOutbox(t)
+	var inFlight sync.WaitGroup
+	t.Cleanup(inFlight.Wait)
+	holder, _ := holdFeature(t, "csv-export", "NO KEY UPDATE")
+	defer func() { _ = holder.Rollback(context.Background()) }()
+
+	deleted := make(chan sent, 1)
+	inFlight.Go(func() { deleted <- send(testServer, http.MethodDelete, "/releases/v2-4-0", nil) })
+	waitUntilWaitingFor(t, "LockFeatureByID")
+	require.NoError(t, holder.Commit(t.Context()))
+
+	answer := receive(t, deleted)
+	require.Equal(t, http.StatusNoContent, answer.status, string(answer.body))
+	require.False(t, releaseExists(t, "v2-4-0"))
+	require.Equal(t, entries, historyRows(t, feature.ID))
+	requireNoFeatureEventSince(t, mark)
+}
+
+// TestALinkThatWaited_IsDatedAfterTheWriteItWaitedFor: a link reads the clock
+// it is dated by once it holds the Feature's lock. One that waited for another
+// write of the Feature is therefore dated after it, not at the start of its own
+// transaction, which came first.
+func TestALinkThatWaited_IsDatedAfterTheWriteItWaitedFor(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("csv-export"))
+	newRelease(t, "v2-4-0", "2.4.0")
+	mark := markOutbox(t)
+	var inFlight sync.WaitGroup
+	t.Cleanup(inFlight.Wait)
+	holder, featureID := holdFeature(t, "csv-export", "NO KEY UPDATE")
+	defer func() { _ = holder.Rollback(context.Background()) }()
+
+	linked := make(chan sent, 1)
+	inFlight.Go(func() { linked <- send(testServer, http.MethodPut, releaseLinkPath("csv-export", "v2-4-0"), nil) })
+	waitUntilWaitingFor(t, "LockFeature")
+	// The waiting link's transaction began before this point: a date read from
+	// its start would fall before the write it waits for.
+	time.Sleep(50 * time.Millisecond)
+	before := changeStageIn(t, holder, featureID, schema.Planned, schema.Alpha)
+	require.NoError(t, holder.Commit(t.Context()))
+
+	answer := receive(t, linked)
+	require.Equal(t, http.StatusOK, answer.status, string(answer.body))
+	link := decode[schema.FeatureReleaseLink](t, answer.body)
+	require.False(t, link.LinkedAt.Before(before), "dated %s, before the write it waited for, at %s", link.LinkedAt, before)
+	entry := latest(t, "csv-export")
+	require.Equal(t, schema.KindCarried, entry.Kind)
+	requireSameInstant(t, link.LinkedAt, entry.OccurredAt)
+	added := featureEventsSince(t, mark)
+	requireEvents(t, added, events.FeatureCarriedChanged)
+	requireSameInstant(t, link.LinkedAt, added[0].OccurredAt.Time)
+}
+
+// TestTheDeletionOfAReleaseThatWaited_DatesItsEntriesAfterTheWriteItWaitedFor:
+// the deletion of a Release reads the clock once it holds the Features' locks,
+// so what it writes for a Feature is dated after the write of that Feature it
+// waited for.
+func TestTheDeletionOfAReleaseThatWaited_DatesItsEntriesAfterTheWriteItWaitedFor(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("csv-export"))
+	newRelease(t, "v2-4-0", "2.4.0")
+	linkRelease(t, "csv-export", "v2-4-0")
+	mark := markOutbox(t)
+	var inFlight sync.WaitGroup
+	t.Cleanup(inFlight.Wait)
+	holder, featureID := holdFeature(t, "csv-export", "NO KEY UPDATE")
+	defer func() { _ = holder.Rollback(context.Background()) }()
+
+	deleted := make(chan sent, 1)
+	inFlight.Go(func() { deleted <- send(testServer, http.MethodDelete, "/releases/v2-4-0", nil) })
+	waitUntilWaitingFor(t, "LockFeatureByID")
+	time.Sleep(50 * time.Millisecond)
+	before := changeStageIn(t, holder, featureID, schema.Planned, schema.Alpha)
+	require.NoError(t, holder.Commit(t.Context()))
+
+	answer := receive(t, deleted)
+	require.Equal(t, http.StatusNoContent, answer.status, string(answer.body))
+	ended := linkedReleases(t, "csv-export", true)
+	require.Len(t, ended, 1)
+	require.NotNil(t, ended[0].EndedAt)
+	require.False(t, ended[0].EndedAt.Before(before), "ended at %s, before the write the deletion waited for, at %s", ended[0].EndedAt, before)
+	entry := latest(t, "csv-export")
+	require.Equal(t, schema.LinkDeleted, entry.Carried.Action)
+	requireSameInstant(t, *ended[0].EndedAt, entry.OccurredAt)
+	added := featureEventsSince(t, mark)
+	requireEvents(t, added, events.FeatureCarriedChanged)
+	requireSameInstant(t, entry.OccurredAt, added[0].OccurredAt.Time)
 }

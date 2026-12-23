@@ -251,25 +251,13 @@ type Release struct {
 	Version string
 }
 
-// FindRelease reads the Release of the organization a change of stage names;
-// false when it has none by that slug.
-func FindRelease(ctx context.Context, q *db.Queries, organizationID uuid.UUID, slug string) (Release, bool, error) {
-	row, err := q.GetReleaseForStage(ctx, db.GetReleaseForStageParams{OrganizationID: organizationID, Slug: slug})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Release{}, false, nil
-	}
-	if err != nil {
-		return Release{}, false, err
-	}
-	return Release{ID: row.ID, Slug: row.Slug, Version: row.Version}, true, nil
-}
-
 // LockRelease reads the Release of the organization a write names and holds
 // its row with a KEY SHARE lock until the transaction ends, so the Release
-// cannot be deleted under the write; false when it has none by that slug. A
-// write calls it before it locks the Feature: the named object first and the
-// Feature after, as for a flag (LockFlag) and an entitlement. A read must not
-// call it.
+// cannot be deleted under the write; false when it has none by that slug. Every
+// write that names a Release calls it before it locks the Feature, because the
+// Release's deletion locks the Release first and the Features that name it
+// after: taking them in the opposite order would deadlock the two, and
+// PostgreSQL would abort one with 40P01. A read must not call it.
 func LockRelease(ctx context.Context, q *db.Queries, organizationID uuid.UUID, slug string) (Release, bool, error) {
 	row, err := q.LockReleaseForLink(ctx, db.LockReleaseForLinkParams{OrganizationID: organizationID, Slug: slug})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -287,9 +275,8 @@ var releaseConstraints = []string{"feature_release_link_release_id_fkey", "featu
 
 // ReleaseGone reports whether err is a link, or an entry, refused because the
 // Release it names is gone: the same answer as a Release that was never there.
-// A change of stage reads the Release with FindRelease, which locks nothing,
-// so it can meet this. A link and an unlink hold the Release since
-// LockRelease, so for them it is a safety net.
+// Every write that names a Release holds its row since LockRelease, so this is
+// a safety net: the Release's deletion waits for them.
 func ReleaseGone(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23503" && slices.Contains(releaseConstraints, pgErr.ConstraintName)

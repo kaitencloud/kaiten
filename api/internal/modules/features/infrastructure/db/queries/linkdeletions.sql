@@ -22,10 +22,34 @@ WHERE l.organization_id = sqlc.arg(organization_id)
 ORDER BY l.feature_id;
 
 
+-- name: ListFeaturesNamingRelease :many
+-- Every Feature with an entry naming a Release, live or ended, ordered by
+-- Feature, the order the Features are locked in. The ended entries count: the
+-- Release's deletion empties their release_id, and the deletion of a Feature
+-- deletes those same rows, so the Release's deletion locks their Features too.
+SELECT DISTINCT l.feature_id
+FROM feature_release_link l
+WHERE l.organization_id = sqlc.arg(organization_id)
+  AND l.release_id = sqlc.arg(release_id)::uuid
+ORDER BY l.feature_id;
+
+
+-- name: ListLiveReleaseLinksOfRelease :many
+-- The live entries naming a Release, one per Feature it is named for, ordered
+-- by Feature.
+SELECT l.id, l.feature_id
+FROM feature_release_link l
+WHERE l.organization_id = sqlc.arg(organization_id)
+  AND l.release_id = sqlc.arg(release_id)::uuid
+  AND l.ended_at IS NULL
+ORDER BY l.feature_id;
+
+
 -- name: LockFeatureByID :one
 -- A Feature locked for a write that keeps it, as LockFeature does, found by
--- its id: the deletion of a flag or of an entitlement knows the Features
--- linked to it by id. No row when the Feature has been deleted meanwhile.
+-- its id: the deletion of a flag, of an entitlement or of a Release knows by id
+-- the Features that point at it. No row when the Feature has been deleted
+-- meanwhile.
 SELECT f.id, f.slug
 FROM feature f
 WHERE f.organization_id = sqlc.arg(organization_id)
@@ -54,6 +78,17 @@ SELECT e.id, e.slug, e.name
 FROM entitlement e
 WHERE e.organization_id = sqlc.arg(organization_id)
   AND e.id = sqlc.arg(id);
+
+
+-- name: GetReleaseToEnd :one
+-- The Release whose entries a deletion ends, with the slug and the version the
+-- entries and their history copy. A plain read: the deletion already holds the
+-- Release's row. The release table belongs to the releases module: this reads
+-- the three columns an entry keeps, and nothing else.
+SELECT r.id, r.slug, r.version
+FROM release r
+WHERE r.organization_id = sqlc.arg(organization_id)
+  AND r.id = sqlc.arg(id);
 
 
 -- name: EndFlagLinkAsDeleted :one
@@ -87,6 +122,26 @@ SET ended_at         = sqlc.arg(at)::timestamp,
     ended_as         = 'DELETED',
     entitlement_slug = sqlc.arg(entitlement_slug),
     entitlement_name = sqlc.arg(entitlement_name)
+FROM user_on_organization uo
+WHERE uo.organization_id = sqlc.arg(organization_id)
+  AND uo.user_id = sqlc.arg(user_id)
+  AND uo.deleted_at IS NULL
+  AND l.organization_id = uo.organization_id
+  AND l.id = sqlc.arg(id)
+  AND l.ended_at IS NULL
+RETURNING l.id;
+
+
+-- name: EndReleaseLinkAsDeleted :one
+-- Ends a live entry because its Release is being deleted, keeping the
+-- Release's slug and version. The membership join records an active member as
+-- the one who ended it: no row comes back otherwise.
+UPDATE feature_release_link l
+SET ended_at        = sqlc.arg(at)::timestamp,
+    ended_by_id     = uo.user_id,
+    ended_as        = 'DELETED',
+    release_slug    = sqlc.arg(release_slug),
+    release_version = sqlc.arg(release_version)
 FROM user_on_organization uo
 WHERE uo.organization_id = sqlc.arg(organization_id)
   AND uo.user_id = sqlc.arg(user_id)

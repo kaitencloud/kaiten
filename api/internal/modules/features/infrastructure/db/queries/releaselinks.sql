@@ -1,10 +1,11 @@
 -- name: LockReleaseForLink :one
 -- The Release of the organization a write names, by slug, with a KEY SHARE
--- lock on its row: a write that names a Release takes it before the Feature's
--- lock, so the Release stays until the write is over. KEY SHARE holds back a
--- deletion and nothing else. The release table belongs to the releases module:
--- this reads the three columns a link shows and a history entry copies, and
--- nothing else.
+-- lock on its row: every write that names a Release, a change of stage
+-- included, takes it before the Feature's lock, because the Release's deletion
+-- takes the Release first and the Features that name it after. The Release
+-- stays until the write is over: KEY SHARE holds back a deletion and nothing
+-- else. The release table belongs to the releases module: this reads the three
+-- columns a link shows and a history entry copies, and nothing else.
 SELECT r.id, r.slug, r.version
 FROM release r
 WHERE r.organization_id = sqlc.arg(organization_id)

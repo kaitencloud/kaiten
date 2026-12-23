@@ -99,6 +99,49 @@ func (q *Queries) EndFlagLinkAsDeleted(ctx context.Context, arg EndFlagLinkAsDel
 	return id, err
 }
 
+const endReleaseLinkAsDeleted = `-- name: EndReleaseLinkAsDeleted :one
+UPDATE feature_release_link l
+SET ended_at        = $1::timestamp,
+    ended_by_id     = uo.user_id,
+    ended_as        = 'DELETED',
+    release_slug    = $2,
+    release_version = $3
+FROM user_on_organization uo
+WHERE uo.organization_id = $4
+  AND uo.user_id = $5
+  AND uo.deleted_at IS NULL
+  AND l.organization_id = uo.organization_id
+  AND l.id = $6
+  AND l.ended_at IS NULL
+RETURNING l.id
+`
+
+type EndReleaseLinkAsDeletedParams struct {
+	At             pgtype.Timestamp `json:"at"`
+	ReleaseSlug    *string          `json:"release_slug"`
+	ReleaseVersion *string          `json:"release_version"`
+	OrganizationID uuid.UUID        `json:"organization_id"`
+	UserID         uuid.UUID        `json:"user_id"`
+	ID             uuid.UUID        `json:"id"`
+}
+
+// Ends a live entry because its Release is being deleted, keeping the
+// Release's slug and version. The membership join records an active member as
+// the one who ended it: no row comes back otherwise.
+func (q *Queries) EndReleaseLinkAsDeleted(ctx context.Context, arg EndReleaseLinkAsDeletedParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, endReleaseLinkAsDeleted,
+		arg.At,
+		arg.ReleaseSlug,
+		arg.ReleaseVersion,
+		arg.OrganizationID,
+		arg.UserID,
+		arg.ID,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getEntitlementToEnd = `-- name: GetEntitlementToEnd :one
 SELECT e.id, e.slug, e.name
 FROM entitlement e
@@ -156,6 +199,72 @@ func (q *Queries) GetFlagToEnd(ctx context.Context, arg GetFlagToEndParams) (Get
 	var i GetFlagToEndRow
 	err := row.Scan(&i.ID, &i.Slug, &i.Name)
 	return i, err
+}
+
+const getReleaseToEnd = `-- name: GetReleaseToEnd :one
+SELECT r.id, r.slug, r.version
+FROM release r
+WHERE r.organization_id = $1
+  AND r.id = $2
+`
+
+type GetReleaseToEndParams struct {
+	OrganizationID uuid.UUID `json:"organization_id"`
+	ID             uuid.UUID `json:"id"`
+}
+
+type GetReleaseToEndRow struct {
+	ID      uuid.UUID `json:"id"`
+	Slug    string    `json:"slug"`
+	Version string    `json:"version"`
+}
+
+// The Release whose entries a deletion ends, with the slug and the version the
+// entries and their history copy. A plain read: the deletion already holds the
+// Release's row. The release table belongs to the releases module: this reads
+// the three columns an entry keeps, and nothing else.
+func (q *Queries) GetReleaseToEnd(ctx context.Context, arg GetReleaseToEndParams) (GetReleaseToEndRow, error) {
+	row := q.db.QueryRow(ctx, getReleaseToEnd, arg.OrganizationID, arg.ID)
+	var i GetReleaseToEndRow
+	err := row.Scan(&i.ID, &i.Slug, &i.Version)
+	return i, err
+}
+
+const listFeaturesNamingRelease = `-- name: ListFeaturesNamingRelease :many
+SELECT DISTINCT l.feature_id
+FROM feature_release_link l
+WHERE l.organization_id = $1
+  AND l.release_id = $2::uuid
+ORDER BY l.feature_id
+`
+
+type ListFeaturesNamingReleaseParams struct {
+	OrganizationID uuid.UUID `json:"organization_id"`
+	ReleaseID      uuid.UUID `json:"release_id"`
+}
+
+// Every Feature with an entry naming a Release, live or ended, ordered by
+// Feature, the order the Features are locked in. The ended entries count: the
+// Release's deletion empties their release_id, and the deletion of a Feature
+// deletes those same rows, so the Release's deletion locks their Features too.
+func (q *Queries) ListFeaturesNamingRelease(ctx context.Context, arg ListFeaturesNamingReleaseParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listFeaturesNamingRelease, arg.OrganizationID, arg.ReleaseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var feature_id uuid.UUID
+		if err := rows.Scan(&feature_id); err != nil {
+			return nil, err
+		}
+		items = append(items, feature_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listLiveEntitlementLinksOfEntitlement = `-- name: ListLiveEntitlementLinksOfEntitlement :many
@@ -243,6 +352,47 @@ func (q *Queries) ListLiveFlagLinksOfFlag(ctx context.Context, arg ListLiveFlagL
 	return items, nil
 }
 
+const listLiveReleaseLinksOfRelease = `-- name: ListLiveReleaseLinksOfRelease :many
+SELECT l.id, l.feature_id
+FROM feature_release_link l
+WHERE l.organization_id = $1
+  AND l.release_id = $2::uuid
+  AND l.ended_at IS NULL
+ORDER BY l.feature_id
+`
+
+type ListLiveReleaseLinksOfReleaseParams struct {
+	OrganizationID uuid.UUID `json:"organization_id"`
+	ReleaseID      uuid.UUID `json:"release_id"`
+}
+
+type ListLiveReleaseLinksOfReleaseRow struct {
+	ID        uuid.UUID `json:"id"`
+	FeatureID uuid.UUID `json:"feature_id"`
+}
+
+// The live entries naming a Release, one per Feature it is named for, ordered
+// by Feature.
+func (q *Queries) ListLiveReleaseLinksOfRelease(ctx context.Context, arg ListLiveReleaseLinksOfReleaseParams) ([]ListLiveReleaseLinksOfReleaseRow, error) {
+	rows, err := q.db.Query(ctx, listLiveReleaseLinksOfRelease, arg.OrganizationID, arg.ReleaseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLiveReleaseLinksOfReleaseRow
+	for rows.Next() {
+		var i ListLiveReleaseLinksOfReleaseRow
+		if err := rows.Scan(&i.ID, &i.FeatureID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockFeatureByID = `-- name: LockFeatureByID :one
 SELECT f.id, f.slug
 FROM feature f
@@ -262,8 +412,9 @@ type LockFeatureByIDRow struct {
 }
 
 // A Feature locked for a write that keeps it, as LockFeature does, found by
-// its id: the deletion of a flag or of an entitlement knows the Features
-// linked to it by id. No row when the Feature has been deleted meanwhile.
+// its id: the deletion of a flag, of an entitlement or of a Release knows by id
+// the Features that point at it. No row when the Feature has been deleted
+// meanwhile.
 func (q *Queries) LockFeatureByID(ctx context.Context, arg LockFeatureByIDParams) (LockFeatureByIDRow, error) {
 	row := q.db.QueryRow(ctx, lockFeatureByID, arg.OrganizationID, arg.ID)
 	var i LockFeatureByIDRow

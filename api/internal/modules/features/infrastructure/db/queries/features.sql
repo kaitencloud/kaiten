@@ -35,11 +35,13 @@ RETURNING id;
 
 
 -- name: LockFeature :one
--- Every write of a Feature, and of its history, takes this first, so one
--- Feature's writes run one after the other and its history entries draw their
--- seq in the order they are written. NO KEY UPDATE, the mode the writes'
--- UPDATEs take anyway: no key column changes, so the foreign-key checks of the
--- rows that reference the Feature are not blocked.
+-- The lock of a write that keeps the Feature, taken before any write to its
+-- rows, so one Feature's writes run one after the other and its history entries
+-- draw their seq in the order they are written. A write that names a feature
+-- flag, an entitlement or a Release locks that first and the Feature after it,
+-- the order the deletion of each follows too. NO KEY UPDATE, the mode the
+-- writes' UPDATEs take anyway: no key column changes, so the foreign-key checks
+-- of the rows that reference the Feature are not blocked.
 SELECT *
 FROM feature
 WHERE organization_id = sqlc.arg(organization_id)
@@ -173,16 +175,6 @@ DELETE
 FROM feature
 WHERE organization_id = sqlc.arg(organization_id)
   AND id = sqlc.arg(id);
-
-
--- name: GetReleaseForStage :one
--- The Release a change of stage names, in the caller's organization. The
--- release table belongs to the releases module: this reads the three columns
--- a STAGE entry copies, and nothing else.
-SELECT r.id, r.slug, r.version
-FROM release r
-WHERE r.organization_id = sqlc.arg(organization_id)
-  AND r.slug = sqlc.arg(slug);
 
 
 -- name: CountInstancesGrantedLinkedEntitlements :one

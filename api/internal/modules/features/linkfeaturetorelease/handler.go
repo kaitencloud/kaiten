@@ -37,9 +37,10 @@ func NewUseCase(deps catalogue.Deps) *UseCase {
 // by the one instant read after the locks.
 //
 // The Release is locked first, then the Feature: the order of every write that
-// names something. A Release deleted first is one that was never there; one
-// deleted after waits for this write. The foreign keys' refusal is answered
-// the same way, as a safety net.
+// names a Release, because its deletion locks the Release first and the
+// Features that name it after. A Release deleted first is one that was never
+// there; one deleted after waits for this write. The foreign keys' refusal is
+// answered the same way, as a safety net.
 func (u *UseCase) Execute(ctx context.Context, slug, releaseSlug string) (*schema.FeatureReleaseLink, error) {
 	user, err := u.deps.Caller(ctx)
 	if err != nil {

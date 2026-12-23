@@ -7083,7 +7083,7 @@ components:
           minLength: 1
           type: string
         releaseSlug:
-          description: The Release the Feature came with, a Release of the organization (ChangeFeatureStage.ReleaseNotFound). The history entry keeps its slug and version, and the Release can still be deleted.
+          description: "The Release the Feature came with, a Release of the organization (ChangeFeatureStage.ReleaseNotFound). The history entry keeps its slug and version, and the Release can still be deleted. Naming the Release records it in this entry alone: it is not recorded as a Release that carries the Feature, which linkFeatureToRelease does."
           examples:
             - v2-4-0
           maxLength: 100
@@ -26885,7 +26885,7 @@ paths:
         - features
   /features/{featureSlug}/change-stage:
     post:
-      description: "Moves a Feature to another stage, ARCHIVED included. No move is refused for a business reason, but a move to the stage the Feature is at is (409 ChangeFeatureStage.AlreadyInStage). The body may name the Release the Feature came with, a Release of the organization (404 ChangeFeatureStage.ReleaseNotFound), and a note. Records a STAGE entry in the Feature's history, dates stageSince with it, and emits FEATURE_STAGE_CHANGED; the target is left as it is. Answers the Feature and warnings: what the move noticed without refusing it."
+      description: "Moves a Feature to another stage, ARCHIVED included. No move is refused for a business reason, but a move to the stage the Feature is at is (409 ChangeFeatureStage.AlreadyInStage). The body may name the Release the Feature came with, a Release of the organization (404 ChangeFeatureStage.ReleaseNotFound), and a note. Naming the Release records it in the STAGE entry alone: it is not recorded as a Release that carries the Feature, which linkFeatureToRelease does. Records a STAGE entry in the Feature's history, dates stageSince with it, and emits FEATURE_STAGE_CHANGED; the target is left as it is. Answers the Feature and warnings: what the move noticed without refusing it."
       operationId: changeFeatureStage
       parameters:
         - description: Feature slug
@@ -37720,7 +37720,7 @@ paths:
         - releases
   /releases/{releaseSlug}:
     delete:
-      description: Delete a release by their slug. Since a release is immutable, this plus a fresh create is the only way to change one -- and it discards the deployment history recorded against the old release. A release still deployed to a zone cannot be deleted (409).
+      description: "Delete a release by their slug. Since a release is immutable, this plus a fresh create is the only way to change one -- and it discards the deployment history recorded against the old release. A release still deployed to a zone cannot be deleted (409). A Feature the release is named for never prevents the deletion: the entry ends in the same transaction, keeping the release's slug and version, the Feature's history records that the release was deleted while named, and FEATURE_CARRIED_CHANGED is published once per Feature. A refused deletion leaves the entries as they were."
       operationId: delete-release
       parameters:
         - description: Release slug

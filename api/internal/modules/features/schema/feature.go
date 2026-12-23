@@ -72,7 +72,7 @@ type FeatureTarget struct {
 // FeatureStageChange is the body of changeFeatureStage.
 type FeatureStageChange struct {
 	Stage       Stage   `json:"stage" enum:"PLANNED,ALPHA,BETA,GA,DEPRECATED,ARCHIVED" example:"GA" doc:"The stage to move the Feature to: any stage but the one it is at (ChangeFeatureStage.AlreadyInStage)"`
-	ReleaseSlug *string `json:"releaseSlug,omitempty" minLength:"2" maxLength:"100" pattern:"^[a-z0-9][a-z0-9-]*[a-z0-9]$" example:"v2-4-0" doc:"The Release the Feature came with, a Release of the organization (ChangeFeatureStage.ReleaseNotFound). The history entry keeps its slug and version, and the Release can still be deleted."`
+	ReleaseSlug *string `json:"releaseSlug,omitempty" minLength:"2" maxLength:"100" pattern:"^[a-z0-9][a-z0-9-]*[a-z0-9]$" example:"v2-4-0" doc:"The Release the Feature came with, a Release of the organization (ChangeFeatureStage.ReleaseNotFound). The history entry keeps its slug and version, and the Release can still be deleted. Naming the Release records it in this entry alone: it is not recorded as a Release that carries the Feature, which linkFeatureToRelease does."`
 	Note        *string `json:"note,omitempty" minLength:"1" maxLength:"500" example:"Opened to every customer after the beta." doc:"Why, in 1 to 500 characters, not blank (ChangeFeatureStage.InvalidNote)"`
 }
 

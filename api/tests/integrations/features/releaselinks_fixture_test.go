@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/schema"
@@ -83,4 +84,48 @@ func storedRelease(t *testing.T, slug string) string {
 	t.Helper()
 	return commonfixture.RowSnapshot(t, testServer.Dependencies.DB,
 		`SELECT to_jsonb(r) FROM release r WHERE r.organization_id = $1 AND r.slug = $2`, testDb.DefaultData.OrganizationID, slug)
+}
+
+// deleteRelease deletes a Release through the releases module's own route.
+func deleteRelease(t *testing.T, slug string) *http.Response {
+	t.Helper()
+	return call(t, http.MethodDelete, "/releases/"+slug, nil)
+}
+
+// releaseExists says whether the default organization still has the Release.
+func releaseExists(t *testing.T, slug string) bool {
+	t.Helper()
+	var exists bool
+	require.NoError(t, testServer.Dependencies.DB.QueryRow(t.Context(),
+		`SELECT EXISTS (SELECT 1 FROM release WHERE organization_id = $1 AND slug = $2)`, testDb.DefaultData.OrganizationID, slug).Scan(&exists))
+	return exists
+}
+
+// deployRelease puts the Release on a new deployment Zone, through the zones
+// module's own route: a Release that was deployed cannot be deleted.
+func deployRelease(t *testing.T, releaseID uuid.UUID) {
+	t.Helper()
+	response := call(t, http.MethodPost, "/deployment-zones", map[string]any{
+		"name": "Zone " + releaseID.String(), "slug": "zone-" + releaseID.String(), "type": "production",
+		"description": "A zone that runs the Release", "releaseId": releaseID,
+	})
+	require.Equal(t, http.StatusCreated, response.StatusCode)
+}
+
+// historyReleaseIDs are the Release ids the CARRIED entries of a Feature hold,
+// in the order they were recorded: null once the Release is deleted.
+func historyReleaseIDs(t *testing.T, featureID uuid.UUID) []*uuid.UUID {
+	t.Helper()
+	rows, err := testServer.Dependencies.DB.Query(t.Context(),
+		`SELECT release_id FROM feature_history WHERE feature_id = $1 AND kind = 'CARRIED' ORDER BY seq`, featureID)
+	require.NoError(t, err)
+	defer rows.Close()
+	var ids []*uuid.UUID
+	for rows.Next() {
+		var id *uuid.UUID
+		require.NoError(t, rows.Scan(&id))
+		ids = append(ids, id)
+	}
+	require.NoError(t, rows.Err())
+	return ids
 }
