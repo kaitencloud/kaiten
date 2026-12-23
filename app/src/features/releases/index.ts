@@ -1,5 +1,6 @@
 export {
   DeploymentsPageContent,
+  LinkToFeatureDialog,
   ReleaseDetailDeploymentZonesTab,
   ReleaseDetailOverviewTab,
   ReleaseDetailPageContent,

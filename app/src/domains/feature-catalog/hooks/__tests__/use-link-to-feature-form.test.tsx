@@ -103,6 +103,36 @@ describe('the form of a link to a Feature', () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  it('puts the Feature that is gone on its field for a Release too, by its name', async () => {
+    const { choose, errorOf, result, send } = formHook(async () => {
+      throw refused('LinkFeatureToRelease.NotFound');
+    });
+
+    await choose();
+    await send();
+
+    expect(errorOf('featureSlug')).toEqual(
+      expect.objectContaining({
+        message: 'The feature “New checkout” no longer exists.',
+      }),
+    );
+    expect(result.current.problem).toBeNull();
+  });
+
+  it('shows above the buttons that the Release is gone, which no choice can change', async () => {
+    const { choose, errorOf, result, send } = formHook(async () => {
+      throw refused('LinkFeatureToRelease.ReleaseNotFound');
+    });
+
+    await choose();
+    await send();
+
+    expect(errorOf('featureSlug')).toBeUndefined();
+    expect(result.current.problem).toEqual(
+      expect.objectContaining({ detail: 'This release no longer exists.' }),
+    );
+  });
+
   it('keeps a refusal no field is to blame for, for the dialog to show', async () => {
     const { choose, result, send } = formHook(async () => {
       throw refused('LinkFeatureToEntitlement.EntitlementNotFound');

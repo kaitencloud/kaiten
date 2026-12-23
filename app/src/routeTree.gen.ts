@@ -92,6 +92,7 @@ import { Route as InvoicesInvoiceIdIndexRouteImport } from './routes/invoices/$i
 import { Route as ReleasesReleaseSlugIndexRouteImport } from './routes/releases/$releaseSlug/index'
 import { Route as ReleasesReleaseSlugDeployRouteImport } from './routes/releases/$releaseSlug/deploy'
 import { Route as ReleasesReleaseSlugDeploymentZonesRouteImport } from './routes/releases/$releaseSlug/deployment-zones'
+import { Route as ReleasesReleaseSlugLinkFeatureRouteImport } from './routes/releases/$releaseSlug/link-feature'
 import { Route as ReleasesDeploymentZoneIndexRouteImport } from './routes/releases/deployment-zone/index'
 import { Route as ReleasesDeploymentZonesZoneSlugRouteRouteImport } from './routes/releases/deployment-zones_/$zoneSlug/route'
 import { Route as ReleasesNewIndexRouteImport } from './routes/releases/new/index'
@@ -611,6 +612,12 @@ const ReleasesReleaseSlugDeploymentZonesRoute =
     path: '/deployment-zones',
     getParentRoute: () => ReleasesReleaseSlugRouteRoute,
   } as any)
+const ReleasesReleaseSlugLinkFeatureRoute =
+  ReleasesReleaseSlugLinkFeatureRouteImport.update({
+    id: '/link-feature',
+    path: '/link-feature',
+    getParentRoute: () => ReleasesReleaseSlugRouteRoute,
+  } as any)
 const ReleasesDeploymentZoneIndexRoute =
   ReleasesDeploymentZoneIndexRouteImport.update({
     id: '/deployment-zone/',
@@ -1077,6 +1084,7 @@ export interface FileRoutesByFullPath {
   '/integrations/webhooks/history': typeof IntegrationsWebhooksHistoryRoute
   '/releases/$releaseSlug/deploy': typeof ReleasesReleaseSlugDeployRoute
   '/releases/$releaseSlug/deployment-zones': typeof ReleasesReleaseSlugDeploymentZonesRoute
+  '/releases/$releaseSlug/link-feature': typeof ReleasesReleaseSlugLinkFeatureRoute
   '/ai/matrix/': typeof AiMatrixIndexRoute
   '/ai/models/': typeof AiModelsIndexRoute
   '/ai/pricing/': typeof AiPricingIndexRoute
@@ -1204,6 +1212,7 @@ export interface FileRoutesByTo {
   '/integrations/webhooks/history': typeof IntegrationsWebhooksHistoryRoute
   '/releases/$releaseSlug/deploy': typeof ReleasesReleaseSlugDeployRoute
   '/releases/$releaseSlug/deployment-zones': typeof ReleasesReleaseSlugDeploymentZonesRoute
+  '/releases/$releaseSlug/link-feature': typeof ReleasesReleaseSlugLinkFeatureRoute
   '/ai/matrix': typeof AiMatrixIndexRoute
   '/ai/models': typeof AiModelsIndexRoute
   '/ai/pricing': typeof AiPricingIndexRoute
@@ -1356,6 +1365,7 @@ export interface FileRoutesById {
   '/integrations/webhooks/history': typeof IntegrationsWebhooksHistoryRoute
   '/releases/$releaseSlug/deploy': typeof ReleasesReleaseSlugDeployRoute
   '/releases/$releaseSlug/deployment-zones': typeof ReleasesReleaseSlugDeploymentZonesRoute
+  '/releases/$releaseSlug/link-feature': typeof ReleasesReleaseSlugLinkFeatureRoute
   '/ai/matrix/': typeof AiMatrixIndexRoute
   '/ai/models/': typeof AiModelsIndexRoute
   '/ai/pricing/': typeof AiPricingIndexRoute
@@ -1510,6 +1520,7 @@ export interface FileRouteTypes {
     | '/integrations/webhooks/history'
     | '/releases/$releaseSlug/deploy'
     | '/releases/$releaseSlug/deployment-zones'
+    | '/releases/$releaseSlug/link-feature'
     | '/ai/matrix/'
     | '/ai/models/'
     | '/ai/pricing/'
@@ -1637,6 +1648,7 @@ export interface FileRouteTypes {
     | '/integrations/webhooks/history'
     | '/releases/$releaseSlug/deploy'
     | '/releases/$releaseSlug/deployment-zones'
+    | '/releases/$releaseSlug/link-feature'
     | '/ai/matrix'
     | '/ai/models'
     | '/ai/pricing'
@@ -1788,6 +1800,7 @@ export interface FileRouteTypes {
     | '/integrations/webhooks/history'
     | '/releases/$releaseSlug/deploy'
     | '/releases/$releaseSlug/deployment-zones'
+    | '/releases/$releaseSlug/link-feature'
     | '/ai/matrix/'
     | '/ai/models/'
     | '/ai/pricing/'
@@ -2503,6 +2516,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReleasesReleaseSlugDeploymentZonesRouteImport
       parentRoute: typeof ReleasesReleaseSlugRouteRoute
     }
+    '/releases/$releaseSlug/link-feature': {
+      id: '/releases/$releaseSlug/link-feature'
+      path: '/link-feature'
+      fullPath: '/releases/$releaseSlug/link-feature'
+      preLoaderRoute: typeof ReleasesReleaseSlugLinkFeatureRouteImport
+      parentRoute: typeof ReleasesReleaseSlugRouteRoute
+    }
     '/releases/deployment-zone/': {
       id: '/releases/deployment-zone/'
       path: '/deployment-zone'
@@ -3186,6 +3206,7 @@ const InvoicesRouteRouteWithChildren = InvoicesRouteRoute._addFileChildren(
 interface ReleasesReleaseSlugRouteRouteChildren {
   ReleasesReleaseSlugDeployRoute: typeof ReleasesReleaseSlugDeployRoute
   ReleasesReleaseSlugDeploymentZonesRoute: typeof ReleasesReleaseSlugDeploymentZonesRoute
+  ReleasesReleaseSlugLinkFeatureRoute: typeof ReleasesReleaseSlugLinkFeatureRoute
   ReleasesReleaseSlugIndexRoute: typeof ReleasesReleaseSlugIndexRoute
 }
 
@@ -3194,6 +3215,7 @@ const ReleasesReleaseSlugRouteRouteChildren: ReleasesReleaseSlugRouteRouteChildr
     ReleasesReleaseSlugDeployRoute: ReleasesReleaseSlugDeployRoute,
     ReleasesReleaseSlugDeploymentZonesRoute:
       ReleasesReleaseSlugDeploymentZonesRoute,
+    ReleasesReleaseSlugLinkFeatureRoute: ReleasesReleaseSlugLinkFeatureRoute,
     ReleasesReleaseSlugIndexRoute: ReleasesReleaseSlugIndexRoute,
   }
 

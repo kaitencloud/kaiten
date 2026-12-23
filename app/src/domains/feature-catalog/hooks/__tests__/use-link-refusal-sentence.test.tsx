@@ -162,7 +162,7 @@ describe('what the console says of a refusal of a link', () => {
     expect(reads.count).toBe(0);
   });
 
-  // The page of a flag or of an entitlement, where "this feature" would name nothing.
+  // The page of a flag, of an entitlement or of a Release, where "this feature" would name nothing.
   it.each([
     [
       'LinkFeatureToFlag.NotFound',
@@ -198,6 +198,31 @@ describe('what the console says of a refusal of a link', () => {
       'UnlinkFeatureFromEntitlement.NotLinked',
       'This entitlement is no longer linked to the feature “PDF export”.',
       'Ce droit n’est plus lié à la fonctionnalité « PDF export ».',
+    ],
+    [
+      'LinkFeatureToRelease.NotFound',
+      'The feature “PDF export” no longer exists.',
+      'La fonctionnalité « PDF export » n’existe plus.',
+    ],
+    [
+      'LinkFeatureToRelease.ReleaseNotFound',
+      'This release no longer exists.',
+      'Cette release n’existe plus.',
+    ],
+    [
+      'UnlinkFeatureFromRelease.NotFound',
+      'The feature “PDF export” no longer exists.',
+      'La fonctionnalité « PDF export » n’existe plus.',
+    ],
+    [
+      'UnlinkFeatureFromRelease.NotLinked',
+      'This release is no longer linked to the feature “PDF export”.',
+      'Cette release n’est plus liée à la fonctionnalité « PDF export ».',
+    ],
+    [
+      'UnlinkFeatureFromRelease.ReleaseNotFound',
+      'This release no longer exists.',
+      'Cette release n’existe plus.',
     ],
   ] as const)(
     'names the Feature, for a screen that is not its page, when %s speaks of it',

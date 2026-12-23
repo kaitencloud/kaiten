@@ -16,13 +16,15 @@ import { isOutdatedLinkRefusal } from '../logic/outdated-link-refusal';
 import { useLinkRefusalSentence } from './use-link-refusal-sentence';
 
 // The field each refusal is about: a Feature that is gone on the Feature, a role the API does not
-// know on the role. What is left, a flag another Feature serves, a flag or an entitlement that is
-// gone or combined, which no choice made here can change, is shown above the buttons.
+// know on the role. What is left, a flag another Feature serves, a flag, an entitlement or a
+// Release that is gone, a combined entitlement, which no choice made here can change, is shown
+// above the buttons.
 const REFUSAL_FIELDS = {
   byCode: {
     'LinkFeatureToEntitlement.NotFound': 'featureSlug',
     'LinkFeatureToFlag.InvalidRole': 'role',
     'LinkFeatureToFlag.NotFound': 'featureSlug',
+    'LinkFeatureToRelease.NotFound': 'featureSlug',
   },
 } as const satisfies RefusalFields;
 
@@ -40,7 +42,7 @@ type UseLinkToFeatureFormOptions = {
 };
 
 /**
- * The form of a link to a Feature from the page of a flag or of an entitlement. When the API
+ * The form of a link to a Feature from the page of a flag, of an entitlement or of a Release. When the API
  * accepts it the dialog closes and a toast says the Feature is linked. A refusal is said in the
  * console's words and stays in the dialog: on the field it is about, or in `problem`, for the
  * dialog to show. A refusal that comes after the dialog is gone is a toast, and one about a

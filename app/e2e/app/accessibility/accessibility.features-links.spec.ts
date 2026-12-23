@@ -33,7 +33,8 @@ import {
 // confirmation that unlinks; none on the cards of the page of a flag and of an entitlement, for a
 // session that may write as for one that may only read, nor in the dialogs, the confirmations and
 // the editor of a role those pages open, with what they say when there is nothing to send and when
-// a write is refused. Each in both themes.
+// a write is refused; none on the Overview of a release, with its card of Features and the links to
+// its zones. Each in both themes.
 
 test.use({ locale: 'en-US', timezoneId: 'UTC' });
 
@@ -303,6 +304,23 @@ test.describe('accessibility of the cards of the Features on the page of a flag 
     await flag.expectLoaded('New checkout flow');
     await expect(
       new LinkedFeaturesCardDriver(page, 'flag').needsScope(),
+    ).toBeVisible();
+
+    await expectAccessibleInBothThemes(page);
+  });
+});
+
+test.describe('accessibility of the Overview of a release', () => {
+  test('has none on a release that runs in zones, with the card of its Features, in either theme', async ({
+    page,
+  }) => {
+    const card = new ObjectFeatureLinkDriver(page, 'release');
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    await page.goto('/releases/release-1-4-0');
+    await card.expectNames(['Dashboard widgets', BULK_IMPORT.name]);
+    // The arrows to the zones are on the page, and named after their zone.
+    await expect(
+      page.getByRole('link', { name: /^Open the deployment zone / }).first(),
     ).toBeVisible();
 
     await expectAccessibleInBothThemes(page);

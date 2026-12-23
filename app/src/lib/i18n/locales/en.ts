@@ -3476,6 +3476,7 @@ export default {
         },
         links: {
           openDeploymentZone: 'Open deployment zone',
+          openDeploymentZoneNamed: 'Open the deployment zone {{name}}',
         },
         stats: {
           deploymentZones: 'Deployment zones',
@@ -3522,6 +3523,34 @@ export default {
               description: 'Description',
             },
             empty: 'This release has no components.',
+          },
+          features: {
+            title: 'Features',
+            description: 'The features this release is named as carrying.',
+            needsScope:
+              'Showing the features of this release needs the read:features scope, which your session does not hold.',
+            empty: 'No feature is linked to this release yet.',
+            unlink: 'Unlink',
+            unlinkAria: 'Unlink from {{name}}',
+            Dialog: {
+              description: 'Choose a feature this release carries.',
+              nothingLeft:
+                'This release is already linked to every feature that is not archived.',
+              Descriptions: {
+                feature:
+                  'Archived features and those already linked are not listed.',
+              },
+            },
+            Unlink: {
+              title: 'Unlink from {{name}}?',
+              description:
+                'The link ends. It stays in the history of the feature, and the release can be linked again.',
+              confirm: 'Unlink',
+            },
+            Toasts: {
+              linked: 'Linked to {{name}}',
+              unlinked: 'Unlinked from {{name}}',
+            },
           },
           releaseNote: {
             title: 'Release notes',
@@ -9412,6 +9441,8 @@ export default {
         entitlementNotLinkedNamed:
           'This entitlement is no longer linked to the feature “{{name}}”.',
         releaseNotLinked: 'This release is no longer linked to this feature.',
+        releaseNotLinkedNamed:
+          'This release is no longer linked to the feature “{{name}}”.',
         entitlementCombined:
           'This entitlement is combined: it is never granted, so link the entitlements it sums.',
         invalidRole: 'A feature cannot give a flag this role.',
@@ -9799,6 +9830,9 @@ export default {
         zoneDeleted: 'Deployment zone deleted successfully',
       },
       deleteError: 'Failed to delete release',
+      alreadyDeletedError: 'Release {{version}} was already deleted.',
+      deleteDeployedError:
+        'Release {{version}} has been deployed to a zone, so it cannot be deleted.',
       deleteZoneError: 'Failed to delete deployment zone',
       Metadata: {
         title: 'Metadata Configuration',

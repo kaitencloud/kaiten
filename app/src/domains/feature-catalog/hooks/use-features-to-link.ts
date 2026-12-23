@@ -17,7 +17,7 @@ type FeaturesToLink = {
 };
 
 /**
- * The Features a flag or an entitlement can be linked to from its own page: every Feature of the
+ * The Features a flag, an entitlement or a Release can be linked to from its own page: every Feature of the
  * organization but the archived ones, read whole under the key of the list of Features. A screen
  * asks for them only once a person opens the dialog that picks one.
  */

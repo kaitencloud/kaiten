@@ -282,7 +282,7 @@ function OpenDialog({ open, ...props }: LinkToFeatureFormDialogProps) {
 }
 
 /**
- * The dialog that links a flag or an entitlement to a Feature from its own page, which a route
+ * The dialog that links a flag, an entitlement or a Release to a Feature from its own page, which a route
  * opens over that page. A session that may not write a Feature, or may not list them, is told so
  * and the dialog closes: its address can be typed. It draws nothing meanwhile, and while the
  * token is still being read. Opened on a flag that already serves a Feature, or when there is no

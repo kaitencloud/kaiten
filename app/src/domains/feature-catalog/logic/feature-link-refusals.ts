@@ -90,9 +90,10 @@ const REFUSAL_KEYS: ProblemCodeTable<string> = {
 };
 
 /*
- * The same words for a screen that is not the page of the Feature, the page of a flag or of an
- * entitlement, where "this feature" would name nothing: the sentences that speak of the Feature
- * name it.
+ * The same words for a screen that is not the page of the Feature, the page of a flag, of an
+ * entitlement or of a Release, where "this feature" would name nothing: the sentences that speak of
+ * the Feature name it. The object that is gone is the one the page is about, so its sentence is
+ * the one above.
  */
 const NAMED_FEATURE_GONE_KEY =
   'Features.FeatureCatalog.linkRefusals.featureGoneNamed';
@@ -100,12 +101,16 @@ const NAMED_FEATURE_GONE_KEY =
 const NAMED_REFUSAL_KEYS: ProblemCodeTable<string> = {
   'LinkFeatureToEntitlement.NotFound': NAMED_FEATURE_GONE_KEY,
   'LinkFeatureToFlag.NotFound': NAMED_FEATURE_GONE_KEY,
+  'LinkFeatureToRelease.NotFound': NAMED_FEATURE_GONE_KEY,
   'UnlinkFeatureFromEntitlement.NotFound': NAMED_FEATURE_GONE_KEY,
   'UnlinkFeatureFromEntitlement.NotLinked':
     'Features.FeatureCatalog.linkRefusals.entitlementNotLinkedNamed',
   'UnlinkFeatureFromFlag.NotFound': NAMED_FEATURE_GONE_KEY,
   'UnlinkFeatureFromFlag.NotLinked':
     'Features.FeatureCatalog.linkRefusals.flagNotLinkedNamed',
+  'UnlinkFeatureFromRelease.NotFound': NAMED_FEATURE_GONE_KEY,
+  'UnlinkFeatureFromRelease.NotLinked':
+    'Features.FeatureCatalog.linkRefusals.releaseNotLinkedNamed',
 };
 
 /**

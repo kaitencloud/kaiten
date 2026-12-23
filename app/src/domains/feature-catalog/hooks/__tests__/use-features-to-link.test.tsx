@@ -18,7 +18,7 @@ function featuresHook() {
   return renderHook(() => useFeaturesToLink(), { wrapper }).result;
 }
 
-describe('the Features a flag or an entitlement can be linked to', () => {
+describe('the Features a flag, an entitlement or a Release can be linked to', () => {
   it('reads every page of the list and leaves the archived ones out', async () => {
     const pages = [
       {

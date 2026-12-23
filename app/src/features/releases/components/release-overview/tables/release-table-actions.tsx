@@ -1,4 +1,5 @@
 import { TableActions, TableDeleteDialog } from '@/functionals/table';
+import { useSingleFlightMutate } from '@/hooks/use-single-flight';
 import { useDeleteReleaseMutation } from '../../../hooks';
 import type { ReleaseManagementOverviewRelease } from '../../../types';
 
@@ -9,11 +10,10 @@ type ReleaseTableActionsProps = {
 export const ReleaseTableActions = ({ release }: ReleaseTableActionsProps) => {
   const deleteMutation = useDeleteReleaseMutation(release);
 
-  const handleConfirm = async () => {
-    deleteMutation.mutate({
-      path: { releaseSlug: release.slug },
-    });
-  };
+  // Sent once, however many times Confirm is pressed.
+  const sendDeletion = useSingleFlightMutate(deleteMutation.mutateAsync);
+  const handleConfirm = () =>
+    sendDeletion({ path: { releaseSlug: release.slug } });
 
   return (
     <TableActions>

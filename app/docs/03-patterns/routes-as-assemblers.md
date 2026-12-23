@@ -127,7 +127,8 @@ routes/releases/$releaseSlug/
 ├── route.tsx                # loads the release, renders ReleaseDetailPageContent around <Outlet />
 ├── index.tsx                # Overview tab
 ├── deployment-zones.tsx     # Deployment zones tab
-└── deploy.tsx               # dialog route, see dialog-via-route.md
+├── deploy.tsx               # dialog route, see dialog-via-route.md
+└── link-feature.tsx         # dialog route over the Overview
 ```
 
 ```tsx
@@ -154,7 +155,12 @@ function ReleaseDetailRouteLayout() {
   const { data: release } = useSuspenseQuery(releaseQueryOptions(releaseSlug));
 
   return (
-    <ReleaseDetailPageContent release={release} releaseSlug={releaseSlug}>
+    // One page per release: nothing one is doing is carried over to the next.
+    <ReleaseDetailPageContent
+      key={releaseSlug}
+      release={release}
+      releaseSlug={releaseSlug}
+    >
       <Suspense fallback={null}>
         <Outlet />
       </Suspense>

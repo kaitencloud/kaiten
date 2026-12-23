@@ -57,7 +57,7 @@ export const MANY_FEATURES: Feature[] = [
   ),
 ];
 
-/** The list of Features narrowed by a flag or an entitlement answers `features`. */
+/** The list of Features narrowed by a flag, an entitlement or a release answers `features`. */
 export const linkedFeaturesHandlers = (features: Feature[]) => [
   handleListFeatures(() =>
     HttpResponse.json({ hasMore: false, items: features }),

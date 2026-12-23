@@ -284,11 +284,13 @@ Showing the error is covered in [error handling](./error-handling.md).
 
 Invalidating the detail query of an entity that the server has just deleted refetches
 a row that no longer exists. The API answers 404, and React Query retries the fetch
-three times with backoff before it fails. For customers, instances and Features, the
+three times with backoff before it fails. For customers, instances, releases and Features, the
 delete removes the detail from the cache and invalidates only the lists:
 `forgetDeletedCustomerQueries` and `forgetDeletedInstanceQueries` in the domain's
 `queries/` folder, and `forgetDeletedFeatureQueries` in
-`app/src/features/feature-catalog/queries/`, which also drops the history of the Feature.
+`app/src/features/feature-catalog/queries/`, which also drops the history of the Feature, and
+`forgetDeletedReleaseQueries` in `app/src/features/releases/queries/`, which the page of a release
+calls once it was left and its delete mutation calls for a release no page shows.
 
 Call one of them only once nothing observes the detail any more. Removing a query that
 still has an observer only makes it fetch the deleted row again on the next render.

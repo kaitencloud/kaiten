@@ -1,9 +1,9 @@
-// What the pages of a Feature share with those of a flag and of an entitlement: its stage, the
+// What the pages of a Feature share with those of a flag, of an entitlement and of a Release: its stage, the
 // period of its target and how both read, the Features linked to a flag, an entitlement or a
 // Release, and
 // what a link is made of: who may write one, its reads, its writes and what they refresh, the role
 // of a flag's link and its editor, what the link dialogs have in common, the dialog that links
-// a flag or an entitlement to a Feature from its own page, and the reads and writes of the
+// a flag, an entitlement or a Release to a Feature from its own page, and the reads and writes of the
 // Releases named as carrying a Feature. The pages and the rest of their data stay in the features;
 // see README.md.
 export {

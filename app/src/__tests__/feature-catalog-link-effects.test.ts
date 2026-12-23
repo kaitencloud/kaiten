@@ -3,8 +3,8 @@ import type { FeatureCatalogAppModel } from '../../e2e/app/_support/model/featur
 import { AT, refused } from './feature-catalog-test-support';
 import { leavesAlone, linkable } from './feature-catalog-link-support';
 
-// What the links change beyond themselves: the lists of Features narrowed by a flag or an entitlement
-// (api/tests/integrations/features/listfeatureslinks_test.go), the warning on archiving
+// What the links change beyond themselves: the lists of Features narrowed by a flag, an entitlement
+// or a Release (api/tests/integrations/features/listfeatureslinks_test.go), the warning on archiving
 // (archivedwarning_test.go), and what the deletion of a flag, of an entitlement or of a Feature does to
 // them (deleteflaglinks_test.go, deleteentitlementlinks_test.go, linkconstraints_test.go).
 

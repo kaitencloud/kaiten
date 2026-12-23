@@ -13,6 +13,7 @@ import { DetailCard } from '@/functionals/detail-card';
 import { formatDetailDateTime, getAuditDisplayName } from '@/lib/detail';
 import { ReleaseComponentsCard } from './release-detail-components-card';
 import { useReleaseDetailContext } from './release-detail-context';
+import { ReleaseDetailFeaturesCard } from './release-detail-features-card';
 import { ReleaseNoteCard } from './release-detail-release-note-card';
 import type { ZoneTypeCount } from '../../utils';
 
@@ -216,6 +217,10 @@ function ReleaseDeploymentFootprintCard({
                     size="icon"
                     nativeButton={false}
                     role="link"
+                    aria-label={t(
+                      'Pages.Releases.Detail.links.openDeploymentZoneNamed',
+                      { name: deploymentZone.name },
+                    )}
                     render={
                       <Link
                         to="/releases/deployment-zones/$zoneSlug"
@@ -238,13 +243,20 @@ function ReleaseDeploymentFootprintCard({
 export function ReleaseDetailOverviewTab() {
   const { i18n, t } = useTranslation();
   const locale = i18n.resolvedLanguage ?? 'en-US';
-  const { linkedDeploymentZones, release, status, zoneTypeCounts } =
-    useReleaseDetailContext();
+  const {
+    linkedDeploymentZones,
+    release,
+    releaseSlug,
+    status,
+    zoneTypeCounts,
+  } = useReleaseDetailContext();
 
   const createdByName = getAuditDisplayName({ actor: release.createdBy });
 
+  // `grid-cols-1` keeps the one column of a phone as wide as the page: without it the table of the
+  // components widens the column, and every card with it.
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
       <ReleaseGeneralInformationCard
         createdByName={createdByName}
         locale={locale}
@@ -259,6 +271,7 @@ export function ReleaseDetailOverviewTab() {
       />
       <ReleaseNoteCard releaseNote={release.releaseNote} />
       <ReleaseComponentsCard components={release.components ?? []} />
+      <ReleaseDetailFeaturesCard key={releaseSlug} releaseSlug={releaseSlug} />
     </div>
   );
 }
