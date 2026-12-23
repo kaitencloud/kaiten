@@ -15,7 +15,7 @@ type LinkedFeaturesProps = {
   children?: (feature: Feature) => ReactNode;
   /** What is said when the object is linked to no Feature. */
   emptyText: string;
-  /** The flag or the entitlement whose Features are shown, by slug. */
+  /** The flag, the entitlement or the Release whose Features are shown, by slug. */
   filter: LinkedFeaturesFilter;
   /** What is said to a session that may not list Features, in the words of the page that asks. */
   needsScopeText: string;

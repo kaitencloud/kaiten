@@ -184,17 +184,21 @@ Release that is deleted (`deleteRelease`) stays in the entries that named it, wi
 version and no id. The Releases are the organization's: with a `releaseManagement` slot on the page,
 `handlers.ts` links the two, so that a Release created or deleted there is one a change of stage
 may name, or can no longer, and the model's own list serves a page without it. A deletion there also
-ends what names the Release (below); the slot of the Releases refuses, as the API does, one a zone
-runs or ran (409 `DeleteRelease.InUseConflict`), and then nothing changes. The model takes its Features with their history, its Releases, its user and its
-clock from its seed, holds the seed to the contract and to its own history, and a spec arms a refusal
+ends what names the Release (below). The slot of the Releases refuses, as the API does, to delete one
+a zone runs or ran (409 `DeleteRelease.InUseConflict`), and then nothing changes. The deployment
+zones are that slot's too: the model of the Features keeps none of its own. The model takes its
+Features with their history, its Releases, its user and its clock from its seed, holds the seed to
+the contract and to its own history, and a spec arms a refusal
 for a race with `setNextProblem` or `setNextError`. A token that says it lacks `read:features` or
 `write:features` is refused with the 403 `Auth.MissingScope` the API answers, after the schema has
 refused what it refuses (a body or a query that is invalid is a 422 whoever sends it) and before
 a 404, a 409 or a refused cursor; a token that says nothing of its scopes, or none, is served.
 Screens must not rely on what the mocks do not reproduce: the milliseconds of an instant, the shape
 of an id, the title of a problem document, the tenancy and the membership checks (a former member's
-403 `CurrentUser.NotInOrganization` is armed), the events, and the lengths of a text counted in
-characters rather than in UTF-16 units. `dev:mock` serves twelve Features of the world
+403 `CurrentUser.NotInOrganization` is armed), the events, the lengths of a text counted in
+characters rather than in UTF-16 units, and the order of the zones a warning names, which the mocks
+sort by name in the locale of the page (`localeCompare`) and the API with the collation of its
+database. `dev:mock` serves twelve Features of the world
 (`dev-world/feature-catalog.ts`), whose STAGE entries name the Releases of its release train, one of
 them deleted since. `src/__tests__/feature-catalog-*.test.ts` read these answers off the model and
 the wire, `feature-catalog-integration.test.ts` against what the API's integration tests state
@@ -212,7 +216,8 @@ while AI usage is off (the model's own `aiDisabled`, or the `aiCapability` slot 
 has one). A live link names its flag or entitlement as it is now (its slug, name and type), an ended
 one as it was when the link ended, with no type, and no id once the object is deleted. The lists are
 arrays, the live links first and then, with `includeEnded`, the ended ones, each newest first; the
-list of Features takes `flag` and `entitlement` (live links only, an unknown slug is an empty page).
+list of Features takes `flag`, `entitlement` and `release` (live links only, an unknown slug is an
+empty page).
 A move to ARCHIVED warns with `ARCHIVED_WITH_GRANTED_INSTANCES` and its `instanceCount` when the
 Feature has a live link to an entitlement that Instances are granted: which Instances is something a
 scenario says (`grantedInstances`, `setGrantedInstances`), each counted once. The flags and the
@@ -228,10 +233,17 @@ withdrawal ends the entry, which is kept with the slug and the version, and the 
 as a new entry. The list is an array in the order of the links. A Release that is deleted
 (`releaseDeleted`, which `handlers.ts` calls through the `onDeleted` of the Releases' slot) ends the
 live entries that name it with a `DELETED` entry at one instant, and every entry that named it loses
-its id. Neither the Feature's row nor the Release is changed by naming it.
+its id. Neither the Feature's row nor the Release is changed by naming it. A live entry keeps the
+Feature in the list narrowed by `release`, and keeps a move to GA from warning with
+`GA_WITHOUT_CARRIER`. A move to ARCHIVED warns with `ARCHIVED_WITH_CARRYING_ZONES`, after the
+warning about the Instances, when zones currently run a Release so named (`linkZones`, over the
+slot of the Releases, whose `releaseId` of a zone is its current Release): `zoneCount` always, and
+`zones`, by name then id, only for a token that does not say it lacks `read:deployment_zones`. A
+page with no slot of the Releases has no zone.
 
-A flag's or an entitlement's slot answers the list of
-Features narrowed by it with an empty page when there is no slot of Features, and the slot of the
+A flag's, an entitlement's or the Releases' slot answers
+the list of Features narrowed by one of its objects with an empty page when there is no slot of
+Features, and the slot of the
 Features answers the pickers of flags and entitlements with an empty page when there is none of them
 (`asFallback`); the network of the unit tests and of the stories answers the reads of the links with
 nothing linked, no Release named, and the lists of the flags, of the entitlements and of the

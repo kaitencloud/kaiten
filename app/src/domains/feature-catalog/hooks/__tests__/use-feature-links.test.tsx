@@ -52,13 +52,15 @@ const V140 = buildFeatureReleaseLink({
 });
 
 // What the screens hold: the links of the Feature, its history, its page, the lists of Features, the
-// Features narrowed by the flag and by the entitlement, and the same links of another Feature.
+// Features narrowed by the flag, by the entitlement and by the Release, and the same links of another
+// Feature.
 function filledClient() {
   const client = createTestClient();
   const keys = {
     allFeatures: allFeaturesOptions().queryKey,
     byEntitlement: allFeaturesLinkedToOptions({ entitlement: 'seats' }).queryKey,
     byFlag: allFeaturesLinkedToOptions({ flag: 'new-dashboard' }).queryKey,
+    byRelease: allFeaturesLinkedToOptions({ release: 'release-1-4-0' }).queryKey,
     entitlements: featureLinkedEntitlementsQueryOptions('csv-export').queryKey,
     entitlementsEnded: featureLinkedEntitlementsQueryOptions('csv-export', true).queryKey,
     feature: getFeatureQueryKey({ path: { featureSlug: 'csv-export' } }),
@@ -180,6 +182,7 @@ describe('the mutation that links a Feature to a flag', () => {
       'allFeatures',
       'byEntitlement',
       'byFlag',
+      'byRelease',
       'feature',
       'flags',
       'flagsEnded',
@@ -329,7 +332,7 @@ describe('the mutations that link and unlink a Feature and an entitlement', () =
 });
 
 describe('the mutations that name a Release for a Feature and withdraw it', () => {
-  it('name it, and refresh the Releases of the Feature and its history', async () => {
+  it('name it, and refresh the Releases of the Feature, its history and the Features of the Release', async () => {
     server.use(handleLinkFeatureToRelease(() => HttpResponse.json(V140)));
     const { client, keys } = filledClient();
     const { result } = renderHook(() => useLinkFeatureRelease(), {
@@ -340,7 +343,7 @@ describe('the mutations that name a Release for a Feature and withdraw it', () =
       act(() => result.current.mutateAsync({ path: RELEASE_PATH })),
     ).resolves.toEqual(V140);
 
-    expect(staleKeys(client, keys)).toEqual(['history', 'releases', 'releasesEnded']);
+    expect(staleKeys(client, keys)).toEqual(['byRelease', 'history', 'releases', 'releasesEnded']);
   });
 
   it('withdraw it, and refresh the same', async () => {
@@ -360,7 +363,7 @@ describe('the mutations that name a Release for a Feature and withdraw it', () =
     await act(() => result.current.mutateAsync({ path: RELEASE_PATH }));
 
     expect(requests).toEqual(['csv-export/release-1-4-0']);
-    expect(staleKeys(client, keys)).toEqual(['history', 'releases', 'releasesEnded']);
+    expect(staleKeys(client, keys)).toEqual(['byRelease', 'history', 'releases', 'releasesEnded']);
   });
 
   it.each([
@@ -379,7 +382,7 @@ describe('the mutations that name a Release for a Feature and withdraw it', () =
       act(() => result.current.mutateAsync({ path: RELEASE_PATH })),
     ).rejects.toMatchObject({ data: { code } });
 
-    expect(staleKeys(client, keys)).toEqual(['history', 'releases', 'releasesEnded']);
+    expect(staleKeys(client, keys)).toEqual(['byRelease', 'history', 'releases', 'releasesEnded']);
   });
 
   it('read the Feature again too when it is the Feature that is gone', async () => {
@@ -404,6 +407,7 @@ describe('the mutations that name a Release for a Feature and withdraw it', () =
       'allFeatures',
       'byEntitlement',
       'byFlag',
+      'byRelease',
       'feature',
       'history',
       'releases',

@@ -1,5 +1,6 @@
 // What the pages of a Feature share with those of a flag and of an entitlement: its stage, the
-// period of its target and how both read, the Features linked to a flag or an entitlement, and
+// period of its target and how both read, the Features linked to a flag, an entitlement or a
+// Release, and
 // what a link is made of: who may write one, its reads, its writes and what they refresh, the role
 // of a flag's link and its editor, what the link dialogs have in common, the dialog that links
 // a flag or an entitlement to a Feature from its own page, and the reads and writes of the
@@ -49,6 +50,7 @@ export {
   featureLinkedReleasesQueryOptions,
   featuresLinkedToEntitlementQueryOptions,
   featuresLinkedToFlagQueryOptions,
+  featuresLinkedToReleaseQueryOptions,
   invalidateFeatureHistory,
   invalidateFeatureLists,
   invalidateFeatureQueries,

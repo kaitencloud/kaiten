@@ -14,6 +14,7 @@ import {
   useLinkedFeatures,
 } from '../hooks/use-linked-features';
 import type { LinkToFeatureValues } from '../logic/link-to-feature.schema';
+import { linkedObjectOf } from '../logic/linked-object';
 import { pickerOf, useHeldLinkDialog, useLatePickerFocus } from './link-dialog';
 import {
   LinkDialogHeader,
@@ -46,9 +47,9 @@ type LinkToFeatureFormDialogProps = {
   onOpenChange: (open: boolean) => void;
   open: boolean;
   /**
-   * The flag or the entitlement to link, by slug. A flag serves one Feature at a time, so one
-   * that serves a Feature is offered none; an entitlement may have any number, and is offered
-   * those it is not linked to.
+   * The flag, the entitlement or the Release to link, by slug. A flag serves one Feature at a
+   * time, so one that serves a Feature is offered none; an entitlement or a Release may have any
+   * number, and is offered those it is not linked to.
    */
   target: LinkedFeaturesFilter;
   texts: LinkToFeatureTexts;
@@ -83,7 +84,7 @@ function LinkToFeatureForm({
   // of it.
   const [chosen, setChosen] = useState<Feature>();
   const { form, problem, submitting } = useLinkToFeatureForm({
-    flagSlug: 'flag' in target ? target.flag : undefined,
+    flagSlug: rulesOfTarget(target).flagSlug,
     link,
     linkedText: texts.linked,
     nameOf: (featureSlug) =>
@@ -136,19 +137,37 @@ function LinkToFeatureForm({
   );
 }
 
+/**
+ * What the object linked changes in the dialog: a flag serves one Feature at a time, so it is
+ * told which one it has and a refusal names it; an entitlement or a Release may have any number.
+ */
+function rulesOfTarget(target: LinkedFeaturesFilter): {
+  flagSlug: string | undefined;
+  servesOne: boolean;
+} {
+  const { kind, slug } = linkedObjectOf(target);
+  switch (kind) {
+    case 'flag':
+      return { flagSlug: slug, servesOne: true };
+    case 'entitlement':
+    case 'release':
+      return { flagSlug: undefined, servesOne: false };
+  }
+}
+
 // The dialog reads what it offers itself, so that it opens by its address too.
 function LinkToFeatureContent(props: ContentProps) {
   const { onOpenChange, target, texts } = props;
   const { t } = useTranslation();
   const linked = useLinkedFeatures(target);
   const catalogue = useFeaturesToLink();
-  const served = 'flag' in target ? linked.features.at(0) : undefined;
-  const options =
-    'flag' in target
-      ? catalogue.features
-      : catalogue.features?.filter((feature) =>
-          linked.features.every(({ id }) => id !== feature.id),
-        );
+  const { servesOne } = rulesOfTarget(target);
+  const served = servesOne ? linked.features.at(0) : undefined;
+  const options = servesOne
+    ? catalogue.features
+    : catalogue.features?.filter((feature) =>
+        linked.features.every(({ id }) => id !== feature.id),
+      );
   const offered =
     linked.state === 'ready' &&
     !served &&

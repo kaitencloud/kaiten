@@ -17,4 +17,5 @@ export { invalidateFeaturesOfDeletedObject } from './linked-features-invalidatio
 export {
   featuresLinkedToEntitlementQueryOptions,
   featuresLinkedToFlagQueryOptions,
+  featuresLinkedToReleaseQueryOptions,
 } from './linked-features-query-options';

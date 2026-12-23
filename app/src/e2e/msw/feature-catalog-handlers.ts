@@ -46,6 +46,15 @@ const FAILED = 'Unexpected Feature catalogue mock error';
 
 const emptyPage = { body: { hasMore: false, items: [] } };
 
+/** What the token of a request says it may do: null when there is none, or it says nothing. */
+function grantedScopesOf(request: Request) {
+  const token = request.headers
+    .get('Authorization')
+    ?.match(/^Bearer (.+)$/)?.[1];
+
+  return decodeGrantedScopes(token);
+}
+
 /**
  * The API's check of the scope an operation needs. It comes after the schema
  * has read the request, which is the framework's, and before anything the
@@ -55,10 +64,7 @@ const emptyPage = { body: { hasMore: false, items: [] } };
  * its scopes, is served.
  */
 function requireScope(request: Request, operation: FeatureCatalogOperation) {
-  const token = request.headers
-    .get('Authorization')
-    ?.match(/^Bearer (.+)$/)?.[1];
-  const granted = decodeGrantedScopes(token);
+  const granted = grantedScopesOf(request);
   for (const scope of OPERATION_SCOPES[operation]) {
     if (!hasScope(granted, scope)) {
       throw new BillingProblem(
@@ -167,7 +173,13 @@ export const featureCatalogHandlers = (
           const body = await request.json();
           checkStageChangeBody(body);
           requireScope(request, 'changeFeatureStage');
-          const result = model.changeFeatureStage(params.featureSlug, body);
+          // A warning names deployment zones only to a caller that may read them.
+          const result = model.changeFeatureStage(params.featureSlug, body, {
+            zonesReadable: hasScope(
+              grantedScopesOf(request),
+              'read:deployment_zones',
+            ),
+          });
           persist();
 
           return HttpResponse.json(result);

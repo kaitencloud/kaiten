@@ -6,6 +6,7 @@ import { sessionTokenWithScopes } from '../../e2e/app/_support/session-scopes';
 import { createFeatureLinksCatalogModel } from '../../e2e/app/feature-catalog/feature-catalog.scenarios';
 import {
   createReleaseManagementReadModel,
+  createStagedReleaseModel,
   createSupersededReleaseModel,
 } from '../../e2e/app/release-management/release-management.scenarios';
 import { server } from './msw-server';
@@ -360,7 +361,107 @@ describe('the deletion of a Release, on a page that serves the Releases', () => 
   });
 });
 
+describe('the Features that name a Release, as the mocks serve them', () => {
+  const withZones = () => ({
+    ...withFeatures(),
+    releaseManagement: createStagedReleaseModel().serializeForMsw(),
+  });
+  const slugsOf = async (query: string, headers?: Record<string, string>) =>
+    (
+      await json<{ items: Array<{ slug: string }> }>(
+        await send('GET', `/features${query}`, undefined, headers),
+      )
+    ).items.map(({ slug }) => slug);
+  const archive = async (scopes: string[]) =>
+    json<{ warnings: Array<Record<string, unknown>> }>(
+      await send(
+        'POST',
+        '/features/bulk-import/change-stage',
+        '{"stage":"ARCHIVED"}',
+        asSession(scopes),
+      ),
+    );
+
+  it('narrows the list by the Release the request names, for a session that reads Features alone', async () => {
+    install(withFeatures());
+
+    expect(
+      await slugsOf('?release=release-1-4-0', asSession(['read:features'])),
+    ).toEqual(['dashboard-widgets', 'bulk-import']);
+    expect(await slugsOf('?release=release-1-6-0')).toEqual(['bulk-import']);
+    expect(await slugsOf('?release=release-1-3-0')).toEqual([]);
+    expect(await slugsOf('?release=ghost')).toEqual([]);
+    expect(await slugsOf('?release=')).toHaveLength(14);
+    expect((await send('GET', '/features?release=A')).status).toBe(422);
+  });
+
+  it('counts the zones of an archive, and serves their names to a session that may read them', async () => {
+    install(withZones());
+
+    const { warnings } = await archive([
+      'write:features',
+      'read:deployment_zones',
+    ]);
+
+    expect(warnings).toEqual([
+      {
+        code: 'ARCHIVED_WITH_CARRYING_ZONES',
+        message:
+          '2 deployment zones currently run a Release linked to this Feature.',
+        zoneCount: 2,
+        zones: [
+          { name: 'Production EU', slug: 'production-eu' },
+          { name: 'Production US', slug: 'production-us' },
+        ],
+      },
+    ]);
+  });
+
+  it.each([
+    [['write:features'], false],
+    [['write:features', 'write:deployment_zones'], true],
+  ])('serves a session of %j the count, and the names only if it may read zones', async (scopes, names) => {
+    install(withZones());
+
+    const [warning] = (await archive(scopes)).warnings;
+
+    expect(warning).toMatchObject({ zoneCount: 2 });
+    expect(Object.hasOwn(warning ?? {}, 'zones')).toBe(names);
+  });
+
+  it('answers a page of a Release that has no model of the Features with none, and declares no other read of them', async () => {
+    install({
+      releaseManagement: createStagedReleaseModel().serializeForMsw(),
+    });
+
+    expect(await slugsOf('?release=release-1-4-0')).toEqual([]);
+    await expect(send('GET', '/features')).rejects.toThrow();
+  });
+});
+
 describe('the Releases of the Features of the dev world', () => {
+  it('warns of the zones that run one of them, on an archive', async () => {
+    install(createDevMockConfig());
+
+    const { warnings } = await json<{ warnings: unknown[] }>(
+      await send(
+        'POST',
+        '/features/advanced-analytics/change-stage',
+        '{"stage":"ARCHIVED"}',
+      ),
+    );
+
+    expect(warnings).toContainEqual(
+      expect.objectContaining({
+        code: 'ARCHIVED_WITH_CARRYING_ZONES',
+        zones: [
+          { name: 'Production EU', slug: 'production-eu' },
+          { name: 'Production US', slug: 'production-us' },
+        ],
+      }),
+    );
+  });
+
   it('are served by the mocks of dev:mock: live ones, one withdrawn and one deleted', async () => {
     install(createDevMockConfig());
 

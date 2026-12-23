@@ -5,6 +5,7 @@ import {
   listFeatureLinkedReleasesQueryKey,
   listFeaturesQueryKey,
 } from '@/api-client/@tanstack/react-query.gen';
+import type { FeaturesLinkedQuery } from '@/lib/api/all-pages-query-options';
 import { invalidateFeatureHistory } from './feature-query-invalidation';
 
 /**
@@ -41,15 +42,15 @@ export async function invalidateFeatureLinkedReleases(
 }
 
 /**
- * The lists of Features narrowed by one flag or one entitlement, which a flag's page and an
- * entitlement's page read. Their key is that of the list with the filter added, so a key of
- * the filter matches the lists it narrows and no other, the whole list of Features included, which a
- * link does not change. They are read again whether or not one is on screen: the page that
- * shows them is not the page the write was made from.
+ * The lists of Features narrowed by one flag, one entitlement or one Release, which the page of
+ * that object reads. Their key is that of the list with the filter added, so a key of the filter
+ * matches the lists it narrows and no other, the whole list of Features included, which a link
+ * does not change. They are read again whether or not one is on screen: the page that shows them
+ * is not the page the write was made from.
  */
 export async function invalidateFeaturesLinkedTo(
   queryClient: QueryClient,
-  filter: { entitlement: string } | { flag: string },
+  filter: FeaturesLinkedQuery,
 ) {
   await queryClient.invalidateQueries({
     queryKey: listFeaturesQueryKey({ query: filter }),
@@ -88,15 +89,17 @@ export async function invalidateEntitlementLink(
 }
 
 /**
- * After a Release was named as carrying a Feature, or withdrawn: the Releases of the Feature and
- * its history, which has a new entry. No list of Features is narrowed by a Release.
+ * After a Release was named as carrying a Feature, or withdrawn: the Releases of the Feature, its
+ * history, which has a new entry, and the Features the Release is named for.
  */
 export async function invalidateReleaseLink(
   queryClient: QueryClient,
   featureSlug: string,
+  releaseSlug: string,
 ) {
   await Promise.all([
     invalidateFeatureLinkedReleases(queryClient, featureSlug),
     invalidateFeatureHistory(queryClient, featureSlug),
+    invalidateFeaturesLinkedTo(queryClient, { release: releaseSlug }),
   ]);
 }

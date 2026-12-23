@@ -1,15 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Feature } from '@/api-client';
 import { useGrantedScopes } from '@/hooks/use-granted-scopes';
-import type { FeaturesLinkedQuery } from '@/lib/api/all-pages-query-options';
+import type {
+  allFeaturesLinkedToOptions,
+  FeaturesLinkedQuery,
+} from '@/lib/api/all-pages-query-options';
 import { OPERATION_SCOPES } from '@/lib/api/operation-scopes.gen';
 import { hasScope } from '@/lib/granted-scopes';
+import { linkedObjectOf } from '../logic/linked-object';
 import {
   featuresLinkedToEntitlementQueryOptions,
   featuresLinkedToFlagQueryOptions,
+  featuresLinkedToReleaseQueryOptions,
 } from '../queries';
 
-/** What narrows the Features to read: the slug of a flag, or the slug of an entitlement. */
+/** What narrows the Features to read: the slug of a flag, of an entitlement or of a Release. */
 export type LinkedFeaturesFilter = FeaturesLinkedQuery;
 
 /** What a screen has to say about the Features linked to its object. */
@@ -29,17 +34,26 @@ export type LinkedFeaturesReading = {
 
 const NO_FEATURES: readonly Feature[] = [];
 
-const optionsOf = (filter: LinkedFeaturesFilter) =>
-  'flag' in filter
-    ? featuresLinkedToFlagQueryOptions(filter.flag)
-    : featuresLinkedToEntitlementQueryOptions(filter.entitlement);
+function optionsOf(
+  filter: LinkedFeaturesFilter,
+): ReturnType<typeof allFeaturesLinkedToOptions> {
+  const { kind, slug } = linkedObjectOf(filter);
+  switch (kind) {
+    case 'entitlement':
+      return featuresLinkedToEntitlementQueryOptions(slug);
+    case 'flag':
+      return featuresLinkedToFlagQueryOptions(slug);
+    case 'release':
+      return featuresLinkedToReleaseQueryOptions(slug);
+  }
+}
 
 /**
- * The Features linked to a flag or to an entitlement, for the page of that object. They are
- * secondary data: nothing waits on them, a failure stays in the card that shows them, and the
- * read is made only for a session whose token holds the scope of listing Features, which a token
- * made for flags or for entitlements alone does not. A session whose token does not say what it
- * holds is let through, and the API has the last word.
+ * The Features linked to a flag, to an entitlement or to a Release, for the page of that object.
+ * They are secondary data: nothing waits on them, a failure stays in the card that shows them,
+ * and the read is made only for a session whose token holds the scope of listing Features, which
+ * a token made for flags, for entitlements or for releases alone does not. A session whose token
+ * does not say what it holds is let through, and the API has the last word.
  */
 export function useLinkedFeatures(
   filter: LinkedFeaturesFilter,

@@ -13,3 +13,7 @@ export const featuresLinkedToFlagQueryOptions = (flagSlug: string) =>
 export const featuresLinkedToEntitlementQueryOptions = (
   entitlementSlug: string,
 ) => allFeaturesLinkedToOptions({ entitlement: entitlementSlug });
+
+/** The Features a Release is named as carrying, by a live entry, read whole: any number of them. */
+export const featuresLinkedToReleaseQueryOptions = (releaseSlug: string) =>
+  allFeaturesLinkedToOptions({ release: releaseSlug });

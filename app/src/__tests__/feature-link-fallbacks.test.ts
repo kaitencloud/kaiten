@@ -12,7 +12,7 @@ import {
 import { handleListFeatureLinkedFlags } from '@/api-client/msw.gen';
 import { server } from './msw-server';
 
-// A page of a Feature, of a flag or of an entitlement that a test or a story mounts without a world
+// A page of a Feature, of a flag, of an entitlement or of a Release that a test or a story mounts without a world
 // of Features gets an empty answer from the reads of the links, not a failed request: the network of
 // the unit tests answers them (`msw-server.ts`), and so does the one of the stories.
 
@@ -42,8 +42,12 @@ describe('the reads of the links of a Feature, when the test declares none', () 
     expect(releases.data).toEqual([]);
   });
 
-  it('answer an empty page of the Features narrowed by a flag or an entitlement', async () => {
-    for (const query of [{ flag: 'new-dashboard' }, { entitlement: 'seats' }]) {
+  it('answer an empty page of the Features narrowed by a flag, an entitlement or a Release', async () => {
+    for (const query of [
+      { flag: 'new-dashboard' },
+      { entitlement: 'seats' },
+      { release: 'release-1-4-0' },
+    ]) {
       const page = await listFeatures({ query, throwOnError: true });
 
       expect(page.data).toEqual({ hasMore: false, items: [] });

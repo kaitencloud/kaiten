@@ -40,10 +40,10 @@ function useRefreshOnRefusal() {
 /*
  * The writes to the links of a Feature to the feature flags, the entitlements and the Releases of
  * the organization. Each refreshes what shows the link before it says it is done: the Feature's
- * links of that kind, its timeline, which has a new entry, and, for a flag or an entitlement, the
- * Features narrowed by it. The Feature's own page is left alone, for a link changes nothing it
- * shows. Nothing is optimistic, and none of them toasts: the control that asked says the link was
- * made, or why it was not.
+ * links of that kind, its timeline, which has a new entry, and the Features narrowed by the
+ * flag, the entitlement or the Release. The Feature's own page is left alone, for a link changes
+ * nothing it shows. Nothing is optimistic, and none of them toasts: the control that asked says
+ * the link was made, or why it was not.
  *
  * A refusal that says what the screen shows is out of date (the Feature, the flag or the Release is
  * gone, the flag is another Feature's, the pair is not linked) refreshes it as well, whether or not
@@ -139,10 +139,10 @@ export function useLinkFeatureRelease() {
     ...linkFeatureToReleaseMutation(),
     onError: (error, { path }) =>
       refreshOnRefusal(error, path.featureSlug, () =>
-        invalidateReleaseLink(queryClient, path.featureSlug),
+        invalidateReleaseLink(queryClient, path.featureSlug, path.releaseSlug),
       ),
     onSuccess: (_link, { path }) =>
-      invalidateReleaseLink(queryClient, path.featureSlug),
+      invalidateReleaseLink(queryClient, path.featureSlug, path.releaseSlug),
   });
 }
 
@@ -155,9 +155,9 @@ export function useUnlinkFeatureRelease() {
     ...unlinkFeatureFromReleaseMutation(),
     onError: (error, { path }) =>
       refreshOnRefusal(error, path.featureSlug, () =>
-        invalidateReleaseLink(queryClient, path.featureSlug),
+        invalidateReleaseLink(queryClient, path.featureSlug, path.releaseSlug),
       ),
     onSuccess: (_none, { path }) =>
-      invalidateReleaseLink(queryClient, path.featureSlug),
+      invalidateReleaseLink(queryClient, path.featureSlug, path.releaseSlug),
   });
 }

@@ -152,6 +152,7 @@ describe('the list of the Features', () => {
         entitlement: null,
         flag: null,
         limit: '',
+        release: null,
         stage: ['GA', 'BETA'],
         tag: ['export'],
       });
