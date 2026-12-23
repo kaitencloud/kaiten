@@ -192,6 +192,7 @@ import {
   createNumericSlugZoneModel,
   createReleaseCreationModel,
   createReleaseManagementReadModel,
+  createStagedReleaseModel,
   createSupersededReleaseModel,
 } from '../release-management/release-management.scenarios';
 
@@ -585,4 +586,5 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     'release-management/createSupersededReleaseModel',
     createSupersededReleaseModel,
   ],
+  ['release-management/createStagedReleaseModel', createStagedReleaseModel],
 ];

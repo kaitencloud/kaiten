@@ -47,6 +47,17 @@ export type ReleaseSource = () => ReadonlyArray<{
   version: string;
 }>;
 
+/**
+ * The deployment zones of the organization, as the model that serves them lists them: a zone's
+ * `releaseId` is its current Release, the last one deployed to it.
+ */
+export type ZoneSource = () => ReadonlyArray<{
+  id: string;
+  name: string;
+  releaseId?: string;
+  slug?: string;
+}>;
+
 /** How a Feature uses a flag it is linked to. */
 export type FeatureFlagRole = NonNullable<FeatureFlagLink['role']>;
 

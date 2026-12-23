@@ -2,8 +2,8 @@
 
 What the pages of a Feature share with the pages of a feature flag and of an entitlement:
 the stage a Feature is at, the period its target aims at, how both read in the console, the
-read of the Features linked to a flag or to an entitlement, and what a link is made of: who
-may write one, its reads and its writes, what they refresh, the role of a flag's link and its
+read of the Features linked to a flag, to an entitlement or to a Release, and what a link is
+made of: who may write one, its reads and its writes, what they refresh, the role of a flag's link and its
 editor, what its dialogs have in common, the dialog that links a flag or an entitlement to a
 Feature from its own page, and the reads and writes of the Releases named as carrying a
 Feature. The domain owns no page and no route: the list, the page of a Feature,
@@ -34,16 +34,18 @@ against.
   them back, their first and last instants, how two of them compare, and how one reads in
   the language of the console.
 - **What a target looks like**: `FeatureTargetLabel`, the stage aimed at and the period.
-- **The Features linked to an object**: `featuresLinkedToFlagQueryOptions(flagSlug)` and
-  `featuresLinkedToEntitlementQueryOptions(entitlementSlug)`, the list of Features narrowed
-  by the slug of a flag or an entitlement, read whole as the console reads its lists. A
-  flag serves one Feature at a time, so its read holds one at most; an entitlement may
-  have any number. Each is a key of the list of Features with the filter in it, so the
+- **The Features linked to an object**: `featuresLinkedToFlagQueryOptions(flagSlug)`,
+  `featuresLinkedToEntitlementQueryOptions(entitlementSlug)` and
+  `featuresLinkedToReleaseQueryOptions(releaseSlug)`, the list of Features narrowed
+  by the slug of a flag, of an entitlement or of a Release, read whole as the console reads its
+  lists. A flag serves one Feature at a time, so its read holds one at most; an entitlement may
+  have any number, and so may a Release, whose read holds those it is named as carrying by an
+  entry that has not ended. Each is a key of the list of Features with the filter in it, so the
   invalidation of the lists of Features, and of the lists narrowed by that slug, reaches it.
   It needs `read:features`, which the screen that reads it checks.
-- **What draws them**: `useLinkedFeatures(filter)` reads them for the page of a flag or of an
-  entitlement, only for a session whose token holds the scope of listing Features, and is
-  never retried; it answers `needsScope`, `loading`, `failed` or `ready`. `LinkedFeatures`
+- **What draws them**: `useLinkedFeatures(filter)` reads them for the page of a flag, of an
+  entitlement or of a Release, only for a session whose token holds the scope of listing
+  Features, and is never retried; it answers `needsScope`, `loading`, `failed` or `ready`. `LinkedFeatures`
   draws that read: a skeleton, one sentence for a session that may not list Features, the
   problem with a way to ask again, the sentence of the page when there is none, and the list,
   each Feature by its name as a link to its page, with the badge of its stage under it. Given a
@@ -58,8 +60,8 @@ against.
   id.
 - **The dialog that links from the page of an object**: `LinkToFeatureFormDialog`, which the
   pages of a flag and of an entitlement open by a route of their own. It takes the object
-  (`target`, the slug of a flag or of an entitlement), the request (`link`) and the words of the
-  screen (`texts`); a role is asked for when the words say what it is for. Behind it,
+  (`target`, the slug of a flag, of an entitlement or of a Release), the request (`link`) and
+  the words of the screen (`texts`); a role is asked for when the words say what it is for. Behind it,
   `useFeaturesToLink`, every Feature that is not archived, read under the key of the list of
   Features, and `featureChoiceLabelOf`, what the picker shows of each: its name and its stage,
   with its slug when another has the same name.
@@ -67,8 +69,9 @@ against.
   the language of the console, then by slug. The three pickers use it: flags, entitlements and
   Features.
 - **What a deletion refreshes**: `invalidateFeaturesOfDeletedObject(queryClient, { flag } |
-  { entitlement })`, called by the delete of an entitlement (no screen deletes a flag yet; the
-  one that does calls it with `{ flag }`). The links of the object end with it
+  { entitlement } | { release })`, called by the delete of an entitlement (no screen deletes a
+  flag yet; the one that does calls it with `{ flag }`; the delete of a Release does not call it
+  yet). The links of the object end with it
   and each Feature that held one gets an entry in its history, so the links and the history
   of every Feature read are marked stale and the lists narrowed by the object are read again.
 - **Who may write**: `useFeatureWriteAccess()`, the gate of every control that leads to a
@@ -143,13 +146,14 @@ app/src/domains/feature-catalog/
 │                 # useSetFlagLinkRole,
 │                 # useLinkToFeatureForm
 ├── queries/      # the Features linked to a flag, and to an entitlement; the links of a Feature,
-│                 # the Releases named for it included; what a write to a link, a write to a
-│                 # Feature and the deletion of a flag or an entitlement refresh
+│                 # the Releases named for it included, and the Features of a Release; what a
+│                 # write to a link, a write to a Feature and the deletion of a flag, an
+│                 # entitlement or a Release refresh
 ├── logic/        # feature-stage.ts (the stages, their rank, the keys of their names),
 │                 # feature-period.ts (reading, spelling, dates, order of a period),
 │                 # feature-period-format.ts (how a period reads in a language),
 │                 # choices-by-name.ts, feature-choice.ts, flag-link-role.ts,
-│                 # feature-link-refusals.ts, outdated-link-refusal.ts,
+│                 # feature-link-refusals.ts, outdated-link-refusal.ts, linked-object.ts,
 │                 # link-to-feature.schema.ts and its form options
 ├── __tests__/    # and one beside hooks/ and queries/
 ├── index.ts
@@ -214,10 +218,9 @@ app/src/domains/feature-catalog/
 - **A write to a link refreshes the links of its kind, the history and the Features of its
   object, and not the Feature.** A link changes nothing the Feature's own page shows, its
   `updatedAt` included, so `getFeature` is not read again; the timeline has a new entry; and
-  the lists of Features narrowed by that flag or entitlement (read by the pages of the flag
-  and of the entitlement) are read again whether or not one is on screen, through the key of
-  the list with the filter in it. Naming a Release and withdrawing it refresh the Releases of the
-  Feature and its history alone: no list of Features is narrowed by a Release. A refusal that says
+  the lists of Features narrowed by that flag, entitlement or Release (read by the page of that
+  object) are read again whether or not one is on screen, through the key of the list with the
+  filter in it. Naming a Release and withdrawing it are such writes. A refusal that says
   the screen is out of date (a Feature, a flag, an entitlement or a Release that is gone, a flag
   another Feature has, a pair that is not linked) refreshes the same, and a Feature that is gone
   has its own queries read again too (`logic/feature-link-refusals.ts`). A refusal that is only about the request (a role, a
@@ -244,9 +247,11 @@ app/src/domains/feature-catalog/
 - **A link made from the page of an object.** The dialog reads the Features of the object and
   every Feature that is not archived, once it is open, so that its address opens too and the page
   asks for nothing more until then. A flag serves one Feature at a time: one that serves a Feature
-  is told which, with nothing to send. An entitlement may have several: those it has are left out.
+  is told which, with nothing to send. An entitlement or a Release may have several: those it has
+  are left out. What tells one kind of object from another is a switch on `linkedObjectOf`, so
+  that none is taken for another.
   With no Feature to offer the dialog says why, under its title alone: the organization has none,
-  every one is archived, or the entitlement is linked to all the others. The Feature chosen keeps
+  every one is archived, or the object is linked to all the others. The Feature chosen keeps
   its name in the picker and in a refusal once the list no longer offers it. A form drawn after the
   dialog opened, a Retry included, gives its picker the focus.
 - **A link is ended after a confirmation.** `UnlinkLinkDialog` takes the words of the screen
@@ -265,9 +270,10 @@ in English and in French (and in a time zone west of Greenwich), of the three co
 the stage and the target and their hook, of `LinkedFeatures`
 (`__tests__/linked-features.test.tsx`: each state of the read, what a session that may not
 list Features is not asked for, the fold behind "Show n more" and the focus it hands on), of
-the roles, of what each refusal of a link says has changed and of what a picker shows of a
-Feature and in which order it lists its choices. `queries/__tests__/` holds the
-two reads of the linked Features (the filter each puts in the request and in its key, the
+the roles, of what each refusal of a link says has changed, of which object a filter of the
+linked Features names and of what a picker shows of a Feature and in which order it lists its
+choices. `queries/__tests__/` holds the
+three reads of the linked Features (the filter each puts in the request and in its key, the
 pages walked to the end, and the invalidation of the list of Features that reaches them), the
 keys of the links of a Feature and what each write refreshes; `hooks/__tests__/` the gate, the
 writes of a link and of a Release's entry against mocked requests, the sentence of each refusal

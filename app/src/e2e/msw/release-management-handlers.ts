@@ -15,6 +15,7 @@ import {
   handleUpdateDeploymentZone,
 } from '@/api-client/msw.gen';
 import type { ReleaseManagementAppModel } from '../../../e2e/app/_support/model/release-management-app-model';
+import { emptyLinkedFeaturesRead } from './feature-link-fallbacks';
 import {
   asFallback,
   graphqlOperationHandler,
@@ -43,6 +44,8 @@ export const releaseManagementHandlers = (
       }),
     }),
   ),
+  // The Features that name a Release, for a page of one with no model of the Features beside it.
+  asFallback(emptyLinkedFeaturesRead()),
   handleListComponents(() =>
     HttpResponse.json({ hasMore: false, items: model.listComponents() }),
   ),

@@ -15,8 +15,9 @@ import {
 import { buildFeature } from '../../../../e2e/app/_support/fixtures';
 import { LinkedFeatures, type LinkedFeaturesFilter } from '..';
 
-// The Features linked to a flag or to an entitlement, as the page of either shows them: the
-// states of the read, and what a session without the right to list Features is not asked for.
+// The Features linked to a flag, to an entitlement or to a Release, as the page of that object shows
+// them: the states of the read, and what a session without the right to list Features is not asked
+// for.
 
 vi.mock('@tanstack/react-router', async () =>
   (
@@ -117,19 +118,25 @@ describe('the Features linked to a flag or an entitlement', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('asks for the Features of the flag, or of the entitlement, and of nothing else', async () => {
+  it('asks for the Features of the flag, of the entitlement or of the Release, and of nothing else', async () => {
     serve([CHECKOUT]);
     const { unmount } = renderLinked({ flag: 'checkout-gate' });
     await screen.findByRole('link', { name: 'New checkout' });
     expect(asked).toEqual([{ flag: 'checkout-gate', limit: '200' }]);
     unmount();
 
-    renderLinked({ entitlement: 'seats' });
+    const { unmount: leave } = renderLinked({ entitlement: 'seats' });
     await screen.findByRole('link', { name: 'New checkout' });
     expect(asked).toEqual([
       { flag: 'checkout-gate', limit: '200' },
       { entitlement: 'seats', limit: '200' },
     ]);
+    leave();
+
+    renderLinked({ release: 'release-1-4-0' });
+    await screen.findByRole('link', { name: 'New checkout' });
+    expect(asked.at(-1)).toEqual({ limit: '200', release: 'release-1-4-0' });
+    expect(asked).toHaveLength(3);
   });
 
   it('says in the words of its page that it is linked to none', async () => {

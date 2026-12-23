@@ -187,10 +187,13 @@ export const allFeaturesOptions = () => ({
   }),
 });
 
-/** What narrows the list of Features to those with a live link to one flag or one entitlement. */
-export type FeaturesLinkedQuery = { entitlement: string } | { flag: string };
+/** What narrows the list of Features to those with a live link to one flag, one entitlement or one Release. */
+export type FeaturesLinkedQuery =
+  | { entitlement: string }
+  | { flag: string }
+  | { release: string };
 
-// The Features live linked to one flag or one entitlement: the filter is part of the key, so that
+// The Features live linked to one flag, one entitlement or one Release: the filter is part of the key, so that
 // each object has its own read, and an invalidation of the list of Features still reaches it.
 export const allFeaturesLinkedToOptions = (query: FeaturesLinkedQuery) => ({
   ...listFeaturesOptions({ query }),

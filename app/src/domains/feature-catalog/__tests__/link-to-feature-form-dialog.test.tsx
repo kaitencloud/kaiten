@@ -46,6 +46,7 @@ const RETIRED = buildFeature({
 
 const FLAG: LinkedFeaturesFilter = { flag: 'checkout-gate' };
 const ENTITLEMENT: LinkedFeaturesFilter = { entitlement: 'seats' };
+const RELEASE: LinkedFeaturesFilter = { release: 'release-1-4-0' };
 
 const TEXTS = {
   description: 'Choose a feature for this object.',
@@ -62,7 +63,9 @@ function serve({
   server.use(
     handleListFeatures(({ request }) => {
       const query = new URL(request.url).searchParams;
-      const narrowed = query.has('flag') || query.has('entitlement');
+      const narrowed = ['flag', 'entitlement', 'release'].some((filter) =>
+        query.has(filter),
+      );
 
       return HttpResponse.json({
         hasMore: false,
@@ -124,6 +127,19 @@ describe('the dialog that links to a Feature', () => {
     await waitFor(async () => expect(await picker()).toHaveFocus());
     expect(dialog).toHaveTextContent(TEXTS.description);
     expect(within(dialog).queryByRole('combobox', { name: 'Role' })).toBeNull();
+    await user.click(await picker());
+
+    expect(await optionTexts()).toEqual([
+      'Report exports · Generally available',
+    ]);
+  });
+
+  it('offers a Release, as an entitlement, every Feature it is not named for, however many it has', async () => {
+    const user = userEvent.setup();
+    serve({ linked: [CHECKOUT] });
+    renderDialog({ target: RELEASE });
+    await theDialog();
+
     await user.click(await picker());
 
     expect(await optionTexts()).toEqual([
@@ -222,6 +238,12 @@ describe('the dialog that links to a Feature', () => {
     [
       'an object every Feature has already',
       ENTITLEMENT,
+      { catalogue: [CHECKOUT, RETIRED], linked: [CHECKOUT] },
+      TEXTS.nothingLeft,
+    ],
+    [
+      'a Release named for every Feature that is not archived',
+      RELEASE,
       { catalogue: [CHECKOUT, RETIRED], linked: [CHECKOUT] },
       TEXTS.nothingLeft,
     ],

@@ -1,4 +1,4 @@
-import type { FeatureReleaseLink } from '@/api-client';
+import type { FeatureReleaseLink, FeatureWarningZone } from '@/api-client';
 import { zFeatureReleaseLink } from '@/api-client/zod.gen';
 import { parseContract } from '../contracts/openapi-contract';
 import { BillingProblem } from './billing-problem';
@@ -8,7 +8,10 @@ import {
   type LinkListQuery,
 } from './feature-catalog-queries';
 import { clone, quoted } from './feature-catalog-rules';
-import type { FeatureCatalogRelease } from './feature-catalog-types';
+import type {
+  FeatureCatalogRelease,
+  ZoneSource,
+} from './feature-catalog-types';
 
 /**
  * The operations on the Releases named as carrying a Feature
@@ -20,6 +23,16 @@ import type { FeatureCatalogRelease } from './feature-catalog-types';
  * changes. An entry follows the Release's id, never its slug.
  */
 export abstract class FeatureCatalogReleaseOperations extends FeatureCatalogLinkOperations {
+  private zoneSource: ZoneSource | undefined;
+
+  /**
+   * Where the deployment zones are, when the page serves the Releases: the model
+   * holds none of its own, so without a source no zone runs anything.
+   */
+  linkZones(source: ZoneSource) {
+    this.zoneSource = source;
+  }
+
   /**
    * `PUT /features/{featureSlug}/releases/{releaseSlug}`: the Release is named
    * as carrying the Feature, which any number of Features may name. A pair that
@@ -124,6 +137,46 @@ export abstract class FeatureCatalogReleaseOperations extends FeatureCatalogLink
       }
     }
     super.releaseDeleted(release);
+  }
+
+  /**
+   * Whether the Release that has this slug now is named as carrying the Feature, by an entry
+   * that has not ended. A slug no Release has is named by none.
+   */
+  protected carriesRelease(slug: string, releaseSlug: string): boolean {
+    const release = this.knownReleases().find(
+      (known) => known.slug === releaseSlug,
+    );
+
+    return (
+      release !== undefined &&
+      this.liveReleaseLink(slug, release.id) !== undefined
+    );
+  }
+
+  /** Whether any Release is named as carrying the Feature, by an entry that has not ended. */
+  protected carriesAnyRelease(slug: string): boolean {
+    return this.releaseLinksOf(slug).some(({ endedAt }) => endedAt === null);
+  }
+
+  /**
+   * The deployment zones whose current Release is named as carrying the Feature, by name then
+   * id. A zone that has since moved on to another Release is not one of them.
+   */
+  protected carryingZones(slug: string): FeatureWarningZone[] {
+    return (this.zoneSource?.() ?? [])
+      .filter(
+        ({ releaseId }) =>
+          releaseId !== undefined &&
+          this.liveReleaseLink(slug, releaseId) !== undefined,
+      )
+      .sort(
+        (left, right) =>
+          left.name.localeCompare(right.name) || (left.id < right.id ? -1 : 1),
+      )
+      .flatMap(({ name, slug: zoneSlug }) =>
+        zoneSlug ? [{ name, slug: zoneSlug }] : [],
+      );
   }
 
   private liveReleaseLink(slug: string, releaseId: string) {

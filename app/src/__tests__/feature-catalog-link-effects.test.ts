@@ -24,7 +24,7 @@ function linked() {
   return model;
 }
 
-describe('listFeatures narrowed by a flag or an entitlement, as its integration tests state it', () => {
+describe('listFeatures narrowed by a flag, an entitlement or a Release, as its integration tests state it', () => {
   it('keeps the Features live linked to each, newest first', () => {
     const model = linked();
 
@@ -139,7 +139,7 @@ describe('listFeatures narrowed by a flag or an entitlement, as its integration 
     (slug) => {
       const model = linked();
 
-      for (const name of ['flag', 'entitlement'] as const) {
+      for (const name of ['flag', 'entitlement', 'release'] as const) {
         const problem = refused(() => model.listFeatures({ [name]: slug }), 422, 'UNPROCESSABLE');
         expect(problem.errors?.[0]?.location).toBe(`query.${name}`);
       }

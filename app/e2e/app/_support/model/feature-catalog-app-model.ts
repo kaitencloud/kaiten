@@ -60,6 +60,7 @@ export type {
   LinkableFlag,
   ReleaseSource,
   SerializedFeatureCatalogAppModel,
+  ZoneSource,
 } from './feature-catalog-types';
 
 /**
@@ -157,13 +158,14 @@ export class FeatureCatalogAppModel extends FeatureCatalogReleaseOperations {
   }
 
   /**
-   * `GET /features`: newest first, `stage` any of, `tag` all of, a cursor per page. `flag` and
-   * `entitlement` keep the Features live linked to the object that has that slug now: an ended
-   * link matches nothing, nor does a slug nothing has, which is an empty page.
+   * `GET /features`: newest first, `stage` any of, `tag` all of, a cursor per page. `flag`,
+   * `entitlement` and `release` keep the Features live linked to the object that has that slug
+   * now: an ended link matches nothing, nor does a Release that only a change of stage names,
+   * nor a slug nothing has, which is an empty page.
    */
   listFeatures(query: FeatureListQuery = {}): PageFeature {
     this.begin('listFeatures');
-    const { cursor, entitlement, flag, limit, stages, tags } =
+    const { cursor, entitlement, flag, limit, release, stages, tags } =
       checkListQuery(query);
     const after =
       cursor === undefined ? undefined : decodeFeatureCursor(cursor, this.isId);
@@ -179,7 +181,8 @@ export class FeatureCatalogAppModel extends FeatureCatalogReleaseOperations {
           (entitlement === undefined ||
             this.listedEntitlementLinks(row.slug, false).some(
               (link) => link.entitlement.slug === entitlement,
-            )),
+            )) &&
+          (release === undefined || this.carriesRelease(row.slug, release)),
       )
       .sort(newestFirst)
       .filter((row) => !after || comesAfter(row, after));
@@ -310,11 +313,14 @@ export class FeatureCatalogAppModel extends FeatureCatalogReleaseOperations {
    * `POST /features/{featureSlug}/change-stage`: to any other stage, with the
    * Release it came with and a note when given. One STAGE entry records it
    * and dates `stageSince`; the target is left as it is. The warnings are
-   * answered once and recorded nowhere.
+   * answered once and recorded nowhere. `zonesReadable` says whether the caller
+   * may read deployment zones, which its scopes tell the API: a warning names
+   * zones only then.
    */
   changeFeatureStage(
     slug: string,
     body: FeatureStageChange,
+    { zonesReadable = true }: { zonesReadable?: boolean } = {},
   ): FeatureStageChangeResult {
     this.begin('changeFeatureStage');
     const change = checkStageChangeBody(body);
@@ -336,6 +342,12 @@ export class FeatureCatalogAppModel extends FeatureCatalogReleaseOperations {
       release !== undefined,
       namedARelease(this.entriesOf(slug)),
       change.stage === 'ARCHIVED' ? this.grantedInstanceCount(slug) : 0,
+      {
+        carriedNow: this.carriesAnyRelease(slug),
+        carryingZones:
+          change.stage === 'ARCHIVED' ? this.carryingZones(slug) : [],
+        zonesReadable,
+      },
     );
     const at = this.tick();
     const from = row.stage;
