@@ -80,27 +80,42 @@ type FeatureStageChange struct {
 // after the move, and what the move noticed without refusing it.
 type FeatureStageChangeResult struct {
 	Feature  *Feature         `json:"feature" doc:"The Feature after the move"`
-	Warnings []FeatureWarning `json:"warnings" nullable:"false" doc:"What the move noticed without refusing it; empty when nothing. Warnings are answered once and recorded nowhere."`
+	Warnings []FeatureWarning `json:"warnings" nullable:"false" doc:"What the move noticed without refusing it; empty when nothing. Warnings are answered once and recorded nowhere. A warning names deployment zones only to a caller that holds read:deployment_zones."`
 }
 
 // Warning codes. The set is open: clients must tolerate a code they do not
-// know, and later steps add codes and members.
+// know, so that codes and members can be added.
 const (
-	// WarningGAWithoutCarrier: the Feature moved to GA, and neither this move
-	// nor any earlier one names the Release it came with.
+	// WarningGAWithoutCarrier: the Feature moved to GA, no Release is named as
+	// carrying it, and neither this move nor any earlier one names the Release
+	// it came with.
 	WarningGAWithoutCarrier = "GA_WITHOUT_CARRIER"
 	// WarningArchivedWithGrantedInstances: the Feature moved to ARCHIVED while
 	// Instances are still granted an entitlement it is linked to.
 	WarningArchivedWithGrantedInstances = "ARCHIVED_WITH_GRANTED_INSTANCES"
+	// WarningArchivedWithCarryingZones: the Feature moved to ARCHIVED while
+	// deployment zones currently run a Release named as carrying it.
+	WarningArchivedWithCarryingZones = "ARCHIVED_WITH_CARRYING_ZONES"
 )
 
 // FeatureWarning is something a change of stage noticed without refusing
-// it. Members later steps add (the Zones) are optional, so the shape only
+// it. A member that goes with some codes only is optional, so the shape only
 // grows.
 type FeatureWarning struct {
-	Code          string `json:"code" example:"GA_WITHOUT_CARRIER" doc:"What was noticed. An open set: clients must tolerate a code they do not know. GA_WITHOUT_CARRIER: the Feature moved to GA, and no change of its stage, this one or an earlier one, names the Release it came with (releaseSlug), so nothing records where it is carried. It is avoided by naming the Release with the move to GA; recording where a Feature is carried after the move arrives with a later step of the feature catalogue. ARCHIVED_WITH_GRANTED_INSTANCES: the Feature moved to ARCHIVED, and Instances of the organization are still granted an entitlement it is linked to (instanceCount says how many)."`
-	Message       string `json:"message" example:"Nothing records where this Feature is carried: no change of its stage names the Release it came with." doc:"The same, as an English sentence"`
+	Code          string `json:"code" example:"GA_WITHOUT_CARRIER" doc:"What was noticed. An open set: clients must tolerate a code they do not know. GA_WITHOUT_CARRIER: the Feature moved to GA, no Release is named as carrying it (an entry that has ended does not count), and no change of its stage, this one or an earlier one, names the Release it came with (releaseSlug), so nothing records where it is carried. It is avoided by naming the Release with the move to GA, or by naming beforehand a Release that carries the Feature with linkFeatureToRelease. ARCHIVED_WITH_GRANTED_INSTANCES: the Feature moved to ARCHIVED, and Instances of the organization are still granted an entitlement it is linked to (instanceCount says how many). ARCHIVED_WITH_CARRYING_ZONES: the Feature moved to ARCHIVED, and deployment zones of the organization currently run a Release named as carrying it (zoneCount says how many; zones says which ones, only to a caller that holds read:deployment_zones)."`
+	Message       string `json:"message" example:"Nothing records where this Feature is carried: no Release is named for it, and no change of its stage names the Release it came with." doc:"The same, as an English sentence"`
 	InstanceCount *int   `json:"instanceCount,omitempty" minimum:"1" example:"12" doc:"With ARCHIVED_WITH_GRANTED_INSTANCES: how many Instances are granted at least one of the entitlements the Feature is linked to, each counted once. An Instance is granted a BOOLEAN entitlement that is true, a NUMBER one that leaves something to use (unlimited, a limit above zero, or a limit of zero with an overage allowed), or a CONFIG one that is set, by its licence, an add-on or an exception in force; its usage, its licence's term and its status are not read."`
+	// The two members of ARCHIVED_WITH_CARRYING_ZONES. Zones is an array or
+	// absent, never null: it is left out for a caller that may not read
+	// deployment zones, and ZoneCount says the same to everyone.
+	ZoneCount *int                 `json:"zoneCount,omitempty" minimum:"1" example:"2" doc:"With ARCHIVED_WITH_CARRYING_ZONES: how many deployment zones, of any type, currently run a Release named as carrying the Feature. The current Release of a zone is the last one deployed to it."`
+	Zones     []FeatureWarningZone `json:"zones,omitempty" nullable:"false" doc:"With ARCHIVED_WITH_CARRYING_ZONES: all of these zones, by name. Absent when the caller cannot read deployment zones (read:deployment_zones)."`
+}
+
+// FeatureWarningZone is a deployment zone a warning names.
+type FeatureWarningZone struct {
+	Slug string `json:"slug" example:"eu-production" doc:"The deployment zone's slug"`
+	Name string `json:"name" example:"EU production" doc:"The deployment zone's name"`
 }
 
 // HistoryKind is the kind of fact a history entry records.

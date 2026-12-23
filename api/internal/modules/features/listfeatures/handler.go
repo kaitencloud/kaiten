@@ -17,12 +17,14 @@ const operation = "ListFeatures"
 
 // Filter narrows the list: the Features at any of Stages, every stage when
 // it is empty, that carry every one of Tags, and, when set, have a live link
-// to the feature flag Flag and to the entitlement Entitlement, each a slug.
+// to the feature flag Flag, to the entitlement Entitlement and to the Release
+// Release, each a slug.
 type Filter struct {
 	Stages      []string
 	Tags        []string
 	Flag        string
 	Entitlement string
+	Release     string
 }
 
 type UseCase struct{ deps catalogue.Deps }
@@ -56,7 +58,7 @@ func (u *UseCase) Execute(ctx context.Context, filter Filter, cursor string, lim
 	}
 	rows, err := u.deps.Queries(ctx).ListFeatures(ctx, db.ListFeaturesParams{
 		OrganizationID: user.OrganizationID, Stages: stages, Tags: tags,
-		FlagSlug: optional(filter.Flag), EntitlementSlug: optional(filter.Entitlement),
+		FlagSlug: optional(filter.Flag), EntitlementSlug: optional(filter.Entitlement), ReleaseSlug: optional(filter.Release),
 		CursorAt: page.CursorAt, CursorID: page.CursorID, RowLimit: page.RowLimit,
 	})
 	if err != nil {

@@ -47,12 +47,12 @@ func requireRecordedNowhere(t *testing.T, slug string, mark outboxMark) {
 	added := featureEventsSince(t, mark)
 	require.NotEmpty(t, added)
 	for _, event := range added {
-		for _, word := range []string{schema.WarningArchivedWithGrantedInstances, "instanceCount", "warnings"} {
+		for _, word := range []string{schema.WarningArchivedWithGrantedInstances, schema.WarningArchivedWithCarryingZones, "instanceCount", "zoneCount", "warnings"} {
 			require.NotContains(t, string(event.Data), word, "the event of %s", event.EventName)
 		}
 	}
 	raw := string(answer(t, call(t, http.MethodGet, "/features/"+slug+"/history?limit=200", nil), http.StatusOK))
-	for _, word := range []string{schema.WarningArchivedWithGrantedInstances, "instanceCount", "warning"} {
+	for _, word := range []string{schema.WarningArchivedWithGrantedInstances, schema.WarningArchivedWithCarryingZones, "instanceCount", "zoneCount", "warning"} {
 		require.NotContains(t, raw, word, "the history of %s", slug)
 	}
 }
