@@ -106,6 +106,10 @@ export class ObjectFeatureLinkDriver extends LinkedFeaturesCardDriver {
   async chooseFeature(search: string, option: string | RegExp) {
     await this.featureField().click();
     await this.searchField().fill(search);
+    // The option moves up as the search leaves others out: a click before that would miss it.
+    await expect(
+      this.page.getByRole('option').filter({ hasNotText: search }),
+    ).toHaveCount(0);
     await this.page.getByRole('option', { name: option }).click();
   }
 

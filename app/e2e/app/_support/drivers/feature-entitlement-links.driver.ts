@@ -178,6 +178,10 @@ export class FeatureEntitlementLinksDriver {
   async chooseEntitlement(search: string, option: string | RegExp) {
     await this.entitlementField().click();
     await this.page.getByPlaceholder(this.words.searchPlaceholder).fill(search);
+    // The option moves up as the search leaves others out: a click before that would miss it.
+    await expect(
+      this.page.getByRole('option').filter({ hasNotText: search }),
+    ).toHaveCount(0);
     await this.page.getByRole('option', { name: option }).click();
   }
 
