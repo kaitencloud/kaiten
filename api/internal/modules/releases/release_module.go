@@ -3,6 +3,7 @@ package releases
 import (
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/services"
 	"github.com/kaitencloud/kaiten/api/internal/modules/components/releaselink"
+	featurelinks "github.com/kaitencloud/kaiten/api/internal/modules/features/links"
 	"github.com/kaitencloud/kaiten/api/internal/modules/releases/createrelease"
 	"github.com/kaitencloud/kaiten/api/internal/modules/releases/deleterelease"
 	"github.com/kaitencloud/kaiten/api/internal/modules/releases/getrelease"
@@ -32,6 +33,9 @@ func NewUseCases(svc services.Container) *UseCases {
 			UserProvider:  svc.UserProvider,
 			Uof:           svc.Uof,
 			UsageReporter: svc.UsageReporter,
+			// A Feature's entry naming the Release ends with it, in the
+			// deletion's own transaction.
+			Links: featurelinks.New(featurelinks.Deps{UserProvider: svc.UserProvider, Uof: svc.Uof}),
 		}),
 		GetRelease: getrelease.NewUseCase(getrelease.Deps{
 			UserProvider:  svc.UserProvider,

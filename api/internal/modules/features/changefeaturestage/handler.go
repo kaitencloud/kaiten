@@ -34,6 +34,10 @@ func NewUseCase(deps catalogue.Deps) *UseCase {
 // the current one is accepted: no move is refused for a business reason,
 // and the target is never cleared by one.
 //
+// A move that names a Release locks the Release before the Feature, the order
+// of every write that names one, because the Release's deletion locks it first
+// and the Features that name it after.
+//
 // The move is one STAGE entry, carrying the Release it came with, as a copy
 // that outlives the Release, and the note. stage_since takes the entry's
 // instant, and FEATURE_STAGE_CHANGED carries the Feature after and the
@@ -55,6 +59,16 @@ func (u *UseCase) Execute(ctx context.Context, slug string, command *Command) (*
 	var result *schema.FeatureStageChangeResult
 	err = u.deps.Uof.Transact(ctx, func(ctx context.Context) error {
 		q := u.deps.Queries(ctx)
+		var release *catalogue.Release
+		if command.ReleaseSlug != nil {
+			found, ok, err := catalogue.LockRelease(ctx, q, user.OrganizationID, *command.ReleaseSlug)
+			if err != nil {
+				return err
+			}
+			if ok {
+				release = &found
+			}
+		}
 		locked, err := catalogue.Lock(ctx, q, user.OrganizationID, slug, operation)
 		if err != nil {
 			return err
@@ -63,16 +77,11 @@ func (u *UseCase) Execute(ctx context.Context, slug string, command *Command) (*
 		if from == command.Stage {
 			return apierrors.Conflict(operation+".AlreadyInStage", fmt.Sprintf("Feature %q is already %s", slug, from))
 		}
-		var release *catalogue.Release
-		if command.ReleaseSlug != nil {
-			found, ok, err := catalogue.FindRelease(ctx, q, user.OrganizationID, *command.ReleaseSlug)
-			if err != nil {
-				return err
-			}
-			if !ok {
-				return releaseNotFound(*command.ReleaseSlug)
-			}
-			release = &found
+		// Checked after the Feature's lock and its stage, so that an unknown
+		// Feature, then a stage it is at already, are the answers before an
+		// unknown Release.
+		if command.ReleaseSlug != nil && release == nil {
+			return releaseNotFound(*command.ReleaseSlug)
 		}
 		facts := catalogue.StageFacts{NamesRelease: release != nil}
 		if command.Stage == schema.GA && release == nil {

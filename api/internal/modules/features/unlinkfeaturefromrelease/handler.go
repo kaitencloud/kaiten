@@ -26,9 +26,11 @@ func NewUseCase(deps catalogue.Deps) *UseCase {
 }
 
 // Execute ends the live link of a Feature and a Release, under the Release's
-// lock and then the Feature's, the order of every write that names something.
-// The link keeps the Release's slug and version; its UNLINKED entry carries
-// them, and FEATURE_CARRIED_CHANGED announces it, all dated by one instant.
+// lock and then the Feature's: the order of every write that names a Release,
+// because its deletion locks the Release first and the Features that name it
+// after. The link keeps the Release's slug and version; its UNLINKED entry
+// carries them, and FEATURE_CARRIED_CHANGED announces it, all dated by one
+// instant.
 func (u *UseCase) Execute(ctx context.Context, slug, releaseSlug string) error {
 	user, err := u.deps.Caller(ctx)
 	if err != nil {

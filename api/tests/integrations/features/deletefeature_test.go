@@ -64,6 +64,12 @@ func TestDeleteFeature(t *testing.T) {
 		requireEvents(t, featureEventsSince(t, mark), events.FeatureDeleted)
 		require.Equal(t, release, storedRelease(t, "v2-4-0"), "the Releases are untouched")
 		require.Equal(t, other, storedRelease(t, "v2-5-0"))
+
+		// Nothing of the Feature is left to hold them: both can be deleted,
+		// and neither deletion says anything of a Feature.
+		require.Equal(t, http.StatusNoContent, deleteRelease(t, "v2-4-0").StatusCode)
+		require.Equal(t, http.StatusNoContent, deleteRelease(t, "v2-5-0").StatusCode)
+		requireEvents(t, featureEventsSince(t, mark), events.FeatureDeleted)
 	})
 
 	t.Run("AFeatureThatLeftPlanned_IsRefused", func(t *testing.T) {

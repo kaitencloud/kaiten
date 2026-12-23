@@ -194,6 +194,11 @@ func TestChangeFeatureStage(t *testing.T) {
 		requireProblem(t, call(t, http.MethodPost, "/features/csv-export/change-stage",
 			schema.FeatureStageChange{Stage: schema.Planned, ReleaseSlug: ptr.To("v2-4-0"), Note: ptr.To("Again")}),
 			http.StatusConflict, "ChangeFeatureStage.AlreadyInStage")
+		// The stage it is at already is answered before a Release it names
+		// that does not exist.
+		requireProblem(t, call(t, http.MethodPost, "/features/csv-export/change-stage",
+			schema.FeatureStageChange{Stage: schema.Planned, ReleaseSlug: ptr.To("v9-9-9")}),
+			http.StatusConflict, "ChangeFeatureStage.AlreadyInStage")
 
 		require.Equal(t, row, featureRow(t, testDb.DefaultData.OrganizationID, "csv-export"))
 		require.Len(t, history(t, "csv-export"), 1)

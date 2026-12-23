@@ -219,34 +219,6 @@ func (q *Queries) GetFeature(ctx context.Context, arg GetFeatureParams) (GetFeat
 	return i, err
 }
 
-const getReleaseForStage = `-- name: GetReleaseForStage :one
-SELECT r.id, r.slug, r.version
-FROM release r
-WHERE r.organization_id = $1
-  AND r.slug = $2
-`
-
-type GetReleaseForStageParams struct {
-	OrganizationID uuid.UUID `json:"organization_id"`
-	Slug           string    `json:"slug"`
-}
-
-type GetReleaseForStageRow struct {
-	ID      uuid.UUID `json:"id"`
-	Slug    string    `json:"slug"`
-	Version string    `json:"version"`
-}
-
-// The Release a change of stage names, in the caller's organization. The
-// release table belongs to the releases module: this reads the three columns
-// a STAGE entry copies, and nothing else.
-func (q *Queries) GetReleaseForStage(ctx context.Context, arg GetReleaseForStageParams) (GetReleaseForStageRow, error) {
-	row := q.db.QueryRow(ctx, getReleaseForStage, arg.OrganizationID, arg.Slug)
-	var i GetReleaseForStageRow
-	err := row.Scan(&i.ID, &i.Slug, &i.Version)
-	return i, err
-}
-
 const listFeatures = `-- name: ListFeatures :many
 SELECT f.id, f.organization_id, f.slug, f.name, f.description, f.stage, f.stage_since, f.target_stage, f.target_period_unit, f.target_period_start, f.tags, f.created_at, f.created_by_id, f.updated_at, f.updated_by_id,
        (NOT EXISTS (SELECT 1
@@ -372,11 +344,13 @@ type LockFeatureParams struct {
 	Slug           string    `json:"slug"`
 }
 
-// Every write of a Feature, and of its history, takes this first, so one
-// Feature's writes run one after the other and its history entries draw their
-// seq in the order they are written. NO KEY UPDATE, the mode the writes'
-// UPDATEs take anyway: no key column changes, so the foreign-key checks of the
-// rows that reference the Feature are not blocked.
+// The lock of a write that keeps the Feature, taken before any write to its
+// rows, so one Feature's writes run one after the other and its history entries
+// draw their seq in the order they are written. A write that names a feature
+// flag, an entitlement or a Release locks that first and the Feature after it,
+// the order the deletion of each follows too. NO KEY UPDATE, the mode the
+// writes' UPDATEs take anyway: no key column changes, so the foreign-key checks
+// of the rows that reference the Feature are not blocked.
 func (q *Queries) LockFeature(ctx context.Context, arg LockFeatureParams) (Feature, error) {
 	row := q.db.QueryRow(ctx, lockFeature, arg.OrganizationID, arg.Slug)
 	var i Feature

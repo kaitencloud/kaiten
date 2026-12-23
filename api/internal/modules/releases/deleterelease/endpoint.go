@@ -29,7 +29,7 @@ func RegisterEndpoint(api huma.API, app Deleter) {
 		Method:      http.MethodDelete,
 		Path:        "/releases/{releaseSlug}",
 		Summary:     "Delete a release",
-		Description: "Delete a release by their slug. Since a release is immutable, this plus a fresh create is the only way to change one -- and it discards the deployment history recorded against the old release. A release still deployed to a zone cannot be deleted (409).",
+		Description: "Delete a release by their slug. Since a release is immutable, this plus a fresh create is the only way to change one -- and it discards the deployment history recorded against the old release. A release still deployed to a zone cannot be deleted (409). A Feature the release is named for never prevents the deletion: the entry ends in the same transaction, keeping the release's slug and version, the Feature's history records that the release was deleted while named, and FEATURE_CARRIED_CHANGED is published once per Feature. A refused deletion leaves the entries as they were.",
 		Tags:        []string{"releases"},
 		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusInternalServerError},
 	}, RequiredScope, func(ctx context.Context, request *Request) (*struct{}, error) {

@@ -354,3 +354,30 @@ func (q *Queries) GetReleases(ctx context.Context, arg GetReleasesParams) ([]Get
 	}
 	return items, nil
 }
+
+const lockReleaseForDelete = `-- name: LockReleaseForDelete :one
+SELECT r.id
+FROM release r
+WHERE r.slug = $1
+  AND r.organization_id = $2
+FOR UPDATE
+`
+
+type LockReleaseForDeleteParams struct {
+	Slug           string    `json:"slug"`
+	OrganizationID uuid.UUID `json:"organization_id"`
+}
+
+// The Release's row, locked before anything else of its deletion: the Features
+// that name it are locked after it, the order every write that names a Release
+// follows too (it takes the Release's row with a key share first), so the two
+// can never wait for each other. Such a write in flight holds the row already:
+// the deletion waits for it and then sees what it wrote. The id is read from the
+// release table alone: a lock on a join with the author would take their row
+// too.
+func (q *Queries) LockReleaseForDelete(ctx context.Context, arg LockReleaseForDeleteParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockReleaseForDelete, arg.Slug, arg.OrganizationID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
