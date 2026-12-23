@@ -515,8 +515,11 @@ describe('the Features of the dev world', () => {
 
     expect(list.hasMore).toBe(false);
     expect(list.items).toHaveLength(12);
+    // Newest first: archived, then the Release deleted while named and named, then its stages.
     expect(history.items.map(({ kind }) => kind)).toEqual([
       'STAGE',
+      'CARRIED',
+      'CARRIED',
       'STAGE',
       'STAGE',
       'STAGE',

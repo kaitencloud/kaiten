@@ -667,7 +667,7 @@ test.describe('the timeline of a Feature', () => {
     await expect(deleted.getByRole('link')).toHaveCount(0);
   });
 
-  test('draws an entry of a kind nothing records yet as a date and an author, with no sentence', async ({
+  test('draws an entry of a Release named as carrying a Feature as a date and an author, with no sentence', async ({
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);

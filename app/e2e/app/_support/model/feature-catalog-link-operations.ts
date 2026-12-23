@@ -309,7 +309,7 @@ export abstract class FeatureCatalogLinkOperations extends FeatureCatalogLinkSto
   }
 
   /** The order the Features are locked in when a deletion ends several links: their ids. */
-  private orderOf(left: string, right: string) {
+  protected orderOf(left: string, right: string) {
     const ids = [left, right].map((slug) => this.find(slug)?.id ?? slug);
 
     return (ids[0] ?? '') < (ids[1] ?? '')

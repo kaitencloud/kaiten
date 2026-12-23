@@ -1,8 +1,10 @@
 export {
   useLinkFeatureEntitlement,
   useLinkFeatureFlag,
+  useLinkFeatureRelease,
   useUnlinkFeatureEntitlement,
   useUnlinkFeatureFlag,
+  useUnlinkFeatureRelease,
 } from './use-feature-links';
 export { useFeaturePeriodFormatter } from './use-feature-period-formatter';
 export { useFeaturesToLink } from './use-features-to-link';

@@ -5,6 +5,7 @@ import type {
   FeatureFlag,
   FeatureFlagLink,
   FeatureHistoryEntry,
+  FeatureReleaseLink,
   FeatureTarget,
   User,
 } from '@/api-client';
@@ -21,15 +22,18 @@ export type FeatureCatalogOperation =
   | 'getFeature'
   | 'linkFeatureToEntitlement'
   | 'linkFeatureToFlag'
+  | 'linkFeatureToRelease'
   | 'listFeatureHistory'
   | 'listFeatureLinkedEntitlements'
   | 'listFeatureLinkedFlags'
+  | 'listFeatureLinkedReleases'
   | 'listFeatures'
   | 'unlinkFeatureFromEntitlement'
   | 'unlinkFeatureFromFlag'
+  | 'unlinkFeatureFromRelease'
   | 'updateFeature';
 
-/** A Release the model knows: what a change of stage may name, and what an entry copies of it. */
+/** A Release the model knows: what a change of stage or a link may name, and what an entry copies of it. */
 export type FeatureCatalogRelease = {
   id: string;
   slug: string;
@@ -141,6 +145,12 @@ export type FeatureCatalogSeed = {
    * none has the entries its creation would have written.
    */
   history?: Record<string, FeatureHistoryEntry[]>;
+  /**
+   * The Releases named as carrying each Feature, by slug, as `entitlementLinks`: the live entries
+   * and the ended ones, each with the history entry that made it and, once it ended, the one that
+   * ended it.
+   */
+  releaseLinks?: Record<string, FeatureReleaseLink[]>;
   releases?: FeatureCatalogRelease[];
   /** Who a write is recorded under. */
   user?: User;
@@ -160,6 +170,7 @@ export type SerializedFeatureCatalogAppModel = {
   grantedInstances?: Record<string, string[]>;
   history: Record<string, FeatureHistoryEntry[]>;
   pendingErrors: Array<[FeatureCatalogOperation, number]>;
+  releaseLinks?: Record<string, FeatureReleaseLink[]>;
   releases: FeatureCatalogRelease[];
   sequence: number;
   user: User;

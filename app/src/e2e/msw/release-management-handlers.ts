@@ -22,9 +22,15 @@ import {
 } from './handler-factory';
 import { noop, type PersistMswState } from './persistence';
 
+/** What a deletion of a release tells the rest of the world, once it was accepted. */
+type ReleaseHooks = {
+  onDeleted?: (release: { id: string; slug: string; version: string }) => void;
+};
+
 export const releaseManagementHandlers = (
   model: ReleaseManagementAppModel,
   persist: PersistMswState = noop,
+  { onDeleted }: ReleaseHooks = {},
 ) => [
   graphqlOperationHandler({
     GetReleaseManagementOverview: () =>
@@ -85,7 +91,10 @@ export const releaseManagementHandlers = (
   ),
   handleDeleteRelease(
     withErrorHandling('Unexpected release mock error', ({ params }) => {
-      model.deleteRelease(params.releaseSlug);
+      // The hook runs only once a deletion was accepted, so that a refused one (a release that
+      // was deployed) leaves what named it.
+      const { id, version } = model.deleteRelease(params.releaseSlug);
+      onDeleted?.({ id, slug: params.releaseSlug, version });
       persist();
       return new HttpResponse(null, { status: 204 });
     }),

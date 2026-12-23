@@ -158,7 +158,7 @@ test.describe('the switches of the ended links, in the address', () => {
     await page.setViewportSize({ height: 500, width: 1280 });
     const reads = recordWrites(page, HISTORY_READS, ['GET']);
     const drivers = await openAt(page);
-    await drivers.features.expectEntryCount(11);
+    await drivers.features.expectEntryCount(17);
     await drivers.entitlements.showEndedSwitch().scrollIntoViewIfNeeded();
     const region = page.getByRole('region', { name: IMPORT.name });
     const scrolled = () => region.evaluate((element) => element.scrollTop);

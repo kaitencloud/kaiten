@@ -2,6 +2,7 @@ import type {
   FeatureEntitlementLink,
   FeatureFlagLink,
   FeatureHistoryEntry,
+  FeatureReleaseLink,
 } from '@/api-client';
 import { BillingProblem } from './billing-problem';
 import { normalizeLinks } from './feature-catalog-link-seed';
@@ -9,6 +10,7 @@ import { clone, listedLinks, quoted } from './feature-catalog-rules';
 import { FeatureCatalogStore } from './feature-catalog-store';
 import type {
   EntitlementSource,
+  FeatureCatalogRelease,
   FeatureCatalogSeed,
   FeatureFlagRole,
   FlagSource,
@@ -21,13 +23,13 @@ import type {
 type NamedObject = { id: string | null; name: string; slug: string };
 
 /**
- * What the model holds of the Features' links to feature flags and to
- * entitlements, as the database holds it: the links of each Feature (live and
+ * What the model holds of the Features' links to feature flags, to entitlements
+ * and to Releases, as the database holds it: the links of each Feature (live and
  * ended, the ended kept with the copy of what they named), and the objects a
- * link may name. Those are the organization's, which the models of the flags
- * and of the entitlements serve when the page serves them too, and otherwise
- * the model's own. A live link shows the object as it is now, an ended one as
- * it was when the link ended.
+ * link may name. Those are the organization's, which the models of the flags,
+ * of the entitlements and of the Releases serve when the page serves them too,
+ * and otherwise the model's own. A live link shows the object as it is now, an
+ * ended one as it was when the link ended.
  */
 export abstract class FeatureCatalogLinkStore extends FeatureCatalogStore {
   protected aiDisabled: boolean;
@@ -36,6 +38,7 @@ export abstract class FeatureCatalogLinkStore extends FeatureCatalogStore {
   protected flagLinks: Record<string, FeatureFlagLink[]>;
   protected flags: LinkableFlag[];
   protected grantedInstances: Record<string, string[]>;
+  protected releaseLinks: Record<string, FeatureReleaseLink[]>;
   private aiSource: (() => boolean) | undefined;
   private entitlementSource: EntitlementSource | undefined;
   private flagSource: FlagSource | undefined;
@@ -51,10 +54,12 @@ export abstract class FeatureCatalogLinkStore extends FeatureCatalogStore {
     this.flagLinks = links.flagLinks;
     this.flags = links.flags;
     this.grantedInstances = links.grantedInstances;
+    this.releaseLinks = links.releaseLinks;
     this.issuedLinkIds = new Set(
       [
         ...Object.values(links.flagLinks),
         ...Object.values(links.entitlementLinks),
+        ...Object.values(links.releaseLinks),
       ].flatMap((own) => own.map(({ id }) => id)),
     );
   }
@@ -108,6 +113,12 @@ export abstract class FeatureCatalogLinkStore extends FeatureCatalogStore {
           this.listedFlagLinks(slug, true),
         ]),
       ),
+      releaseLinks: Object.fromEntries(
+        Object.keys(this.releaseLinks).map((slug) => [
+          slug,
+          this.listedReleaseLinks(slug, true),
+        ]),
+      ),
     };
   }
 
@@ -116,6 +127,7 @@ export abstract class FeatureCatalogLinkStore extends FeatureCatalogStore {
     super.remove(row);
     delete this.flagLinks[row.slug];
     delete this.entitlementLinks[row.slug];
+    delete this.releaseLinks[row.slug];
   }
 
   protected aiIsOff(): boolean {
@@ -193,6 +205,14 @@ export abstract class FeatureCatalogLinkStore extends FeatureCatalogStore {
     return this.entitlementLinks[slug] ?? [];
   }
 
+  protected releaseLinksOf(slug: string): readonly FeatureReleaseLink[] {
+    return this.releaseLinks[slug] ?? [];
+  }
+
+  protected addReleaseLink(slug: string, link: FeatureReleaseLink) {
+    (this.releaseLinks[slug] ??= []).push(link);
+  }
+
   protected addFlagLink(slug: string, link: FeatureFlagLink) {
     (this.flagLinks[slug] ??= []).push(link);
   }
@@ -254,6 +274,24 @@ export abstract class FeatureCatalogLinkStore extends FeatureCatalogStore {
     return copy;
   }
 
+  /** A link as it is served: while it is live its Release is the Release as it is now. */
+  protected presentReleaseLink(link: FeatureReleaseLink): FeatureReleaseLink {
+    const copy = clone(link);
+    const release =
+      copy.endedAt === null
+        ? this.knownReleases().find(({ id }) => id === copy.release.id)
+        : undefined;
+    if (release) {
+      copy.release = {
+        id: release.id,
+        slug: release.slug,
+        version: release.version,
+      };
+    }
+
+    return copy;
+  }
+
   /** The links of a Feature to flags in the order they are listed in, presented. */
   protected listedFlagLinks(
     slug: string,
@@ -273,6 +311,15 @@ export abstract class FeatureCatalogLinkStore extends FeatureCatalogStore {
     );
   }
 
+  protected listedReleaseLinks(
+    slug: string,
+    includeEnded: boolean,
+  ): FeatureReleaseLink[] {
+    return listedLinks(this.releaseLinks[slug] ?? [], includeEnded).map(
+      (link) => this.presentReleaseLink(link),
+    );
+  }
+
   /** How many Instances are granted at least one entitlement the Feature is live linked to. */
   protected grantedInstanceCount(slug: string): number {
     const granted = new Set(
@@ -287,7 +334,7 @@ export abstract class FeatureCatalogLinkStore extends FeatureCatalogStore {
   }
 
   /** A link that is new: the id is its own, whatever ids the world has held. */
-  protected linkId(kind: 'entitlement' | 'flag'): string {
+  protected linkId(kind: 'entitlement' | 'flag' | 'release'): string {
     for (;;) {
       this.linkCounter += 1;
       const id = `feature-${kind}-link-${this.linkCounter}`;
@@ -345,6 +392,32 @@ export abstract class FeatureCatalogLinkStore extends FeatureCatalogStore {
       },
       id: this.entryId(),
       kind: 'ENTITLEMENT_LINK',
+      occurredAt: at,
+    });
+  }
+
+  /**
+   * Records a fact about a Release named as carrying the Feature. The entry
+   * copies the slug and the version the Release has at that instant.
+   */
+  protected recordCarried(
+    slug: string,
+    action: NonNullable<FeatureHistoryEntry['carried']>['action'],
+    release: FeatureCatalogRelease,
+    at: string,
+  ) {
+    this.append(slug, {
+      by: clone(this.user),
+      carried: {
+        action,
+        release: {
+          id: release.id,
+          slug: release.slug,
+          version: release.version,
+        },
+      },
+      id: this.entryId(),
+      kind: 'CARRIED',
       occurredAt: at,
     });
   }

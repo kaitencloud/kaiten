@@ -13,12 +13,15 @@ import {
   invalidateEntitlementLink,
   invalidateFeatureLinkedEntitlements,
   invalidateFeatureLinkedFlags,
+  invalidateFeatureLinkedReleases,
   invalidateFeaturesLinkedTo,
   invalidateFlagLink,
+  invalidateReleaseLink,
 } from '../feature-link-invalidation';
 import {
   featureLinkedEntitlementsQueryOptions,
   featureLinkedFlagsQueryOptions,
+  featureLinkedReleasesQueryOptions,
 } from '../feature-link-query-options';
 
 // What a screen of the links holds in the cache: the links of two Features, with and without the
@@ -49,6 +52,9 @@ function filledClient() {
       path: { featureSlug: 'pdf-export' },
       query: { limit: 50 },
     }),
+    otherReleases: featureLinkedReleasesQueryOptions('pdf-export').queryKey,
+    releases: featureLinkedReleasesQueryOptions('csv-export').queryKey,
+    releasesEnded: featureLinkedReleasesQueryOptions('csv-export', true).queryKey,
   };
   for (const key of Object.values(keys)) {
     client.setQueryData(key, { hasMore: false, items: [] });
@@ -97,7 +103,25 @@ describe('after a write to a link of a Feature to an entitlement', () => {
   });
 });
 
+describe('after a Release is named for a Feature, or withdrawn', () => {
+  it('marks stale the Releases of the Feature with the ended entries and without, and its history, and nothing else', async () => {
+    const { client, keys } = filledClient();
+
+    await invalidateReleaseLink(client, 'csv-export');
+
+    // No list of Features is narrowed by a Release, and the Feature shows nothing of them.
+    expect(staleKeys(client, keys)).toEqual(['history', 'releases', 'releasesEnded']);
+  });
+});
+
 describe('the parts of it', () => {
+  it('reaches the Releases of one Feature, and not those of another', async () => {
+    const { client, keys } = filledClient();
+
+    await invalidateFeatureLinkedReleases(client, 'csv-export');
+    expect(staleKeys(client, keys)).toEqual(['releases', 'releasesEnded']);
+  });
+
   it('reaches the links of one Feature to flags, and not those of another', async () => {
     const { client, keys } = filledClient();
 

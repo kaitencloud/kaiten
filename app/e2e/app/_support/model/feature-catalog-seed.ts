@@ -118,6 +118,24 @@ type Replayed =
       target: FeatureTarget | null;
     };
 
+/** Whether an entry names a Release by an id the model does not know under that slug and version. */
+function namesUnknownRelease(
+  entry: FeatureHistoryEntry,
+  releases: readonly FeatureCatalogRelease[],
+): boolean {
+  const release = entry.stage?.release ?? entry.carried?.release;
+  if (!release?.id) {
+    return false;
+  }
+
+  return !releases.some(
+    (known) =>
+      known.id === release.id &&
+      known.slug === release.slug &&
+      known.version === release.version,
+  );
+}
+
 /**
  * What a history leaves a Feature at, written as the API writes it: each
  * change of stage leaves the stage the Feature is at and enters another,
@@ -133,6 +151,9 @@ function replay(
   let target: FeatureTarget | null = null;
   for (const entry of entries) {
     const at = `its entry ${entry.id}`;
+    if (namesUnknownRelease(entry, releases)) {
+      return { problem: `${at} names a Release the model does not know` };
+    }
     if (entry.kind === 'STAGE') {
       const move = entry.stage;
       if (!move) {
@@ -142,17 +163,6 @@ function replay(
         return {
           problem: `${at} moves it from ${move.from} to ${move.to}, but it was ${stage}`,
         };
-      }
-      const release = move.release;
-      if (release?.id) {
-        const known = releases.find((candidate) => candidate.id === release.id);
-        if (
-          !known ||
-          known.slug !== release.slug ||
-          known.version !== release.version
-        ) {
-          return { problem: `${at} names a Release the model does not know` };
-        }
       }
       stage = move.to;
       stageSince = entry.occurredAt;

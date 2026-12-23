@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import {
   listFeatureLinkedEntitlementsQueryKey,
   listFeatureLinkedFlagsQueryKey,
+  listFeatureLinkedReleasesQueryKey,
   listFeaturesQueryKey,
 } from '@/api-client/@tanstack/react-query.gen';
 import { invalidateFeatureHistory } from './feature-query-invalidation';
@@ -26,6 +27,16 @@ export async function invalidateFeatureLinkedEntitlements(
 ) {
   await queryClient.invalidateQueries({
     queryKey: listFeatureLinkedEntitlementsQueryKey({ path: { featureSlug } }),
+  });
+}
+
+/** The same for the Releases named as carrying a Feature. */
+export async function invalidateFeatureLinkedReleases(
+  queryClient: QueryClient,
+  featureSlug: string,
+) {
+  await queryClient.invalidateQueries({
+    queryKey: listFeatureLinkedReleasesQueryKey({ path: { featureSlug } }),
   });
 }
 
@@ -73,5 +84,19 @@ export async function invalidateEntitlementLink(
     invalidateFeatureLinkedEntitlements(queryClient, featureSlug),
     invalidateFeatureHistory(queryClient, featureSlug),
     invalidateFeaturesLinkedTo(queryClient, { entitlement: entitlementSlug }),
+  ]);
+}
+
+/**
+ * After a Release was named as carrying a Feature, or withdrawn: the Releases of the Feature and
+ * its history, which has a new entry. No list of Features is narrowed by a Release.
+ */
+export async function invalidateReleaseLink(
+  queryClient: QueryClient,
+  featureSlug: string,
+) {
+  await Promise.all([
+    invalidateFeatureLinkedReleases(queryClient, featureSlug),
+    invalidateFeatureHistory(queryClient, featureSlug),
   ]);
 }

@@ -1,10 +1,12 @@
 export {
   invalidateEntitlementLink,
   invalidateFlagLink,
+  invalidateReleaseLink,
 } from './feature-link-invalidation';
 export {
   featureLinkedEntitlementsQueryOptions,
   featureLinkedFlagsQueryOptions,
+  featureLinkedReleasesQueryOptions,
 } from './feature-link-query-options';
 export {
   invalidateFeatureHistory,

@@ -7,13 +7,16 @@ import {
   handleGetFeatureFlags,
   handleLinkFeatureToEntitlement,
   handleLinkFeatureToFlag,
+  handleLinkFeatureToRelease,
   handleListFeatureHistory,
   handleListFeatureLinkedEntitlements,
   handleListEntitlements,
   handleListFeatureLinkedFlags,
+  handleListFeatureLinkedReleases,
   handleListFeatures,
   handleUnlinkFeatureFromEntitlement,
   handleUnlinkFeatureFromFlag,
+  handleUnlinkFeatureFromRelease,
   handleUpdateFeature,
 } from '@/api-client/msw.gen';
 import { OPERATION_SCOPES } from '@/lib/api/operation-scopes.gen';
@@ -68,8 +71,8 @@ function requireScope(request: Request, operation: FeatureCatalogOperation) {
 }
 
 /**
- * The thirteen operations of the Features, those of their links to flags and to entitlements
- * included, answered by their model. A refusal of
+ * The sixteen operations of the Features, those of their links to flags, to entitlements and to
+ * Releases included, answered by their model. A refusal of
  * the model is a problem document with its code, and the state is saved after
  * a write, and after a call that met a refusal a spec armed, whose countdown
  * is part of it.
@@ -283,6 +286,56 @@ export const featureCatalogHandlers = (
           model.unlinkFeatureFromEntitlement(
             params.featureSlug,
             params.entitlementSlug,
+          );
+          persist();
+
+          return new HttpResponse(null, { status: 204 });
+        },
+        persist,
+      ),
+    ),
+    handleListFeatureLinkedReleases(
+      withErrorHandling(
+        FAILED,
+        ({ params, request }) => {
+          const query = linkListQueryOf(new URL(request.url).searchParams);
+          checkLinkListQuery(query);
+          requireScope(request, 'listFeatureLinkedReleases');
+          const links = model.listFeatureLinkedReleases(
+            params.featureSlug,
+            query,
+          );
+          afterRead('listFeatureLinkedReleases');
+
+          return HttpResponse.json(links);
+        },
+        persist,
+      ),
+    ),
+    handleLinkFeatureToRelease(
+      withErrorHandling(
+        FAILED,
+        ({ params, request }) => {
+          requireScope(request, 'linkFeatureToRelease');
+          const link = model.linkFeatureToRelease(
+            params.featureSlug,
+            params.releaseSlug,
+          );
+          persist();
+
+          return HttpResponse.json(link);
+        },
+        persist,
+      ),
+    ),
+    handleUnlinkFeatureFromRelease(
+      withErrorHandling(
+        FAILED,
+        ({ params, request }) => {
+          requireScope(request, 'unlinkFeatureFromRelease');
+          model.unlinkFeatureFromRelease(
+            params.featureSlug,
+            params.releaseSlug,
           );
           persist();
 

@@ -59,9 +59,9 @@ const refusals = { next: true, first: true };
 
 // Every kind of row in the timeline, newest first: an entitlement linked and unlinked, a flag
 // linked with a role and without one, a role changed from a role to another, from none and to
-// none, a flag unlinked and one deleted, then a kind nothing records yet as its date and its
-// author, a target removed, changed, brought forward and postponed, a move with a Release that
-// was deleted and one with a Release that exists and a note, and the creation.
+// none, a flag unlinked and one deleted, then a CARRIED entry, which has no sentence yet, as its
+// date and its author, a target removed, changed, brought forward and postponed, a move with a
+// Release that was deleted and one with a Release that exists and a note, and the creation.
 export const EveryKindOfRow: Story = {
   parameters: { msw: { handlers: featureHandlers(EVERY_ROW) } },
   render: () => renderPage('single-sign-on'),

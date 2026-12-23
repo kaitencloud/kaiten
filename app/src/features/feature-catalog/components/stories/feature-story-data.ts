@@ -114,9 +114,9 @@ const SSO_SEATS = { id: 'entitlement-sso-seats', name: 'SSO seats', slug: 'sso-s
  * A Feature with a row of every kind in its timeline, oldest first as it was recorded: the
  * creation and the target set with it, a move with the Release it came with and a note, a
  * target postponed, brought forward, changed and removed, a move with a Release that was
- * deleted since, an entry of a kind nothing records yet, a flag linked with a role and without
- * one, a role changed from a role to another, from none and to none, a flag unlinked and one
- * deleted, and an entitlement linked and unlinked.
+ * deleted since, a CARRIED entry, which the timeline has no sentence for yet, a flag linked with a
+ * role and without one, a role changed from a role to another, from none and to none, a flag
+ * unlinked and one deleted, and an entitlement linked and unlinked.
  */
 export const EVERY_ROW = buildFeatureRecord({
   by: ADA,

@@ -5,6 +5,7 @@ import {
   listEntitlements,
   listFeatureLinkedEntitlements,
   listFeatureLinkedFlags,
+  listFeatureLinkedReleases,
   listFeatures,
 } from '@/api-client';
 import { handleListFeatureLinkedFlags } from '@/api-client/msw.gen';
@@ -28,6 +29,16 @@ describe('the reads of the links of a Feature, when the test declares none', () 
 
     expect(flags.data).toEqual([]);
     expect(entitlements.data).toEqual([]);
+  });
+
+  it('answer an empty list of the Releases named for a Feature', async () => {
+    const releases = await listFeatureLinkedReleases({
+      path: { featureSlug: 'csv-export' },
+      query: { includeEnded: true },
+      throwOnError: true,
+    });
+
+    expect(releases.data).toEqual([]);
   });
 
   it('answer an empty page of the Features narrowed by a flag or an entitlement', async () => {
