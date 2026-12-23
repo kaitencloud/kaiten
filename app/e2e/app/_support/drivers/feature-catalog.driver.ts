@@ -432,7 +432,7 @@ export class FeatureCatalogDriver extends FilterToolbarDriver {
     return this.timeline().getByRole('listitem');
   }
 
-  /** The entries of one kind: `created`, `moved`, `target`, `flagLink`, `entitlementLink` or `other`. */
+  /** The entries of one kind: `created`, `moved`, `target`, `flagLink`, `entitlementLink`, `releaseLink` or `other`. */
   entriesOfKind(
     kind:
       | 'created'
@@ -440,6 +440,7 @@ export class FeatureCatalogDriver extends FilterToolbarDriver {
       | 'target'
       | 'flagLink'
       | 'entitlementLink'
+      | 'releaseLink'
       | 'other',
   ): Locator {
     return this.timeline().locator(`li[data-kind="${kind}"]`);
@@ -471,8 +472,8 @@ export class FeatureCatalogDriver extends FilterToolbarDriver {
   }
 
   /**
-   * The links of an entry, to what it names: the flag or the entitlement of a link, while it
-   * exists, or the Release of a move.
+   * The links of an entry, to what it names while it exists: the flag, the entitlement or the
+   * Release of a link, or the Release of a move.
    */
   entryLinks(entry: Locator): Locator {
     return entry.getByRole('link');

@@ -125,6 +125,31 @@ const SENTENCES: Array<[ProblemCode, string, string]> = [
     'AI functionality is currently unavailable.',
     'Les fonctionnalités IA sont actuellement indisponibles.',
   ],
+  [
+    'LinkFeatureToRelease.NotFound',
+    'This feature no longer exists.',
+    'Cette fonctionnalité n’existe plus.',
+  ],
+  [
+    'LinkFeatureToRelease.ReleaseNotFound',
+    'This release no longer exists.',
+    'Cette release n’existe plus.',
+  ],
+  [
+    'UnlinkFeatureFromRelease.NotFound',
+    'This feature no longer exists.',
+    'Cette fonctionnalité n’existe plus.',
+  ],
+  [
+    'UnlinkFeatureFromRelease.ReleaseNotFound',
+    'This release no longer exists.',
+    'Cette release n’existe plus.',
+  ],
+  [
+    'UnlinkFeatureFromRelease.NotLinked',
+    'This release is no longer linked to this feature.',
+    'Cette release n’est plus liée à cette fonctionnalité.',
+  ],
 ];
 
 describe('what the console says of a refusal of a link', () => {

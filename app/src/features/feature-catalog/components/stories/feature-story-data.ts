@@ -109,14 +109,17 @@ export const LIST_FEATURES: Feature[] = [
 const NEW_LOGIN = { id: 'feature-flag-new-login', name: 'New login', slug: 'new-login' };
 const SSO_BANNER = { id: 'feature-flag-sso-banner', name: 'SSO banner', slug: 'sso-banner' };
 const SSO_SEATS = { id: 'entitlement-sso-seats', name: 'SSO seats', slug: 'sso-seats' };
+const V140 = { id: 'release-1-4-0', slug: 'release-1-4-0', version: 'v1.4.0' };
 
 /**
  * A Feature with a row of every kind in its timeline, oldest first as it was recorded: the
  * creation and the target set with it, a move with the Release it came with and a note, a
  * target postponed, brought forward, changed and removed, a move with a Release that was
- * deleted since, a CARRIED entry, which the timeline has no sentence for yet, a flag linked with a
- * role and without one, a role changed from a role to another, from none and to none, a flag
- * unlinked and one deleted, and an entitlement linked and unlinked.
+ * deleted since, a CARRIED entry that names no Release, which the timeline has no words for, a
+ * flag linked with a role and without one, a role changed from a role to another, from none and
+ * to none, a flag unlinked and one deleted, an entitlement linked and unlinked, and two Releases
+ * linked, one then unlinked and the other deleted. An entry that names a Release is dated after
+ * the Release was declared, v1.4.0 on 12 March 2026.
  */
 export const EVERY_ROW = buildFeatureRecord({
   by: ADA,
@@ -132,29 +135,29 @@ export const EVERY_ROW = buildFeatureRecord({
       target: [aimedAt('GA', '2026-Q1'), aimedAt('GA', '2026-Q2')],
     },
     {
-      at: '2026-02-02T15:30:00.000Z',
+      at: '2026-03-12T15:30:00.000Z',
       by: GRACE,
       note: 'SAML first, OIDC next.',
-      release: { id: 'release-1-4-0', slug: 'release-1-4-0', version: 'v1.4.0' },
+      release: V140,
       stage: ['ALPHA', 'BETA'],
     },
     {
-      at: '2026-02-16T09:30:00.000Z',
+      at: '2026-03-13T09:30:00.000Z',
       target: [aimedAt('GA', '2026-Q2'), aimedAt('GA', '2026-Q3')],
     },
     {
-      at: '2026-03-09T13:00:00.000Z',
+      at: '2026-03-16T13:00:00.000Z',
       target: [aimedAt('GA', '2026-Q3'), aimedAt('GA', '2026-Q2')],
     },
     {
-      at: '2026-03-12T10:00:00.000Z',
+      at: '2026-03-17T10:00:00.000Z',
       by: GRACE,
       note: 'Shipped with 1.2.0.',
       release: DELETED_RELEASE,
       stage: ['BETA', 'GA'],
     },
     {
-      at: '2026-03-16T09:00:00.000Z',
+      at: '2026-03-18T09:00:00.000Z',
       target: [aimedAt('GA', '2026-Q2'), aimedAt('BETA', '2026-Q4')],
     },
     {
@@ -210,6 +213,23 @@ export const EVERY_ROW = buildFeatureRecord({
     {
       at: '2026-03-31T10:00:00.000Z',
       entitlementLink: { action: 'UNLINKED', entitlement: SSO_SEATS },
+    },
+    {
+      at: '2026-04-01T09:00:00.000Z',
+      carried: { action: 'LINKED', release: V140 },
+    },
+    // Deleted afterwards: both entries that name it have no id.
+    {
+      at: '2026-04-01T10:00:00.000Z',
+      carried: { action: 'LINKED', release: DELETED_RELEASE },
+    },
+    {
+      at: '2026-04-02T09:00:00.000Z',
+      carried: { action: 'UNLINKED', release: V140 },
+    },
+    {
+      at: '2026-04-03T09:00:00.000Z',
+      carried: { action: 'DELETED', release: DELETED_RELEASE },
     },
   ],
   tags: ['enterprise', 'security'],

@@ -14,7 +14,10 @@ import {
 } from '@/domains/feature-catalog';
 import { flagPageSlugOf } from './feature-flag-links';
 
-/** The Release a change of stage came with, as the entry kept it. */
+/**
+ * A Release an entry names, as the entry kept it: the one a change of stage came with, or a
+ * linked one.
+ */
 export type TimelineRelease = {
   /** Whether the Release still exists, so that its page can be linked: the entry keeps the slug and the version of one that was deleted. */
   linked: boolean;
@@ -75,6 +78,7 @@ type TimelineRowKind =
       /** Where the entitlement's page is: none once the entitlement is deleted. */
       pageSlug: string | null;
     }
+  | { action: LinkChange; kind: 'releaseLink'; release: TimelineRelease }
   | { kind: 'other' };
 
 /** What one row of the timeline shows, without any wording: the screen words it. */
@@ -130,6 +134,17 @@ function targetRowOf(
   return { kind: 'other' };
 }
 
+// A Release that was deleted has no id, and no page is left to link to.
+function timelineReleaseOf({
+  id,
+  slug,
+  version,
+}: NonNullable<
+  NonNullable<FeatureHistoryEntry['stage']>['release']
+>): TimelineRelease {
+  return { linked: id !== null, slug, version };
+}
+
 function stageRowOf(
   move: NonNullable<FeatureHistoryEntry['stage']>,
 ): TimelineRowKind {
@@ -144,15 +159,7 @@ function stageRowOf(
   return {
     from,
     kind: 'moved',
-    ...(release
-      ? {
-          release: {
-            linked: release.id !== null,
-            slug: release.slug,
-            version: release.version,
-          },
-        }
-      : {}),
+    ...(release ? { release: timelineReleaseOf(release) } : {}),
     to,
   };
 }
@@ -234,6 +241,17 @@ function entitlementLinkRowOf(
   };
 }
 
+function releaseLinkRowOf(
+  action: string,
+  release: NonNullable<NonNullable<FeatureHistoryEntry['carried']>['release']>,
+): TimelineRowKind {
+  return {
+    action: linkChangeOf(action, ['linked', 'unlinked', 'deleted']),
+    kind: 'releaseLink',
+    release: timelineReleaseOf(release),
+  };
+}
+
 function rowKindOf(
   entry: FeatureHistoryEntry,
   flags: readonly FeatureFlag[] | undefined,
@@ -250,6 +268,9 @@ function rowKindOf(
   if (entry.kind === 'ENTITLEMENT_LINK' && entry.entitlementLink) {
     return entitlementLinkRowOf(entry.entitlementLink);
   }
+  if (entry.kind === 'CARRIED' && entry.carried?.release) {
+    return releaseLinkRowOf(entry.carried.action, entry.carried.release);
+  }
 
   return { kind: 'other' };
 }
@@ -261,9 +282,11 @@ function rowKindOf(
  * changed or removed, and carries both targets. A change of a link to a feature flag or to
  * an entitlement says what happened to it, the name of what it links and where its page is, for
  * which `flags`, the flags of the organization when they are read, give the slug a flag has
- * now; for a feature flag it also carries the role the link has, had, or moved from. Any other
- * kind, one this screen does not draw yet or does not know, and an entry without what its kind
- * says it holds, is a row with its date and its author and nothing the screen could word.
+ * now; for a feature flag it also carries the role the link has, had, or moved from. A change
+ * of a link to a Release says what happened to it and carries the Release. Any other kind, one
+ * this screen does not know, and an entry without what its kind says it holds (a CARRIED one
+ * that names no Release included), is a row with its date and its author and nothing the screen
+ * could word.
  */
 export function toTimelineRow(
   entry: FeatureHistoryEntry,

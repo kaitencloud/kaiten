@@ -6,6 +6,7 @@ import {
   handleListFeatureLinkedFlags,
   handleListFeatureLinkedReleases,
   handleListFeatures,
+  handleListReleases,
 } from '@/api-client/msw.gen';
 
 /**
@@ -46,7 +47,14 @@ export const emptyEntitlementsRead = () =>
   );
 
 /**
- * The six reads, for the network of the unit tests and of the stories, which a test or a story
+ * The Releases of the organization: none. The card of a Feature's Releases reads them, when the
+ * session may link one, for the Releases a new link can be made to.
+ */
+export const emptyReleasesRead = () =>
+  handleListReleases(() => HttpResponse.json({ hasMore: false, items: [] }));
+
+/**
+ * The seven reads, for the network of the unit tests and of the stories, which a test or a story
  * that declares its own answer replaces.
  */
 export const emptyFeatureLinkReads = () => [
@@ -56,4 +64,5 @@ export const emptyFeatureLinkReads = () => [
   emptyLinkedFeaturesRead(),
   emptyFlagsRead(),
   emptyEntitlementsRead(),
+  emptyReleasesRead(),
 ];

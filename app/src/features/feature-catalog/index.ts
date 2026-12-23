@@ -4,6 +4,7 @@ export {
   FeaturesPageContent,
   LinkFeatureEntitlementDialog,
   LinkFeatureFlagDialog,
+  LinkFeatureReleaseDialog,
 } from './components';
 export {
   featureQueryOptions,

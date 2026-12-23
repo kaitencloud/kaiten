@@ -43,8 +43,8 @@ const world = {
  * six stages, two that can be deleted and one that cannot though it is PLANNED,
  * one created at GA, one whose target was postponed twice and then brought
  * forward, one with twenty tags and a long name, a Release since deleted and an
- * entry of a Release named as carrying a Feature, which the timeline has no
- * sentence for yet. `FEATURES` (feature-catalog.world.ts) says which is which.
+ * entry of a Release linked to a Feature. `FEATURES` (feature-catalog.world.ts)
+ * says which is which.
  */
 export function createFeatureCatalogModel() {
   return new FeatureCatalogAppModel({

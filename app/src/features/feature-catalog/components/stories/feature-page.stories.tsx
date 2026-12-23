@@ -57,20 +57,25 @@ const entriesOf = (canvas: ReturnType<typeof within>) =>
 // story is rendered again.
 const refusals = { next: true, first: true };
 
-// Every kind of row in the timeline, newest first: an entitlement linked and unlinked, a flag
-// linked with a role and without one, a role changed from a role to another, from none and to
-// none, a flag unlinked and one deleted, then a CARRIED entry, which has no sentence yet, as its
-// date and its author, a target removed, changed, brought forward and postponed, a move with a
-// Release that was deleted and one with a Release that exists and a note, and the creation.
+// Every kind of row in the timeline, newest first: a Release linked then deleted and one linked then
+// unlinked, an entitlement linked and unlinked, a flag linked with a role and without one, a role
+// changed from a role to another, from none and to none, a flag unlinked and one deleted, then a
+// CARRIED entry that names no Release as its date and its author, a target removed, changed,
+// brought forward and postponed, a move with a Release that was deleted and one with a Release
+// that exists and a note, and the creation.
 export const EveryKindOfRow: Story = {
   parameters: { msw: { handlers: featureHandlers(EVERY_ROW) } },
   render: () => renderPage('single-sign-on'),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    await waitFor(() => expect(entriesOf(canvas)).toHaveLength(20));
+    await waitFor(() => expect(entriesOf(canvas)).toHaveLength(24));
     const kinds = entriesOf(canvas).map((entry) => entry.getAttribute('data-change') ?? entry.getAttribute('data-kind'));
     await expect(kinds).toEqual([
+      'releaseLink',
+      'releaseLink',
+      'releaseLink',
+      'releaseLink',
       'entitlementLink',
       'entitlementLink',
       'flagLink',
@@ -95,9 +100,13 @@ export const EveryKindOfRow: Story = {
     // What happened to each link, and the role it concerns, in words: the newest first.
     await expect(
       entriesOf(canvas)
-        .slice(0, 9)
+        .slice(0, 13)
         .map((entry) => entry.querySelector('p')?.textContent),
     ).toEqual([
+      'Release v1.2.0 deleted while linked',
+      'Unlinked from release v1.4.0',
+      'Linked to release v1.2.0',
+      'Linked to release v1.4.0',
       'Unlinked from entitlement SSO seats',
       'Linked to entitlement SSO seats',
       'Unlinked from feature flag SSO banner',
@@ -109,13 +118,17 @@ export const EveryKindOfRow: Story = {
       'Linked to feature flag New login as Gating',
     ]);
     // An object that exists is named by a link to its page, one that was deleted in plain text:
-    // the fourth entry is the deletion of a flag, whose name leads nowhere there.
+    // a deleted Release and a deleted flag lead nowhere.
     const links = entriesOf(canvas)
-      .slice(0, 9)
+      .slice(0, 13)
       .map((entry) =>
         within(entry).queryByRole('link')?.getAttribute('href') ?? null,
       );
     await expect(links).toEqual([
+      null,
+      '/releases/release-1-4-0',
+      null,
+      '/releases/release-1-4-0',
       '/catalog/entitlements/sso-seats',
       '/catalog/entitlements/sso-seats',
       '/feature-flags/sso-banner',
@@ -126,11 +139,14 @@ export const EveryKindOfRow: Story = {
       '/feature-flags/new-login',
       '/feature-flags/new-login',
     ]);
-    await expect(canvas.getByRole('link', { name: 'v1.4.0' })).toHaveAttribute(
-      'href',
-      '/releases/release-1-4-0',
+    // The Releases the two moves of stage came with read the same way.
+    const [deletedMove, releasedMove] = entriesOf(canvas).filter((entry) =>
+      entry.textContent?.includes('with release'),
     );
-    await expect(canvas.getByText('v1.2.0')).toBeVisible();
+    await expect(
+      within(releasedMove!).getByRole('link', { name: 'v1.4.0' }),
+    ).toHaveAttribute('href', '/releases/release-1-4-0');
+    await expect(within(deletedMove!).getByText('v1.2.0')).toBeVisible();
     await expect(canvas.queryByRole('link', { name: 'v1.2.0' })).toBeNull();
   },
 };
@@ -212,7 +228,7 @@ export const FailedHistory: Story = {
 
     await userEvent.click(within(error).getByRole('button', { name: 'Retry' }));
 
-    await waitFor(() => expect(entriesOf(canvas)).toHaveLength(20));
+    await waitFor(() => expect(entriesOf(canvas)).toHaveLength(24));
   },
 };
 

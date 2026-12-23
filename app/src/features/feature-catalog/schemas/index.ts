@@ -24,6 +24,12 @@ export {
   initialFeatureFlagLinkValues,
 } from './feature-flag-link.schema';
 export { featureFlagLinkFormOpts } from './feature-flag-link-form-options';
+export {
+  featureReleaseLinkSchema,
+  type FeatureReleaseLinkValues,
+  initialFeatureReleaseLinkValues,
+} from './feature-release-link.schema';
+export { featureReleaseLinkFormOpts } from './feature-release-link-form-options';
 export { featureFormOpts } from './feature-form-options';
 export {
   createFeatureStageChangeSchema,

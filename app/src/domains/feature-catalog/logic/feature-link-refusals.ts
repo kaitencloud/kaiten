@@ -51,16 +51,17 @@ export function linkRefusalOf(error: unknown): 'feature' | 'object' | null {
 }
 
 /*
- * The console's words for each refusal of a link: the API's sentences name a Feature, a flag and
- * an entitlement by their slugs, in quotes and in English. FLAG_LINKED_ELSEWHERE is not here: its
- * words name the Feature that has the flag, which has to be read first
- * (`useLinkRefusalSentence`). A code that is not listed, such as a failure of the API, a missing
- * scope or a refusal about a Release, which no screen names yet, is shown as any other error is.
+ * The console's words for each refusal of a link: the API's sentences name a Feature, a flag, an
+ * entitlement and a Release by their slugs, in quotes and in English. FLAG_LINKED_ELSEWHERE is not
+ * here: its words name the Feature that has the flag, which has to be read first
+ * (`useLinkRefusalSentence`). A code that is not listed, such as a failure of the API or a missing
+ * scope, is shown as any other error is.
  */
 const FEATURE_GONE_KEY = 'Features.FeatureCatalog.linkRefusals.featureGone';
 const FLAG_GONE_KEY = 'Features.FeatureCatalog.linkRefusals.flagGone';
 const ENTITLEMENT_GONE_KEY =
   'Features.FeatureCatalog.linkRefusals.entitlementGone';
+const RELEASE_GONE_KEY = 'Features.FeatureCatalog.linkRefusals.releaseGone';
 
 const REFUSAL_KEYS: ProblemCodeTable<string> = {
   'AIUsage.Disabled': 'AI.Errors.unavailable',
@@ -72,6 +73,8 @@ const REFUSAL_KEYS: ProblemCodeTable<string> = {
   'LinkFeatureToFlag.InvalidRole':
     'Features.FeatureCatalog.linkRefusals.invalidRole',
   'LinkFeatureToFlag.NotFound': FEATURE_GONE_KEY,
+  'LinkFeatureToRelease.NotFound': FEATURE_GONE_KEY,
+  'LinkFeatureToRelease.ReleaseNotFound': RELEASE_GONE_KEY,
   'UnlinkFeatureFromEntitlement.EntitlementNotFound': ENTITLEMENT_GONE_KEY,
   'UnlinkFeatureFromEntitlement.NotFound': FEATURE_GONE_KEY,
   'UnlinkFeatureFromEntitlement.NotLinked':
@@ -80,6 +83,10 @@ const REFUSAL_KEYS: ProblemCodeTable<string> = {
   'UnlinkFeatureFromFlag.NotFound': FEATURE_GONE_KEY,
   'UnlinkFeatureFromFlag.NotLinked':
     'Features.FeatureCatalog.linkRefusals.flagNotLinked',
+  'UnlinkFeatureFromRelease.NotFound': FEATURE_GONE_KEY,
+  'UnlinkFeatureFromRelease.NotLinked':
+    'Features.FeatureCatalog.linkRefusals.releaseNotLinked',
+  'UnlinkFeatureFromRelease.ReleaseNotFound': RELEASE_GONE_KEY,
 };
 
 /*

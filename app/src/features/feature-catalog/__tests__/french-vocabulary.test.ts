@@ -35,6 +35,7 @@ const WRITTEN_ALIKE = new Set([
   'Flag',
   'Note',
   'Release',
+  'Releases',
   'Slug',
   'Tags',
   'Type',
