@@ -4895,7 +4895,7 @@ export default {
         },
         Warnings: {
           GA_WITHOUT_CARRIER:
-            'Rien n’indique où cette fonctionnalité est livrée : aucun changement de son étape ne nomme la release qui l’a livrée.',
+            'Rien n’indique où cette fonctionnalité est livrée : aucune release ne lui est liée, et aucun changement de son étape ne nomme la release qui l’a livrée.',
           ARCHIVED_WITH_GRANTED_INSTANCES: {
             counted_one:
               'Un droit auquel cette fonctionnalité est liée est encore accordé à {{count}} instance.',
@@ -4903,6 +4903,18 @@ export default {
               'Un droit auquel cette fonctionnalité est liée est encore accordé à {{count}} instances.',
             uncounted:
               'Un droit auquel cette fonctionnalité est liée est encore accordé à des instances.',
+          },
+          ARCHIVED_WITH_CARRYING_ZONES: {
+            named_one:
+              '{{count}} zone de déploiement exécute actuellement une release liée à cette fonctionnalité : {{zones}}.',
+            named_other:
+              '{{count}} zones de déploiement exécutent actuellement une release liée à cette fonctionnalité : {{zones}}.',
+            counted_one:
+              '{{count}} zone de déploiement exécute actuellement une release liée à cette fonctionnalité.',
+            counted_other:
+              '{{count}} zones de déploiement exécutent actuellement une release liée à cette fonctionnalité.',
+            uncounted:
+              'Des zones de déploiement exécutent actuellement une release liée à cette fonctionnalité.',
           },
         },
       },

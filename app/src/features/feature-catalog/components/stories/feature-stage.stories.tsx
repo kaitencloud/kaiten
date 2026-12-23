@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { HttpResponse } from 'msw';
 import { type ReactNode, useState } from 'react';
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
-import type { Feature, Release } from '@/api-client';
+import type { Feature, FeatureWarning, Release } from '@/api-client';
 import {
   handleChangeFeatureStage,
   handleListReleases,
@@ -10,6 +10,7 @@ import {
 import { onePage } from '@/test-fixtures/storybook-handlers';
 import { StorybookRouter } from '@/test-fixtures/storybook-router';
 import {
+  archivedWithCarryingZones,
   archivedWithGrantedInstances,
   GA_WITHOUT_CARRIER,
 } from '../../../../../e2e/app/_support/model/feature-catalog-rules';
@@ -37,8 +38,8 @@ const RELEASES: Release[] = [
   release('v2.0.0-draft'),
 ];
 
-// The API accepts any move, raises the warning of a move to GA that names no Release, and the one
-// of a move to ARCHIVED while Instances are granted an entitlement the Feature is linked to.
+// The API accepts any move, raises the warning of a move to GA with no Release, and the one of a
+// move to ARCHIVED while Instances are granted an entitlement the Feature is linked to.
 const changeStage = handleChangeFeatureStage(async ({ request }) => {
   const body = (await request.json()) as {
     releaseSlug?: string;
@@ -198,7 +199,7 @@ export const ResultWithAWarning: Story = {
     await expect(heading).toHaveFocus();
     await seen(
       within(within(root).getByRole('region', { name: 'Warnings' })).getByText(
-        'Nothing records where this feature is carried: no change of its stage names the release it came with.',
+        'Nothing records where this feature is carried: no release is linked to it, and no change of its stage names the release it came with.',
       ),
     );
     await seen(within(root).getByRole('button', { name: 'Done' }));
@@ -227,6 +228,88 @@ export const ResultWithAnArchiveWarning: Story = {
         '3 instances are still granted an entitlement this feature is linked to.',
       ),
     );
+  },
+};
+
+const ZONES = [
+  { name: 'EU production', slug: 'eu-production' },
+  { name: 'US production', slug: 'us-production' },
+];
+
+// A name longer than a line, with no place to break it.
+const LONG_ZONE = { name: 'production'.repeat(20), slug: 'long' };
+
+// An archive that answers the warnings given, whatever is asked.
+const archiveAnswering = (warnings: FeatureWarning[]) => ({
+  msw: {
+    handlers: [
+      handleListReleases(onePage(RELEASES)),
+      handleChangeFeatureStage(() =>
+        HttpResponse.json({
+          feature: { ...SSO, deletable: false, stage: 'ARCHIVED' },
+          warnings,
+        }),
+      ),
+    ],
+  },
+});
+
+// Sends the archive the dialog opened with, and answers the warnings it then shows.
+const archivedWarnings = async () => {
+  const root = await dialog();
+  await userEvent.click(
+    await within(root).findByRole('button', { name: 'Change stage' }),
+  );
+
+  return within(root).findByRole('region', { name: 'Warnings' });
+};
+
+// An archive while deployment zones run a Release linked to the Feature, for a session that may
+// read them: the zones are named, after the warning about the Instances.
+export const ResultWithCarryingZones: Story = {
+  parameters: archiveAnswering([
+    archivedWithGrantedInstances(3),
+    archivedWithCarryingZones(ZONES, true),
+  ]),
+  render: () => <DialogStory initialStage="ARCHIVED" />,
+  play: async () => {
+    const warnings = await archivedWarnings();
+    const [instances, zones] = within(warnings).getAllByRole('listitem');
+
+    await expect(instances).toHaveTextContent('3 instances are still granted');
+    await expect(zones).toHaveTextContent(
+      '2 deployment zones currently run a release linked to this feature: EU production and US production.',
+    );
+    await seen(zones as HTMLElement);
+  },
+};
+
+// The same for a session that may not read deployment zones: the answer counts them and names none.
+export const ResultWithCarryingZonesCounted: Story = {
+  parameters: archiveAnswering([archivedWithCarryingZones(ZONES, false)]),
+  render: () => <DialogStory initialStage="ARCHIVED" />,
+  play: async () => {
+    const warnings = await archivedWarnings();
+
+    await seen(
+      within(warnings).getByText(
+        '2 deployment zones currently run a release linked to this feature.',
+      ),
+    );
+  },
+};
+
+// A name with no place to break a line wraps inside the warning, which nothing makes wider.
+export const ResultWithALongZoneName: Story = {
+  parameters: archiveAnswering([archivedWithCarryingZones([LONG_ZONE], true)]),
+  render: () => <DialogStory initialStage="ARCHIVED" />,
+  play: async () => {
+    const warnings = await archivedWarnings();
+    const item = within(warnings).getByRole('listitem');
+
+    await seen(item);
+    await expect(item).toHaveTextContent(LONG_ZONE.name);
+    await expect(item.scrollWidth).toBeLessThanOrEqual(item.clientWidth);
   },
 };
 
