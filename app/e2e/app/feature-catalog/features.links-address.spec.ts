@@ -7,17 +7,18 @@ import {
 import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
 import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
 import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
+import { FeatureReleaseLinksDriver } from '../_support/drivers/feature-release-links.driver';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
 import { LINKED_FEATURES } from './feature-catalog.links-world';
 import { createFeatureLinksCatalogModel } from './feature-catalog.scenarios';
 
-// The switches of the ended links of the two cards of a Feature's page, which are in the address:
+// The switches of the ended links of the three cards of a Feature's page, which are in the address:
 // a reload and a shared address give the same view, the back button leaves the page instead of
 // undoing the toggles, and what opens, leaves and succeeds in a dialog that links keeps them.
 
 test.use({ locale: 'en-US', timezoneId: 'UTC' });
 
-// A Feature with links to flags and to entitlements that ended.
+// A Feature with links to flags, to entitlements and to Releases that ended.
 const IMPORT = LINKED_FEATURES.endedLinks;
 
 const LIST = '/catalog/features';
@@ -25,6 +26,8 @@ const PAGE = `${LIST}/${IMPORT.slug}`;
 const FLAGS_ON = 'endedFlags=true';
 const ENTITLEMENTS_ON = 'endedEntitlements=true';
 const BOTH_ON = `${FLAGS_ON}&${ENTITLEMENTS_ON}`;
+const RELEASES_ON = 'endedReleases=true';
+const ALL_ON = `${BOTH_ON}&${RELEASES_ON}`;
 const HISTORY_READS = new RegExp(`^/api/features/${IMPORT.slug}/history$`);
 
 async function install(page: Page) {
@@ -34,6 +37,7 @@ async function install(page: Page) {
     entitlements: new FeatureEntitlementLinksDriver(page),
     features: new FeatureCatalogDriver(page),
     flags: new FeatureFlagLinksDriver(page),
+    releases: new FeatureReleaseLinksDriver(page),
   };
 }
 
@@ -42,19 +46,28 @@ async function openAt(page: Page, search = '') {
   const drivers = await install(page);
   await page.goto(search ? `${PAGE}?${search}` : PAGE);
   await drivers.features.expectPageLoaded(IMPORT.name);
-  // Both cards have their links, live or none, before anything is read off them.
+  // The cards have their links, live or none, before anything is read off them.
   await expect(drivers.flags.row('Import beta')).toBeVisible();
+  await expect(drivers.releases.row('v1.4.0')).toBeVisible();
 
   return drivers;
 }
 
 type Drivers = Awaited<ReturnType<typeof install>>;
 
-/** Which of the two cards show their ended links, by their switches and by their rows. */
+/** Which of the three cards show their ended links, by their switches and by their rows. */
 async function expectShown(
-  { entitlements, flags }: Drivers,
-  shown: { entitlements: boolean; flags: boolean },
+  { entitlements, flags, releases }: Drivers,
+  shown: { entitlements: boolean; flags: boolean; releases?: boolean },
 ) {
+  await expect(releases.showEndedSwitch()).toBeChecked({
+    checked: shown.releases === true,
+  });
+  await releases.expectVersions(
+    shown.releases
+      ? ['v1.6.0', 'v1.4.0', 'v1.3.0', 'v1.2.0']
+      : ['v1.6.0', 'v1.4.0'],
+  );
   await expect(flags.showEndedSwitch()).toBeChecked({ checked: shown.flags });
   await flags.expectNames(
     shown.flags
@@ -88,7 +101,23 @@ test.describe('the switches of the ended links, in the address', () => {
     await expect(page).toHaveURL(`${PAGE}?${ENTITLEMENTS_ON}`);
     await expectShown(drivers, { entitlements: true, flags: false });
 
+    await drivers.releases.showEnded();
+    await expect(page).toHaveURL(`${PAGE}?${ENTITLEMENTS_ON}&${RELEASES_ON}`);
+    await expectShown(drivers, {
+      entitlements: true,
+      flags: false,
+      releases: true,
+    });
+
     await drivers.entitlements.showEnded(false);
+    await expect(page).toHaveURL(`${PAGE}?${RELEASES_ON}`);
+    await expectShown(drivers, {
+      entitlements: false,
+      flags: false,
+      releases: true,
+    });
+
+    await drivers.releases.showEnded(false);
     await expect(page).toHaveURL(PAGE);
     await expectShown(drivers, { entitlements: false, flags: false });
   });
@@ -97,13 +126,18 @@ test.describe('the switches of the ended links, in the address', () => {
     const drivers = await openAt(page);
     await drivers.flags.showEnded();
     await drivers.entitlements.showEnded();
-    await expect(page).toHaveURL(`${PAGE}?${BOTH_ON}`);
+    await drivers.releases.showEnded();
+    await expect(page).toHaveURL(`${PAGE}?${ALL_ON}`);
 
     await page.reload();
     await drivers.features.expectPageLoaded(IMPORT.name);
 
-    await expect(page).toHaveURL(`${PAGE}?${BOTH_ON}`);
-    await expectShown(drivers, { entitlements: true, flags: true });
+    await expect(page).toHaveURL(`${PAGE}?${ALL_ON}`);
+    await expectShown(drivers, {
+      entitlements: true,
+      flags: true,
+      releases: true,
+    });
   });
 
   for (const [name, search, shown] of [
@@ -113,10 +147,24 @@ test.describe('the switches of the ended links, in the address', () => {
       ENTITLEMENTS_ON,
       { entitlements: true, flags: false },
     ],
-    ['of both', BOTH_ON, { entitlements: true, flags: true }],
     [
-      'of neither, for values that do not read',
-      'endedFlags=yes&endedEntitlements=1',
+      'of the Releases',
+      RELEASES_ON,
+      { entitlements: false, flags: false, releases: true },
+    ],
+    [
+      'of the flags and the entitlements',
+      BOTH_ON,
+      { entitlements: true, flags: true },
+    ],
+    [
+      'of every card',
+      ALL_ON,
+      { entitlements: true, flags: true, releases: true },
+    ],
+    [
+      'of none, for values that do not read',
+      'endedFlags=yes&endedEntitlements=1&endedReleases=on',
       { entitlements: false, flags: false },
     ],
   ] as const) {
@@ -190,15 +238,21 @@ test.describe('a dialog that links, opened with the ended links shown', () => {
       linked: 'API calls',
       name: 'an entitlement',
     },
+    {
+      choose: ({ releases }: Drivers) => releases.chooseRelease('v1.5.0-rc1'),
+      links: ({ releases }: Drivers) => releases,
+      linked: 'v1.5.0-rc1',
+      name: 'a Release',
+    },
   ];
 
   for (const dialog of DIALOGS) {
     test(`keeps them in its address while ${dialog.name} is linked, and leaves them on`, async ({
       page,
     }) => {
-      const drivers = await openAt(page, BOTH_ON);
+      const drivers = await openAt(page, ALL_ON);
       const links = dialog.links(drivers);
-      const dialogAddress = `${links.linkDialogPath(IMPORT.slug)}?${BOTH_ON}`;
+      const dialogAddress = `${links.linkDialogPath(IMPORT.slug)}?${ALL_ON}`;
       await expect(links.linkButton()).toHaveAttribute('href', dialogAddress);
 
       await links.openLinkDialog();
@@ -208,7 +262,7 @@ test.describe('a dialog that links, opened with the ended links shown', () => {
 
       await expectToast(page, `Linked to ${dialog.linked}`);
       await expect(links.linkDialog()).toHaveCount(0);
-      await expect(page).toHaveURL(`${PAGE}?${BOTH_ON}`);
+      await expect(page).toHaveURL(`${PAGE}?${ALL_ON}`);
       await expect(links.row(dialog.linked)).toBeVisible();
       await expect(links.showEndedSwitch()).toBeChecked();
     });
@@ -216,16 +270,20 @@ test.describe('a dialog that links, opened with the ended links shown', () => {
     test(`for ${dialog.name}, left without linking, gives the page back as it was`, async ({
       page,
     }) => {
-      const drivers = await openAt(page, BOTH_ON);
+      const drivers = await openAt(page, ALL_ON);
       const links = dialog.links(drivers);
       await links.openLinkDialog();
 
       await page.keyboard.press('Escape');
 
       await expect(links.linkDialog()).toHaveCount(0);
-      await expect(page).toHaveURL(`${PAGE}?${BOTH_ON}`);
+      await expect(page).toHaveURL(`${PAGE}?${ALL_ON}`);
       await expect(links.linkButton()).toBeFocused();
-      await expectShown(drivers, { entitlements: true, flags: true });
+      await expectShown(drivers, {
+        entitlements: true,
+        flags: true,
+        releases: true,
+      });
     });
 
     test(`for ${dialog.name}, opened by its address, is left for the page with them on`, async ({
@@ -233,7 +291,7 @@ test.describe('a dialog that links, opened with the ended links shown', () => {
     }) => {
       const drivers = await install(page);
       const links = dialog.links(drivers);
-      await page.goto(`${links.linkDialogPath(IMPORT.slug)}?${BOTH_ON}`);
+      await page.goto(`${links.linkDialogPath(IMPORT.slug)}?${ALL_ON}`);
       await expect(links.linkDialog()).toBeVisible();
 
       await links
@@ -241,8 +299,12 @@ test.describe('a dialog that links, opened with the ended links shown', () => {
         .getByRole('button', { exact: true, name: 'Cancel' })
         .click();
 
-      await expect(page).toHaveURL(`${PAGE}?${BOTH_ON}`);
-      await expectShown(drivers, { entitlements: true, flags: true });
+      await expect(page).toHaveURL(`${PAGE}?${ALL_ON}`);
+      await expectShown(drivers, {
+        entitlements: true,
+        flags: true,
+        releases: true,
+      });
     });
   }
 

@@ -12,20 +12,22 @@ import {
 import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
 import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
 import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
+import { FeatureReleaseLinksDriver } from '../_support/drivers/feature-release-links.driver';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
 import { LINKED_FEATURES } from './feature-catalog.links-world';
 import { createFeatureLinksCatalogModel } from './feature-catalog.scenarios';
 
-// How a person leaves the two dialogs that link a Feature, to a flag and to an entitlement. Each is
-// a route over the page of the Feature, left by going back to where it was opened from, so that
-// the back button never opens a dialog that is done with and the page is in the history once. A
-// dialog opened by its address alone takes the place of its own entry with the page. The page
-// stays where it was behind the dialog, its scroll included.
+// How a person leaves the three dialogs that link a Feature, to a flag, to an entitlement and to a
+// Release. Each is a route over the page of the Feature, left by going back to where it was opened
+// from, so that the back button never opens a dialog that is done with and the page is in the
+// history once. A dialog opened by its address alone takes the place of its own entry with the
+// page. The page stays where it was behind the dialog, its scroll included.
 
 test.use({ locale: 'en-US', timezoneId: 'UTC' });
 
 const LIST = '/catalog/features';
-const WRITES = /^\/api\/features\/[^/]+\/(feature-flags|entitlements)\//;
+const WRITES =
+  /^\/api\/features\/[^/]+\/(feature-flags|entitlements|releases)\//;
 
 const DIALOGS = [
   {
@@ -48,6 +50,15 @@ const DIALOGS = [
       );
     },
     linked: 'Import rows',
+  },
+  {
+    driver: (page: Page) => new FeatureReleaseLinksDriver(page),
+    feature: LINKED_FEATURES.endedLinks,
+    name: 'links a Release',
+    async choose(page: Page) {
+      await new FeatureReleaseLinksDriver(page).chooseRelease('v1.5.0-rc1');
+    },
+    linked: 'v1.5.0-rc1',
   },
 ];
 

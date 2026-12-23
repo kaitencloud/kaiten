@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('the timeline of a Feature, in French', () => {
-  test('the timeline: a target that changed stage, a Release that was deleted, an entry with no sentence yet, and the dates', async ({
+  test('the timeline: a target that changed stage, a Release that was deleted, a Release linked, and the dates', async ({
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);
@@ -41,11 +41,15 @@ test.describe('the timeline of a Feature, in French', () => {
     await expect(moved).toContainText('avec la release v1.2.0');
     await expect(moved.getByRole('link')).toHaveCount(0);
 
-    // A Release named as carrying the Feature is recorded, and has no sentence yet: a date and
-    // an author.
+    // A link to a Release is a sentence, the version a link to the page of the Release.
     await features.gotoFeature('dashboard-widgets', 'Dashboard widgets');
-    await expect(features.entriesOfKind('other')).toHaveText(
-      /^25 mars 2026, 09:00\s*par Ada Lovelace$/,
+    const linked = features.entriesOfKind('releaseLink');
+    await expect(linked).toHaveText(
+      /^25 mars 2026, 09:00\s*Lié à la release v1\.4\.0\s*par Ada Lovelace$/,
+    );
+    await expect(linked.getByRole('link', { name: 'v1.4.0' })).toHaveAttribute(
+      'href',
+      '/releases/release-1-4-0',
     );
   });
 

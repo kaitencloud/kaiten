@@ -4541,6 +4541,70 @@ export default {
               unlinked: 'Unlinked from {{name}}',
             },
           },
+          Releases: {
+            title: 'Releases',
+            description: 'The releases that carry this feature.',
+            loading: 'Loading the releases',
+            Columns: {
+              release: 'Release',
+              linked: 'Linked',
+            },
+            Ended: {
+              UNLINKED: 'Unlinked {{date}}',
+              DELETED: 'Release deleted {{date}}',
+            },
+            Actions: {
+              link: 'Link a release',
+              unlink: 'Unlink',
+              unlinkAria: 'Unlink {{name}}',
+            },
+            needsReleasesScope:
+              'Linking a release needs the right to read releases, which your session does not have.',
+            releasesFailed:
+              'The releases could not be read, so none can be linked for now.',
+            Problem: {
+              title: 'The linked releases could not be read',
+            },
+            Empty: {
+              title: 'No release linked',
+              description: 'No release is linked to this feature.',
+              descriptionWriter:
+                'No release is linked to this feature. Link one to say which release carries it.',
+            },
+            Dialog: {
+              title: 'Link a release',
+              description:
+                'Choose a release of your organization to link to this feature.',
+              submit: 'Link',
+              needsInput: 'Choose a release to link.',
+              noRelease: 'Your organization has no release yet.',
+              nothingLeft: 'No release is left to link to this feature.',
+              searchPlaceholder: 'Search by version',
+              Labels: {
+                release: 'Release',
+              },
+              Placeholders: {
+                release: 'Choose a release',
+              },
+              Descriptions: {
+                release:
+                  'The newest release comes first. A release already linked to this feature is not offered.',
+              },
+              Errors: {
+                releaseRequired: 'Choose a release.',
+              },
+            },
+            Unlink: {
+              title: 'Unlink {{name}}?',
+              description:
+                'The link ends. It stays in the history of this feature, and the release can be linked again.',
+              confirm: 'Unlink',
+            },
+            Toasts: {
+              linked: 'Linked to {{name}}',
+              unlinked: 'Unlinked from {{name}}',
+            },
+          },
         },
         Timeline: {
           title: 'Timeline',
@@ -4596,6 +4660,12 @@ export default {
             unlinked: 'Unlinked from entitlement <object/>',
             deleted: 'Entitlement <object/> deleted while linked',
             changed: 'Link to entitlement <object/> changed',
+          },
+          ReleaseLink: {
+            linked: 'Linked to release <object/>',
+            unlinked: 'Unlinked from release <object/>',
+            deleted: 'Release <object/> deleted while linked',
+            changed: 'Link to release <object/> changed',
           },
         },
       },
@@ -9333,6 +9403,7 @@ export default {
         featureGoneNamed: 'The feature “{{name}}” no longer exists.',
         flagGone: 'This flag no longer exists.',
         entitlementGone: 'This entitlement no longer exists.',
+        releaseGone: 'This release no longer exists.',
         flagNotLinked: 'This flag is no longer linked to this feature.',
         flagNotLinkedNamed:
           'This flag is no longer linked to the feature “{{name}}”.',
@@ -9340,6 +9411,7 @@ export default {
           'This entitlement is no longer linked to this feature.',
         entitlementNotLinkedNamed:
           'This entitlement is no longer linked to the feature “{{name}}”.',
+        releaseNotLinked: 'This release is no longer linked to this feature.',
         entitlementCombined:
           'This entitlement is combined: it is never granted, so link the entitlements it sums.',
         invalidRole: 'A feature cannot give a flag this role.',

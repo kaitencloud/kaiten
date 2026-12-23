@@ -33,6 +33,7 @@ const SEGMENT_LABEL_KEYS: Record<string, string> = {
   'link-entitlement': 'Pages.Features.Detail.Links.Entitlements.Dialog.title',
   'link-feature': 'Features.FeatureCatalog.linkToFeature.title',
   'link-flag': 'Pages.Features.Detail.Links.Flags.Dialog.title',
+  'link-release': 'Pages.Features.Detail.Links.Releases.Dialog.title',
   models: 'AI.Models.title',
   new: 'Common.new',
   notifications: 'Pages.Notifications.title',

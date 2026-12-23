@@ -11,6 +11,10 @@ const ENDED_KEYS = {
     DELETED: 'Pages.Features.Detail.Links.Flags.Ended.DELETED',
     UNLINKED: 'Pages.Features.Detail.Links.Flags.Ended.UNLINKED',
   },
+  release: {
+    DELETED: 'Pages.Features.Detail.Links.Releases.Ended.DELETED',
+    UNLINKED: 'Pages.Features.Detail.Links.Releases.Ended.UNLINKED',
+  },
 } as const;
 
 type LinkedCellProps = {

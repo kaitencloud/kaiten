@@ -44,7 +44,7 @@ export const FEATURES = {
   archivedWithDeletedRelease: { name: 'Slack digest', slug: 'slack-digest' },
   /** GA, created directly there: one entry, so it cannot be deleted. */
   createdAtGa: { name: 'Audit log', slug: 'audit-log' },
-  /** BETA, with a CARRIED entry in its history: v1.4.0 named as carrying it, which the timeline has no sentence for yet. */
+  /** BETA, with a CARRIED entry in its history: it was linked to the Release v1.4.0. */
   carriedEntry: { name: 'Dashboard widgets', slug: 'dashboard-widgets' },
   /** PLANNED after ALPHA: it left PLANNED, so it cannot be deleted. */
   backToPlanned: { name: 'Dark mode', slug: 'dark-mode' },

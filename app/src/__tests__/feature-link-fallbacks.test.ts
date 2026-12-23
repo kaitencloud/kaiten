@@ -7,6 +7,7 @@ import {
   listFeatureLinkedFlags,
   listFeatureLinkedReleases,
   listFeatures,
+  listReleases,
 } from '@/api-client';
 import { handleListFeatureLinkedFlags } from '@/api-client/msw.gen';
 import { server } from './msw-server';
@@ -57,6 +58,12 @@ describe('the reads of the links of a Feature, when the test declares none', () 
 
   it('answer an empty page of the entitlements of the organization, which the card of a Feature reads', async () => {
     const page = await listEntitlements({ throwOnError: true });
+
+    expect(page.data).toEqual({ hasMore: false, items: [] });
+  });
+
+  it('answer an empty page of the Releases of the organization, which the card of a Feature reads', async () => {
+    const page = await listReleases({ throwOnError: true });
 
     expect(page.data).toEqual({ hasMore: false, items: [] });
   });

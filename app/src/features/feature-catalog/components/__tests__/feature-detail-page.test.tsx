@@ -1,11 +1,17 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
+import { Suspense } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
 import { testI18n } from '@/__tests__/test-i18n';
 import type { Feature, FeatureHistoryEntry } from '@/api-client';
-import { handleListFeatureHistory } from '@/api-client/msw.gen';
+import {
+  handleGetFeature,
+  handleListFeatureHistory,
+  handleListFeatureLinkedEntitlements,
+  handleListFeatureLinkedReleases,
+} from '@/api-client/msw.gen';
 import { refusal, useBillingTexts } from '@/test-fixtures/billing-test-support';
 import { handleFeatureHistory } from '@/test-fixtures/feature-history-handler';
 import { useTimeZone } from '@/test-fixtures/time-zone';
@@ -23,6 +29,8 @@ import {
   renderScreen,
   serveFeature,
 } from './feature-catalog-test-support';
+import { SEATS } from './feature-entitlements-card-test-support';
+import { V160 } from './feature-releases-card-test-support';
 
 vi.mock('@tanstack/react-router', async () =>
   (await import('./feature-catalog-test-support')).createRouterModule(),
@@ -36,8 +44,8 @@ afterEach(async () => {
 });
 
 // A Feature told from its journal: created at Planned with a target, moved twice, its target
-// postponed, postponed again and brought forward, and a CARRIED entry, which the timeline has no
-// sentence for yet.
+// postponed, postponed again and brought forward, and a CARRIED entry that names no Release, which
+// the timeline has no words for.
 const SSO = buildFeatureRecord({
   by: ADA,
   description: 'Let a customer’s people sign in with their own identity provider.',
@@ -227,6 +235,89 @@ describe('the page of a Feature', () => {
   });
 });
 
+describe('the cards of the page of a Feature', () => {
+  it('come in the order a reader meets them: the flags, the entitlements and the Releases, then the timeline', async () => {
+    await renderPage();
+
+    expect(
+      Array.from(
+        document.querySelectorAll('[data-slot="card-title"]'),
+        (title) => title.textContent,
+      ),
+    ).toEqual([
+      'Details',
+      'Lifecycle',
+      'Feature flags',
+      'Entitlements',
+      'Releases',
+      'Timeline',
+    ]);
+  });
+
+  it('show none of the links of the Feature left on the page of another, while its own are on their way', async () => {
+    const left = buildFeature({ name: 'New checkout', slug: 'new-checkout' });
+    const next = buildFeature({ name: 'Bulk import', slug: 'bulk-import' });
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    /** The links of the Feature left are there at once, those of the next one wait. */
+    async function linksOf<Link>(featureSlug: unknown, link: Link) {
+      if (featureSlug === next.slug) {
+        await answered;
+
+        return HttpResponse.json([] as Link[]);
+      }
+
+      return HttpResponse.json([link]);
+    }
+    serveFeature(left, []);
+    server.use(
+      handleGetFeature(({ params }) =>
+        HttpResponse.json(params.featureSlug === next.slug ? next : left),
+      ),
+      handleListFeatureLinkedEntitlements(({ params }) =>
+        linksOf(params.featureSlug, SEATS),
+      ),
+      handleListFeatureLinkedReleases(({ params }) =>
+        linksOf(params.featureSlug, V160),
+      ),
+    );
+    // `renderScreen` draws what it is given in a `Suspense`: the next render gives it again, so
+    // that React keeps the page it has and only its Feature changes.
+    const pageOf = ({ slug }: Feature) => (
+      <Suspense fallback={null}>
+        <FeatureDetailPage
+          featureSlug={slug}
+          onSearchChange={vi.fn()}
+          search={{}}
+        />
+      </Suspense>
+    );
+    const { rerender } = renderScreen(
+      <FeatureDetailPage
+        featureSlug={left.slug}
+        onSearchChange={vi.fn()}
+        search={{}}
+      />,
+    );
+    await screen.findByRole('heading', { level: 1, name: left.name });
+    await within(card('Entitlements')).findByText('Seats');
+    await within(card('Releases')).findByText('v1.6.0');
+
+    rerender(pageOf(next));
+    await screen.findByRole('heading', { level: 1, name: next.name });
+
+    expect(within(card('Entitlements')).queryByText('Seats')).toBeNull();
+    expect(within(card('Releases')).queryByText('v1.6.0')).toBeNull();
+    answer();
+    await within(card('Entitlements')).findByTestId(
+      'feature-entitlements-empty',
+    );
+    await within(card('Releases')).findByTestId('feature-releases-empty');
+  });
+});
+
 describe('the timeline of a Feature', () => {
   it('lists the entries newest first, each with its date and its author, in the order the API gave', async () => {
     await renderPage();
@@ -389,7 +480,7 @@ describe('the timeline of a Feature', () => {
     ]);
   });
 
-  it('draws an entry the timeline has no sentence for yet as its date and its author', async () => {
+  it('draws a CARRIED entry that names no Release as its date and its author', async () => {
     await renderPage();
 
     await waitFor(() => expect(entries()).toHaveLength(8));
@@ -949,14 +1040,17 @@ describe('the switches of the ended links', () => {
 
     expect(switchOf('Feature flags')).toBeChecked();
     expect(switchOf('Entitlements')).not.toBeChecked();
+    expect(switchOf('Releases')).not.toBeChecked();
 
     await user.click(switchOf('Entitlements'));
     await user.click(switchOf('Feature flags'));
+    await user.click(switchOf('Releases'));
 
     // Each asks for its own parameter alone, and off is the parameter gone.
     expect(onSearchChange.mock.calls).toEqual([
       [{ endedEntitlements: true }],
       [{ endedFlags: undefined }],
+      [{ endedReleases: true }],
     ]);
   });
 });

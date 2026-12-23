@@ -25,6 +25,8 @@ const CHANGES: Record<string, FeatureDetailSearch> = {
   'flags off': { endedFlags: undefined },
   'flags on': { endedFlags: true },
   'entitlements on': { endedEntitlements: true },
+  'releases on': { endedReleases: true },
+  'releases off': { endedReleases: undefined },
 };
 
 // The rest of the feature is its own: the route validates the address with the feature's schema.
@@ -35,6 +37,7 @@ vi.mock('@/features/feature-catalog', async (importOriginal) => ({
       <output>
         {`flags ${String(search.endedFlags === true)}, entitlements ${String(search.endedEntitlements === true)}`}
       </output>
+      <data value={String(search.endedReleases === true)} />
       {Object.entries(CHANGES).map(([name, change]) => (
         <button key={name} onClick={() => onSearchChange(change)} type="button">
           {name}
@@ -86,6 +89,8 @@ async function open(address: string, arrival?: Promise<void>) {
 }
 
 const shown = () => screen.getByRole('status').textContent;
+/** Whether the page was told to show the ended links of the Releases. */
+const shownReleases = () => document.querySelector('data')?.value;
 const press = (name: string) =>
   userEvent.setup().click(screen.getByRole('button', { name }));
 /** The search of the address the person is on, as the router reads it. */
@@ -115,6 +120,43 @@ describe('the address of the page of a Feature', () => {
     await open(`${PAGE}${search}`);
 
     expect(shown()).toBe(expected);
+  });
+
+  it.each([
+    ['', 'false'],
+    ['?endedReleases=true', 'true'],
+    ['?endedReleases=yes', 'false'],
+    ['?endedFlags=true&endedReleases=true', 'true'],
+  ])(
+    'is read and handed to the page, for the Releases too: %j',
+    async (search, expected) => {
+      await open(`${PAGE}${search}`);
+
+      expect(shownReleases()).toBe(expected);
+    },
+  );
+
+  it('writes and takes away the parameter of the Releases beside the others', async () => {
+    const route = await open(`${PAGE}?endedFlags=true`);
+
+    await press('releases on');
+
+    await waitFor(() =>
+      expect(address(route)).toBe(
+        `${PAGE}?endedFlags=true&endedReleases=true`,
+      ),
+    );
+    expect(route.actions).toEqual(['REPLACE']);
+    expect(shownReleases()).toBe('true');
+
+    await press('releases off');
+
+    await waitFor(() =>
+      expect(address(route)).toBe(`${PAGE}?endedFlags=true`),
+    );
+    expect(route.actions).toEqual(['REPLACE', 'REPLACE']);
+    expect(shownReleases()).toBe('false');
+    expect(shown()).toBe('flags true, entitlements false');
   });
 
   it('takes each change in the place of the current entry, so that back leaves the page', async () => {

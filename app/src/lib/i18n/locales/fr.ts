@@ -4614,6 +4614,71 @@ export default {
               unlinked: 'Droit {{name}} délié',
             },
           },
+          Releases: {
+            title: 'Releases',
+            description: 'Les releases qui livrent cette fonctionnalité.',
+            loading: 'Chargement des releases',
+            Columns: {
+              release: 'Release',
+              linked: 'Liée le',
+            },
+            Ended: {
+              UNLINKED: 'Lien retiré le {{date}}',
+              DELETED: 'Release supprimée le {{date}}',
+            },
+            Actions: {
+              link: 'Lier une release',
+              unlink: 'Délier',
+              unlinkAria: 'Délier {{name}}',
+            },
+            needsReleasesScope:
+              'Lier une release demande le droit de lire les releases, que votre session n’a pas.',
+            releasesFailed:
+              'Les releases n’ont pas pu être lues : aucune ne peut être liée pour l’instant.',
+            Problem: {
+              title: 'Les releases liées n’ont pas pu être lues',
+            },
+            Empty: {
+              title: 'Aucune release liée',
+              description: 'Aucune release n’est liée à cette fonctionnalité.',
+              descriptionWriter:
+                'Aucune release n’est liée à cette fonctionnalité. Liez-en une pour dire quelle release la livre.',
+            },
+            Dialog: {
+              title: 'Lier une release',
+              description:
+                'Choisissez une release de votre organisation à lier à cette fonctionnalité.',
+              submit: 'Lier',
+              needsInput: 'Choisissez une release à lier.',
+              noRelease: 'Votre organisation n’a pas encore de release.',
+              nothingLeft:
+                'Il ne reste aucune release à lier à cette fonctionnalité.',
+              searchPlaceholder: 'Rechercher par version',
+              Labels: {
+                release: 'Release',
+              },
+              Placeholders: {
+                release: 'Choisir une release',
+              },
+              Descriptions: {
+                release:
+                  'La release la plus récente vient en premier. Une release déjà liée à cette fonctionnalité n’est pas proposée.',
+              },
+              Errors: {
+                releaseRequired: 'Choisissez une release.',
+              },
+            },
+            Unlink: {
+              title: 'Délier {{name}} ?',
+              description:
+                'Le lien prend fin. Il reste dans l’historique de cette fonctionnalité, et la release pourra être liée de nouveau.',
+              confirm: 'Délier',
+            },
+            Toasts: {
+              linked: 'Lié à la release {{name}}',
+              unlinked: 'Release {{name}} déliée',
+            },
+          },
         },
         Timeline: {
           title: 'Chronologie',
@@ -4671,6 +4736,12 @@ export default {
             unlinked: 'Lien avec le droit <object/> retiré',
             deleted: 'Droit <object/> supprimé alors qu’il était lié',
             changed: 'Lien avec le droit <object/> modifié',
+          },
+          ReleaseLink: {
+            linked: 'Lié à la release <object/>',
+            unlinked: 'Lien avec la release <object/> retiré',
+            deleted: 'Release <object/> supprimée alors qu’elle était liée',
+            changed: 'Lien avec la release <object/> modifié',
           },
         },
       },
@@ -9496,12 +9567,15 @@ export default {
         featureGoneNamed: 'La fonctionnalité « {{name}} » n’existe plus.',
         flagGone: 'Ce flag n’existe plus.',
         entitlementGone: 'Ce droit n’existe plus.',
+        releaseGone: 'Cette release n’existe plus.',
         flagNotLinked: 'Ce flag n’est plus lié à cette fonctionnalité.',
         flagNotLinkedNamed:
           'Ce flag n’est plus lié à la fonctionnalité « {{name}} ».',
         entitlementNotLinked: 'Ce droit n’est plus lié à cette fonctionnalité.',
         entitlementNotLinkedNamed:
           'Ce droit n’est plus lié à la fonctionnalité « {{name}} ».',
+        releaseNotLinked:
+          'Cette release n’est plus liée à cette fonctionnalité.',
         entitlementCombined:
           'Ce droit est combiné : il n’est jamais accordé, liez les droits qu’il additionne.',
         invalidRole: 'Une fonctionnalité ne peut pas donner ce rôle à un flag.',

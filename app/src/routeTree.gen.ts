@@ -113,6 +113,7 @@ import { Route as CatalogEntitlementsNewIndexRouteImport } from './routes/catalo
 import { Route as CatalogFeaturesFeatureSlugIndexRouteImport } from './routes/catalog/features/$featureSlug/index'
 import { Route as CatalogFeaturesFeatureSlugLinkEntitlementRouteImport } from './routes/catalog/features/$featureSlug/link-entitlement'
 import { Route as CatalogFeaturesFeatureSlugLinkFlagRouteImport } from './routes/catalog/features/$featureSlug/link-flag'
+import { Route as CatalogFeaturesFeatureSlugLinkReleaseRouteImport } from './routes/catalog/features/$featureSlug/link-release'
 import { Route as CatalogFeaturesNewIndexRouteImport } from './routes/catalog/features/new/index'
 import { Route as CatalogLicensesLicenseSlugIndexRouteImport } from './routes/catalog/licenses/$licenseSlug/index'
 import { Route as CatalogLicensesLicenseSlugPricesRouteImport } from './routes/catalog/licenses/$licenseSlug/prices'
@@ -732,6 +733,12 @@ const CatalogFeaturesFeatureSlugLinkFlagRoute =
     path: '/link-flag',
     getParentRoute: () => CatalogFeaturesFeatureSlugRouteRoute,
   } as any)
+const CatalogFeaturesFeatureSlugLinkReleaseRoute =
+  CatalogFeaturesFeatureSlugLinkReleaseRouteImport.update({
+    id: '/link-release',
+    path: '/link-release',
+    getParentRoute: () => CatalogFeaturesFeatureSlugRouteRoute,
+  } as any)
 const CatalogFeaturesNewIndexRoute = CatalogFeaturesNewIndexRouteImport.update({
   id: '/catalog/features/new/',
   path: '/catalog/features/new/',
@@ -1107,6 +1114,7 @@ export interface FileRoutesByFullPath {
   '/catalog/entitlements/$entitlementSlug/usage': typeof CatalogEntitlementsEntitlementSlugUsageRoute
   '/catalog/features/$featureSlug/link-entitlement': typeof CatalogFeaturesFeatureSlugLinkEntitlementRoute
   '/catalog/features/$featureSlug/link-flag': typeof CatalogFeaturesFeatureSlugLinkFlagRoute
+  '/catalog/features/$featureSlug/link-release': typeof CatalogFeaturesFeatureSlugLinkReleaseRoute
   '/catalog/licenses/$licenseSlug/prices': typeof CatalogLicensesLicenseSlugPricesRoute
   '/catalog/models/$modelSlug/edit': typeof CatalogModelsModelSlugEditRoute
   '/catalog/models/$modelSlug/source': typeof CatalogModelsModelSlugSourceRoute
@@ -1232,6 +1240,7 @@ export interface FileRoutesByTo {
   '/catalog/entitlements/$entitlementSlug/usage': typeof CatalogEntitlementsEntitlementSlugUsageRoute
   '/catalog/features/$featureSlug/link-entitlement': typeof CatalogFeaturesFeatureSlugLinkEntitlementRoute
   '/catalog/features/$featureSlug/link-flag': typeof CatalogFeaturesFeatureSlugLinkFlagRoute
+  '/catalog/features/$featureSlug/link-release': typeof CatalogFeaturesFeatureSlugLinkReleaseRoute
   '/catalog/licenses/$licenseSlug/prices': typeof CatalogLicensesLicenseSlugPricesRoute
   '/catalog/models/$modelSlug/edit': typeof CatalogModelsModelSlugEditRoute
   '/catalog/models/$modelSlug/source': typeof CatalogModelsModelSlugSourceRoute
@@ -1384,6 +1393,7 @@ export interface FileRoutesById {
   '/catalog/entitlements/$entitlementSlug/usage': typeof CatalogEntitlementsEntitlementSlugUsageRoute
   '/catalog/features/$featureSlug/link-entitlement': typeof CatalogFeaturesFeatureSlugLinkEntitlementRoute
   '/catalog/features/$featureSlug/link-flag': typeof CatalogFeaturesFeatureSlugLinkFlagRoute
+  '/catalog/features/$featureSlug/link-release': typeof CatalogFeaturesFeatureSlugLinkReleaseRoute
   '/catalog/licenses/$licenseSlug/prices': typeof CatalogLicensesLicenseSlugPricesRoute
   '/catalog/models/$modelSlug/edit': typeof CatalogModelsModelSlugEditRoute
   '/catalog/models/$modelSlug/source': typeof CatalogModelsModelSlugSourceRoute
@@ -1537,6 +1547,7 @@ export interface FileRouteTypes {
     | '/catalog/entitlements/$entitlementSlug/usage'
     | '/catalog/features/$featureSlug/link-entitlement'
     | '/catalog/features/$featureSlug/link-flag'
+    | '/catalog/features/$featureSlug/link-release'
     | '/catalog/licenses/$licenseSlug/prices'
     | '/catalog/models/$modelSlug/edit'
     | '/catalog/models/$modelSlug/source'
@@ -1662,6 +1673,7 @@ export interface FileRouteTypes {
     | '/catalog/entitlements/$entitlementSlug/usage'
     | '/catalog/features/$featureSlug/link-entitlement'
     | '/catalog/features/$featureSlug/link-flag'
+    | '/catalog/features/$featureSlug/link-release'
     | '/catalog/licenses/$licenseSlug/prices'
     | '/catalog/models/$modelSlug/edit'
     | '/catalog/models/$modelSlug/source'
@@ -1813,6 +1825,7 @@ export interface FileRouteTypes {
     | '/catalog/entitlements/$entitlementSlug/usage'
     | '/catalog/features/$featureSlug/link-entitlement'
     | '/catalog/features/$featureSlug/link-flag'
+    | '/catalog/features/$featureSlug/link-release'
     | '/catalog/licenses/$licenseSlug/prices'
     | '/catalog/models/$modelSlug/edit'
     | '/catalog/models/$modelSlug/source'
@@ -2635,6 +2648,13 @@ declare module '@tanstack/react-router' {
       path: '/link-flag'
       fullPath: '/catalog/features/$featureSlug/link-flag'
       preLoaderRoute: typeof CatalogFeaturesFeatureSlugLinkFlagRouteImport
+      parentRoute: typeof CatalogFeaturesFeatureSlugRouteRoute
+    }
+    '/catalog/features/$featureSlug/link-release': {
+      id: '/catalog/features/$featureSlug/link-release'
+      path: '/link-release'
+      fullPath: '/catalog/features/$featureSlug/link-release'
+      preLoaderRoute: typeof CatalogFeaturesFeatureSlugLinkReleaseRouteImport
       parentRoute: typeof CatalogFeaturesFeatureSlugRouteRoute
     }
     '/catalog/features/new/': {
@@ -3531,6 +3551,7 @@ const IntegrationsWebhooksRouteRouteWithChildren =
 interface CatalogFeaturesFeatureSlugRouteRouteChildren {
   CatalogFeaturesFeatureSlugLinkEntitlementRoute: typeof CatalogFeaturesFeatureSlugLinkEntitlementRoute
   CatalogFeaturesFeatureSlugLinkFlagRoute: typeof CatalogFeaturesFeatureSlugLinkFlagRoute
+  CatalogFeaturesFeatureSlugLinkReleaseRoute: typeof CatalogFeaturesFeatureSlugLinkReleaseRoute
   CatalogFeaturesFeatureSlugIndexRoute: typeof CatalogFeaturesFeatureSlugIndexRoute
 }
 
@@ -3540,6 +3561,8 @@ const CatalogFeaturesFeatureSlugRouteRouteChildren: CatalogFeaturesFeatureSlugRo
       CatalogFeaturesFeatureSlugLinkEntitlementRoute,
     CatalogFeaturesFeatureSlugLinkFlagRoute:
       CatalogFeaturesFeatureSlugLinkFlagRoute,
+    CatalogFeaturesFeatureSlugLinkReleaseRoute:
+      CatalogFeaturesFeatureSlugLinkReleaseRoute,
     CatalogFeaturesFeatureSlugIndexRoute: CatalogFeaturesFeatureSlugIndexRoute,
   }
 

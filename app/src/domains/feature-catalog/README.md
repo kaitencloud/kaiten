@@ -20,11 +20,11 @@ of extracted from the first screen and reworked by each one that follows.
 `features/feature-catalog` uses the vocabulary, and writes the links from the page of a
 Feature. `features/feature-flags` links, gives a role to and unlinks the Feature of a flag from
 the flag's page, and `features/entitlements` links and unlinks the Features of an entitlement
-from the entitlement's page. No page of a Release or an Instance shows a Feature, and no
-screen yet names a Release for one: the reads and writes of those entries have no caller, and the
-timeline of a Feature draws a `CARRIED` entry with its date and its author alone. Part of what
-`index.ts` exports has no caller outside `features/feature-catalog`: it is what a screen that
-shows a Feature or one of its links is built against.
+from the entitlement's page. No page of a Release or an Instance shows a Feature: a Release is
+linked and unlinked from the page of the Feature alone, so the reads and writes of those entries
+have that one caller. Part of what `index.ts` exports has no caller outside
+`features/feature-catalog`: it is what a screen that shows a Feature or one of its links is built
+against.
 
 ## What it holds
 
@@ -224,11 +224,11 @@ app/src/domains/feature-catalog/
   combined entitlement, AI usage off) refreshes nothing. No hook toasts: the control that
   asked says what happened.
 - **A refusal of a link is said in the console's words.** The API's sentences name the records by
-  their slugs, in quotes and in English, so each code of the four writes to a flag or an
-  entitlement has a sentence of the console (`logic/feature-link-refusals.ts`; no screen names a
-  Release yet, and a refusal of those two writes reads as any other error does): a Feature, a
-  flag or an entitlement that is gone, a pair that is not linked, a combined entitlement, a role the API does not take, and AI usage off,
-  in the words the console has for it everywhere. A flag that another Feature serves names that
+  their slugs, in quotes and in English, so each code of the six writes to a flag, an
+  entitlement or a Release has a sentence of the console (`logic/feature-link-refusals.ts`): a
+  Feature, a flag, an entitlement or a Release that is gone, a pair that is not linked, a combined
+  entitlement, a role the API does not take, and AI usage off, in the words the console has for it
+  everywhere. A flag that another Feature serves names that
   Feature: the problem carries no name, so it is read after the refusal from the Features the flag
   serves (`featuresLinkedToFlagQueryOptions`), and the sentence names none when that read fails,
   as for a session that may not list Features, finds none, or does not answer in ten seconds, after
@@ -236,7 +236,8 @@ app/src/domains/feature-catalog/
   field and a toast take no values. Any other failure (a missing scope, a failure of the API) is
   shown as every error of the console is. On a screen that is not the Feature's page, where
   "this feature" would name nothing, the caller gives the Feature's name and the sentences that
-  speak of the Feature name it.
+  speak of the Feature name it: the codes of a flag and of an entitlement have such a sentence,
+  those of a Release, which only the page of the Feature writes, have none.
 - **The role of a link** is one of four, or none. A write restates the link, so a body with no
   role is how a link is left with none. `FeatureFlagRoleField` saves a pick at once, and reads
   as `FlagRoleText` for a session that may not write.

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vite-plus/test';
-import type { FeatureHistoryEntry, FeatureTarget } from '@/api-client';
+import type {
+  FeatureHistoryEntry,
+  FeatureRelease,
+  FeatureTarget,
+} from '@/api-client';
 import {
   ADA,
   aimedAt,
@@ -469,27 +473,51 @@ describe('toTimelineRow, for a change of a link', () => {
   });
 });
 
+describe('toTimelineRow, for a link to a Release', () => {
+  const RELEASE = {
+    id: 'release-1-4-0',
+    slug: 'release-1-4-0',
+    version: 'v1.4.0',
+  };
+  const carriedRow = (action: string, release: FeatureRelease = RELEASE) =>
+    toTimelineRow(
+      buildFeatureHistoryEntry({
+        by: ADA,
+        carried: { action: action as 'LINKED', release },
+        id: 'entry-1',
+        occurredAt: AT,
+      }),
+    );
+
+  it.each([
+    ['LINKED', 'linked'],
+    ['UNLINKED', 'unlinked'],
+    ['DELETED', 'deleted'],
+    // An action this build does not know reads as a change of the link.
+    ['PAUSED', 'changed'],
+  ])('reads %s as %s, with the Release it is about', (action, read) => {
+    expect(carriedRow(action)).toEqual({
+      action: read,
+      by: ADA,
+      id: 'entry-1',
+      kind: 'releaseLink',
+      occurredAt: AT,
+      release: { linked: true, slug: 'release-1-4-0', version: 'v1.4.0' },
+    });
+  });
+
+  it('leaves no page to link to once the Release was deleted, whose entry keeps its version', () => {
+    expect(carriedRow('DELETED', DELETED_RELEASE)).toMatchObject({
+      release: { linked: false, slug: 'release-1-2-0', version: 'v1.2.0' },
+    });
+  });
+});
+
 describe('toTimelineRow, for what the screen does not know', () => {
-  it('reads CARRIED, a kind the screen does not draw yet, as a row with its date and its author alone', () => {
+  it('reads a CARRIED entry that names no Release as a row with its date and its author alone', () => {
     expect(
       toTimelineRow(
         buildFeatureHistoryEntry({ by: ADA, id: 'entry-1', kind: 'CARRIED', occurredAt: AT }),
-      ),
-    ).toEqual({ by: ADA, id: 'entry-1', kind: 'other', occurredAt: AT });
-  });
-
-  it('reads a Release named as carrying the Feature the same way, what it is about left unsaid', () => {
-    expect(
-      toTimelineRow(
-        buildFeatureHistoryEntry({
-          by: ADA,
-          carried: {
-            action: 'LINKED',
-            release: { id: 'release-1-4-0', slug: 'release-1-4-0', version: 'v1.4.0' },
-          },
-          id: 'entry-1',
-          occurredAt: AT,
-        }),
       ),
     ).toEqual({ by: ADA, id: 'entry-1', kind: 'other', occurredAt: AT });
   });

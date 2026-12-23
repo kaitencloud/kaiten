@@ -7,6 +7,7 @@ import { featureQueryOptions } from '../../queries';
 import type { FeatureDetailSearch } from '../../schemas';
 import { FeatureEntitlementsCard } from '../links/feature-entitlements-card';
 import { FeatureFlagsCard } from '../links/feature-flags-card';
+import { FeatureReleasesCard } from '../links/feature-releases-card';
 import { FeatureTimelineCard } from '../timeline/feature-timeline-card';
 import { FeatureDetailHeader } from './feature-detail-header';
 import { FeatureDetailsCard } from './feature-details-card';
@@ -22,11 +23,11 @@ type FeatureDetailPageProps = PropsWithChildren<{
 
 /**
  * One Feature: its name, its stage and its description in the header, then its details and
- * its lifecycle side by side, and its timeline. The page has no tabs. The route loads the
+ * its lifecycle side by side, its links and its timeline. The page has no tabs. The route loads the
  * Feature, which the page cannot be drawn without, and the timeline reads its own feed.
  *
- * Under them come the feature flags and the entitlements the Feature is linked to, and the
- * timeline.
+ * Under them come the feature flags and the entitlements the Feature is linked to, the Releases
+ * that carry it, and the timeline.
  *
  * The page is where a Feature is edited: its name in the header, its description, its tags
  * and its target where each is shown, one at a time (`editing-in-place.md`). A session that
@@ -66,7 +67,7 @@ export function FeatureDetailPage({
             <FeatureLifecycleCard {...fieldProps} />
           </div>
           {/* Each card starts again with another Feature: what it holds open belongs to the
-              Feature it was drawn for. The two are siblings, so each key names its card. */}
+              Feature it was drawn for. The three are siblings, so each key names its card. */}
           <FeatureFlagsCard
             featureSlug={featureSlug}
             key={`flags:${featureSlug}`}
@@ -82,6 +83,14 @@ export function FeatureDetailPage({
               onSearchChange({ endedEntitlements: shown || undefined })
             }
             showEnded={search.endedEntitlements === true}
+          />
+          <FeatureReleasesCard
+            featureSlug={featureSlug}
+            key={`releases:${featureSlug}`}
+            onShowEndedChange={(shown) =>
+              onSearchChange({ endedReleases: shown || undefined })
+            }
+            showEnded={search.endedReleases === true}
           />
           <FeatureTimelineCard featureSlug={featureSlug} />
         </DetailEntityLayout.Content>

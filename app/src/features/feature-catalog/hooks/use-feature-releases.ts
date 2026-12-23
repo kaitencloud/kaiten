@@ -1,9 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { useGrantedScopes } from '@/hooks/use-granted-scopes';
-import { allReleasesOptions } from '@/lib/api/all-pages-query-options';
-import { OPERATION_SCOPES } from '@/lib/api/operation-scopes.gen';
-import { hasScope } from '@/lib/granted-scopes';
+import { useOrganizationReleases } from './use-organization-releases';
 
 /** A Release a change of stage can name: the API takes its slug, and a person its version. */
 export type FeatureReleaseChoice = { slug: string; version: string };
@@ -24,47 +20,19 @@ type FeatureReleases = {
 const NO_RELEASES: readonly FeatureReleaseChoice[] = [];
 
 /**
- * The Releases of the organization that a change of stage can name. Naming one is optional,
- * so nothing waits on them: the read does not suspend, is not retried behind the dialog and
- * is made only for a session whose token holds the scope of listing Releases, which a token
- * made for the Features alone does not. A Release with no slug cannot be named, since the
- * API takes the slug, so it is not offered.
+ * The Releases of the organization that a change of stage can name, read as
+ * `useOrganizationReleases` reads them. Naming one is optional, so nothing waits on them.
  */
 export function useFeatureReleases(): FeatureReleases {
-  const { isPending: scopesPending, scopes } = useGrantedScopes();
-  const mayList =
-    !scopesPending &&
-    OPERATION_SCOPES.listReleases.every((scope) => hasScope(scopes, scope));
-  const { data, isError, refetch } = useQuery({
-    ...allReleasesOptions(),
-    enabled: mayList,
-    retry: false,
-  });
+  const { releases: read, retry, state } = useOrganizationReleases();
   const releases = useMemo(
-    () =>
-      data
-        ? data.items.flatMap(({ slug, version }) =>
-            slug ? [{ slug, version }] : [],
-          )
-        : NO_RELEASES,
-    [data],
+    () => read?.map(({ slug, version }) => ({ slug, version })) ?? NO_RELEASES,
+    [read],
   );
-  const retry = () => void refetch();
 
-  if (!scopesPending && !mayList) {
-    return { releases: NO_RELEASES, retry, state: 'needsScope' };
-  }
-  if (data) {
-    return {
-      releases,
-      retry,
-      state: releases.length === 0 ? 'empty' : 'ready',
-    };
+  if (state !== 'ready') {
+    return { releases: NO_RELEASES, retry, state };
   }
 
-  return {
-    releases: NO_RELEASES,
-    retry,
-    state: isError ? 'failed' : 'loading',
-  };
+  return { releases, retry, state: releases.length === 0 ? 'empty' : 'ready' };
 }
