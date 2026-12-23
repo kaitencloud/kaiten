@@ -210,6 +210,7 @@ slug:
 | `invalidateLicenseQueries(queryClient, licenseSlug?)` | The license lists and families, the license's detail and entitlements, then refetches them |
 | `invalidatePublishableKeyQueries(queryClient)` | The list of publishable keys, with the revoked ones and without |
 | `invalidateFeatureLists(queryClient)`, `invalidateFeatureQueries(queryClient, featureSlug)`, `invalidateFeatureHistory(queryClient, featureSlug)`, `forgetDeletedFeatureQueries(queryClient, featureSlug)` | After a Feature is created: the list of Features. After a write to one: the lists, the page of the Feature and its history, a change of target or of stage being an entry of it. After a change of stage, which answers with the Feature: the lists and the history, the page being put from the answer. After a delete: the lists, then the page and the history dropped once the page was left. The lists are always read again, though none is on screen (`refetchType: 'all'`), since the route's loader serves the cache |
+| `invalidateReleaseChoices(queryClient)` | The releases, in REST (the list a link of a Feature or a change of stage chooses from) and GraphQL (the list of the releases' page), after a link, a withdrawal or a change of stage refused because the release is gone. A refused link or withdrawal is said without waiting for it |
 | `invalidateWebhookQueries(queryClient)` | After a create, an update or a delete: the list of webhooks and the delivery history (both exact) and the webhooks' details (by prefix), not their message lists nor their messages |
 | `removeWebhookQueries(queryClient, webhookId)` | After a delete: removes, rather than invalidates, the webhook's detail, message lists and messages |
 | `invalidateNotificationFeedQueries(queryClient)`, `invalidateAttioQueries(queryClient)` | The notification feed and the Attio connector |
@@ -228,7 +229,9 @@ Some release-area mutations invalidate keys directly instead of calling
 `app/src/features/deployment-zones/hooks/` invalidate `listDeploymentZonesQueryKey()`
 and repeat `releaseManagementOverviewBaseQueryKey` by hand, and the component form
 (`app/src/domains/release-management/component-catalog/hooks/use-component-form.ts`)
-invalidates `listComponentsQueryKey()`. New code calls the helper.
+invalidates `listComponentsQueryKey()`. New code calls the helper; `invalidateReleaseChoices`,
+which lives in a domain and so cannot call it, repeats
+`releaseManagementOverviewBaseQueryKey` too.
 
 A helper that several features need lives in a domain, because a feature cannot import
 another feature (see [import rules](../AI_CONTEXT.md#import-rules)). The customers'

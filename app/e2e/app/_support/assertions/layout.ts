@@ -96,6 +96,44 @@ export async function expectInside(container: Locator, item: Locator) {
 }
 
 /**
+ * What the element holds fits its width. A word with no place to break runs past the side of
+ * the element that holds it while the box of that element keeps its own width, which
+ * `expectInside` reads: this reads the content.
+ */
+export async function expectHoldsItsText(element: Locator) {
+  const { clientWidth, scrollWidth } = await element.evaluate((node) => ({
+    clientWidth: node.clientWidth,
+    scrollWidth: node.scrollWidth,
+  }));
+
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+}
+
+/**
+ * The region the element scrolls in does not scroll sideways. A page whose body scrolls in a
+ * region of its own keeps the document at the width of the screen whatever that body holds, so
+ * `expectNoHorizontalScroll` says nothing of it.
+ */
+export async function expectRegionNotWider(element: Locator) {
+  const { clientWidth, scrollWidth } = await element.evaluate((node) => {
+    let region = node.parentElement;
+    while (
+      region &&
+      !['auto', 'scroll'].includes(getComputedStyle(region).overflowY)
+    ) {
+      region = region.parentElement;
+    }
+
+    return {
+      clientWidth: region?.clientWidth ?? 0,
+      scrollWidth: region?.scrollWidth ?? Number.POSITIVE_INFINITY,
+    };
+  });
+
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+}
+
+/**
  * A control is wholly on the screen: neither of its sides is past the edge of the
  * page, where the page would cut it off with nothing to scroll to reach it.
  */

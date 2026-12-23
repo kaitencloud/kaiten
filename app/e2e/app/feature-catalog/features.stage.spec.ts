@@ -646,10 +646,10 @@ test.describe('the Release a change of stage names', () => {
     await lifecycle.stageChoice('Alpha').click();
     await lifecycle.releaseField().click();
     await expect(page.getByRole('option')).toHaveText([
+      'v1.6.0',
       'v1.5.0-rc1',
       'v1.4.0',
       'v1.3.0',
-      'v1.6.0',
     ]);
     await page.getByPlaceholder('Search a release').fill('1.3');
     await expect(page.getByRole('option')).toHaveText(['v1.3.0']);

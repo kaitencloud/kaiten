@@ -89,8 +89,10 @@ export function FeatureReleasesCard({
           needsScopeText={t(
             'Pages.Features.Detail.Links.Releases.needsReleasesScope',
           )}
+          focusAfterRetry={focus.focusInCard}
           offer={offer}
           onRetry={organization.retry}
+          reading={organization.state === 'loading'}
         />
         <ShowEndedLinksSwitch
           checked={showEnded}
@@ -112,6 +114,7 @@ export function FeatureReleasesCard({
             testId: 'feature-releases-empty',
             title: t('Pages.Features.Detail.Links.Releases.Empty.title'),
           }}
+          focusAfterRetry={focus.focusInCard}
           isEmpty={rows.length === 0}
           loadingLabel={t('Pages.Features.Detail.Links.Releases.loading')}
           onRetry={() => void links.refetch()}
@@ -124,6 +127,7 @@ export function FeatureReleasesCard({
             error: links.error,
             isError: links.isError && links.data === undefined,
             isPending: links.isPending,
+            isPlaceholderData: links.isPlaceholderData,
           }}
         >
           <FeatureReleaseLinksTable

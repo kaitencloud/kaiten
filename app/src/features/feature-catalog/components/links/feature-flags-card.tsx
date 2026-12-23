@@ -91,8 +91,10 @@ export function FeatureFlagsCard({
           needsScopeText={t(
             'Pages.Features.Detail.Links.Flags.needsFlagsScope',
           )}
+          focusAfterRetry={focus.focusInCard}
           offer={offer}
           onRetry={organization.retry}
+          reading={organization.state === 'loading'}
         />
         <ShowEndedLinksSwitch
           checked={showEnded}
@@ -114,6 +116,7 @@ export function FeatureFlagsCard({
             testId: 'feature-flags-empty',
             title: t('Pages.Features.Detail.Links.Flags.Empty.title'),
           }}
+          focusAfterRetry={focus.focusInCard}
           isEmpty={rows.length === 0}
           loadingLabel={t('Pages.Features.Detail.Links.Flags.loading')}
           onRetry={() => void links.refetch()}
@@ -126,6 +129,7 @@ export function FeatureFlagsCard({
             error: links.error,
             isError: links.isError && links.data === undefined,
             isPending: links.isPending,
+            isPlaceholderData: links.isPlaceholderData,
           }}
         >
           <FeatureFlagLinksTable

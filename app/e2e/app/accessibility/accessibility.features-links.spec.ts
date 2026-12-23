@@ -149,6 +149,11 @@ test.describe('accessibility of the cards of the links of a Feature', () => {
 });
 
 test.describe('accessibility of the dialogs of the links of a Feature', () => {
+  // In a window 720 px high the document is scrolled under a dialog by the time it refuses, and
+  // axe then takes what the dialog says as out of sight and does not read it. In a window this
+  // tall the document has nothing to scroll; the page still scrolls, in its region.
+  test.use({ viewport: { height: 2400, width: 1280 } });
+
   test('has none in the dialog that links a flag, with a role and with the refusal of a flag another Feature has, in either theme', async ({
     page,
   }) => {
@@ -163,6 +168,7 @@ test.describe('accessibility of the dialogs of the links of a Feature', () => {
     await expect(flags.linkDialog()).toContainText(
       'This flag already serves the feature',
     );
+    await expectAccessibleInBothThemes(page);
     await expectDialogAccessible(page, flags.linkDialog());
   });
 
@@ -311,6 +317,10 @@ test.describe('accessibility of the cards of the Features on the page of a flag 
 });
 
 test.describe('accessibility of the Overview of a release', () => {
+  // The card of its Features stands below a window 720 px high, and axe does not read the text
+  // that is out of sight in a region that scrolls: the window is tall enough to hold it.
+  test.use({ viewport: { height: 2400, width: 1280 } });
+
   test('has none on a release that runs in zones, with the card of its Features, in either theme', async ({
     page,
   }) => {

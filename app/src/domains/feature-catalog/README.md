@@ -51,7 +51,9 @@ shows a Feature or one of its links is built against.
   Feature it adds. It writes nothing itself: a screen that manages the links hands on the
   `action` drawn on the line of each name, and as `children` what a row says of the link beside
   the stage. `ReadProblem` and `ReadProblemAlert` say a refusal of
-  a read in the API's words, and are what the cards of the Feature's own links use too.
+  a read in the API's words. The cards of the Feature's own links use `ReadProblemAlert` and
+  draw their Retry themselves, to keep it while the read is out; `isRefusedRead` tells them,
+  as it tells `ReadProblem`, that a session refused (403) is offered none.
 - **The link of a Feature to one flag**: `useFlagLinkOfFeature(featureSlug, flag)`, for the
   page of the flag. The role of a link is not on the Feature, so it is read from the links of
   the Feature, under the key the page of the Feature reads them by, and matched by the flag's
@@ -221,9 +223,12 @@ app/src/domains/feature-catalog/
   filter in it. Naming a Release and withdrawing it are such writes. A refusal that says
   the screen is out of date (a Feature, a flag, an entitlement or a Release that is gone, a flag
   another Feature has, a pair that is not linked) refreshes the same, and a Feature that is gone
-  has its own queries read again too (`logic/feature-link-refusals.ts`). A refusal that is only about the request (a role, a
-  combined entitlement, AI usage off) refreshes nothing. No hook toasts: the control that
-  asked says what happened.
+  has its own queries read again too (`logic/feature-link-refusals.ts`). A refusal because
+  the Release is gone, of a link as of a withdrawal, also reads the organization's list of
+  Releases again, which a link is chosen from, and the overview the list of releases is drawn
+  from (`invalidateReleaseChoices`); the refusal is said without waiting for them. A refusal that is
+  only about the request (a role, a combined entitlement, AI usage off) refreshes nothing. No
+  hook toasts: the control that asked says what happened.
 - **A refusal of a link is said in the console's words.** The API's sentences name the records by
   their slugs, in quotes and in English, so each code of the six writes to a flag, an
   entitlement or a Release has a sentence of the console (`logic/feature-link-refusals.ts`): a
@@ -255,8 +260,8 @@ app/src/domains/feature-catalog/
   dialog opened, a Retry included, gives its picker the focus.
 - **A link is ended after a confirmation.** `UnlinkLinkDialog` takes the words of the screen
   and the request. Nothing closes it while the request is out, and the button pressed keeps the
-  focus: a refusal is read in it, in the console's words, and it stays open. A refusal that comes
-  after the page was left is said in a toast. Once the link is ended the focus goes to the control
+  focus: a refusal is read in it, in the console's words, and it stays open, a Feature named in one
+  word wrapping inside it. A refusal that comes after the page was left is said in a toast. Once the link is ended the focus goes to the control
   the screen names, since the one that asked is gone with what it was on.
 
 ## Tests
@@ -294,11 +299,12 @@ the surfaces and the targets in the light theme too.
 ## Public API
 
 `index.ts` exports what is listed above: the components of a stage and of a target,
-`LinkedFeatures`, `ReadProblem` and `ReadProblemAlert`, `FeatureFlagRoleField`,
+`LinkedFeatures`, `ReadProblem`, `ReadProblemAlert` and `isRefusedRead`, `FeatureFlagRoleField`,
 `FlagRoleText`, `UnlinkLinkDialog`, `UnlinkLinkButton`, `useHeldLinkDialog`, `pickerOf` and
 `useLatePickerFocus`, the header and the states of a link dialog, `LinkToFeatureFormDialog`,
 `featureNameAmong`, `refusalSaying`, `isOutdatedLinkRefusal`,
 the dash of an absent value, the hooks, the query options, the invalidations of a Feature's reads,
+`invalidateReleaseChoices`, which the change of stage calls too,
 and the logic and the types. `useSetFlagLinkRole`, `invalidateFlagLink` and
 `invalidateEntitlementLink` stay inside the domain: the role field and the link hooks are their
 only users, as the two hooks of a Release's entry are of `invalidateReleaseLink`. So do
@@ -308,5 +314,5 @@ import it as `@/domains/feature-catalog`. The domain imports the generated types
 and client of `@/api-client`; `@/lib/api` for the reads of whole lists and the scopes of the
 operations; `@/lib/granted-scopes` for what a session may do; `@/lib/errors` for what a refusal
 says; `@/lib/app-locale` for the language; `@/lib/utils`; `@/domains/billing` for `ProblemAlert` and
-the code of a refusal, which are not about billing; generic components, hooks and
-`@/functionals/inline-edit`; and no feature.
+the code of a refusal, which are not about billing; `@/domains/release-management` for the key of the
+releases' overview; generic components, hooks and `@/functionals/inline-edit`; and no feature.

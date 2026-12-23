@@ -10,6 +10,7 @@ import {
 import { EntitlementAppModel } from '../_support/model/entitlement-app-model';
 import { FeatureCatalogAppModel } from '../_support/model/feature-catalog-app-model';
 import { FeatureFlagAppModel } from '../_support/model/feature-flag-app-model';
+import { ReleaseManagementAppModel } from '../_support/model/release-management-app-model';
 import {
   GRANTED_INSTANCES,
   LINKABLE_ENTITLEMENTS,
@@ -21,9 +22,12 @@ import {
 import {
   LONG_LINK_ENTITLEMENTS,
   LONG_LINK_FLAGS,
+  LONG_RELEASES,
   longLinkEntitlementRecords,
   longLinkFlagRecords,
   longLinksFeatureRecords,
+  longReleaseFeatureRecords,
+  longReleaseRecords,
   sevenLinkedFeatureRecords,
 } from './feature-catalog.links-long-world';
 import {
@@ -102,6 +106,23 @@ export function createLongLinksFeatureCatalogModel() {
     entitlements: LONG_LINK_ENTITLEMENTS,
     flags: LONG_LINK_FLAGS,
   });
+}
+
+/**
+ * Features whose names no phone has room for, linked to Releases whose versions are as long.
+ * `createLongReleasesModel` serves the same Releases.
+ */
+export function createLongReleaseLinksCatalogModel() {
+  return new FeatureCatalogAppModel({
+    ...world,
+    releases: LONG_RELEASES,
+    ...featureSeedOf(longReleaseFeatureRecords()),
+  });
+}
+
+/** The Releases of `createLongReleaseLinksCatalogModel`, as the Releases serve them. */
+export function createLongReleasesModel() {
+  return new ReleaseManagementAppModel({ releases: longReleaseRecords() });
 }
 
 /** Seven Features granting the entitlement `seats`, which its page folds behind "Show 2 more features". */

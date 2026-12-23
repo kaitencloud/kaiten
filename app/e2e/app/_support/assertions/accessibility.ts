@@ -129,11 +129,25 @@ export async function useLightTheme(page: Page) {
   await settle(page);
 }
 
-/** The page has no violation in the dark theme the console starts in, and none in the light one. */
+/**
+ * The page has no violation in the dark theme the console starts in, and none in the light one.
+ * It is left in the theme it was found in, settled, so that a second call of a test reads both
+ * again.
+ */
 export async function expectAccessibleInBothThemes(page: Page) {
   await settle(page);
+  const wasDark = await page.evaluate(() =>
+    document.documentElement.classList.contains('dark'),
+  );
   await expectNoAccessibilityViolations(page);
 
   await useLightTheme(page);
   await expectNoAccessibilityViolations(page);
+
+  if (wasDark) {
+    await page.evaluate(() => {
+      document.documentElement.classList.add('dark');
+    });
+    await settle(page);
+  }
 }

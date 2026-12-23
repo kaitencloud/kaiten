@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 export class ReleaseDetailDriver {
   constructor(private readonly page: Page) {}
@@ -10,6 +10,15 @@ export class ReleaseDetailDriver {
     await expect(
       this.page.getByRole('tab', { name: 'Overview', exact: true }),
     ).toBeVisible();
+  }
+
+  /** A card of the Overview tab, found by its title. */
+  overviewCard(title: string): Locator {
+    return this.page.locator('main [data-slot="card"]').filter({
+      has: this.page
+        .locator('[data-slot="card-title"]')
+        .getByText(title, { exact: true }),
+    });
   }
 
   /** The status badge beside the version, then the row of the Overview tab. */

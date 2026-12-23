@@ -4,20 +4,23 @@ import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver
 import { FeatureEntitlementLinksDriver } from '../_support/drivers/feature-entitlement-links.driver';
 import { FeatureFlagDetailDriver } from '../_support/drivers/feature-flag-detail.driver';
 import { FeatureFlagLinksDriver } from '../_support/drivers/feature-flag-links.driver';
+import { FeatureReleaseLinksDriver } from '../_support/drivers/feature-release-links.driver';
 import { FlagFeatureLinkDriver } from '../_support/drivers/flag-feature-link.driver';
 import { ObjectFeatureLinkDriver } from '../_support/drivers/object-feature-link.driver';
+import { ReleaseDetailDriver } from '../_support/drivers/release-detail.driver';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
 import { createFeatureLinksCatalogModel } from './feature-catalog.scenarios';
 
 // One link followed from page to page, inside one session and with no reload: made on the page of a
-// flag or of an entitlement, read on the page of the Feature and in its timeline, changed and ended
-// there, and read back on the page it was made from, which offers to link again. Each page is
-// reached by the links of the console, so that what a page read before a write is what a person
-// would be shown again if the write had not refreshed it.
+// flag, of an entitlement or of a release, read on the page of the Feature and in its timeline,
+// changed and ended there, and read back on the page it was made from, which offers to link again.
+// Each page is reached by the links of the console, so that what a page read before a write is what
+// a person would be shown again if the write had not refreshed it.
 
 test.use({ locale: 'en-US', timezoneId: 'UTC' });
 
-const WRITES = /^\/api\/features\/[^/]+\/(feature-flags|entitlements)(\/.*)?$/;
+const WRITES =
+  /^\/api\/features\/[^/]+\/(feature-flags|entitlements|releases)(\/.*)?$/;
 
 test('a flag linked from its page is read, given another role and unlinked on the page of the Feature, and each page says so', async ({
   page,
@@ -118,6 +121,54 @@ test('an entitlement linked from its page is read and unlinked on the page of th
     'No feature is linked to this entitlement yet.',
   );
   await expect(card.linkButton()).toBeVisible();
+
+  expect(writes.map(({ method }) => method)).toEqual(['PUT', 'DELETE']);
+});
+
+test('a release linked from its page is read and unlinked on the page of the Feature, and each page says so', async ({
+  page,
+}) => {
+  const writes = recordWrites(page, WRITES);
+  await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+  const release = new ReleaseDetailDriver(page);
+  const card = new ObjectFeatureLinkDriver(page, 'release');
+  const features = new FeatureCatalogDriver(page);
+  const links = new FeatureReleaseLinksDriver(page);
+  await page.goto('/releases/release-1-5-0-rc1');
+  await release.expectLoaded('v1.5.0-rc1');
+
+  // Linked from the page of the release.
+  await card.openLinkDialog();
+  await card.chooseFeature('bulk', /Bulk import/);
+  await card.submitLinkButton().click();
+  await expectToast(page, 'Linked to Bulk import');
+
+  // Read on the page of the Feature and in its timeline.
+  await card.link('Bulk import').click();
+  await features.expectPageLoaded('Bulk import');
+  await expect(links.row('v1.5.0-rc1')).toBeVisible();
+  await expect(features.entries().first()).toContainText(
+    'Linked to release v1.5.0-rc1',
+  );
+
+  // Unlinked there, and the page of the release says it is linked to none and offers it again.
+  await links.openUnlinkDialog('v1.5.0-rc1');
+  await links.confirmUnlinkButton('v1.5.0-rc1').click();
+  await expectToast(page, 'Unlinked from v1.5.0-rc1');
+  await expect(links.row('v1.5.0-rc1')).toHaveCount(0);
+  await expect(features.entries().first()).toContainText(
+    'Unlinked from release v1.5.0-rc1',
+  );
+  await page.goBack();
+  await release.expectLoaded('v1.5.0-rc1');
+  await expect(card.empty()).toHaveText(
+    'No feature is linked to this release yet.',
+  );
+  await card.openLinkDialog();
+  await card.featureField().click();
+  await expect(
+    page.getByRole('option', { name: /^Bulk import · / }),
+  ).toBeVisible();
 
   expect(writes.map(({ method }) => method)).toEqual(['PUT', 'DELETE']);
 });

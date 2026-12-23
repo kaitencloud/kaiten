@@ -98,7 +98,9 @@ function ReleaseDetailLayout({ children }: PropsWithChildren) {
             </Page.Icon>
             <Page.Heading>
               <Page.TitleRow>
-                <Page.Title>{release.version}</Page.Title>
+                <Page.Title className="min-w-0 wrap-anywhere">
+                  {release.version}
+                </Page.Title>
                 <Badge variant={getReleaseStatusBadgeVariant(status)}>
                   {formatReleaseStatus(status, t)}
                 </Badge>

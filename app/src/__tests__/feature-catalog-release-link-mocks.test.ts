@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import { createDevMockConfig } from '@/e2e/msw/dev-world';
 import { createMockHandlers, undeclaredApiRequest } from '@/e2e/msw/handlers';
 import type { E2EMswConfig } from '../../e2e/app/_support/contracts/msw-slots';
+import { ReleaseManagementAppModel } from '../../e2e/app/_support/model/release-management-app-model';
 import { sessionTokenWithScopes } from '../../e2e/app/_support/session-scopes';
 import { createFeatureLinksCatalogModel } from '../../e2e/app/feature-catalog/feature-catalog.scenarios';
 import {
@@ -357,6 +358,41 @@ describe('the deletion of a Release, on a page that serves the Releases', () => 
       ['v1.6.0', 'DELETED'],
       ['v1.3.0', 'UNLINKED'],
       ['v1.2.0', 'DELETED'],
+    ]);
+  });
+});
+
+describe('the list of the Releases, as the mocks serve it', () => {
+  const release = (id: string, createdAt: string) => ({
+    components: [],
+    createdAt,
+    createdBy: { id: 'user-e2e', name: 'E2E Tester' },
+    id,
+    slug: id,
+    version: id,
+  });
+
+  // The order of the API: the picker of a link says that the newest release comes first.
+  it('answers the newest first, by creation date and then by id, whatever order the seed has', async () => {
+    const model = new ReleaseManagementAppModel({
+      releases: [
+        release('release-a', '2026-02-01T09:00:00.000Z'),
+        release('release-c', '2026-03-01T09:00:00.000Z'),
+        release('release-b', '2026-02-01T09:00:00.000Z'),
+      ],
+    });
+    model.createRelease({ slug: 'release-d', version: 'release-d' });
+    install({ releaseManagement: model.serializeForMsw() });
+
+    const page = await json<{ items: Release[] }>(
+      await send('GET', '/releases'),
+    );
+
+    expect(page.items.map(({ slug }) => slug)).toEqual([
+      'release-d',
+      'release-c',
+      'release-b',
+      'release-a',
     ]);
   });
 });

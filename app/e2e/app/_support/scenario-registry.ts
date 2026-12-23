@@ -111,6 +111,8 @@ import {
   createLongLinkedEntitlementsModel,
   createLongLinkedFlagsModel,
   createLongLinksFeatureCatalogModel,
+  createLongReleaseLinksCatalogModel,
+  createLongReleasesModel,
   createManyFeaturesCatalogModel,
   createSevenLinkedFeaturesCatalogModel,
   createUnusualValuesFeatureCatalogModel,
@@ -460,6 +462,11 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     'feature-catalog/createLongLinksFeatureCatalogModel',
     createLongLinksFeatureCatalogModel,
   ],
+  [
+    'feature-catalog/createLongReleaseLinksCatalogModel',
+    createLongReleaseLinksCatalogModel,
+  ],
+  ['feature-catalog/createLongReleasesModel', createLongReleasesModel],
   [
     'feature-catalog/createSevenLinkedFeaturesCatalogModel',
     createSevenLinkedFeaturesCatalogModel,

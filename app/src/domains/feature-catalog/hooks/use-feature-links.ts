@@ -7,10 +7,13 @@ import {
   unlinkFeatureFromFlagMutation,
   unlinkFeatureFromReleaseMutation,
 } from '@/api-client/@tanstack/react-query.gen';
+import { getProblemCode } from '@/domains/billing';
+import { isProblemCode, type ProblemCode } from '@/lib/errors';
 import {
   invalidateEntitlementLink,
   invalidateFeatureQueries,
   invalidateFlagLink,
+  invalidateReleaseChoices,
   invalidateReleaseLink,
 } from '../queries';
 import { linkRefusalOf } from '../logic/feature-link-refusals';
@@ -47,7 +50,8 @@ function useRefreshOnRefusal() {
  *
  * A refusal that says what the screen shows is out of date (the Feature, the flag or the Release is
  * gone, the flag is another Feature's, the pair is not linked) refreshes it as well, whether or not
- * the control shows the refusal.
+ * the control shows the refusal. One thing is read again and not waited for: the Releases of the
+ * organization, after a refusal that says a Release is gone.
  */
 
 /** The link of a Feature to a flag: made, or its role changed; a body that leaves out the role leaves it none. */
@@ -130,32 +134,67 @@ export function useUnlinkFeatureEntitlement() {
   });
 }
 
-/** Names a Release as carrying a Feature. */
+/**
+ * The refresh of a refused write to a link with a Release: what `invalidateReleaseLink` reads, and
+ * the Releases too when the refusal, by `releaseGone`, says that one is gone. The refusal waits
+ * for the first and not for the Releases: it says what it has to without them.
+ */
+function useRefreshReleaseLink() {
+  const queryClient = useQueryClient();
+
+  return (
+    error: unknown,
+    path: { featureSlug: string; releaseSlug: string },
+    releaseGone: ProblemCode,
+  ) => {
+    if (isProblemCode(getProblemCode(error), releaseGone)) {
+      void invalidateReleaseChoices(queryClient);
+    }
+
+    return invalidateReleaseLink(
+      queryClient,
+      path.featureSlug,
+      path.releaseSlug,
+    );
+  };
+}
+
+/**
+ * Names a Release as carrying a Feature. A refusal that says the Release is gone reads the
+ * Releases of the organization again, without being held for them: the list a link is chosen
+ * from would still hold it.
+ */
 export function useLinkFeatureRelease() {
   const queryClient = useQueryClient();
   const refreshOnRefusal = useRefreshOnRefusal();
+  const refreshReleaseLink = useRefreshReleaseLink();
 
   return useMutation({
     ...linkFeatureToReleaseMutation(),
     onError: (error, { path }) =>
       refreshOnRefusal(error, path.featureSlug, () =>
-        invalidateReleaseLink(queryClient, path.featureSlug, path.releaseSlug),
+        refreshReleaseLink(error, path, 'LinkFeatureToRelease.ReleaseNotFound'),
       ),
     onSuccess: (_link, { path }) =>
       invalidateReleaseLink(queryClient, path.featureSlug, path.releaseSlug),
   });
 }
 
-/** Withdraws a Release named for a Feature, which stays in its history. */
+/** Withdraws a Release named for a Feature, which stays in its history; a refusal reads again as that of a link does. */
 export function useUnlinkFeatureRelease() {
   const queryClient = useQueryClient();
   const refreshOnRefusal = useRefreshOnRefusal();
+  const refreshReleaseLink = useRefreshReleaseLink();
 
   return useMutation({
     ...unlinkFeatureFromReleaseMutation(),
     onError: (error, { path }) =>
       refreshOnRefusal(error, path.featureSlug, () =>
-        invalidateReleaseLink(queryClient, path.featureSlug, path.releaseSlug),
+        refreshReleaseLink(
+          error,
+          path,
+          'UnlinkFeatureFromRelease.ReleaseNotFound',
+        ),
       ),
     onSuccess: (_none, { path }) =>
       invalidateReleaseLink(queryClient, path.featureSlug, path.releaseSlug),

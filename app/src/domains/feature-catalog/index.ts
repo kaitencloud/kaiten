@@ -14,6 +14,7 @@ export {
   FeatureStageMark,
   FeatureTargetLabel,
   FlagRoleText,
+  isRefusedRead,
   LinkDialogHeader,
   LinkDialogLoading,
   LinkDialogNotice,
@@ -55,6 +56,7 @@ export {
   invalidateFeatureLists,
   invalidateFeatureQueries,
   invalidateFeaturesOfDeletedObject,
+  invalidateReleaseChoices,
 } from './queries';
 export {
   buildFeaturePeriod,
