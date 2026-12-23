@@ -64,7 +64,7 @@ function renderLinked(
   );
 }
 
-describe('the Features linked to a flag or an entitlement', () => {
+describe('the Features linked to a flag, an entitlement or a Release', () => {
   it('draws in the row of each Feature what a screen that manages the link hands on: what it says of the link, then its action', async () => {
     serve([CHECKOUT, EXPORTS]);
     renderWithScopes(

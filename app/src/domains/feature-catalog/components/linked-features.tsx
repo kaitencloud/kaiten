@@ -62,7 +62,7 @@ function LinkedFeatureRow({
 }
 
 /**
- * The Features linked to a flag or to an entitlement: each by its name, as a link to its page,
+ * The Features linked to a flag, to an entitlement or to a Release: each by its name, as a link to its page,
  * with the badge of its stage. It reads them itself and draws what the read is in: a skeleton
  * while it waits, a sentence when the session may not list Features, the problem with a way to ask
  * again when the read fails, the sentence of the page when there is none, and the list. The page

@@ -11,7 +11,7 @@ import { renderWithScopes } from '@/test-fixtures/linked-features-test-support';
 import { buildFeature } from '../../../../e2e/app/_support/fixtures';
 import { type LinkedFeaturesFilter, LinkToFeatureFormDialog } from '..';
 
-// The dialog that links a flag or an entitlement to a Feature, as the pages of both hold it: what
+// The dialog that links a flag, an entitlement or a Release to a Feature, as their pages hold it: what
 // it offers, what it sends, and what it says when there is nothing to send. The words and the
 // request of each page are read in the tests of its feature, the refusals in the hook's.
 

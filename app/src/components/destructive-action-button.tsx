@@ -8,6 +8,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
 
 type DestructiveActionButtonProps = {
   label: ReactNode;
@@ -17,6 +18,11 @@ type DestructiveActionButtonProps = {
   confirmLabel: string;
   onConfirm: () => void;
   disabled?: boolean;
+  /**
+   * Its action is running: it cannot be pressed, and it keeps the focus, which a disabled button
+   * drops onto the page.
+   */
+  busy?: boolean;
   /** Why the action is blocked, shown on hover and focus while disabled. */
   disabledReason?: string;
   className?: string;
@@ -30,6 +36,7 @@ export function DestructiveActionButton({
   confirmLabel,
   onConfirm,
   disabled = false,
+  busy = false,
   disabledReason,
   className,
 }: DestructiveActionButtonProps) {
@@ -37,8 +44,12 @@ export function DestructiveActionButton({
     <Button
       variant="destructive"
       size="sm"
-      className={className ?? 'gap-2'}
-      disabled={disabled}
+      className={cn(
+        'aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
+        className ?? 'gap-2',
+      )}
+      disabled={disabled || busy}
+      focusableWhenDisabled={busy}
     >
       <Trash className="size-4" />
       {label}

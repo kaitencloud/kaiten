@@ -3533,6 +3533,7 @@ export default {
         },
         links: {
           openDeploymentZone: 'Ouvrir la zone de déploiement',
+          openDeploymentZoneNamed: 'Ouvrir la zone de déploiement {{name}}',
         },
         stats: {
           deploymentZones: 'Zones de déploiement',
@@ -3580,6 +3581,36 @@ export default {
               description: 'Description',
             },
             empty: 'Cette release ne contient aucun component.',
+          },
+          features: {
+            title: 'Fonctionnalités',
+            description:
+              'Les fonctionnalités que l’on a notées comme livrées par cette release.',
+            needsScope:
+              'Afficher les fonctionnalités de cette release demande le scope read:features, que votre session n’a pas.',
+            empty: 'Aucune fonctionnalité n’est encore liée à cette release.',
+            unlink: 'Délier',
+            unlinkAria: 'Délier de la fonctionnalité {{name}}',
+            Dialog: {
+              description:
+                'Choisissez une fonctionnalité que cette release livre.',
+              nothingLeft:
+                'Cette release est déjà liée à toutes les fonctionnalités non archivées.',
+              Descriptions: {
+                feature:
+                  'Les fonctionnalités archivées et celles déjà liées ne sont pas proposées.',
+              },
+            },
+            Unlink: {
+              title: 'Délier de « {{name}} » ?',
+              description:
+                'Le lien prend fin. Il reste dans l’historique de la fonctionnalité, et la release pourra être liée de nouveau.',
+              confirm: 'Délier',
+            },
+            Toasts: {
+              linked: 'Liée à la fonctionnalité {{name}}',
+              unlinked: 'Déliée de la fonctionnalité {{name}}',
+            },
           },
           releaseNote: {
             title: 'Notes de release',
@@ -9576,6 +9607,8 @@ export default {
           'Ce droit n’est plus lié à la fonctionnalité « {{name}} ».',
         releaseNotLinked:
           'Cette release n’est plus liée à cette fonctionnalité.',
+        releaseNotLinkedNamed:
+          'Cette release n’est plus liée à la fonctionnalité « {{name}} ».',
         entitlementCombined:
           'Ce droit est combiné : il n’est jamais accordé, liez les droits qu’il additionne.',
         invalidRole: 'Une fonctionnalité ne peut pas donner ce rôle à un flag.',
@@ -9970,6 +10003,9 @@ export default {
         zoneDeleted: 'Zone de déploiement supprimée avec succès',
       },
       deleteError: 'Échec de la suppression de la release',
+      alreadyDeletedError: 'La release {{version}} a déjà été supprimée.',
+      deleteDeployedError:
+        'La release {{version}} a été déployée sur une zone : elle ne peut pas être supprimée.',
       deleteZoneError: 'Échec de la suppression de la zone de déploiement',
       Metadata: {
         title: 'Configuration des métadonnées',

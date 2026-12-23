@@ -1,17 +1,17 @@
 # Feature catalog
 
-What the pages of a Feature share with the pages of a feature flag and of an entitlement:
+What the pages of a Feature share with the pages of a feature flag, of an entitlement and of a Release:
 the stage a Feature is at, the period its target aims at, how both read in the console, the
 read of the Features linked to a flag, to an entitlement or to a Release, and what a link is
 made of: who may write one, its reads and its writes, what they refresh, the role of a flag's link and its
-editor, what its dialogs have in common, the dialog that links a flag or an entitlement to a
-Feature from its own page, and the reads and writes of the Releases named as carrying a
+editor, what its dialogs have in common, the dialog that links a flag, an entitlement or a Release
+to a Feature from its own page, and the reads and writes of the Releases named as carrying a
 Feature. The domain owns no page and no route: the list, the page of a Feature,
 its timeline, its cards of links and its dialogs are in
 [`features/feature-catalog`](../../features/feature-catalog/README.md).
 
-A link is one record seen from three pages, the Feature's, the flag's and the entitlement's:
-the three manage the same links. The pages of a flag and of an entitlement are in features of
+A link is one record seen from two pages, the Feature's and that of its object, a flag, an
+entitlement or a Release: both manage the same links. The pages of those objects are in features of
 their own, which cannot import `features/feature-catalog` (see
 [Import rules](../../../docs/AI_CONTEXT.md#import-rules)), so the vocabulary of a Feature and
 what a link is made of are here, in the layer every feature may import, written once instead
@@ -19,12 +19,10 @@ of extracted from the first screen and reworked by each one that follows.
 
 `features/feature-catalog` uses the vocabulary, and writes the links from the page of a
 Feature. `features/feature-flags` links, gives a role to and unlinks the Feature of a flag from
-the flag's page, and `features/entitlements` links and unlinks the Features of an entitlement
-from the entitlement's page. No page of a Release or an Instance shows a Feature: a Release is
-linked and unlinked from the page of the Feature alone, so the reads and writes of those entries
-have that one caller. Part of what `index.ts` exports has no caller outside
-`features/feature-catalog`: it is what a screen that shows a Feature or one of its links is built
-against.
+the flag's page, and `features/entitlements` and `features/releases` link and unlink the Features of
+an entitlement and of a Release from their pages. No page of an Instance shows a Feature. Part of
+what `index.ts` exports has no caller outside `features/feature-catalog`: it is what a screen that
+shows a Feature or one of its links is built against.
 
 ## What it holds
 
@@ -59,7 +57,7 @@ against.
   the Feature, under the key the page of the Feature reads them by, and matched by the flag's
   id.
 - **The dialog that links from the page of an object**: `LinkToFeatureFormDialog`, which the
-  pages of a flag and of an entitlement open by a route of their own. It takes the object
+  pages of a flag, of an entitlement and of a Release open by a route of their own. It takes the object
   (`target`, the slug of a flag, of an entitlement or of a Release), the request (`link`) and
   the words of the screen (`texts`); a role is asked for when the words say what it is for. Behind it,
   `useFeaturesToLink`, every Feature that is not archived, read under the key of the list of
@@ -69,9 +67,9 @@ against.
   the language of the console, then by slug. The three pickers use it: flags, entitlements and
   Features.
 - **What a deletion refreshes**: `invalidateFeaturesOfDeletedObject(queryClient, { flag } |
-  { entitlement } | { release })`, called by the delete of an entitlement (no screen deletes a
-  flag yet; the one that does calls it with `{ flag }`; the delete of a Release does not call it
-  yet). The links of the object end with it
+  { entitlement } | { release })`, called by the delete of an entitlement and by that of a
+  Release (no screen deletes a flag yet; the one that does calls it with `{ flag }`). The links of
+  the object end with it
   and each Feature that held one gets an entry in its history, so the links and the history
   of every Feature read are marked stale and the lists narrowed by the object are read again.
 - **Who may write**: `useFeatureWriteAccess()`, the gate of every control that leads to a
@@ -116,8 +114,8 @@ The icon of the entity is not here: it is `dataModelIcons.feature` in
   `features/feature-catalog`, and so do the creation, the edit, the change of stage and the
   delete of a Feature with their schemas and forms, the reads of the Feature itself and of its
   history, the dialogs that link from the page of a Feature with their forms, and where each
-  shows a refusal. The words of the dialog that links from the page of a flag or of an
-  entitlement, and the request it sends, belong to the feature of that page.
+  shows a refusal. The words of the dialog that links from the page of a flag, of an
+  entitlement or of a Release, and the request it sends, belong to the feature of that page.
 - A reading of a target against today's date, "late", "reached" or "passed". A target is
   what was set, and `FeatureTargetLabel` draws it as it is.
 - A stage the API did not send. The contract types `Feature.stage` optional and always
@@ -239,8 +237,9 @@ app/src/domains/feature-catalog/
   field and a toast take no values. Any other failure (a missing scope, a failure of the API) is
   shown as every error of the console is. On a screen that is not the Feature's page, where
   "this feature" would name nothing, the caller gives the Feature's name and the sentences that
-  speak of the Feature name it: the codes of a flag and of an entitlement have such a sentence,
-  those of a Release, which only the page of the Feature writes, have none.
+  speak of the Feature name it: the codes of a flag, of an entitlement and of a Release have such a
+  sentence. That the object itself is gone is said of "this" flag, entitlement or Release, the one
+  the page is about.
 - **The role of a link** is one of four, or none. A write restates the link, so a body with no
   role is how a link is left with none. `FeatureFlagRoleField` saves a pick at once, and reads
   as `FlagRoleText` for a session that may not write.
@@ -283,9 +282,9 @@ object. That dialog is read in `__tests__/link-to-feature-form-dialog.test.tsx` 
 and sends, why there is nothing to send, a failed read, a session that may not link), its values
 in `__tests__/link-to-feature-schema.test.ts`, and the confirmation while its request is out in
 `__tests__/unlink-link-dialog.test.tsx`. The role editor, and the rest of the confirmation, are
-read through the cards of the page of a Feature, of a flag and of an entitlement, and what the
-dialogs that link share also through those dialogs, in `features/feature-catalog`,
-`features/feature-flags` and `features/entitlements`. `components/stories/feature-stage-badge.stories.tsx` and
+read through the cards of the page of a Feature, of a flag, of an entitlement and of a Release, and
+what the dialogs that link share also through those dialogs, in `features/feature-catalog`,
+`features/feature-flags`, `features/entitlements` and `features/releases`. `components/stories/feature-stage-badge.stories.tsx` and
 `feature-target-label.stories.tsx` show the six stages, the marks, the badge on each surface,
 the four period shapes, a Feature with no target and the longest stage with the longest
 month. They run as tests with a blocking accessibility check, in the dark theme of the
