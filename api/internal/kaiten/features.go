@@ -23,6 +23,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/updatefeature"
 	"github.com/kaitencloud/kaiten/api/internal/platform/caller"
 	"github.com/kaitencloud/kaiten/api/internal/shared/pagination"
+	"github.com/kaitencloud/kaiten/api/pkg/scope"
 )
 
 // Features is the organization's feature catalogue: the capabilities of its
@@ -72,7 +73,10 @@ func (f Features) ChangeStage(ctx context.Context, cl caller.OrganizationCaller,
 	if err := cl.Require(changefeaturestage.RequiredScope); err != nil {
 		return nil, err
 	}
-	return f.uc.ChangeFeatureStage.Execute(bindOrganization(ctx, cl), slug, cmd)
+	// The move needs write:features alone; its warnings name deployment zones
+	// only to a caller that may read them.
+	zonesReadable := cl.Require(scope.Read(scope.DeploymentZones)) == nil
+	return f.uc.ChangeFeatureStage.Execute(bindOrganization(ctx, cl), slug, cmd, zonesReadable)
 }
 
 func (f Features) ListHistory(ctx context.Context, cl caller.OrganizationCaller, slug, cursor string, limit int32) (pagination.Page[*schema.FeatureHistoryEntry], error) {

@@ -7112,7 +7112,7 @@ components:
           $ref: "#/components/schemas/Feature"
           description: The Feature after the move
         warnings:
-          description: What the move noticed without refusing it; empty when nothing. Warnings are answered once and recorded nowhere.
+          description: What the move noticed without refusing it; empty when nothing. Warnings are answered once and recorded nowhere. A warning names deployment zones only to a caller that holds read:deployment_zones.
           items:
             $ref: "#/components/schemas/FeatureWarning"
           type: array
@@ -7231,7 +7231,7 @@ components:
       additionalProperties: false
       properties:
         code:
-          description: "What was noticed. An open set: clients must tolerate a code they do not know. GA_WITHOUT_CARRIER: the Feature moved to GA, and no change of its stage, this one or an earlier one, names the Release it came with (releaseSlug), so nothing records where it is carried. It is avoided by naming the Release with the move to GA; recording where a Feature is carried after the move arrives with a later step of the feature catalogue. ARCHIVED_WITH_GRANTED_INSTANCES: the Feature moved to ARCHIVED, and Instances of the organization are still granted an entitlement it is linked to (instanceCount says how many)."
+          description: "What was noticed. An open set: clients must tolerate a code they do not know. GA_WITHOUT_CARRIER: the Feature moved to GA, no Release is named as carrying it (an entry that has ended does not count), and no change of its stage, this one or an earlier one, names the Release it came with (releaseSlug), so nothing records where it is carried. It is avoided by naming the Release with the move to GA, or by naming beforehand a Release that carries the Feature with linkFeatureToRelease. ARCHIVED_WITH_GRANTED_INSTANCES: the Feature moved to ARCHIVED, and Instances of the organization are still granted an entitlement it is linked to (instanceCount says how many). ARCHIVED_WITH_CARRYING_ZONES: the Feature moved to ARCHIVED, and deployment zones of the organization currently run a Release named as carrying it (zoneCount says how many; zones says which ones, only to a caller that holds read:deployment_zones)."
           examples:
             - GA_WITHOUT_CARRIER
           type: string
@@ -7245,11 +7245,40 @@ components:
         message:
           description: The same, as an English sentence
           examples:
-            - "Nothing records where this Feature is carried: no change of its stage names the Release it came with."
+            - "Nothing records where this Feature is carried: no Release is named for it, and no change of its stage names the Release it came with."
           type: string
+        zoneCount:
+          description: "With ARCHIVED_WITH_CARRYING_ZONES: how many deployment zones, of any type, currently run a Release named as carrying the Feature. The current Release of a zone is the last one deployed to it."
+          examples:
+            - 2
+          format: int64
+          minimum: 1
+          type: integer
+        zones:
+          description: "With ARCHIVED_WITH_CARRYING_ZONES: all of these zones, by name. Absent when the caller cannot read deployment zones (read:deployment_zones)."
+          items:
+            $ref: "#/components/schemas/FeatureWarningZone"
+          type: array
       required:
         - code
         - message
+      type: object
+    FeatureWarningZone:
+      additionalProperties: false
+      properties:
+        name:
+          description: The deployment zone's name
+          examples:
+            - EU production
+          type: string
+        slug:
+          description: The deployment zone's slug
+          examples:
+            - eu-production
+          type: string
+      required:
+        - slug
+        - name
       type: object
     FlagGrant:
       additionalProperties: false
@@ -26534,7 +26563,7 @@ paths:
         - featureflags
   /features:
     get:
-      description: "The organization's Features, newest first. Every stage is listed, ARCHIVED included, unless stage narrows the list; tag keeps the Features carrying every tag given; flag and entitlement keep the Features with a live link to the feature flag, and to the entitlement, of that slug (an ended link does not count, and a slug nothing has gives an empty page). Every filter given must hold. A cursor is refused (400 ListFeatures.InvalidCursor) when it does not decode to a position in this list: a creation date and a Feature id, both set."
+      description: "The organization's Features, newest first. Every stage is listed, ARCHIVED included, unless stage narrows the list; tag keeps the Features carrying every tag given; flag, entitlement and release keep the Features with a live link to the feature flag, to the entitlement, and to the Release, of that slug (an ended link does not count, nor does a Release that only a change of stage names, and a slug nothing has gives an empty page). Every filter given must hold. A cursor is refused (400 ListFeatures.InvalidCursor) when it does not decode to a position in this list: a creation date and a Feature id, both set."
       operationId: listFeatures
       parameters:
         - description: "Only the Features at one of these stages; repeat the parameter for several (default: every stage, ARCHIVED included)"
@@ -26589,6 +26618,18 @@ paths:
             description: "Only the Features with a live link to the entitlement of this slug. A slug no entitlement has narrows the list to nothing: an empty page, not a 404."
             examples:
               - seats
+            maxLength: 100
+            minLength: 2
+            pattern: ^[a-z0-9][a-z0-9-]*[a-z0-9]$
+            type: string
+        - description: "Only the Features with a live link to the Release of this slug. A Release that only a change of stage names does not count. A slug no Release has narrows the list to nothing: an empty page, not a 404."
+          explode: false
+          in: query
+          name: release
+          schema:
+            description: "Only the Features with a live link to the Release of this slug. A Release that only a change of stage names does not count. A slug no Release has narrows the list to nothing: an empty page, not a 404."
+            examples:
+              - v2-4-0
             maxLength: 100
             minLength: 2
             pattern: ^[a-z0-9][a-z0-9-]*[a-z0-9]$
@@ -26885,7 +26926,7 @@ paths:
         - features
   /features/{featureSlug}/change-stage:
     post:
-      description: "Moves a Feature to another stage, ARCHIVED included. No move is refused for a business reason, but a move to the stage the Feature is at is (409 ChangeFeatureStage.AlreadyInStage). The body may name the Release the Feature came with, a Release of the organization (404 ChangeFeatureStage.ReleaseNotFound), and a note. Naming the Release records it in the STAGE entry alone: it is not recorded as a Release that carries the Feature, which linkFeatureToRelease does. Records a STAGE entry in the Feature's history, dates stageSince with it, and emits FEATURE_STAGE_CHANGED; the target is left as it is. Answers the Feature and warnings: what the move noticed without refusing it."
+      description: "Moves a Feature to another stage, ARCHIVED included. No move is refused for a business reason, but a move to the stage the Feature is at is (409 ChangeFeatureStage.AlreadyInStage). The body may name the Release the Feature came with, a Release of the organization (404 ChangeFeatureStage.ReleaseNotFound), and a note. Naming the Release records it in the STAGE entry alone: it is not recorded as a Release that carries the Feature, which linkFeatureToRelease does. Records a STAGE entry in the Feature's history, dates stageSince with it, and emits FEATURE_STAGE_CHANGED; the target is left as it is. Answers the Feature and warnings: what the move noticed without refusing it. A warning names deployment zones only to a caller that holds read:deployment_zones."
       operationId: changeFeatureStage
       parameters:
         - description: Feature slug

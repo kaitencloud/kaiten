@@ -184,7 +184,7 @@ func TestFeatureEvents(t *testing.T) {
 					require.NotContains(t, strings.ToLower(event.EventType), flagLike)
 				}
 				require.NotContains(t, string(event.Data), "warnings", "a warning is answered once and recorded nowhere")
-				for _, word := range []string{schema.WarningGAWithoutCarrier, schema.WarningArchivedWithGrantedInstances, "instanceCount"} {
+				for _, word := range []string{schema.WarningGAWithoutCarrier, schema.WarningArchivedWithGrantedInstances, schema.WarningArchivedWithCarryingZones, "instanceCount", "zoneCount"} {
 					require.NotContains(t, string(event.Data), word, "a warning is answered once and recorded nowhere")
 				}
 			}
