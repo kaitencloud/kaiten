@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/uow"
+	"github.com/kaitencloud/kaiten/api/internal/modules/addons/attachinstanceaddon"
 	"github.com/kaitencloud/kaiten/api/internal/modules/addons/createaddonprice"
 	"github.com/kaitencloud/kaiten/api/internal/modules/addons/updateaddonfamily"
 	"github.com/kaitencloud/kaiten/api/internal/modules/components/createcomponent"
@@ -21,6 +22,8 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/deploymentzones/createdeploymentzone"
 	"github.com/kaitencloud/kaiten/api/internal/modules/deploymentzones/updatedeploymentzone"
 	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements/createentitlement"
+	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements/createentitlementexception"
+	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements/exceptions"
 	"github.com/kaitencloud/kaiten/api/internal/modules/instances/createinstance"
 	"github.com/kaitencloud/kaiten/api/internal/modules/instances/reportentitlementusagemetric"
 	instanceschema "github.com/kaitencloud/kaiten/api/internal/modules/instances/schema"
@@ -34,6 +37,7 @@ import (
 	organizationschema "github.com/kaitencloud/kaiten/api/internal/modules/organization/schema"
 	"github.com/kaitencloud/kaiten/api/internal/modules/releases/createrelease"
 	usersdb "github.com/kaitencloud/kaiten/api/internal/modules/users/infrastructure/db"
+	usersschema "github.com/kaitencloud/kaiten/api/internal/modules/users/schema"
 	"github.com/kaitencloud/kaiten/api/internal/platform/currentuser"
 	"github.com/kaitencloud/kaiten/api/internal/seeder"
 	"github.com/kaitencloud/kaiten/api/internal/seeder/seedkit"
@@ -52,7 +56,7 @@ func NewProfile() *Profile { return &Profile{} }
 func (p *Profile) Name() string { return "demo" }
 
 func (p *Profile) Description() string {
-	return "[DEMO] Seeds one org with a realistic B2B SaaS dataset (Kaiten Sushi Shop): entitlements (a combined one and a per-resource one among them), licenses with their prices and License matrix notes, add-ons, vouchers, customers, instances, deployment zones/releases, usage metrics (per resource where an entitlement counts per resource), and feature flags. The default local development and demo dataset."
+	return "[DEMO] Seeds one org with a realistic B2B SaaS dataset (Kaiten Sushi Shop): entitlements (a combined one and a per-resource one among them), licenses with their prices and License matrix notes, add-ons, vouchers, customers, instances (with License terms, an add-on, voucher redemptions and an exception), deployment zones/releases, usage metrics (per resource where an entitlement counts per resource), and feature flags with dated rollouts. Every date follows the day it runs. The default local development and demo dataset."
 }
 
 // ── Seed entry point ───────────────────────────────────────────────────────
@@ -63,6 +67,12 @@ func (p *Profile) Seed(ctx context.Context, sc *seeder.SeederContext) error {
 	// Step 1: create org & users (idempotent)
 	actualOrgID, ownerID, err := EnsureOrganizationAndUsers(ctx, sc)
 	if err != nil {
+		return err
+	}
+
+	// Here and not in EnsureOrganizationAndUsers, which the dev profile shares,
+	// nor in seedOrganization, whose organization may hold real members.
+	if err := p.seedViewer(ctx, sc, actualOrgID); err != nil {
 		return err
 	}
 
@@ -188,17 +198,23 @@ func (p *Profile) seedOrganization(ctx context.Context, sc *seeder.SeederContext
 	}
 
 	// Step 8: usage metrics
-	if err := p.seedUsageMetrics(ctx, orgCtx, organization.ID, instancesSeeded, entitlementIDs); err != nil {
+	if err := p.seedUsageMetrics(ctx, orgCtx, organization.ID, instancesSeeded, entitlementIDs, now); err != nil {
 		return err
 	}
 
 	// Step 9: ordinary product flags, never the platform's AI rollout flag.
-	if err := p.seedFeatureFlags(ctx, orgCtx); err != nil {
+	if err := p.seedFeatureFlags(ctx, orgCtx, now); err != nil {
 		return err
 	}
 
 	// Step 9b: vouchers, which name license versions, entitlements and a flag
 	if err := p.seedVouchers(ctx, orgCtx, catalogue, now); err != nil {
+		return err
+	}
+
+	// Step 9c: what instances hold on top of their License, once the add-ons,
+	// the vouchers and the flag one of them grants exist
+	if err := p.seedInstanceExtras(ctx, orgCtx, now); err != nil {
 		return err
 	}
 
@@ -269,6 +285,26 @@ func EnsureOrganizationAndUsers(ctx context.Context, sc *seeder.SeederContext) (
 	return actualOrgID, ownerID, nil
 }
 
+// viewerExternalID is the one shared identity the demo makes a Viewer.
+const viewerExternalID = "user_april"
+
+// seedViewer makes one of the five shared identities a Viewer, so that the
+// Users page shows two roles and signing in as April shows a read-only console.
+// Every one of them is created an administrator; only that untouched default
+// is replaced, never a role somebody chose since.
+func (p *Profile) seedViewer(ctx context.Context, sc *seeder.SeederContext, orgID uuid.UUID) error {
+	if err := sc.Exec(ctx, `
+		UPDATE user_organization_authorization a
+		SET roles = ARRAY[$1]::text[]
+		FROM "user" u
+		WHERE u.id = a.user_id AND u.external_id = $2 AND a.organization_id = $3
+		  AND a.roles = ARRAY[$4]::text[]
+	`, usersschema.RoleViewer, viewerExternalID, orgID, usersschema.RoleAdministrator); err != nil {
+		return fmt.Errorf("viewer %s: %w", viewerExternalID, err)
+	}
+	return nil
+}
+
 // ── Entitlements ───────────────────────────────────────────────────────────
 
 func (p *Profile) seedEntitlements(ctx context.Context, sc *seeder.SeederContext) (map[string]uuid.UUID, map[string]string, error) {
@@ -298,6 +334,8 @@ func (p *Profile) seedEntitlements(ctx context.Context, sc *seeder.SeederContext
 			SaleUnitFactor:    ent.SaleUnitFactor,
 			UserFacing:        ptr.To(ent.UserFacing),
 			DisplayOrder:      ptr.To(ent.DisplayOrder),
+
+			WarningThresholdPercent: ent.WarningThresholdPercent,
 		}
 		created, err := sc.Entitlements.CreateEntitlement.Execute(ctx, cmd)
 		if err != nil {
@@ -679,10 +717,15 @@ func (p *Profile) seedReleases(ctx context.Context, sc *seeder.SeederContext) (m
 			componentIDs = append(componentIDs, id)
 		}
 
+		var releaseNote *string
+		if rel.ReleaseNote != "" {
+			releaseNote = ptr.To(rel.ReleaseNote)
+		}
 		created, err := sc.Releases.CreateRelease.Execute(ctx, &createrelease.Command{
 			Slug:         ptr.To(rel.Slug),
 			Version:      rel.Version,
 			Description:  ptr.To(rel.Description),
+			ReleaseNote:  releaseNote,
 			ComponentIDs: componentIDs,
 		})
 		if err != nil {
@@ -845,6 +888,8 @@ func (p *Profile) seedCustomersAndInstances(
 			Name:               cust.Name,
 			Slug:               ptr.To(cust.Slug),
 			ExternalCustomerID: cust.ExternalCustomerID,
+			Domain:             ptr.To(cust.Domain),
+			BillingEmail:       ptr.To(cust.BillingEmail),
 		})
 		if err != nil {
 			return nil, fmt.Errorf("customer %q: %w", cust.Name, err)
@@ -865,7 +910,7 @@ func (p *Profile) seedCustomersAndInstances(
 			}
 
 			instanceName := fmt.Sprintf("%s %s", cust.Name, inst.NameSuffix)
-			startLicenseDate := now
+			startLicenseDate, endLicenseDate := inst.licenseTerm(now)
 
 			createdInst, err := orgCtx.Instances.CreateInstance.Execute(ctx, &createinstance.Command{
 				Name:             instanceName,
@@ -875,7 +920,7 @@ func (p *Profile) seedCustomersAndInstances(
 				LicenseID:        licenseID,
 				DeploymentZoneID: &zoneID,
 				StartLicenseDate: startLicenseDate,
-				EndLicenseDate:   startLicenseDate.AddDate(1, 0, 0),
+				EndLicenseDate:   endLicenseDate,
 				Metadata:         inst.MetadataPayload(),
 			})
 			if err != nil {
@@ -922,6 +967,42 @@ func (p *Profile) seedCustomersAndInstances(
 	return allInstances, nil
 }
 
+// seedInstanceExtras attaches each instance's add-ons, redeems its vouchers and
+// grants its exceptions. None of it bills: the dataset has no subscription, and
+// a voucher's discount waits for one.
+func (p *Profile) seedInstanceExtras(ctx context.Context, sc *seeder.SeederContext, now time.Time) error {
+	slog.Info("➕ Attaching add-ons, redeeming vouchers and granting exceptions...")
+
+	for _, cust := range customers {
+		for _, inst := range cust.Instances {
+			for _, addon := range inst.Addons {
+				if _, err := sc.Addons.AttachInstanceAddon(ctx, sc.Caller, inst.Slug, attachinstanceaddon.NewInstanceAddon{
+					AddonSlug: addon.Slug, Quantity: addon.Quantity,
+				}); err != nil {
+					return fmt.Errorf("add-on %q on instance %q: %w", addon.Slug, inst.Slug, err)
+				}
+			}
+			for _, code := range inst.Vouchers {
+				if _, err := sc.Vouchers.RedeemVoucher(ctx, sc.Caller, inst.Slug, code); err != nil {
+					return fmt.Errorf("voucher %q on instance %q: %w", code, inst.Slug, err)
+				}
+			}
+			for _, exception := range inst.Exceptions {
+				if _, err := sc.Entitlements.CreateEntitlementException.Execute(ctx, inst.Slug, createentitlementexception.Command{
+					EntitlementSlug: exception.EntitlementSlug,
+					Kind:            exception.Kind,
+					Value:           exceptions.Value(exception.Value),
+					EndsAt:          ptr.To(now.AddDate(0, 0, exception.EndsInDays)),
+					Reason:          exception.Reason,
+				}); err != nil {
+					return fmt.Errorf("exception on %q of instance %q: %w", exception.EntitlementSlug, inst.Slug, err)
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // ── Usage Metrics ──────────────────────────────────────────────────────────
 
 func (p *Profile) seedUsageMetrics(
@@ -930,6 +1011,7 @@ func (p *Profile) seedUsageMetrics(
 	orgID uuid.UUID,
 	instances []seededInstance,
 	entitlementIDs map[string]uuid.UUID,
+	now time.Time,
 ) error {
 	slog.Info("📊 Reporting entitlement usage...")
 
@@ -944,6 +1026,15 @@ func (p *Profile) seedUsageMetrics(
 			if _, ok := entitlementIDs[entSlug]; !ok {
 				continue
 			}
+			ent, ok := entitlementBySlug(entSlug)
+			if !ok {
+				return fmt.Errorf("instance %q reports usage of unknown entitlement %q", inst.Slug, entSlug)
+			}
+			share, err := windowShare(ent, now)
+			if err != nil {
+				return err
+			}
+			usage = usage.at(share)
 			// Written with its usage_ledger row, so the journal explains the
 			// seeded counter. A periodic entitlement (monthly-orders resets
 			// MONTH/CALENDAR) lands in its current window, which is what the
@@ -986,16 +1077,11 @@ func (p *Profile) seedUsageMetrics(
 	return nil
 }
 
-// usagePeriodStart is the period_start a usage row of ent is stored with, the
-// one the report path would store: the start of the window now falls in when
-// ent resets, NULL when it is a lifetime counter.
-//
-
 // ── Feature Flags ──────────────────────────────────────────────────────────
 
-func (p *Profile) seedFeatureFlags(ctx context.Context, sc *seeder.SeederContext) error {
+func (p *Profile) seedFeatureFlags(ctx context.Context, sc *seeder.SeederContext, now time.Time) error {
 	slog.Info("🚩 Creating feature flags...")
-	return seedkit.SeedFeatureFlags(ctx, sc, featureFlags, false)
+	return seedkit.SeedFeatureFlags(ctx, sc, featureFlags(now), false)
 }
 
 // ── Service Accounts & Tokens ─────────────────────────────────────────────

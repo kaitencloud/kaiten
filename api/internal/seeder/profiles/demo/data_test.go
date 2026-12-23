@@ -96,9 +96,9 @@ func TestEntitlementsArePresentedToCustomers(t *testing.T) {
 // reset the entitlement does not have, and a lifetime row of a periodic one
 // reads as zero. monthly-orders was the first case: its rows were dated to the
 // month, from a slug kept beside the definitions, while the entitlement was
-// created without a reset period. The row's window now comes from the
-// definition (usagePeriodStart), so this checks that derivation on every row
-// the dataset reports, and that each definition is one create-entitlement
+// created without a reset period. Both the window a row is dated to and the
+// share of it the seed reports (windowShare) now come from the definition, so
+// this checks that the window resolves for every row the dataset reports, and that each definition is one create-entitlement
 // accepts -- the database refuses the rest, but only once a seed runs.
 func TestUsageRowsFollowTheirEntitlementsResetPeriod(t *testing.T) {
 	for _, ent := range entitlements {
@@ -110,8 +110,8 @@ func TestUsageRowsFollowTheirEntitlementsResetPeriod(t *testing.T) {
 			"entitlement %q", ent.Slug)
 	}
 
-	// The seed runs at any time; the dataset's own "today" will do. Instances
-	// start their license when they are seeded, so that is their start too.
+	// The seed runs at any time; the dataset's own "today" will do. No
+	// entitlement counts from the License's start, so any start will do too.
 	now := datasetReferenceDate
 	periodic := 0
 	for _, cust := range customers {
@@ -387,22 +387,25 @@ var (
 // fact that survives a new version (F1). __kaiten.license.slug names one
 // version, so a rule reading it for a product stops matching once the product
 // is revised: these rules matched nothing while the facts had no family.
-// Every rule also lints against this dataset's entitlements, and names only
-// families the catalogue has.
+// Every rule also lints against this dataset's catalogue, and names only
+// families it has. One flag names a version on purpose, for the console to
+// point out, and it is the only one.
 func TestFlagRulesTargetProductsByFamily(t *testing.T) {
-	known := knownEntitlements()
+	known := targetingCatalogue()
 	families := make(map[string]struct{}, len(licenses))
 	for _, lic := range licenses {
 		families[lic.Slug] = struct{}{}
 	}
 
 	named := 0
-	for _, flag := range featureFlags {
+	var naming []string
+	for _, flag := range featureFlags(datasetReferenceDate) {
 		for _, targeting := range flag.Targetings {
 			rule := targeting.GetRule().Value
-			require.NoErrorf(t, featureflag.LintTargetingRule(rule, featureflag.TargetingCatalogue{Entitlements: known}), "flag %q: %s", flag.Slug, rule)
-			require.NotContainsf(t, rule, "__kaiten.license.slug",
-				"flag %q targets one license version; target the product with __kaiten.license.familySlug", flag.Slug)
+			require.NoErrorf(t, featureflag.LintTargetingRule(rule, known), "flag %q: %s", flag.Slug, rule)
+			if strings.Contains(rule, "__kaiten.license.slug") {
+				naming = append(naming, flag.Slug)
+			}
 
 			var slugs []string
 			for _, match := range familySlugEquals.FindAllStringSubmatch(rule, -1) {
@@ -420,6 +423,8 @@ func TestFlagRulesTargetProductsByFamily(t *testing.T) {
 		}
 	}
 	require.Positive(t, named, "no demo rule targets a license family")
+	require.Equal(t, []string{versionRuleFlagSlug}, naming,
+		"the flags that target one license version; the others target the product with __kaiten.license.familySlug")
 }
 
 // TestLicenseSlugsAreFixedAndDistinct pins the catalogue's addresses: the same
@@ -743,7 +748,7 @@ func TestMonthlyReservationsAreReportedBesideOrders(t *testing.T) {
 			}
 			require.Positivef(t, orders.Value, inst.Slug)
 			limit, overage := numberGrant(t, instanceGrants(t, inst)["monthly-reservations"])
-			require.LessOrEqualf(t, float64(reservations.Value), limit*(1+float64(overage)/100), "%q reservations", inst.Slug)
+			require.LessOrEqualf(t, float64(reservations.at(1).Value), limit*(1+float64(overage)/100), "%q reservations", inst.Slug)
 			require.Positivef(t, reservations.EventCount, inst.Slug)
 		}
 	}
@@ -796,10 +801,9 @@ func numberGrant(t *testing.T, grant entitlementGrant) (float64, int32) {
 	return limit, *grant.LimitCapExceededOveragePercent
 }
 
-// The billing tests below pin the catalogue to the one brain's console captures
-// show (screenshots/specs/screenshots.billing.ts), so the seeder, the captures
-// and the docs tell one story: a change here that the captures do not make is
-// a test to change on purpose.
+// The billing tests below pin the catalogue that the documentation and its
+// captures show, so that the three tell one story: a change here that they do
+// not make is a test to change on purpose.
 
 // versionSlug is the slug of version vi of lic: the family's own for the
 // first, {slug}-v{n} after.
@@ -977,6 +981,7 @@ func TestVouchersFollowTheCaptures(t *testing.T) {
 		}
 	}
 
+	flags := featureFlags(datasetReferenceDate)
 	got := make([]string, 0, len(vouchers))
 	for _, voucher := range vouchers {
 		d := voucher.Draft
@@ -1003,9 +1008,9 @@ func TestVouchersFollowTheCaptures(t *testing.T) {
 			parts = append(parts, grant.ModifierType, *grant.ModifierValue, grant.EntitlementSlug)
 		}
 		for _, grant := range d.FlagGrants {
-			i := slices.IndexFunc(featureFlags, func(flag schema.FeatureFlag) bool { return flag.Slug == grant.FlagSlug })
+			i := slices.IndexFunc(flags, func(flag schema.FeatureFlag) bool { return flag.Slug == grant.FlagSlug })
 			require.GreaterOrEqualf(t, i, 0, "%s grants unknown flag %q", *d.Code, grant.FlagSlug)
-			require.Truef(t, slices.ContainsFunc(featureFlags[i].Variants, func(v schema.Variant) bool { return v.Name == grant.Variant }),
+			require.Truef(t, slices.ContainsFunc(flags[i].Variants, func(v schema.Variant) bool { return v.Name == grant.Variant }),
 				"%s grants %q, which flag %q does not have", *d.Code, grant.Variant, grant.FlagSlug)
 			parts = append(parts, grant.FlagSlug+"="+grant.Variant)
 		}
@@ -1042,13 +1047,29 @@ func knownEntitlements() []featureflag.KnownEntitlement {
 	return known
 }
 
+// targetingCatalogue is what a targeting rule may name in this dataset: its
+// entitlements, license families, license versions and deployment zones.
+func targetingCatalogue() featureflag.TargetingCatalogue {
+	catalogue := featureflag.TargetingCatalogue{Entitlements: knownEntitlements()}
+	for _, lic := range licenses {
+		catalogue.Plans = append(catalogue.Plans, featureflag.TargetingKnownValue{Value: lic.Slug})
+		for vi := range lic.Versions {
+			catalogue.Licenses = append(catalogue.Licenses, featureflag.TargetingKnownValue{Value: versionSlug(lic, vi)})
+		}
+	}
+	for _, zone := range deploymentZones {
+		catalogue.DeploymentZones = append(catalogue.DeploymentZones, featureflag.TargetingKnownValue{Value: zone.Key})
+	}
+	return catalogue
+}
+
 // TestFlagsPassTheCreateValidation runs every seeded flag through the
 // validation create-feature-flag applies: variants, default, metadata and
-// each targeting rule against the dataset's entitlements.
+// each targeting rule against the dataset's catalogue.
 func TestFlagsPassTheCreateValidation(t *testing.T) {
-	known := knownEntitlements()
-	for i := range featureFlags {
-		require.NoErrorf(t, flagvalidator.NewValidator().ValidateFlagInOrganization(&featureFlags[i], featureflag.TargetingCatalogue{Entitlements: known}), "flag %q", featureFlags[i].Slug)
+	known := targetingCatalogue()
+	for _, flag := range featureFlags(datasetReferenceDate) {
+		require.NoErrorf(t, flagvalidator.NewValidator().ValidateFlagInOrganization(&flag, known), "flag %q", flag.Slug)
 	}
 }
 
@@ -1102,14 +1123,19 @@ func TestBetaListsAreDeclaredAsWritten(t *testing.T) {
 // untouched -- and an evaluation that names no instance, which reads the
 // default without any rule failing.
 func TestOrderForecastReadsEachInstancesBetaLists(t *testing.T) {
-	i := slices.IndexFunc(featureFlags, func(flag schema.FeatureFlag) bool { return flag.Slug == "order-forecast" })
+	flags := featureFlags(datasetReferenceDate)
+	i := slices.IndexFunc(flags, func(flag schema.FeatureFlag) bool { return flag.Slug == "order-forecast" })
 	require.GreaterOrEqual(t, i, 0)
-	flag := featureFlags[i]
+	flag := flags[i]
 
 	require.Equal(t, "Order Forecast", flag.Name)
 	require.Equal(t, "boolean", flag.Type)
 	require.True(t, flag.Enabled)
-	require.Equal(t, map[string]any{"stage": "public_beta"}, flag.Metadata)
+	require.Equal(t, map[string]any{
+		"stage":       "public_beta",
+		"title":       "Order forecast",
+		"description": "See tomorrow's expected orders, worked out from your restaurant's last weeks.",
+	}, flag.Metadata, "a listed beta shows customers a title and a description")
 	require.Equal(t, []string{"off"}, flag.DefaultVariant.GetVariantValue().GetVariants())
 
 	var names []string
