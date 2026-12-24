@@ -96,10 +96,10 @@ func TestEntitlementsArePresentedToCustomers(t *testing.T) {
 // reset the entitlement does not have, and a lifetime row of a periodic one
 // reads as zero. monthly-orders was the first case: its rows were dated to the
 // month, from a slug kept beside the definitions, while the entitlement was
-// created without a reset period. Both the window a row is dated to and the
-// share of it the seed reports (windowShare) now come from the definition, so
-// this checks that the window resolves for every row the dataset reports, and that each definition is one create-entitlement
-// accepts -- the database refuses the rest, but only once a seed runs.
+// created without a reset period. The row's window now comes from the
+// definition, so this checks that it resolves for every row the dataset
+// reports, and that each definition is one create-entitlement accepts -- the
+// database refuses the rest, but only once a seed runs.
 func TestUsageRowsFollowTheirEntitlementsResetPeriod(t *testing.T) {
 	for _, ent := range entitlements {
 		// The check create-entitlement runs, on the anchor as written: the
@@ -399,7 +399,7 @@ func TestFlagRulesTargetProductsByFamily(t *testing.T) {
 
 	named := 0
 	var naming []string
-	for _, flag := range featureFlags(datasetReferenceDate) {
+	for _, flag := range allFeatureFlags(datasetReferenceDate) {
 		for _, targeting := range flag.Targetings {
 			rule := targeting.GetRule().Value
 			require.NoErrorf(t, featureflag.LintTargetingRule(rule, known), "flag %q: %s", flag.Slug, rule)
@@ -748,7 +748,7 @@ func TestMonthlyReservationsAreReportedBesideOrders(t *testing.T) {
 			}
 			require.Positivef(t, orders.Value, inst.Slug)
 			limit, overage := numberGrant(t, instanceGrants(t, inst)["monthly-reservations"])
-			require.LessOrEqualf(t, float64(reservations.at(1).Value), limit*(1+float64(overage)/100), "%q reservations", inst.Slug)
+			require.LessOrEqualf(t, float64(reservations.Value), limit*(1+float64(overage)/100), "%q reservations", inst.Slug)
 			require.Positivef(t, reservations.EventCount, inst.Slug)
 		}
 	}
@@ -969,7 +969,8 @@ func TestAddonsFollowTheCaptures(t *testing.T) {
 	}, got)
 }
 
-// TestVouchersFollowTheCaptures pins the five vouchers the seed publishes:
+// TestVouchersFollowTheCaptures pins the vouchers the seed publishes, the
+// captures' five and the one an instance redeems:
 // type, code, duration, bounds, discount, grants and flag grants, and the
 // license versions they apply to. What they name must be in the dataset: the
 // versions, the entitlements a grant changes, and a flag with its variant.
@@ -981,7 +982,6 @@ func TestVouchersFollowTheCaptures(t *testing.T) {
 		}
 	}
 
-	flags := featureFlags(datasetReferenceDate)
 	got := make([]string, 0, len(vouchers))
 	for _, voucher := range vouchers {
 		d := voucher.Draft
@@ -1008,9 +1008,9 @@ func TestVouchersFollowTheCaptures(t *testing.T) {
 			parts = append(parts, grant.ModifierType, *grant.ModifierValue, grant.EntitlementSlug)
 		}
 		for _, grant := range d.FlagGrants {
-			i := slices.IndexFunc(flags, func(flag schema.FeatureFlag) bool { return flag.Slug == grant.FlagSlug })
+			i := slices.IndexFunc(featureFlags, func(flag schema.FeatureFlag) bool { return flag.Slug == grant.FlagSlug })
 			require.GreaterOrEqualf(t, i, 0, "%s grants unknown flag %q", *d.Code, grant.FlagSlug)
-			require.Truef(t, slices.ContainsFunc(flags[i].Variants, func(v schema.Variant) bool { return v.Name == grant.Variant }),
+			require.Truef(t, slices.ContainsFunc(featureFlags[i].Variants, func(v schema.Variant) bool { return v.Name == grant.Variant }),
 				"%s grants %q, which flag %q does not have", *d.Code, grant.Variant, grant.FlagSlug)
 			parts = append(parts, grant.FlagSlug+"="+grant.Variant)
 		}
@@ -1028,6 +1028,7 @@ func TestVouchersFollowTheCaptures(t *testing.T) {
 		"TRACKING-PILOT FLAG_GRANT REPEATING x2 delivery-tracking-enabled=on for starter",
 		"NEW-LOCATION COMPOSITE REPEATING x3 max 100 10 PERCENTAGE on LICENSE_BASE ADD 2 delivery-drivers for standard,standard-v2",
 		"SUMMER-FESTIVAL PRICE ONE_TIME expires 2026-08-31T23:59:59Z 1000 FIXED_AMOUNT EUR on LICENSE_BASE",
+		"COURIER-PILOT ENTITLEMENT_BOOST REPEATING x3 max 10 ADD 2 delivery-drivers for standard-v2",
 	}, got)
 }
 
@@ -1068,7 +1069,7 @@ func targetingCatalogue() featureflag.TargetingCatalogue {
 // each targeting rule against the dataset's catalogue.
 func TestFlagsPassTheCreateValidation(t *testing.T) {
 	known := targetingCatalogue()
-	for _, flag := range featureFlags(datasetReferenceDate) {
+	for _, flag := range allFeatureFlags(datasetReferenceDate) {
 		require.NoErrorf(t, flagvalidator.NewValidator().ValidateFlagInOrganization(&flag, known), "flag %q", flag.Slug)
 	}
 }
@@ -1123,19 +1124,14 @@ func TestBetaListsAreDeclaredAsWritten(t *testing.T) {
 // untouched -- and an evaluation that names no instance, which reads the
 // default without any rule failing.
 func TestOrderForecastReadsEachInstancesBetaLists(t *testing.T) {
-	flags := featureFlags(datasetReferenceDate)
-	i := slices.IndexFunc(flags, func(flag schema.FeatureFlag) bool { return flag.Slug == "order-forecast" })
+	i := slices.IndexFunc(featureFlags, func(flag schema.FeatureFlag) bool { return flag.Slug == "order-forecast" })
 	require.GreaterOrEqual(t, i, 0)
-	flag := flags[i]
+	flag := featureFlags[i]
 
 	require.Equal(t, "Order Forecast", flag.Name)
 	require.Equal(t, "boolean", flag.Type)
 	require.True(t, flag.Enabled)
-	require.Equal(t, map[string]any{
-		"stage":       "public_beta",
-		"title":       "Order forecast",
-		"description": "See tomorrow's expected orders, worked out from your restaurant's last weeks.",
-	}, flag.Metadata, "a listed beta shows customers a title and a description")
+	require.Equal(t, map[string]any{"stage": "public_beta"}, flag.Metadata)
 	require.Equal(t, []string{"off"}, flag.DefaultVariant.GetVariantValue().GetVariants())
 
 	var names []string

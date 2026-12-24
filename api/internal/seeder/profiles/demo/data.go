@@ -40,7 +40,7 @@ func relativeToNow(t time.Time, now time.Time) time.Time {
 
 // relativeDay is relativeToNow for a date that names a day rather than a
 // moment: the same distance, from the start of the seed's own UTC day. The
-// dated rollouts and the campaign's end are such dates.
+// dated rollouts are such dates.
 func relativeDay(t time.Time, now time.Time) time.Time {
 	return relativeToNow(t, now.UTC().Truncate(24*time.Hour))
 }
@@ -163,10 +163,10 @@ const (
 // ResetPeriod and ResetAnchor make a NUMBER entitlement periodic: its usage is
 // counted in a window that restarts on that cadence instead of over the life
 // of the instance. Both nil is a lifetime counter. They go to create-entitlement
-// as written, and seedUsageMetrics reads them to scale each periodic counter to
-// the part of its window that has elapsed (windowShare), so which entitlements
-// reset is said once, here. The anchor is spelled out even where it is the
-// default the API would fill in, because the seed computes the window from it.
+// as written, and the seed reads the window of a counter that moves with the day
+// from them (usageEntry.at), so which entitlements reset is said once, here. The
+// anchor is spelled out even where it is the default the API would fill in,
+// because the seed computes the window from it.
 //
 // WarningThresholdPercent is the share of the grant from which usage is worth
 // a look before anything is refused: the mark on a usage meter, and what puts
@@ -214,10 +214,6 @@ type entitlementDef struct {
 	DisplayOrder            int32
 }
 
-// warnAt80 warns at 80 % of the grant. Locations take none: Starter grants one,
-// so its every customer would be told that its only restaurant is its last.
-func warnAt80() *int32 { return ptr.To(int32(80)) }
-
 var entitlementGroups = []seedkit.EntitlementGroupDef{
 	{Name: "Delivery", Slug: "delivery"},
 	{Name: "Restaurant Operations", Slug: "restaurant-operations"},
@@ -225,18 +221,17 @@ var entitlementGroups = []seedkit.EntitlementGroupDef{
 
 var entitlements = []entitlementDef{
 	{
-		Name:                    "Menu Items",
-		Slug:                    "menu-items",
-		Description:             "Number of dishes a restaurant can publish on its menu.",
-		GroupSlugs:              []string{"restaurant-operations"},
-		Type:                    entitlementschema.Number,
-		AggregationMethod:       ptr.To(entitlementschema.Latest),
-		Icon:                    "lucide:utensils",
-		UnitSingular:            ptr.To("menu item"),
-		UnitPlural:              ptr.To("menu items"),
-		WarningThresholdPercent: warnAt80(),
-		UserFacing:              true,
-		DisplayOrder:            1,
+		Name:              "Menu Items",
+		Slug:              "menu-items",
+		Description:       "Number of dishes a restaurant can publish on its menu.",
+		GroupSlugs:        []string{"restaurant-operations"},
+		Type:              entitlementschema.Number,
+		AggregationMethod: ptr.To(entitlementschema.Latest),
+		Icon:              "lucide:utensils",
+		UnitSingular:      ptr.To("menu item"),
+		UnitPlural:        ptr.To("menu items"),
+		UserFacing:        true,
+		DisplayOrder:      1,
 	},
 	{
 		Name:              "Monthly Orders",
@@ -254,24 +249,26 @@ var entitlements = []entitlementDef{
 		UnitSingular: ptr.To("order"),
 		UnitPlural:   ptr.To("orders"),
 		// Sold per order: what its overage prices bill per.
-		SaleUnitSingular:        ptr.To("order"),
-		SaleUnitPlural:          ptr.To("orders"),
-		SaleUnitFactor:          ptr.To(1.0),
-		WarningThresholdPercent: warnAt80(),
-		UserFacing:              true,
-		DisplayOrder:            2,
+		SaleUnitSingular: ptr.To("order"),
+		SaleUnitPlural:   ptr.To("orders"),
+		SaleUnitFactor:   ptr.To(1.0),
+		UserFacing:       true,
+		DisplayOrder:     2,
 	},
 	{
-		Name:                    "Delivery Drivers",
-		Slug:                    "delivery-drivers",
-		Description:             "Delivery driver accounts a restaurant can register.",
-		GroupSlugs:              []string{"delivery"},
-		Type:                    entitlementschema.Number,
-		AggregationMethod:       ptr.To(entitlementschema.Latest),
-		Icon:                    "lucide:bike",
-		UnitSingular:            ptr.To("driver"),
-		UnitPlural:              ptr.To("drivers"),
-		WarningThresholdPercent: warnAt80(),
+		Name:              "Delivery Drivers",
+		Slug:              "delivery-drivers",
+		Description:       "Delivery driver accounts a restaurant can register.",
+		GroupSlugs:        []string{"delivery"},
+		Type:              entitlementschema.Number,
+		AggregationMethod: ptr.To(entitlementschema.Latest),
+		Icon:              "lucide:bike",
+		UnitSingular:      ptr.To("driver"),
+		UnitPlural:        ptr.To("drivers"),
+		// The dataset's one warning: usage worth a look before anything is
+		// refused. The examples report on the other counts and state that no
+		// warning fires on the way, so those carry none.
+		WarningThresholdPercent: ptr.To(int32(80)),
 		UserFacing:              true,
 		DisplayOrder:            3,
 	},
@@ -324,14 +321,13 @@ var entitlements = []entitlementDef{
 		Type:              entitlementschema.Number,
 		AggregationMethod: ptr.To(entitlementschema.Sum),
 		// On monthly-orders' window, so that the two can be summed.
-		ResetPeriod:             ptr.To(period.Month),
-		ResetAnchor:             ptr.To(period.Calendar),
-		Icon:                    "lucide:calendar-check",
-		UnitSingular:            ptr.To("reservation"),
-		UnitPlural:              ptr.To("reservations"),
-		WarningThresholdPercent: warnAt80(),
-		UserFacing:              true,
-		DisplayOrder:            7,
+		ResetPeriod:  ptr.To(period.Month),
+		ResetAnchor:  ptr.To(period.Calendar),
+		Icon:         "lucide:calendar-check",
+		UnitSingular: ptr.To("reservation"),
+		UnitPlural:   ptr.To("reservations"),
+		UserFacing:   true,
+		DisplayOrder: 7,
 	},
 	{
 		// Shown, not enforced: no License grants it and nothing is reported
@@ -363,19 +359,18 @@ var entitlements = []entitlementDef{
 		// One counter per location of the instance, each against the same
 		// limit: a lifetime count of things, aggregated by LATEST like the
 		// dataset's other counts.
-		Name:                    "Tables per Location",
-		Slug:                    "tables-per-location",
-		Description:             "Tables each restaurant location can seat and manage.",
-		GroupSlugs:              []string{"restaurant-operations"},
-		Type:                    entitlementschema.Number,
-		AggregationMethod:       ptr.To(entitlementschema.Latest),
-		LimitScope:              ptr.To(entitlementschema.LimitScopeResource),
-		Icon:                    "lucide:armchair",
-		UnitSingular:            ptr.To("table"),
-		UnitPlural:              ptr.To("tables"),
-		WarningThresholdPercent: warnAt80(),
-		UserFacing:              true,
-		DisplayOrder:            9,
+		Name:              "Tables per Location",
+		Slug:              "tables-per-location",
+		Description:       "Tables each restaurant location can seat and manage.",
+		GroupSlugs:        []string{"restaurant-operations"},
+		Type:              entitlementschema.Number,
+		AggregationMethod: ptr.To(entitlementschema.Latest),
+		LimitScope:        ptr.To(entitlementschema.LimitScopeResource),
+		Icon:              "lucide:armchair",
+		UnitSingular:      ptr.To("table"),
+		UnitPlural:        ptr.To("tables"),
+		UserFacing:        true,
+		DisplayOrder:      9,
 	},
 }
 
@@ -771,45 +766,49 @@ var addons = []addonDef{
 // ── Customers & Instances ──────────────────────────────────────────────────
 
 // usageEntry is an instance's usage of one entitlement, and the number of
-// reports that made it.
+// reports that made it. Both are written as they are, whichever day the seed
+// runs, monthly counters included: the examples count from these figures.
 //
-// Where the entitlement resets, both are the whole window's: what the instance
-// would end the month at. The seed writes the share of them the month has
-// already seen (at), so the console's sentence about the limit says the same
-// thing whichever day the seed runs, rather than reading a month of orders on
-// the 2nd. Cap is for a window that ends above a hard limit: reports past the
-// limit are refused, so the counter stops there. Zero is no cap.
+// LeadDays is for a counter that is to show the console's sentence on the day a
+// limit will be reached, and for no counter an example quotes. Value is then
+// the entitlement's grant and EventCount the reports it takes to get there, and
+// the seed writes the share of them that the window will have seen LeadDays
+// from now (at).
 type usageEntry struct {
 	Value      int32
 	EventCount int32
-	Cap        int32
+	LeadDays   int32
 }
 
-// at is the entry once share of its window has elapsed, 1 for a lifetime
-// counter. Never less than one unit in one report: an instance that reports
-// something has started to by the time anyone looks.
-func (u usageEntry) at(share float64) usageEntry {
-	scaled := func(total int32) int32 {
-		return max(1, int32(math.Round(float64(total)*share)))
+// at is what the seed writes for the entry, on a counter of ent, at now.
+//
+// Being LeadDays ahead of the pace that would spend the grant exactly at the
+// reset, the counter is on course to reach it before then, and goes on saying
+// so for LeadDays although nothing more is reported: the pace the console reads
+// is the counter over the time elapsed, which falls as the clock moves. After
+// that it reads that the reset comes first, and from the next month it is zero,
+// like every monthly counter of a stack that stays up. On the first day of a
+// month the console draws no pace yet, for any counter; it does once a full day
+// has gone by. In the last days of a month the counter stops one short of the
+// grant, so it is never the fact that the limit is reached, and the sentence
+// holds until the last hours of the month.
+func (u usageEntry) at(ent entitlementDef, now time.Time) (usageEntry, error) {
+	if u.LeadDays == 0 {
+		return u, nil
 	}
-	u.Value, u.EventCount = scaled(u.Value), scaled(u.EventCount)
-	if u.Cap > 0 {
-		u.Value = min(u.Value, u.Cap)
-	}
-	return u
-}
-
-// windowShare is how much of ent's current window has elapsed at now: 1 for a
-// lifetime counter, which has no window.
-func windowShare(ent entitlementDef, now time.Time) (float64, error) {
 	if ent.ResetPeriod == nil {
-		return 1, nil
+		return usageEntry{}, fmt.Errorf("%q never resets, so no pace leads its counter", ent.Slug)
 	}
 	window, err := period.Current(now, *ent.ResetPeriod, *ent.ResetAnchor, now)
 	if err != nil {
-		return 0, fmt.Errorf("current window of %q: %w", ent.Slug, err)
+		return usageEntry{}, fmt.Errorf("current window of %q: %w", ent.Slug, err)
 	}
-	return float64(now.Sub(window.Start)) / float64(window.End.Sub(window.Start)), nil
+	elapsed := now.Sub(window.Start) + time.Duration(u.LeadDays)*24*time.Hour
+	share := float64(elapsed) / float64(window.End.Sub(window.Start))
+	written := func(total int32) int32 {
+		return min(int32(math.Ceil(float64(total)*share)), total-1)
+	}
+	return usageEntry{Value: written(u.Value), EventCount: written(u.EventCount), LeadDays: 0}, nil
 }
 
 // resourceUsage is one resource's counter under an entitlement that counts
@@ -916,10 +915,15 @@ type customerDef struct {
 	Instances          []instanceDef
 }
 
-// The fleet gives each of the console's signals an instance to show it on:
-// two at a hard limit, three at or past a warning threshold, one term over, one
-// ending within a month and two within six, one instance degraded and one in
+// The fleet gives each of the console's signals an instance to show it on: two
+// at a hard limit, two past the warning on their drivers, one term over, one
+// ending within a month and one within six, one instance degraded and one in
 // maintenance, one License version archived. Every address is on .example.
+//
+// The examples count from these instances: what one is entitled to and what it
+// has used do not change (TestTheDatasetKeepsItsContract). What instances hold
+// on top of their License, and the one counter that moves with the day, are all
+// on Ninja Osaka's delivery pilot, whose limits no example reads.
 var customers = []customerDef{
 	{
 		Name:               "Sakura Tokyo",
@@ -957,8 +961,10 @@ var customers = []customerDef{
 				LicenseName: "Starter", Environment: "demo", ZoneKey: zoneKeySharedAPAC,
 				Status:    instanceschema.InstanceStatusMaintenance,
 				CreatedAt: time.Date(2026, 7, 2, 9, 20, 0, 0, time.UTC),
-				// Over since last week, and nobody has decided what comes next.
-				TermEndsInDays: -5,
+				// Ending soon, and not over: the components SDK refuses every
+				// entitlement outside the term, and this is the instance it reads
+				// for Sakura Tokyo when it is given the customer alone.
+				TermEndsInDays: 30,
 				UsageValues: map[string]usageEntry{
 					"menu-items":           {Value: 3, EventCount: 3},
 					"monthly-orders":       {Value: 7, EventCount: 7},
@@ -990,12 +996,11 @@ var customers = []customerDef{
 				CreatedAt:      time.Date(2026, 7, 2, 9, 10, 0, 0, time.UTC),
 				Metadata:       map[string]any{"betaOptIn": []string{betaFlagSlug}},
 				UsageValues: map[string]usageEntry{
-					"menu-items":       {Value: 5, EventCount: 4},
-					"monthly-orders":   {Value: 18, EventCount: 18},
-					"delivery-drivers": {Value: 1, EventCount: 1},
-					"locations":        {Value: 1, EventCount: 1},
-					// Sixty bookings a month against Starter's hard fifty.
-					"monthly-reservations": {Value: 60, EventCount: 8, Cap: 50},
+					"menu-items":           {Value: 5, EventCount: 4},
+					"monthly-orders":       {Value: 18, EventCount: 18},
+					"delivery-drivers":     {Value: 1, EventCount: 1},
+					"locations":            {Value: 1, EventCount: 1},
+					"monthly-reservations": {Value: 46, EventCount: 8},
 				},
 				ResourceUsageValues: map[string][]resourceUsage{
 					"tables-per-location": {
@@ -1020,13 +1025,21 @@ var customers = []customerDef{
 				// Its couriers are what it pilots: Standard's five drivers, a
 				// pack of five more and the voucher's two make twelve.
 				Addons:   []instanceAddonDef{{Slug: "extra-delivery-drivers", Quantity: 1}},
-				Vouchers: []string{"WELCOME20", "NEW-LOCATION"},
+				Vouchers: []string{"COURIER-PILOT"},
+				Exceptions: []exceptionDef{{
+					EntitlementSlug: "menu-items",
+					Kind:            exceptions.KindAdd,
+					Value:           "5",
+					EndsInDays:      30,
+					Reason:          "Festival menu: five more dishes for a month, agreed with sales.",
+				}},
 				UsageValues: map[string]usageEntry{
-					"menu-items":           {Value: 4, EventCount: 4},
-					"monthly-orders":       {Value: 26, EventCount: 26},
-					"delivery-drivers":     {Value: 3, EventCount: 3},
-					"locations":            {Value: 1, EventCount: 1},
-					"monthly-reservations": {Value: 34, EventCount: 8},
+					"menu-items":       {Value: 4, EventCount: 4},
+					"monthly-orders":   {Value: 26, EventCount: 26},
+					"delivery-drivers": {Value: 3, EventCount: 3},
+					"locations":        {Value: 1, EventCount: 1},
+					// Standard's three hundred, spent before the month is.
+					"monthly-reservations": {Value: 300, EventCount: 60, LeadDays: 2},
 				},
 				ResourceUsageValues: map[string][]resourceUsage{
 					"tables-per-location": {
@@ -1057,19 +1070,9 @@ var customers = []customerDef{
 					"betaAccess": []string{betaFlagSlug},
 					"betaOptOut": []string{betaFlagSlug},
 				},
-				TermEndsInDays: 45,
-				Exceptions: []exceptionDef{{
-					EntitlementSlug: "menu-items",
-					Kind:            exceptions.KindAdd,
-					Value:           "5",
-					EndsInDays:      30,
-					Reason:          "Festival menu: five more dishes for a month, agreed with sales.",
-				}},
 				UsageValues: map[string]usageEntry{
-					"menu-items": {Value: 6, EventCount: 3},
-					// Six orders over Standard's hundred by the end of the month,
-					// within its ten percent allowance.
-					"monthly-orders":       {Value: 106, EventCount: 106},
+					"menu-items":           {Value: 6, EventCount: 3},
+					"monthly-orders":       {Value: 41, EventCount: 41},
 					"delivery-drivers":     {Value: 2, EventCount: 2},
 					"locations":            {Value: 2, EventCount: 2},
 					"monthly-reservations": {Value: 96, EventCount: 8},
@@ -1101,8 +1104,10 @@ var customers = []customerDef{
 				Status:         instanceschema.InstanceStatusHealthy,
 				LifecycleStage: ptr.To("AT_RISK"),
 				CreatedAt:      time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC),
-				TermEndsInDays: 12,
-				Vouchers:       []string{"PEAK-SEASON"},
+				// Over since last week, and nobody has decided what comes next. The
+				// API goes on taking its usage and answering its flags; only the
+				// components SDK, which no example points at it, refuses it.
+				TermEndsInDays: -5,
 				UsageValues: map[string]usageEntry{
 					"menu-items":           {Value: 31, EventCount: 9},
 					"monthly-orders":       {Value: 412, EventCount: 412},
@@ -1202,17 +1207,13 @@ type deploymentDef struct {
 
 // deployments tells the progressive-rollout story: 2026.8.0 (delivery
 // tracking) reaches both shared zones; the dedicated Sakura zone stays on
-// 2026.7.0 -- its journal shows the pending upgrade. 2026.12.0 (table QR
-// ordering) reached the first zone, Shared EU, two days before the seed, so the
-// three zones are on three releases. A release's version is a name: only the
-// dates here follow the seed.
+// 2026.7.0 -- its journal shows the pending upgrade.
 var deployments = []deploymentDef{
 	{ZoneKey: zoneKeySharedEU, ReleaseVersion: "2026.7.0", CreatedAt: time.Date(2026, 7, 5, 9, 0, 0, 0, time.UTC)},
 	{ZoneKey: zoneKeySharedAPAC, ReleaseVersion: "2026.7.0", CreatedAt: time.Date(2026, 7, 5, 9, 30, 0, 0, time.UTC)},
 	{ZoneKey: zoneKeySakuraDedicated, ReleaseVersion: "2026.7.0", CreatedAt: time.Date(2026, 7, 8, 8, 0, 0, 0, time.UTC)},
 	{ZoneKey: zoneKeySharedEU, ReleaseVersion: "2026.8.0", CreatedAt: time.Date(2026, 8, 12, 9, 0, 0, 0, time.UTC)},
 	{ZoneKey: zoneKeySharedAPAC, ReleaseVersion: "2026.8.0", CreatedAt: time.Date(2026, 8, 13, 9, 0, 0, 0, time.UTC)},
-	{ZoneKey: zoneKeySharedEU, ReleaseVersion: "2026.12.0", CreatedAt: time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC)},
 }
 
 // ── Releases & Components ─────────────────────────────────────────────────
@@ -1249,7 +1250,8 @@ type componentPatch struct {
 // nothing could link to one.
 //
 // ReleaseNote is Markdown, what the vendor tells its customers. A release takes
-// it when it is created and never after; empty is none.
+// it when it is created and never after; empty is none. 2026.8.0 has none: the
+// documentation reads that release back in full.
 type releaseDef struct {
 	Slug            string
 	Version         string
@@ -1285,6 +1287,14 @@ var releases = []releaseDef{
 		Slug:        "r-2026-7-0",
 		Version:     "2026.7.0",
 		Description: "July platform release.",
+		ReleaseNote: `## Your restaurant on one platform
+
+Ordering, the kitchen and deliveries now ship together, as one release.
+
+- **Ordering.** Guests order from the web app, and the kitchen sees it at once.
+- **Kitchen display.** Orders arrive on the screen in the order they were placed.
+- **Deliveries, in beta.** Assign each order to one of your drivers.
+`,
 		Patches: []componentPatch{
 			addComp("API", "2026.7.0", "api-2026-7-0", "Core ordering and kitchen API."),
 			addComp("Web App", "2026.7.0", "web-app-2026-7-0", "Customer-facing ordering web app."),
@@ -1300,15 +1310,6 @@ var releases = []releaseDef{
 		Version:         "2026.8.0",
 		PreviousVersion: "2026.7.0",
 		Description:     "Introduces real-time delivery tracking.",
-		ReleaseNote: `## Real-time delivery tracking
-
-Your guests now follow their order on a map, from the kitchen to their door.
-
-- **Live positions.** The driver's position updates while the order is on its way.
-- **Fewer calls.** The order page gives the expected arrival time.
-
-Delivery tracking is part of Premium, and of Standard v2.
-`,
 		Patches: []componentPatch{
 			removeComp("api-2026-7-0"),
 			nextComp("api-2026-7-0", "API", "2026.8.0", "api-2026-8-0", "Adds delivery tracking endpoints."),
@@ -1316,30 +1317,6 @@ Delivery tracking is part of Premium, and of Standard v2.
 			nextComp("web-app-2026-7-0", "Web App", "2026.8.0", "web-app-2026-8-0", "Delivery tracking UI."),
 			removeComp("delivery-service-0-9-0"),
 			nextComp("delivery-service-0-9-0", "Delivery Service", "1.0.0", "delivery-service-1-0-0", "GA: real-time position streaming."),
-		},
-	},
-	{
-		// Upgrades the two components guests order through, and keeps the rest.
-		Slug:            "r-2026-12-0",
-		Version:         "2026.12.0",
-		PreviousVersion: "2026.8.0",
-		Description:     "Lets guests order from their table with a QR code.",
-		ReleaseNote: `## Order from the table
-
-Guests scan the code on their table, order and pay without waiting for a waiter.
-
-- **One code per table.** Print them from your restaurant's settings.
-- **Straight to the kitchen.** An order carries its table number to the kitchen display.
-
-### Fixed
-
-- A reservation moved to another day keeps its table.
-`,
-		Patches: []componentPatch{
-			removeComp("api-2026-8-0"),
-			nextComp("api-2026-8-0", "API", "2026.12.0", "api-2026-12-0", "Adds table ordering endpoints."),
-			removeComp("web-app-2026-8-0"),
-			nextComp("web-app-2026-8-0", "Web App", "2026.12.0", "web-app-2026-12-0", "Ordering from a table's QR code."),
 		},
 	},
 }
@@ -1386,242 +1363,241 @@ func releaseBundles() (map[string][]string, error) {
 
 // ── Feature Flags ──────────────────────────────────────────────────────────
 
-// featureFlags are the dataset's flags for a seed run at now. Between them they
-// raise every signal the console ranks its flag list by, except evaluations,
-// which only an evaluation makes: a dated rollout running, one complete and one
-// scheduled, a rule naming a License version, a flag turned off, variants
-// nothing serves, a flag without a rule, and a flag a voucher grants.
-//
-// The first eight are what examples and sample applications are written
-// against: their rules and defaults do not move (data_test.go pins them), and
-// whatever else a page needs goes on a flag of its own, after them.
-func featureFlags(now time.Time) []schema.FeatureFlag {
+// featureFlags are the eight flags that the documentation's examples and the
+// reference application evaluate. What each answers does not move, its
+// variants' payloads and its metadata included (TestTheDatasetKeepsItsContract):
+// whatever else a page needs goes on a flag of its own, in consoleFlags.
+var featureFlags = []schema.FeatureFlag{
+	// 1. Delivery Tracking Enabled — boolean, reads the delivery-tracking
+	// entitlement directly (the canonical flag-reads-entitlement chain).
+	{
+		Name:        "Delivery Tracking Enabled",
+		Slug:        "delivery-tracking-enabled",
+		Type:        "boolean",
+		Enabled:     true,
+		EventName:   "delivery-tracking-enabled.evaluated",
+		Description: ptr.To("Gates the real-time delivery tracking UI. Reads the delivery-tracking entitlement."),
+		Variants: []schema.Variant{
+			{Name: "on", Value: true, Description: "Delivery tracking is visible"},
+			{Name: "off", Value: false, Description: "Delivery tracking is hidden"},
+		},
+		Targetings: schema.Targetings{
+			schema.NewBasicTargeting("Delivery tracking entitlement granted", "__kaiten.entitlements['delivery-tracking'] == true", "on"),
+		},
+		DefaultVariant: &schema.DefaultVariant{
+			Type:  schema.BasicType,
+			Value: schema.BasicVariant("off"),
+		},
+	},
+
+	// 2. Analytics Dashboard Enabled — boolean, anchored on the customer
+	// (not the entitlement) so it matches every instance of that customer.
+	{
+		Name:        "Analytics Dashboard Enabled",
+		Slug:        "analytics-dashboard-enabled",
+		Type:        "boolean",
+		Enabled:     true,
+		EventName:   "analytics-dashboard-enabled.evaluated",
+		Description: ptr.To("Enables the analytics dashboard for high-volume customers."),
+		Variants: []schema.Variant{
+			{Name: "on", Value: true, Description: "Analytics dashboard is visible"},
+			{Name: "off", Value: false, Description: "Analytics dashboard is hidden"},
+		},
+		Targetings: schema.Targetings{
+			schema.NewBasicTargeting("Sakura Tokyo, high order volume", "__kaiten.customer.slug == 'sakura-tokyo' && orderCount > 10", "on"),
+		},
+		DefaultVariant: &schema.DefaultVariant{
+			Type:  schema.BasicType,
+			Value: schema.BasicVariant("off"),
+		},
+	},
+
+	// 3. New Ordering Flow — boolean, one customer opted in.
+	{
+		Name:        "New Ordering Flow",
+		Slug:        "new-ordering-flow",
+		Type:        "boolean",
+		Enabled:     true,
+		EventName:   "new-ordering-flow.evaluated",
+		Description: ptr.To("Progressive rollout of the redesigned ordering flow."),
+		Variants: []schema.Variant{
+			{Name: "on", Value: true, Description: "Redesigned ordering flow"},
+			{Name: "off", Value: false, Description: "Legacy ordering flow"},
+		},
+		Targetings: schema.Targetings{
+			schema.NewBasicTargeting("Demo Restaurant", "__kaiten.customer.slug == 'demo-restaurant'", "on"),
+		},
+		DefaultVariant: &schema.DefaultVariant{
+			Type:  schema.BasicType,
+			Value: schema.BasicVariant("off"),
+		},
+	},
+
+	// 4. Random Discount — boolean, 50/50 experiment.
+	{
+		Name:        "Random Discount",
+		Slug:        "random-discount",
+		Type:        "boolean",
+		Enabled:     true,
+		EventName:   "random-discount.evaluated",
+		Description: ptr.To("50/50 experiment applying a surprise discount at checkout."),
+		Variants: []schema.Variant{
+			{Name: "on", Value: true, Description: "Surprise discount applied"},
+			{Name: "off", Value: false, Description: "No surprise discount"},
+		},
+		Targetings: schema.Targetings{
+			schema.NewRolloutPercentageTargeting("50/50 rollout", "true", map[string]int64{"on": 50, "off": 50}),
+		},
+		DefaultVariant: &schema.DefaultVariant{
+			Type:  schema.BasicType,
+			Value: schema.BasicVariant("off"),
+		},
+	},
+
+	// 5. Promo Banner — object, style differs for paying plans.
+	{
+		Name:        "Promo Banner",
+		Slug:        "promo-banner",
+		Type:        "object",
+		Enabled:     true,
+		EventName:   "promo-banner.evaluated",
+		Description: ptr.To("Controls the in-app promotional banner style and message."),
+		Variants: []schema.Variant{
+			{
+				Name:        "control",
+				Description: "Default welcome banner",
+				Value:       map[string]any{"bannerText": "Welcome to Kaiten Sushi", "bannerColor": "#070708"},
+			},
+			{
+				Name:        "salmon-week",
+				Description: "Salmon week promotional banner",
+				Value:       map[string]any{"bannerText": "Fresh salmon week — new arrivals daily", "bannerColor": "#C91D21"},
+			},
+		},
+		Targetings: schema.Targetings{
+			schema.NewBasicTargeting("Standard or Premium license", "__kaiten.license.familySlug in ['standard', 'premium']", "salmon-week"),
+		},
+		DefaultVariant: &schema.DefaultVariant{
+			Type:  schema.BasicType,
+			Value: schema.BasicVariant("control"),
+		},
+	},
+
+	// 6. Discount Campaign — object, seasonal campaign for Premium.
+	{
+		Name:        "Discount Campaign",
+		Slug:        "discount-campaign",
+		Type:        "object",
+		Enabled:     true,
+		EventName:   "discount-campaign.evaluated",
+		Description: ptr.To("Seasonal discount configuration: percentage, label, end date."),
+		Variants: []schema.Variant{
+			{
+				Name:        "none",
+				Description: "No active campaign",
+				Value:       map[string]any{"percentage": 0, "label": "", "endsAt": nil},
+			},
+			{
+				Name:        "autumn-10",
+				Description: "Autumn 10% discount",
+				Value:       map[string]any{"percentage": 10, "label": "Autumn special", "endsAt": "2026-10-31T23:59:59Z"},
+			},
+		},
+		Targetings: schema.Targetings{
+			schema.NewBasicTargeting("Premium license", "__kaiten.license.familySlug == 'premium'", "autumn-10"),
+		},
+		DefaultVariant: &schema.DefaultVariant{
+			Type:  schema.BasicType,
+			Value: schema.BasicVariant("none"),
+		},
+	},
+
+	// 7. Loyalty Offer — object, reward for returning customers.
+	{
+		Name:        "Loyalty Offer",
+		Slug:        "loyalty-offer",
+		Type:        "object",
+		Enabled:     true,
+		EventName:   "loyalty-offer.evaluated",
+		Description: ptr.To("Loyalty reward configuration for returning customers."),
+		Variants: []schema.Variant{
+			{
+				Name:        "none",
+				Description: "No loyalty reward yet",
+				Value:       map[string]any{"reward": nil, "threshold": nil},
+			},
+			{
+				Name:        "free-maki",
+				Description: "Free maki roll after 10 orders",
+				Value:       map[string]any{"reward": "free-maki-roll", "threshold": 10},
+			},
+		},
+		Targetings: schema.Targetings{
+			schema.NewBasicTargeting("10+ orders", "orderCount >= 10", "free-maki"),
+		},
+		DefaultVariant: &schema.DefaultVariant{
+			Type:  schema.BasicType,
+			Value: schema.BasicVariant("none"),
+		},
+	},
+
+	// 8. Order Forecast — boolean, a feature in public beta. The instance's
+	// beta lists decide, first match wins: a customer's opt-out comes before
+	// the vendor's invitation, which comes before the customer's own opt-in.
+	// Each rule first checks that the evaluation names an instance, so one
+	// that names none reads the default without a rule failing.
+	{
+		Name:        "Order Forecast",
+		Slug:        betaFlagSlug,
+		Type:        "boolean",
+		Enabled:     true,
+		EventName:   betaFlagSlug + ".evaluated",
+		Description: ptr.To("Forecasts tomorrow's orders from the last weeks."),
+		Metadata:    map[string]any{"stage": "public_beta"},
+		Variants: []schema.Variant{
+			{Name: "on", Value: true, Description: "Order forecast is visible"},
+			{Name: "off", Value: false, Description: "Order forecast is hidden"},
+		},
+		Targetings: schema.Targetings{
+			schema.NewBasicTargeting("Opted out", betaListRule("betaOptOut"), "off"),
+			schema.NewBasicTargeting("Invited", betaListRule("betaAccess"), "on"),
+			schema.NewBasicTargeting("Opted in", betaListRule("betaOptIn"), "on"),
+		},
+		DefaultVariant: &schema.DefaultVariant{
+			Type:  schema.BasicType,
+			Value: schema.BasicVariant("off"),
+		},
+	},
+}
+
+// allFeatureFlags are the dataset's flags for a seed run at now.
+func allFeatureFlags(now time.Time) []schema.FeatureFlag {
+	return slices.Concat(featureFlags, consoleFlags(now))
+}
+
+// consoleFlags are there for the console's flags page: between them and the
+// vouchers, they raise the signals it ranks its list by, except evaluations,
+// which only an evaluation makes. No example and no sample application names
+// one of them. The three dated rollouts are where their comment says on the day
+// of the seed: on a stack that stays up, the scheduled one starts after six
+// days, and none is running after three weeks.
+func consoleFlags(now time.Time) []schema.FeatureFlag {
 	return []schema.FeatureFlag{
-		// 1. Delivery Tracking Enabled — boolean, reads the delivery-tracking
-		// entitlement directly (the canonical flag-reads-entitlement chain).
+		// Courier Tips — boolean, tied to one License version: only the version
+		// named reads on, not the next one of its family. It is the one rule here
+		// that reads __kaiten.license.slug, for the console to point out; every
+		// other targets the product by its family. The one instance on Standard
+		// v2 runs 2026.8.0, which has the tracking page the tips are given on.
 		{
-			Name:        "Delivery Tracking Enabled",
-			Slug:        "delivery-tracking-enabled",
-			Type:        "boolean",
-			Enabled:     true,
-			EventName:   "delivery-tracking-enabled.evaluated",
-			Description: ptr.To("Gates the real-time delivery tracking UI. Reads the delivery-tracking entitlement."),
-			Variants: []schema.Variant{
-				{Name: "on", Value: true, Description: "Delivery tracking is visible"},
-				{Name: "off", Value: false, Description: "Delivery tracking is hidden"},
-			},
-			Targetings: schema.Targetings{
-				schema.NewBasicTargeting("Delivery tracking entitlement granted", "__kaiten.entitlements['delivery-tracking'] == true", "on"),
-			},
-			DefaultVariant: &schema.DefaultVariant{
-				Type:  schema.BasicType,
-				Value: schema.BasicVariant("off"),
-			},
-		},
-
-		// 2. Analytics Dashboard Enabled — boolean, anchored on the customer
-		// (not the entitlement) so it matches every instance of that customer.
-		{
-			Name:        "Analytics Dashboard Enabled",
-			Slug:        "analytics-dashboard-enabled",
-			Type:        "boolean",
-			Enabled:     true,
-			EventName:   "analytics-dashboard-enabled.evaluated",
-			Description: ptr.To("Enables the analytics dashboard for high-volume customers."),
-			Variants: []schema.Variant{
-				{Name: "on", Value: true, Description: "Analytics dashboard is visible"},
-				{Name: "off", Value: false, Description: "Analytics dashboard is hidden"},
-			},
-			Targetings: schema.Targetings{
-				schema.NewBasicTargeting("Sakura Tokyo, high order volume", "__kaiten.customer.slug == 'sakura-tokyo' && orderCount > 10", "on"),
-			},
-			DefaultVariant: &schema.DefaultVariant{
-				Type:  schema.BasicType,
-				Value: schema.BasicVariant("off"),
-			},
-		},
-
-		// 3. New Ordering Flow — boolean, one customer opted in.
-		{
-			Name:        "New Ordering Flow",
-			Slug:        "new-ordering-flow",
-			Type:        "boolean",
-			Enabled:     true,
-			EventName:   "new-ordering-flow.evaluated",
-			Description: ptr.To("Progressive rollout of the redesigned ordering flow."),
-			Variants: []schema.Variant{
-				{Name: "on", Value: true, Description: "Redesigned ordering flow"},
-				{Name: "off", Value: false, Description: "Legacy ordering flow"},
-			},
-			Targetings: schema.Targetings{
-				schema.NewBasicTargeting("Demo Restaurant", "__kaiten.customer.slug == 'demo-restaurant'", "on"),
-			},
-			DefaultVariant: &schema.DefaultVariant{
-				Type:  schema.BasicType,
-				Value: schema.BasicVariant("off"),
-			},
-		},
-
-		// 4. Random Discount — boolean, 50/50 experiment.
-		{
-			Name:        "Random Discount",
-			Slug:        "random-discount",
-			Type:        "boolean",
-			Enabled:     true,
-			EventName:   "random-discount.evaluated",
-			Description: ptr.To("50/50 experiment applying a surprise discount at checkout."),
-			Variants: []schema.Variant{
-				{Name: "on", Value: true, Description: "Surprise discount applied"},
-				{Name: "off", Value: false, Description: "No surprise discount"},
-			},
-			Targetings: schema.Targetings{
-				schema.NewRolloutPercentageTargeting("50/50 rollout", "true", map[string]int64{"on": 50, "off": 50}),
-			},
-			DefaultVariant: &schema.DefaultVariant{
-				Type:  schema.BasicType,
-				Value: schema.BasicVariant("off"),
-			},
-		},
-
-		// 5. Promo Banner — object, style differs for paying plans.
-		{
-			Name:        "Promo Banner",
-			Slug:        "promo-banner",
-			Type:        "object",
-			Enabled:     true,
-			EventName:   "promo-banner.evaluated",
-			Description: ptr.To("Controls the in-app promotional banner style and message."),
-			Variants: []schema.Variant{
-				{
-					Name:        "control",
-					Description: "Default welcome banner",
-					Value:       map[string]any{"bannerText": "Welcome to Kaiten Sushi", "bannerColor": "#070708"},
-				},
-				{
-					Name:        "salmon-week",
-					Description: "Salmon week promotional banner",
-					Value:       map[string]any{"bannerText": "Fresh salmon week — new arrivals daily", "bannerColor": "#C91D21"},
-				},
-			},
-			Targetings: schema.Targetings{
-				schema.NewBasicTargeting("Standard or Premium license", "__kaiten.license.familySlug in ['standard', 'premium']", "salmon-week"),
-			},
-			DefaultVariant: &schema.DefaultVariant{
-				Type:  schema.BasicType,
-				Value: schema.BasicVariant("control"),
-			},
-		},
-
-		// 6. Discount Campaign — object, seasonal campaign for Premium. The variant
-		// keeps its name whatever the season, since rules and products name it; the
-		// campaign's end follows the seed's day, so it is never over on a new seed.
-		{
-			Name:        "Discount Campaign",
-			Slug:        "discount-campaign",
-			Type:        "object",
-			Enabled:     true,
-			EventName:   "discount-campaign.evaluated",
-			Description: ptr.To("Seasonal discount configuration: percentage, label, end date."),
-			Variants: []schema.Variant{
-				{
-					Name:        "none",
-					Description: "No active campaign",
-					Value:       map[string]any{"percentage": 0, "label": "", "endsAt": nil},
-				},
-				{
-					Name:        "autumn-10",
-					Description: "Seasonal 10% discount",
-					Value: map[string]any{
-						"percentage": 10, "label": "Seasonal special",
-						"endsAt": relativeDay(time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), now).Add(-time.Second).Format(time.RFC3339),
-					},
-				},
-			},
-			Targetings: schema.Targetings{
-				schema.NewBasicTargeting("Premium license", "__kaiten.license.familySlug == 'premium'", "autumn-10"),
-			},
-			DefaultVariant: &schema.DefaultVariant{
-				Type:  schema.BasicType,
-				Value: schema.BasicVariant("none"),
-			},
-		},
-
-		// 7. Loyalty Offer — object, reward for returning customers.
-		{
-			Name:        "Loyalty Offer",
-			Slug:        "loyalty-offer",
-			Type:        "object",
-			Enabled:     true,
-			EventName:   "loyalty-offer.evaluated",
-			Description: ptr.To("Loyalty reward configuration for returning customers."),
-			Variants: []schema.Variant{
-				{
-					Name:        "none",
-					Description: "No loyalty reward yet",
-					Value:       map[string]any{"reward": nil, "threshold": nil},
-				},
-				{
-					Name:        "free-maki",
-					Description: "Free maki roll after 10 orders",
-					Value:       map[string]any{"reward": "free-maki-roll", "threshold": 10},
-				},
-			},
-			Targetings: schema.Targetings{
-				schema.NewBasicTargeting("10+ orders", "orderCount >= 10", "free-maki"),
-			},
-			DefaultVariant: &schema.DefaultVariant{
-				Type:  schema.BasicType,
-				Value: schema.BasicVariant("none"),
-			},
-		},
-
-		// 8. Order Forecast — boolean, a feature in public beta. The instance's
-		// beta lists decide, first match wins: a customer's opt-out comes before
-		// the vendor's invitation, which comes before the customer's own opt-in.
-		// Each rule first checks that the evaluation names an instance, so one
-		// that names none reads the default without a rule failing. Its title and
-		// description are the copy a product shows in its own list of betas.
-		{
-			Name:        "Order Forecast",
-			Slug:        betaFlagSlug,
-			Type:        "boolean",
-			Enabled:     true,
-			EventName:   betaFlagSlug + ".evaluated",
-			Description: ptr.To("Forecasts tomorrow's orders from the last weeks."),
-			Metadata: map[string]any{
-				"stage":       "public_beta",
-				"title":       "Order forecast",
-				"description": "See tomorrow's expected orders, worked out from your restaurant's last weeks.",
-			},
-			Variants: []schema.Variant{
-				{Name: "on", Value: true, Description: "Order forecast is visible"},
-				{Name: "off", Value: false, Description: "Order forecast is hidden"},
-			},
-			Targetings: schema.Targetings{
-				schema.NewBasicTargeting("Opted out", betaListRule("betaOptOut"), "off"),
-				schema.NewBasicTargeting("Invited", betaListRule("betaAccess"), "on"),
-				schema.NewBasicTargeting("Opted in", betaListRule("betaOptIn"), "on"),
-			},
-			DefaultVariant: &schema.DefaultVariant{
-				Type:  schema.BasicType,
-				Value: schema.BasicVariant("off"),
-			},
-		},
-
-		// 9. Table QR Ordering — boolean, tied to one License version: only the
-		// version named reads on, not the next one of its family. It is the one rule
-		// here that reads __kaiten.license.slug, for the console to point out; every
-		// other targets the product by its family.
-		{
-			Name:        "Table QR Ordering",
+			Name:        "Courier Tips",
 			Slug:        versionRuleFlagSlug,
 			Type:        "boolean",
 			Enabled:     true,
 			EventName:   versionRuleFlagSlug + ".evaluated",
-			Description: ptr.To("Lets guests order from their table with a QR code. Sold with Standard v2 only."),
+			Description: ptr.To("Lets guests tip their courier from the order's tracking page. Tried on Standard v2 first."),
 			Variants: []schema.Variant{
-				{Name: "on", Value: true, Description: "Table QR ordering is available"},
-				{Name: "off", Value: false, Description: "Table QR ordering is hidden"},
+				{Name: "on", Value: true, Description: "Guests can tip their courier"},
+				{Name: "off", Value: false, Description: "No tip is offered"},
 			},
 			Targetings: schema.Targetings{
 				schema.NewBasicTargeting("Standard v2", "__kaiten.license.slug == 'standard-v2'", "on"),
@@ -1632,7 +1608,7 @@ func featureFlags(now time.Time) []schema.FeatureFlag {
 			},
 		},
 
-		// 10. Legacy Loyalty Points — object, turned off since Loyalty Offer took
+		// Legacy Loyalty Points — object, turned off since Loyalty Offer took
 		// over, with a variant nothing serves any more.
 		{
 			Name:        "Legacy Loyalty Points",
@@ -1655,28 +1631,27 @@ func featureFlags(now time.Time) []schema.FeatureFlag {
 			},
 		},
 
-		// 11. Restaurant Theme — string, no rule yet: every restaurant is classic
-		// until the vendor adds one, which is what matsuri waits for.
+		// Menu Layout — string, no rule yet: every restaurant has the list until
+		// the vendor adds one, which is what the photo grid waits for.
 		{
-			Name:        "Restaurant Theme",
-			Slug:        "restaurant-theme",
+			Name:        "Menu Layout",
+			Slug:        "menu-layout",
 			Type:        "string",
 			Enabled:     true,
-			EventName:   "restaurant-theme.evaluated",
-			Description: ptr.To("The look of a restaurant in Kaiten Sushi: classic, or matsuri for a festival season."),
-			Metadata:    map[string]any{},
+			EventName:   "menu-layout.evaluated",
+			Description: ptr.To("How a restaurant's dishes are laid out: a list, or a grid of photos."),
 			Variants: []schema.Variant{
-				{Name: "classic", Value: "classic", Description: "The usual Kaiten Sushi look"},
-				{Name: "matsuri", Value: "matsuri", Description: "Festival colours: lantern red and gold"},
+				{Name: "list", Value: "list", Description: "One dish per line"},
+				{Name: "photo-grid", Value: "photo-grid", Description: "A grid of photos"},
 			},
 			Targetings: schema.Targetings{},
 			DefaultVariant: &schema.DefaultVariant{
 				Type:  schema.BasicType,
-				Value: schema.BasicVariant("classic"),
+				Value: schema.BasicVariant("list"),
 			},
 		},
 
-		// 12 to 14. One dated rollout in each state, for the rollout calendar.
+		// One dated rollout in each state, for the rollout calendar.
 		datedRolloutFlag(now, "Group Ordering", "group-ordering",
 			"Lets several guests add dishes to one order. Reaching the Standard restaurants over a month.",
 			// Running: started eight days ago, ends in three weeks.
@@ -1726,7 +1701,7 @@ const betaFlagSlug = "order-forecast"
 
 // versionRuleFlagSlug is the dataset's one flag whose rule names a License
 // version rather than its family.
-const versionRuleFlagSlug = "table-qr-ordering"
+const versionRuleFlagSlug = "courier-tips"
 
 // betaListRule matches an instance whose metadata list key names the beta.
 func betaListRule(key string) string {
@@ -1745,7 +1720,8 @@ type voucherDef struct {
 	ApplicableLicenses []string
 }
 
-// vouchers are the captures' five. A code under twelve characters, separators
+// vouchers are the captures' five, which nothing here redeems, then one for the
+// instance that shows a redemption. A code under twelve characters, separators
 // left out, can be guessed, so each such code is bounded by maxRedemptions or
 // expiresAt, which create-voucher requires (CreateVoucher.WeakCodeUnbounded).
 var vouchers = []voucherDef{
@@ -1822,5 +1798,21 @@ var vouchers = []voucherDef{
 			Currency:           ptr.To("EUR"),
 			PriceAppliesTo:     ptr.To("LICENSE_BASE"),
 		},
+	},
+	{
+		// Redeemed by Ninja Osaka's delivery pilot. A voucher redeemed once can
+		// no longer be deleted, and an instance redeems it only once: the
+		// examples do both with the five above.
+		Draft: vouchercatalogue.VoucherDraft{
+			Code:              ptr.To("COURIER-PILOT"),
+			Name:              "Courier pilot",
+			Description:       ptr.To("Two more delivery drivers for three months, to try courier tracking."),
+			VoucherType:       vouchercatalogue.TypeBoost,
+			Duration:          vouchercatalogue.DurationRepeating,
+			DurationInPeriods: ptr.To(int32(3)),
+			MaxRedemptions:    ptr.To(int32(10)),
+			Grants:            []vouchercatalogue.Grant{{EntitlementSlug: "delivery-drivers", ModifierType: "ADD", ModifierValue: ptr.To("2")}},
+		},
+		ApplicableLicenses: []string{"standard-v2"},
 	},
 }

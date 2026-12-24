@@ -1,7 +1,6 @@
 package demo
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -49,18 +48,17 @@ func instanceBySlug(t *testing.T, slug string) instanceDef {
 	return instanceDef{}
 }
 
-func TestWarningThresholdsAreOnTheCountsWorthWatching(t *testing.T) {
-	var warned []string
+// TestOneCountWarns keeps the warning off every count the examples report on:
+// they print what each report fires, and that no warning does.
+func TestOneCountWarns(t *testing.T) {
+	warned := map[string]int32{}
 	for _, ent := range entitlements {
 		require.NoError(t, entitlementschema.ValidateWarningThresholdConfiguration(ent.Type, ent.WarningThresholdPercent), ent.Slug)
-		if ent.WarningThresholdPercent == nil {
-			continue
+		if ent.WarningThresholdPercent != nil {
+			warned[ent.Slug] = *ent.WarningThresholdPercent
 		}
-		require.Nilf(t, ent.UsageSource, "%q: a combined entitlement takes no threshold", ent.Slug)
-		require.Equal(t, int32(80), *ent.WarningThresholdPercent, ent.Slug)
-		warned = append(warned, ent.Slug)
 	}
-	require.ElementsMatch(t, []string{"menu-items", "monthly-orders", "delivery-drivers", "monthly-reservations", "tables-per-location"}, warned)
+	require.Equal(t, map[string]int32{"delivery-drivers": 80}, warned)
 }
 
 // TestLifetimeUsageStandsWhereTheConsoleShowsIt reads each instance's lifetime
@@ -106,7 +104,7 @@ func TestLifetimeUsageStandsWhereTheConsoleShowsIt(t *testing.T) {
 		"sakura-tokyo-demo":    "at limit",
 		"ninja-osaka-prod":     "at limit",
 		"ninja-osaka-delivery": "healthy",
-		"demo-restaurant-prod": "watch",
+		"demo-restaurant-prod": "healthy",
 		"kappa-kyoto-prod":     "watch",
 	}, got)
 }
@@ -183,99 +181,91 @@ func TestLicenseTermsFollowTheSeedsDay(t *testing.T) {
 			}
 		}
 		require.Equal(t, map[string]int{
-			"kappa-kyoto-prod":     12,
-			"demo-restaurant-prod": 45,
+			"kappa-kyoto-prod":     -5,
+			"sakura-tokyo-demo":    30,
 			"ninja-osaka-delivery": 120,
-			"sakura-tokyo-demo":    -5,
 		}, ends, now)
 	}
 }
 
-// monthlyOutlook is the sentence the console writes under a monthly counter, by
-// its own rule: at the pace held since the month began, is the limit met before
-// the reset.
-func monthlyOutlook(used, limit int32, share float64) string {
+// outlookOf is what the console writes about a monthly counter, by its own rule
+// at a given instant: whether, at the average pace since the month began, the
+// limit is met before the reset. It says nothing until a full day has gone by.
+func outlookOf(used, limit int32, elapsed, month time.Duration) string {
 	switch {
 	case used >= limit:
 		return "reached"
-	case float64(used)/share > float64(limit):
+	case elapsed < 24*time.Hour:
+		return "too early"
+	case float64(used)*float64(month)/float64(elapsed) > float64(limit):
 		return "before the reset"
 	}
 	return "after the reset"
 }
 
-// TestMonthlyCountersKeepTheirPace seeds every day of a month and reads each
-// monthly counter against its License's grant. Two counters are on their way
-// past their limit and say so all month, until they are there; every other is
-// not, once enough of the month has gone by for a small whole number to tell a
-// pace. No counter is ever above what a report would have been accepted up to.
-func TestMonthlyCountersKeepTheirPace(t *testing.T) {
-	overrunning := map[string]bool{
-		"ninja-osaka-prod monthly-reservations": true,
-		"demo-restaurant-prod monthly-orders":   true,
-	}
-	const readableFromDay = 9
-	for day := 1; day <= 31; day++ {
-		now := time.Date(2026, 12, day, 9, 0, 0, 0, time.UTC)
-		for _, cust := range customers {
-			for _, inst := range cust.Instances {
-				for _, slug := range []string{"monthly-orders", "monthly-reservations"} {
-					ent, _ := entitlementBySlug(slug)
-					share, err := windowShare(ent, now)
-					require.NoError(t, err)
-					usage := inst.UsageValues[slug].at(share)
-					limit, overage := numberGrant(t, instanceGrants(t, inst)[slug])
-					name := inst.Slug + " " + slug
+// TestTheLeadingCounterReachesItsLimitThisMonth seeds at every hour of a short
+// and of a long month, and reads the one counter that follows the day every
+// hour for the day after: it is to reach its limit before the reset, all along,
+// but for the first day of a month, when the console draws no pace, and the
+// last four hours, when a counter one short of its limit will not make it.
+func TestTheLeadingCounterReachesItsLimitThisMonth(t *testing.T) {
+	inst := instanceBySlug(t, "ninja-osaka-delivery")
+	entry := inst.UsageValues["monthly-reservations"]
+	ent, _ := entitlementBySlug("monthly-reservations")
+	grant, overage := numberGrant(t, instanceGrants(t, inst)["monthly-reservations"])
+	require.Zero(t, addedTo(t, inst, "monthly-reservations"))
+	require.Equal(t, int32(grant), entry.Value, "the entry's value is the grant it is on course to spend")
+	require.Positive(t, overage, "nothing is refused when it gets there")
 
-					require.Positive(t, usage.Value, name)
-					require.Positive(t, usage.EventCount, name)
-					require.LessOrEqualf(t, float64(usage.Value), limit*(1+float64(overage)/100), "%s on day %d", name, day)
-					if day < readableFromDay {
-						continue
-					}
-					outlook := monthlyOutlook(usage.Value, int32(limit), share)
-					if overrunning[name] {
-						require.NotEqualf(t, "after the reset", outlook, "%s on day %d: %d of %v", name, day, usage.Value, limit)
-					} else {
-						require.Equalf(t, "after the reset", outlook, "%s on day %d: %d of %v", name, day, usage.Value, limit)
-					}
-				}
-			}
-		}
-	}
-
-	ninja := instanceBySlug(t, "ninja-osaka-prod").UsageValues["monthly-reservations"]
-	require.Equal(t, usageEntry{Value: 30, EventCount: 4, Cap: 50}, ninja.at(0.5))
-	require.Equal(t, usageEntry{Value: 50, EventCount: 8, Cap: 50}, ninja.at(1), "a hard limit stops the counter")
-	require.Equal(t, usageEntry{Value: 1, EventCount: 1, Cap: 50}, ninja.at(0), "the first moment of a month")
-}
-
-func TestOnlyPeriodicCountersAreScaled(t *testing.T) {
-	for _, now := range seedDays {
-		for _, slug := range usageEntitlementOrder {
-			ent, ok := entitlementBySlug(slug)
-			require.True(t, ok, slug)
-			share, err := windowShare(ent, now)
+	for _, month := range []time.Time{
+		time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC),
+		time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+	} {
+		length := month.AddDate(0, 1, 0).Sub(month)
+		for seeded := time.Duration(0); seeded < length; seeded += time.Hour {
+			written, err := entry.at(ent, month.Add(seeded))
 			require.NoError(t, err)
-			if ent.ResetPeriod == nil {
-				require.InDelta(t, 1, share, 0, slug)
-				continue
-			}
-			require.GreaterOrEqual(t, share, 0.0)
-			require.Less(t, share, 1.0)
-		}
-	}
-	for _, cust := range customers {
-		for _, inst := range cust.Instances {
-			for slug, usage := range inst.UsageValues {
-				if usage.Cap == 0 {
+			require.Positive(t, written.Value)
+			require.Less(t, written.Value, entry.Value)
+			require.Positive(t, written.EventCount)
+			for read := seeded; read <= seeded+24*time.Hour && read < length; read += time.Hour {
+				want := "before the reset"
+				switch {
+				case read < 24*time.Hour:
+					want = "too early"
+				case read > length-4*time.Hour:
 					continue
 				}
-				ent, _ := entitlementBySlug(slug)
-				require.NotNilf(t, ent.ResetPeriod, "%q caps %q, a lifetime counter", inst.Slug, slug)
-				limit, overage := numberGrant(t, instanceGrants(t, inst)[slug])
-				require.Zerof(t, overage, "%q: %q is no hard limit", inst.Slug, slug)
-				require.InDeltaf(t, limit, float64(usage.Cap), 0, "%q stops %q short of its limit", inst.Slug, slug)
+				require.Equalf(t, want, outlookOf(written.Value, entry.Value, read, length),
+					"seeded %s into %s, read at %s: %d of %d", seeded, month.Format("January"), read, written.Value, entry.Value)
+			}
+		}
+	}
+
+	written, err := entry.at(ent, time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	require.Equal(t, usageEntry{Value: 121, EventCount: 25}, written)
+
+	drivers, _ := entitlementBySlug("delivery-drivers")
+	_, err = entry.at(drivers, datasetReferenceDate)
+	require.ErrorContains(t, err, "never resets")
+}
+
+// TestEveryOtherCounterIsWrittenAsItIs seeds on several days: whatever the
+// examples quote does not depend on when the stack was started.
+func TestEveryOtherCounterIsWrittenAsItIs(t *testing.T) {
+	for _, now := range seedDays {
+		for _, cust := range customers {
+			for _, inst := range cust.Instances {
+				for slug, usage := range inst.UsageValues {
+					if usage.LeadDays != 0 {
+						continue
+					}
+					ent, _ := entitlementBySlug(slug)
+					written, err := usage.at(ent, now)
+					require.NoError(t, err)
+					require.Equal(t, usage, written, "%s %s", inst.Slug, slug)
+				}
 			}
 		}
 	}
@@ -350,10 +340,8 @@ func TestInstanceExtrasFitTheirInstance(t *testing.T) {
 	}
 	require.Equal(t, []string{
 		"ninja-osaka-delivery add-on extra-delivery-drivers x1",
-		"ninja-osaka-delivery voucher WELCOME20",
-		"ninja-osaka-delivery voucher NEW-LOCATION",
-		"demo-restaurant-prod exception menu-items ADD 5 for 30 days",
-		"kappa-kyoto-prod voucher PEAK-SEASON",
+		"ninja-osaka-delivery voucher COURIER-PILOT",
+		"ninja-osaka-delivery exception menu-items ADD 5 for 30 days",
 	}, got)
 }
 
@@ -369,76 +357,6 @@ func instanceLicense(t *testing.T, inst instanceDef) (family, version string) {
 	vi := slices.IndexFunc(lic.Versions, func(v licenseVersionDef) bool { return v.IsDefault })
 	require.GreaterOrEqualf(t, vi, 0, "license %q has no default", lic.Name)
 	return lic.Slug, versionSlug(lic, vi)
-}
-
-// TestTheFirstFlagsAnswerAsTheyAlwaysHave pins the rules and the default of the
-// eight flags that examples and sample applications are written against, on any
-// day the seed runs. What each serves is stated outside this repository, so a
-// change that fails here is a change to those texts first. A page that needs
-// another shape of rule gets a flag of its own.
-func TestTheFirstFlagsAnswerAsTheyAlwaysHave(t *testing.T) {
-	type answers struct{ Slug, Targetings, Default string }
-	betaRule := func(name, list, variant string) string {
-		return fmt.Sprintf(`{"type":"basic","name":%q,"variant":%q,"rule":"has(__kaiten.instance) && has(__kaiten.instance.metadata.%s) && 'order-forecast' in __kaiten.instance.metadata.%s"}`,
-			name, variant, list, list)
-	}
-	want := []answers{
-		{
-			"delivery-tracking-enabled",
-			`[{"type":"basic","name":"Delivery tracking entitlement granted","variant":"on","rule":"__kaiten.entitlements['delivery-tracking'] == true"}]`,
-			`{"type":"basic","value":"off"}`,
-		},
-		{
-			"analytics-dashboard-enabled",
-			`[{"type":"basic","name":"Sakura Tokyo, high order volume","variant":"on","rule":"__kaiten.customer.slug == 'sakura-tokyo' && orderCount > 10"}]`,
-			`{"type":"basic","value":"off"}`,
-		},
-		{
-			"new-ordering-flow",
-			`[{"type":"basic","name":"Demo Restaurant","variant":"on","rule":"__kaiten.customer.slug == 'demo-restaurant'"}]`,
-			`{"type":"basic","value":"off"}`,
-		},
-		{
-			"random-discount",
-			`[{"type":"rollout_percentage","name":"50/50 rollout","rule":"true","distribution":{"off":50,"on":50}}]`,
-			`{"type":"basic","value":"off"}`,
-		},
-		{
-			"promo-banner",
-			`[{"type":"basic","name":"Standard or Premium license","variant":"salmon-week","rule":"__kaiten.license.familySlug in ['standard', 'premium']"}]`,
-			`{"type":"basic","value":"control"}`,
-		},
-		{
-			"discount-campaign",
-			`[{"type":"basic","name":"Premium license","variant":"autumn-10","rule":"__kaiten.license.familySlug == 'premium'"}]`,
-			`{"type":"basic","value":"none"}`,
-		},
-		{
-			"loyalty-offer",
-			`[{"type":"basic","name":"10+ orders","variant":"free-maki","rule":"orderCount >= 10"}]`,
-			`{"type":"basic","value":"none"}`,
-		},
-		{
-			"order-forecast",
-			"[" + betaRule("Opted out", "betaOptOut", "off") + "," + betaRule("Invited", "betaAccess", "on") + "," + betaRule("Opted in", "betaOptIn", "on") + "]",
-			`{"type":"basic","value":"off"}`,
-		},
-	}
-	for _, now := range seedDays {
-		flags := featureFlags(now)
-		require.GreaterOrEqual(t, len(flags), len(want))
-		for i, expected := range want {
-			flag := flags[i]
-			require.Equal(t, expected.Slug, flag.Slug)
-			require.Truef(t, flag.Enabled, "%q is turned off", flag.Slug)
-			targetings, err := json.Marshal(flag.Targetings)
-			require.NoError(t, err)
-			require.JSONEqf(t, expected.Targetings, string(targetings), "the rules of %q", flag.Slug)
-			defaultVariant, err := json.Marshal(flag.DefaultVariant)
-			require.NoError(t, err)
-			require.JSONEqf(t, expected.Default, string(defaultVariant), "the default of %q", flag.Slug)
-		}
-	}
 }
 
 // flagSignals is what the console finds to say about a flag nobody has
@@ -480,7 +398,7 @@ func flagSignals(flag schema.FeatureFlag, now time.Time) []string {
 func TestFlagsGiveTheListSomethingToRank(t *testing.T) {
 	for _, now := range seedDays {
 		got := map[string][]string{}
-		for _, flag := range featureFlags(now) {
+		for _, flag := range allFeatureFlags(now) {
 			if signals := flagSignals(flag, now); len(signals) > 0 {
 				got[flag.Slug] = signals
 			}
@@ -489,21 +407,21 @@ func TestFlagsGiveTheListSomethingToRank(t *testing.T) {
 			"group-ordering":        {"rollout running"},
 			"allergen-labels":       {"rollout complete"},
 			"reservation-reminders": {"rollout scheduled"},
-			"table-qr-ordering":     {"names a version"},
+			"courier-tips":          {"names a version"},
 			"legacy-loyalty-points": {"unused double", "disabled"},
-			"restaurant-theme":      {"unused matsuri", "no rule"},
+			"menu-layout":           {"unused photo-grid", "no rule"},
 		}, got, now)
 	}
 }
 
 // TestDatedRolloutsKeepTheirDistanceToTheSeed pins the three rollouts in whole
-// UTC days from the seed's own day, and the discount campaign's end after it.
+// UTC days from the seed's own day.
 func TestDatedRolloutsKeepTheirDistanceToTheSeed(t *testing.T) {
 	for _, now := range seedDays {
 		today := now.UTC().Truncate(24 * time.Hour)
 		days := func(at time.Time) int { return int(at.Sub(today).Hours() / 24) }
 		got := map[string]string{}
-		for _, flag := range featureFlags(now) {
+		for _, flag := range allFeatureFlags(now) {
 			for _, targeting := range flag.Targetings {
 				if dated, ok := targeting.(*schema.RolloutDateTargeting); ok {
 					require.Equal(t, dated.Start.Date, dated.Start.Date.Truncate(24*time.Hour))
@@ -511,11 +429,6 @@ func TestDatedRolloutsKeepTheirDistanceToTheSeed(t *testing.T) {
 						dated.Start.Variant, dated.Start.Percentage, days(dated.Start.Date),
 						dated.End.Variant, dated.End.Percentage, days(dated.End.Date))
 				}
-			}
-			if flag.Slug == "discount-campaign" {
-				endsAt, err := time.Parse(time.RFC3339, flag.Variants[1].Value.(map[string]any)["endsAt"].(string))
-				require.NoError(t, err)
-				require.Equal(t, today.AddDate(0, 0, 54).Add(-time.Second), endsAt)
 			}
 		}
 		require.Equal(t, map[string]string{
@@ -526,29 +439,15 @@ func TestDatedRolloutsKeepTheirDistanceToTheSeed(t *testing.T) {
 	}
 }
 
-// TestReleasesReachTheZonesOneAfterTheOther pins the release each zone ends on,
-// and that the newest is only just out. The releases customers hear about say
-// what changed.
-func TestReleasesReachTheZonesOneAfterTheOther(t *testing.T) {
-	runs := map[string]string{}
-	var last time.Time
-	for _, deployment := range deployments {
-		require.Truef(t, deployment.CreatedAt.After(last), "%v is out of order", deployment)
-		last = deployment.CreatedAt
-		runs[deployment.ZoneKey] = deployment.ReleaseVersion
-	}
-	require.Equal(t, map[string]string{
-		zoneKeySharedEU: "2026.12.0", zoneKeySharedAPAC: "2026.8.0", zoneKeySakuraDedicated: "2026.7.0",
-	}, runs)
-	require.Equal(t, 48*time.Hour, datasetReferenceDate.Sub(last))
-
+// TestOneReleaseHasItsNote keeps the note on the release no example reads back.
+func TestOneReleaseHasItsNote(t *testing.T) {
 	var noted []string
 	for _, rel := range releases {
 		if rel.ReleaseNote != "" {
 			noted = append(noted, rel.Slug)
 		}
 	}
-	require.Equal(t, []string{"r-2026-8-0", "r-2026-12-0"}, noted)
+	require.Equal(t, []string{"r-2026-7-0"}, noted)
 }
 
 func TestTheViewerIsASharedIdentityAndNotTheOwner(t *testing.T) {

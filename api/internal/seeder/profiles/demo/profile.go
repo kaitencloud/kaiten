@@ -56,7 +56,7 @@ func NewProfile() *Profile { return &Profile{} }
 func (p *Profile) Name() string { return "demo" }
 
 func (p *Profile) Description() string {
-	return "[DEMO] Seeds one org with a realistic B2B SaaS dataset (Kaiten Sushi Shop): entitlements (a combined one and a per-resource one among them), licenses with their prices and License matrix notes, add-ons, vouchers, customers, instances (with License terms, an add-on, voucher redemptions and an exception), deployment zones/releases, usage metrics (per resource where an entitlement counts per resource), and feature flags with dated rollouts. Every date follows the day it runs. The default local development and demo dataset."
+	return "[DEMO] Seeds one org with a realistic B2B SaaS dataset (Kaiten Sushi Shop): entitlements (a combined one and a per-resource one among them), licenses with their prices and License matrix notes, add-ons, vouchers, customers, instances (with License terms, an add-on, a voucher redemption and an exception), deployment zones/releases, usage metrics (per resource where an entitlement counts per resource), and feature flags, three of them dated rollouts. The default local development and demo dataset."
 }
 
 // ── Seed entry point ───────────────────────────────────────────────────────
@@ -212,8 +212,8 @@ func (p *Profile) seedOrganization(ctx context.Context, sc *seeder.SeederContext
 		return err
 	}
 
-	// Step 9c: what instances hold on top of their License, once the add-ons,
-	// the vouchers and the flag one of them grants exist
+	// Step 9c: what instances hold on top of their License, once the add-ons
+	// and the vouchers exist
 	if err := p.seedInstanceExtras(ctx, orgCtx, now); err != nil {
 		return err
 	}
@@ -1030,11 +1030,10 @@ func (p *Profile) seedUsageMetrics(
 			if !ok {
 				return fmt.Errorf("instance %q reports usage of unknown entitlement %q", inst.Slug, entSlug)
 			}
-			share, err := windowShare(ent, now)
+			usage, err := usage.at(ent, now)
 			if err != nil {
-				return err
+				return fmt.Errorf("usage of instance %q: %w", inst.Slug, err)
 			}
-			usage = usage.at(share)
 			// Written with its usage_ledger row, so the journal explains the
 			// seeded counter. A periodic entitlement (monthly-orders resets
 			// MONTH/CALENDAR) lands in its current window, which is what the
@@ -1081,7 +1080,7 @@ func (p *Profile) seedUsageMetrics(
 
 func (p *Profile) seedFeatureFlags(ctx context.Context, sc *seeder.SeederContext, now time.Time) error {
 	slog.Info("🚩 Creating feature flags...")
-	return seedkit.SeedFeatureFlags(ctx, sc, featureFlags(now), false)
+	return seedkit.SeedFeatureFlags(ctx, sc, allFeatureFlags(now), false)
 }
 
 // ── Service Accounts & Tokens ─────────────────────────────────────────────

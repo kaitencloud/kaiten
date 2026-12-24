@@ -74,25 +74,25 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 	require.Equal(t, 4, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM customer WHERE organization_id = $1`, orgID))
 	require.Equal(t, 6, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM instance WHERE organization_id = $1`, orgID))
 	require.Equal(t, 3, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM deployment_zone WHERE organization_id = $1`, orgID))
-	require.Equal(t, 3, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM release WHERE organization_id = $1`, orgID))
-	require.Equal(t, 9, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM component WHERE organization_id = $1`, orgID))
+	require.Equal(t, 2, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM release WHERE organization_id = $1`, orgID))
+	require.Equal(t, 7, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM component WHERE organization_id = $1`, orgID))
 	require.Equal(t, 14, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM feature_flags WHERE organization_id = $1`, orgID))
-	require.Equal(t, 6, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM deployment d JOIN deployment_zone z ON z.id = d.deployment_zone_id WHERE z.organization_id = $1`, orgID))
+	require.Equal(t, 5, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM deployment d JOIN deployment_zone z ON z.id = d.deployment_zone_id WHERE z.organization_id = $1`, orgID))
 	// The seed writes no audit entries of its own: the trail is what the use
 	// cases publish, recorded by the event pipeline, which this test does not
-	// run. A hundred and ninety-two events is the trail a running stack ends
-	// up with: a hundred and twenty-three for the catalogue, fleet and flags (nine
+	// run. A hundred and eighty-seven events is the trail a running stack ends
+	// up with: a hundred and eighteen for the catalogue, fleet and flags (nine
 	// entitlements, and the two new grantable ones assigned to the six
-	// versions), thirty-four for
-	// the billing catalogue (twelve license prices; two add-ons with four
-	// prices, two grants, three compatibilities and one listing; five
-	// vouchers, each created and published), five for what instances hold on
-	// top of their License (an add-on, three redemptions, an exception), and
-	// thirty for the AI model/pool/grants/rules and eighteen reports. The License matrix's notes
+	// versions; fourteen flags), thirty-six for the billing catalogue (twelve
+	// license prices; two add-ons with four prices, two grants, three
+	// compatibilities and one listing; six vouchers, each created and
+	// published), three for what an instance holds on top of its License (an
+	// add-on, a redemption, an exception), and thirty for the AI
+	// model/pool/grants/rules and eighteen reports. The License matrix's notes
 	// add none: a note publishes no event, and neither does a usage snapshot,
 	// per resource or not.
 	require.Zero(t, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM audit_trail WHERE organization_id = $1`, orgID))
-	require.Equal(t, 192, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM outbox_events WHERE organization_id = $1`, orgID))
+	require.Equal(t, 187, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM outbox_events WHERE organization_id = $1`, orgID))
 
 	// The billing catalogue the documentation's captures show: how each version is
 	// sold and its number of prices, every family listed with Standard and
@@ -137,7 +137,7 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 		ORDER BY a.slug
 	`, orgID))
 	require.Equal(t, []string{
-		"NEW-LOCATION COMPOSITE 100 ACTIVE", "PEAK-SEASON ENTITLEMENT_BOOST 25 ACTIVE", "SUMMER-FESTIVAL PRICE - ACTIVE",
+		"COURIER-PILOT ENTITLEMENT_BOOST 10 ACTIVE", "NEW-LOCATION COMPOSITE 100 ACTIVE", "PEAK-SEASON ENTITLEMENT_BOOST 25 ACTIVE", "SUMMER-FESTIVAL PRICE - ACTIVE",
 		"TRACKING-PILOT FLAG_GRANT - ACTIVE", "WELCOME20 PRICE 200 ACTIVE",
 	}, stringColumn(t, ctx, testDB, `
 		SELECT code || ' ' || voucher_type::text || ' ' || COALESCE(max_redemptions::text, '-') || ' ' || status::text
@@ -224,9 +224,9 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 
 	// The releases carry fixed slugs rather than the version plus six random
 	// characters a slugless create gets.
-	require.Equal(t, []string{"2026.7.0 r-2026-7-0", "2026.8.0 r-2026-8-0 noted", "2026.12.0 r-2026-12-0 noted"}, stringColumn(t, ctx, testDB, `
+	require.Equal(t, []string{"2026.7.0 r-2026-7-0 noted", "2026.8.0 r-2026-8-0"}, stringColumn(t, ctx, testDB, `
 		SELECT version || ' ' || slug || CASE WHEN COALESCE(release_note, '') <> '' THEN ' noted' ELSE '' END
-		FROM release WHERE organization_id = $1 ORDER BY string_to_array(version, '.')::int[]
+		FROM release WHERE organization_id = $1 ORDER BY version
 	`, orgID))
 
 	// 2026.8.0 upgrades three of July's four components and keeps Kitchen
@@ -249,10 +249,8 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 		      HAVING COUNT(*) > 1) AS shipped_twice
 	`, orgID), "no release ships two versions of one component")
 	require.Equal(t, []string{
-		"api-2026-12-0 follows api-2026-8-0",
 		"api-2026-8-0 follows api-2026-7-0",
 		"delivery-service-1-0-0 follows delivery-service-0-9-0",
-		"web-app-2026-12-0 follows web-app-2026-8-0",
 		"web-app-2026-8-0 follows web-app-2026-7-0",
 	}, stringColumn(t, ctx, testDB, `
 		SELECT c.slug || ' follows ' || prev.slug
@@ -485,7 +483,7 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 		require.Equal(t, versionSlug, rows[0].LicenseSlug, customerSlug)
 		require.Equal(t, "premium", rows[0].LicenseFamilySlug, customerSlug)
 	}
-	require.Equal(t, []string{"table-qr-ordering"}, stringColumn(t, ctx, testDB, `
+	require.Equal(t, []string{"courier-tips"}, stringColumn(t, ctx, testDB, `
 		SELECT slug FROM feature_flags
 		WHERE organization_id = $1 AND targeting_rules::text LIKE '%license.slug%'
 	`, orgID), "the demo's rules target products, not versions, but for the one the console is to point out")
@@ -545,18 +543,19 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 	`, orgID))
 
 	// What the console's pages read beside the catalogue: where each instance
-	// stands in its License term and commercially, as the seed left it. The
-	// expired term did not stop the instance being created or its usage written.
+	// stands in its License term, in days, and commercially, as the seed left
+	// it. The expired term did not stop the instance being created or its usage
+	// written, and the console looks no further ahead than 180 days.
 	require.Equal(t, []string{
-		"demo-restaurant-prod HEALTHY Onboarding 45",
-		"kappa-kyoto-prod HEALTHY AT_RISK 12",
+		"demo-restaurant-prod HEALTHY Onboarding later",
+		"kappa-kyoto-prod HEALTHY AT_RISK -5",
 		"ninja-osaka-delivery DEGRADED TRIAL 120",
-		"ninja-osaka-prod HEALTHY ACTIVE a year",
-		"sakura-tokyo-demo MAINTENANCE - -5",
-		"sakura-tokyo-prod HEALTHY ACTIVE a year",
+		"ninja-osaka-prod HEALTHY ACTIVE later",
+		"sakura-tokyo-demo MAINTENANCE - 30",
+		"sakura-tokyo-prod HEALTHY ACTIVE later",
 	}, stringColumn(t, ctx, testDB, `
 		SELECT slug || ' ' || status::text || ' ' || COALESCE(lifecycle_stage, '-') || ' ' ||
-		       CASE WHEN end_license_date = start_license_date + interval '1 year' THEN 'a year'
+		       CASE WHEN end_license_date > (now() AT TIME ZONE 'UTC') + interval '180 days' THEN 'later'
 		            ELSE round(extract(epoch FROM end_license_date - (now() AT TIME ZONE 'UTC')) / 86400)::text END
 		FROM instance WHERE organization_id = $1 ORDER BY slug
 	`, orgID))
@@ -569,27 +568,47 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 
 	// What instances hold on top of their License, and what it makes of their
 	// limits: Ninja Osaka's pilot has Standard's five drivers, a pack of five
-	// and the voucher's two; the exception and the boost add theirs.
+	// and the voucher's two, and five dishes more than Standard's ten. Every
+	// other instance is entitled to what its License grants, which the
+	// documentation's examples count on.
 	require.Equal(t, []string{"extra-delivery-drivers ninja-osaka-delivery 1"}, stringColumn(t, ctx, testDB, `
 		SELECT a.slug || ' ' || i.slug || ' ' || ia.quantity
 		FROM instance_addon ia JOIN addon a ON a.id = ia.addon_id JOIN instance i ON i.id = ia.instance_id
 		WHERE ia.organization_id = $1 AND ia.removed_at IS NULL
 	`, orgID))
-	require.Equal(t, []string{
-		"NEW-LOCATION ninja-osaka-delivery ACTIVE", "PEAK-SEASON kappa-kyoto-prod ACTIVE", "WELCOME20 ninja-osaka-delivery ACTIVE",
-	}, stringColumn(t, ctx, testDB, `
+	require.Equal(t, []string{"COURIER-PILOT ninja-osaka-delivery ACTIVE"}, stringColumn(t, ctx, testDB, `
 		SELECT v.code || ' ' || i.slug || ' ' || iv.status::text
 		FROM instance_voucher iv JOIN voucher v ON v.id = iv.voucher_id JOIN instance i ON i.id = iv.instance_id
 		WHERE iv.organization_id = $1 ORDER BY v.code
 	`, orgID))
 	require.Equal(t, []string{
-		"demo-restaurant-prod menu-items 15", "kappa-kyoto-prod monthly-orders 1200", "ninja-osaka-delivery delivery-drivers 12",
+		"ninja-osaka-delivery delivery-drivers 12", "ninja-osaka-delivery menu-items 15",
 	}, stringColumn(t, ctx, testDB, `
 		SELECT i.slug || ' ' || iee.entitlement_slug || ' ' || (iee.value->>'value')
 		FROM instance_effective_entitlement iee JOIN instance i ON i.id = iee.instance_id
 		WHERE iee.organization_id = $1 AND iee.entitlement_type = 'NUMBER'
 		  AND iee.value->>'value' <> iee.license_value->>'value'
-		ORDER BY i.slug
+		ORDER BY i.slug, iee.entitlement_slug
+	`, orgID))
+
+	// The monthly counters the examples quote are the dataset's figures whatever
+	// the day of the month. The one that follows the day is short of its limit.
+	require.Equal(t, []string{
+		"demo-restaurant-prod monthly-orders 41", "demo-restaurant-prod monthly-reservations 96",
+		"kappa-kyoto-prod monthly-orders 412", "kappa-kyoto-prod monthly-reservations 654",
+		"ninja-osaka-delivery monthly-orders 26", "ninja-osaka-delivery monthly-reservations under 300",
+		"ninja-osaka-prod monthly-orders 18", "ninja-osaka-prod monthly-reservations 46",
+		"sakura-tokyo-demo monthly-orders 7", "sakura-tokyo-demo monthly-reservations 12",
+		"sakura-tokyo-prod monthly-orders 730", "sakura-tokyo-prod monthly-reservations 1180",
+	}, stringColumn(t, ctx, testDB, `
+		SELECT i.slug || ' ' || e.slug || ' ' ||
+		       CASE WHEN i.slug = 'ninja-osaka-delivery' AND e.slug = 'monthly-reservations' AND (eu.value->>'value')::numeric BETWEEN 1 AND 299
+		            THEN 'under 300' ELSE eu.value->>'value' END
+		FROM entitlement_usage eu
+		       JOIN instance i ON i.id = eu.instance_id
+		       JOIN entitlement e ON e.id = eu.entitlement_id
+		WHERE eu.organization_id = $1 AND e.slug IN ('monthly-orders', 'monthly-reservations')
+		ORDER BY i.slug, e.slug
 	`, orgID))
 
 	// The dashboard's own reading of all of it.
@@ -600,7 +619,7 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 	}
 	require.Equal(t, map[string]string{
 		"sakura-tokyo-prod": "watch", "sakura-tokyo-demo": "atLimit", "ninja-osaka-prod": "atLimit",
-		"ninja-osaka-delivery": "healthy", "demo-restaurant-prod": "watch", "kappa-kyoto-prod": "watch",
+		"ninja-osaka-delivery": "healthy", "demo-restaurant-prod": "healthy", "kappa-kyoto-prod": "watch",
 	}, standings)
 
 	// Four administrators and a Viewer.
@@ -798,7 +817,6 @@ func TestDemoNotificationsOpenWhatTheyAreAbout(t *testing.T) {
 		"Release 2026.7.0 was deployed to Shared EU":        "/releases/deployment-zones/shared-eu",
 		"Release 2026.8.0 was deployed to Shared APAC":      "/releases/deployment-zones/shared-apac",
 		"Release 2026.8.0 was deployed to Shared EU":        "/releases/deployment-zones/shared-eu",
-		"Release 2026.12.0 was deployed to Shared EU":       "/releases/deployment-zones/shared-eu",
 		"Delivery Drivers was assigned to Starter":          "/catalog/licenses/starter",
 		"Delivery Tracking was assigned to Starter":         "/catalog/licenses/starter",
 		"Locations was assigned to Starter":                 "/catalog/licenses/starter",

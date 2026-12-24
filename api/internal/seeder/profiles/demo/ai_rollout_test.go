@@ -41,7 +41,7 @@ func TestDemoAIReadsTargetEligibilityWithoutWritingAnyFlag(t *testing.T) {
 }
 
 func TestOrdinaryDemoFlagsNeverContainPlatformAIRollout(t *testing.T) {
-	for _, flag := range featureFlags(datasetReferenceDate) {
+	for _, flag := range allFeatureFlags(datasetReferenceDate) {
 		require.NotEqual(t, "ai-credits", flag.Slug)
 	}
 }
