@@ -122,8 +122,8 @@ Install the same tools with your distribution's tooling:
 - Docker Engine with the Compose plugin. The Taskfile calls `docker compose`.
 - Go, at the version `api/go.mod` declares.
 - Node, at the major version in `app/.nvmrc`, installed with
-  [nvm](https://github.com/nvm-sh/nvm): `task app` runs `nvm use`. If you manage Node
-  another way, run by hand what the `app` task in `Taskfile.yml` runs.
+  [nvm](https://github.com/nvm-sh/nvm): `task generate` runs `nvm use`. If you manage
+  Node another way, run by hand what the `generate` task in `Taskfile.yml` runs.
 - pnpm, through Corepack: `corepack enable`. Corepack takes the version from the
   `packageManager` field of `package.json`.
 - [pre-commit](https://pre-commit.com/), for the git hooks below.
