@@ -1,4 +1,5 @@
-import { expect, test } from '../_support/app-test';
+import { expect, recordWrites, test } from '../_support/app-test';
+import { pressTwiceInOneFrame } from '../_support/assertions/requests';
 import { CustomerDetailDriver } from '../_support/drivers/customer-detail.driver';
 import { InstanceDetailDriver } from '../_support/drivers/instance-detail.driver';
 import { InstanceFormDriver } from '../_support/drivers/instance-form.driver';
@@ -46,6 +47,31 @@ test.describe('instances create', () => {
     await new InstanceDetailDriver(page).expectLoaded('Acme Europe');
     await list.goto();
     await list.expectInstanceVisible('Acme Europe');
+  });
+
+  test('creates one instance when Create is pressed twice in one frame', async ({
+    page,
+  }) => {
+    const list = new InstancesListDriver(page);
+    const form = new InstanceFormDriver(page);
+    const writes = recordWrites(page, /^\/api\/instances$/);
+
+    await installInstanceAppMocks(page, createEmptyInstancesModel());
+    await list.goto();
+    await list.openCreateDialog();
+    await form.fillDetails({ name: 'Acme Europe' });
+    await form.chooseCustomer('Acme Corp');
+    await form.clickNext();
+    await form.chooseLicense('Enterprise v2026.1');
+    await form.clickNext();
+    await form.expectStepVisible('Deployment');
+    await expect(form.createButton()).toBeEnabled();
+
+    await pressTwiceInOneFrame(form.createButton());
+
+    await expect(page).toHaveURL('/customers/instances/acme-europe');
+    await new InstanceDetailDriver(page).expectLoaded('Acme Europe');
+    expect(writes.map(({ method }) => method)).toEqual(['POST']);
   });
 
   test('holds the first step on a slug the name made too long, and on one typed wrong', async ({

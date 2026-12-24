@@ -16,13 +16,36 @@ import TextAreaField from '@/components/form/fields/textarea-field';
 import TextField from '@/components/form/fields/text-field';
 import SubmitButton from '@/components/form/submit-button';
 
+/** The forms whose submit is still running. */
+const submitting = new WeakSet<HTMLFormElement>();
+
+/**
+ * The `onSubmit` of a `<form>`: keeps the event to this form, and drops a submit
+ * that arrives while the previous one of the same form runs.
+ *
+ * Nothing else drops it: TanStack Form's `handleSubmit` only returns early on a
+ * first attempt that cannot submit, and the submit button is only disabled once
+ * React has rendered, after the task of the press. Two submits of the same task
+ * would send the request twice.
+ */
 export function createFormSubmitHandler(
   handleSubmit: () => void | Promise<void>,
 ): FormEventHandler<HTMLFormElement> {
   return (event) => {
     event.preventDefault();
     event.stopPropagation();
-    void handleSubmit();
+    const form = event.currentTarget;
+    if (submitting.has(form)) {
+      return;
+    }
+    submitting.add(form);
+    void (async () => {
+      try {
+        await handleSubmit();
+      } finally {
+        submitting.delete(form);
+      }
+    })();
   };
 }
 
