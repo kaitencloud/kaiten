@@ -344,9 +344,7 @@ test.describe('adding a price', () => {
     await expect(prices.drawer()).toHaveCount(0);
   });
 
-  test('gives the focus to the refusal of the API, which the greyed button had dropped', async ({
-    page,
-  }) => {
+  test('gives the focus to the refusal of the API', async ({ page }) => {
     const prices = new AddonPricesDriver(page);
     const model = createAddonsBillingModel();
     model.addons.armProblem('createAddonPrice', {
@@ -364,6 +362,39 @@ test.describe('adding a price', () => {
     const alert = prices.drawer().getByRole('alert');
     await expect(alert).toContainText('another price is already');
     await expect(alert).toBeFocused();
+  });
+
+  test('gives the focus to the amount the API refuses once the replacement of the default was confirmed', async ({
+    page,
+  }) => {
+    const prices = new AddonPricesDriver(page);
+    const writes = recordWrites(page, PRICE_WRITES);
+    const model = createAddonsBillingModel();
+    model.addons.armProblem('createAddonPrice', {
+      code: 'CreateAddonPrice.InvalidAmount',
+      detail: 'the price was refused',
+      errors: [
+        {
+          location: 'body.unitAmountDecimal',
+          message: 'unitAmountDecimal is a decimal string of minor units',
+        },
+      ],
+      status: 422,
+    });
+    await installAddonsWorld(page, model);
+    await prices.goto('extra-seats-v2', 'Extra seats');
+
+    await prices.addPrice().click();
+    await prices.amountField().fill('15.00');
+    await prices.defaultCheckbox().check();
+    await prices.createButton().click();
+    await prices.confirm('Replace the default');
+
+    await expect(prices.amountField()).toBeFocused();
+    await expect(prices.drawer()).toContainText(
+      'unitAmountDecimal is a decimal string of minor units',
+    );
+    expect(writes).toHaveLength(1);
   });
 
   test('closes with Cancel, and leaves the tab as it was', async ({ page }) => {

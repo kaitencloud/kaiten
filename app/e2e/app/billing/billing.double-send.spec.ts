@@ -1,15 +1,23 @@
+import { createAddonsBillingModel } from '../addons/addons.scenarios';
+import { installAddonsWorld } from '../addons/install-addons-world';
 import { expect, expectToast, recordWrites, test } from '../_support/app-test';
 import {
   delayRequests,
   pressTwiceInOneFrame,
 } from '../_support/assertions/requests';
+import { AddonPricesDriver } from '../_support/drivers/addon-prices.driver';
 import { BillingSettingsDriver } from '../_support/drivers/billing-settings.driver';
 import { InvoiceDetailDriver } from '../_support/drivers/invoice-detail.driver';
+import { LicenseVersionFormDriver } from '../_support/drivers/license-version-form.driver';
+import { LineDrilldownDriver } from '../_support/drivers/line-drilldown.driver';
 import { installBillingAppMocks } from '../_support/mocks/install-billing-app-mocks';
 import { installInstanceAppMocks } from '../_support/mocks/install-instance-app-mocks';
+import { installLicenseAppMocks } from '../_support/mocks/install-license-app-mocks';
 import { createBilledInstancesModel } from '../instances/instances.scenarios';
+import { createBilledCatalogModel } from '../licenses/licenses.scenarios';
 import { BILLED_NOW } from './billed-instances';
 import {
+  createBillingStackModel,
   createInvoicesModel,
   createStripeBillingModel,
   createSubscriptionsModel,
@@ -24,6 +32,9 @@ const PUSHES = /\/api\/invoices\/[^/]+\/retry-push$/;
 const SYNCS = /\/api\/invoices\/[^/]+\/sync$/;
 const RECOMPOSES = /\/api\/invoices\/[^/]+\/recompose$/;
 const ORGANIZATION_EXPORTS = /\/api\/usage\/reports\/export$/;
+const ADDON_PRICES = /\/api\/addons\/[^/]+\/prices$/;
+const LINE_REPORTS = /\/api\/invoices\/[^/]+\/lines\/[^/]+\/reports$/;
+const LICENSE_PRICES = /\/api\/licenses\/[^/]+\/prices$/;
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date(BILLED_NOW));
@@ -99,5 +110,83 @@ test.describe('pressing the export of a month twice in the same frame', () => {
 
     await expect(settings.monthButton('September 2026')).toBeEnabled();
     expect(exports).toHaveLength(1);
+  });
+});
+
+test.describe('answering the replacement of a default price twice in the same frame', () => {
+  test('creates one price', async ({ page }) => {
+    const prices = new AddonPricesDriver(page);
+    const writes = recordWrites(page, ADDON_PRICES);
+    await installAddonsWorld(page, createAddonsBillingModel());
+    await delayRequests(page, { ms: 800, pathname: ADDON_PRICES });
+
+    await prices.goto('extra-seats-v2', 'Extra seats');
+    await prices.addPrice().click();
+    await prices.amountField().fill('15.00');
+    await prices.defaultCheckbox().check();
+    await prices.createButton().click();
+    await pressTwiceInOneFrame(
+      prices
+        .confirmation()
+        .getByRole('button', { name: 'Replace the default', exact: true }),
+    );
+
+    await expectToast(page, 'Price created');
+    expect(writes).toHaveLength(1);
+  });
+});
+
+test.describe('pressing the export of the reports of a line twice in the same frame', () => {
+  test('asks for one file', async ({ page }) => {
+    const drilldown = new LineDrilldownDriver(page);
+    await installBillingAppMocks(page, createInvoicesModel());
+    await delayRequests(page, {
+      methods: ['GET'],
+      ms: 800,
+      pathname: LINE_REPORTS,
+    });
+    await drilldown.goto('inv-p1', 'inv-p1-line-1', 'Traces overage');
+    await expect(drilldown.reportRows()).not.toHaveCount(0);
+
+    // From here on: the page read the same path to draw its reports.
+    const exports = recordWrites(page, LINE_REPORTS, ['GET']);
+    const download = page.waitForEvent('download');
+    await pressTwiceInOneFrame(drilldown.exportButton());
+    await download;
+
+    await expect(drilldown.exportButton()).toBeEnabled();
+    expect(exports).toHaveLength(1);
+  });
+});
+
+test.describe('resuming a copy of prices twice in the same frame', () => {
+  test('copies each price that is left once', async ({ page }) => {
+    const form = new LicenseVersionFormDriver(page);
+    const model = createBilledCatalogModel();
+    // The first price of the new version goes through; the second is refused.
+    model.setNextProblem('createPrice', {
+      after: 1,
+      code: 'CreateLicensePrice.OverageUnreachable',
+      detail: 'an overage price needs a grant whose overage can be reached',
+      status: 422,
+    });
+    await installBillingAppMocks(page, createBillingStackModel());
+    await installLicenseAppMocks(page, model);
+    await delayRequests(page, { ms: 800, pathname: LICENSE_PRICES });
+    await page.goto('/catalog/licenses/versions/pro-v2?draft=true');
+    await form.expectLoaded('Pro');
+    await form.submit();
+    const banner = page
+      .getByRole('alert')
+      .filter({ hasText: 'The copy of prices stopped' });
+    await expect(banner).toBeVisible();
+
+    const writes = recordWrites(page, LICENSE_PRICES);
+    await pressTwiceInOneFrame(
+      banner.getByRole('button', { name: 'Resume the copy' }),
+    );
+
+    await expectToast(page, 'Prices copied');
+    expect(writes).toHaveLength(1);
   });
 });
