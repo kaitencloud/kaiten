@@ -3476,6 +3476,7 @@ export default {
         },
         links: {
           openDeploymentZone: 'Open deployment zone',
+          openDeploymentZoneNamed: 'Open the deployment zone {{name}}',
         },
         stats: {
           deploymentZones: 'Deployment zones',
@@ -3522,6 +3523,34 @@ export default {
               description: 'Description',
             },
             empty: 'This release has no components.',
+          },
+          features: {
+            title: 'Features',
+            description: 'The features this release is named as carrying.',
+            needsScope:
+              'Showing the features of this release needs the read:features scope, which your session does not hold.',
+            empty: 'No feature is linked to this release yet.',
+            unlink: 'Unlink',
+            unlinkAria: 'Unlink from {{name}}',
+            Dialog: {
+              description: 'Choose a feature this release carries.',
+              nothingLeft:
+                'This release is already linked to every feature that is not archived.',
+              Descriptions: {
+                feature:
+                  'Archived features and those already linked are not listed.',
+              },
+            },
+            Unlink: {
+              title: 'Unlink from {{name}}?',
+              description:
+                'The link ends. It stays in the history of the feature, and the release can be linked again.',
+              confirm: 'Unlink',
+            },
+            Toasts: {
+              linked: 'Linked to {{name}}',
+              unlinked: 'Unlinked from {{name}}',
+            },
           },
           releaseNote: {
             title: 'Release notes',
@@ -4541,6 +4570,70 @@ export default {
               unlinked: 'Unlinked from {{name}}',
             },
           },
+          Releases: {
+            title: 'Releases',
+            description: 'The releases that carry this feature.',
+            loading: 'Loading the releases',
+            Columns: {
+              release: 'Release',
+              linked: 'Linked',
+            },
+            Ended: {
+              UNLINKED: 'Unlinked {{date}}',
+              DELETED: 'Release deleted {{date}}',
+            },
+            Actions: {
+              link: 'Link a release',
+              unlink: 'Unlink',
+              unlinkAria: 'Unlink {{name}}',
+            },
+            needsReleasesScope:
+              'Linking a release needs the right to read releases, which your session does not have.',
+            releasesFailed:
+              'The releases could not be read, so none can be linked for now.',
+            Problem: {
+              title: 'The linked releases could not be read',
+            },
+            Empty: {
+              title: 'No release linked',
+              description: 'No release is linked to this feature.',
+              descriptionWriter:
+                'No release is linked to this feature. Link one to say which release carries it.',
+            },
+            Dialog: {
+              title: 'Link a release',
+              description:
+                'Choose a release of your organization to link to this feature.',
+              submit: 'Link',
+              needsInput: 'Choose a release to link.',
+              noRelease: 'Your organization has no release yet.',
+              nothingLeft: 'No release is left to link to this feature.',
+              searchPlaceholder: 'Search by version',
+              Labels: {
+                release: 'Release',
+              },
+              Placeholders: {
+                release: 'Choose a release',
+              },
+              Descriptions: {
+                release:
+                  'The newest release comes first. A release already linked to this feature is not offered.',
+              },
+              Errors: {
+                releaseRequired: 'Choose a release.',
+              },
+            },
+            Unlink: {
+              title: 'Unlink {{name}}?',
+              description:
+                'The link ends. It stays in the history of this feature, and the release can be linked again.',
+              confirm: 'Unlink',
+            },
+            Toasts: {
+              linked: 'Linked to {{name}}',
+              unlinked: 'Unlinked from {{name}}',
+            },
+          },
         },
         Timeline: {
           title: 'Timeline',
@@ -4596,6 +4689,12 @@ export default {
             unlinked: 'Unlinked from entitlement <object/>',
             deleted: 'Entitlement <object/> deleted while linked',
             changed: 'Link to entitlement <object/> changed',
+          },
+          ReleaseLink: {
+            linked: 'Linked to release <object/>',
+            unlinked: 'Unlinked from release <object/>',
+            deleted: 'Release <object/> deleted while linked',
+            changed: 'Link to release <object/> changed',
           },
         },
       },
@@ -4715,7 +4814,7 @@ export default {
         },
         Warnings: {
           GA_WITHOUT_CARRIER:
-            'Nothing records where this feature is carried: no change of its stage names the release it came with.',
+            'Nothing records where this feature is carried: no release is linked to it, and no change of its stage names the release it came with.',
           ARCHIVED_WITH_GRANTED_INSTANCES: {
             counted_one:
               '{{count}} instance is still granted an entitlement this feature is linked to.',
@@ -4723,6 +4822,18 @@ export default {
               '{{count}} instances are still granted an entitlement this feature is linked to.',
             uncounted:
               'Instances are still granted an entitlement this feature is linked to.',
+          },
+          ARCHIVED_WITH_CARRYING_ZONES: {
+            named_one:
+              '{{count}} deployment zone currently runs a release linked to this feature: {{zones}}.',
+            named_other:
+              '{{count}} deployment zones currently run a release linked to this feature: {{zones}}.',
+            counted_one:
+              '{{count}} deployment zone currently runs a release linked to this feature.',
+            counted_other:
+              '{{count}} deployment zones currently run a release linked to this feature.',
+            uncounted:
+              'Deployment zones currently run a release linked to this feature.',
           },
         },
       },
@@ -9162,6 +9273,7 @@ export default {
         ENTITLEMENT_USAGE_REPORT_ACCEPTED: 'Usage reported',
         ENTITLEMENT_USAGE_REPORT_REJECTED: 'Usage rejected',
         ENTITLEMENT_VALUE_GET: 'Entitlement read',
+        FEATURE_CARRIED_CHANGED: 'Feature carriers changed',
         FEATURE_CREATED: 'Feature created',
         FEATURE_DELETED: 'Feature deleted',
         FEATURE_FLAG_CREATED: 'Feature flag created',
@@ -9332,6 +9444,7 @@ export default {
         featureGoneNamed: 'The feature “{{name}}” no longer exists.',
         flagGone: 'This flag no longer exists.',
         entitlementGone: 'This entitlement no longer exists.',
+        releaseGone: 'This release no longer exists.',
         flagNotLinked: 'This flag is no longer linked to this feature.',
         flagNotLinkedNamed:
           'This flag is no longer linked to the feature “{{name}}”.',
@@ -9339,6 +9452,9 @@ export default {
           'This entitlement is no longer linked to this feature.',
         entitlementNotLinkedNamed:
           'This entitlement is no longer linked to the feature “{{name}}”.',
+        releaseNotLinked: 'This release is no longer linked to this feature.',
+        releaseNotLinkedNamed:
+          'This release is no longer linked to the feature “{{name}}”.',
         entitlementCombined:
           'This entitlement is combined: it is never granted, so link the entitlements it sums.',
         invalidRole: 'A feature cannot give a flag this role.',
@@ -9726,6 +9842,9 @@ export default {
         zoneDeleted: 'Deployment zone deleted successfully',
       },
       deleteError: 'Failed to delete release',
+      alreadyDeletedError: 'Release {{version}} was already deleted.',
+      deleteDeployedError:
+        'Release {{version}} has been deployed to a zone, so it cannot be deleted.',
       deleteZoneError: 'Failed to delete deployment zone',
       Metadata: {
         title: 'Metadata Configuration',

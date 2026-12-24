@@ -8,7 +8,7 @@ import {
 import { UnlinkLinkDialog } from '..';
 
 // The confirmation that ends a link, while its request is out. What it says of a refusal and where
-// the focus goes are read through the cards of the three pages that hold it.
+// the focus goes are read through the cards of the pages that hold it.
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 

@@ -4,12 +4,12 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { Feature, FeatureWarning } from '@/api-client';
-import { listReleasesQueryKey } from '@/api-client/@tanstack/react-query.gen';
 import { getProblemCode } from '@/domains/billing';
 import {
   FEATURE_STAGE_LABEL_KEYS,
   type FeatureStage,
   invalidateFeatureQueries,
+  invalidateReleaseChoices,
 } from '@/domains/feature-catalog';
 import { useAppForm } from '@/hooks/form';
 import { useSingleFlight } from '@/hooks/use-single-flight';
@@ -90,7 +90,7 @@ export function useFeatureStageForm({
     }
     if (code === RELEASE_NOT_FOUND) {
       // The list the field offers still holds the Release: read it again.
-      void queryClient.invalidateQueries({ queryKey: listReleasesQueryKey() });
+      void invalidateReleaseChoices(queryClient);
     }
     if (!placeStageRefusal(formApi, error)) {
       toast.error(getApiErrorMessage(error));

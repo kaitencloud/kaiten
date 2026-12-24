@@ -1,10 +1,14 @@
 import { getProblem, getProblemCode } from '@/domains/billing';
-import { lookupProblemCode, type ProblemCodeTable } from '@/lib/errors';
+import {
+  lookupProblemCode,
+  type ProblemCode,
+  type ProblemCodeTable,
+} from '@/lib/errors';
 
 /**
  * What a refusal of a write to a link says has changed since the screen read what it shows: a
- * Feature that is gone, a flag or an entitlement that is gone, a flag another Feature has, a pair
- * that is not linked. The lists the screen holds are then read again, so that what it offers is
+ * Feature that is gone, a flag, an entitlement or a Release that is gone, a flag another Feature
+ * has, a pair that is not linked. The lists the screen holds are then read again, so that what it offers is
  * what is there.
  */
 const FEATURE_GONE = [
@@ -12,7 +16,9 @@ const FEATURE_GONE = [
   'UnlinkFeatureFromFlag.NotFound',
   'LinkFeatureToEntitlement.NotFound',
   'UnlinkFeatureFromEntitlement.NotFound',
-] as const;
+  'LinkFeatureToRelease.NotFound',
+  'UnlinkFeatureFromRelease.NotFound',
+] as const satisfies readonly ProblemCode[];
 
 const OBJECT_CHANGED = [
   'LinkFeatureToFlag.FlagNotFound',
@@ -22,7 +28,10 @@ const OBJECT_CHANGED = [
   'LinkFeatureToEntitlement.EntitlementNotFound',
   'UnlinkFeatureFromEntitlement.EntitlementNotFound',
   'UnlinkFeatureFromEntitlement.NotLinked',
-] as const;
+  'LinkFeatureToRelease.ReleaseNotFound',
+  'UnlinkFeatureFromRelease.ReleaseNotFound',
+  'UnlinkFeatureFromRelease.NotLinked',
+] as const satisfies readonly ProblemCode[];
 
 /** Another Feature has the flag: the refusal a person reads where they chose it, naming that Feature. */
 export const FLAG_LINKED_ELSEWHERE = 'LinkFeatureToFlag.FlagLinkedElsewhere';
@@ -42,9 +51,9 @@ export function linkRefusalOf(error: unknown): 'feature' | 'object' | null {
 }
 
 /*
- * The console's words for each refusal of a link: the API's sentences name a Feature, a flag and
- * an entitlement by their slugs, in quotes and in English. FLAG_LINKED_ELSEWHERE is not here: its
- * words name the Feature that has the flag, which has to be read first
+ * The console's words for each refusal of a link: the API's sentences name a Feature, a flag, an
+ * entitlement and a Release by their slugs, in quotes and in English. FLAG_LINKED_ELSEWHERE is not
+ * here: its words name the Feature that has the flag, which has to be read first
  * (`useLinkRefusalSentence`). A code that is not listed, such as a failure of the API or a missing
  * scope, is shown as any other error is.
  */
@@ -52,6 +61,7 @@ const FEATURE_GONE_KEY = 'Features.FeatureCatalog.linkRefusals.featureGone';
 const FLAG_GONE_KEY = 'Features.FeatureCatalog.linkRefusals.flagGone';
 const ENTITLEMENT_GONE_KEY =
   'Features.FeatureCatalog.linkRefusals.entitlementGone';
+const RELEASE_GONE_KEY = 'Features.FeatureCatalog.linkRefusals.releaseGone';
 
 const REFUSAL_KEYS: ProblemCodeTable<string> = {
   'AIUsage.Disabled': 'AI.Errors.unavailable',
@@ -63,6 +73,8 @@ const REFUSAL_KEYS: ProblemCodeTable<string> = {
   'LinkFeatureToFlag.InvalidRole':
     'Features.FeatureCatalog.linkRefusals.invalidRole',
   'LinkFeatureToFlag.NotFound': FEATURE_GONE_KEY,
+  'LinkFeatureToRelease.NotFound': FEATURE_GONE_KEY,
+  'LinkFeatureToRelease.ReleaseNotFound': RELEASE_GONE_KEY,
   'UnlinkFeatureFromEntitlement.EntitlementNotFound': ENTITLEMENT_GONE_KEY,
   'UnlinkFeatureFromEntitlement.NotFound': FEATURE_GONE_KEY,
   'UnlinkFeatureFromEntitlement.NotLinked':
@@ -71,12 +83,17 @@ const REFUSAL_KEYS: ProblemCodeTable<string> = {
   'UnlinkFeatureFromFlag.NotFound': FEATURE_GONE_KEY,
   'UnlinkFeatureFromFlag.NotLinked':
     'Features.FeatureCatalog.linkRefusals.flagNotLinked',
+  'UnlinkFeatureFromRelease.NotFound': FEATURE_GONE_KEY,
+  'UnlinkFeatureFromRelease.NotLinked':
+    'Features.FeatureCatalog.linkRefusals.releaseNotLinked',
+  'UnlinkFeatureFromRelease.ReleaseNotFound': RELEASE_GONE_KEY,
 };
 
 /*
- * The same words for a screen that is not the page of the Feature, the page of a flag or of an
- * entitlement, where "this feature" would name nothing: the sentences that speak of the Feature
- * name it.
+ * The same words for a screen that is not the page of the Feature, the page of a flag, of an
+ * entitlement or of a Release, where "this feature" would name nothing: the sentences that speak of
+ * the Feature name it. The object that is gone is the one the page is about, so its sentence is
+ * the one above.
  */
 const NAMED_FEATURE_GONE_KEY =
   'Features.FeatureCatalog.linkRefusals.featureGoneNamed';
@@ -84,12 +101,16 @@ const NAMED_FEATURE_GONE_KEY =
 const NAMED_REFUSAL_KEYS: ProblemCodeTable<string> = {
   'LinkFeatureToEntitlement.NotFound': NAMED_FEATURE_GONE_KEY,
   'LinkFeatureToFlag.NotFound': NAMED_FEATURE_GONE_KEY,
+  'LinkFeatureToRelease.NotFound': NAMED_FEATURE_GONE_KEY,
   'UnlinkFeatureFromEntitlement.NotFound': NAMED_FEATURE_GONE_KEY,
   'UnlinkFeatureFromEntitlement.NotLinked':
     'Features.FeatureCatalog.linkRefusals.entitlementNotLinkedNamed',
   'UnlinkFeatureFromFlag.NotFound': NAMED_FEATURE_GONE_KEY,
   'UnlinkFeatureFromFlag.NotLinked':
     'Features.FeatureCatalog.linkRefusals.flagNotLinkedNamed',
+  'UnlinkFeatureFromRelease.NotFound': NAMED_FEATURE_GONE_KEY,
+  'UnlinkFeatureFromRelease.NotLinked':
+    'Features.FeatureCatalog.linkRefusals.releaseNotLinkedNamed',
 };
 
 /**

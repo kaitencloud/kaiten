@@ -210,6 +210,7 @@ slug:
 | `invalidateLicenseQueries(queryClient, licenseSlug?)` | The license lists and families, the license's detail and entitlements, then refetches them |
 | `invalidatePublishableKeyQueries(queryClient)` | The list of publishable keys, with the revoked ones and without |
 | `invalidateFeatureLists(queryClient)`, `invalidateFeatureQueries(queryClient, featureSlug)`, `invalidateFeatureHistory(queryClient, featureSlug)`, `forgetDeletedFeatureQueries(queryClient, featureSlug)` | After a Feature is created: the list of Features. After a write to one: the lists, the page of the Feature and its history, a change of target or of stage being an entry of it. After a change of stage, which answers with the Feature: the lists and the history, the page being put from the answer. After a delete: the lists, then the page and the history dropped once the page was left. The lists are always read again, though none is on screen (`refetchType: 'all'`), since the route's loader serves the cache |
+| `invalidateReleaseChoices(queryClient)` | The releases, in REST (the list a link of a Feature or a change of stage chooses from) and GraphQL (the list of the releases' page), after a link, a withdrawal or a change of stage refused because the release is gone. A refused link or withdrawal is said without waiting for it |
 | `invalidateWebhookQueries(queryClient)` | After a create, an update or a delete: the list of webhooks and the delivery history (both exact) and the webhooks' details (by prefix), not their message lists nor their messages |
 | `removeWebhookQueries(queryClient, webhookId)` | After a delete: removes, rather than invalidates, the webhook's detail, message lists and messages |
 | `invalidateNotificationFeedQueries(queryClient)`, `invalidateAttioQueries(queryClient)` | The notification feed and the Attio connector |
@@ -228,7 +229,9 @@ Some release-area mutations invalidate keys directly instead of calling
 `app/src/features/deployment-zones/hooks/` invalidate `listDeploymentZonesQueryKey()`
 and repeat `releaseManagementOverviewBaseQueryKey` by hand, and the component form
 (`app/src/domains/release-management/component-catalog/hooks/use-component-form.ts`)
-invalidates `listComponentsQueryKey()`. New code calls the helper.
+invalidates `listComponentsQueryKey()`. New code calls the helper; `invalidateReleaseChoices`,
+which lives in a domain and so cannot call it, repeats
+`releaseManagementOverviewBaseQueryKey` too.
 
 A helper that several features need lives in a domain, because a feature cannot import
 another feature (see [import rules](../AI_CONTEXT.md#import-rules)). The customers'
@@ -284,11 +287,13 @@ Showing the error is covered in [error handling](./error-handling.md).
 
 Invalidating the detail query of an entity that the server has just deleted refetches
 a row that no longer exists. The API answers 404, and React Query retries the fetch
-three times with backoff before it fails. For customers, instances and Features, the
+three times with backoff before it fails. For customers, instances, releases and Features, the
 delete removes the detail from the cache and invalidates only the lists:
 `forgetDeletedCustomerQueries` and `forgetDeletedInstanceQueries` in the domain's
 `queries/` folder, and `forgetDeletedFeatureQueries` in
-`app/src/features/feature-catalog/queries/`, which also drops the history of the Feature.
+`app/src/features/feature-catalog/queries/`, which also drops the history of the Feature, and
+`forgetDeletedReleaseQueries` in `app/src/features/releases/queries/`, which the page of a release
+calls once it was left and its delete mutation calls for a release no page shows.
 
 Call one of them only once nothing observes the detail any more. Removing a query that
 still has an observer only makes it fetch the deleted row again on the next render.

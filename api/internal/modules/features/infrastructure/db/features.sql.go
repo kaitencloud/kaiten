@@ -160,6 +160,29 @@ func (q *Queries) FeatureClock(ctx context.Context) (pgtype.Timestamp, error) {
 	return now, err
 }
 
+const featureHasLiveReleaseLink = `-- name: FeatureHasLiveReleaseLink :one
+SELECT EXISTS (SELECT 1
+               FROM feature_release_link l
+               WHERE l.organization_id = $1
+                 AND l.feature_id = $2
+                 AND l.ended_at IS NULL)::boolean AS named
+`
+
+type FeatureHasLiveReleaseLinkParams struct {
+	OrganizationID uuid.UUID `json:"organization_id"`
+	FeatureID      uuid.UUID `json:"feature_id"`
+}
+
+// Whether a Release is named as carrying the Feature by an entry that has not
+// ended: the other thing the GA warning reads, under the Feature's lock and
+// before the change it warns about is written.
+func (q *Queries) FeatureHasLiveReleaseLink(ctx context.Context, arg FeatureHasLiveReleaseLinkParams) (bool, error) {
+	row := q.db.QueryRow(ctx, featureHasLiveReleaseLink, arg.OrganizationID, arg.FeatureID)
+	var named bool
+	err := row.Scan(&named)
+	return named, err
+}
+
 const getFeature = `-- name: GetFeature :one
 SELECT f.id, f.organization_id, f.slug, f.name, f.description, f.stage, f.stage_since, f.target_stage, f.target_period_unit, f.target_period_start, f.tags, f.created_at, f.created_by_id, f.updated_at, f.updated_by_id,
        (NOT EXISTS (SELECT 1
@@ -219,32 +242,62 @@ func (q *Queries) GetFeature(ctx context.Context, arg GetFeatureParams) (GetFeat
 	return i, err
 }
 
-const getReleaseForStage = `-- name: GetReleaseForStage :one
-SELECT r.id, r.slug, r.version
-FROM release r
-WHERE r.organization_id = $1
-  AND r.slug = $2
+const listCarryingZones = `-- name: ListCarryingZones :many
+SELECT dz.slug, dz.name
+FROM deployment_zone dz
+  INNER JOIN LATERAL (
+    SELECT d.release_id
+    FROM deployment d
+    WHERE d.organization_id = dz.organization_id
+      AND d.deployment_zone_id = dz.id
+    ORDER BY d.created_at DESC, d.seq DESC
+    LIMIT 1
+  ) AS current_deployment ON TRUE
+  INNER JOIN feature_release_link l ON l.release_id = current_deployment.release_id
+WHERE dz.organization_id = $1
+  AND l.organization_id = $1
+  AND l.feature_id = $2
+  AND l.ended_at IS NULL
+ORDER BY dz.name, dz.id
 `
 
-type GetReleaseForStageParams struct {
+type ListCarryingZonesParams struct {
 	OrganizationID uuid.UUID `json:"organization_id"`
-	Slug           string    `json:"slug"`
+	FeatureID      uuid.UUID `json:"feature_id"`
 }
 
-type GetReleaseForStageRow struct {
-	ID      uuid.UUID `json:"id"`
-	Slug    string    `json:"slug"`
-	Version string    `json:"version"`
+type ListCarryingZonesRow struct {
+	Slug string `json:"slug"`
+	Name string `json:"name"`
 }
 
-// The Release a change of stage names, in the caller's organization. The
-// release table belongs to the releases module: this reads the three columns
-// a STAGE entry copies, and nothing else.
-func (q *Queries) GetReleaseForStage(ctx context.Context, arg GetReleaseForStageParams) (GetReleaseForStageRow, error) {
-	row := q.db.QueryRow(ctx, getReleaseForStage, arg.OrganizationID, arg.Slug)
-	var i GetReleaseForStageRow
-	err := row.Scan(&i.ID, &i.Slug, &i.Version)
-	return i, err
+// The organization's deployment zones whose current Release is named as
+// carrying the Feature, by name then id. The current Release of a zone is the
+// newest row of its deployment log, and the lateral picks it before it is
+// compared with the Feature's entries: compared inside, a zone that has since
+// moved on would still match. The read starts from the organization's own
+// zones: only they are counted and named. A zone has one current Release, and a
+// Release at most one live entry for a Feature, so each zone comes once. The
+// deployment tables belong to the deploymentzones module: this reads the two
+// columns a warning shows and the order of the log, and nothing else.
+func (q *Queries) ListCarryingZones(ctx context.Context, arg ListCarryingZonesParams) ([]ListCarryingZonesRow, error) {
+	rows, err := q.db.Query(ctx, listCarryingZones, arg.OrganizationID, arg.FeatureID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCarryingZonesRow
+	for rows.Next() {
+		var i ListCarryingZonesRow
+		if err := rows.Scan(&i.Slug, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listFeatures = `-- name: ListFeatures :many
@@ -279,10 +332,18 @@ WHERE f.organization_id = $1
                                                               AND el.feature_id = f.id
                                                               AND el.ended_at IS NULL
                                                               AND en.slug = $5::text))
-  AND ($6::timestamp IS NULL
-    OR (f.created_at, f.id) < ($6::timestamp, $7::uuid))
+  AND ($6::text IS NULL OR EXISTS (SELECT 1
+                                                        FROM feature_release_link rl
+                                                          INNER JOIN release r
+                                                            ON r.id = rl.release_id AND r.organization_id = rl.organization_id
+                                                        WHERE rl.organization_id = f.organization_id
+                                                          AND rl.feature_id = f.id
+                                                          AND rl.ended_at IS NULL
+                                                          AND r.slug = $6::text))
+  AND ($7::timestamp IS NULL
+    OR (f.created_at, f.id) < ($7::timestamp, $8::uuid))
 ORDER BY f.created_at DESC, f.id DESC
-LIMIT $8::integer
+LIMIT $9::integer
 `
 
 type ListFeaturesParams struct {
@@ -291,6 +352,7 @@ type ListFeaturesParams struct {
 	Tags            []string         `json:"tags"`
 	FlagSlug        *string          `json:"flag_slug"`
 	EntitlementSlug *string          `json:"entitlement_slug"`
+	ReleaseSlug     *string          `json:"release_slug"`
 	CursorAt        pgtype.Timestamp `json:"cursor_at"`
 	CursorID        *uuid.UUID       `json:"cursor_id"`
 	RowLimit        *int32           `json:"row_limit"`
@@ -306,11 +368,12 @@ type ListFeaturesRow struct {
 // One page of the organization's Features, newest first, with GetFeature's
 // deletion rule and authors. An empty stages list keeps every stage, ARCHIVED
 // included; tags keeps the Features carrying every one of them, and the empty
-// list is contained in every list. flag_slug and entitlement_slug keep the
-// Features that have a live link to the flag, and to the entitlement, of that
-// slug in the organization: an unknown slug matches no Feature, and an ended
-// link matches none. Each is read through the object's own row, so a renamed
-// object is found by its new slug. Fetched one row past the page.
+// list is contained in every list. flag_slug, entitlement_slug and
+// release_slug keep the Features that have a live link to the flag, to the
+// entitlement, and to the Release, of that slug in the organization: an unknown
+// slug matches no Feature, and an ended link matches none. Each is read through
+// the object's own row, so a renamed object is found by its new slug. Fetched
+// one row past the page.
 func (q *Queries) ListFeatures(ctx context.Context, arg ListFeaturesParams) ([]ListFeaturesRow, error) {
 	rows, err := q.db.Query(ctx, listFeatures,
 		arg.OrganizationID,
@@ -318,6 +381,7 @@ func (q *Queries) ListFeatures(ctx context.Context, arg ListFeaturesParams) ([]L
 		arg.Tags,
 		arg.FlagSlug,
 		arg.EntitlementSlug,
+		arg.ReleaseSlug,
 		arg.CursorAt,
 		arg.CursorID,
 		arg.RowLimit,
@@ -372,11 +436,13 @@ type LockFeatureParams struct {
 	Slug           string    `json:"slug"`
 }
 
-// Every write of a Feature, and of its history, takes this first, so one
-// Feature's writes run one after the other and its history entries draw their
-// seq in the order they are written. NO KEY UPDATE, the mode the writes'
-// UPDATEs take anyway: no key column changes, so the foreign-key checks of the
-// rows that reference the Feature are not blocked.
+// The lock of a write that keeps the Feature, taken before any write to its
+// rows, so one Feature's writes run one after the other and its history entries
+// draw their seq in the order they are written. A write that names a feature
+// flag, an entitlement or a Release locks that first and the Feature after it,
+// the order the deletion of each follows too. NO KEY UPDATE, the mode the
+// writes' UPDATEs take anyway: no key column changes, so the foreign-key checks
+// of the rows that reference the Feature are not blocked.
 func (q *Queries) LockFeature(ctx context.Context, arg LockFeatureParams) (Feature, error) {
 	row := q.db.QueryRow(ctx, lockFeature, arg.OrganizationID, arg.Slug)
 	var i Feature

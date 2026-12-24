@@ -6,6 +6,7 @@ import {
   listFeatureHistoryQueryKey,
   listFeatureLinkedEntitlementsQueryKey,
   listFeatureLinkedFlagsQueryKey,
+  listFeatureLinkedReleasesQueryKey,
   listFeaturesQueryKey,
 } from '@/api-client/@tanstack/react-query.gen';
 import {
@@ -13,7 +14,7 @@ import {
   invalidateFeaturesOfDeletedObject,
 } from '..';
 
-// A flag or an entitlement deleted from the console ends its links. The pages of the Features that
+// A flag, an entitlement or a Release deleted from the console ends its links. The pages of the Features that
 // held them are not the page the deletion was made from, so what they read must be marked stale.
 
 const reads = {
@@ -32,6 +33,9 @@ const reads = {
   featureItself: getFeatureQueryKey({ path: { featureSlug: 'csv-export' } }),
   featuresOfFlag: featuresLinkedToFlagQueryOptions('checkout-gate').queryKey,
   featuresOfOtherFlag: listFeaturesQueryKey({ query: { flag: 'other-flag' } }),
+  featuresOfRelease: listFeaturesQueryKey({
+    query: { release: 'release-1-4-0' },
+  }),
   featuresOfSeats: listFeaturesQueryKey({ query: { entitlement: 'seats' } }),
   flagsOfCsv: listFeatureLinkedFlagsQueryKey({
     path: { featureSlug: 'csv-export' },
@@ -46,6 +50,14 @@ const reads = {
   }),
   historyOfPdf: listFeatureHistoryQueryKey({
     path: { featureSlug: 'pdf-export' },
+  }),
+  releasesOfCsv: listFeatureLinkedReleasesQueryKey({
+    path: { featureSlug: 'csv-export' },
+    query: { includeEnded: false },
+  }),
+  releasesOfPdf: listFeatureLinkedReleasesQueryKey({
+    path: { featureSlug: 'pdf-export' },
+    query: { includeEnded: true },
   }),
   wholeList: listFeaturesQueryKey(),
 };
@@ -95,6 +107,24 @@ describe('invalidateFeaturesOfDeletedObject', () => {
         'featuresOfSeats',
         'historyOfCsv',
         'historyOfPdf',
+      ].sort(),
+    );
+  });
+
+  it('marks stale, for a deleted Release, the Releases of every Feature, their history and the Features of the Release, and no read of another kind', async () => {
+    const client = cacheOf();
+
+    await invalidateFeaturesOfDeletedObject(client, {
+      release: 'release-1-4-0',
+    });
+
+    expect(staleOf(client)).toEqual(
+      [
+        'featuresOfRelease',
+        'historyOfCsv',
+        'historyOfPdf',
+        'releasesOfCsv',
+        'releasesOfPdf',
       ].sort(),
     );
   });

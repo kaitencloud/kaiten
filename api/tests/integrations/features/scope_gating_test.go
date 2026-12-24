@@ -22,12 +22,15 @@ func TestFeatureScopes(t *testing.T) {
 	linked := linkFlag(t, "csv-export", "new-dashboard", role(schema.RoleGating))
 	newEntitlement(t, "seats")
 	linkedEntitlement := linkEntitlement(t, "csv-export", "seats")
+	newRelease(t, "v2-4-0", "2.4.0")
+	linkedRelease := linkRelease(t, "csv-export", "v2-4-0")
+	releaseRows := releaseLinkRows(t, testDb.DefaultData.OrganizationID)
 	row := featureRow(t, testDb.DefaultData.OrganizationID, "csv-export")
 	linkRows := flagLinkRows(t, testDb.DefaultData.OrganizationID)
 	entitlementRows := entitlementLinkRows(t, testDb.DefaultData.OrganizationID)
 	mark := markOutbox(t)
 
-	reads := []string{"/features", "/features/csv-export", "/features/csv-export/history", "/features/csv-export/feature-flags", "/features/csv-export/entitlements"}
+	reads := []string{"/features", "/features/csv-export", "/features/csv-export/history", "/features/csv-export/feature-flags", "/features/csv-export/entitlements", "/features/csv-export/releases"}
 	writes := []struct {
 		method, path string
 		body         any
@@ -43,6 +46,9 @@ func TestFeatureScopes(t *testing.T) {
 		{http.MethodPut, "/features/csv-export/entitlements/seats", nil},
 		{http.MethodPut, "/features/csv-export/entitlements/missing-entitlement", nil},
 		{http.MethodDelete, "/features/csv-export/entitlements/seats", nil},
+		{http.MethodPut, "/features/csv-export/releases/v2-4-0", nil},
+		{http.MethodPut, "/features/csv-export/releases/missing-release", nil},
+		{http.MethodDelete, "/features/csv-export/releases/v2-4-0", nil},
 	}
 	requireRefused := func(t *testing.T, server *tests.TestServer, method, path string, body any, required string) {
 		t.Helper()
@@ -89,11 +95,13 @@ func TestFeatureScopes(t *testing.T) {
 		require.Equal(t, created, getFeature(t, "csv-export"))
 		require.Equal(t, row, featureRow(t, testDb.DefaultData.OrganizationID, "csv-export"))
 		require.Equal(t, []string{"csv-export"}, slugs(listFeatures(t, "")))
-		require.Len(t, history(t, "csv-export"), 3)
+		require.Len(t, history(t, "csv-export"), 4)
 		require.Equal(t, []schema.FeatureFlagLink{linked}, linkedFlags(t, "csv-export", true))
 		require.Equal(t, linkRows, flagLinkRows(t, testDb.DefaultData.OrganizationID))
 		require.Equal(t, []schema.FeatureEntitlementLink{linkedEntitlement}, linkedEntitlements(t, "csv-export", true))
 		require.Equal(t, entitlementRows, entitlementLinkRows(t, testDb.DefaultData.OrganizationID))
+		require.Equal(t, []schema.FeatureReleaseLink{linkedRelease}, linkedReleases(t, "csv-export", true))
+		require.Equal(t, releaseRows, releaseLinkRows(t, testDb.DefaultData.OrganizationID))
 		requireNoFeatureEventSince(t, mark)
 	})
 }

@@ -2,6 +2,7 @@ import type {
   FeatureHistoryEntry,
   FeatureTarget,
   FeatureWarning,
+  FeatureWarningZone,
 } from '@/api-client';
 import type { FeatureCursor } from './feature-catalog-pages';
 import type { FeatureStage, StoredFeature } from './feature-catalog-types';
@@ -56,7 +57,7 @@ export const namedARelease = (history: readonly FeatureHistoryEntry[]) =>
 export const GA_WITHOUT_CARRIER: FeatureWarning = {
   code: 'GA_WITHOUT_CARRIER',
   message:
-    'Nothing records where this Feature is carried: no change of its stage names the Release it came with.',
+    'Nothing records where this Feature is carried: no Release is named for it, and no change of its stage names the Release it came with.',
 };
 
 /**
@@ -76,22 +77,60 @@ export const archivedWithGrantedInstances = (
 });
 
 /**
+ * What the API says of a Feature that moved to ARCHIVED while deployment zones currently run a
+ * Release named as carrying it: their number for every caller, and the zones themselves only for
+ * one that may read deployment zones.
+ */
+export const archivedWithCarryingZones = (
+  zones: readonly FeatureWarningZone[],
+  zonesReadable: boolean,
+): FeatureWarning => ({
+  code: 'ARCHIVED_WITH_CARRYING_ZONES',
+  message:
+    zones.length === 1
+      ? '1 deployment zone currently runs a Release linked to this Feature.'
+      : `${zones.length} deployment zones currently run a Release linked to this Feature.`,
+  zoneCount: zones.length,
+  ...(zonesReadable ? { zones: zones.map((zone) => ({ ...zone })) } : {}),
+});
+
+/** What a change of stage reads of the Releases named as carrying the Feature. */
+type Carried = {
+  /** A Release is named as carrying the Feature, by an entry that has not ended. */
+  carriedNow?: boolean;
+  /** The zones whose current Release is so named, in the order the warning lists them. */
+  carryingZones?: readonly FeatureWarningZone[];
+  /** The caller may read deployment zones, so the warning names them. */
+  zonesReadable?: boolean;
+};
+
+/**
  * What a change of stage notices without refusing it: a move to GA that names
- * no Release, when no earlier change of stage named one either, and a move to
- * ARCHIVED while Instances (`grantedInstances`, each counted once) are granted
- * an entitlement the Feature is linked to. Never null.
+ * no Release, when no earlier change of stage named one either and no Release
+ * is named as carrying the Feature, and a move to ARCHIVED while Instances
+ * (`grantedInstances`, each counted once) are granted an entitlement the
+ * Feature is linked to, or while deployment zones currently run a Release named
+ * as carrying it, in that order. Never null.
  */
 export const stageWarnings = (
   to: FeatureStage,
   namesRelease: boolean,
   namedBefore: boolean,
   grantedInstances = 0,
+  {
+    carriedNow = false,
+    carryingZones = [],
+    zonesReadable = true,
+  }: Carried = {},
 ): FeatureWarning[] => [
-  ...(to === 'GA' && !namesRelease && !namedBefore
+  ...(to === 'GA' && !namesRelease && !namedBefore && !carriedNow
     ? [{ ...GA_WITHOUT_CARRIER }]
     : []),
   ...(to === 'ARCHIVED' && grantedInstances > 0
     ? [archivedWithGrantedInstances(grantedInstances)]
+    : []),
+  ...(to === 'ARCHIVED' && carryingZones.length > 0
+    ? [archivedWithCarryingZones(carryingZones, zonesReadable)]
     : []),
 ];
 

@@ -30,8 +30,8 @@ function useProblemText(error: unknown): string {
   return error instanceof Error ? error.message : t('Errors.api.UNKNOWN');
 }
 
-// Whether the session was refused, so that asking again gets the same answer.
-const isRefusal = (error: unknown) =>
+/** Whether the session was refused a read, so that asking again gets the same answer. */
+export const isRefusedRead = (error: unknown) =>
   isForbiddenError(error) || (isProblem(error) && error.status === 403);
 
 type ReadProblemAlertProps = {
@@ -81,7 +81,7 @@ export function ReadProblem({
       data-testid={testId}
       error={error}
       onRetry={onRetry}
-      retryable={!isRefusal(error)}
+      retryable={!isRefusedRead(error)}
     />
   );
 }

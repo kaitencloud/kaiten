@@ -70,6 +70,19 @@ describe('buildFeatureHistoryEntry', () => {
     expect(target).not.toHaveProperty('stage');
   });
 
+  it('is a CARRIED entry with a fact about a Release', () => {
+    const entry = buildFeatureHistoryEntry({
+      carried: {
+        action: 'LINKED',
+        release: { id: 'release-1', slug: 'release-1', version: 'v1' },
+      },
+      id: 'e5',
+    });
+
+    expect(entry.kind).toBe('CARRIED');
+    expect(entry).not.toHaveProperty('stage');
+  });
+
   it('is of the kind it is told when it has neither, and refuses to guess one', () => {
     expect(buildFeatureHistoryEntry({ id: 'e3', kind: 'CARRIED' }).kind).toBe(
       'CARRIED',
@@ -138,6 +151,71 @@ describe('buildFeatureRecord', () => {
       updatedAt: '2026-01-09T09:00:00.000Z',
     });
     expect(feature).not.toHaveProperty('target');
+  });
+
+  it('tells the entries of the Releases its journal leaves, which never move updatedAt', () => {
+    const release = { id: 'release-1', slug: 'release-1', version: 'v1' };
+    const gone = { id: null, slug: 'release-0', version: 'v0' };
+    const record = buildFeatureRecord({
+      name: 'A',
+      slug: 'aa',
+      steps: [
+        { at: '2026-01-01T09:00:00.000Z', stage: [null, 'PLANNED'] },
+        {
+          at: '2026-01-02T09:00:00.000Z',
+          carried: { action: 'LINKED', release: gone },
+        },
+        {
+          at: '2026-01-03T09:00:00.000Z',
+          carried: { action: 'DELETED', release: gone },
+        },
+        {
+          at: '2026-01-04T09:00:00.000Z',
+          carried: { action: 'LINKED', release },
+        },
+      ],
+    });
+
+    expect(record.releaseLinks).toEqual([
+      expect.objectContaining({
+        endedAs: 'DELETED',
+        endedAt: '2026-01-03T09:00:00.000Z',
+        linkedAt: '2026-01-02T09:00:00.000Z',
+        release: gone,
+      }),
+      expect.objectContaining({ endedAs: null, release }),
+    ]);
+    expect(record.feature.updatedAt).toBe('2026-01-01T09:00:00.000Z');
+    const model = new FeatureCatalogAppModel({
+      ...featureSeedOf([record]),
+      releases: [{ ...release, id: 'release-1' }],
+    });
+    expect(
+      model.listFeatureLinkedReleases('aa', { includeEnded: true }),
+    ).toEqual([record.releaseLinks[1], record.releaseLinks[0]]);
+  });
+
+  it('refuses a journal that names a Release twice, or withdraws one it did not name', () => {
+    const release = { id: 'release-1', slug: 'release-1', version: 'v1' };
+    const told =
+      (...actions: Array<'LINKED' | 'UNLINKED'>) =>
+      () =>
+        buildFeatureRecord({
+          name: 'A',
+          slug: 'aa',
+          steps: [
+            { at: '2026-01-01T09:00:00.000Z', stage: [null, 'PLANNED'] },
+            ...actions.map((action, index) => ({
+              at: `2026-01-0${index + 2}T09:00:00.000Z`,
+              carried: { action, release },
+            })),
+          ],
+        });
+
+    expect(told('LINKED', 'LINKED')).toThrow(
+      /aa-entry-3: release-1 is linked already/,
+    );
+    expect(told('UNLINKED')).toThrow(/aa-entry-2: release-1 is not linked/);
   });
 
   it('has to change a stage at least once, to create the Feature', () => {

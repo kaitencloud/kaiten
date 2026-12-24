@@ -311,6 +311,31 @@ export function createNumericSlugZoneModel() {
  * (Staging), the four statuses each have a release.
  */
 export function createSupersededReleaseModel() {
+  return new ReleaseManagementAppModel(createSupersededSeed());
+}
+
+/**
+ * The world of `createSupersededReleaseModel`, in which staging validated v1.4.0
+ * before it moved on to v1.5.0-rc1: a zone that ran a release production runs,
+ * and runs another now. It is the world the Feature pages are served in.
+ */
+export function createStagedReleaseModel() {
+  const seed = createSupersededSeed();
+
+  return new ReleaseManagementAppModel({
+    ...seed,
+    deployments: [
+      ...(seed.deployments ?? []),
+      {
+        createdAt: '2026-03-22T08:00:00.000Z',
+        deploymentZoneId: 'deployment-zone-staging',
+        releaseId: 'release-1-4-0',
+      },
+    ].sort((left, right) => left.createdAt.localeCompare(right.createdAt)),
+  });
+}
+
+function createSupersededSeed(): ReleaseManagementAppModelSeed {
   const seed = createBaseSeed();
   const authService = seed.components?.[0];
 
@@ -339,7 +364,7 @@ export function createSupersededReleaseModel() {
       (deploymentZoneId) => ({ createdAt, deploymentZoneId, releaseId }),
     );
 
-  return new ReleaseManagementAppModel({
+  return {
     ...seed,
     deployments: [
       ...onProduction(release130.id, '2026-02-21T10:00:00.000Z'),
@@ -351,5 +376,5 @@ export function createSupersededReleaseModel() {
       },
     ],
     releases: [...(seed.releases ?? []), release130, release160],
-  });
+  };
 }

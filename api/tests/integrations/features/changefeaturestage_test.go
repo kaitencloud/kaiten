@@ -146,6 +146,40 @@ func TestChangeFeatureStage(t *testing.T) {
 				"the entry's copy still records where the Feature came from")
 		})
 
+		t.Run("AReleaseNamedAsCarryingTheFeature_SilencesIt", func(t *testing.T) {
+			t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+			newFeature(t, minimal("csv-export"))
+			newFeature(t, minimal("pdf-export"))
+			newRelease(t, "v2-4-0", "2.4.0")
+			linkRelease(t, "csv-export", "v2-4-0")
+
+			require.Empty(t, moveTo(t, "csv-export", schema.FeatureStageChange{Stage: schema.GA}).Warnings)
+
+			other := moveTo(t, "pdf-export", schema.FeatureStageChange{Stage: schema.GA})
+			require.Len(t, other.Warnings, 1, "another Feature's entry records nothing for this one")
+			require.Equal(t, schema.WarningGAWithoutCarrier, other.Warnings[0].Code)
+		})
+
+		t.Run("AnEntryThatHasEnded_DoesNotSilenceIt", func(t *testing.T) {
+			t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+			newFeature(t, minimal("csv-export"))
+			newFeature(t, minimal("pdf-export"))
+			newRelease(t, "v2-4-0", "2.4.0")
+			newRelease(t, "v2-5-0", "2.5.0")
+			linkRelease(t, "csv-export", "v2-4-0")
+			unlinkRelease(t, "csv-export", "v2-4-0")
+			linkRelease(t, "pdf-export", "v2-5-0")
+			require.Equal(t, http.StatusNoContent, deleteRelease(t, "v2-5-0").StatusCode)
+
+			for _, feature := range []string{"csv-export", "pdf-export"} {
+				result := moveTo(t, feature, schema.FeatureStageChange{Stage: schema.GA})
+				require.Len(t, result.Warnings, 1, "%s: the entry was withdrawn, or its Release deleted", feature)
+				require.Equal(t, schema.WarningGAWithoutCarrier, result.Warnings[0].Code, feature)
+				require.Equal(t, "Nothing records where this Feature is carried: no Release is named for it, and no change of its stage names the Release it came with.",
+					result.Warnings[0].Message, feature)
+			}
+		})
+
 		t.Run("OnlyAMoveToGAWarns", func(t *testing.T) {
 			t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
 			newFeature(t, minimal("csv-export"))
@@ -193,6 +227,11 @@ func TestChangeFeatureStage(t *testing.T) {
 			http.StatusConflict, "ChangeFeatureStage.AlreadyInStage")
 		requireProblem(t, call(t, http.MethodPost, "/features/csv-export/change-stage",
 			schema.FeatureStageChange{Stage: schema.Planned, ReleaseSlug: ptr.To("v2-4-0"), Note: ptr.To("Again")}),
+			http.StatusConflict, "ChangeFeatureStage.AlreadyInStage")
+		// The stage it is at already is answered before a Release it names
+		// that does not exist.
+		requireProblem(t, call(t, http.MethodPost, "/features/csv-export/change-stage",
+			schema.FeatureStageChange{Stage: schema.Planned, ReleaseSlug: ptr.To("v9-9-9")}),
 			http.StatusConflict, "ChangeFeatureStage.AlreadyInStage")
 
 		require.Equal(t, row, featureRow(t, testDb.DefaultData.OrganizationID, "csv-export"))

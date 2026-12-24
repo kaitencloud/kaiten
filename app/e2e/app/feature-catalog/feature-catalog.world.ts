@@ -28,7 +28,8 @@ export const FEATURE_CATALOG_RELEASES: FeatureCatalogRelease[] = [
   { id: 'release-1-6-0', slug: 'release-1-6-0', version: 'v1.6.0' },
 ];
 
-const releaseOf = (slug: string): FeatureRelease => {
+/** A Release of the world, as an entry of a history names it. */
+export const releaseOf = (slug: string): FeatureRelease => {
   const release = FEATURE_CATALOG_RELEASES.find((known) => known.slug === slug);
   if (!release) {
     throw new Error(`The world of the Features has no Release ${slug}`);
@@ -43,7 +44,7 @@ export const FEATURES = {
   archivedWithDeletedRelease: { name: 'Slack digest', slug: 'slack-digest' },
   /** GA, created directly there: one entry, so it cannot be deleted. */
   createdAtGa: { name: 'Audit log', slug: 'audit-log' },
-  /** BETA, with a CARRIED entry in its history, a kind nothing records yet. */
+  /** BETA, with a CARRIED entry in its history: it was linked to the Release v1.4.0. */
   carriedEntry: { name: 'Dashboard widgets', slug: 'dashboard-widgets' },
   /** PLANNED after ALPHA: it left PLANNED, so it cannot be deleted. */
   backToPlanned: { name: 'Dark mode', slug: 'dark-mode' },
@@ -322,7 +323,10 @@ export function defaultFeatureRecords(): FeatureRecord[] {
           release: releaseOf('release-1-4-0'),
           stage: ['ALPHA', 'BETA'],
         },
-        { at: '2026-03-25T09:00:00.000Z', kind: 'CARRIED' },
+        {
+          at: '2026-03-25T09:00:00.000Z',
+          carried: { action: 'LINKED', release: releaseOf('release-1-4-0') },
+        },
       ],
       tags: ['dashboard'],
     }),

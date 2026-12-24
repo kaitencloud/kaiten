@@ -92,10 +92,10 @@ test.describe('a session that writes the Features and may list the Releases', ()
     await expect(lifecycle.releaseUnavailable()).toHaveCount(0);
     await lifecycle.releaseField().click();
     await expect(page.getByRole('option')).toHaveText([
+      'v1.6.0',
       'v1.5.0-rc1',
       'v1.4.0',
       'v1.3.0',
-      'v1.6.0',
     ]);
     await page.getByRole('option', { exact: true, name: 'v1.4.0' }).click();
     await lifecycle.saveStageButton().click();

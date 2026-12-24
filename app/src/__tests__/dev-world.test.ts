@@ -181,6 +181,33 @@ describe('dev world', () => {
     expect(named.some(({ id }) => id === null)).toBe(true);
   });
 
+  it('names Releases of the release train as carrying some of its Features', () => {
+    const catalog = slot(config.featureCatalog);
+    const releases = new Map(
+      releaseManagement.releases.map(({ id, slug, version }) => [
+        id,
+        { slug, version },
+      ]),
+    );
+    const links = Object.values(catalog.releaseLinks ?? {}).flat();
+
+    // As for the histories: an id is that of a Release of the train, with its slug and version;
+    // a link with none is one of a Release deleted since, which ended with it.
+    for (const { endedAs, release } of links) {
+      if (release.id === null) {
+        expect(endedAs).toBe('DELETED');
+      } else {
+        expect(releases.get(release.id)).toEqual({
+          slug: release.slug,
+          version: release.version,
+        });
+      }
+    }
+    expect(new Set(links.map(({ endedAs }) => endedAs))).toEqual(
+      new Set([null, 'UNLINKED', 'DELETED']),
+    );
+  });
+
   it('tells of the same records in the audit trail and the notifications', () => {
     for (const entry of slot(config.auditTrail).entries) {
       if (entry.instanceSlug) {

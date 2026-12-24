@@ -1,7 +1,7 @@
 /**
- * What the cards of a Feature's links to its flags and to its entitlements have in common: which
- * links are live, in what order they are drawn, whether the objects a link can be made to were
- * read, and what the card offers for linking one.
+ * What the cards of a Feature's links to its flags, its entitlements and its Releases have in
+ * common: which links are live, in what order they are drawn, whether the objects a link can be
+ * made to were read, and what the card offers for linking one.
  */
 
 /** A link, whatever it names, as far as ending goes. */

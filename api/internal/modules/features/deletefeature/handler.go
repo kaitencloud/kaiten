@@ -22,9 +22,10 @@ func NewUseCase(deps catalogue.Deps) *UseCase {
 	return &UseCase{deps: deps, outbox: outbox.NewScopedRepository(deps.Uof)}
 }
 
-// Execute deletes a Feature that never left PLANNED, with its history, and
-// frees its slug. One that left PLANNED, even to come back, is history and
-// stays: archiving retires it.
+// Execute deletes a Feature that never left PLANNED, with its history, its
+// links and the record of the Releases named for it, and frees its slug. The
+// Releases themselves stay. One that left PLANNED, even to come back, is
+// history and stays: archiving retires it.
 //
 // The decision is made under the Feature's row lock, from its history read
 // after the lock was granted. A change of stage takes the same lock before it

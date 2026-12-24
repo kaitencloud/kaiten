@@ -118,12 +118,16 @@ describe('the default scenario of the Features', () => {
     expect(feature('archivedWithDeletedRelease').stage).toBe('ARCHIVED');
   });
 
-  it('has one with a name of 97 characters and twenty tags, and one with an entry of a kind nothing records', () => {
+  it('has one with a name of 97 characters and twenty tags, and one with an entry of a Release named as carrying it', () => {
     const long = feature('longNameAndTwentyTags');
 
     expect(long.name).toHaveLength(97);
     expect(long.tags).toHaveLength(20);
     expect(history('carriedEntry')[0]).toMatchObject({ kind: 'CARRIED' });
+    expect(history('carriedEntry')[0]?.carried).toEqual({
+      action: 'LINKED',
+      release: { id: 'release-1-4-0', slug: 'release-1-4-0', version: 'v1.4.0' },
+    });
     expect(history('carriedEntry')[0]).not.toHaveProperty('stage');
     expect(history('carriedEntry')[0]).not.toHaveProperty('target');
   });

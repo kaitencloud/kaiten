@@ -64,6 +64,9 @@ func TestTheDatabaseBacksUpTheRules(t *testing.T) {
 			// always carries, and the action every link entry carries.
 			flag        = "kind, link_action, flag_slug, flag_name"
 			entitlement = "kind, link_action, entitlement_slug, entitlement_name"
+			// The same for what a Feature is carried by: the action and the
+			// Release's copy.
+			carried = "kind, link_action, release_slug, release_version"
 		)
 		for name, c := range map[string]struct{ columns, values, constraint string }{
 			"AStageEntryThatStaysAtItsStage":     {"kind, from_stage, to_stage", "'STAGE', 'GA', 'GA'", kind},
@@ -117,6 +120,28 @@ func TestTheDatabaseBacksUpTheRules(t *testing.T) {
 			"AnEntitlementLinkWithAFromRole":    {entitlement + ", from_flag_role", "'ENTITLEMENT_LINK', 'LINKED', 'seats', 'Seats', 'GATING'", kind},
 			"AnEntitlementLinkWithANote":        {entitlement + ", note", "'ENTITLEMENT_LINK', 'LINKED', 'seats', 'Seats', 'Why'", kind},
 
+			// A carried entry: one of three actions and the Release's copy, and
+			// nothing of another kind. A slug or a version alone also breaks the
+			// rule that they come together, which is checked after this one.
+			"ACarriedEntryWithoutItsAction":      {"kind, release_slug, release_version", "'CARRIED', 'v2-4-0', '2.4.0'", kind},
+			"ACarriedEntryWithRoleChanged":       {carried, "'CARRIED', 'ROLE_CHANGED', 'v2-4-0', '2.4.0'", kind},
+			"ACarriedEntryWithoutItsRelease":     {"kind, link_action", "'CARRIED', 'LINKED'", kind},
+			"ACarriedEntryWithoutItsSlug":        {"kind, link_action, release_version", "'CARRIED', 'LINKED', '2.4.0'", kind},
+			"ACarriedEntryWithoutItsVersion":     {"kind, link_action, release_slug", "'CARRIED', 'LINKED', 'v2-4-0'", kind},
+			"ACarriedEntryWithAStage":            {carried + ", to_stage", "'CARRIED', 'LINKED', 'v2-4-0', '2.4.0', 'GA'", kind},
+			"ACarriedEntryWithAFromStage":        {carried + ", from_stage", "'CARRIED', 'LINKED', 'v2-4-0', '2.4.0', 'GA'", kind},
+			"ACarriedEntryWithATarget":           {carried + ", " + to, "'CARRIED', 'LINKED', 'v2-4-0', '2.4.0', 'GA', 'YEAR', '2027-01-01'", kind},
+			"ACarriedEntryWithAFromTarget":       {carried + ", " + from, "'CARRIED', 'LINKED', 'v2-4-0', '2.4.0', 'GA', 'YEAR', '2027-01-01'", kind},
+			"ACarriedEntryWithAFlagId":           {carried + ", flag_id", "'CARRIED', 'LINKED', 'v2-4-0', '2.4.0', gen_random_uuid()", kind},
+			"ACarriedEntryWithAFlagSlug":         {carried + ", flag_slug", "'CARRIED', 'LINKED', 'v2-4-0', '2.4.0', 'new-dashboard'", kind},
+			"ACarriedEntryWithAFlagName":         {carried + ", flag_name", "'CARRIED', 'LINKED', 'v2-4-0', '2.4.0', 'New dashboard'", kind},
+			"ACarriedEntryWithAFlagRole":         {carried + ", flag_role", "'CARRIED', 'LINKED', 'v2-4-0', '2.4.0', 'GATING'", kind},
+			"ACarriedEntryWithAFromRole":         {carried + ", from_flag_role", "'CARRIED', 'LINKED', 'v2-4-0', '2.4.0', 'GATING'", kind},
+			"ACarriedEntryWithAnEntitlementId":   {carried + ", entitlement_id", "'CARRIED', 'LINKED', 'v2-4-0', '2.4.0', gen_random_uuid()", kind},
+			"ACarriedEntryWithAnEntitlementSlug": {carried + ", entitlement_slug", "'CARRIED', 'LINKED', 'v2-4-0', '2.4.0', 'seats'", kind},
+			"ACarriedEntryWithAnEntitlementName": {carried + ", entitlement_name", "'CARRIED', 'LINKED', 'v2-4-0', '2.4.0', 'Seats'", kind},
+			"ACarriedEntryWithANote":             {carried + ", note", "'CARRIED', 'LINKED', 'v2-4-0', '2.4.0', 'Why'", kind},
+
 			// The stage and target entries leave every link column empty.
 			"AStageEntryWithALinkAction":      {"kind, to_stage, link_action", "'STAGE', 'ALPHA', 'LINKED'", kind},
 			"AStageEntryWithAFlagSlug":        {"kind, to_stage, flag_slug", "'STAGE', 'ALPHA', 'new-dashboard'", kind},
@@ -164,7 +189,7 @@ func TestTheDatabaseBacksUpTheRules(t *testing.T) {
 		require.Equal(t, published(reflect.TypeFor[schema.Feature](), "Stage"), enum(t, "feature_stage"))
 		require.Equal(t, []string{"YEAR", "HALF", "QUARTER", "MONTH"}, enum(t, "feature_target_period_unit"))
 		kinds := enum(t, "feature_history_kind")
-		require.Equal(t, []string{"STAGE", "TARGET", "FLAG_LINK", "ENTITLEMENT_LINK"}, kinds, "the kinds the database can store")
+		require.Equal(t, []string{"STAGE", "TARGET", "FLAG_LINK", "ENTITLEMENT_LINK", "CARRIED"}, kinds, "the kinds the database can store")
 		require.Subset(t, published(reflect.TypeFor[schema.FeatureHistoryEntry](), "Kind"), kinds)
 		require.Equal(t, []string{"GATING", "ROLLOUT", "AB_TEST", "KILL_SWITCH"}, enum(t, "feature_flag_role"))
 		require.Equal(t, []string{"LINKED", "UNLINKED", "DELETED", "ROLE_CHANGED"}, enum(t, "feature_link_action"))

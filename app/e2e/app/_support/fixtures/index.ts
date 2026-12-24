@@ -29,6 +29,8 @@ export {
 export {
   buildFeatureEntitlementLink,
   buildFeatureFlagLink,
+  buildFeatureReleaseLink,
+  type CarriedStep,
   type EndedLink,
   type EntitlementLinkStep,
   type FlagLinkStep,

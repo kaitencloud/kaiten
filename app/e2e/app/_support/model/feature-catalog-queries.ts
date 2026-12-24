@@ -11,8 +11,8 @@ import type { FeatureStage } from './feature-catalog-types';
  * api/internal/modules/features/listfeatures and listfeaturehistory): the
  * cursor and the limit of a page, and for the Features the `stage` and `tag`
  * filters, each value held to the bounds of the generated Zod schemas. The
- * `flag` and `entitlement` filters take one slug each, and an empty value is no
- * filter.
+ * `flag`, `entitlement` and `release` filters take one slug each, and an empty
+ * value is no filter.
  */
 
 /** The page a list is asked for: the API serves fifty rows unless told, at most two hundred. */
@@ -26,12 +26,13 @@ export type FeatureHistoryQuery = {
 
 /**
  * What a request to the list of Features adds: `stage` repeats and matches any, `tag` repeats
- * and must all be carried, `flag` and `entitlement` each name the one the Feature must be live
- * linked to.
+ * and must all be carried, `flag`, `entitlement` and `release` each name the one the Feature
+ * must be live linked to.
  */
 export type FeatureListQuery = FeatureHistoryQuery & {
   entitlement?: string | null;
   flag?: string | null;
+  release?: string | null;
   stage?: readonly string[];
   tag?: readonly string[];
 };
@@ -44,6 +45,7 @@ type PageAsked = { cursor?: string; limit: number };
 type ListAsked = PageAsked & {
   entitlement?: string;
   flag?: string;
+  release?: string;
   stages: FeatureStage[];
   tags: string[];
 };
@@ -72,6 +74,7 @@ export const featureListQueryOf = (
   ...featureHistoryQueryOf(query),
   entitlement: query.get('entitlement'),
   flag: query.get('flag'),
+  release: query.get('release'),
   stage: valuesOf(query, 'stage'),
   tag: valuesOf(query, 'tag'),
 });
@@ -123,6 +126,7 @@ export function checkListQuery(query: FeatureListQuery): ListAsked {
     entitlement: query.entitlement || undefined,
     flag: query.flag || undefined,
     limit,
+    release: query.release || undefined,
     stage: query.stage?.length ? [...query.stage] : undefined,
     tag: query.tag?.length ? [...query.tag] : undefined,
   };
@@ -139,6 +143,7 @@ export function checkListQuery(query: FeatureListQuery): ListAsked {
     entitlement: asked.entitlement,
     flag: asked.flag,
     limit: limit ?? DEFAULT_LIMIT,
+    release: asked.release,
     stages: (asked.stage ?? []) as FeatureStage[],
     tags: asked.tag ?? [],
   };

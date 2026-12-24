@@ -5,18 +5,22 @@ import { server } from '@/__tests__/msw-server';
 import {
   listFeatureLinkedEntitlementsQueryKey,
   listFeatureLinkedFlagsQueryKey,
+  listFeatureLinkedReleasesQueryKey,
 } from '@/api-client/@tanstack/react-query.gen';
 import {
   handleListFeatureLinkedEntitlements,
   handleListFeatureLinkedFlags,
+  handleListFeatureLinkedReleases,
 } from '@/api-client/msw.gen';
 import {
   buildFeatureEntitlementLink,
   buildFeatureFlagLink,
+  buildFeatureReleaseLink,
 } from '../../../../../e2e/app/_support/fixtures';
 import {
   featureLinkedEntitlementsQueryOptions,
   featureLinkedFlagsQueryOptions,
+  featureLinkedReleasesQueryOptions,
 } from '../feature-link-query-options';
 
 // What the query function is called with: its key, which the generated read takes its request from.
@@ -99,5 +103,42 @@ describe('featureLinkedEntitlementsQueryOptions', () => {
     await expect(
       featureLinkedEntitlementsQueryOptions('csv-export').queryFn?.(context(featureLinkedEntitlementsQueryOptions('csv-export').queryKey)),
     ).resolves.toEqual([seats]);
+  });
+});
+
+describe('featureLinkedReleasesQueryOptions', () => {
+  it('has a key of the Feature and of whether the ended entries are read, apart from the flags’', () => {
+    const live = featureLinkedReleasesQueryOptions('csv-export').queryKey;
+    const all = featureLinkedReleasesQueryOptions('csv-export', true).queryKey;
+
+    expect(live).toEqual(
+      listFeatureLinkedReleasesQueryKey({
+        path: { featureSlug: 'csv-export' },
+        query: { includeEnded: false },
+      }),
+    );
+    expect(all).not.toEqual(live);
+    expect(live).not.toEqual(featureLinkedFlagsQueryOptions('csv-export').queryKey);
+  });
+
+  it('reads the array of the entries of the Feature, asking for the ended ones only when told to', async () => {
+    const link = buildFeatureReleaseLink({
+      release: { slug: 'release-1-4-0', version: 'v1.4.0' },
+    });
+    const asked: Array<string | null> = [];
+    server.use(
+      handleListFeatureLinkedReleases(({ request }) => {
+        asked.push(new URL(request.url).searchParams.get('includeEnded'));
+
+        return HttpResponse.json([link]);
+      }),
+    );
+    const live = featureLinkedReleasesQueryOptions('csv-export');
+    const all = featureLinkedReleasesQueryOptions('csv-export', true);
+
+    await expect(live.queryFn?.(context(live.queryKey))).resolves.toEqual([link]);
+    await all.queryFn?.(context(all.queryKey));
+
+    expect(asked).toEqual(['false', 'true']);
   });
 });

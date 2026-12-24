@@ -61,6 +61,7 @@ function TimelineMarker({ row }: { row: TimelineRow }) {
       );
     case 'flagLink':
     case 'entitlementLink':
+    case 'releaseLink':
     case 'other':
       return (
         <span aria-hidden className={MARKER_BOX}>
@@ -162,6 +163,7 @@ function TimelineSentence({ row }: { row: TimelineRow }): ReactNode {
       return <TargetSentence row={row} />;
     case 'flagLink':
     case 'entitlementLink':
+    case 'releaseLink':
       return <TimelineLinkSentence row={row} />;
     case 'other':
       return null;

@@ -3,7 +3,7 @@ import { HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { server } from '@/__tests__/msw-server';
 import { testI18n } from '@/__tests__/test-i18n';
-import type { FeatureHistoryEntry } from '@/api-client';
+import type { FeatureHistoryEntry, FeatureRelease } from '@/api-client';
 import { handleGetFeatureFlags } from '@/api-client/msw.gen';
 import { useBillingTexts } from '@/test-fixtures/billing-test-support';
 import { useTimeZone } from '@/test-fixtures/time-zone';
@@ -12,6 +12,7 @@ import {
   buildFeature,
   buildFeatureFlag,
   buildFeatureHistoryEntry,
+  DELETED_RELEASE,
 } from '../../../../../e2e/app/_support/fixtures';
 import { FeatureTimeline } from '../timeline/feature-timeline';
 import { FeatureTimelineCard } from '../timeline/feature-timeline-card';
@@ -53,6 +54,19 @@ const entitlementEntry = (
       action,
       entitlement: { id: 'ent-1', name: 'Seats', slug: 'seats' },
     },
+    id: `entry-${(counter += 1)}`,
+    occurredAt: '2026-03-12T09:00:00.000Z',
+  });
+
+const V140 = { id: 'release-1-4-0', slug: 'release-1-4-0', version: 'v1.4.0' };
+
+const releaseEntry = (
+  action: string,
+  release: FeatureRelease = V140,
+): FeatureHistoryEntry =>
+  buildFeatureHistoryEntry({
+    by: ADA,
+    carried: { action: action as 'LINKED', release },
     id: `entry-${(counter += 1)}`,
     occurredAt: '2026-03-12T09:00:00.000Z',
   });
@@ -131,6 +145,63 @@ describe('the timeline, for the links of a Feature', () => {
     ]);
   });
 
+  it('words a link to a Release, which has no role', () => {
+    expect(
+      sentencesOf([
+        releaseEntry('LINKED'),
+        releaseEntry('UNLINKED'),
+        releaseEntry('DELETED'),
+        releaseEntry('PAUSED'),
+      ]),
+    ).toEqual([
+      'Linked to release v1.4.0',
+      'Unlinked from release v1.4.0',
+      'Release v1.4.0 deleted while linked',
+      'Link to release v1.4.0 changed',
+    ]);
+  });
+
+  it('names a Release by a link to its page while it exists, and in plain text once it was deleted', () => {
+    sentencesOf([
+      releaseEntry('LINKED'),
+      releaseEntry('DELETED', DELETED_RELEASE),
+    ]);
+
+    expect(screen.getByRole('link', { name: 'v1.4.0' })).toHaveAttribute(
+      'href',
+      '/releases/release-1-4-0',
+    );
+    expect(screen.getByText('v1.2.0')).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'v1.2.0' })).toBeNull();
+  });
+
+  it('writes a version that looks like a tag or a value of a text as it is', () => {
+    expect(
+      sentencesOf([
+        releaseEntry('LINKED', {
+          id: 'release-odd',
+          slug: 'release-odd',
+          version: '<object/> {{name}}',
+        }),
+      ]),
+    ).toEqual(['Linked to release <object/> {{name}}']);
+  });
+
+  it('draws a CARRIED entry that names no Release as its date and its author, with no sentence', () => {
+    // What the timeline has no words for: an entry about something else a Feature is carried by.
+    const namesNoRelease = buildFeatureHistoryEntry({
+      by: ADA,
+      id: 'entry-carried',
+      kind: 'CARRIED',
+      occurredAt: '2026-03-12T09:00:00.000Z',
+    });
+    render(<FeatureTimeline entries={[namesNoRelease]} />);
+
+    const item = within(screen.getByRole('list')).getByRole('listitem');
+    expect(item).toHaveAttribute('data-kind', 'other');
+    expect(item.textContent).toBe('Mar 12, 2026, 09:00 AMby Ada Lovelace');
+  });
+
   it('reads an action or a role it does not know as a row that names the object', () => {
     const unknownAction = flagEntry('LINKED', { to: 'GATING' });
     unknownAction.flagLink = {
@@ -174,6 +245,10 @@ describe('the timeline, for the links of a Feature', () => {
         flagEntry('DELETED', { to: 'AB_TEST' }),
         flagEntry('DELETED'),
         entitlementEntry('LINKED'),
+        releaseEntry('LINKED'),
+        releaseEntry('UNLINKED'),
+        releaseEntry('DELETED'),
+        releaseEntry('PAUSED'),
       ]),
     ).toEqual([
       'Lié au flag New dashboard avec le rôle « Contrôle d’accès »',
@@ -186,6 +261,10 @@ describe('the timeline, for the links of a Feature', () => {
       'Flag New dashboard supprimé alors qu’il était lié (rôle : « Test A/B »)',
       'Flag New dashboard supprimé alors qu’il était lié',
       'Lié au droit Seats',
+      'Lié à la release v1.4.0',
+      'Lien avec la release v1.4.0 retiré',
+      'Release v1.4.0 supprimée alors qu’elle était liée',
+      'Lien avec la release v1.4.0 modifié',
     ]);
   });
 });

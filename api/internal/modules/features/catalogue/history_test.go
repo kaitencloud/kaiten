@@ -264,3 +264,68 @@ func TestEntitlementLinkEntryBuildsTheFactItRecords(t *testing.T) {
 	require.Nil(t, entry.release)
 	require.Nil(t, entry.note)
 }
+
+func carriedRow(action db.FeatureLinkAction) db.FeatureHistory {
+	row := historyRow(db.FeatureHistoryKindCARRIED)
+	id, slug, version := uuid.New(), "v2-4-0", "2.4.0"
+	row.LinkAction, row.ReleaseID, row.ReleaseSlug, row.ReleaseVersion = &action, &id, &slug, &version
+	return row
+}
+
+func TestACarriedEntryNamesTheRelease(t *testing.T) {
+	row := carriedRow(db.FeatureLinkActionLINKED)
+
+	entry, err := ToEntry(row, "Ada")
+	require.NoError(t, err)
+	require.Equal(t, schema.KindCarried, entry.Kind)
+	require.Nil(t, entry.Stage)
+	require.Nil(t, entry.Target)
+	require.Nil(t, entry.FlagLink)
+	require.Nil(t, entry.EntitlementLink)
+	require.Equal(t, &schema.FeatureCarriedMove{
+		Action:  schema.LinkLinked,
+		Release: &schema.FeatureRelease{ID: row.ReleaseID, Slug: "v2-4-0", Version: "2.4.0"},
+	}, entry.Carried)
+}
+
+func TestACarriedEntryKeepsItsCopyOnceTheReleaseIsGone(t *testing.T) {
+	row := carriedRow(db.FeatureLinkActionDELETED)
+	row.ReleaseID = nil // set to NULL by the Release's deletion
+
+	entry, err := ToEntry(row, "Ada")
+	require.NoError(t, err)
+	require.Equal(t, schema.LinkDeleted, entry.Carried.Action)
+	require.Equal(t, &schema.FeatureRelease{ID: nil, Slug: "v2-4-0", Version: "2.4.0"}, entry.Carried.Release)
+}
+
+func TestACarriedEntryWithoutItsActionOrItsReleaseIsReported(t *testing.T) {
+	for name, damage := range map[string]func(*db.FeatureHistory){
+		"NoAction":  func(row *db.FeatureHistory) { row.LinkAction = nil },
+		"NoSlug":    func(row *db.FeatureHistory) { row.ReleaseSlug = nil },
+		"NoVersion": func(row *db.FeatureHistory) { row.ReleaseVersion = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			row := carriedRow(db.FeatureLinkActionLINKED)
+			damage(&row)
+			_, err := ToEntry(row, "Ada")
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestCarriedEntryBuildsTheFactItRecords(t *testing.T) {
+	release := Release{ID: uuid.New(), Slug: "v2-4-0", Version: "2.4.0"}
+
+	entry := CarriedEntry(schema.LinkUnlinked, release)
+
+	require.Equal(t, db.FeatureHistoryKindCARRIED, entry.kind)
+	require.Equal(t, ptr.To(db.FeatureLinkActionUNLINKED), entry.linkAction)
+	require.Equal(t, &release, entry.release)
+	require.Nil(t, entry.flag)
+	require.Nil(t, entry.entitlement)
+	require.Nil(t, entry.role)
+	require.Nil(t, entry.fromRole)
+	require.Nil(t, entry.from)
+	require.Nil(t, entry.to)
+	require.Nil(t, entry.note)
+}

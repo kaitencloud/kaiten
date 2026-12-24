@@ -3,6 +3,8 @@ import type {
   FeatureFlag,
   FeatureFlagLink,
   FeatureHistoryEntry,
+  FeatureRelease,
+  FeatureReleaseLink,
   User,
 } from '@/api-client';
 import { TEST_USER } from './build-customer';
@@ -16,7 +18,7 @@ const CREATED_AT = '2026-03-01T09:00:00.000Z';
 
 /** How a link ended: unlinked by a person, or with the deletion of what it named. */
 export type EndedLink = {
-  /** UNLINKED by a person, DELETED by the deletion of the flag or the entitlement. */
+  /** UNLINKED by a person, DELETED by the deletion of the flag, the entitlement or the Release. */
   as: 'DELETED' | 'UNLINKED';
   at: string;
   by?: User;
@@ -105,6 +107,43 @@ export function buildFeatureEntitlementLink({
 }
 
 /**
+ * The same for the entry that names a Release as carrying the Feature. The Release is named by its
+ * slug and its version: a live entry shows the Release's own, an ended one the copy it kept.
+ */
+export function buildFeatureReleaseLink({
+  ended,
+  id,
+  linkedAt = CREATED_AT,
+  linkedBy = TEST_USER,
+  release,
+}: {
+  ended?: EndedLink;
+  id?: string;
+  linkedAt?: string;
+  linkedBy?: User;
+  release: {
+    /** Null once the Release is deleted. */
+    id?: string | null;
+    slug: string;
+    version: string;
+  };
+}): FeatureReleaseLink {
+  return {
+    endedAs: ended?.as ?? null,
+    endedAt: ended?.at ?? null,
+    endedBy: ended ? { ...(ended.by ?? linkedBy) } : null,
+    id: id ?? `link-to-${release.slug}`,
+    linkedAt,
+    linkedBy: { ...linkedBy },
+    release: {
+      id: release.id === undefined ? release.slug : release.id,
+      slug: release.slug,
+      version: release.version,
+    },
+  };
+}
+
+/**
  * The fact of a link to a flag a step of a journal tells: what the entry records, and the type of
  * the flag, which an entry does not carry and the link it makes shows while it is live. A flag that
  * was deleted has no id, in every entry that names it.
@@ -133,6 +172,15 @@ export type EntitlementLinkStep = {
   };
 };
 
+/**
+ * The fact about a Release named as carrying the Feature that a step tells: named, withdrawn, or
+ * deleted while it was named. A Release that was deleted has no id, in every entry that names it.
+ */
+export type CarriedStep = {
+  action: NonNullable<FeatureHistoryEntry['carried']>['action'];
+  release: FeatureRelease;
+};
+
 /** The entry of the history a step of a link tells. */
 export const flagLinkOf = (step: FlagLinkStep) => ({
   action: step.action,
@@ -150,11 +198,17 @@ export const entitlementLinkOf = (step: EntitlementLinkStep) => ({
   },
 });
 
+export const carriedOf = (step: CarriedStep) => ({
+  action: step.action,
+  release: { ...step.release },
+});
+
 /**
  * The links a Feature's history leaves, as the API serves them, in the order they were made: a
  * `LINKED` entry makes one, `ROLE_CHANGED` changes the role of the live link to that flag,
- * `UNLINKED` and `DELETED` end it, keeping the name and the slug the entry gives. The flags are
- * told apart by their slugs as the entries name them. `types` says the type of a flag or an
+ * `UNLINKED` and `DELETED` end it, keeping the name and the slug the entry gives (the slug and the
+ * version, of a Release). The flags, the entitlements and the Releases are told apart by their
+ * slugs as the entries name them. `types` says the type of a flag or an
  * entitlement a live link names, where it is not the default (a boolean flag, a boolean
  * entitlement).
  */
@@ -168,9 +222,11 @@ export function linksOfHistory(
 ): {
   entitlementLinks: FeatureEntitlementLink[];
   flagLinks: FeatureFlagLink[];
+  releaseLinks: FeatureReleaseLink[];
 } {
   const flagLinks: FeatureFlagLink[] = [];
   const entitlementLinks: FeatureEntitlementLink[] = [];
+  const releaseLinks: FeatureReleaseLink[] = [];
   const fail = (entry: FeatureHistoryEntry, why: string): never => {
     throw new Error(`linksOfHistory: ${slug}, entry ${entry.id}: ${why}`);
   };
@@ -235,7 +291,34 @@ export function linksOfHistory(
         live.entitlement = { ...entitlement.entitlement, type: null };
       }
     }
+    const carried = entry.carried;
+    const release = carried?.release;
+    if (carried && release) {
+      const live = releaseLinks.find(
+        (link) => link.endedAt === null && link.release.slug === release.slug,
+      );
+      if (carried.action === 'LINKED') {
+        if (live) {
+          fail(entry, `${release.slug} is linked already`);
+        }
+        releaseLinks.push(
+          buildFeatureReleaseLink({
+            id: `${slug}-release-link-${releaseLinks.length + 1}`,
+            linkedAt: entry.occurredAt,
+            linkedBy: entry.by,
+            release,
+          }),
+        );
+      } else if (!live) {
+        fail(entry, `${release.slug} is not linked`);
+      } else {
+        live.endedAs = carried.action;
+        live.endedAt = entry.occurredAt;
+        live.endedBy = { ...entry.by };
+        live.release = { ...release };
+      }
+    }
   }
 
-  return { entitlementLinks, flagLinks };
+  return { entitlementLinks, flagLinks, releaseLinks };
 }

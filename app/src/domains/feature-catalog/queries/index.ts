@@ -1,10 +1,13 @@
 export {
   invalidateEntitlementLink,
   invalidateFlagLink,
+  invalidateReleaseChoices,
+  invalidateReleaseLink,
 } from './feature-link-invalidation';
 export {
   featureLinkedEntitlementsQueryOptions,
   featureLinkedFlagsQueryOptions,
+  featureLinkedReleasesQueryOptions,
 } from './feature-link-query-options';
 export {
   invalidateFeatureHistory,
@@ -15,4 +18,5 @@ export { invalidateFeaturesOfDeletedObject } from './linked-features-invalidatio
 export {
   featuresLinkedToEntitlementQueryOptions,
   featuresLinkedToFlagQueryOptions,
+  featuresLinkedToReleaseQueryOptions,
 } from './linked-features-query-options';

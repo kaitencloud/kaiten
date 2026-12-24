@@ -5,25 +5,31 @@ import {
   listFeatureHistoryInfiniteQueryKey,
   listFeaturesQueryKey,
 } from '@/api-client/@tanstack/react-query.gen';
+import { releaseManagementOverviewQueryOptions } from '@/domains/release-management';
 import {
   allFeaturesLinkedToOptions,
   allFeaturesOptions,
+  allReleasesOptions,
 } from '@/lib/api/all-pages-query-options';
 import {
   invalidateEntitlementLink,
   invalidateFeatureLinkedEntitlements,
   invalidateFeatureLinkedFlags,
+  invalidateFeatureLinkedReleases,
   invalidateFeaturesLinkedTo,
   invalidateFlagLink,
+  invalidateReleaseChoices,
+  invalidateReleaseLink,
 } from '../feature-link-invalidation';
 import {
   featureLinkedEntitlementsQueryOptions,
   featureLinkedFlagsQueryOptions,
+  featureLinkedReleasesQueryOptions,
 } from '../feature-link-query-options';
 
 // What a screen of the links holds in the cache: the links of two Features, with and without the
 // ended ones, their history, the Features themselves, every list of Features and the lists narrowed
-// by a flag or an entitlement.
+// by a flag, an entitlement or a Release.
 function filledClient() {
   // What is refetched has no read behind it here, which fails at once and is not tried again.
   const client = new QueryClient({
@@ -35,6 +41,8 @@ function filledClient() {
     byFlag: allFeaturesLinkedToOptions({ flag: 'new-dashboard' }).queryKey,
     byOtherEntitlement: allFeaturesLinkedToOptions({ entitlement: 'storage' }).queryKey,
     byOtherFlag: allFeaturesLinkedToOptions({ flag: 'export-formats' }).queryKey,
+    byOtherRelease: allFeaturesLinkedToOptions({ release: 'release-1-6-0' }).queryKey,
+    byRelease: allFeaturesLinkedToOptions({ release: 'release-1-4-0' }).queryKey,
     entitlements: featureLinkedEntitlementsQueryOptions('csv-export').queryKey,
     entitlementsEnded: featureLinkedEntitlementsQueryOptions('csv-export', true).queryKey,
     feature: getFeatureQueryKey({ path: { featureSlug: 'csv-export' } }),
@@ -49,6 +57,11 @@ function filledClient() {
       path: { featureSlug: 'pdf-export' },
       query: { limit: 50 },
     }),
+    otherReleases: featureLinkedReleasesQueryOptions('pdf-export').queryKey,
+    releaseChoices: allReleasesOptions().queryKey,
+    releaseOverview: releaseManagementOverviewQueryOptions.queryKey,
+    releases: featureLinkedReleasesQueryOptions('csv-export').queryKey,
+    releasesEnded: featureLinkedReleasesQueryOptions('csv-export', true).queryKey,
   };
   for (const key of Object.values(keys)) {
     client.setQueryData(key, { hasMore: false, items: [] });
@@ -97,7 +110,43 @@ describe('after a write to a link of a Feature to an entitlement', () => {
   });
 });
 
+describe('after a Release is named for a Feature, or withdrawn', () => {
+  it('marks stale the Releases of the Feature with the ended entries and without, its history and the Features of that Release, and nothing else', async () => {
+    const { client, keys } = filledClient();
+
+    await invalidateReleaseLink(client, 'csv-export', 'release-1-4-0');
+
+    // The Feature itself shows nothing of them; the whole list of Features neither.
+    expect(staleKeys(client, keys)).toEqual([
+      'byRelease',
+      'history',
+      'releases',
+      'releasesEnded',
+    ]);
+  });
+});
+
+describe('after a refusal that says a Release is gone', () => {
+  it('marks stale the Releases a link is chosen from and those the list of releases draws, and nothing else', async () => {
+    const { client, keys } = filledClient();
+
+    await invalidateReleaseChoices(client);
+
+    expect(staleKeys(client, keys)).toEqual([
+      'releaseChoices',
+      'releaseOverview',
+    ]);
+  });
+});
+
 describe('the parts of it', () => {
+  it('reaches the Releases of one Feature, and not those of another', async () => {
+    const { client, keys } = filledClient();
+
+    await invalidateFeatureLinkedReleases(client, 'csv-export');
+    expect(staleKeys(client, keys)).toEqual(['releases', 'releasesEnded']);
+  });
+
   it('reaches the links of one Feature to flags, and not those of another', async () => {
     const { client, keys } = filledClient();
 
@@ -112,13 +161,15 @@ describe('the parts of it', () => {
     expect(staleKeys(client, keys)).toEqual(['entitlements', 'entitlementsEnded']);
   });
 
-  it('reaches the Features narrowed by a flag, or by an entitlement, and only that one', async () => {
+  it('reaches the Features narrowed by a flag, by an entitlement or by a Release, and only that one', async () => {
     const { client, keys } = filledClient();
 
     await invalidateFeaturesLinkedTo(client, { flag: 'new-dashboard' });
     expect(staleKeys(client, keys)).toEqual(['byFlag']);
     await invalidateFeaturesLinkedTo(client, { entitlement: 'seats' });
     expect(staleKeys(client, keys)).toEqual(['byEntitlement', 'byFlag']);
+    await invalidateFeaturesLinkedTo(client, { release: 'release-1-4-0' });
+    expect(staleKeys(client, keys)).toEqual(['byEntitlement', 'byFlag', 'byRelease']);
   });
 
   it('reads the Features of a flag again though none is on screen, so that its page does not draw them from the cache', async () => {

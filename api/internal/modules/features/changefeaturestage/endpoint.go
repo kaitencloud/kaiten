@@ -33,9 +33,11 @@ func RegisterEndpoint(api huma.API, app StageChanger) {
 		Summary:     "Change a Feature's stage",
 		Description: "Moves a Feature to another stage, ARCHIVED included. No move is refused for a business reason, but a move to the " +
 			"stage the Feature is at is (409 ChangeFeatureStage.AlreadyInStage). The body may name the Release the Feature came " +
-			"with, a Release of the organization (404 ChangeFeatureStage.ReleaseNotFound), and a note. Records a STAGE entry in the " +
-			"Feature's history, dates stageSince with it, and emits FEATURE_STAGE_CHANGED; the target is left as it is. Answers the " +
-			"Feature and warnings: what the move noticed without refusing it.",
+			"with, a Release of the organization (404 ChangeFeatureStage.ReleaseNotFound), and a note. Naming the Release records " +
+			"it in the STAGE entry alone: it is not recorded as a Release that carries the Feature, which linkFeatureToRelease does. " +
+			"Records a STAGE entry in the Feature's history, dates stageSince with it, and emits FEATURE_STAGE_CHANGED; the target " +
+			"is left as it is. Answers the Feature and warnings: what the move noticed without refusing it. A warning names deployment " +
+			"zones only to a caller that holds read:deployment_zones.",
 		Tags:     []string{"features"},
 		Metadata: kaitenhuma.SchemaCodes(map[string]string{"body.note": "ChangeFeatureStage.InvalidNote"}),
 		// 404 NotFound is raised by the catalogue's Lock, which checkapierrors

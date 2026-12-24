@@ -12,6 +12,8 @@ export {
   buildFeatureFlagLink,
   buildFeatureHistoryEntry,
   buildFeatureRecord,
+  buildFeatureReleaseLink,
+  type CarriedStep,
   DELETED_RELEASE,
   type EndedLink,
   type EntitlementLinkStep,

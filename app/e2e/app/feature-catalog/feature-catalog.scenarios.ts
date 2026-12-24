@@ -10,6 +10,7 @@ import {
 import { EntitlementAppModel } from '../_support/model/entitlement-app-model';
 import { FeatureCatalogAppModel } from '../_support/model/feature-catalog-app-model';
 import { FeatureFlagAppModel } from '../_support/model/feature-flag-app-model';
+import { ReleaseManagementAppModel } from '../_support/model/release-management-app-model';
 import {
   GRANTED_INSTANCES,
   LINKABLE_ENTITLEMENTS,
@@ -21,9 +22,12 @@ import {
 import {
   LONG_LINK_ENTITLEMENTS,
   LONG_LINK_FLAGS,
+  LONG_RELEASES,
   longLinkEntitlementRecords,
   longLinkFlagRecords,
   longLinksFeatureRecords,
+  longReleaseFeatureRecords,
+  longReleaseRecords,
   sevenLinkedFeatureRecords,
 } from './feature-catalog.links-long-world';
 import {
@@ -43,7 +47,7 @@ const world = {
  * six stages, two that can be deleted and one that cannot though it is PLANNED,
  * one created at GA, one whose target was postponed twice and then brought
  * forward, one with twenty tags and a long name, a Release since deleted and an
- * entry of a kind nothing records yet. `FEATURES` (feature-catalog.world.ts)
+ * entry of a Release linked to a Feature. `FEATURES` (feature-catalog.world.ts)
  * says which is which.
  */
 export function createFeatureCatalogModel() {
@@ -57,7 +61,8 @@ export function createFeatureCatalogModel() {
  * The Features of `createFeatureCatalogModel` and three more that are linked: one to five feature
  * flags in each of the four roles and in none, one with a link of each kind that ended (unlinked,
  * and the flag or the entitlement deleted) beside a live one, and one to three entitlements, two
- * of which Instances are granted. The flags and the entitlements of the organization, linked or
+ * of which Instances are granted. The one with the ended links also has Releases named as carrying
+ * it: two live, one of them a Release never deployed, one withdrawn and one deleted. The flags and the entitlements of the organization, linked or
  * free, are those of `createLinkableFlagsModel` and `createLinkableEntitlementsModel`, and the
  * model holds the same for a page that does not serve them. `feature-catalog.links-world.ts` says which is which.
  */
@@ -101,6 +106,23 @@ export function createLongLinksFeatureCatalogModel() {
     entitlements: LONG_LINK_ENTITLEMENTS,
     flags: LONG_LINK_FLAGS,
   });
+}
+
+/**
+ * Features whose names no phone has room for, linked to Releases whose versions are as long.
+ * `createLongReleasesModel` serves the same Releases.
+ */
+export function createLongReleaseLinksCatalogModel() {
+  return new FeatureCatalogAppModel({
+    ...world,
+    releases: LONG_RELEASES,
+    ...featureSeedOf(longReleaseFeatureRecords()),
+  });
+}
+
+/** The Releases of `createLongReleaseLinksCatalogModel`, as the Releases serve them. */
+export function createLongReleasesModel() {
+  return new ReleaseManagementAppModel({ releases: longReleaseRecords() });
 }
 
 /** Seven Features granting the entitlement `seats`, which its page folds behind "Show 2 more features". */

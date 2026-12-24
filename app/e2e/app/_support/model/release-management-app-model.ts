@@ -17,6 +17,7 @@ import {
   zRelease,
 } from '@/api-client/zod.gen';
 import { parseContract } from '../contracts/openapi-contract';
+import { BillingProblem } from './billing-problem';
 import { ErrorInjector } from './error-injector';
 
 type ReleaseManagementErrorOp =
@@ -34,6 +35,11 @@ const DEFAULT_ACTOR: User = {
 };
 
 const clone = <T>(value: T): T => structuredClone(value);
+
+/** The order of `GET /releases`: the newest first, by creation date, then by id. */
+const newestFirst = (left: Release, right: Release) =>
+  Date.parse(right.createdAt) - Date.parse(left.createdAt) ||
+  Number(right.id > left.id) - Number(right.id < left.id);
 
 const slugify = (value: string) =>
   value
@@ -289,11 +295,12 @@ export class ReleaseManagementAppModel {
   }
 
   // The list leaves each release's notes out, as GET /releases does: only the
-  // single read carries them.
+  // single read carries them. It answers in that list's order too, whatever
+  // order the seed declares the releases in.
   listReleases(): Release[] {
-    return clone(this.releases).map(
-      ({ releaseNote: _releaseNote, ...release }) => release,
-    );
+    return clone(this.releases)
+      .sort(newestFirst)
+      .map(({ releaseNote: _releaseNote, ...release }) => release);
   }
 
   getRelease(releaseSlug: string): Release {
@@ -334,28 +341,36 @@ export class ReleaseManagementAppModel {
     return clone(result);
   }
 
-  deleteRelease(releaseSlug: string) {
+  /**
+   * Deletes a release and answers it as it was. Like the API, it refuses one
+   * that a zone runs or ran: the deployment log keeps it.
+   */
+  deleteRelease(releaseSlug: string): Release {
     this.errors.consume('deleteRelease');
-    const release = this.findRelease(releaseSlug);
+    const release = this.releases.find((entry) => entry.slug === releaseSlug);
+    if (!release) {
+      throw new BillingProblem(
+        404,
+        'DeleteRelease.NotFound',
+        `Release with slug ${JSON.stringify(releaseSlug)} not found`,
+      );
+    }
+    const deployed = [...this.deployments, ...this.deploymentZones].some(
+      ({ releaseId }) => releaseId === release.id,
+    );
+    if (deployed) {
+      throw new BillingProblem(
+        409,
+        'DeleteRelease.InUseConflict',
+        `Release with slug ${JSON.stringify(releaseSlug)} is still deployed or referenced by another release and cannot be deleted`,
+      );
+    }
 
     this.releases = this.releases.filter(
-      (currentRelease) => currentRelease.slug !== releaseSlug,
+      (currentRelease) => currentRelease !== release,
     );
-    this.deployments = this.deployments.filter(
-      (deployment) => deployment.releaseId !== release.id,
-    );
-    this.deploymentZones = this.deploymentZones.map((deploymentZone) => {
-      if (deploymentZone.releaseId !== release.id) {
-        return deploymentZone;
-      }
 
-      return {
-        ...deploymentZone,
-        releaseId: undefined,
-        updatedAt: this.nextTimestamp(),
-        updatedBy: DEFAULT_ACTOR,
-      };
-    });
+    return clone(release);
   }
 
   listDeploymentZones(): DeploymentZone[] {

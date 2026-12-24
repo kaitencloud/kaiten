@@ -72,7 +72,7 @@ type FeatureTarget struct {
 // FeatureStageChange is the body of changeFeatureStage.
 type FeatureStageChange struct {
 	Stage       Stage   `json:"stage" enum:"PLANNED,ALPHA,BETA,GA,DEPRECATED,ARCHIVED" example:"GA" doc:"The stage to move the Feature to: any stage but the one it is at (ChangeFeatureStage.AlreadyInStage)"`
-	ReleaseSlug *string `json:"releaseSlug,omitempty" minLength:"2" maxLength:"100" pattern:"^[a-z0-9][a-z0-9-]*[a-z0-9]$" example:"v2-4-0" doc:"The Release the Feature came with, a Release of the organization (ChangeFeatureStage.ReleaseNotFound). The history entry keeps its slug and version, and the Release can still be deleted."`
+	ReleaseSlug *string `json:"releaseSlug,omitempty" minLength:"2" maxLength:"100" pattern:"^[a-z0-9][a-z0-9-]*[a-z0-9]$" example:"v2-4-0" doc:"The Release the Feature came with, a Release of the organization (ChangeFeatureStage.ReleaseNotFound). The history entry keeps its slug and version, and the Release can still be deleted. Naming the Release records it in this entry alone: it is not recorded as a Release that carries the Feature, which linkFeatureToRelease does."`
 	Note        *string `json:"note,omitempty" minLength:"1" maxLength:"500" example:"Opened to every customer after the beta." doc:"Why, in 1 to 500 characters, not blank (ChangeFeatureStage.InvalidNote)"`
 }
 
@@ -80,40 +80,56 @@ type FeatureStageChange struct {
 // after the move, and what the move noticed without refusing it.
 type FeatureStageChangeResult struct {
 	Feature  *Feature         `json:"feature" doc:"The Feature after the move"`
-	Warnings []FeatureWarning `json:"warnings" nullable:"false" doc:"What the move noticed without refusing it; empty when nothing. Warnings are answered once and recorded nowhere."`
+	Warnings []FeatureWarning `json:"warnings" nullable:"false" doc:"What the move noticed without refusing it; empty when nothing. Warnings are answered once and recorded nowhere. A warning names deployment zones only to a caller that holds read:deployment_zones."`
 }
 
 // Warning codes. The set is open: clients must tolerate a code they do not
-// know, and later steps add codes and members.
+// know, so that codes and members can be added.
 const (
-	// WarningGAWithoutCarrier: the Feature moved to GA, and neither this move
-	// nor any earlier one names the Release it came with.
+	// WarningGAWithoutCarrier: the Feature moved to GA, no Release is named as
+	// carrying it, and neither this move nor any earlier one names the Release
+	// it came with.
 	WarningGAWithoutCarrier = "GA_WITHOUT_CARRIER"
 	// WarningArchivedWithGrantedInstances: the Feature moved to ARCHIVED while
 	// Instances are still granted an entitlement it is linked to.
 	WarningArchivedWithGrantedInstances = "ARCHIVED_WITH_GRANTED_INSTANCES"
+	// WarningArchivedWithCarryingZones: the Feature moved to ARCHIVED while
+	// deployment zones currently run a Release named as carrying it.
+	WarningArchivedWithCarryingZones = "ARCHIVED_WITH_CARRYING_ZONES"
 )
 
 // FeatureWarning is something a change of stage noticed without refusing
-// it. Members later steps add (the Zones) are optional, so the shape only
+// it. A member that goes with some codes only is optional, so the shape only
 // grows.
 type FeatureWarning struct {
-	Code          string `json:"code" example:"GA_WITHOUT_CARRIER" doc:"What was noticed. An open set: clients must tolerate a code they do not know. GA_WITHOUT_CARRIER: the Feature moved to GA, and no change of its stage, this one or an earlier one, names the Release it came with (releaseSlug), so nothing records where it is carried. It is avoided by naming the Release with the move to GA; recording where a Feature is carried after the move arrives with a later step of the feature catalogue. ARCHIVED_WITH_GRANTED_INSTANCES: the Feature moved to ARCHIVED, and Instances of the organization are still granted an entitlement it is linked to (instanceCount says how many)."`
-	Message       string `json:"message" example:"Nothing records where this Feature is carried: no change of its stage names the Release it came with." doc:"The same, as an English sentence"`
+	Code          string `json:"code" example:"GA_WITHOUT_CARRIER" doc:"What was noticed. An open set: clients must tolerate a code they do not know. GA_WITHOUT_CARRIER: the Feature moved to GA, no Release is named as carrying it (an entry that has ended does not count), and no change of its stage, this one or an earlier one, names the Release it came with (releaseSlug), so nothing records where it is carried. It is avoided by naming the Release with the move to GA, or by naming beforehand a Release that carries the Feature with linkFeatureToRelease. ARCHIVED_WITH_GRANTED_INSTANCES: the Feature moved to ARCHIVED, and Instances of the organization are still granted an entitlement it is linked to (instanceCount says how many). ARCHIVED_WITH_CARRYING_ZONES: the Feature moved to ARCHIVED, and deployment zones of the organization currently run a Release named as carrying it (zoneCount says how many; zones says which ones, only to a caller that holds read:deployment_zones)."`
+	Message       string `json:"message" example:"Nothing records where this Feature is carried: no Release is named for it, and no change of its stage names the Release it came with." doc:"The same, as an English sentence"`
 	InstanceCount *int   `json:"instanceCount,omitempty" minimum:"1" example:"12" doc:"With ARCHIVED_WITH_GRANTED_INSTANCES: how many Instances are granted at least one of the entitlements the Feature is linked to, each counted once. An Instance is granted a BOOLEAN entitlement that is true, a NUMBER one that leaves something to use (unlimited, a limit above zero, or a limit of zero with an overage allowed), or a CONFIG one that is set, by its licence, an add-on or an exception in force; its usage, its licence's term and its status are not read."`
+	// The two members of ARCHIVED_WITH_CARRYING_ZONES. Zones is an array or
+	// absent, never null: it is left out for a caller that may not read
+	// deployment zones, and ZoneCount says the same to everyone.
+	ZoneCount *int                 `json:"zoneCount,omitempty" minimum:"1" example:"2" doc:"With ARCHIVED_WITH_CARRYING_ZONES: how many deployment zones, of any type, currently run a Release named as carrying the Feature. The current Release of a zone is the last one deployed to it."`
+	Zones     []FeatureWarningZone `json:"zones,omitempty" nullable:"false" doc:"With ARCHIVED_WITH_CARRYING_ZONES: all of these zones, by name. Absent when the caller cannot read deployment zones (read:deployment_zones)."`
+}
+
+// FeatureWarningZone is a deployment zone a warning names.
+type FeatureWarningZone struct {
+	Slug string `json:"slug" example:"eu-production" doc:"The deployment zone's slug"`
+	Name string `json:"name" example:"EU production" doc:"The deployment zone's name"`
 }
 
 // HistoryKind is the kind of fact a history entry records.
 type HistoryKind string
 
-// The kinds recorded so far. CARRIED is in the contract already, because
-// adding a value to a response enum later would be a breaking change; the
-// step that records it adds it here.
+// The kinds of history entries, as the database stores them. The contract
+// published CARRIED before the database could store it, because adding a value
+// to a response enum later would be a breaking change.
 const (
 	KindStage           HistoryKind = "STAGE"
 	KindTarget          HistoryKind = "TARGET"
 	KindFlagLink        HistoryKind = "FLAG_LINK"
 	KindEntitlementLink HistoryKind = "ENTITLEMENT_LINK"
+	KindCarried         HistoryKind = "CARRIED"
 )
 
 // FeatureHistoryEntry is one dated fact about a Feature: flat, with one
@@ -121,7 +137,7 @@ const (
 // than reshaping the entry.
 type FeatureHistoryEntry struct {
 	ID              uuid.UUID                   `json:"id"`
-	Kind            HistoryKind                 `json:"kind" enum:"STAGE,TARGET,FLAG_LINK,ENTITLEMENT_LINK,CARRIED" doc:"What the entry records: STAGE a change of stage, with stage; TARGET a change of target, with target; FLAG_LINK a feature flag linked, unlinked, deleted while linked or given another role, with flagLink; ENTITLEMENT_LINK an entitlement linked, unlinked or deleted while linked, with entitlementLink. CARRIED arrives with a later step of the feature catalogue and is not recorded yet."`
+	Kind            HistoryKind                 `json:"kind" enum:"STAGE,TARGET,FLAG_LINK,ENTITLEMENT_LINK,CARRIED" doc:"What the entry records: STAGE a change of stage, with stage; TARGET a change of target, with target; FLAG_LINK a feature flag linked, unlinked, deleted while linked or given another role, with flagLink; ENTITLEMENT_LINK an entitlement linked, unlinked or deleted while linked, with entitlementLink; CARRIED a Release named as carrying the Feature, withdrawn, or deleted while it was named, with carried."`
 	OccurredAt      time.Time                   `json:"occurredAt" doc:"When the change was made"`
 	By              shared.User                 `json:"by" doc:"Who made the change"`
 	Note            *string                     `json:"note,omitempty" doc:"The note given with a change of stage, when one was"`
@@ -129,6 +145,7 @@ type FeatureHistoryEntry struct {
 	Target          *FeatureTargetMove          `json:"target,omitempty" doc:"With kind TARGET: the target before and after"`
 	FlagLink        *FeatureFlagLinkMove        `json:"flagLink,omitempty" doc:"With kind FLAG_LINK: what happened to the link of a feature flag"`
 	EntitlementLink *FeatureEntitlementLinkMove `json:"entitlementLink,omitempty" doc:"With kind ENTITLEMENT_LINK: what happened to the link of an entitlement"`
+	Carried         *FeatureCarriedMove         `json:"carried,omitempty" doc:"With kind CARRIED: what happened, and the Release it happened with"`
 }
 
 // FeatureStageMove is what a STAGE entry records.
@@ -156,12 +173,13 @@ func (FeatureTargetMove) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.
 	return nullable.Pointers(s, FeatureTargetMove{})
 }
 
-// FeatureRelease is the Release a STAGE entry names. The entry keeps a copy
-// of its slug and version, so a Release can still be deleted: its id is null
-// from then on.
+// FeatureRelease is a Release as the feature catalogue names it: in a STAGE
+// entry, in a CARRIED entry and in the link of a Feature to a Release. An
+// entry, and a link that has ended, keep a copy of its slug and version, so a
+// Release can still be deleted: its id is null from then on.
 type FeatureRelease struct {
 	ID      *uuid.UUID `json:"id" doc:"The Release; null once it is deleted"`
-	Slug    string     `json:"slug" example:"v2-4-0" doc:"The Release's slug when the change was made"`
+	Slug    string     `json:"slug" example:"v2-4-0" doc:"The Release's slug. It cannot change, and is kept once the Release is deleted"`
 	Version string     `json:"version" example:"2.4.0" doc:"The Release's version"`
 }
 
@@ -178,9 +196,9 @@ type FeatureUpdated struct {
 }
 
 // FeatureChanged is the payload of FEATURE_STAGE_CHANGED,
-// FEATURE_TARGET_CHANGED, FEATURE_LINKED_FLAGS_CHANGED and
-// FEATURE_LINKED_ENTITLEMENTS_CHANGED: the Feature after the change, and the
-// history entry that records it.
+// FEATURE_TARGET_CHANGED, FEATURE_LINKED_FLAGS_CHANGED,
+// FEATURE_LINKED_ENTITLEMENTS_CHANGED and FEATURE_CARRIED_CHANGED: the Feature
+// after the change, and the history entry that records it.
 type FeatureChanged struct {
 	Feature *Feature             `json:"feature" doc:"The Feature after the change"`
 	Entry   *FeatureHistoryEntry `json:"entry" doc:"The entry the change added to the Feature's history"`

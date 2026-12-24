@@ -170,7 +170,7 @@ In the code:
 
 - the view mode of the feature flag list (`?view=list`);
 - the status filter of the notifications;
-- whether each card of links on the page of a Feature shows the links that ended (`?endedFlags=true`, `?endedEntitlements=true`): the route hands them to the page and writes a toggle with `replace`, so that the back button leaves the page, and with `resetScroll: false`, so that the page stays where it is scrolled;
+- whether each card of links on the page of a Feature shows the links that ended (`?endedFlags=true`, `?endedEntitlements=true`, `?endedReleases=true`): the route hands them to the page and writes a toggle with `replace`, so that the back button leaves the page, and with `resetScroll: false`, so that the page stays where it is scrolled;
 - the scope of a list that the API applies, such as the customer or the instance of the invoices (`validateSearch` drops what does not read as a slug): see [tables](./tables.md#a-list-page). The filters of such a list stay in the browser and out of the URL, like those of any other list;
 - the active tab of a page, which is a child route or, where the tabs are one route, its search (`RouteTabs`, `DetailEntityLayout.Tabs`; the views of one list are chosen with the `ViewSwitch` (`@/components/view-switch`) and kept in `?view=`, as the customers (table or to watch), the licenses (list or matrix), the webhooks (table or event matrix) and the feature flags do; the list of invoices has `?view=` for its status views: overdue, held, and the two parts of the handoff queue);
 - the configure page of a feature flag (`?mode=configure`, see [dialog via route](./dialog-via-route.md#editing-an-object-in-place-and-modeconfigure)).

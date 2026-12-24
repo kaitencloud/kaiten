@@ -1,14 +1,17 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-/** The words of the card of linked Features on the page of a flag or of an entitlement. */
+/** The words of the card of linked Features on the page of a flag, of an entitlement or of a release. */
 type LinkedFeaturesWords = {
   cardTitle: string;
   loading: string;
   problemTitle: string;
 };
 
+/** The object whose page holds the card. */
+export type LinkedObjectKind = 'entitlement' | 'flag' | 'release';
+
 export const LINKED_FEATURES_WORDS: Record<
-  'entitlement' | 'flag',
+  LinkedObjectKind,
   Record<'en' | 'fr', LinkedFeaturesWords>
 > = {
   entitlement: {
@@ -35,11 +38,23 @@ export const LINKED_FEATURES_WORDS: Record<
       problemTitle: 'Les fonctionnalités liées n’ont pas pu être lues',
     },
   },
+  release: {
+    en: {
+      cardTitle: 'Features',
+      loading: 'Loading the linked features',
+      problemTitle: 'The linked features could not be read',
+    },
+    fr: {
+      cardTitle: 'Fonctionnalités',
+      loading: 'Chargement des fonctionnalités liées',
+      problemTitle: 'Les fonctionnalités liées n’ont pas pu être lues',
+    },
+  },
 };
 
 /**
- * The card that shows the Features linked to a flag ("Feature", on its Overview tab) or to an
- * entitlement ("Features", on its Overview tab): each Feature by its name, as a link to its page,
+ * The card that shows the Features linked to a flag ("Feature", on its Overview tab), to an
+ * entitlement or to a release ("Features", on their Overview tabs): each Feature by its name, as a link to its page,
  * with the badge of its stage, or the sentence that there is none. What those pages do to a link
  * is `ObjectFeatureLinkDriver`, which builds on this one.
  */
@@ -48,7 +63,7 @@ export class LinkedFeaturesCardDriver {
 
   constructor(
     protected readonly page: Page,
-    kind: 'entitlement' | 'flag',
+    kind: LinkedObjectKind,
     language: 'en' | 'fr' = 'en',
   ) {
     this.words = LINKED_FEATURES_WORDS[kind][language];

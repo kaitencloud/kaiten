@@ -131,22 +131,25 @@ let holds = 0;
  * `delayRequests` lets it answer after a time. `reached` counts the requests that came to the
  * hold in the document that is open. It wraps `fetch` before the page's own scripts run, as
  * `delayRequests` does, so it is installed before the navigation that loads the document, a
- * `reload` being one: the document that is open when it is installed is not held.
+ * `reload` being one: the document that is open when it is installed is not held. `search`, when
+ * given, narrows them to the requests whose query matches it too.
  */
 export async function holdRequests(
   page: Page,
   {
     methods = ['POST', 'PUT', 'PATCH', 'DELETE'],
     pathname,
-  }: { methods?: readonly string[]; pathname: RegExp },
+    search,
+  }: { methods?: readonly string[]; pathname: RegExp; search?: RegExp },
 ) {
   holds += 1;
   const name = `heldRequests${holds}`;
 
   await page.addInitScript(
-    ({ allowed, key, source }) => {
+    ({ allowed, key, query, source }) => {
       const original = window.fetch.bind(window);
       const pattern = new RegExp(source);
+      const narrowed = new RegExp(query);
       let release!: () => void;
       const gate = new Promise<void>((resolve) => {
         release = resolve;
@@ -159,9 +162,12 @@ export async function holdRequests(
         const url = request?.url ?? String(input);
         const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
 
+        const target = new URL(url, location.href);
+
         if (
           allowed.includes(method) &&
-          pattern.test(new URL(url, location.href).pathname)
+          pattern.test(target.pathname) &&
+          narrowed.test(target.search)
         ) {
           hold.reached += 1;
           await gate;
@@ -170,7 +176,12 @@ export async function holdRequests(
         return original(input, init);
       };
     },
-    { allowed: [...methods], key: name, source: pathname.source },
+    {
+      allowed: [...methods],
+      key: name,
+      query: search?.source ?? '',
+      source: pathname.source,
+    },
   );
 
   return {
@@ -189,6 +200,76 @@ export async function holdRequests(
       }, name);
     },
   };
+}
+
+/**
+ * Answers the first `times` requests that match with a problem document, in the page, as a
+ * service that is down would, and lets the ones after them reach the mocks: for a read that no
+ * mocked model refuses. It wraps `fetch` before the page's own scripts run, as `holdRequests`
+ * does, so it is installed before `goto`. The one installed last meets a request first: a hold
+ * installed before this sees only the requests it lets through, and a delay installed after it
+ * holds them all back. `search` narrows the requests by their query, as for `holdRequests`.
+ */
+export async function refuseRequests(
+  page: Page,
+  {
+    methods = ['GET'],
+    pathname,
+    search,
+    times = 1,
+  }: {
+    methods?: readonly string[];
+    pathname: RegExp;
+    search?: RegExp;
+    times?: number;
+  },
+) {
+  await page.addInitScript(
+    ({ allowed, count, query, source }) => {
+      const original = window.fetch.bind(window);
+      const pattern = new RegExp(source);
+      const narrowed = new RegExp(query);
+      let left = count;
+
+      window.fetch = async (input, init) => {
+        const request = input instanceof Request ? input : undefined;
+        const url = request?.url ?? String(input);
+        const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
+
+        const target = new URL(url, location.href);
+
+        if (
+          left > 0 &&
+          allowed.includes(method) &&
+          pattern.test(target.pathname) &&
+          narrowed.test(target.search)
+        ) {
+          left -= 1;
+
+          return new Response(
+            JSON.stringify({
+              detail: 'It is down.',
+              status: 503,
+              title: 'Error',
+              type: 'about:blank',
+            }),
+            {
+              headers: { 'Content-Type': 'application/problem+json' },
+              status: 503,
+            },
+          );
+        }
+
+        return original(input, init);
+      };
+    },
+    {
+      allowed: [...methods],
+      count: times,
+      query: search?.source ?? '',
+      source: pathname.source,
+    },
+  );
 }
 
 /**

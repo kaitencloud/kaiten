@@ -143,6 +143,7 @@ describe('allFeaturesLinkedToOptions', () => {
   it.each([
     [{ flag: 'new-dashboard' }, { flag: 'new-dashboard' }],
     [{ entitlement: 'seats' }, { entitlement: 'seats' }],
+    [{ release: 'release-1-4-0' }, { release: 'release-1-4-0' }],
   ])(
     'reads every page of the Features narrowed by %j, repeating the filter on each request',
     async (filter, expected) => {
