@@ -58,8 +58,9 @@ only when `KAITEN_EE_DEMO_STATUS_ENABLED=true`. The Core and Platform listeners
 remain separate. Demo status uses resolved organization auth, the trusted Core
 flag source without a cache fallback, and a bounded separate read-only query
 against the retained demo-run data. Neither port receives the caller bearer
-or Core transaction context; a late reply is not a successful status. It preserves `is_demo`, `seeded`, and
-`seeding` without exporting the stored entities. No seed/reset writer is
+or Core transaction context; a late reply is not a successful status. It answers what the SaaS role's own
+route does (`is_demo`, `seeded`, `seeding`, `operation`, `resettable` and
+`failure`) without exporting the stored entities. No seed/reset writer is
 registered by this slice. Missing SaaS storage or flag wiring makes only this
 route unavailable. Production flag provider configuration and legacy gateway
 route cutover are unverified and not included.
@@ -133,10 +134,10 @@ SaaS role uses the original handlers and is separate from this slice.
 
 | Source at pinned revision | Git blob | Local adaptation |
 | --- | --- | --- |
-| `internal/modules/demo/getdemostatus/handler.go` | `b47c3b2f43bcdf312c78f38ff392774ea84cd15a` | `internal/cloudops/demo/status.go`: same status shape and bound-organization read, Core authorizer and rollout source. |
+| `internal/modules/demo/getdemostatus/handler.go` | `b47c3b2f43bcdf312c78f38ff392774ea84cd15a` | `internal/cloudops/demo/status.go`: the SaaS module's own status type and bound-organization read, Core authorizer and rollout source. |
 | `internal/modules/demo/getdemostatus/endpoint.go` | `1f6d49da40c76a7ec638a4cd0d0de9754748d4ba` | Same route on the authenticated tenant group, not Platform or Dapr. |
-| `internal/infrastructure/database/queries/demo_seed_run.sql` | `a95cca89394eb57c5e0b0631774bfdaf0db509cd` | `internal/cloudops/demo/store.go`: SELECT projection only, no reuse of mutation SQL. |
-| `internal/infrastructure/rundb/rundb.go` | `46195122c8fb6e0a61095e9763ec8d2db6cf809d` | Legacy decode/read semantics only, no lease or write behavior. |
+| `internal/infrastructure/database/queries/demo_seed_run.sql` | `a95cca89394eb57c5e0b0631774bfdaf0db509cd` | `rundb.Store.Latest` over a pool that is read-only by default: this slice calls no mutation. |
+| `internal/infrastructure/rundb/rundb.go` | `46195122c8fb6e0a61095e9763ec8d2db6cf809d` | The same store as the SaaS role, so an expired lease and a failed run read the same on both listeners. |
 
 This slice uses dependencies already pinned in the parent graph (Fiber, pgx, UUID,
 and the existing test library). No third-party source was vendored or added by

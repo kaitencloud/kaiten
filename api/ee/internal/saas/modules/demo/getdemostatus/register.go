@@ -3,12 +3,12 @@ package getdemostatus
 import (
 	"github.com/gofiber/fiber/v3"
 
-	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/flagcheck"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/rundb"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/demorun"
 )
 
 // NewUseCase creates a new GetDemoStatus handler with all dependencies wired.
-func NewUseCase(flags *flagcheck.Checker, runs *rundb.Store) *Handler {
+func NewUseCase(flags demorun.Flags, runs *rundb.Store) *Handler {
 	return NewHandler(flags, runs)
 }
 
