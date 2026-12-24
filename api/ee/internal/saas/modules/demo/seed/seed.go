@@ -70,9 +70,10 @@ import (
 )
 
 // Entities are the slugs (and the one service account slug) of everything a
-// successful Seed call created, precise enough for Reset to delete exactly
-// this and nothing else. Must stay structurally identical to
-// rundb.Entities -- see that type's doc comment.
+// Seed call created, precise enough for Reset to delete exactly this and
+// nothing else. A Seed that failed leaves the part it got to (see Record).
+// Must stay structurally identical to rundb.Entities -- see that type's doc
+// comment.
 type Entities struct {
 	EntitlementGroupSlugs []string
 	EntitlementSlugs      []string
@@ -101,6 +102,83 @@ type Entities struct {
 // service accounts, and the entitlements, flag and vouchers a redeemed voucher
 // keeps. So is a metadata field key an active field already declares.
 func Seed(ctx context.Context, client Core) (Entities, error) {
+	return Reseed(ctx, client, Entities{}, func(context.Context, Entities) error { return nil })
+}
+
+// Reseed is Seed over leftover, what a run that did not finish recorded: it is
+// removed first, as Reset does, and the dataset is then created whole. record
+// is given what is there as it changes.
+//
+// Nothing resumes where the failed run stopped, because the writes do not
+// allow it. A usage report adds to its counter, so replaying them counts
+// twice; a license version is numbered by the ones before it; and a slug alone
+// does not say how far the grants, prices or status after it went.
+//
+// The removal is Ops Team's, unlike a Reset's: the leftover is what Ops Team
+// created, and the caller's own credential, a session that may last a minute,
+// is needed for nothing after Ops Team's token is minted.
+func Reseed(ctx context.Context, client Core, leftover Entities, record Record) (Entities, error) {
+	// Asked as the caller, before Ops Team's token is minted: the answer
+	// decides the scopes it carries.
+	billing := billingOn(ctx, client)
+
+	ctx, err := asOpsTeam(ctx, client, billing || leftover.holdBilling())
+	if err != nil {
+		return Entities{}, err
+	}
+
+	if err := Reset(ctx, client, leftover); err != nil {
+		return Entities{}, fmt.Errorf("remove what an unfinished run left: %w", err)
+	}
+	if err := record(ctx, Entities{}); err != nil {
+		return Entities{}, err
+	}
+	return seedDataset(ctx, recording(client, record), billing)
+}
+
+// MissingScope is the first permission seeding over leftover needs and the
+// caller does not hold, "" when it holds them all. Kaiten lets nobody mint a
+// token that can do more than they can, so the caller needs all that Ops Team's
+// token carries.
+func MissingScope(ctx context.Context, client Core, leftover Entities, holds func(string) bool) string {
+	if required := firstMissing(opsTeamAccount.Token.Scopes, holds); required != "" {
+		return required
+	}
+	required := firstMissing(opsTeamBillingScopes, holds)
+	if required != "" && (leftover.holdBilling() || billingOn(ctx, client)) {
+		return required
+	}
+	return ""
+}
+
+// MissingResetScope is the first permission a Reset of entities needs and the
+// caller, who makes it, does not hold. It mints no token, so it asks for less
+// than a Seed.
+func MissingResetScope(entities Entities, holds func(string) bool) string {
+	required := slices.DeleteFunc(slices.Clone(opsTeamAccount.Token.Scopes), func(s string) bool {
+		return s == scope.Write(scope.Tokens) || s == scope.Write(scope.Organizations)
+	})
+	if entities.holdBilling() {
+		required = append(required, opsTeamBillingScopes...)
+	}
+	return firstMissing(required, holds)
+}
+
+func firstMissing(scopes []string, holds func(string) bool) string {
+	for _, required := range scopes {
+		if !holds(required) {
+			return required
+		}
+	}
+	return ""
+}
+
+// holdBilling reports whether removing the entities writes the modules only
+// billing brings.
+func (e Entities) holdBilling() bool { return len(e.AddonSlugs) > 0 || len(e.VoucherIDs) > 0 }
+
+// seedDataset creates the dataset, as the principal in ctx.
+func seedDataset(ctx context.Context, client Core, billing bool) (Entities, error) {
 	entities := Entities{
 		EntitlementGroupSlugs: groupSlugs(),
 		EntitlementSlugs:      entitlementSlugs(),
@@ -112,15 +190,6 @@ func Seed(ctx context.Context, client Core) (Entities, error) {
 		InstanceSlugs:         instanceSlugs(),
 		FeatureFlagSlugs:      featureFlagSlugs(),
 		ServiceAccountSlug:    sdkAccount.Slug,
-	}
-
-	// Asked as the caller, before Ops Team's token is minted: the answer
-	// decides the scopes it carries.
-	billing := billingOn(ctx, client)
-
-	ctx, err := asOpsTeam(ctx, client, billing)
-	if err != nil {
-		return Entities{}, err
 	}
 
 	if err := seedEntitlementGroups(ctx, client); err != nil {
@@ -209,8 +278,8 @@ func Seed(ctx context.Context, client Core) (Entities, error) {
 	return entities, nil
 }
 
-// Reset deletes everything a prior Seed call created, in dependency order:
-// instances first (kaiten cascades their usage, add-on attachments and
+// Reset deletes everything a prior Seed call created, or what one that failed
+// got to, in dependency order: instances first (kaiten cascades their usage, add-on attachments and
 // voucher redemptions), then the billing catalogue, then license↔entitlement
 // associations, then licenses and entitlements, then entitlement groups,
 // then deployment zones, releases and components (newest-version first,
@@ -1379,6 +1448,19 @@ func takeOverServiceAccount(ctx context.Context, client Core, def serviceAccount
 	}
 
 	return account, nil
+}
+
+// Answer is the HTTP status and the problem code kaiten answered with when err
+// is its answer, 0 and "" otherwise.
+func Answer(err error) (status int, code string) {
+	var apiErr *sdk.Error
+	if errors.As(err, &apiErr) {
+		return apiErr.StatusCode, apiErr.Code
+	}
+	if status = apiStatus(err); status != 0 {
+		code = apierrors.GetCode(err)
+	}
+	return status, code
 }
 
 // apiStatus is the status of kaiten's answer when err is one, and 0 otherwise.
