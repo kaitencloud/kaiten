@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { test as base, expect } from '@playwright/test';
 import {
   describeProblemCodeViolations,
@@ -9,6 +10,9 @@ import { startE2ECoverage, stopE2ECoverage } from './coverage';
 import { describePageErrors, unexpectedPageErrors } from './page-errors';
 
 export { expect };
+
+// How long the end of a test waits for the body of a refusal that is still arriving.
+const UNFINISHED_ANSWER_MS = 2_000;
 
 export const test = base.extend({
   page: async ({ browserName, page }, use, testInfo) => {
@@ -22,7 +26,7 @@ export const test = base.extend({
     // Every refusal the page receives must carry a problem code, and the status,
     // that the API answers (src/e2e/msw/problem-code-check.ts). The answers are read
     // as they arrive and judged once the test is over; one whose body is gone by then
-    // (the page was closed) is not judged.
+    // (the page was closed), or never ends, is not judged.
     const answers: Promise<ProblemCodeViolation | undefined>[] = [];
     page.on('response', (response) => {
       if (response.status() < 400) return;
@@ -78,9 +82,11 @@ export const test = base.extend({
     expect(unhandled, 'Every API request must have a declared handler').toEqual(
       [],
     );
-    const violations = (await Promise.all(answers)).filter(
-      (violation) => violation !== undefined,
-    );
+    // Without a limit, one body that never ends holds the test until its timeout.
+    const giveUp = delay(UNFINISHED_ANSWER_MS, undefined, { ref: false });
+    const violations = (
+      await Promise.all(answers.map((answer) => Promise.race([answer, giveUp])))
+    ).filter((violation) => violation !== undefined);
     expect(violations, describeProblemCodeViolations(violations)).toEqual([]);
     const uncaught = unexpectedPageErrors(pageErrors);
     expect(uncaught, describePageErrors(uncaught)).toEqual([]);

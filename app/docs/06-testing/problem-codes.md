@@ -34,6 +34,7 @@ What the check leaves alone:
 - `Retry-After`: tests use short values on purpose.
 - `errors[].value`, and the `extensions.code` of a GraphQL error: GraphQL answers `200` and carries the status in `extensions.status`.
 - Anything outside Mock Service Worker: a test that replaces `fetch` or builds a `Response` by hand is not seen. The E2E check also needs a service worker, so a Firefox or WebKit run of the suite (in-page fallback) is not judged.
+- In the E2E suite, a response whose body has not ended two seconds after the test: it cannot be read, and waiting for it would hold the test until its timeout.
 
 The check does not tie a code to a route: the three files are one list of codes and statuses, so a code that only saas-api answers passes on a mocked Core route, and the other way round. It judges the pair (code, status), not where it is answered.
 
