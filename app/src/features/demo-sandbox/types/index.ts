@@ -19,6 +19,11 @@ export interface DemoStatus {
   resettable?: boolean;
   /** The last run, when it did not finish. */
   failure?: DemoRunFailure;
+  /**
+   * Part of the dataset was deleted by hand since it was seeded, and the
+   * organization is back on the free plan. Absent otherwise.
+   */
+  data_removed?: boolean;
 }
 
 export interface DemoRunFailure {

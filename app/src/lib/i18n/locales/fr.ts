@@ -8318,6 +8318,12 @@ export default {
           recovery:
             'Réinitialiser supprime les données de démonstration présentes. Relancer la génération les supprime d’abord, puis crée le jeu de données complet.',
         },
+        DataRemoved: {
+          message:
+            'Des données de démonstration ont été supprimées : cette organisation est revenue au plan gratuit.',
+          recovery:
+            'Relancez la génération pour rétablir la démo : ce qu’il reste des données de démonstration est d’abord supprimé, puis le jeu de données complet est créé.',
+        },
         ResetDialog: {
           title: 'Réinitialiser les données de démonstration ?',
           description:
@@ -9357,6 +9363,7 @@ export default {
           'La dernière génération des données de démonstration ne s’est pas terminée.',
         resetFailed:
           'La dernière réinitialisation des données de démonstration ne s’est pas terminée.',
+        dataRemoved: 'Des données de démonstration ont été supprimées.',
         manageLink: 'Gérer les données de démonstration dans les paramètres',
       },
       FailureReasons: {

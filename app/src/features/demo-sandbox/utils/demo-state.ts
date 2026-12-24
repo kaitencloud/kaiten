@@ -6,6 +6,8 @@ export interface DemoState {
   running?: DemoOperation;
   /** The last run, when it did not finish and nothing runs since. */
   failure?: DemoRunFailure;
+  /** Demo data was deleted by hand: seeding again restores it, and the plan. */
+  dataRemoved: boolean;
   canSeed: boolean;
   canReset: boolean;
 }
@@ -27,6 +29,7 @@ export function demoStateOf(
   return {
     running,
     failure: running ? undefined : status.failure,
+    dataRemoved: !running && status.data_removed === true,
     canSeed: !status.seeded,
     canReset: status.resettable ?? status.seeded,
   };

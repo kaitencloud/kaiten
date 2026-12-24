@@ -33,7 +33,7 @@ Three endpoints, called by hand through the shared `client` (`@/api-client/clien
 
 | Call | Request | Used by |
 | --- | --- | --- |
-| `getDemoStatus` | `GET /demo/status`, typed as returning `{ is_demo, seeded, seeding, operation?, resettable?, failure? }` | `useDemoStatus` |
+| `getDemoStatus` | `GET /demo/status`, typed as returning `{ is_demo, seeded, seeding, operation?, resettable?, failure?, data_removed? }` | `useDemoStatus` |
 | `seedDemoData` | `POST /demo/seed` | `useSeedDemoData` |
 | `resetDemoData` | `POST /demo/reset` | `useResetDemoData` |
 
@@ -49,8 +49,9 @@ A refusal is told apart by its problem code, never by its status alone (`utils/d
 | `seeding`, with `operation` | "Seeding demo data…" or "Removing demo data…" | nothing until the run ends |
 | `seeded` | | Reset |
 | `failure`, a run that failed or was interrupted | that the last seed or reset did not finish, and why | Seed again, and Reset when `resettable` |
+| `data_removed`, demo data deleted by hand since the seed | that it was deleted, and that the organization is back on the free plan | Seed again and Reset |
 
-`failure.reason` is one word (`interrupted`, `session_expired`, `forbidden`, `limit_reached`, `conflict`, `unavailable`, `unknown`), never the text of an error; a reason the console does not know reads as `unknown`. A service that does not answer `operation`, `resettable` and `failure` yet is read as before they existed.
+`data_removed` comes from a deployment that gives a demo organization a larger plan while its demo data is whole: it checks that from time to time when it answers the status. `failure.reason` is one word (`interrupted`, `session_expired`, `forbidden`, `limit_reached`, `conflict`, `unavailable`, `unknown`), never the text of an error; a reason the console does not know reads as `unknown`. A service that does not answer `operation`, `resettable` and `failure` yet is read as before they existed.
 
 ## Behaviour
 
@@ -64,7 +65,7 @@ The two variables are documented in [environments](../../../docs/07-deployment/e
 
 **Second gate.** `DemoBanner` and `DemoSettingsCard` also render nothing unless `GET /demo/status` answers `is_demo: true`. If nothing answers the endpoint, the query fails, `data` stays empty and both render nothing.
 
-**Banner.** A warning strip with a flask icon. While a run is going, it shows a spinner and what the run does. If the organization has no demo data, it offers a "Seed demo data" button. Once seeded, it links to `/settings` ("Manage demo data in Settings"), and so it does after a run that did not finish, which it names.
+**Banner.** A warning strip with a flask icon. While a run is going, it shows a spinner and what the run does. If the organization has no demo data, it offers a "Seed demo data" button. Once seeded, it links to `/settings` ("Manage demo data in Settings"), and so it does after a run that did not finish, or once demo data was deleted, which it names.
 
 **Settings card.** A sandbox without the whole dataset has a seed button that fires at once, since there is nothing to lose yet: seeding again after a failure first removes what is left. "Reset demo data" is behind an `AlertDialog`, because a reset destroys the demo data with its usage history. It removes only what seeding created and does not seed again.
 

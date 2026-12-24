@@ -32,7 +32,8 @@ import { demoFailureReasonKey, demoStateOf } from '../utils/demo-state';
 // instance — usage history included), so it goes behind a confirm dialog. Seed
 // and reset are two distinct endpoints (POST /demo/seed, POST /demo/reset) —
 // not the same call twice. After a run that did not finish, both are offered:
-// either one clears what it left.
+// either one clears what it left. So are they once demo data was deleted by hand,
+// which put the organization back on the free plan.
 export function DemoSettingsCard() {
   const { t } = useTranslation();
   const { data } = useDemoStatus();
@@ -48,7 +49,10 @@ export function DemoSettingsCard() {
     : resetDemoData.isPending
       ? 'reset'
       : undefined;
-  const { running, failure, canSeed, canReset } = demoStateOf(data, asked);
+  const { running, failure, dataRemoved, canSeed, canReset } = demoStateOf(
+    data,
+    asked,
+  );
   const busy = running !== undefined;
   // During a run, the button of that run only, disabled.
   const showSeed = running ? running === 'seed' : canSeed;
@@ -72,6 +76,16 @@ export function DemoSettingsCard() {
                     ? t('Pages.Settings.Demo.resettingProgress')
                     : t('Pages.Settings.Demo.seedingProgress')}
                 </p>
+              )}
+              {dataRemoved && (
+                <div role="status" className="space-y-1 text-sm">
+                  <p className="text-destructive-subtle-foreground">
+                    {t('Pages.Settings.Demo.DataRemoved.message')}
+                  </p>
+                  <p className="text-muted-foreground">
+                    {t('Pages.Settings.Demo.DataRemoved.recovery')}
+                  </p>
+                </div>
               )}
               {failure && (
                 <div role="status" className="space-y-1 text-sm">
@@ -143,7 +157,7 @@ export function DemoSettingsCard() {
                 onClick={() => seedDemoData.mutate()}
               >
                 {busy && <LoaderCircle className="size-4 animate-spin" />}
-                {failure
+                {failure || dataRemoved
                   ? t('Pages.Settings.Demo.seedAgainButton')
                   : t('Pages.Settings.Demo.seedButton')}
               </Button>

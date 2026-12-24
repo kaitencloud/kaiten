@@ -8,7 +8,8 @@ import { demoStateOf } from '../utils/demo-state';
 
 // Global, self-hiding warning strip for demo/sandbox organizations. Offers to
 // seed demo data the first time, then points to Settings, where the sandbox's
-// data is reset, and where a run that did not finish is explained and repaired.
+// data is reset, and where a run that did not finish, or data deleted by hand, is
+// explained and repaired.
 export function DemoBanner() {
   const { t } = useTranslation();
   const { data } = useDemoStatus();
@@ -18,11 +19,11 @@ export function DemoBanner() {
     return null;
   }
 
-  const { running, failure } = demoStateOf(
+  const { running, failure, dataRemoved } = demoStateOf(
     data,
     seedDemoData.isPending ? 'seed' : undefined,
   );
-  const inSettings = data.seeded || failure !== undefined;
+  const inSettings = data.seeded || failure !== undefined || dataRemoved;
 
   return (
     <div className="px-4 sm:px-6">
@@ -52,6 +53,11 @@ export function DemoBanner() {
             {failure.operation === 'reset'
               ? t('Features.DemoSandbox.Banner.resetFailed')
               : t('Features.DemoSandbox.Banner.seedFailed')}
+          </span>
+        )}
+        {dataRemoved && (
+          <span className="font-medium">
+            {t('Features.DemoSandbox.Banner.dataRemoved')}
           </span>
         )}
         {!running && !inSettings && (

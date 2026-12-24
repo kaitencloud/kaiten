@@ -100,6 +100,21 @@ describe('DemoSettingsCard', () => {
     expect(service.started).toEqual(['seed']);
   });
 
+  it('says that demo data was deleted and what it changed, and offers both ways out', async () => {
+    const service = serve({ ...EMPTY, resettable: true, data_removed: true });
+    renderWithClient(<DemoSettingsCard />);
+
+    const notice = await screen.findByRole('status');
+    expect(notice).toHaveTextContent(`${CARD}.DataRemoved.message`);
+    expect(notice).toHaveTextContent(`${CARD}.DataRemoved.recovery`);
+    expect(button(`${CARD}.resetButton`)).toBeEnabled();
+
+    await userEvent.click(screen.getByRole('button', { name: `${CARD}.seedAgainButton` }));
+    expect(await screen.findByText(`${CARD}.seedingProgress`)).toBeVisible();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(service.started).toEqual(['seed']);
+  });
+
   it('offers no reset after a seed that failed before creating anything', async () => {
     serve({ ...SEED_FAILED, resettable: false, failure: { operation: 'seed', reason: 'forbidden' } });
     renderWithClient(<DemoSettingsCard />);
@@ -188,6 +203,15 @@ describe('DemoBanner', () => {
     renderWithClient(<DemoBanner />);
 
     expect(await screen.findByText(`${BANNER}.seedFailed`)).toBeVisible();
+    expect(screen.getByRole('link', { name: `${BANNER}.manageLink` })).toHaveAttribute('href', '/settings');
+    expect(button(`${BANNER}.seedButton`)).toBeNull();
+  });
+
+  it('says that demo data was deleted and sends to Settings', async () => {
+    serve({ ...EMPTY, resettable: true, data_removed: true });
+    renderWithClient(<DemoBanner />);
+
+    expect(await screen.findByText(`${BANNER}.dataRemoved`)).toBeVisible();
     expect(screen.getByRole('link', { name: `${BANNER}.manageLink` })).toHaveAttribute('href', '/settings');
     expect(button(`${BANNER}.seedButton`)).toBeNull();
   });

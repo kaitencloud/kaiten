@@ -8178,6 +8178,12 @@ export default {
           recovery:
             'Reset removes the demo data that is there. Seeding again removes it first, then creates the whole dataset.',
         },
+        DataRemoved: {
+          message:
+            'Some demo data was deleted, so this organization is back on the free plan.',
+          recovery:
+            'Seed again to restore the demo: what is left of the demo data is removed first, then the whole dataset is created.',
+        },
         ResetDialog: {
           title: 'Reset demo data?',
           description:
@@ -9198,6 +9204,7 @@ export default {
         resettingProgress: 'Removing demo data…',
         seedFailed: 'The last demo data seed did not finish.',
         resetFailed: 'The last demo data reset did not finish.',
+        dataRemoved: 'Some demo data was deleted.',
         manageLink: 'Manage demo data in Settings',
       },
       FailureReasons: {
