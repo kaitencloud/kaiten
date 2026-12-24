@@ -31,6 +31,14 @@ export type StripeOAuthWording = Partial<
  * where any screen would, so that the shared code never depends on it.
  */
 export type ConsoleEdition = {
+  /** The Settings page (`features/settings`). */
+  settings: {
+    /**
+     * At the end of the organization's own settings: more cards. It renders
+     * nothing where it has nothing to offer.
+     */
+    OrganizationCards: ComponentType;
+  };
   /** The page of the Stripe connector (`features/connectors/stripe`). */
   stripeConnector: {
     /**

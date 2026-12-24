@@ -1,6 +1,20 @@
 // The Cloud edition's own text (fr): the same keys as ./en.ts.
 export default {
   Cloud: {
+    DemoActivation: {
+      title: 'Organisation de démonstration',
+      description:
+        'Une organisation à part avec un jeu complet de données d’exemple, pour essayer Kaiten sans toucher à la vôtre. Il y en a une par client.',
+      create: 'Créer une organisation de démonstration',
+      docs: 'Guide de la démo',
+      creating:
+        '{{name}} est en cours de création. Cette page l’affichera dès qu’elle sera prête. Si elle n’est toujours pas là dans un moment, contactez le support.',
+      open: 'Ouvrez-la avec le sélecteur d’organisation, en haut de la page. Si vous ne l’y voyez pas, rechargez la page, ou demandez l’accès à un administrateur de cette organisation. Les données d’exemple se chargent à la première ouverture.',
+      openElsewhere:
+        'Elle se trouve sur un autre déploiement de Kaiten que celui-ci : connectez-vous là-bas pour l’ouvrir.',
+      failed:
+        'L’organisation de démonstration n’a pas pu être créée. Réessayez dans un moment.',
+    },
     StripeApp: {
       title: 'Connecter avec l’app Stripe',
       recommended: 'Recommandé',

@@ -14,6 +14,7 @@ app/ee/
 ├── locales/         # the Cloud's own text (en, fr), under `Cloud.*`
 ├── routes/          # Cloud-only routes, merged into the shared route tree
 └── features/
+    ├── demo-activation/  # asking for a demo organization, from Settings
     └── stripe-app/  # connecting Stripe through Kaiten's Stripe App
 ```
 
@@ -34,6 +35,24 @@ A Cloud screen also reads the shared text (`Pages.Integrations.Connectors.Stripe
 `check:i18n-parity` keeps the two languages in step and refuses a root the
 shared locales use; `check:i18n-keys` checks the keys `ee/` uses against both
 texts, and those of `src/` against the shared text only.
+
+## Demo organization (`features/demo-activation`)
+
+`settings.OrganizationCards` (`DemoActivationCard`) adds a card to Settings, at the
+end of the organization's own. It lets any signed-in person ask for their
+customer's demo organization, of which there is one, and says where it stands:
+nothing yet, being created (read again every five seconds), or there, with its
+name, how to open it and a link to the tour of the demo data. The console has no
+address for an organization, so the card sends to the organization switcher. It
+renders nothing in an organization that is a demo itself, where the shared
+`features/demo-sandbox` card is, nor where the API does not offer it.
+
+`GET` and `POST /demo/activation` are Cloud routes
+(`api/ee/internal/saas/modules/demo/demoactivation`, on with
+`demo.activation_enabled`), called through the shared client with local types.
+Their problem codes, `DemoActivation.*`, are in `app/error-codes.saas-api.json`;
+the card says any failure in its own words. The demo data loads at the first
+opening of that organization: see `seed_on_open` in the shared feature.
 
 ## Stripe App (`features/stripe-app`)
 

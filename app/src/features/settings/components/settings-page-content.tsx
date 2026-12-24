@@ -15,6 +15,7 @@ import {
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Page } from '@/functionals/page';
+import { edition } from '@/lib/edition';
 import { ExportDataCard } from '../data-export';
 import { ApplicationSettingsSection } from './application-settings-section';
 import { BetaFeaturesSettingsLinkCard } from './beta-features-settings-link-card';
@@ -62,6 +63,7 @@ export function SettingsPageContent({ children }: SettingsPageContentProps) {
 // The organization's own settings: one card per page under /settings.
 function OrganizationSettingsSection() {
   const { t } = useTranslation();
+  const { OrganizationCards } = edition.settings;
 
   return (
     <section className="space-y-4">
@@ -111,6 +113,8 @@ function OrganizationSettingsSection() {
       <BetaFeaturesSettingsLinkCard />
 
       <ExportDataCard />
+
+      <OrganizationCards />
     </section>
   );
 }

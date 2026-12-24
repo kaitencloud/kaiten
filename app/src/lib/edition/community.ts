@@ -7,6 +7,7 @@ const nothing = () => null;
  * empty, and the shared screens say everything in their own words.
  */
 export const edition: ConsoleEdition = {
+  settings: { OrganizationCards: nothing },
   stripeConnector: {
     Connect: nothing,
     Reconnect: nothing,

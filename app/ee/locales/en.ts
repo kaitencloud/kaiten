@@ -3,6 +3,20 @@
 // A plain object, so that the i18n checks read it as they read the shared ones.
 export default {
   Cloud: {
+    DemoActivation: {
+      title: 'Demo organization',
+      description:
+        'A separate organization with a complete set of sample data, to try Kaiten without touching yours. There is one per customer.',
+      create: 'Create a demo organization',
+      docs: 'Demo guide',
+      creating:
+        '{{name}} is being created. This page shows it as soon as it is ready. If it is still not there in a while, contact support.',
+      open: 'Open it with the organization switcher, at the top of the page. If you do not see it there, reload the page, or ask an administrator of that organization for access. The sample data loads at its first opening.',
+      openElsewhere:
+        'It is on another Kaiten deployment than this one: sign in there to open it.',
+      failed:
+        'The demo organization could not be created. Try again in a moment.',
+    },
     StripeApp: {
       title: 'Connect with the Stripe App',
       recommended: 'Recommended',
