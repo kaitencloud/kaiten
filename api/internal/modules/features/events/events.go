@@ -8,9 +8,11 @@ package events
 import "github.com/kaitencloud/kaiten/api/internal/infrastructure/events"
 
 var (
-	FeatureCreated       = events.New("FEATURE_CREATED", "com.kaiten.feature.v1.created")
-	FeatureUpdated       = events.New("FEATURE_UPDATED", "com.kaiten.feature.v1.updated")
-	FeatureTargetChanged = events.New("FEATURE_TARGET_CHANGED", "com.kaiten.feature.v1.target_changed")
-	FeatureStageChanged  = events.New("FEATURE_STAGE_CHANGED", "com.kaiten.feature.v1.stage_changed")
-	FeatureDeleted       = events.New("FEATURE_DELETED", "com.kaiten.feature.v1.deleted")
+	FeatureCreated                   = events.New("FEATURE_CREATED", "com.kaiten.feature.v1.created")
+	FeatureUpdated                   = events.New("FEATURE_UPDATED", "com.kaiten.feature.v1.updated")
+	FeatureTargetChanged             = events.New("FEATURE_TARGET_CHANGED", "com.kaiten.feature.v1.target_changed")
+	FeatureStageChanged              = events.New("FEATURE_STAGE_CHANGED", "com.kaiten.feature.v1.stage_changed")
+	FeatureLinkedFlagsChanged        = events.New("FEATURE_LINKED_FLAGS_CHANGED", "com.kaiten.feature.v1.linked_flags_changed")
+	FeatureLinkedEntitlementsChanged = events.New("FEATURE_LINKED_ENTITLEMENTS_CHANGED", "com.kaiten.feature.v1.linked_entitlements_changed")
+	FeatureDeleted                   = events.New("FEATURE_DELETED", "com.kaiten.feature.v1.deleted")
 )

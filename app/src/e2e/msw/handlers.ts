@@ -160,6 +160,19 @@ export function createMockHandlers(
   if (featureCatalog && releaseManagement) {
     featureCatalog.linkReleases(() => releaseManagement.listReleases());
   }
+  // The flags and the entitlements a Feature is linked to are the organization's: when the page
+  // serves them too, a flag renamed there is the one a link shows, and one it deleted ends its
+  // link (below, where their handlers are made). AI usage is the capability the page declares.
+  if (featureCatalog && featureFlags) {
+    featureCatalog.linkFlags(() => featureFlags.listFeatureFlags());
+  }
+  if (featureCatalog && entitlements) {
+    featureCatalog.linkEntitlements(() => entitlements.listEntitlements());
+  }
+  if (featureCatalog && effectiveConfig.aiCapability) {
+    const capability = effectiveConfig.aiCapability;
+    featureCatalog.linkAiPolicy(() => capability.enabled);
+  }
   // The preview of a license invoice names add-ons, instances and vouchers, which are
   // billing's and the instances': it reads them from the slots this page serves.
   if (licenses && (billing || instances)) {
@@ -261,8 +274,18 @@ export function createMockHandlers(
       : []),
     ...(dashboard ? dashboardHandlers(dashboard) : []),
     ...(entitlements
-      ? entitlementHandlers(entitlements, () =>
-          persist('entitlements', entitlements.serializeForMsw()),
+      ? entitlementHandlers(
+          entitlements,
+          () => persist('entitlements', entitlements.serializeForMsw()),
+          {
+            // The links the Features had to it end with it.
+            onDeleted: featureCatalog
+              ? (entitlement) => {
+                  featureCatalog.entitlementDeleted(entitlement);
+                  persist('featureCatalog', featureCatalog.serializeForMsw());
+                }
+              : undefined,
+          },
         )
       : []),
     ...(featureCatalog
@@ -271,8 +294,18 @@ export function createMockHandlers(
         )
       : []),
     ...(featureFlags
-      ? featureFlagHandlers(featureFlags, () =>
-          persist('featureFlags', featureFlags.serializeForMsw()),
+      ? featureFlagHandlers(
+          featureFlags,
+          () => persist('featureFlags', featureFlags.serializeForMsw()),
+          {
+            // The link a Feature had to it ends with it.
+            onDeleted: featureCatalog
+              ? (flag) => {
+                  featureCatalog.flagDeleted(flag);
+                  persist('featureCatalog', featureCatalog.serializeForMsw());
+                }
+              : undefined,
+          },
         )
       : []),
     // The betas' flags are answered in the same bulk evaluation as the others,

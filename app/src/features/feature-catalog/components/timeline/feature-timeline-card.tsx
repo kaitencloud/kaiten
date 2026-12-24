@@ -8,9 +8,10 @@ import {
   PagedListSkeleton,
 } from '@/domains/billing';
 import { DetailCard } from '@/functionals/detail-card';
+import { useKeepFocus } from '@/hooks/use-keep-focus';
 import { dataModelIcons } from '@/lib/data-model-icons';
-import { useKeepFocus } from '../../hooks/use-keep-focus';
 import { useMoreEntriesAnnouncement } from '../../hooks/use-more-entries-announcement';
+import { useOrganizationFlags } from '../../hooks/use-organization-flags';
 import { featureHistoryQueryOptions } from '../../queries';
 import { FeatureTimeline } from './feature-timeline';
 import { TimelineProblem, TimelineProblemAlert } from './timeline-problems';
@@ -20,7 +21,7 @@ type FeatureTimelineCardProps = {
 };
 
 /**
- * The history of a Feature in a card of its page: each change of stage and of target, newest
+ * The history of a Feature in a card of its page: each change of stage, of target and of links, newest
  * first, a page at a time. The card reads its own feed, so a refusal of it leaves the rest of
  * the page as it is. It draws the four states of a feed: a skeleton while the first page is
  * on the way, the refusal with the API's words and a Retry, the empty state, and the entries
@@ -35,6 +36,8 @@ type FeatureTimelineCardProps = {
 export function FeatureTimelineCard({ featureSlug }: FeatureTimelineCardProps) {
   const { t } = useTranslation();
   const history = useInfiniteQuery(featureHistoryQueryOptions(featureSlug));
+  // A flag can be renamed, so the link of an entry to it takes the slug the flag has now.
+  const { flags } = useOrganizationFlags();
   const entries = history.data?.pages.flatMap((page) => page.items) ?? [];
   const announcement = useMoreEntriesAnnouncement(history.data?.pages ?? []);
   const keepFocus = useKeepFocus<HTMLDivElement>();
@@ -73,7 +76,7 @@ export function FeatureTimelineCard({ featureSlug }: FeatureTimelineCardProps) {
 
     return (
       <>
-        <FeatureTimeline entries={entries} />
+        <FeatureTimeline entries={entries} flags={flags} />
         <LoadMoreFooter
           loadMoreLabel={t('Pages.Features.Detail.Timeline.loadMore')}
           problem={<TimelineProblemAlert error={history.error} />}

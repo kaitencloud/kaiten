@@ -1,38 +1,6 @@
-import { TriangleAlert } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { RetryableProblem } from '@/domains/billing';
-import {
-  getErrorMessage,
-  isApiError,
-  isForbiddenError,
-  isProblem,
-  mapApiError,
-} from '@/lib/errors';
+import { ReadProblem, ReadProblemAlert } from '@/domains/feature-catalog';
 
-const textOf = (value: unknown) =>
-  typeof value === 'string' && value.trim() !== '' ? value : undefined;
-
-// A failed read throws an `ApiError` or, from a client that does not wrap it, the problem
-// document itself: both say what the API said.
-function useProblemText(error: unknown): string {
-  const { t } = useTranslation();
-
-  if (isApiError(error)) {
-    return getErrorMessage(mapApiError(error, t), t);
-  }
-  if (isProblem(error)) {
-    return (
-      textOf(error.detail) ?? textOf(error.title) ?? t('Errors.api.UNKNOWN')
-    );
-  }
-
-  return error instanceof Error ? error.message : t('Errors.api.UNKNOWN');
-}
-
-// Whether the session was refused, so that asking again gets the same answer.
-const isRefusal = (error: unknown) =>
-  isForbiddenError(error) || (isProblem(error) && error.status === 403);
+const TITLE_KEY = 'Pages.Features.Detail.Timeline.Problem.title';
 
 /**
  * Why the history could not be read, in the API's words and under a title that speaks of the
@@ -40,20 +8,7 @@ const isRefusal = (error: unknown) =>
  * page (`TimelineProblem`) and of a next one (the `problem` of `LoadMoreFooter`).
  */
 export function TimelineProblemAlert({ error }: { error: unknown }) {
-  const { t } = useTranslation();
-  const text = useProblemText(error);
-
-  return (
-    <Alert variant="destructive">
-      <TriangleAlert />
-      <AlertTitle>
-        {t('Pages.Features.Detail.Timeline.Problem.title')}
-      </AlertTitle>
-      <AlertDescription>
-        <p>{text}</p>
-      </AlertDescription>
-    </Alert>
-  );
+  return <ReadProblemAlert error={error} titleKey={TITLE_KEY} />;
 }
 
 type TimelineProblemProps = {
@@ -72,12 +27,11 @@ export function TimelineProblem({
   testId,
 }: TimelineProblemProps) {
   return (
-    <RetryableProblem
-      alert={<TimelineProblemAlert error={error} />}
-      data-testid={testId}
+    <ReadProblem
       error={error}
       onRetry={onRetry}
-      retryable={!isRefusal(error)}
+      testId={testId}
+      titleKey={TITLE_KEY}
     />
   );
 }

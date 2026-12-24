@@ -1,11 +1,20 @@
 import type {
   Feature,
+  FeatureEntitlementLink,
+  FeatureFlagLink,
   FeatureHistoryEntry,
   FeatureRelease,
   FeatureTarget,
   User,
 } from '@/api-client';
 import { TEST_USER } from './build-customer';
+import {
+  entitlementLinkOf,
+  type EntitlementLinkStep,
+  flagLinkOf,
+  type FlagLinkStep,
+  linksOfHistory,
+} from './build-feature-links';
 
 type Stage = NonNullable<Feature['stage']>;
 
@@ -86,11 +95,14 @@ export function buildFeature({
 /**
  * Build one entry of a Feature's history: a change of stage (`stage`, with the
  * stage it leaves, null on the entry that created the Feature, and the Release
- * it came with), a change of target (`target`, null on a side with none) or, for
- * a kind nothing records yet (CARRIED, FLAG_LINK, ENTITLEMENT_LINK), neither.
+ * it came with), a change of target (`target`, null on a side with none), a
+ * change of a link to a feature flag (`flagLink`) or to an entitlement
+ * (`entitlementLink`) or, for a kind nothing records yet (CARRIED), none of them.
  */
 export function buildFeatureHistoryEntry({
   by = TEST_USER,
+  entitlementLink,
+  flagLink,
   id,
   kind,
   note,
@@ -99,18 +111,30 @@ export function buildFeatureHistoryEntry({
   target,
 }: {
   by?: User;
+  entitlementLink?: FeatureHistoryEntry['entitlementLink'];
+  flagLink?: FeatureHistoryEntry['flagLink'];
   id: string;
-  /** Left out, it is STAGE with a `stage`, TARGET with a `target`. */
+  /** Left out, it is the kind of the member given: STAGE with a `stage`, TARGET with a `target`, FLAG_LINK with a `flagLink`, ENTITLEMENT_LINK with an `entitlementLink`. */
   kind?: FeatureHistoryEntry['kind'];
   note?: string;
   occurredAt?: string;
   stage?: { from: Stage | null; release?: FeatureRelease; to: Stage };
   target?: { from: FeatureTarget | null; to: FeatureTarget | null };
 }): FeatureHistoryEntry {
-  const entryKind = kind ?? (stage ? 'STAGE' : target ? 'TARGET' : undefined);
+  const entryKind =
+    kind ??
+    (stage
+      ? 'STAGE'
+      : target
+        ? 'TARGET'
+        : flagLink
+          ? 'FLAG_LINK'
+          : entitlementLink
+            ? 'ENTITLEMENT_LINK'
+            : undefined);
   if (entryKind === undefined) {
     throw new Error(
-      'buildFeatureHistoryEntry: an entry with neither a stage nor a target needs its kind',
+      'buildFeatureHistoryEntry: an entry with none of a stage, a target and a link needs its kind',
     );
   }
 
@@ -122,6 +146,8 @@ export function buildFeatureHistoryEntry({
     occurredAt,
     ...(stage ? { stage } : {}),
     ...(target ? { target } : {}),
+    ...(flagLink ? { flagLink } : {}),
+    ...(entitlementLink ? { entitlementLink } : {}),
   };
 }
 
@@ -130,6 +156,10 @@ export type FeatureRecordStep = {
   at: string;
   /** Who recorded it; the Feature's own author when left out. */
   by?: User;
+  /** The fact of a link to an entitlement: no stage, no target, and the Feature itself is left as it is. */
+  entitlementLink?: EntitlementLinkStep;
+  /** The fact of a link to a feature flag: no stage, no target, and the Feature itself is left as it is. */
+  flagLink?: FlagLinkStep;
   /** A kind nothing records yet, with no stage and no target. */
   kind?: FeatureHistoryEntry['kind'];
   note?: string;
@@ -143,7 +173,11 @@ export type FeatureRecordStep = {
 
 /** A Feature with its history, as a model takes them in its seed. */
 export type FeatureRecord = {
+  /** The links to entitlements the journal leaves, live and ended, in the order they were made. */
+  entitlementLinks: FeatureEntitlementLink[];
   feature: Feature;
+  /** The links to feature flags the journal leaves. */
+  flagLinks: FeatureFlagLink[];
   history: FeatureHistoryEntry[];
 };
 
@@ -177,6 +211,9 @@ export function buildFeatureRecord({
   const history = steps.map((step, index) =>
     buildFeatureHistoryEntry({
       by: step.by ?? by,
+      entitlementLink:
+        step.entitlementLink && entitlementLinkOf(step.entitlementLink),
+      flagLink: step.flagLink && flagLinkOf(step.flagLink),
       id: `${slug}-entry-${index + 1}`,
       kind: step.kind,
       note: step.note,
@@ -196,8 +233,30 @@ export function buildFeatureRecord({
     throw new Error(`buildFeatureRecord: ${slug} has no change of stage`);
   }
   const lastTarget = [...history].reverse().find((entry) => entry.target);
+  // A link leaves the Feature as it is: its `updatedAt` is that of the last thing that changed it.
+  const lastChange = [...history]
+    .reverse()
+    .find(
+      (entry) =>
+        entry.kind !== 'FLAG_LINK' && entry.kind !== 'ENTITLEMENT_LINK',
+    );
+  const types = {
+    entitlements: new Map(
+      steps.flatMap(({ entitlementLink: link }) =>
+        link?.entitlement.type
+          ? [[link.entitlement.slug, link.entitlement.type] as const]
+          : [],
+      ),
+    ),
+    flags: new Map(
+      steps.flatMap(({ flagLink: link }) =>
+        link?.flag.type ? [[link.flag.slug, link.flag.type] as const] : [],
+      ),
+    ),
+  };
 
   return {
+    ...linksOfHistory(slug, history, types),
     feature: buildFeature({
       createdAt: created.occurredAt,
       createdBy: created.by,
@@ -210,17 +269,42 @@ export function buildFeatureRecord({
       stageSince: lastMove.occurredAt,
       tags,
       target: lastTarget?.target?.to ?? undefined,
-      updatedAt: updatedAt ?? history.at(-1)?.occurredAt,
-      updatedBy: history.at(-1)?.by,
+      updatedAt: updatedAt ?? lastChange?.occurredAt,
+      updatedBy: lastChange?.by,
     }),
     history,
   };
 }
 
-/** The seed of a model from the Features told by their journals. */
+/**
+ * The seed of a model from the Features told by their journals. The links are there only when a
+ * Feature has some.
+ */
 export function featureSeedOf(records: readonly FeatureRecord[]) {
+  const linked = <Link>(links: (record: FeatureRecord) => Link[]) =>
+    records.filter((record) => links(record).length > 0);
+  const flagLinks = linked((record) => record.flagLinks);
+  const entitlementLinks = linked((record) => record.entitlementLinks);
+
   return {
+    ...(entitlementLinks.length > 0
+      ? {
+          entitlementLinks: Object.fromEntries(
+            entitlementLinks.map((record) => [
+              record.feature.slug,
+              record.entitlementLinks,
+            ]),
+          ),
+        }
+      : {}),
     features: records.map((record) => record.feature),
+    ...(flagLinks.length > 0
+      ? {
+          flagLinks: Object.fromEntries(
+            flagLinks.map((record) => [record.feature.slug, record.flagLinks]),
+          ),
+        }
+      : {}),
     history: Object.fromEntries(
       records.map((record) => [record.feature.slug, record.history]),
     ),

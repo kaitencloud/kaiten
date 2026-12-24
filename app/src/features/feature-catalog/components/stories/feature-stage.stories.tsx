@@ -9,7 +9,10 @@ import {
 } from '@/api-client/msw.gen';
 import { onePage } from '@/test-fixtures/storybook-handlers';
 import { StorybookRouter } from '@/test-fixtures/storybook-router';
-import { GA_WITHOUT_CARRIER } from '../../../../../e2e/app/_support/model/feature-catalog-rules';
+import {
+  archivedWithGrantedInstances,
+  GA_WITHOUT_CARRIER,
+} from '../../../../../e2e/app/_support/model/feature-catalog-rules';
 import { FeatureStageDialog } from '../stage/feature-stage-dialog';
 import { LIST_FEATURES } from './feature-story-data';
 
@@ -34,7 +37,8 @@ const RELEASES: Release[] = [
   release('v2.0.0-draft'),
 ];
 
-// The API accepts any move, and raises the warning of a move to GA that names no Release.
+// The API accepts any move, raises the warning of a move to GA that names no Release, and the one
+// of a move to ARCHIVED while Instances are granted an entitlement the Feature is linked to.
 const changeStage = handleChangeFeatureStage(async ({ request }) => {
   const body = (await request.json()) as {
     releaseSlug?: string;
@@ -43,10 +47,10 @@ const changeStage = handleChangeFeatureStage(async ({ request }) => {
 
   return HttpResponse.json({
     feature: { ...SSO, deletable: false, stage: body.stage },
-    warnings:
-      body.stage === 'GA' && !body.releaseSlug
-        ? [GA_WITHOUT_CARRIER]
-        : [],
+    warnings: [
+      ...(body.stage === 'GA' && !body.releaseSlug ? [GA_WITHOUT_CARRIER] : []),
+      ...(body.stage === 'ARCHIVED' ? [archivedWithGrantedInstances(3)] : []),
+    ],
   });
 });
 
@@ -201,6 +205,46 @@ export const ResultWithAWarning: Story = {
     await expect(
       within(root).queryByRole('group', { name: 'New stage' }),
     ).toBeNull();
+  },
+};
+
+// An archive while three Instances are granted what the Feature is linked to: the API says it, with
+// the number. The dialog tells the fact in the console's words, and the change stands.
+export const ResultWithAnArchiveWarning: Story = {
+  render: () => <DialogStory initialStage="ARCHIVED" />,
+  play: async () => {
+    const root = await dialog();
+
+    await userEvent.click(
+      await within(root).findByRole('button', { name: 'Change stage' }),
+    );
+
+    await within(root).findByRole('heading', {
+      name: 'Stage changed to Archived',
+    });
+    await seen(
+      within(within(root).getByRole('region', { name: 'Warnings' })).getByText(
+        '3 instances are still granted an entitlement this feature is linked to.',
+      ),
+    );
+  },
+};
+
+// A move to another stage raises no warning: the dialog closes and shows none.
+export const MoveWithNoWarning: Story = {
+  render: () => <DialogStory />,
+  play: async () => {
+    const root = await dialog();
+
+    await userEvent.click(choice(root, 'Alpha'));
+    await userEvent.click(
+      within(root).getByRole('button', { name: 'Change stage' }),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Change stage' })).toBeNull(),
+    );
+    await expect(screen.queryByRole('region', { name: 'Warnings' })).toBeNull();
   },
 };
 

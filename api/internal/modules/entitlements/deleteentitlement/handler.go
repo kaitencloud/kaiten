@@ -20,6 +20,14 @@ import (
 	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
 )
 
+// LinkEnder is what a deletion asks of the Features module: to end every link
+// a Feature has to the entitlement, in this transaction, before the entitlement
+// goes. Declared here rather than imported, so that this module names no other
+// module's storage.
+type LinkEnder interface {
+	EntitlementDeleted(ctx context.Context, entitlementID uuid.UUID) error
+}
+
 // Deps lists exactly what this handler needs, instead of the full
 // services.Container.
 type Deps struct {
@@ -27,6 +35,7 @@ type Deps struct {
 	UserProvider  currentuser.Provider
 	Uof           *uow.UnitOfWork
 	UsageReporter services.UsageReporter
+	Links         LinkEnder
 }
 
 type UseCase struct {
@@ -57,7 +66,19 @@ func (h *UseCase) Execute(ctx context.Context, slug string) error {
 		if err := licenseview.RequireOperationalLocked(ctx, h.deps.Uof.DBTX(ctx), h.deps.AIPolicy, user.OrganizationID, slug); err != nil {
 			return err
 		}
-		deletedEntitlement, err := h.repo.DeleteEntitlement(ctx, user.OrganizationID, slug)
+		locked, err := h.repo.LockEntitlement(ctx, user.OrganizationID, slug)
+		if err != nil {
+			return err
+		}
+		// After the entitlement's own lock and checks, before its DELETE: the
+		// Features linked to it are locked after it, the order every write of
+		// a link takes them in. A deletion refused below rolls the ended links
+		// back with everything else. A link is not a use of the entitlement:
+		// nothing here counts it.
+		if err := h.deps.Links.EntitlementDeleted(ctx, locked.ID); err != nil {
+			return err
+		}
+		deletedEntitlement, err := h.repo.DeleteEntitlement(ctx, user.OrganizationID, slug, locked.Sources)
 		if err != nil {
 			return err
 		}

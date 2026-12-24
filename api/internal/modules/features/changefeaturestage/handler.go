@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/outbox"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/catalogue"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/events"
@@ -72,14 +74,22 @@ func (u *UseCase) Execute(ctx context.Context, slug string, command *Command) (*
 			}
 			release = &found
 		}
-		namedBefore := false
+		facts := catalogue.StageFacts{NamesRelease: release != nil}
 		if command.Stage == schema.GA && release == nil {
-			namedBefore, err = q.FeatureNamedRelease(ctx, db.FeatureNamedReleaseParams{OrganizationID: user.OrganizationID, FeatureID: locked.ID})
+			facts.NamedBefore, err = q.FeatureNamedRelease(ctx, db.FeatureNamedReleaseParams{OrganizationID: user.OrganizationID, FeatureID: locked.ID})
 			if err != nil {
 				return err
 			}
 		}
-		warnings := catalogue.StageWarnings(command.Stage, release != nil, namedBefore)
+		// Only a move to ARCHIVED asks how many Instances are still granted
+		// what the Feature is linked to: no other move runs the count.
+		if command.Stage == schema.Archived {
+			facts.GrantedInstances, err = u.countGranted(ctx, q, user.OrganizationID, locked.ID)
+			if err != nil {
+				return err
+			}
+		}
+		warnings := catalogue.StageWarnings(command.Stage, facts)
 
 		at, err := catalogue.Now(ctx, q)
 		if err != nil {
@@ -117,6 +127,15 @@ func (u *UseCase) Execute(ctx context.Context, slug string, command *Command) (*
 		return nil, err
 	}
 	return result, nil
+}
+
+// countGranted is how many Instances are granted at least one entitlement the
+// Feature is live-linked to, as the module defines granted.
+func (u *UseCase) countGranted(ctx context.Context, q *db.Queries, organizationID, featureID uuid.UUID) (int, error) {
+	count, err := q.CountInstancesGrantedLinkedEntitlements(ctx, db.CountInstancesGrantedLinkedEntitlementsParams{
+		OrganizationID: organizationID, FeatureID: featureID,
+	})
+	return int(count), err
 }
 
 // releaseNotFound answers a Release the organization does not have, or no

@@ -25,9 +25,18 @@ const resolve = (to: string, params?: Record<string, string>) =>
     to,
   );
 
-// The query a link carries, when it carries one.
-const query = (search?: Record<string, string>) =>
-  search ? `?${new URLSearchParams(search).toString()}` : '';
+type Search =
+  | Record<string, string>
+  | ((previous: Record<string, string>) => Record<string, string>);
+
+// The query a link carries, when it carries one. A link that keeps the search of the address gives
+// a function, which is read here on an empty one.
+const query = (search?: Search) => {
+  const values = typeof search === 'function' ? search({}) : search;
+  const text = new URLSearchParams(values).toString();
+
+  return text ? `?${text}` : '';
+};
 
 /** What the screens asked the router to go to, which a test watches. */
 export const navigate = vi.fn();
@@ -46,7 +55,7 @@ export function createRouterModule() {
       ...props
     }: AnchorHTMLAttributes<HTMLAnchorElement> & {
       params?: Record<string, string>;
-      search?: Record<string, string>;
+      search?: Search;
       to: string;
     }) => (
       <a {...props} href={`${resolve(to, params)}${query(search)}`}>

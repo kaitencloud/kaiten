@@ -7,7 +7,25 @@ import {
   featureSeedOf,
   TEST_USER,
 } from '../_support/fixtures';
+import { EntitlementAppModel } from '../_support/model/entitlement-app-model';
 import { FeatureCatalogAppModel } from '../_support/model/feature-catalog-app-model';
+import { FeatureFlagAppModel } from '../_support/model/feature-flag-app-model';
+import {
+  GRANTED_INSTANCES,
+  LINKABLE_ENTITLEMENTS,
+  LINKABLE_FLAGS,
+  linkableEntitlementRecords,
+  linkableFlagRecords,
+  linkedFeatureRecords,
+} from './feature-catalog.links-world';
+import {
+  LONG_LINK_ENTITLEMENTS,
+  LONG_LINK_FLAGS,
+  longLinkEntitlementRecords,
+  longLinkFlagRecords,
+  longLinksFeatureRecords,
+  sevenLinkedFeatureRecords,
+} from './feature-catalog.links-long-world';
 import {
   defaultFeatureRecords,
   FEATURE_CATALOG_CLOCK,
@@ -32,6 +50,78 @@ export function createFeatureCatalogModel() {
   return new FeatureCatalogAppModel({
     ...world,
     ...featureSeedOf(defaultFeatureRecords()),
+  });
+}
+
+/**
+ * The Features of `createFeatureCatalogModel` and three more that are linked: one to five feature
+ * flags in each of the four roles and in none, one with a link of each kind that ended (unlinked,
+ * and the flag or the entitlement deleted) beside a live one, and one to three entitlements, two
+ * of which Instances are granted. The flags and the entitlements of the organization, linked or
+ * free, are those of `createLinkableFlagsModel` and `createLinkableEntitlementsModel`, and the
+ * model holds the same for a page that does not serve them. `feature-catalog.links-world.ts` says which is which.
+ */
+export function createFeatureLinksCatalogModel() {
+  return new FeatureCatalogAppModel({
+    ...world,
+    ...featureSeedOf([...defaultFeatureRecords(), ...linkedFeatureRecords()]),
+    entitlements: LINKABLE_ENTITLEMENTS,
+    flags: LINKABLE_FLAGS,
+    grantedInstances: Object.fromEntries(
+      Object.entries(GRANTED_INSTANCES).map(([slug, instances]) => [
+        slug,
+        [...instances],
+      ]),
+    ),
+  });
+}
+
+/** The feature flags of the organization the links of `createFeatureLinksCatalogModel` name, as the flags serve them. */
+export function createLinkableFlagsModel() {
+  return new FeatureFlagAppModel({ featureFlags: linkableFlagRecords() });
+}
+
+/** The entitlements of the organization the links name, as the entitlements serve them. */
+export function createLinkableEntitlementsModel() {
+  return new EntitlementAppModel({
+    entitlements: linkableEntitlementRecords(),
+  });
+}
+
+/**
+ * One Feature linked to two flags and two entitlements whose names no phone has room for, two of
+ * them in one word with no place to break, and a flag and an entitlement free to be linked with
+ * names as long. `createLongLinkedFlagsModel` and `createLongLinkedEntitlementsModel` serve the
+ * same flags and entitlements.
+ */
+export function createLongLinksFeatureCatalogModel() {
+  return new FeatureCatalogAppModel({
+    ...world,
+    ...featureSeedOf(longLinksFeatureRecords()),
+    entitlements: LONG_LINK_ENTITLEMENTS,
+    flags: LONG_LINK_FLAGS,
+  });
+}
+
+/** Seven Features granting the entitlement `seats`, which its page folds behind "Show 2 more features". */
+export function createSevenLinkedFeaturesCatalogModel() {
+  return new FeatureCatalogAppModel({
+    ...world,
+    ...featureSeedOf(sevenLinkedFeatureRecords()),
+    entitlements: LINKABLE_ENTITLEMENTS,
+    flags: LINKABLE_FLAGS,
+  });
+}
+
+/** The feature flags of `createLongLinksFeatureCatalogModel`, as the flags serve them. */
+export function createLongLinkedFlagsModel() {
+  return new FeatureFlagAppModel({ featureFlags: longLinkFlagRecords() });
+}
+
+/** The entitlements of `createLongLinksFeatureCatalogModel`, as the entitlements serve them. */
+export function createLongLinkedEntitlementsModel() {
+  return new EntitlementAppModel({
+    entitlements: longLinkEntitlementRecords(),
   });
 }
 

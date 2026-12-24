@@ -3,6 +3,7 @@ import type { FeatureHistoryEntry, FeatureTarget } from '@/api-client';
 import {
   ADA,
   aimedAt,
+  buildFeatureFlag,
   buildFeatureHistoryEntry,
   DELETED_RELEASE,
 } from '../../../../../e2e/app/_support/fixtures';
@@ -228,17 +229,254 @@ describe('toTimelineRow, for a change of target', () => {
   });
 });
 
-describe('toTimelineRow, for what the screen does not know', () => {
-  it.each(['FLAG_LINK', 'ENTITLEMENT_LINK', 'CARRIED'] as const)(
-    'reads %s, a kind the API lists and records later, as a row with its date and its author alone',
-    (kind) => {
-      expect(
-        toTimelineRow(
-          buildFeatureHistoryEntry({ by: ADA, id: 'entry-1', kind, occurredAt: AT }),
-        ),
-      ).toEqual({ by: ADA, id: 'entry-1', kind: 'other', occurredAt: AT });
+const flagEntry = (
+  action: NonNullable<FeatureHistoryEntry['flagLink']>['action'],
+  flag: { id?: null; name?: string; slug?: string } = {},
+  role: { from?: string | null; to?: string | null } = {},
+) =>
+  buildFeatureHistoryEntry({
+    by: ADA,
+    flagLink: {
+      action,
+      flag: { id: 'flag-1', name: 'New dashboard', slug: 'new-dashboard', ...flag },
+      fromRole: (role.from ?? null) as 'GATING' | null,
+      role: (role.to ?? null) as 'ROLLOUT' | null,
     },
-  );
+    id: 'entry-1',
+    occurredAt: AT,
+  });
+
+const entitlementEntry = (
+  action: string,
+  entitlement: { id?: null; name?: string; slug?: string } = {},
+) =>
+  buildFeatureHistoryEntry({
+    by: ADA,
+    entitlementLink: {
+      action: action as 'LINKED',
+      entitlement: { id: 'ent-1', name: 'Seats', slug: 'seats', ...entitlement },
+    },
+    id: 'entry-1',
+    occurredAt: AT,
+  });
+
+describe('toTimelineRow, for a change of a link', () => {
+  it.each([
+    ['LINKED', 'linked'],
+    ['UNLINKED', 'unlinked'],
+    ['DELETED', 'deleted'],
+    ['ROLE_CHANGED', 'roleChanged'],
+  ] as const)('reads %s on a feature flag as %s, with the name the entry kept', (action, change) => {
+    expect(toTimelineRow(flagEntry(action))).toEqual({
+      action: change,
+      by: ADA,
+      id: 'entry-1',
+      kind: 'flagLink',
+      name: 'New dashboard',
+      occurredAt: AT,
+      pageSlug: 'new-dashboard',
+    });
+  });
+
+  it.each([
+    ['LINKED', 'linked'],
+    ['UNLINKED', 'unlinked'],
+    ['DELETED', 'deleted'],
+  ] as const)('reads %s on an entitlement as %s, with the name the entry kept', (action, change) => {
+    expect(toTimelineRow(entitlementEntry(action))).toEqual({
+      action: change,
+      by: ADA,
+      id: 'entry-1',
+      kind: 'entitlementLink',
+      name: 'Seats',
+      occurredAt: AT,
+      pageSlug: 'seats',
+    });
+  });
+
+  describe('with the page of what was linked', () => {
+    // The flag as the organization has it now, under another slug than the one of the fact.
+    const renamed = [
+      buildFeatureFlag({ id: 'flag-1', name: 'Dashboard', slug: 'dashboard' }),
+    ];
+
+    it('takes the slug a flag has now, found by its id, and keeps the name of the fact', () => {
+      expect(toTimelineRow(flagEntry('LINKED'), renamed)).toMatchObject({
+        name: 'New dashboard',
+        pageSlug: 'dashboard',
+      });
+    });
+
+    it.each([
+      ['are not read', undefined],
+      ['do not hold it', []],
+    ])('takes the slug of the entry when the flags %s', (_how, flags) => {
+      expect(toTimelineRow(flagEntry('LINKED'), flags)).toMatchObject({
+        pageSlug: 'new-dashboard',
+      });
+    });
+
+    it('has no page for a flag that was deleted, whatever a flag of its slug is now', () => {
+      const flags = [
+        buildFeatureFlag({ name: 'Again', slug: 'new-dashboard' }),
+      ];
+
+      expect(
+        toTimelineRow(flagEntry('LINKED', { id: null }), flags),
+      ).toMatchObject({ pageSlug: null });
+    });
+
+    it('keeps the page of a flag on a change of role it cannot word', () => {
+      expect(
+        toTimelineRow(flagEntry('ROLE_CHANGED', {}, { to: 'CANARY' }), renamed),
+      ).toMatchObject({ action: 'changed', pageSlug: 'dashboard' });
+    });
+
+    it('takes the slug of the entry for an entitlement, and has no page once it was deleted', () => {
+      expect(toTimelineRow(entitlementEntry('UNLINKED'))).toMatchObject({
+        pageSlug: 'seats',
+      });
+      expect(
+        toTimelineRow(entitlementEntry('LINKED', { id: null })),
+      ).toMatchObject({ pageSlug: null });
+    });
+  });
+
+  describe('with the role of a feature flag', () => {
+    it('reads a flag linked without a role as it was, with no role on the row', () => {
+      const row = toTimelineRow(flagEntry('LINKED'));
+
+      expect(row).toMatchObject({ action: 'linked', name: 'New dashboard' });
+      expect(row).not.toHaveProperty('role');
+      expect(row).not.toHaveProperty('fromRole');
+    });
+
+    it('reads a flag linked with a role as linked, with that role', () => {
+      expect(toTimelineRow(flagEntry('LINKED', {}, { to: 'GATING' }))).toMatchObject({
+        action: 'linked',
+        role: 'GATING',
+      });
+    });
+
+    it.each(['GATING', 'ROLLOUT', 'AB_TEST', 'KILL_SWITCH'])(
+      'reads the role %s the way the card words it',
+      (role) => {
+        expect(toTimelineRow(flagEntry('LINKED', {}, { to: role }))).toMatchObject({ role });
+      },
+    );
+
+    it('reads a change from a role to another with both', () => {
+      const row = toTimelineRow(
+        flagEntry('ROLE_CHANGED', {}, { from: 'GATING', to: 'KILL_SWITCH' }),
+      );
+
+      expect(row).toMatchObject({
+        action: 'roleChanged',
+        fromRole: 'GATING',
+        role: 'KILL_SWITCH',
+      });
+    });
+
+    it('reads a change from none as a role and no role before', () => {
+      const row = toTimelineRow(flagEntry('ROLE_CHANGED', {}, { to: 'ROLLOUT' }));
+
+      expect(row).toMatchObject({ action: 'roleChanged', role: 'ROLLOUT' });
+      expect(row).not.toHaveProperty('fromRole');
+    });
+
+    it('reads a change to none as the role before and no role after', () => {
+      const row = toTimelineRow(flagEntry('ROLE_CHANGED', {}, { from: 'AB_TEST' }));
+
+      expect(row).toMatchObject({ action: 'roleChanged', fromRole: 'AB_TEST' });
+      expect(row).not.toHaveProperty('role');
+    });
+
+    it.each(['UNLINKED', 'DELETED'] as const)(
+      'reads %s with the role the link had, and without one when it had none',
+      (action) => {
+        expect(toTimelineRow(flagEntry(action, {}, { to: 'GATING' }))).toMatchObject({
+          action: action === 'UNLINKED' ? 'unlinked' : 'deleted',
+          role: 'GATING',
+        });
+        expect(toTimelineRow(flagEntry(action))).not.toHaveProperty('role');
+      },
+    );
+
+    it('keeps a role the API names that this build does not know off the row of a link made, ended or kept', () => {
+      for (const action of ['LINKED', 'UNLINKED', 'DELETED'] as const) {
+        const row = toTimelineRow(flagEntry(action, {}, { to: 'CANARY' }));
+
+        expect(row).toMatchObject({ name: 'New dashboard' });
+        expect(row).not.toHaveProperty('role');
+      }
+    });
+
+    it('reads a change from or to a role this build does not know as a change of the link', () => {
+      for (const roles of [{ from: 'CANARY', to: 'GATING' }, { from: 'GATING', to: 'CANARY' }]) {
+        const row = toTimelineRow(flagEntry('ROLE_CHANGED', {}, roles));
+
+        expect(row).toMatchObject({ action: 'changed', name: 'New dashboard' });
+        expect(row).not.toHaveProperty('role');
+        expect(row).not.toHaveProperty('fromRole');
+      }
+    });
+
+    it('does not read a role off an action that is not a change of role as a role before', () => {
+      expect(toTimelineRow(flagEntry('LINKED', {}, { from: 'GATING' }))).not.toHaveProperty(
+        'fromRole',
+      );
+    });
+
+    it('does not read a role from a name that is on the prototype of an object', () => {
+      expect(toTimelineRow(flagEntry('LINKED', {}, { to: 'toString' }))).not.toHaveProperty(
+        'role',
+      );
+    });
+
+    it('carries no role on an entitlement', () => {
+      expect(toTimelineRow(entitlementEntry('LINKED'))).not.toHaveProperty('role');
+    });
+  });
+
+  it('reads a flag deleted while linked by the name it had, though its id is gone', () => {
+    const entry = flagEntry('DELETED');
+    entry.flagLink = { ...entry.flagLink!, flag: { ...entry.flagLink!.flag, id: null } };
+
+    expect(toTimelineRow(entry)).toMatchObject({ action: 'deleted', name: 'New dashboard' });
+  });
+
+  it('reads an action this build does not know as a change, and a role change of an entitlement too', () => {
+    expect(toTimelineRow(flagEntry('PAUSED' as never))).toMatchObject({ action: 'changed' });
+    expect(toTimelineRow(entitlementEntry('ROLE_CHANGED'))).toMatchObject({ action: 'changed' });
+    expect(toTimelineRow(entitlementEntry('toString'))).toMatchObject({ action: 'changed' });
+  });
+
+  it('falls back to the slug when the entry holds no name', () => {
+    expect(toTimelineRow(flagEntry('LINKED', { name: '  ' }))).toMatchObject({
+      name: 'new-dashboard',
+    });
+    expect(toTimelineRow(entitlementEntry('LINKED', { name: '' }))).toMatchObject({
+      name: 'seats',
+    });
+  });
+
+  it('reads an entry of a link kind that holds no link as a row with its date and its author alone', () => {
+    for (const kind of ['FLAG_LINK', 'ENTITLEMENT_LINK'] as const) {
+      expect(
+        toTimelineRow(buildFeatureHistoryEntry({ by: ADA, id: 'entry-1', kind, occurredAt: AT })),
+      ).toEqual({ by: ADA, id: 'entry-1', kind: 'other', occurredAt: AT });
+    }
+  });
+});
+
+describe('toTimelineRow, for what the screen does not know', () => {
+  it('reads CARRIED, a kind the API lists and records later, as a row with its date and its author alone', () => {
+    expect(
+      toTimelineRow(
+        buildFeatureHistoryEntry({ by: ADA, id: 'entry-1', kind: 'CARRIED', occurredAt: AT }),
+      ),
+    ).toEqual({ by: ADA, id: 'entry-1', kind: 'other', occurredAt: AT });
+  });
 
   it('reads a kind this build has never heard of the same way', () => {
     const entry = {

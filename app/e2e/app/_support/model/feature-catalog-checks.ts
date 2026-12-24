@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import type {
   ErrorDetail,
+  FeatureFlagLinkChange,
   FeatureStageChange,
   FeatureWritable,
 } from '@/api-client';
 import {
+  zFeatureFlagLinkChange,
   zFeatureStageChange,
   zFeatureWritable,
   zUser,
@@ -122,6 +124,7 @@ const FEATURE_MEMBERS = new Set([
 ]);
 const TARGET_MEMBERS = new Set(['period', 'stage']);
 const STAGE_CHANGE_MEMBERS = new Set(['note', 'releaseSlug', 'stage']);
+const FLAG_LINK_MEMBERS = new Set(['role']);
 
 const dateTime = z.iso.datetime({ offset: true });
 
@@ -215,6 +218,34 @@ export function checkStageChangeBody(body: unknown): FeatureStageChange {
     details,
     details.some((detail) => detail.location === 'body.note')
       ? 'ChangeFeatureStage.InvalidNote'
+      : 'UNPROCESSABLE',
+  );
+}
+
+/**
+ * The body of a link to a feature flag, which may be left out or empty: the
+ * link then has no role. A refusal at the role is answered with the code of the
+ * operation, `LinkFeatureToFlag.InvalidRole`, whatever it is that is wrong with
+ * it, and keeps its details.
+ */
+export function checkFlagLinkBody(body: unknown): FeatureFlagLinkChange {
+  if (body === undefined) {
+    return {};
+  }
+  const input = withoutNulls(body, ['role']);
+  const parsed = zFeatureFlagLinkChange.safeParse(input);
+  const details = [
+    ...(parsed.success ? [] : detailsOf(parsed.error, input, 'body')),
+    ...unexpectedMembers(input, FLAG_LINK_MEMBERS, 'body'),
+  ];
+  if (details.length === 0) {
+    return input as FeatureFlagLinkChange;
+  }
+
+  return refuse(
+    details,
+    details.some((detail) => detail.location === 'body.role')
+      ? 'LinkFeatureToFlag.InvalidRole'
       : 'UNPROCESSABLE',
   );
 }

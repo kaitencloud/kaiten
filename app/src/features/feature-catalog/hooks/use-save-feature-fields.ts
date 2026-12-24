@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import type { Feature, FeatureWritable } from '@/api-client';
-import { invalidateFeatureQueries, saveFeatureOnFresh } from '../queries';
+import { invalidateFeatureQueries } from '@/domains/feature-catalog';
+import { saveFeatureOnFresh } from '../queries';
 import { featureToUpdateBody } from '../schemas';
 
 /** What a field of the page changes: a member of the update, or its absence (`undefined`). */

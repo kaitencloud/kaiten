@@ -78,6 +78,7 @@ import { Route as CustomersNewIndexRouteImport } from './routes/customers/new/in
 import { Route as FeatureFlagsFeatureFlagSlugIndexRouteImport } from './routes/feature-flags/$featureFlagSlug/index'
 import { Route as FeatureFlagsFeatureFlagSlugAuditTrailRouteImport } from './routes/feature-flags/$featureFlagSlug/audit-trail'
 import { Route as FeatureFlagsFeatureFlagSlugEvaluationRouteImport } from './routes/feature-flags/$featureFlagSlug/evaluation'
+import { Route as FeatureFlagsFeatureFlagSlugLinkFeatureRouteImport } from './routes/feature-flags/$featureFlagSlug/link-feature'
 import { Route as FeatureFlagsFeatureFlagSlugTargetingRouteImport } from './routes/feature-flags/$featureFlagSlug/targeting'
 import { Route as FeatureFlagsFeatureFlagSlugVariantsRouteImport } from './routes/feature-flags/$featureFlagSlug/variants'
 import { Route as FeatureFlagsNewIndexRouteImport } from './routes/feature-flags/new/index'
@@ -105,9 +106,13 @@ import { Route as CatalogEntitlementsEntitlementSlugIndexRouteImport } from './r
 import { Route as CatalogEntitlementsEntitlementSlugCalculationRouteImport } from './routes/catalog/entitlements/$entitlementSlug/calculation'
 import { Route as CatalogEntitlementsEntitlementSlugCustomersRouteImport } from './routes/catalog/entitlements/$entitlementSlug/customers'
 import { Route as CatalogEntitlementsEntitlementSlugLicensesRouteImport } from './routes/catalog/entitlements/$entitlementSlug/licenses'
+import { Route as CatalogEntitlementsEntitlementSlugLinkFeatureRouteImport } from './routes/catalog/entitlements/$entitlementSlug/link-feature'
 import { Route as CatalogEntitlementsEntitlementSlugPricingRouteImport } from './routes/catalog/entitlements/$entitlementSlug/pricing'
 import { Route as CatalogEntitlementsEntitlementSlugUsageRouteImport } from './routes/catalog/entitlements/$entitlementSlug/usage'
 import { Route as CatalogEntitlementsNewIndexRouteImport } from './routes/catalog/entitlements/new/index'
+import { Route as CatalogFeaturesFeatureSlugIndexRouteImport } from './routes/catalog/features/$featureSlug/index'
+import { Route as CatalogFeaturesFeatureSlugLinkEntitlementRouteImport } from './routes/catalog/features/$featureSlug/link-entitlement'
+import { Route as CatalogFeaturesFeatureSlugLinkFlagRouteImport } from './routes/catalog/features/$featureSlug/link-flag'
 import { Route as CatalogFeaturesNewIndexRouteImport } from './routes/catalog/features/new/index'
 import { Route as CatalogLicensesLicenseSlugIndexRouteImport } from './routes/catalog/licenses/$licenseSlug/index'
 import { Route as CatalogLicensesLicenseSlugPricesRouteImport } from './routes/catalog/licenses/$licenseSlug/prices'
@@ -523,6 +528,12 @@ const FeatureFlagsFeatureFlagSlugEvaluationRoute =
     path: '/evaluation',
     getParentRoute: () => FeatureFlagsFeatureFlagSlugRouteRoute,
   } as any)
+const FeatureFlagsFeatureFlagSlugLinkFeatureRoute =
+  FeatureFlagsFeatureFlagSlugLinkFeatureRouteImport.update({
+    id: '/link-feature',
+    path: '/link-feature',
+    getParentRoute: () => FeatureFlagsFeatureFlagSlugRouteRoute,
+  } as any)
 const FeatureFlagsFeatureFlagSlugTargetingRoute =
   FeatureFlagsFeatureFlagSlugTargetingRouteImport.update({
     id: '/targeting',
@@ -679,6 +690,12 @@ const CatalogEntitlementsEntitlementSlugLicensesRoute =
     path: '/licenses',
     getParentRoute: () => CatalogEntitlementsEntitlementSlugRouteRoute,
   } as any)
+const CatalogEntitlementsEntitlementSlugLinkFeatureRoute =
+  CatalogEntitlementsEntitlementSlugLinkFeatureRouteImport.update({
+    id: '/link-feature',
+    path: '/link-feature',
+    getParentRoute: () => CatalogEntitlementsEntitlementSlugRouteRoute,
+  } as any)
 const CatalogEntitlementsEntitlementSlugPricingRoute =
   CatalogEntitlementsEntitlementSlugPricingRouteImport.update({
     id: '/pricing',
@@ -696,6 +713,24 @@ const CatalogEntitlementsNewIndexRoute =
     id: '/new/',
     path: '/new/',
     getParentRoute: () => CatalogEntitlementsRouteRoute,
+  } as any)
+const CatalogFeaturesFeatureSlugIndexRoute =
+  CatalogFeaturesFeatureSlugIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => CatalogFeaturesFeatureSlugRouteRoute,
+  } as any)
+const CatalogFeaturesFeatureSlugLinkEntitlementRoute =
+  CatalogFeaturesFeatureSlugLinkEntitlementRouteImport.update({
+    id: '/link-entitlement',
+    path: '/link-entitlement',
+    getParentRoute: () => CatalogFeaturesFeatureSlugRouteRoute,
+  } as any)
+const CatalogFeaturesFeatureSlugLinkFlagRoute =
+  CatalogFeaturesFeatureSlugLinkFlagRouteImport.update({
+    id: '/link-flag',
+    path: '/link-flag',
+    getParentRoute: () => CatalogFeaturesFeatureSlugRouteRoute,
   } as any)
 const CatalogFeaturesNewIndexRoute = CatalogFeaturesNewIndexRouteImport.update({
   id: '/catalog/features/new/',
@@ -1015,7 +1050,7 @@ export interface FileRoutesByFullPath {
   '/settings/': typeof SettingsIndexRoute
   '/catalog/addons/$addonSlug': typeof CatalogAddonsAddonSlugRouteRouteWithChildren
   '/catalog/entitlements/$entitlementSlug': typeof CatalogEntitlementsEntitlementSlugRouteRouteWithChildren
-  '/catalog/features/$featureSlug': typeof CatalogFeaturesFeatureSlugRouteRoute
+  '/catalog/features/$featureSlug': typeof CatalogFeaturesFeatureSlugRouteRouteWithChildren
   '/catalog/licenses/$licenseSlug': typeof CatalogLicensesLicenseSlugRouteRouteWithChildren
   '/catalog/vouchers/$voucherId': typeof CatalogVouchersVoucherIdRouteRouteWithChildren
   '/customers/instances/$instanceSlug': typeof CustomersInstancesInstanceSlugRouteRouteWithChildren
@@ -1028,6 +1063,7 @@ export interface FileRoutesByFullPath {
   '/customers/$customerSlug/overview': typeof CustomersCustomerSlugOverviewRoute
   '/feature-flags/$featureFlagSlug/audit-trail': typeof FeatureFlagsFeatureFlagSlugAuditTrailRoute
   '/feature-flags/$featureFlagSlug/evaluation': typeof FeatureFlagsFeatureFlagSlugEvaluationRoute
+  '/feature-flags/$featureFlagSlug/link-feature': typeof FeatureFlagsFeatureFlagSlugLinkFeatureRoute
   '/feature-flags/$featureFlagSlug/targeting': typeof FeatureFlagsFeatureFlagSlugTargetingRoute
   '/feature-flags/$featureFlagSlug/variants': typeof FeatureFlagsFeatureFlagSlugVariantsRoute
   '/integrations/connectors/$connectorId': typeof IntegrationsConnectorsConnectorIdRoute
@@ -1066,8 +1102,11 @@ export interface FileRoutesByFullPath {
   '/catalog/entitlements/$entitlementSlug/calculation': typeof CatalogEntitlementsEntitlementSlugCalculationRoute
   '/catalog/entitlements/$entitlementSlug/customers': typeof CatalogEntitlementsEntitlementSlugCustomersRoute
   '/catalog/entitlements/$entitlementSlug/licenses': typeof CatalogEntitlementsEntitlementSlugLicensesRoute
+  '/catalog/entitlements/$entitlementSlug/link-feature': typeof CatalogEntitlementsEntitlementSlugLinkFeatureRoute
   '/catalog/entitlements/$entitlementSlug/pricing': typeof CatalogEntitlementsEntitlementSlugPricingRoute
   '/catalog/entitlements/$entitlementSlug/usage': typeof CatalogEntitlementsEntitlementSlugUsageRoute
+  '/catalog/features/$featureSlug/link-entitlement': typeof CatalogFeaturesFeatureSlugLinkEntitlementRoute
+  '/catalog/features/$featureSlug/link-flag': typeof CatalogFeaturesFeatureSlugLinkFlagRoute
   '/catalog/licenses/$licenseSlug/prices': typeof CatalogLicensesLicenseSlugPricesRoute
   '/catalog/models/$modelSlug/edit': typeof CatalogModelsModelSlugEditRoute
   '/catalog/models/$modelSlug/source': typeof CatalogModelsModelSlugSourceRoute
@@ -1086,6 +1125,7 @@ export interface FileRoutesByFullPath {
   '/catalog/addons/new/': typeof CatalogAddonsNewIndexRoute
   '/catalog/entitlements/$entitlementSlug/': typeof CatalogEntitlementsEntitlementSlugIndexRoute
   '/catalog/entitlements/new/': typeof CatalogEntitlementsNewIndexRoute
+  '/catalog/features/$featureSlug/': typeof CatalogFeaturesFeatureSlugIndexRoute
   '/catalog/features/new/': typeof CatalogFeaturesNewIndexRoute
   '/catalog/licenses/$licenseSlug/': typeof CatalogLicensesLicenseSlugIndexRoute
   '/catalog/licenses/new/': typeof CatalogLicensesNewIndexRoute
@@ -1141,7 +1181,6 @@ export interface FileRoutesByTo {
   '/notifications': typeof NotificationsIndexRoute
   '/releases': typeof ReleasesIndexRoute
   '/settings': typeof SettingsIndexRoute
-  '/catalog/features/$featureSlug': typeof CatalogFeaturesFeatureSlugRouteRoute
   '/ai/models/import': typeof AiModelsImportRoute
   '/ai/models/new': typeof AiModelsNewRoute
   '/catalog/models/import': typeof CatalogModelsImportRoute
@@ -1150,6 +1189,7 @@ export interface FileRoutesByTo {
   '/customers/$customerSlug/overview': typeof CustomersCustomerSlugOverviewRoute
   '/feature-flags/$featureFlagSlug/audit-trail': typeof FeatureFlagsFeatureFlagSlugAuditTrailRoute
   '/feature-flags/$featureFlagSlug/evaluation': typeof FeatureFlagsFeatureFlagSlugEvaluationRoute
+  '/feature-flags/$featureFlagSlug/link-feature': typeof FeatureFlagsFeatureFlagSlugLinkFeatureRoute
   '/feature-flags/$featureFlagSlug/targeting': typeof FeatureFlagsFeatureFlagSlugTargetingRoute
   '/feature-flags/$featureFlagSlug/variants': typeof FeatureFlagsFeatureFlagSlugVariantsRoute
   '/integrations/connectors/$connectorId': typeof IntegrationsConnectorsConnectorIdRoute
@@ -1187,8 +1227,11 @@ export interface FileRoutesByTo {
   '/catalog/entitlements/$entitlementSlug/calculation': typeof CatalogEntitlementsEntitlementSlugCalculationRoute
   '/catalog/entitlements/$entitlementSlug/customers': typeof CatalogEntitlementsEntitlementSlugCustomersRoute
   '/catalog/entitlements/$entitlementSlug/licenses': typeof CatalogEntitlementsEntitlementSlugLicensesRoute
+  '/catalog/entitlements/$entitlementSlug/link-feature': typeof CatalogEntitlementsEntitlementSlugLinkFeatureRoute
   '/catalog/entitlements/$entitlementSlug/pricing': typeof CatalogEntitlementsEntitlementSlugPricingRoute
   '/catalog/entitlements/$entitlementSlug/usage': typeof CatalogEntitlementsEntitlementSlugUsageRoute
+  '/catalog/features/$featureSlug/link-entitlement': typeof CatalogFeaturesFeatureSlugLinkEntitlementRoute
+  '/catalog/features/$featureSlug/link-flag': typeof CatalogFeaturesFeatureSlugLinkFlagRoute
   '/catalog/licenses/$licenseSlug/prices': typeof CatalogLicensesLicenseSlugPricesRoute
   '/catalog/models/$modelSlug/edit': typeof CatalogModelsModelSlugEditRoute
   '/catalog/models/$modelSlug/source': typeof CatalogModelsModelSlugSourceRoute
@@ -1207,6 +1250,7 @@ export interface FileRoutesByTo {
   '/catalog/addons/new': typeof CatalogAddonsNewIndexRoute
   '/catalog/entitlements/$entitlementSlug': typeof CatalogEntitlementsEntitlementSlugIndexRoute
   '/catalog/entitlements/new': typeof CatalogEntitlementsNewIndexRoute
+  '/catalog/features/$featureSlug': typeof CatalogFeaturesFeatureSlugIndexRoute
   '/catalog/features/new': typeof CatalogFeaturesNewIndexRoute
   '/catalog/licenses/$licenseSlug': typeof CatalogLicensesLicenseSlugIndexRoute
   '/catalog/licenses/new': typeof CatalogLicensesNewIndexRoute
@@ -1283,7 +1327,7 @@ export interface FileRoutesById {
   '/settings/': typeof SettingsIndexRoute
   '/catalog/addons/$addonSlug': typeof CatalogAddonsAddonSlugRouteRouteWithChildren
   '/catalog/entitlements/$entitlementSlug': typeof CatalogEntitlementsEntitlementSlugRouteRouteWithChildren
-  '/catalog/features/$featureSlug': typeof CatalogFeaturesFeatureSlugRouteRoute
+  '/catalog/features/$featureSlug': typeof CatalogFeaturesFeatureSlugRouteRouteWithChildren
   '/catalog/licenses/$licenseSlug': typeof CatalogLicensesLicenseSlugRouteRouteWithChildren
   '/catalog/vouchers/$voucherId': typeof CatalogVouchersVoucherIdRouteRouteWithChildren
   '/customers/instances/$instanceSlug': typeof CustomersInstancesInstanceSlugRouteRouteWithChildren
@@ -1296,6 +1340,7 @@ export interface FileRoutesById {
   '/customers/$customerSlug/overview': typeof CustomersCustomerSlugOverviewRoute
   '/feature-flags/$featureFlagSlug/audit-trail': typeof FeatureFlagsFeatureFlagSlugAuditTrailRoute
   '/feature-flags/$featureFlagSlug/evaluation': typeof FeatureFlagsFeatureFlagSlugEvaluationRoute
+  '/feature-flags/$featureFlagSlug/link-feature': typeof FeatureFlagsFeatureFlagSlugLinkFeatureRoute
   '/feature-flags/$featureFlagSlug/targeting': typeof FeatureFlagsFeatureFlagSlugTargetingRoute
   '/feature-flags/$featureFlagSlug/variants': typeof FeatureFlagsFeatureFlagSlugVariantsRoute
   '/integrations/connectors/$connectorId': typeof IntegrationsConnectorsConnectorIdRoute
@@ -1334,8 +1379,11 @@ export interface FileRoutesById {
   '/catalog/entitlements/$entitlementSlug/calculation': typeof CatalogEntitlementsEntitlementSlugCalculationRoute
   '/catalog/entitlements/$entitlementSlug/customers': typeof CatalogEntitlementsEntitlementSlugCustomersRoute
   '/catalog/entitlements/$entitlementSlug/licenses': typeof CatalogEntitlementsEntitlementSlugLicensesRoute
+  '/catalog/entitlements/$entitlementSlug/link-feature': typeof CatalogEntitlementsEntitlementSlugLinkFeatureRoute
   '/catalog/entitlements/$entitlementSlug/pricing': typeof CatalogEntitlementsEntitlementSlugPricingRoute
   '/catalog/entitlements/$entitlementSlug/usage': typeof CatalogEntitlementsEntitlementSlugUsageRoute
+  '/catalog/features/$featureSlug/link-entitlement': typeof CatalogFeaturesFeatureSlugLinkEntitlementRoute
+  '/catalog/features/$featureSlug/link-flag': typeof CatalogFeaturesFeatureSlugLinkFlagRoute
   '/catalog/licenses/$licenseSlug/prices': typeof CatalogLicensesLicenseSlugPricesRoute
   '/catalog/models/$modelSlug/edit': typeof CatalogModelsModelSlugEditRoute
   '/catalog/models/$modelSlug/source': typeof CatalogModelsModelSlugSourceRoute
@@ -1354,6 +1402,7 @@ export interface FileRoutesById {
   '/catalog/addons/new/': typeof CatalogAddonsNewIndexRoute
   '/catalog/entitlements/$entitlementSlug/': typeof CatalogEntitlementsEntitlementSlugIndexRoute
   '/catalog/entitlements/new/': typeof CatalogEntitlementsNewIndexRoute
+  '/catalog/features/$featureSlug/': typeof CatalogFeaturesFeatureSlugIndexRoute
   '/catalog/features/new/': typeof CatalogFeaturesNewIndexRoute
   '/catalog/licenses/$licenseSlug/': typeof CatalogLicensesLicenseSlugIndexRoute
   '/catalog/licenses/new/': typeof CatalogLicensesNewIndexRoute
@@ -1444,6 +1493,7 @@ export interface FileRouteTypes {
     | '/customers/$customerSlug/overview'
     | '/feature-flags/$featureFlagSlug/audit-trail'
     | '/feature-flags/$featureFlagSlug/evaluation'
+    | '/feature-flags/$featureFlagSlug/link-feature'
     | '/feature-flags/$featureFlagSlug/targeting'
     | '/feature-flags/$featureFlagSlug/variants'
     | '/integrations/connectors/$connectorId'
@@ -1482,8 +1532,11 @@ export interface FileRouteTypes {
     | '/catalog/entitlements/$entitlementSlug/calculation'
     | '/catalog/entitlements/$entitlementSlug/customers'
     | '/catalog/entitlements/$entitlementSlug/licenses'
+    | '/catalog/entitlements/$entitlementSlug/link-feature'
     | '/catalog/entitlements/$entitlementSlug/pricing'
     | '/catalog/entitlements/$entitlementSlug/usage'
+    | '/catalog/features/$featureSlug/link-entitlement'
+    | '/catalog/features/$featureSlug/link-flag'
     | '/catalog/licenses/$licenseSlug/prices'
     | '/catalog/models/$modelSlug/edit'
     | '/catalog/models/$modelSlug/source'
@@ -1502,6 +1555,7 @@ export interface FileRouteTypes {
     | '/catalog/addons/new/'
     | '/catalog/entitlements/$entitlementSlug/'
     | '/catalog/entitlements/new/'
+    | '/catalog/features/$featureSlug/'
     | '/catalog/features/new/'
     | '/catalog/licenses/$licenseSlug/'
     | '/catalog/licenses/new/'
@@ -1557,7 +1611,6 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/releases'
     | '/settings'
-    | '/catalog/features/$featureSlug'
     | '/ai/models/import'
     | '/ai/models/new'
     | '/catalog/models/import'
@@ -1566,6 +1619,7 @@ export interface FileRouteTypes {
     | '/customers/$customerSlug/overview'
     | '/feature-flags/$featureFlagSlug/audit-trail'
     | '/feature-flags/$featureFlagSlug/evaluation'
+    | '/feature-flags/$featureFlagSlug/link-feature'
     | '/feature-flags/$featureFlagSlug/targeting'
     | '/feature-flags/$featureFlagSlug/variants'
     | '/integrations/connectors/$connectorId'
@@ -1603,8 +1657,11 @@ export interface FileRouteTypes {
     | '/catalog/entitlements/$entitlementSlug/calculation'
     | '/catalog/entitlements/$entitlementSlug/customers'
     | '/catalog/entitlements/$entitlementSlug/licenses'
+    | '/catalog/entitlements/$entitlementSlug/link-feature'
     | '/catalog/entitlements/$entitlementSlug/pricing'
     | '/catalog/entitlements/$entitlementSlug/usage'
+    | '/catalog/features/$featureSlug/link-entitlement'
+    | '/catalog/features/$featureSlug/link-flag'
     | '/catalog/licenses/$licenseSlug/prices'
     | '/catalog/models/$modelSlug/edit'
     | '/catalog/models/$modelSlug/source'
@@ -1623,6 +1680,7 @@ export interface FileRouteTypes {
     | '/catalog/addons/new'
     | '/catalog/entitlements/$entitlementSlug'
     | '/catalog/entitlements/new'
+    | '/catalog/features/$featureSlug'
     | '/catalog/features/new'
     | '/catalog/licenses/$licenseSlug'
     | '/catalog/licenses/new'
@@ -1711,6 +1769,7 @@ export interface FileRouteTypes {
     | '/customers/$customerSlug/overview'
     | '/feature-flags/$featureFlagSlug/audit-trail'
     | '/feature-flags/$featureFlagSlug/evaluation'
+    | '/feature-flags/$featureFlagSlug/link-feature'
     | '/feature-flags/$featureFlagSlug/targeting'
     | '/feature-flags/$featureFlagSlug/variants'
     | '/integrations/connectors/$connectorId'
@@ -1749,8 +1808,11 @@ export interface FileRouteTypes {
     | '/catalog/entitlements/$entitlementSlug/calculation'
     | '/catalog/entitlements/$entitlementSlug/customers'
     | '/catalog/entitlements/$entitlementSlug/licenses'
+    | '/catalog/entitlements/$entitlementSlug/link-feature'
     | '/catalog/entitlements/$entitlementSlug/pricing'
     | '/catalog/entitlements/$entitlementSlug/usage'
+    | '/catalog/features/$featureSlug/link-entitlement'
+    | '/catalog/features/$featureSlug/link-flag'
     | '/catalog/licenses/$licenseSlug/prices'
     | '/catalog/models/$modelSlug/edit'
     | '/catalog/models/$modelSlug/source'
@@ -1769,6 +1831,7 @@ export interface FileRouteTypes {
     | '/catalog/addons/new/'
     | '/catalog/entitlements/$entitlementSlug/'
     | '/catalog/entitlements/new/'
+    | '/catalog/features/$featureSlug/'
     | '/catalog/features/new/'
     | '/catalog/licenses/$licenseSlug/'
     | '/catalog/licenses/new/'
@@ -1830,7 +1893,7 @@ export interface RootRouteChildren {
   IntegrationsIndexRoute: typeof IntegrationsIndexRoute
   NotificationsIndexRoute: typeof NotificationsIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
-  CatalogFeaturesFeatureSlugRouteRoute: typeof CatalogFeaturesFeatureSlugRouteRoute
+  CatalogFeaturesFeatureSlugRouteRoute: typeof CatalogFeaturesFeatureSlugRouteRouteWithChildren
   CatalogLicensesLicenseSlugRouteRoute: typeof CatalogLicensesLicenseSlugRouteRouteWithChildren
   CatalogFeaturesIndexRoute: typeof CatalogFeaturesIndexRoute
   CatalogLicensesIndexRoute: typeof CatalogLicensesIndexRoute
@@ -2329,6 +2392,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FeatureFlagsFeatureFlagSlugEvaluationRouteImport
       parentRoute: typeof FeatureFlagsFeatureFlagSlugRouteRoute
     }
+    '/feature-flags/$featureFlagSlug/link-feature': {
+      id: '/feature-flags/$featureFlagSlug/link-feature'
+      path: '/link-feature'
+      fullPath: '/feature-flags/$featureFlagSlug/link-feature'
+      preLoaderRoute: typeof FeatureFlagsFeatureFlagSlugLinkFeatureRouteImport
+      parentRoute: typeof FeatureFlagsFeatureFlagSlugRouteRoute
+    }
     '/feature-flags/$featureFlagSlug/targeting': {
       id: '/feature-flags/$featureFlagSlug/targeting'
       path: '/targeting'
@@ -2518,6 +2588,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CatalogEntitlementsEntitlementSlugLicensesRouteImport
       parentRoute: typeof CatalogEntitlementsEntitlementSlugRouteRoute
     }
+    '/catalog/entitlements/$entitlementSlug/link-feature': {
+      id: '/catalog/entitlements/$entitlementSlug/link-feature'
+      path: '/link-feature'
+      fullPath: '/catalog/entitlements/$entitlementSlug/link-feature'
+      preLoaderRoute: typeof CatalogEntitlementsEntitlementSlugLinkFeatureRouteImport
+      parentRoute: typeof CatalogEntitlementsEntitlementSlugRouteRoute
+    }
     '/catalog/entitlements/$entitlementSlug/pricing': {
       id: '/catalog/entitlements/$entitlementSlug/pricing'
       path: '/pricing'
@@ -2538,6 +2615,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/catalog/entitlements/new/'
       preLoaderRoute: typeof CatalogEntitlementsNewIndexRouteImport
       parentRoute: typeof CatalogEntitlementsRouteRoute
+    }
+    '/catalog/features/$featureSlug/': {
+      id: '/catalog/features/$featureSlug/'
+      path: '/'
+      fullPath: '/catalog/features/$featureSlug/'
+      preLoaderRoute: typeof CatalogFeaturesFeatureSlugIndexRouteImport
+      parentRoute: typeof CatalogFeaturesFeatureSlugRouteRoute
+    }
+    '/catalog/features/$featureSlug/link-entitlement': {
+      id: '/catalog/features/$featureSlug/link-entitlement'
+      path: '/link-entitlement'
+      fullPath: '/catalog/features/$featureSlug/link-entitlement'
+      preLoaderRoute: typeof CatalogFeaturesFeatureSlugLinkEntitlementRouteImport
+      parentRoute: typeof CatalogFeaturesFeatureSlugRouteRoute
+    }
+    '/catalog/features/$featureSlug/link-flag': {
+      id: '/catalog/features/$featureSlug/link-flag'
+      path: '/link-flag'
+      fullPath: '/catalog/features/$featureSlug/link-flag'
+      preLoaderRoute: typeof CatalogFeaturesFeatureSlugLinkFlagRouteImport
+      parentRoute: typeof CatalogFeaturesFeatureSlugRouteRoute
     }
     '/catalog/features/new/': {
       id: '/catalog/features/new/'
@@ -3226,6 +3324,7 @@ interface CatalogEntitlementsEntitlementSlugRouteRouteChildren {
   CatalogEntitlementsEntitlementSlugCalculationRoute: typeof CatalogEntitlementsEntitlementSlugCalculationRoute
   CatalogEntitlementsEntitlementSlugCustomersRoute: typeof CatalogEntitlementsEntitlementSlugCustomersRoute
   CatalogEntitlementsEntitlementSlugLicensesRoute: typeof CatalogEntitlementsEntitlementSlugLicensesRoute
+  CatalogEntitlementsEntitlementSlugLinkFeatureRoute: typeof CatalogEntitlementsEntitlementSlugLinkFeatureRoute
   CatalogEntitlementsEntitlementSlugPricingRoute: typeof CatalogEntitlementsEntitlementSlugPricingRoute
   CatalogEntitlementsEntitlementSlugUsageRoute: typeof CatalogEntitlementsEntitlementSlugUsageRoute
   CatalogEntitlementsEntitlementSlugIndexRoute: typeof CatalogEntitlementsEntitlementSlugIndexRoute
@@ -3239,6 +3338,8 @@ const CatalogEntitlementsEntitlementSlugRouteRouteChildren: CatalogEntitlementsE
       CatalogEntitlementsEntitlementSlugCustomersRoute,
     CatalogEntitlementsEntitlementSlugLicensesRoute:
       CatalogEntitlementsEntitlementSlugLicensesRoute,
+    CatalogEntitlementsEntitlementSlugLinkFeatureRoute:
+      CatalogEntitlementsEntitlementSlugLinkFeatureRoute,
     CatalogEntitlementsEntitlementSlugPricingRoute:
       CatalogEntitlementsEntitlementSlugPricingRoute,
     CatalogEntitlementsEntitlementSlugUsageRoute:
@@ -3325,6 +3426,7 @@ const CatalogVouchersRouteRouteWithChildren =
 interface FeatureFlagsFeatureFlagSlugRouteRouteChildren {
   FeatureFlagsFeatureFlagSlugAuditTrailRoute: typeof FeatureFlagsFeatureFlagSlugAuditTrailRoute
   FeatureFlagsFeatureFlagSlugEvaluationRoute: typeof FeatureFlagsFeatureFlagSlugEvaluationRoute
+  FeatureFlagsFeatureFlagSlugLinkFeatureRoute: typeof FeatureFlagsFeatureFlagSlugLinkFeatureRoute
   FeatureFlagsFeatureFlagSlugTargetingRoute: typeof FeatureFlagsFeatureFlagSlugTargetingRoute
   FeatureFlagsFeatureFlagSlugVariantsRoute: typeof FeatureFlagsFeatureFlagSlugVariantsRoute
   FeatureFlagsFeatureFlagSlugIndexRoute: typeof FeatureFlagsFeatureFlagSlugIndexRoute
@@ -3336,6 +3438,8 @@ const FeatureFlagsFeatureFlagSlugRouteRouteChildren: FeatureFlagsFeatureFlagSlug
       FeatureFlagsFeatureFlagSlugAuditTrailRoute,
     FeatureFlagsFeatureFlagSlugEvaluationRoute:
       FeatureFlagsFeatureFlagSlugEvaluationRoute,
+    FeatureFlagsFeatureFlagSlugLinkFeatureRoute:
+      FeatureFlagsFeatureFlagSlugLinkFeatureRoute,
     FeatureFlagsFeatureFlagSlugTargetingRoute:
       FeatureFlagsFeatureFlagSlugTargetingRoute,
     FeatureFlagsFeatureFlagSlugVariantsRoute:
@@ -3424,6 +3528,26 @@ const IntegrationsWebhooksRouteRouteWithChildren =
     IntegrationsWebhooksRouteRouteChildren,
   )
 
+interface CatalogFeaturesFeatureSlugRouteRouteChildren {
+  CatalogFeaturesFeatureSlugLinkEntitlementRoute: typeof CatalogFeaturesFeatureSlugLinkEntitlementRoute
+  CatalogFeaturesFeatureSlugLinkFlagRoute: typeof CatalogFeaturesFeatureSlugLinkFlagRoute
+  CatalogFeaturesFeatureSlugIndexRoute: typeof CatalogFeaturesFeatureSlugIndexRoute
+}
+
+const CatalogFeaturesFeatureSlugRouteRouteChildren: CatalogFeaturesFeatureSlugRouteRouteChildren =
+  {
+    CatalogFeaturesFeatureSlugLinkEntitlementRoute:
+      CatalogFeaturesFeatureSlugLinkEntitlementRoute,
+    CatalogFeaturesFeatureSlugLinkFlagRoute:
+      CatalogFeaturesFeatureSlugLinkFlagRoute,
+    CatalogFeaturesFeatureSlugIndexRoute: CatalogFeaturesFeatureSlugIndexRoute,
+  }
+
+const CatalogFeaturesFeatureSlugRouteRouteWithChildren =
+  CatalogFeaturesFeatureSlugRouteRoute._addFileChildren(
+    CatalogFeaturesFeatureSlugRouteRouteChildren,
+  )
+
 interface CatalogLicensesLicenseSlugRouteRouteChildren {
   CatalogLicensesLicenseSlugPricesRoute: typeof CatalogLicensesLicenseSlugPricesRoute
   CatalogLicensesLicenseSlugIndexRoute: typeof CatalogLicensesLicenseSlugIndexRoute
@@ -3475,7 +3599,8 @@ const rootRouteChildren: RootRouteChildren = {
   IntegrationsIndexRoute: IntegrationsIndexRoute,
   NotificationsIndexRoute: NotificationsIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,
-  CatalogFeaturesFeatureSlugRouteRoute: CatalogFeaturesFeatureSlugRouteRoute,
+  CatalogFeaturesFeatureSlugRouteRoute:
+    CatalogFeaturesFeatureSlugRouteRouteWithChildren,
   CatalogLicensesLicenseSlugRouteRoute:
     CatalogLicensesLicenseSlugRouteRouteWithChildren,
   CatalogFeaturesIndexRoute: CatalogFeaturesIndexRoute,

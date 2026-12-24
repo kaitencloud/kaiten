@@ -79,7 +79,13 @@ async function renderPage(
   pageSize?: number,
 ) {
   const reads = serveFeature(feature, history, pageSize);
-  renderScreen(<FeatureDetailPage featureSlug={feature.slug} />);
+  renderScreen(
+    <FeatureDetailPage
+      featureSlug={feature.slug}
+      onSearchChange={vi.fn()}
+      search={{}}
+    />,
+  );
   await screen.findByRole('heading', { level: 1, name: feature.name });
 
   return reads;
@@ -112,6 +118,19 @@ describe('the page of a Feature', () => {
         'Let a customer’s people sign in with their own identity provider.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('gives each of its cards a key of its own: React finds no two children under one key', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await renderPage();
+    await screen.findByRole('list', { name: 'Timeline' });
+
+    const sameKey = error.mock.calls.filter(([message]) =>
+      String(message).includes('same key'),
+    );
+    error.mockRestore();
+    expect(sameKey).toEqual([]);
   });
 
   it('says in its details the slug, the description, the tags and the dates it was created and changed', async () => {
@@ -379,6 +398,42 @@ describe('the timeline of a Feature', () => {
     expect(other.querySelector('[data-stage], [data-target-period]')).toBeNull();
   });
 
+  it('draws a change of a link as a sentence that names what it links, with its date and its author', async () => {
+    const flag = buildFeatureHistoryEntry({
+      by: ADA,
+      flagLink: {
+        action: 'LINKED',
+        flag: { id: 'flag-1', name: 'New dashboard', slug: 'new-dashboard' },
+        fromRole: null,
+        role: 'GATING',
+      },
+      id: 'entry-2',
+      occurredAt: '2026-03-12T09:00:00.000Z',
+    });
+    const entitlement = buildFeatureHistoryEntry({
+      by: ADA,
+      entitlementLink: {
+        action: 'DELETED',
+        entitlement: { id: null, name: 'Seats', slug: 'seats' },
+      },
+      id: 'entry-3',
+      occurredAt: '2026-03-13T09:00:00.000Z',
+    });
+    await renderPage(buildFeature({ name: 'Audit log', slug: 'audit-log', stage: 'GA' }), [
+      entitlement,
+      flag,
+    ]);
+
+    await waitFor(() => expect(entries()).toHaveLength(2));
+    expect(entries().map((entry) => entry.getAttribute('data-kind'))).toEqual([
+      'entitlementLink',
+      'flagLink',
+    ]);
+    expect(entries()[0]).toHaveTextContent('Entitlement Seats deleted while linked');
+    expect(entries()[1]).toHaveTextContent('Linked to feature flag New dashboard');
+    expect(entries()[1]).toHaveTextContent('by Ada Lovelace');
+  });
+
   it('names the author as the console names an actor: Kaiten itself is the system', async () => {
     const entry = buildFeatureHistoryEntry({
       by: { id: 'system:kaiten' },
@@ -489,7 +544,7 @@ describe('the states of the timeline', () => {
         return HttpResponse.json({ hasMore: false, items: newestFirst(SSO.history) });
       }),
     );
-    renderScreen(<FeatureDetailPage featureSlug="single-sign-on" />);
+    renderScreen(<FeatureDetailPage featureSlug="single-sign-on" onSearchChange={vi.fn()} search={{}} />);
 
     expect(await screen.findByRole('status', { name: 'Loading the timeline' })).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Timeline' })).not.toBeInTheDocument();
@@ -516,7 +571,7 @@ describe('the states of the timeline', () => {
     server.use(
       handleListFeatureHistory(() => HttpResponse.json({ status: 503 }, { status: 503 })),
     );
-    renderScreen(<FeatureDetailPage featureSlug="single-sign-on" />);
+    renderScreen(<FeatureDetailPage featureSlug="single-sign-on" onSearchChange={vi.fn()} search={{}} />);
 
     const error = await screen.findByTestId('feature-timeline-error');
     expect(error).toHaveTextContent('The timeline could not be read');
@@ -535,7 +590,7 @@ describe('the states of the timeline', () => {
         }),
       ),
     );
-    renderScreen(<FeatureDetailPage featureSlug="single-sign-on" />);
+    renderScreen(<FeatureDetailPage featureSlug="single-sign-on" onSearchChange={vi.fn()} search={{}} />);
 
     const error = await screen.findByTestId('feature-timeline-error');
     expect(error).toHaveTextContent('missing required scope: read:features');
@@ -565,7 +620,7 @@ describe('the states of the timeline', () => {
         return HttpResponse.json({ hasMore: false, items: newestFirst(SSO.history) });
       }),
     );
-    renderScreen(<FeatureDetailPage featureSlug="single-sign-on" />);
+    renderScreen(<FeatureDetailPage featureSlug="single-sign-on" onSearchChange={vi.fn()} search={{}} />);
     const error = await screen.findByTestId('feature-timeline-error');
 
     await userEvent.click(within(error).getByRole('button', { name: 'Retry' }));
@@ -598,7 +653,7 @@ describe('the states of the timeline', () => {
         return HttpResponse.json({ hasMore: false, items: newestFirst(SSO.history) });
       }),
     );
-    renderScreen(<FeatureDetailPage featureSlug="single-sign-on" />);
+    renderScreen(<FeatureDetailPage featureSlug="single-sign-on" onSearchChange={vi.fn()} search={{}} />);
 
     const error = await screen.findByTestId('feature-timeline-error');
     expect(error).toHaveTextContent('The history could not be read right now.');
@@ -682,7 +737,7 @@ describe('"Load more" under the timeline', () => {
         },
       }),
     );
-    renderScreen(<FeatureDetailPage featureSlug="report-builder" />);
+    renderScreen(<FeatureDetailPage featureSlug="report-builder" onSearchChange={vi.fn()} search={{}} />);
     await waitFor(() => expect(entries()).toHaveLength(50));
     const button = screen.getByRole('button', { name: 'Load more' });
 
@@ -795,7 +850,7 @@ describe('"Load more" under the timeline', () => {
         hold: (cursor) => (cursor === '100' ? gate : undefined),
       }),
     );
-    renderScreen(<FeatureDetailPage featureSlug="report-builder" />);
+    renderScreen(<FeatureDetailPage featureSlug="report-builder" onSearchChange={vi.fn()} search={{}} />);
     await waitFor(() => expect(entries()).toHaveLength(50));
     await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
     await waitFor(() => expect(entries()).toHaveLength(100));
@@ -828,7 +883,7 @@ describe('"Load more" under the timeline', () => {
         },
       }),
     );
-    renderScreen(<FeatureDetailPage featureSlug="report-builder" />);
+    renderScreen(<FeatureDetailPage featureSlug="report-builder" onSearchChange={vi.fn()} search={{}} />);
     await waitFor(() => expect(entries()).toHaveLength(50));
 
     await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
@@ -871,5 +926,36 @@ describe('the page of a Feature, in French', () => {
     expect(screen.getByText('Chronologie', { selector: '[data-slot="card-title"]' })).toBeInTheDocument();
     expect(screen.getByText('Cycle de vie', { selector: '[data-slot="card-title"]' })).toBeInTheDocument();
     expect(field(card('Cycle de vie'), 'Étape')).toHaveTextContent('Depuis le 2 févr. 2026');
+  });
+});
+
+describe('the switches of the ended links', () => {
+  const switchOf = (title: string) =>
+    within(card(title)).getByRole('switch', { name: 'Show ended links' });
+
+  it('are what the address says, a card each, and ask the address to change when turned', async () => {
+    const user = userEvent.setup();
+    const onSearchChange = vi.fn();
+    serveFeature(SSO.feature, []);
+    renderScreen(
+      <FeatureDetailPage
+        featureSlug={SSO.feature.slug}
+        onSearchChange={onSearchChange}
+        search={{ endedFlags: true }}
+      />,
+    );
+    await screen.findByRole('heading', { level: 1, name: SSO.feature.name });
+
+    expect(switchOf('Feature flags')).toBeChecked();
+    expect(switchOf('Entitlements')).not.toBeChecked();
+
+    await user.click(switchOf('Entitlements'));
+    await user.click(switchOf('Feature flags'));
+
+    // Each asks for its own parameter alone, and off is the parameter gone.
+    expect(onSearchChange.mock.calls).toEqual([
+      [{ endedEntitlements: true }],
+      [{ endedFlags: undefined }],
+    ]);
   });
 });

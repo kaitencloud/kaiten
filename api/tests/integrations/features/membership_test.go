@@ -18,7 +18,15 @@ import (
 func TestAFormerMember_IsRefusedTheWritesThatRecordTheActor(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
 	newFeature(t, with(minimal("csv-export"), map[string]any{"target": target(schema.GA, "2027")}))
+	newFlag(t, "new-dashboard")
+	newFlag(t, "export-formats")
+	linkFlag(t, "csv-export", "new-dashboard", role(schema.RoleGating))
+	newEntitlement(t, "seats")
+	newEntitlement(t, "storage")
+	linkEntitlement(t, "csv-export", "seats")
 	row := featureRow(t, testDb.DefaultData.OrganizationID, "csv-export")
+	linkRows := flagLinkRows(t, testDb.DefaultData.OrganizationID)
+	entitlementRows := entitlementLinkRows(t, testDb.DefaultData.OrganizationID)
 	mark := markOutbox(t)
 	_, err := organizationdb.New(testServer.Dependencies.DB).DeleteUserOnOrganization(t.Context(), organizationdb.DeleteUserOnOrganizationParams{
 		UserID:         testDb.DefaultData.UserID,
@@ -34,6 +42,11 @@ func TestAFormerMember_IsRefusedTheWritesThatRecordTheActor(t *testing.T) {
 		"AnUpdateOfTheDetails": {http.MethodPut, "/features/csv-export", with(minimal("csv-export"), map[string]any{"name": "Renamed", "target": target(schema.GA, "2027")})},
 		"AnUpdateOfTheTarget":  {http.MethodPut, "/features/csv-export", with(minimal("csv-export"), map[string]any{"target": target(schema.GA, "2028")})},
 		"AChangeOfStage":       {http.MethodPost, "/features/csv-export/change-stage", schema.FeatureStageChange{Stage: schema.Alpha}},
+		"ANewLink":             {http.MethodPut, "/features/csv-export/feature-flags/export-formats", roleBody(schema.RoleRollout)},
+		"AChangeOfRole":        {http.MethodPut, "/features/csv-export/feature-flags/new-dashboard", roleBody(schema.RoleRollout)},
+		"AnUnlink":             {http.MethodDelete, "/features/csv-export/feature-flags/new-dashboard", nil},
+		"ANewEntitlementLink":  {http.MethodPut, "/features/csv-export/entitlements/storage", nil},
+		"AnEntitlementUnlink":  {http.MethodDelete, "/features/csv-export/entitlements/seats", nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			requireProblem(t, call(t, c.method, c.path, c.body), http.StatusForbidden, "CurrentUser.NotInOrganization")
@@ -42,6 +55,8 @@ func TestAFormerMember_IsRefusedTheWritesThatRecordTheActor(t *testing.T) {
 
 	require.Equal(t, row, featureRow(t, testDb.DefaultData.OrganizationID, "csv-export"))
 	require.Equal(t, []string{"csv-export"}, slugs(listFeatures(t, "")))
-	require.Len(t, history(t, "csv-export"), 2)
+	require.Len(t, history(t, "csv-export"), 4)
+	require.Equal(t, linkRows, flagLinkRows(t, testDb.DefaultData.OrganizationID), "no link was made, changed or ended")
+	require.Equal(t, entitlementRows, entitlementLinkRows(t, testDb.DefaultData.OrganizationID), "no link of an entitlement either")
 	requireNoFeatureEventSince(t, mark)
 }

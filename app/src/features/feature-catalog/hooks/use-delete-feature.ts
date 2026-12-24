@@ -4,13 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { deleteFeatureMutation } from '@/api-client/@tanstack/react-query.gen';
 import { getProblemCode } from '@/domains/billing';
-import { useSingleFlightMutate } from '@/hooks/use-single-flight';
-import { getApiErrorMessage } from '@/lib/errors';
 import {
-  forgetDeletedFeatureQueries,
   invalidateFeatureLists,
   invalidateFeatureQueries,
-} from '../queries';
+} from '@/domains/feature-catalog';
+import { useSingleFlightMutate } from '@/hooks/use-single-flight';
+import { getApiErrorMessage } from '@/lib/errors';
+import { forgetDeletedFeatureQueries } from '../queries';
 
 const NOT_FOUND = 'DeleteFeature.NotFound';
 

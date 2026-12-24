@@ -89,38 +89,46 @@ const (
 	// WarningGAWithoutCarrier: the Feature moved to GA, and neither this move
 	// nor any earlier one names the Release it came with.
 	WarningGAWithoutCarrier = "GA_WITHOUT_CARRIER"
+	// WarningArchivedWithGrantedInstances: the Feature moved to ARCHIVED while
+	// Instances are still granted an entitlement it is linked to.
+	WarningArchivedWithGrantedInstances = "ARCHIVED_WITH_GRANTED_INSTANCES"
 )
 
 // FeatureWarning is something a change of stage noticed without refusing
-// it. Members later steps add (the Instances concerned, the Zones) are
-// optional, so the shape only grows.
+// it. Members later steps add (the Zones) are optional, so the shape only
+// grows.
 type FeatureWarning struct {
-	Code    string `json:"code" example:"GA_WITHOUT_CARRIER" doc:"What was noticed. An open set: clients must tolerate a code they do not know. GA_WITHOUT_CARRIER: the Feature moved to GA, and no change of its stage, this one or an earlier one, names the Release it came with (releaseSlug), so nothing records where it is carried. It is avoided by naming the Release with the move to GA; recording where a Feature is carried after the move arrives with a later step of the feature catalogue."`
-	Message string `json:"message" example:"Nothing records where this Feature is carried: no change of its stage names the Release it came with." doc:"The same, as an English sentence"`
+	Code          string `json:"code" example:"GA_WITHOUT_CARRIER" doc:"What was noticed. An open set: clients must tolerate a code they do not know. GA_WITHOUT_CARRIER: the Feature moved to GA, and no change of its stage, this one or an earlier one, names the Release it came with (releaseSlug), so nothing records where it is carried. It is avoided by naming the Release with the move to GA; recording where a Feature is carried after the move arrives with a later step of the feature catalogue. ARCHIVED_WITH_GRANTED_INSTANCES: the Feature moved to ARCHIVED, and Instances of the organization are still granted an entitlement it is linked to (instanceCount says how many)."`
+	Message       string `json:"message" example:"Nothing records where this Feature is carried: no change of its stage names the Release it came with." doc:"The same, as an English sentence"`
+	InstanceCount *int   `json:"instanceCount,omitempty" minimum:"1" example:"12" doc:"With ARCHIVED_WITH_GRANTED_INSTANCES: how many Instances are granted at least one of the entitlements the Feature is linked to, each counted once. An Instance is granted a BOOLEAN entitlement that is true, a NUMBER one that leaves something to use (unlimited, a limit above zero, or a limit of zero with an overage allowed), or a CONFIG one that is set, by its licence, an add-on or an exception in force; its usage, its licence's term and its status are not read."`
 }
 
 // HistoryKind is the kind of fact a history entry records.
 type HistoryKind string
 
-// The kinds this step records. FLAG_LINK, ENTITLEMENT_LINK and CARRIED are in
-// the contract already, because adding a value to a response enum later
-// would be a breaking change; the steps that record them add them here.
+// The kinds recorded so far. CARRIED is in the contract already, because
+// adding a value to a response enum later would be a breaking change; the
+// step that records it adds it here.
 const (
-	KindStage  HistoryKind = "STAGE"
-	KindTarget HistoryKind = "TARGET"
+	KindStage           HistoryKind = "STAGE"
+	KindTarget          HistoryKind = "TARGET"
+	KindFlagLink        HistoryKind = "FLAG_LINK"
+	KindEntitlementLink HistoryKind = "ENTITLEMENT_LINK"
 )
 
 // FeatureHistoryEntry is one dated fact about a Feature: flat, with one
 // optional member per kind, so that a kind added later adds a member rather
 // than reshaping the entry.
 type FeatureHistoryEntry struct {
-	ID         uuid.UUID          `json:"id"`
-	Kind       HistoryKind        `json:"kind" enum:"STAGE,TARGET,FLAG_LINK,ENTITLEMENT_LINK,CARRIED" doc:"What the entry records: STAGE a change of stage, with stage; TARGET a change of target, with target. FLAG_LINK, ENTITLEMENT_LINK and CARRIED arrive with later steps of the feature catalogue and are not recorded yet."`
-	OccurredAt time.Time          `json:"occurredAt" doc:"When the change was made"`
-	By         shared.User        `json:"by" doc:"Who made the change"`
-	Note       *string            `json:"note,omitempty" doc:"The note given with a change of stage, when one was"`
-	Stage      *FeatureStageMove  `json:"stage,omitempty" doc:"With kind STAGE: the move"`
-	Target     *FeatureTargetMove `json:"target,omitempty" doc:"With kind TARGET: the target before and after"`
+	ID              uuid.UUID                   `json:"id"`
+	Kind            HistoryKind                 `json:"kind" enum:"STAGE,TARGET,FLAG_LINK,ENTITLEMENT_LINK,CARRIED" doc:"What the entry records: STAGE a change of stage, with stage; TARGET a change of target, with target; FLAG_LINK a feature flag linked, unlinked, deleted while linked or given another role, with flagLink; ENTITLEMENT_LINK an entitlement linked, unlinked or deleted while linked, with entitlementLink. CARRIED arrives with a later step of the feature catalogue and is not recorded yet."`
+	OccurredAt      time.Time                   `json:"occurredAt" doc:"When the change was made"`
+	By              shared.User                 `json:"by" doc:"Who made the change"`
+	Note            *string                     `json:"note,omitempty" doc:"The note given with a change of stage, when one was"`
+	Stage           *FeatureStageMove           `json:"stage,omitempty" doc:"With kind STAGE: the move"`
+	Target          *FeatureTargetMove          `json:"target,omitempty" doc:"With kind TARGET: the target before and after"`
+	FlagLink        *FeatureFlagLinkMove        `json:"flagLink,omitempty" doc:"With kind FLAG_LINK: what happened to the link of a feature flag"`
+	EntitlementLink *FeatureEntitlementLinkMove `json:"entitlementLink,omitempty" doc:"With kind ENTITLEMENT_LINK: what happened to the link of an entitlement"`
 }
 
 // FeatureStageMove is what a STAGE entry records.
@@ -169,9 +177,10 @@ type FeatureUpdated struct {
 	After  *Feature `json:"after" doc:"The Feature after the update"`
 }
 
-// FeatureChanged is the payload of FEATURE_STAGE_CHANGED and
-// FEATURE_TARGET_CHANGED: the Feature after the change, and the history entry
-// that records it.
+// FeatureChanged is the payload of FEATURE_STAGE_CHANGED,
+// FEATURE_TARGET_CHANGED, FEATURE_LINKED_FLAGS_CHANGED and
+// FEATURE_LINKED_ENTITLEMENTS_CHANGED: the Feature after the change, and the
+// history entry that records it.
 type FeatureChanged struct {
 	Feature *Feature             `json:"feature" doc:"The Feature after the change"`
 	Entry   *FeatureHistoryEntry `json:"entry" doc:"The entry the change added to the Feature's history"`

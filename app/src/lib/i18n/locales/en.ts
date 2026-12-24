@@ -4229,6 +4229,36 @@ export default {
             more_one: 'Show {{count}} more license',
             more_other: 'Show {{count}} more licenses',
           },
+          features: {
+            title: 'Features',
+            description: 'The features this entitlement grants.',
+            empty: 'No feature is linked to this entitlement yet.',
+            emptyCombined:
+              'A combined entitlement is never granted, so no feature is linked to it. Features are linked to its sources.',
+            needsScope:
+              'Showing the features of this entitlement needs the read:features scope, which your session does not hold.',
+            unlink: 'Unlink',
+            unlinkAria: 'Unlink from {{name}}',
+            Dialog: {
+              description: 'Choose a feature this entitlement grants.',
+              nothingLeft:
+                'This entitlement is already linked to every feature that is not archived.',
+              Descriptions: {
+                feature:
+                  'Archived features and those already linked are not listed.',
+              },
+            },
+            Unlink: {
+              title: 'Unlink from {{name}}?',
+              description:
+                'The link ends. It stays in the history of the feature, and the entitlement can be linked again.',
+              confirm: 'Unlink',
+            },
+            Toasts: {
+              linked: 'Linked to {{name}}',
+              unlinked: 'Unlinked from {{name}}',
+            },
+          },
           sources: {
             title: 'Sources',
             description:
@@ -4375,9 +4405,147 @@ export default {
           },
           since: 'Since {{date}}',
         },
+        Links: {
+          showEnded: 'Show ended links',
+          Flags: {
+            title: 'Feature flags',
+            description:
+              'The flags that release this feature, and the role each one plays.',
+            loading: 'Loading the feature flags',
+            Columns: {
+              flag: 'Flag',
+              type: 'Type',
+              role: 'Role',
+              betaStage: 'Beta stage',
+              linked: 'Linked',
+            },
+            Ended: {
+              UNLINKED: 'Unlinked {{date}}',
+              DELETED: 'Flag deleted {{date}}',
+            },
+            Actions: {
+              link: 'Link a flag',
+              unlink: 'Unlink',
+              unlinkAria: 'Unlink {{name}}',
+            },
+            needsFlagsScope:
+              'Linking a flag needs the right to read feature flags, which your session does not have.',
+            flagsFailed:
+              'The feature flags could not be read, so none can be linked for now.',
+            Problem: {
+              title: 'The linked feature flags could not be read',
+            },
+            Empty: {
+              title: 'No feature flag linked',
+              description: 'This feature is linked to no feature flag.',
+              descriptionWriter:
+                'This feature is linked to no feature flag. Link one to say which flag releases it.',
+            },
+            Dialog: {
+              title: 'Link a flag',
+              description:
+                'Choose a feature flag of your organization to link to this feature, and the role the feature gives it if it has one.',
+              submit: 'Link',
+              needsInput: 'Choose a flag to link.',
+              noFlag: 'Your organization has no feature flag yet.',
+              nothingLeft: 'No feature flag is left to link to this feature.',
+              searchPlaceholder: 'Search by name or slug',
+              Labels: {
+                flag: 'Flag',
+                role: 'Role',
+              },
+              Placeholders: {
+                flag: 'Choose a flag',
+              },
+              Descriptions: {
+                flag: 'A flag serves one feature at a time: one that serves another is refused, and the refusal names that feature.',
+                role: 'How this feature uses the flag. Optional.',
+              },
+              Errors: {
+                flagRequired: 'Choose a flag.',
+              },
+            },
+            Unlink: {
+              title: 'Unlink {{name}}?',
+              description:
+                'The link ends. It stays in the history of this feature, and the flag can be linked again.',
+              confirm: 'Unlink',
+            },
+            Toasts: {
+              linked: 'Linked to {{name}}',
+              unlinked: 'Unlinked from {{name}}',
+            },
+          },
+          Entitlements: {
+            title: 'Entitlements',
+            description: 'The entitlements that grant this feature.',
+            loading: 'Loading the entitlements',
+            Columns: {
+              entitlement: 'Entitlement',
+              type: 'Type',
+              linked: 'Linked',
+            },
+            Ended: {
+              UNLINKED: 'Unlinked {{date}}',
+              DELETED: 'Entitlement deleted {{date}}',
+            },
+            Actions: {
+              link: 'Link an entitlement',
+              unlink: 'Unlink',
+              unlinkAria: 'Unlink {{name}}',
+            },
+            needsEntitlementsScope:
+              'Linking an entitlement needs the right to read entitlements, which your session does not have.',
+            entitlementsFailed:
+              'The entitlements could not be read, so none can be linked for now.',
+            Problem: {
+              title: 'The linked entitlements could not be read',
+            },
+            Empty: {
+              title: 'No entitlement linked',
+              description: 'This feature is linked to no entitlement.',
+              descriptionWriter:
+                'This feature is linked to no entitlement. Link one to say which entitlement grants it.',
+            },
+            Dialog: {
+              title: 'Link an entitlement',
+              description:
+                'Choose an entitlement of your organization to link to this feature.',
+              submit: 'Link',
+              needsInput: 'Choose an entitlement to link.',
+              noEntitlement: 'Your organization has no entitlement yet.',
+              nothingLeft: 'No entitlement is left to link to this feature.',
+              searchPlaceholder: 'Search by name or slug',
+              Labels: {
+                entitlement: 'Entitlement',
+              },
+              Placeholders: {
+                entitlement: 'Choose an entitlement',
+              },
+              Descriptions: {
+                entitlement:
+                  'A combined entitlement is not offered: it is never granted, so link the entitlements it sums.',
+              },
+              Errors: {
+                entitlementRequired: 'Choose an entitlement.',
+              },
+            },
+            Unlink: {
+              title: 'Unlink {{name}}?',
+              description:
+                'The link ends. It stays in the history of this feature, and the entitlement can be linked again.',
+              confirm: 'Unlink',
+            },
+            Toasts: {
+              linked: 'Linked to {{name}}',
+              unlinked: 'Unlinked from {{name}}',
+            },
+          },
+        },
         Timeline: {
           title: 'Timeline',
-          description: 'Every change of stage and of target, newest first.',
+          description:
+            'Every change of stage, of target and of links, newest first.',
           loading: 'Loading the timeline',
           loadMore: 'Load more',
           loadedMore_one: '{{count}} more entry loaded. {{total}} in all.',
@@ -4388,7 +4556,7 @@ export default {
           Empty: {
             title: 'Nothing recorded yet',
             description:
-              'Each change of stage and of target is recorded here, with who made it.',
+              'Each change of stage, of target and of links is recorded here, with who made it.',
           },
           by: 'by {{name}}',
           withRelease: 'with release',
@@ -4406,6 +4574,28 @@ export default {
             removed: 'Target removed',
             was: 'was',
             becoming: 'becoming',
+          },
+          FlagLink: {
+            linked: 'Linked to feature flag <object/>',
+            unlinked: 'Unlinked from feature flag <object/>',
+            deleted: 'Feature flag <object/> deleted while linked',
+            roleChanged: 'Role changed on feature flag <object/>',
+            changed: 'Link to feature flag <object/> changed',
+            linkedWithRole: 'Linked to feature flag <object/> as {{role}}',
+            unlinkedWithRole:
+              'Unlinked from feature flag <object/> (role: {{role}})',
+            deletedWithRole:
+              'Feature flag <object/> deleted while linked (role: {{role}})',
+            roleChangedFromTo:
+              'Role on feature flag <object/> changed from {{from}} to {{role}}',
+            roleGiven: 'Role {{role}} given to feature flag <object/>',
+            roleRemoved: 'Role {{from}} removed from feature flag <object/>',
+          },
+          EntitlementLink: {
+            linked: 'Linked to entitlement <object/>',
+            unlinked: 'Unlinked from entitlement <object/>',
+            deleted: 'Entitlement <object/> deleted while linked',
+            changed: 'Link to entitlement <object/> changed',
           },
         },
       },
@@ -4526,6 +4716,14 @@ export default {
         Warnings: {
           GA_WITHOUT_CARRIER:
             'Nothing records where this feature is carried: no change of its stage names the release it came with.',
+          ARCHIVED_WITH_GRANTED_INSTANCES: {
+            counted_one:
+              '{{count}} instance is still granted an entitlement this feature is linked to.',
+            counted_other:
+              '{{count}} instances are still granted an entitlement this feature is linked to.',
+            uncounted:
+              'Instances are still granted an entitlement this feature is linked to.',
+          },
         },
       },
       Delete: {
@@ -4816,6 +5014,36 @@ export default {
               createdAt: 'Created',
               updatedAt: 'Last updated',
               by: 'by',
+            },
+          },
+          feature: {
+            title: 'Feature',
+            description: 'The feature this flag releases to customers.',
+            empty: 'This flag releases no feature.',
+            needsScope:
+              'Showing the feature of this flag needs the read:features scope, which your session does not hold.',
+            roleLoading: 'Loading the role',
+            roleProblem: 'The role could not be read',
+            unlink: 'Unlink',
+            unlinkAria: 'Unlink from {{name}}',
+            Dialog: {
+              description:
+                'Choose the feature this flag releases, and the role the feature gives it if it has one.',
+              Descriptions: {
+                feature:
+                  'A flag serves one feature at a time. Archived features are not listed.',
+                role: 'How the feature uses this flag. Optional.',
+              },
+            },
+            Unlink: {
+              title: 'Unlink from {{name}}?',
+              description:
+                'The link ends. It stays in the history of the feature, and the flag can be linked again.',
+              confirm: 'Unlink',
+            },
+            Toasts: {
+              linked: 'Linked to {{name}}',
+              unlinked: 'Unlinked from {{name}}',
             },
           },
           defaultVariant: {
@@ -8940,6 +9168,9 @@ export default {
         FEATURE_FLAG_DELETED: 'Feature flag deleted',
         FEATURE_FLAG_EVALUATED: 'Feature flag evaluated',
         FEATURE_FLAG_UPDATED: 'Feature flag updated',
+        FEATURE_LINKED_ENTITLEMENTS_CHANGED:
+          'Feature entitlement links changed',
+        FEATURE_LINKED_FLAGS_CHANGED: 'Feature flag links changed',
         FEATURE_STAGE_CHANGED: 'Feature stage changed',
         FEATURE_TARGET_CHANGED: 'Feature target changed',
         FEATURE_UPDATED: 'Feature updated',
@@ -9082,6 +9313,60 @@ export default {
       },
       target: {
         none: 'No target',
+      },
+      roles: {
+        none: 'None',
+        GATING: 'Gating',
+        ROLLOUT: 'Rollout',
+        AB_TEST: 'A/B test',
+        KILL_SWITCH: 'Kill switch',
+      },
+      roleField: {
+        label: 'Role',
+        edit: 'Edit the role of {{name}}',
+      },
+      linkRefusals: {
+        flagLinkedElsewhere: 'This flag already serves the feature “{{name}}”.',
+        flagLinkedElsewhereUnnamed: 'This flag already serves another feature.',
+        featureGone: 'This feature no longer exists.',
+        featureGoneNamed: 'The feature “{{name}}” no longer exists.',
+        flagGone: 'This flag no longer exists.',
+        entitlementGone: 'This entitlement no longer exists.',
+        flagNotLinked: 'This flag is no longer linked to this feature.',
+        flagNotLinkedNamed:
+          'This flag is no longer linked to the feature “{{name}}”.',
+        entitlementNotLinked:
+          'This entitlement is no longer linked to this feature.',
+        entitlementNotLinkedNamed:
+          'This entitlement is no longer linked to the feature “{{name}}”.',
+        entitlementCombined:
+          'This entitlement is combined: it is never granted, so link the entitlements it sums.',
+        invalidRole: 'A feature cannot give a flag this role.',
+      },
+      linkToFeature: {
+        title: 'Link to a feature',
+        submit: 'Link',
+        needsInput: 'Choose a feature to link.',
+        readFailed: 'The features could not be read',
+        noFeature: 'Your organization has no feature yet.',
+        allArchived:
+          'Every feature is archived, and an archived feature is not offered.',
+        searchPlaceholder: 'Search by name',
+        Labels: {
+          feature: 'Feature',
+        },
+        Placeholders: {
+          feature: 'Choose a feature',
+        },
+        Errors: {
+          featureRequired: 'Choose a feature.',
+        },
+      },
+      linked: {
+        loading: 'Loading the linked features',
+        problem: 'The linked features could not be read',
+        more_one: 'Show {{count}} more feature',
+        more_other: 'Show {{count}} more features',
       },
       periodUnit: {
         year: 'Year',

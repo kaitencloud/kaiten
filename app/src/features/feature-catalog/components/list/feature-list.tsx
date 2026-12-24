@@ -3,10 +3,10 @@ import { useTranslation } from 'react-i18next';
 import type { Feature } from '@/api-client';
 import { GradientButton } from '@/components/gradient-button';
 import { ListEmptyState } from '@/domains/billing';
+import { useFeatureWriteAccess } from '@/domains/feature-catalog';
 import { useFilterBuilder } from '@/functionals/filters';
 import { FilterTableLayout } from '@/functionals/table';
 import { dataModelIcons } from '@/lib/data-model-icons';
-import { useFeatureWriteAccess } from '../../hooks/use-feature-write-access';
 import {
   createFeatureFilterFields,
   FEATURE_FILTER_IDS,
