@@ -9338,11 +9338,86 @@ export default {
       previous: 'Précédent',
       finish: 'Terminer',
       close: 'Fermer le parcours',
+      nextTour: 'Parcours suivant : {{name}}',
+      welcome: {
+        name: 'Kaiten en deux minutes',
+        welcome: {
+          title: 'Bienvenue dans Kaiten',
+          text: 'Kaiten sait ce que chaque client a acheté, ce qu’il peut utiliser, ce qu’il consomme et ce qui tourne pour lui. Deux minutes pour voir où tout cela se trouve. Ce parcours ne crée rien.',
+        },
+        dashboard: {
+          title: 'Une vue par métier',
+          text: 'Clients, Offre, Intégration, et Facturation là où elle est active. Chaque onglet commence par ce qui demande une décision.',
+        },
+        catalog: {
+          title: 'Ce que vous vendez, décrit une fois',
+          text: 'Un droit est ce que vous accordez : une fonctionnalité, un quota ou un réglage. Une licence réunit des droits avec leurs limites, et a des versions.',
+        },
+        customers: {
+          title: 'Chaque client, et ce qu’il a',
+          text: 'Un client a une ou plusieurs instances. Chaque instance porte une version de licence : ses droits, son usage et ses exceptions se lisent là.',
+        },
+        featureFlags: {
+          title: 'Des flags qui connaissent le contrat',
+          text: 'Activez une fonctionnalité pour une licence, un client ou un pourcentage, sans redéployer.',
+        },
+        releases: {
+          title: 'Quelle version tourne, pour qui, où',
+          text: 'Components, releases et zones de déploiement. Kaiten enregistre ce que votre CI déploie ; il ne déploie pas.',
+        },
+        invoices: {
+          title: 'La facture suit le contrat',
+          text: 'Kaiten compose chaque facture à partir de la licence et de l’usage. Une fois Stripe connecté, Stripe la taxe, l’envoie et l’encaisse.',
+        },
+        integrations: {
+          title: 'Votre code et vos agents lisent le même modèle',
+          text: 'Comptes de service et tokens pour votre produit, connecteurs, et serveur MCP pour vos assistants IA.',
+        },
+        audit: {
+          title: 'Qui a changé quoi, et quand',
+          text: 'Chaque modification est enregistrée ici. Les rôles se règlent dans Paramètres : un nouveau membre arrive en lecture seule.',
+        },
+        done: {
+          title: 'À vous',
+          text: 'Les parcours suivants vous font créer pour de vrai. Ils vous attendent tous dans cette boussole.',
+        },
+      },
+      catalog: {
+        name: 'Construire votre offre',
+        welcome: {
+          title: 'Ce que vous vendez, en deux objets',
+          text: 'D’abord un droit, puis une licence qui l’accorde. Vous créez les deux pour de vrai : utilisez vos vrais noms.',
+        },
+        entitlements: {
+          title: 'D’abord les droits',
+          text: 'Tout ce que vous pouvez accorder se crée ici. Cliquez sur Nouveau Droit.',
+        },
+        type: {
+          title: 'Choisissez son type',
+          text: 'Booléen pour une fonctionnalité, Nombre pour un quota que Kaiten compte et limite, Config pour un réglage. Dès qu’il est créé, le parcours passe à la licence.',
+        },
+        licenses: {
+          title: 'Ensuite une licence',
+          text: 'Une licence est ce qu’un client achète. Cliquez sur Nouvelle Licence.',
+        },
+        grant: {
+          title: 'Accordez le droit, avec sa limite',
+          text: 'Nommez la licence, ajoutez votre droit et fixez sa limite : stricte, avec une tolérance de dépassement, ou illimitée. Sans la case « Enregistrer comme brouillon », elle est publiée dès sa création.',
+        },
+        matrix: {
+          title: 'Toute l’offre sur un écran',
+          text: 'La matrice compare ce que chaque licence accorde. Ce que vous y modifiez est enregistré dans une version brouillon : les clients déjà signés gardent la leur.',
+        },
+        done: {
+          title: 'Votre offre existe',
+          text: 'L’étape suivante : la donner à un client.',
+        },
+      },
       customers: {
         name: 'Créer votre premier client',
         welcome: {
-          title: 'Bienvenue dans Kaiten',
-          text: 'En une minute, découvrez où se trouvent vos clients et comment en ajouter un.',
+          title: 'Un client, une instance, une licence',
+          text: 'En quelques clics, un client existe avec ce qu’il a acheté. Il vous faut d’abord une licence : le parcours « Construire votre offre » en crée une.',
         },
         nav: {
           title: 'Vos clients',
@@ -9350,105 +9425,165 @@ export default {
         },
         create: {
           title: 'Ajouter un client',
-          text: 'Cliquez sur ce bouton pour ouvrir le formulaire. Rien n’est créé tant que vous ne l’envoyez pas.',
+          text: 'Cliquez sur Nouveau Client pour ouvrir le formulaire.',
         },
         form: {
-          title: 'Donnez-lui un nom',
-          text: 'Saisissez un nom : le slug suit tout seul. Vous pouvez essayer, puis continuer.',
+          title: 'Nommez-le, puis créez-le',
+          text: 'Le slug suit le nom, et l’identifiant externe le relie à votre CRM. Sa fiche s’ouvre dès qu’il est créé.',
+        },
+        instance: {
+          title: 'Donnez-lui une instance',
+          text: 'Une instance est une copie de votre produit qui tourne pour ce client. Elle porte la licence, l’usage et la facturation. Cliquez sur Nouvelle Instance.',
+        },
+        instanceForm: {
+          title: 'Choisissez sa licence',
+          text: 'Un nom, une version de licence et les dates du contrat. La zone de déploiement est facultative. Sa fiche s’ouvre dès qu’elle est créée.',
+        },
+        usage: {
+          title: 'Ce que ce client peut utiliser',
+          text: 'Cliquez sur Droits & utilisation : la limite accordée et, dès que votre produit remonte de l’usage, ce qui a été consommé. Au-delà de la limite et de sa tolérance de dépassement, Kaiten refuse le rapport.',
+        },
+        exception: {
+          title: 'Une exception, pas une nouvelle licence',
+          text: 'Pour ce seul client, jusqu’à une date, sans toucher à la licence.',
         },
         done: {
-          title: 'C’est tout',
-          text: 'L’étape suivante pour un client est une instance, qui porte sa licence. Relancez ce parcours depuis la boussole, en haut.',
+          title: 'Votre tableau de suivi',
+          text: 'Ce tableau de bord se remplit : qui approche d’une limite, quel contrat se termine. L’étape suivante : connecter votre produit.',
+        },
+      },
+      integration: {
+        name: 'Connecter votre produit',
+        welcome: {
+          title: 'Votre produit interroge Kaiten',
+          text: 'Avec un token, votre code lit les droits et les flags, et remonte l’usage.',
+        },
+        account: {
+          title: 'Un compte de service par application',
+          text: 'Il porte les tokens avec lesquels votre code s’identifie. Cliquez sur le bouton pour en créer un.',
+        },
+        accountForm: {
+          title: 'Donnez-lui un nom',
+          text: 'Le nom de votre application convient. La liste revient dès qu’il est créé.',
+        },
+        token: {
+          title: 'Générez un token',
+          text: 'Cliquez sur Générer un token, sur sa ligne.',
+        },
+        access: {
+          title: 'Plan de données suffit pour commencer',
+          text: 'Il évalue les flags, lit les licences et remonte l’usage. Plan de contrôle sert à une automatisation qui pilote clients, licences et releases. Nommez le token, puis créez-le.',
+        },
+        value: {
+          title: 'Copiez-le maintenant',
+          text: 'Il n’est affiché qu’une fois.',
+        },
+        mcp: {
+          title: 'Et pour vos assistants IA',
+          text: 'Le serveur MCP donne à Claude, ChatGPT ou Gemini le même modèle, dans la limite de vos propres droits.',
+        },
+        done: {
+          title: 'À votre code',
+          text: 'Remontez un premier usage, puis évaluez un flag : le <a href="https://docs.kaiten.sh/docs/get-started/quickstart/" target="_blank" rel="noreferrer">quickstart</a> donne les deux appels.',
         },
       },
       featureFlags: {
-        name: 'Découvrir les feature flags',
+        name: 'Un flag qui suit la licence',
         welcome: {
           title: 'Livrer sans déployer',
           text: 'Un feature flag active une partie de votre produit pour les clients que vous choisissez.',
         },
         nav: {
           title: 'Vos feature flags',
-          text: 'Cliquez sur l’entrée du menu pour ouvrir la liste.',
+          text: 'Cliquez sur Feature Flags pour ouvrir la liste.',
         },
         create: {
           title: 'Créer un flag',
-          text: 'Cliquez sur ce bouton pour ouvrir le formulaire. Rien n’est créé tant que vous ne l’envoyez pas.',
+          text: 'Cliquez sur Nouveau Feature Flag pour ouvrir le formulaire.',
         },
         steps: {
-          title: 'Une étape à la fois',
-          text: 'Décrivez le flag, définissez ses variantes, puis dites qui reçoit laquelle.',
+          title: 'Quatre étapes',
+          text: 'Informations générales, variantes, variante par défaut, règles de ciblage.',
+        },
+        form: {
+          title: 'Décrivez-le',
+          text: 'Un nom et un type. Un flag booléen a déjà ses deux variantes. Avancez jusqu’aux règles de ciblage.',
+        },
+        rule: {
+          title: 'La règle lit la licence',
+          text: "Par exemple <code>__kaiten.license.familySlug == 'votre-licence'</code>. L’éditeur propose vos propres licences, et « Tester cette règle » l’évalue sur une vraie instance. Créez ensuite le flag.",
         },
         done: {
-          title: 'À vous de jouer',
-          text: 'Remplissez le formulaire quand vous voulez. Relancez ce parcours depuis la boussole, en haut.',
+          title: 'Il suit le contrat',
+          text: 'Changez la licence d’un client et le flag suit, sans liste à tenir. Ouvrez votre flag et cliquez sur Tester pour voir quelle variante reçoit une instance.',
         },
       },
       releases: {
         name: 'Suivre une release jusqu’à ses zones',
         welcome: {
-          title: 'D’une version à vos clients',
-          text: 'Découvrez ce que vous livrez, de quoi c’est fait et où cela tourne.',
+          title: 'Quelle version tourne pour quel client',
+          text: 'Kaiten tient le registre. Votre CI y écrit, ou vous à la main. Kaiten ne déploie pas.',
         },
         nav: {
           title: 'Vos releases',
-          text: 'Une release est un ensemble de versions de composants qui sortent en même temps. Cliquez sur Releases pour ouvrir la liste.',
+          text: 'Une release est un ensemble de versions de components qui sortent en même temps. Cliquez sur Releases pour ouvrir la liste.',
         },
         components: {
-          title: 'De quoi une release est faite',
+          title: 'D’abord les components',
           text: 'Les components sont les briques que vous versionnez. Cliquez sur cet onglet pour les voir.',
         },
+        component: {
+          title: 'Un component, une version',
+          text: 'Créez-en un par brique que vous livrez : une API, une application web, un worker.',
+        },
+        release: {
+          title: 'Ensuite la release',
+          text: 'Elle nomme la version de chaque component qui sort en même temps.',
+        },
         zones: {
-          title: 'Où une release tourne',
-          text: 'Une zone de déploiement fait tourner une release pour les instances qu’elle contient. Cliquez sur cet onglet pour voir les vôtres.',
+          title: 'Où tournent vos clients',
+          text: 'Une zone de déploiement est un environnement, mutualisé ou dédié à un client. Cliquez sur cet onglet pour voir les vôtres.',
+        },
+        zone: {
+          title: 'Une zone par environnement',
+          text: 'Une instance peut être placée dans une zone : c’est ainsi que Kaiten sait quelle release tourne pour quel client.',
         },
         done: {
-          title: 'Vous connaissez le chemin',
-          text: 'C’est d’ici que vous déployez une release dans une zone. Relancez ce parcours depuis la boussole, en haut.',
+          title: 'Déployer, c’est enregistrer',
+          text: 'Depuis une release, « Déployer sur une zone » enregistre son arrivée. Dans une CI, le CLI ou l’API le fait : voir le <a href="https://docs.kaiten.sh/docs/guides/deploy-with-ci-cd/" target="_blank" rel="noreferrer">guide</a>.',
         },
       },
-      integration: {
-        name: 'Connecter votre produit',
+      billing: {
+        name: 'De la licence à la facture',
         welcome: {
-          title: 'Brancher votre code sur Kaiten',
-          text: 'Deux choses suffisent pour commencer : un token, et un premier flag à lire.',
+          title: 'Kaiten compose, Stripe encaisse',
+          text: 'Kaiten compose chaque facture à partir de la licence et de l’usage. Stripe la taxe, l’envoie et l’encaisse. Sans prestataire connecté, les factures attendent dans une file pour votre comptabilité.',
         },
-        account: {
-          title: 'Obtenir un token',
-          text: 'Un compte de service porte les tokens avec lesquels votre code s’identifie. Créez-en un par application, avec les seuls droits nécessaires.',
+        stripe: {
+          title: 'Connectez Stripe',
+          text: 'Une seule connexion pour toute l’organisation, à faire depuis cette tuile.',
         },
-        flag: {
-          title: 'Créer un flag à lire',
-          text: 'Votre code le lit avec OpenFeature ou un SDK Kaiten.',
+        prices: {
+          title: 'Un prix se pose sur une version de licence',
+          text: 'Ouvrez une licence, puis son onglet Prix. Un prix est une ligne de facture, et « Aperçu de facture » la calcule avant de facturer un client.',
+        },
+        subscribe: {
+          title: 'Un abonnement se prend sur une instance',
+          text: 'Ouvrez une instance, puis son onglet Facturation, et abonnez-la. Sa licence doit être publiée.',
+        },
+        invoices: {
+          title: 'Vos factures',
+          text: 'Ce que chaque instance doit pour une période, ligne par ligne.',
         },
         done: {
-          title: 'Prêt à coder',
-          text: 'Créez d’abord le compte de service, puis le flag. Relancez ce parcours depuis la boussole, en haut.',
-        },
-      },
-      catalog: {
-        name: 'Construire votre offre',
-        welcome: {
-          title: 'Ce que vous vendez, en deux parties',
-          text: 'Les droits disent ce qu’un client peut utiliser. Les licences les réunissent en une offre.',
-        },
-        entitlements: {
-          title: 'D’abord les droits',
-          text: 'Une fonctionnalité, un quota ou un réglage : tout ce que vous pouvez accorder se crée ici.',
-        },
-        licenses: {
-          title: 'Ensuite les licences',
-          text: 'Une licence accorde un ensemble de droits. Elle a des versions : votre offre peut changer sans surprendre vos clients.',
-        },
-        done: {
-          title: 'À vous d’écrire votre offre',
-          text: 'Commencez par un droit et une licence. Relancez ce parcours depuis la boussole, en haut.',
+          title: 'Votre onglet',
+          text: 'Ce qui attend une décision côté facturation s’affiche ici.',
         },
       },
       WorkAreas: {
-        title: 'Que venez-vous faire dans Kaiten ?',
+        title: 'Que venez-vous faire dans Kaiten ?',
         description:
-          'Choisissez une ou plusieurs réponses. Nous commençons par un court parcours ; les autres, et cette question, sont dans la boussole, en haut.',
+          'Choisissez une ou plusieurs réponses. Nous commençons par un court parcours de la console, puis celui de ce que vous venez faire. Les autres, et cette question, sont dans la boussole, en haut.',
         descriptionPhone: 'Choisissez une ou plusieurs réponses.',
         start: 'Lancer le parcours',
         skip: 'Explorer par moi-même',
@@ -9464,7 +9599,7 @@ export default {
           name: 'Offre',
           label: 'Construire l’offre',
           detail:
-            'Je décide de ce que chaque plan contient et de qui y a accès.',
+            'Je décide de ce que chaque licence contient et de qui y a accès.',
         },
         customers: {
           name: 'Clients',

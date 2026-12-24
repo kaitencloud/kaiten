@@ -137,15 +137,17 @@ export const CustomerInstancesCard = ({
         {/* A session that may not write instances is offered no way to make one. */}
         <TableCard.HeaderActions>
           {mayCreate ? (
-            <GradientButton
-              label={t('Pages.Customers.Instances.Mutation.titleNew')}
-              onClick={() => {
-                navigate({
-                  to: '/customers/$customerSlug/instances/new',
-                  params: { customerSlug },
-                });
-              }}
-            />
+            <div data-tour="new-instance">
+              <GradientButton
+                label={t('Pages.Customers.Instances.Mutation.titleNew')}
+                onClick={() => {
+                  navigate({
+                    to: '/customers/$customerSlug/instances/new',
+                    params: { customerSlug },
+                  });
+                }}
+              />
+            </div>
           ) : null}
         </TableCard.HeaderActions>
       </TableCard.Header>

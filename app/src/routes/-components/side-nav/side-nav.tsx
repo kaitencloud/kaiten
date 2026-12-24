@@ -55,6 +55,7 @@ export function SideNav() {
               <SidebarMenuItem>
                 <SideNavCollapsibleMenu
                   Icon={dataModelIcons.catalog}
+                  id="catalog"
                   isActive={isCatalogActive}
                   isCollapsed={isCollapsed}
                   items={catalogItems}
@@ -67,6 +68,7 @@ export function SideNav() {
                 <SidebarMenuItem>
                   <SideNavCollapsibleMenu
                     Icon={dataModelIcons.ai}
+                    id="ai"
                     isActive={isAiActive}
                     isCollapsed={isCollapsed}
                     items={aiItems}
@@ -80,6 +82,7 @@ export function SideNav() {
               <SidebarMenuItem>
                 <SideNavCollapsibleMenu
                   Icon={Zap}
+                  id="integrations"
                   isActive={isIntegrationsActive}
                   isCollapsed={isCollapsed}
                   items={integrationsItems}

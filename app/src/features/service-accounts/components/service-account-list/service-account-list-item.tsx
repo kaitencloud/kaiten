@@ -71,6 +71,7 @@ export function ServiceAccountListItem({
               </ActionAccordionTrigger>
               <ActionAccordionActions>
                 <Button
+                  data-tour="generate-token"
                   variant="outline"
                   size="sm"
                   onClick={() => onGenerateToken(sa.slug!)}

@@ -315,8 +315,11 @@ export class EntitlementFormDriver {
   }
 
   // The open dialog when there is one (the sources of a combined entitlement),
-  // the page otherwise: creating happens on its own page.
+  // the page otherwise: creating happens on its own page. The step of a guided tour is a
+  // dialog too, beside the form and not around it.
   private scope() {
-    return this.page.locator('[role="dialog"], main').last();
+    return this.page
+      .locator('[role="dialog"]:not(.driver-popover), main')
+      .last();
   }
 }

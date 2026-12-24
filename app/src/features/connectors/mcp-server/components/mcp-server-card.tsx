@@ -26,17 +26,19 @@ export function McpServerCard() {
       <CardContent className={signIn ? 'space-y-6' : 'space-y-3'}>
         {mcpUrl ? (
           <>
-            <CopyableValueField
-              copiedMessage={t(
-                'Pages.Integrations.Connectors.McpServer.copied',
-              )}
-              copyFailedMessage={t(
-                'Pages.Integrations.Connectors.McpServer.copyFailed',
-              )}
-              copyLabel={t('Pages.Integrations.Connectors.McpServer.copy')}
-              label={t('Pages.Integrations.Connectors.McpServer.urlLabel')}
-              value={mcpUrl}
-            />
+            <div data-tour="mcp-server-url">
+              <CopyableValueField
+                copiedMessage={t(
+                  'Pages.Integrations.Connectors.McpServer.copied',
+                )}
+                copyFailedMessage={t(
+                  'Pages.Integrations.Connectors.McpServer.copyFailed',
+                )}
+                copyLabel={t('Pages.Integrations.Connectors.McpServer.copy')}
+                label={t('Pages.Integrations.Connectors.McpServer.urlLabel')}
+                value={mcpUrl}
+              />
+            </div>
             {signIn ? (
               <>
                 <div className="space-y-1" data-testid="mcp-sign-in">

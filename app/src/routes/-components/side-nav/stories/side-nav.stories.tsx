@@ -149,6 +149,7 @@ function IntegrationsMenuContent({
         <SidebarMenuItem>
           <SideNavCollapsibleMenu
             Icon={Zap}
+            id="integrations"
             isActive={isRouteActive(pathname, '/integrations')}
             isCollapsed={collapsed}
             items={items}

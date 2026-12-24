@@ -56,7 +56,10 @@ export function TokenCreatedView({
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="space-y-6">
-          <Card className="border-success-subtle-foreground/30 bg-success-subtle">
+          <Card
+            data-tour="token-value"
+            className="border-success-subtle-foreground/30 bg-success-subtle"
+          >
             <CardHeader>
               <CardTitle className="text-success-subtle-foreground">
                 {t(`${I18N}.copyTitle`)}

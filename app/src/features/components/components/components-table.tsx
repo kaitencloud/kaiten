@@ -200,10 +200,12 @@ export function ComponentsTable({
           <FilterTableLayout.Search filterId="name" />
           {onClickNew ? (
             <FilterTableLayout.Actions>
-              <GradientButton
-                onClick={onClickNew}
-                label={t('Pages.Releases.Components.Actions.create')}
-              />
+              <div data-tour="new-component">
+                <GradientButton
+                  onClick={onClickNew}
+                  label={t('Pages.Releases.Components.Actions.create')}
+                />
+              </div>
             </FilterTableLayout.Actions>
           ) : null}
         </FilterTableLayout.ToolbarRow>

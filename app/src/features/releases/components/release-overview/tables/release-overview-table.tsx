@@ -227,10 +227,12 @@ export function ReleaseOverviewTable({
           <FilterTableLayout.Search filterId="version" />
           {onClickNew ? (
             <FilterTableLayout.Actions>
-              <GradientButton
-                onClick={onClickNew}
-                label={t('Features.Releases.Form.createRelease')}
-              />
+              <div data-tour="new-release">
+                <GradientButton
+                  onClick={onClickNew}
+                  label={t('Features.Releases.Form.createRelease')}
+                />
+              </div>
             </FilterTableLayout.Actions>
           ) : null}
         </FilterTableLayout.ToolbarRow>

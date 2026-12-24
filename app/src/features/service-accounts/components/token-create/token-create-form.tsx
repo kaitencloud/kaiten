@@ -61,7 +61,10 @@ export function TokenCreateForm({
               summary and the actions stay in view. Shorter ones keep the list
               in a dialog instead (see TokenAccessCard), and the page scrolls
               only if it has to. */}
-          <div className="min-h-0 flex-1 space-y-6 overflow-y-auto tall:flex tall:flex-col tall:gap-6 tall:space-y-0">
+          <div
+            data-tour="token-form"
+            className="min-h-0 flex-1 space-y-6 overflow-y-auto tall:flex tall:flex-col tall:gap-6 tall:space-y-0"
+          >
             <TokenDetailsCard form={form} />
             <TokenAccessCard form={form} className="tall:flex-1" />
 

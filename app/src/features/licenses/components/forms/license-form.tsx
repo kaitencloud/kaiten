@@ -227,7 +227,11 @@ const LicenseFormContent = ({
     : t('Pages.Licenses.Mutation.Form.createButton');
 
   return (
-    <form ref={focusRef} onSubmit={createFormSubmitHandler(form.handleSubmit)}>
+    <form
+      ref={focusRef}
+      data-tour="license-form"
+      onSubmit={createFormSubmitHandler(form.handleSubmit)}
+    >
       <form.AppForm>
         <Page>
           <Page.Header className="sticky top-0 z-20 border-b bg-app-background pb-4">

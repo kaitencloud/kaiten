@@ -192,7 +192,10 @@ function EntitlementCreateWizard({
             </Page.Leading>
           </Page.Header>
 
-          <div className="flex min-h-0 flex-1 flex-col gap-6">
+          <div
+            className="flex min-h-0 flex-1 flex-col gap-6"
+            data-tour="entitlement-form"
+          >
             <FormRecoveryAlert
               className="shrink-0"
               recovery={recovery}

@@ -124,10 +124,12 @@ export function DeploymentZoneTable({
           <FilterTableLayout.Search filterId="name" />
           {onClickNew ? (
             <FilterTableLayout.Actions>
-              <GradientButton
-                onClick={onClickNew}
-                label={t('Features.Releases.Form.createZone')}
-              />
+              <div data-tour="new-deployment-zone">
+                <GradientButton
+                  onClick={onClickNew}
+                  label={t('Features.Releases.Form.createZone')}
+                />
+              </div>
             </FilterTableLayout.Actions>
           ) : null}
         </FilterTableLayout.ToolbarRow>
