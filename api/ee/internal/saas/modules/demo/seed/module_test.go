@@ -17,6 +17,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/rundb"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/rundb/rundbtest"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/demolicense"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/seed"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/platform/principal"
 	"github.com/kaitencloud/kaiten/api/pkg/fiberapi"
@@ -40,7 +41,8 @@ type module struct {
 	flag   sandbox
 	scopes []string
 
-	core seed.Core
+	core    seed.Core
+	license *demolicense.Keeper
 }
 
 func newModule(t *testing.T) *module {
@@ -51,7 +53,7 @@ func newModule(t *testing.T) *module {
 // call answers the status and the body, once the run it started has ended.
 func (m *module) call(method, path string) (int, string) {
 	m.t.Helper()
-	routes := demo.NewUseCases(m.core, m.flag, rundb.New(m.table, rundb.DefaultLeaseTTL))
+	routes := demo.NewUseCases(m.core, m.flag, rundb.New(m.table, rundb.DefaultLeaseTTL), m.license)
 	app := fiber.New(fiber.Config{ErrorHandler: fiberapi.SetErrorHandler()})
 	api := app.Group("/api", func(c fiber.Ctx) error {
 		c.SetContext(principal.ContextWithPrincipal(m.t.Context(), &principal.Principal{

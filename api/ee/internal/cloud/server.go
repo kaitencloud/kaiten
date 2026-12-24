@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kaitencloud/kaiten/api/config"
@@ -120,6 +121,11 @@ func NewServer(ctx context.Context, deps server.Dependencies, cfg config.Config)
 				return clerkPort
 			},
 			ControlPlane: controlPlanePort{core: facade, authenticate: port.caller},
+			EntitlementsChanged: func(organizationID uuid.UUID) {
+				if core != nil {
+					core.EntitlementsChanged(organizationID)
+				}
+			},
 		}
 		role, err := runtime.NewUnified(ctx, profile, saasauth.Resolver(port.saasAuthorization), ports)
 		if err != nil {

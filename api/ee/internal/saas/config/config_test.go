@@ -427,6 +427,36 @@ func TestDogfoodingCredentialIsRequiredWhileBetaFeaturesAreServed(t *testing.T) 
 	})
 }
 
+// The two licences a demo organization is moved between: none by default, which
+// moves nothing, and otherwise both, told apart.
+func TestDemoLicences(t *testing.T) {
+	const base, demo = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+	load := func(t *testing.T, yaml string) (*config.Config, error) {
+		t.Helper()
+		minimum(t)
+		write(t, "config.yaml", yaml)
+		return config.LoadConfig()
+	}
+
+	cfg, err := load(t, "demo:\n  enabled: true\n")
+	require.NoError(t, err)
+	assert.False(t, cfg.Demo.MovesLicenses())
+
+	cfg, err = load(t, "demo:\n  base_license_id: "+base+"\n  license_id: "+demo+"\n")
+	require.NoError(t, err)
+	assert.True(t, cfg.Demo.MovesLicenses())
+
+	for yaml, says := range map[string]string{
+		"demo:\n  license_id: " + demo + "\n":                                  "SAAS_API_DEMO_BASE_LICENSE_ID",
+		"demo:\n  base_license_id: " + base + "\n":                             "SAAS_API_DEMO_LICENSE_ID",
+		"demo:\n  base_license_id: " + base + "\n  license_id: " + base + "\n": "names the same licence",
+		"demo:\n  base_license_id: " + base + "\n  license_id: kaiten-demo\n":  "must be the id of a licence",
+	} {
+		_, err := load(t, yaml)
+		require.ErrorContains(t, err, says)
+	}
+}
+
 // Which kaiten the flags come from is not the same question as which kaiten this
 // deployment serves, and conflating them is a silent failure rather than a loud
 // one: a lookup sent to the wrong installation finds nothing, and a not-found

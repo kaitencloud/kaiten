@@ -16,16 +16,19 @@ import (
 	otelfiber "github.com/gofiber/contrib/v3/otel"
 	"github.com/gofiber/fiber/v3"
 	fiberrecover "github.com/gofiber/fiber/v3/middleware/recover"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	svix "github.com/svix/svix-webhooks/go"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/config"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/flagcheck"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/inbox"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/kbk"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/rundb"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/sqlc"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/betafeatures"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/demolicense"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/seed"
 	clerkwebhooks "github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/incomingwebhooks/clerk"
 	clerkcommon "github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/incomingwebhooks/clerk/common"
@@ -47,6 +50,9 @@ type Dependencies struct {
 	DB         *pgxpool.Pool
 	DemoCore   *seed.Core
 	Flags      *flagcheck.Checker
+	// EntitlementsChanged tells Core that this process changed an
+	// organization's licence. Nil when Core is another process.
+	EntitlementsChanged func(uuid.UUID)
 	// WebhookQuota counts each webhook event delivery sends against the
 	// organization's licence (internal/infrastructure/entitlementcheck). Required
 	// wherever webhooks are served, which is wherever SVIX_API_KEY is set; nil
@@ -178,7 +184,7 @@ func (s *Server) setupApp() error {
 		if s.deps.DemoCore == nil {
 			return fmt.Errorf("demo requires Core operations")
 		}
-		demoUseCases := demo.NewUseCases(*s.deps.DemoCore, s.deps.Flags, runs)
+		demoUseCases := demo.NewUseCases(*s.deps.DemoCore, s.deps.Flags, runs, s.demoLicense())
 		demoUseCases.RegisterAPI(apiGroup)
 		s.demo = demoUseCases
 	}
@@ -288,6 +294,18 @@ func (s *Server) setupApp() error {
 		subscribers.Mount(daprGroup, daprSubs)
 	}
 	return nil
+}
+
+// demoLicense is nil unless this deployment names the two licences.
+func (s *Server) demoLicense() *demolicense.Keeper {
+	if !s.cfg.Demo.MovesLicenses() {
+		return nil
+	}
+	return demolicense.New(
+		kbk.New(s.cfg.Kaiten.ControlPlaneAPIURL(), s.cfg.Kaiten.DogfoodingTokenFile),
+		demolicense.Licenses{Base: s.cfg.Demo.BaseLicenseID, Demo: s.cfg.Demo.LicenseID},
+		s.deps.EntitlementsChanged,
+	)
 }
 
 // Router keeps the retained HTTP contract separate from the Core listeners.

@@ -52,6 +52,9 @@ type Operation string
 const (
 	OperationSeed  Operation = "seed"
 	OperationReset Operation = "reset"
+	// operationWithdraw is the end of a check that found part of the data gone:
+	// see Check. It is never shown as a run in progress, nor as one that failed.
+	operationWithdraw Operation = "withdraw"
 )
 
 // Reason says why a run failed, in terms that can be shown to anyone: never an
@@ -136,6 +139,20 @@ type recordState struct {
 	Incomplete bool `json:",omitempty"`
 	// Run is the run in progress, or the last one when it failed.
 	Run *recordedRun `json:",omitempty"`
+	// DataRemoved: a check found that part of a whole dataset had been deleted
+	// by something else than a run.
+	DataRemoved bool `json:",omitempty"`
+	// CheckedAt is when the last check of a finished run's list started
+	// (RFC 3339). Every run that writes the list drops it.
+	CheckedAt string `json:",omitempty"`
+}
+
+// claimState is a recordState merged over the recorded one, whose DataRemoved
+// and CheckedAt it therefore writes even when they are empty.
+type claimState struct {
+	recordState
+	DataRemoved bool
+	CheckedAt   *string
 }
 
 type recordedRun struct {
@@ -165,6 +182,12 @@ type Run struct {
 	Running Operation
 	// Failure is set when the last run failed, or stopped renewing its lease.
 	Failure *Failure
+	// DataRemoved: the dataset was whole, and part of it was then deleted by
+	// something else than a run. Entities still lists all of it.
+	DataRemoved bool
+	// CheckedAt is when Entities was last checked against what exists, zero
+	// when it never was.
+	CheckedAt time.Time
 }
 
 // Queries is what the Store asks of the database: sqlc.Queries, or
@@ -175,6 +198,8 @@ type Queries interface {
 	RenewDemoSeedRun(context.Context, sqlc.RenewDemoSeedRunParams) (int64, error)
 	RecordDemoSeedRunEntities(context.Context, sqlc.RecordDemoSeedRunEntitiesParams) (int64, error)
 	FinishDemoSeedRun(context.Context, sqlc.FinishDemoSeedRunParams) (int64, error)
+	CheckDemoSeedRun(context.Context, sqlc.CheckDemoSeedRunParams) (sqlc.CheckDemoSeedRunRow, error)
+	WithdrawDemoSeedRun(context.Context, sqlc.WithdrawDemoSeedRunParams) (int64, error)
 }
 
 type Store struct {
@@ -204,25 +229,28 @@ func (s *Store) Latest(ctx context.Context, externalOrgID string) (Run, bool, er
 		return Run{}, false, errors.New("get latest run: the row belongs to a different organization")
 	}
 
-	run, err := decodeRun(row)
+	run, _, err := decodeRun(row)
 	if err != nil {
 		return Run{}, false, err
 	}
 	return run, true, nil
 }
 
-func decodeRun(row sqlc.GetLatestDemoSeedRunRow) (Run, error) {
+func decodeRun(row sqlc.GetLatestDemoSeedRunRow) (Run, record, error) {
 	run := Run{ExternalOrganizationID: row.ExternalOrganizationID, Status: Status(row.Status)}
 
 	var rec record
 	if len(row.Entities) > 0 {
 		if err := json.Unmarshal(row.Entities, &rec); err != nil {
-			return Run{}, fmt.Errorf("decode stored entities: %w", err)
+			return Run{}, record{}, fmt.Errorf("decode stored entities: %w", err)
 		}
 		run.Complete = !rec.Incomplete
 		if run.Complete || !rec.Empty() {
 			run.Entities = &rec.Entities
 		}
+		run.DataRemoved = rec.DataRemoved
+		// One that cannot be read is as good as none: it is checked again.
+		run.CheckedAt, _ = time.Parse(time.RFC3339Nano, rec.CheckedAt)
 	}
 
 	last := recordedRun{}
@@ -239,6 +267,9 @@ func decodeRun(row sqlc.GetLatestDemoSeedRunRow) (Run, error) {
 	}
 
 	switch {
+	case last.Operation == operationWithdraw:
+		// What it found is recorded from its start, and the next check does what
+		// it did not get to.
 	case run.Status == StatusRunning && !row.Expired:
 		run.Running = last.Operation
 	case run.Status == StatusRunning:
@@ -249,7 +280,7 @@ func decodeRun(row sqlc.GetLatestDemoSeedRunRow) (Run, error) {
 		}
 		run.Failure = &Failure{Operation: last.Operation, Reason: last.Failure}
 	}
-	return run, nil
+	return run, rec, nil
 }
 
 // Claim atomically starts a run for externalOrgID and returns the lease it
@@ -258,10 +289,13 @@ func decodeRun(row sqlc.GetLatestDemoSeedRunRow) (Run, error) {
 // lease expired is taken over -- see DefaultLeaseTTL.
 //
 // What was recorded stays recorded, now as incomplete: from here on the run
-// may change any of it.
+// may change any of it. It answers for the data from now on, so what a check
+// found of it is dropped.
 func (s *Store) Claim(ctx context.Context, externalOrgID string, operation Operation) (*Lease, error) {
 	run := recordedRun{Owner: uuid.NewString(), Operation: operation}
-	claim, err := json.Marshal(recordState{Incomplete: true, Run: &run})
+	claim, err := json.Marshal(claimState{
+		recordState: recordState{Incomplete: true, Run: &run}, DataRemoved: false, CheckedAt: nil,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("encode claim: %w", err)
 	}

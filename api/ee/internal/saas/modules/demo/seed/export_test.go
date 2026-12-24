@@ -23,6 +23,9 @@ func (o *FakeOrganization) Accept() { o.fake.fail = map[string]int{} }
 // BillingOn turns billing on for the organization.
 func (o *FakeOrganization) BillingOn() { o.fake.billingOn() }
 
+// Delete deletes what Holds lists as path, by hand and not through the port.
+func (o *FakeOrganization) Delete(path string) { delete(o.fake.plain, path) }
+
 // Calls is every call made so far.
 func (o *FakeOrganization) Calls() []string { return o.fake.calls }
 

@@ -10,6 +10,7 @@ import (
 
 	sdk "github.com/kaitencloud/sdk-go"
 
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/kbk"
 	"github.com/kaitencloud/kaiten/api/pkg/apierrors"
 )
 
@@ -201,7 +202,7 @@ func (s *instanceService) renameInstance(ctx context.Context, inst instance, slu
 			ErrForeignInstance, sourceSlug, holder, instanceID)
 	}
 
-	input := instanceInputFrom(current)
+	input := kbk.InputFrom(current)
 	input.Slug = &derivedSlug
 
 	// The read-modify-write window between that Get and this Update is not
@@ -261,43 +262,6 @@ func alreadyRenamed(
 		"instanceId", instanceID, "instanceSlug", derivedSlug)
 
 	return true, nil
-}
-
-// instanceInputFrom copies every field PUT /instances/{instanceSlug} replaces
-// out of the instance the API just returned: name, description, customer id,
-// license id, deployment zone id, metadata, both license dates, and
-// the slug itself — which the one caller then overwrites, so that the copy
-// stands alone as "the instance as it is" and the rename is the single
-// deliberate difference from it.
-//
-// All of them, because the body is a full replace and additionalProperties is
-// false on it — a field this input leaves at its zero value is a field the
-// rename clears. metadata in particular carries "owner" (the email the next
-// step invites) and "demo" (the sandbox marker the demo gate reads), so
-// dropping it would cost the tenant its owner and its sandbox status to buy a
-// slug change.
-//
-// The fields the body does not publish — status, lifecycle stage,
-// integrations, the audit columns — are untouched by the write and so are
-// deliberately absent here; PATCH is the only way to reach the first two (see
-// kbkbootstrap.localfixture).
-func instanceInputFrom(inst sdk.Instance) sdk.InstanceInput {
-	metadata := map[string]any{}
-	if inst.Metadata != nil {
-		metadata = *inst.Metadata
-	}
-
-	return sdk.InstanceInput{
-		Name:             inst.Name,
-		Description:      inst.Description,
-		CustomerID:       inst.CustomerId,
-		LicenseID:        inst.LicenseId,
-		DeploymentZoneID: inst.DeploymentZoneId,
-		Metadata:         metadata,
-		StartLicenseDate: inst.StartLicenseDate,
-		EndLicenseDate:   inst.EndLicenseDate,
-		Slug:             inst.Slug,
-	}
 }
 
 // isCoreNotFound reports whether err is Core saying "no such instance", the one

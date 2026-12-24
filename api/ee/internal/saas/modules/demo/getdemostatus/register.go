@@ -4,12 +4,14 @@ import (
 	"github.com/gofiber/fiber/v3"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/rundb"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/demolicense"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/demorun"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/seed"
 )
 
 // NewUseCase creates a new GetDemoStatus handler with all dependencies wired.
-func NewUseCase(flags demorun.Flags, runs *rundb.Store) *Handler {
-	return NewHandler(flags, runs)
+func NewUseCase(core seed.Core, flags demorun.Flags, runs *rundb.Store, license *demolicense.Keeper) *Handler {
+	return NewHandler(core, flags, runs, license)
 }
 
 // RegisterAPI registers the HTTP endpoint for this use case.

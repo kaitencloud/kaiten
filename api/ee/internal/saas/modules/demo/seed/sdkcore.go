@@ -70,6 +70,7 @@ func NewSDKCore(client *sdk.Client) Core {
 		CreateFeatureFlag:        a.createFeatureFlag,
 		UpdateFeatureFlag:        a.updateFeatureFlag,
 		DeleteFeatureFlag:        client.FeatureFlags.Delete,
+		ListExisting:             a.listExisting,
 	}
 }
 
@@ -142,6 +143,49 @@ func sdkFeatureFlag(flag Flag) (sdk.FeatureFlag, error) {
 		Enabled: flag.Enabled, EventName: flag.EventName, DefaultVariant: def,
 		Variants: &flag.Variants, Targetings: &targetings, Metadata: flag.Metadata,
 	}, nil
+}
+
+func (a sdkSeed) listExisting(ctx context.Context, kind EntityKind) ([]string, error) {
+	switch kind {
+	case KindInstance:
+		return refsOf(func(v sdk.Instance) *string { return v.Slug })(a.Instances.List(ctx, nil))
+	case KindCustomer:
+		return refsOf(func(v sdk.Customer) *string { return v.Slug })(a.Customers.List(ctx))
+	case KindVoucher:
+		return refsOf(func(v sdk.Voucher) *string { return v.Id })(a.Billing.Vouchers.List(ctx, nil))
+	case KindAddon:
+		return refsOf(func(v sdk.Addon) *string { return &v.Slug })(a.Billing.Addons.List(ctx, nil))
+	case KindLicense:
+		return refsOf(func(v sdk.License) *string { return v.Slug })(a.Licenses.List(ctx))
+	case KindEntitlement:
+		return refsOf(func(v sdk.Entitlement) *string { return v.Slug })(a.Entitlements.List(ctx))
+	case KindEntitlementGroup:
+		return refsOf(func(v sdk.EntitlementGroup) *string { return v.Slug })(a.EntitlementGroups.List(ctx))
+	case KindDeploymentZone:
+		return refsOf(func(v sdk.DeploymentZone) *string { return v.Slug })(a.DeploymentZones.List(ctx))
+	case KindRelease:
+		return refsOf(func(v sdk.Release) *string { return v.Slug })(a.Releases.List(ctx))
+	case KindComponent:
+		return refsOf(func(v sdk.Component) *string { return v.Slug })(a.Components.List(ctx))
+	case KindFeatureFlag:
+		return refsOf(func(v sdk.FeatureFlag) *string { return v.Slug })(a.FeatureFlags.List(ctx))
+	default:
+		return nil, fmt.Errorf("unknown demo entity kind %q", kind)
+	}
+}
+
+// refsOf turns a list call's two results into the references of its items.
+func refsOf[T any](ref func(T) *string) func([]T, error) ([]string, error) {
+	return func(items []T, err error) ([]string, error) {
+		if err != nil {
+			return nil, err
+		}
+		refs := make([]string, len(items))
+		for i, item := range items {
+			refs[i] = deref(ref(item))
+		}
+		return refs, nil
+	}
 }
 
 func discard1[A, R any](fn func(context.Context, A) (R, error)) func(context.Context, A) error {

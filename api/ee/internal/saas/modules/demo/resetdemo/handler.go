@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 
+	"github.com/google/uuid"
+
 	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
 	"github.com/kaitencloud/kaiten/api/pkg/externalid"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/background"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/rundb"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/demolicense"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/demorun"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/seed"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/platform/principal"
@@ -18,11 +21,12 @@ type Handler struct {
 	core    seed.Core
 	flags   demorun.Flags
 	runs    *rundb.Store
+	license *demolicense.Keeper
 	tracker *background.Tracker
 }
 
-func NewHandler(core seed.Core, flags demorun.Flags, runs *rundb.Store, tracker *background.Tracker) *Handler {
-	return &Handler{core: core, flags: flags, runs: runs, tracker: tracker}
+func NewHandler(core seed.Core, flags demorun.Flags, runs *rundb.Store, license *demolicense.Keeper, tracker *background.Tracker) *Handler {
+	return &Handler{core: core, flags: flags, runs: runs, license: license, tracker: tracker}
 }
 
 // DemoResetResult is the body returned by POST /demo/reset.
@@ -73,14 +77,31 @@ func (h *Handler) Handle(ctx context.Context) (*DemoResetResult, error) {
 	runCtx := context.WithoutCancel(ctx)
 	h.tracker.Go(func() {
 		demorun.Execute(runCtx, p.ExternalOrganizationID, rundb.OperationReset, lease, func(ctx context.Context) error {
-			if err := seed.Reset(ctx, h.core, seed.Entities(lease.Entities())); err != nil {
-				return err
-			}
-			return lease.FinishReset(ctx)
+			return h.reset(ctx, internalOrgID, lease)
 		})
 	})
 
 	return &DemoResetResult{Status: "resetting"}, nil
+}
+
+// reset removes what is recorded, then puts the organization back on the base
+// licence. The removal is done on the demo one, where a check may have taken the
+// organization off it: the control plane refuses a decrement that leaves a
+// counter above its limit, so deletions made on the base licence would not be
+// counted, and the organization would stay charged for what it no longer has.
+func (h *Handler) reset(ctx context.Context, organizationID uuid.UUID, lease *rundb.Lease) error {
+	if err := h.license.Use(ctx, organizationID, demolicense.Demo); err != nil {
+		return err
+	}
+	if err := seed.Reset(ctx, h.core, seed.Entities(lease.Entities())); err != nil {
+		return err
+	}
+	// Before the run is recorded as done: a licence that could not be put back
+	// is a reset to run again, with nothing left to remove.
+	if err := h.license.Use(ctx, organizationID, demolicense.Base); err != nil {
+		return err
+	}
+	return lease.FinishReset(ctx)
 }
 
 func alreadyRunning() error {

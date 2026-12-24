@@ -9,6 +9,46 @@ import (
 	"context"
 )
 
+const checkDemoSeedRun = `-- name: CheckDemoSeedRun :one
+UPDATE demo_seed_run
+SET entities = entities || jsonb_build_object('CheckedAt', $1::text)
+WHERE external_organization_id = $2
+  AND entities IS NOT NULL
+  AND (status != 'running' OR started_at < now() - make_interval(secs => $3::double precision))
+  AND (entities->>'CheckedAt' IS NULL
+       OR (entities->>'CheckedAt')::timestamptz < now() - make_interval(secs => $4::double precision))
+RETURNING status, entities
+`
+
+type CheckDemoSeedRunParams struct {
+	CheckedAt              string  `json:"checked_at"`
+	ExternalOrganizationID string  `json:"external_organization_id"`
+	LeaseSeconds           float64 `json:"lease_seconds"`
+	EverySeconds           float64 `json:"every_seconds"`
+}
+
+type CheckDemoSeedRunRow struct {
+	Status   string `json:"status"`
+	Entities []byte `json:"entities"`
+}
+
+// Takes the turn to check that what is recorded still exists, and answers it:
+// one caller per period, whatever how many read the status at once. No row
+// means that nothing is recorded, that a run is in progress, or that the last
+// check is recent. checked_at names this check in WithdrawDemoSeedRun, and
+// every run drops it.
+func (q *Queries) CheckDemoSeedRun(ctx context.Context, arg CheckDemoSeedRunParams) (CheckDemoSeedRunRow, error) {
+	row := q.db.QueryRow(ctx, checkDemoSeedRun,
+		arg.CheckedAt,
+		arg.ExternalOrganizationID,
+		arg.LeaseSeconds,
+		arg.EverySeconds,
+	)
+	var i CheckDemoSeedRunRow
+	err := row.Scan(&i.Status, &i.Entities)
+	return i, err
+}
+
 const claimDemoSeedRun = `-- name: ClaimDemoSeedRun :one
 INSERT INTO demo_seed_run (external_organization_id, status, started_at, finished_at, entities)
 VALUES ($1, 'running', now(), NULL, $2::jsonb)
@@ -146,6 +186,36 @@ type RenewDemoSeedRunParams struct {
 
 func (q *Queries) RenewDemoSeedRun(ctx context.Context, arg RenewDemoSeedRunParams) (int64, error) {
 	result, err := q.db.Exec(ctx, renewDemoSeedRun, arg.ExternalOrganizationID, arg.Owner)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const withdrawDemoSeedRun = `-- name: WithdrawDemoSeedRun :execrows
+UPDATE demo_seed_run
+SET status = 'running', started_at = now(), finished_at = NULL, entities = entities || $1::jsonb
+WHERE external_organization_id = $2
+  AND (status != 'running' OR started_at < now() - make_interval(secs => $3::double precision))
+  AND entities->>'CheckedAt' = $4::text
+`
+
+type WithdrawDemoSeedRunParams struct {
+	Claim                  []byte  `json:"claim"`
+	ExternalOrganizationID string  `json:"external_organization_id"`
+	LeaseSeconds           float64 `json:"lease_seconds"`
+	CheckedAt              string  `json:"checked_at"`
+}
+
+// Starts the run that follows a check which found something missing, unless
+// anything has run since that check. claim is as in ClaimDemoSeedRun.
+func (q *Queries) WithdrawDemoSeedRun(ctx context.Context, arg WithdrawDemoSeedRunParams) (int64, error) {
+	result, err := q.db.Exec(ctx, withdrawDemoSeedRun,
+		arg.Claim,
+		arg.ExternalOrganizationID,
+		arg.LeaseSeconds,
+		arg.CheckedAt,
+	)
 	if err != nil {
 		return 0, err
 	}

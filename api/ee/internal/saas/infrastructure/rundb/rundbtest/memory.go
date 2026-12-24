@@ -125,6 +125,77 @@ func (m *Memory) FinishDemoSeedRun(ctx context.Context, arg sqlc.FinishDemoSeedR
 	})
 }
 
+func (m *Memory) CheckDemoSeedRun(ctx context.Context, arg sqlc.CheckDemoSeedRunParams) (sqlc.CheckDemoSeedRunRow, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.failure(ctx); err != nil {
+		return sqlc.CheckDemoSeedRunRow{}, err
+	}
+	row, recorded, err := m.idle(arg.ExternalOrganizationID, arg.LeaseSeconds)
+	if err != nil {
+		return sqlc.CheckDemoSeedRunRow{}, err
+	}
+	if recorded == nil {
+		return sqlc.CheckDemoSeedRunRow{}, pgx.ErrNoRows
+	}
+	if last := checkedAt(recorded); last != "" {
+		at, err := time.Parse(time.RFC3339Nano, last)
+		if err != nil {
+			return sqlc.CheckDemoSeedRunRow{}, err
+		}
+		if time.Since(at).Seconds() <= arg.EverySeconds {
+			return sqlc.CheckDemoSeedRunRow{}, pgx.ErrNoRows
+		}
+	}
+	if recorded["CheckedAt"], err = json.Marshal(arg.CheckedAt); err != nil {
+		return sqlc.CheckDemoSeedRunRow{}, err
+	}
+	if row.Entities, err = json.Marshal(recorded); err != nil {
+		return sqlc.CheckDemoSeedRunRow{}, err
+	}
+	m.rows[arg.ExternalOrganizationID] = row
+	return sqlc.CheckDemoSeedRunRow{Status: row.Status, Entities: row.Entities}, nil
+}
+
+func (m *Memory) WithdrawDemoSeedRun(ctx context.Context, arg sqlc.WithdrawDemoSeedRunParams) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.failure(ctx); err != nil {
+		return 0, err
+	}
+	_, recorded, err := m.idle(arg.ExternalOrganizationID, arg.LeaseSeconds)
+	if err != nil || recorded == nil || checkedAt(recorded) != arg.CheckedAt {
+		return 0, err
+	}
+	claim, err := fields(arg.Claim)
+	if err != nil {
+		return 0, err
+	}
+	maps.Copy(recorded, claim)
+	entities, err := json.Marshal(recorded)
+	if err != nil {
+		return 0, err
+	}
+	m.rows[arg.ExternalOrganizationID] = Row{Status: "running", StartedAt: time.Now(), Entities: entities}
+	return 1, nil
+}
+
+// idle is the organization's row and what it records, nil when it records
+// nothing or when a run holds it.
+func (m *Memory) idle(org string, leaseSeconds float64) (Row, map[string]json.RawMessage, error) {
+	row, ok := m.rows[org]
+	if !ok || row.Entities == nil || row.Status == "running" && !expired(row, leaseSeconds) {
+		return Row{}, nil, nil
+	}
+	recorded, err := fields(row.Entities)
+	return row, recorded, err
+}
+
+func checkedAt(recorded map[string]json.RawMessage) (at string) {
+	_ = json.Unmarshal(recorded["CheckedAt"], &at)
+	return at
+}
+
 // update changes the row when owner's run holds it, and counts it.
 func (m *Memory) update(ctx context.Context, org, owner string, change func(*Row)) (int64, error) {
 	m.mu.Lock()

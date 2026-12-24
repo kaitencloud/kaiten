@@ -17,6 +17,7 @@ import (
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/background"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/rundb"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/demolicense"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/demorun"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/getdemostatus"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/resetdemo"
@@ -34,13 +35,14 @@ type UseCases struct {
 	tracker *background.Tracker
 }
 
-// NewUseCases wires the shared demo workflows to their Core operations.
-func NewUseCases(core seed.Core, flags demorun.Flags, runs *rundb.Store) *UseCases {
+// NewUseCases wires the shared demo workflows to their Core operations. license
+// is nil where this deployment names no demo licence: none is ever moved then.
+func NewUseCases(core seed.Core, flags demorun.Flags, runs *rundb.Store, license *demolicense.Keeper) *UseCases {
 	tracker := background.NewTracker()
 	return &UseCases{
-		GetDemoStatus: getdemostatus.NewUseCase(flags, runs),
-		SeedDemo:      seeddemo.NewUseCase(core, flags, runs, tracker),
-		ResetDemo:     resetdemo.NewUseCase(core, flags, runs, tracker),
+		GetDemoStatus: getdemostatus.NewUseCase(core, flags, runs, license),
+		SeedDemo:      seeddemo.NewUseCase(core, flags, runs, license, tracker),
+		ResetDemo:     resetdemo.NewUseCase(core, flags, runs, license, tracker),
 		tracker:       tracker,
 	}
 }

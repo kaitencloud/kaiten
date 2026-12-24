@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 
+	"github.com/google/uuid"
+
 	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
 	"github.com/kaitencloud/kaiten/api/pkg/externalid"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/background"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/rundb"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/demolicense"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/demorun"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/seed"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/platform/principal"
@@ -18,11 +21,12 @@ type Handler struct {
 	core    seed.Core
 	flags   demorun.Flags
 	runs    *rundb.Store
+	license *demolicense.Keeper
 	tracker *background.Tracker
 }
 
-func NewHandler(core seed.Core, flags demorun.Flags, runs *rundb.Store, tracker *background.Tracker) *Handler {
-	return &Handler{core: core, flags: flags, runs: runs, tracker: tracker}
+func NewHandler(core seed.Core, flags demorun.Flags, runs *rundb.Store, license *demolicense.Keeper, tracker *background.Tracker) *Handler {
+	return &Handler{core: core, flags: flags, runs: runs, license: license, tracker: tracker}
 }
 
 // DemoSeedResult is the body returned by POST /demo/seed.
@@ -77,7 +81,7 @@ func (h *Handler) Handle(ctx context.Context) (*DemoSeedResult, error) {
 	runCtx := context.WithoutCancel(ctx)
 	h.tracker.Go(func() {
 		demorun.Execute(runCtx, p.ExternalOrganizationID, rundb.OperationSeed, lease, func(ctx context.Context) error {
-			return h.seed(ctx, lease)
+			return h.seed(ctx, internalOrgID, lease)
 		})
 	})
 
@@ -85,8 +89,12 @@ func (h *Handler) Handle(ctx context.Context) (*DemoSeedResult, error) {
 }
 
 // seed creates the dataset, after what an unfinished run left is removed, and
-// keeps the lease's record in step.
-func (h *Handler) seed(ctx context.Context, lease *rundb.Lease) error {
+// keeps the lease's record in step. The organization is on the demo licence
+// first: the base one does not hold the dataset.
+func (h *Handler) seed(ctx context.Context, organizationID uuid.UUID, lease *rundb.Lease) error {
+	if err := h.license.Use(ctx, organizationID, demolicense.Demo); err != nil {
+		return err
+	}
 	record := func(ctx context.Context, entities seed.Entities) error {
 		return lease.Record(ctx, rundb.Entities(entities))
 	}

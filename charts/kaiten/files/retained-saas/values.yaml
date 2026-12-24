@@ -472,6 +472,13 @@ bootstrap:
 # dogfooding.apiUrl below, which is what makes it so.
 demo:
   enabled: true
+  # The ids, on the control plane, of the two licences a demo organization is
+  # moved between with the dogfooding credential (write:instances): the free
+  # plan while it holds no demo data, and one sized for the dataset while it
+  # does. An organization on any other licence is never moved. Both or neither;
+  # empty, no licence is ever moved.
+  baseLicenseId: ""
+  licenseId: ""
 
 # The console's Plan & usage page (POST /api/plan/session): an organization
 # administrator gets a KbK customer session (kst_) for their own organization,

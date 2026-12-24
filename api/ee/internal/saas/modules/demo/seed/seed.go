@@ -202,6 +202,7 @@ func seedDataset(ctx context.Context, client Core, billing bool) (Entities, erro
 	if err != nil {
 		return Entities{}, err
 	}
+	entities.EntitlementSlugs = slices.DeleteFunc(entities.EntitlementSlugs, func(slug string) bool { return missing[slug] })
 
 	catalogue, err := seedLicenses(ctx, client, billing)
 	if err != nil {

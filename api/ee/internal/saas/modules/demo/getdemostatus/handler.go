@@ -7,17 +7,21 @@ import (
 	"github.com/kaitencloud/kaiten/api/pkg/externalid"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/rundb"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/demolicense"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/demorun"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/seed"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/platform/principal"
 )
 
 type Handler struct {
-	flags demorun.Flags
-	runs  *rundb.Store
+	core    seed.Core
+	flags   demorun.Flags
+	runs    *rundb.Store
+	license *demolicense.Keeper
 }
 
-func NewHandler(flags demorun.Flags, runs *rundb.Store) *Handler {
-	return &Handler{flags: flags, runs: runs}
+func NewHandler(core seed.Core, flags demorun.Flags, runs *rundb.Store, license *demolicense.Keeper) *Handler {
+	return &Handler{core: core, flags: flags, runs: runs, license: license}
 }
 
 // DemoStatus reports whether the caller's organization is a self-service
@@ -32,6 +36,9 @@ type DemoStatus struct {
 	Operation  rundb.Operation `json:"operation,omitempty" doc:"The run in progress: seed or reset"`
 	Resettable bool            `json:"resettable" doc:"Whether there is demo data, whole or not, for a reset to remove"`
 	Failure    *Failure        `json:"failure,omitempty" doc:"The last run, when it failed or was interrupted"`
+	// DataRemoved is the one state no run leads to. Only a deployment that
+	// moves licences looks for it.
+	DataRemoved bool `json:"data_removed,omitempty" doc:"Whether part of the demo dataset was deleted by hand since it was seeded, which put the organization back on the base licence. Seeding again restores both"`
 }
 
 // Failure is a run that did not finish.
@@ -52,6 +59,8 @@ func FromRun(run rundb.Run) *DemoStatus {
 		Seeding:    run.Running != "",
 		Operation:  run.Running,
 		Resettable: run.Entities != nil,
+
+		DataRemoved: run.DataRemoved,
 	}
 	if run.Failure != nil {
 		status.Failure = &Failure{Operation: run.Failure.Operation, Reason: run.Failure.Reason}
@@ -74,5 +83,5 @@ func (h *Handler) Handle(ctx context.Context) (*DemoStatus, error) {
 	if err != nil {
 		return nil, kaitenerrors.Wrap(err, kaitenerrors.KindInternal, "Demo.StatusUnavailable", "failed to look up seed run status")
 	}
-	return FromRun(run), nil
+	return FromRun(h.checked(ctx, p.ExternalOrganizationID, internalOrgID, run)), nil
 }

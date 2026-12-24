@@ -109,7 +109,22 @@ type Otel struct {
 // its own.
 type Demo struct {
 	Enabled bool `mapstructure:"enabled"`
+
+	// BaseLicenseID and LicenseID are the ids, on the control plane, of the two
+	// licences a demo organization is moved between: the free plan, while it
+	// holds no demo data, and the demo licence, sized for the dataset, while it
+	// does. An id and not a slug, because an instance names its licence by id
+	// and the dogfooding credential reads no licence to look one up by slug.
+	//
+	// Both or neither. With neither, no licence is ever moved, and seeding runs
+	// under whatever licence the organization is on.
+	BaseLicenseID string `mapstructure:"base_license_id" validate:"omitempty,uuid"`
+	LicenseID     string `mapstructure:"license_id" validate:"omitempty,uuid"`
 }
+
+// MovesLicenses reports whether demo organizations are moved between the two
+// licences.
+func (d Demo) MovesLicenses() bool { return d.BaseLicenseID != "" && d.LicenseID != "" }
 
 // PlanBilling gates the console's Plan & usage page on this deployment (billing
 // spec §17.2 #16, V31-47): POST /api/plan/session, which mints a KbK customer
@@ -386,6 +401,8 @@ var settings = []struct {
 	{"svix.webhooks_signing_secret_path", "SAAS_API_WEBHOOKS_SVIX_SIGNING_SECRET_PATH", nil},
 	{"svix.clerk_webhook_signing_secret_path", "SAAS_API_CLERK_WEBHOOK_SVIX_SIGNING_SECRET_PATH", nil},
 	{"demo.enabled", "SAAS_API_DEMO_ENABLED", true},
+	{"demo.base_license_id", "SAAS_API_DEMO_BASE_LICENSE_ID", nil},
+	{"demo.license_id", "SAAS_API_DEMO_LICENSE_ID", nil},
 	{"plan_billing.enabled", "SAAS_API_PLAN_BILLING_ENABLED", false},
 	{"beta_features.enabled", "SAAS_API_BETA_FEATURES_ENABLED", false},
 	{"otel.enabled", "OTEL_ENABLED", false},
@@ -508,6 +525,24 @@ func conditionallyRequired(cfg *Config) []string {
 			"%s / %s: required while demo.enabled is true, because the demo module's flag checker "+
 				"cannot start without a credential (set demo.enabled=false if this deployment serves no demo sandbox)",
 			where.key, where.envVar))
+	}
+
+	// One licence without the other would move organizations one way only, and
+	// the same one twice nowhere.
+	if (cfg.Demo.BaseLicenseID == "") != (cfg.Demo.LicenseID == "") {
+		missing := fieldPaths()["Demo.LicenseID"]
+		if cfg.Demo.BaseLicenseID == "" {
+			missing = fieldPaths()["Demo.BaseLicenseID"]
+		}
+		problems = append(problems, fmt.Sprintf(
+			"%s / %s: required because demo.base_license_id and demo.license_id go together: a demo organization "+
+				"is moved from one to the other and back (unset both to leave licences alone)",
+			missing.key, missing.envVar))
+	}
+	if cfg.Demo.MovesLicenses() && strings.EqualFold(cfg.Demo.BaseLicenseID, cfg.Demo.LicenseID) {
+		where := fieldPaths()["Demo.LicenseID"]
+		problems = append(problems, fmt.Sprintf(
+			"%s / %s: names the same licence as demo.base_license_id", where.key, where.envVar))
 	}
 
 	// The Plan & usage route reads the plan-billing flag and mints the session
@@ -651,6 +686,8 @@ func reason(f validator.FieldError) string {
 		return "required"
 	case "oneof":
 		return fmt.Sprintf("must be one of: %s", strings.ReplaceAll(f.Param(), " ", ", "))
+	case "uuid":
+		return "must be the id of a licence, a UUID in lower case"
 	default:
 		return f.Tag()
 	}

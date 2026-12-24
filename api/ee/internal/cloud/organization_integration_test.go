@@ -32,6 +32,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/customers/createcustomer"
 	flagschema "github.com/kaitencloud/kaiten/api/internal/modules/featureflags/schema"
 	"github.com/kaitencloud/kaiten/api/internal/modules/instances/createinstance"
+	"github.com/kaitencloud/kaiten/api/internal/modules/instances/updateinstance"
 	"github.com/kaitencloud/kaiten/api/internal/platform/auth"
 	"github.com/kaitencloud/kaiten/api/internal/platform/caller"
 	"github.com/kaitencloud/kaiten/api/internal/platform/currentuser"
@@ -229,6 +230,38 @@ func TestLocalCoreOrganizationAuthorization(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, after.Value.Number.Value+deliveries, spent.Value.Number.Value)
 		})
+
+		// What a fleet's demo licence rests on: moving an instance back and
+		// forth hands out no fresh quota.
+		t.Run("a change of licence keeps the counters", func(t *testing.T) {
+			held, err := app.Instances().Get(ctx, tenantA, instance)
+			require.NoError(t, err)
+			starter, err := app.Licenses().Get(ctx, tenantA, "starter")
+			require.NoError(t, err)
+			spent, err := app.Instances().GetEntitlementUsage(ctx, tenantA, instance, entitlement)
+			require.NoError(t, err)
+			move := func(license uuid.UUID) *float64 {
+				t.Helper()
+				_, err := app.Instances().Update(ctx, tenantA, instance, &updateinstance.Command{
+					Name: held.Name, Description: held.Description, CustomerID: held.CustomerID, LicenseID: license,
+					DeploymentZoneID: held.DeploymentZoneID, Metadata: held.Metadata,
+					StartLicenseDate: held.StartLicenseDate, EndLicenseDate: held.EndLicenseDate,
+				})
+				require.NoError(t, err)
+				now, err := app.Instances().GetEntitlementUsage(ctx, tenantA, instance, entitlement)
+				require.NoError(t, err)
+				require.Equal(t, spent.Value.Number.Value, now.Value.Number.Value)
+				require.NotNil(t, now.Limit)
+				return &now.Limit.Number.Value
+			}
+			smaller := move(starter.ID)
+			require.Less(t, *smaller, *limit)
+			// Nor can a counter above the smaller limit come down there.
+			require.Greater(t, spent.Value.Number.Value-1, *smaller)
+			_, err = port.ReportUsage(ctx, credential.Value, instance, entitlement, -1, key+":decrement")
+			require.ErrorIs(t, err, sdk.ErrThresholdExceeded)
+			require.Equal(t, *limit, *move(held.LicenseID))
+		})
 	})
 	t.Run("onboarding uses the mounted organization credential", func(t *testing.T) {
 		tokenFile := filepath.Join(t.TempDir(), "credential")
@@ -346,6 +379,17 @@ func TestLocalCoreOrganizationAuthorization(t *testing.T) {
 	entities, err = seed.Reseed(demoCtx, demoCore, kept, keep)
 	require.NoError(t, err)
 	require.Equal(t, entities.InstanceSlugs, kept.InstanceSlugs)
+
+	// Everything recorded is in Core's lists, the archived license version
+	// included, and one deletion is enough to tell.
+	missing, err := seed.AnyMissing(demoCtx, demoCore, entities)
+	require.NoError(t, err)
+	require.False(t, missing)
+	require.NoError(t, app.FeatureFlags().Delete(ctx, tenantA, entities.FeatureFlagSlugs[0]))
+	missing, err = seed.AnyMissing(demoCtx, demoCore, entities)
+	require.NoError(t, err)
+	require.True(t, missing)
+
 	require.NoError(t, seed.Reset(demoCtx, demoCore, kept))
 	_, err = app.Customers().Get(ctx, tenantA, customer.Slug)
 	require.NoError(t, err, "nor does recovering a seed touch other data")
