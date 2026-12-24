@@ -3,17 +3,19 @@ import { Link } from '@tanstack/react-router';
 import { ArrowRight, FlaskConical, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useDemoStatus } from '../hooks/use-demo-status';
-import { useSeedDemoData } from '../hooks/use-seed-demo';
+import { useSeedOnOpen } from '../hooks/use-seed-on-open';
+import { demoRefusalKey } from '../utils/demo-refusal';
 import { demoStateOf } from '../utils/demo-state';
 
 // Global, self-hiding warning strip for demo/sandbox organizations. Offers to
-// seed demo data the first time, then points to Settings, where the sandbox's
+// seed demo data the first time (or, in an organization its customer asked for,
+// does it at once), then points to Settings, where the sandbox's
 // data is reset, and where a run that did not finish, or data deleted by hand, is
 // explained and repaired.
 export function DemoBanner() {
   const { t } = useTranslation();
   const { data } = useDemoStatus();
-  const seedDemoData = useSeedDemoData();
+  const seedDemoData = useSeedOnOpen(data);
 
   if (!data?.is_demo) {
     return null;
@@ -24,6 +26,14 @@ export function DemoBanner() {
     seedDemoData.isPending ? 'seed' : undefined,
   );
   const inSettings = data.seeded || failure !== undefined || dataRemoved;
+
+  // The seed nobody clicked for has nobody to read a toast: why it was refused
+  // stays on screen. Until then there is no button to click instead.
+  const refusal =
+    data.seed_on_open && seedDemoData.isError
+      ? demoRefusalKey(seedDemoData.error)
+      : undefined;
+  const isStarting = data.seed_on_open === true && !seedDemoData.isError;
 
   return (
     <div className="px-4 sm:px-6">
@@ -60,7 +70,8 @@ export function DemoBanner() {
             {t('Features.DemoSandbox.Banner.dataRemoved')}
           </span>
         )}
-        {!running && !inSettings && (
+        {refusal && <span className="font-medium">{t(refusal)}</span>}
+        {!running && !inSettings && !isStarting && (
           <Button size="sm" onClick={() => seedDemoData.mutate()}>
             {t('Features.DemoSandbox.Banner.seedButton')}
           </Button>

@@ -17,6 +17,7 @@ import (
 	sdk "github.com/kaitencloud/sdk-go"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/kbk"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/onboarding"
 	"github.com/kaitencloud/kaiten/api/pkg/apierrors"
 )
 
@@ -96,6 +97,16 @@ func (k *Keeper) Use(ctx context.Context, organizationID uuid.UUID, wanted Stand
 	slog.InfoContext(ctx, "demo organization moved to another licence",
 		"organizationId", organizationID, "licenseId", input.LicenseID)
 	return nil
+}
+
+// AskedFor reports whether the organization is a demo its customer asked for,
+// rather than one made by hand.
+func (k *Keeper) AskedFor(ctx context.Context, organizationID uuid.UUID) (bool, error) {
+	if k == nil {
+		return false, nil
+	}
+	instance, _, err := k.read(ctx, organizationID)
+	return err == nil && onboarding.IsActivatedDemo(instance), err
 }
 
 func (k *Keeper) read(ctx context.Context, organizationID uuid.UUID) (sdk.Instance, Standing, error) {

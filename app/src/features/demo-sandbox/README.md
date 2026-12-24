@@ -22,7 +22,7 @@ app/src/features/demo-sandbox/
 ├── components/
 │   ├── demo-banner.tsx       # the warning strip
 │   └── demo-settings-card.tsx  # the Settings card, with the reset confirmation
-├── hooks/                    # useDemoStatus, useSeedDemoData, useResetDemoData
+├── hooks/                    # useDemoStatus, useSeedDemoData, useSeedOnOpen, useResetDemoData
 ├── utils/                    # what a status shows and offers, and what a refusal says
 └── types/                    # DemoStatus, DemoSeedResult, DemoResetResult
 ```
@@ -33,7 +33,7 @@ Three endpoints, called by hand through the shared `client` (`@/api-client/clien
 
 | Call | Request | Used by |
 | --- | --- | --- |
-| `getDemoStatus` | `GET /demo/status`, typed as returning `{ is_demo, seeded, seeding, operation?, resettable?, failure?, data_removed? }` | `useDemoStatus` |
+| `getDemoStatus` | `GET /demo/status`, typed as returning `{ is_demo, seeded, seeding, operation?, resettable?, failure?, data_removed?, seed_on_open? }` | `useDemoStatus` |
 | `seedDemoData` | `POST /demo/seed` | `useSeedDemoData` |
 | `resetDemoData` | `POST /demo/reset` | `useResetDemoData` |
 
@@ -65,7 +65,7 @@ The two variables are documented in [environments](../../../docs/07-deployment/e
 
 **Second gate.** `DemoBanner` and `DemoSettingsCard` also render nothing unless `GET /demo/status` answers `is_demo: true`. If nothing answers the endpoint, the query fails, `data` stays empty and both render nothing.
 
-**Banner.** A warning strip with a flask icon. While a run is going, it shows a spinner and what the run does. If the organization has no demo data, it offers a "Seed demo data" button. Once seeded, it links to `/settings` ("Manage demo data in Settings"), and so it does after a run that did not finish, or once demo data was deleted, which it names.
+**Banner.** A warning strip with a flask icon. While a run is going, it shows a spinner and what the run does. If the organization has no demo data, it offers a "Seed demo data" button. In an organization its customer asked for (`seed_on_open`), it starts the seed itself at the first opening, as the person who opens it (`useSeedOnOpen`), and keeps on screen why it was refused, if it was: the service asks for it until a run has started, and never after one that failed. Once seeded, it links to `/settings` ("Manage demo data in Settings"), and so it does after a run that did not finish, or once demo data was deleted, which it names.
 
 **Settings card.** A sandbox without the whole dataset has a seed button that fires at once, since there is nothing to lose yet: seeding again after a failure first removes what is left. "Reset demo data" is behind an `AlertDialog`, because a reset destroys the demo data with its usage history. It removes only what seeding created and does not seed again.
 

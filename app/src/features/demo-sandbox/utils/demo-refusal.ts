@@ -44,15 +44,24 @@ const REFUSAL_BY_CODE: ProblemCodeTable<DemoRefusal> = {
   },
 };
 
-/** Says why `POST /demo/seed` or `POST /demo/reset` was refused. */
-export function showDemoRefusal(error: unknown, t: (key: string) => string) {
+function refusalOf(error: unknown): DemoRefusal | undefined {
   const code = isApiError(error)
     ? (error.data as { code?: unknown } | null | undefined)?.code
     : undefined;
-  const refusal =
-    typeof code === 'string'
-      ? lookupProblemCode(REFUSAL_BY_CODE, code)
-      : undefined;
+
+  return typeof code === 'string'
+    ? lookupProblemCode(REFUSAL_BY_CODE, code)
+    : undefined;
+}
+
+/** The key of what a refusal means, when it is one the console words. */
+export function demoRefusalKey(error: unknown): string | undefined {
+  return refusalOf(error)?.messageKey;
+}
+
+/** Says why `POST /demo/seed` or `POST /demo/reset` was refused. */
+export function showDemoRefusal(error: unknown, t: (key: string) => string) {
+  const refusal = refusalOf(error);
 
   if (!refusal) {
     toast.error(getApiErrorMessage(error));

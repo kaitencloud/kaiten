@@ -24,6 +24,11 @@ export interface DemoStatus {
    * organization is back on the free plan. Absent otherwise.
    */
   data_removed?: boolean;
+  /**
+   * The organization's customer asked for this demo and nothing was ever seeded
+   * in it: whoever opens it starts the seed, without a click. Absent otherwise.
+   */
+  seed_on_open?: boolean;
 }
 
 export interface DemoRunFailure {

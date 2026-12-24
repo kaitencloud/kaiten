@@ -2,6 +2,7 @@ package getdemostatus
 
 import (
 	"context"
+	"time"
 
 	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
 	"github.com/kaitencloud/kaiten/api/pkg/externalid"
@@ -12,6 +13,10 @@ import (
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/seed"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/platform/principal"
 )
+
+// askedForTimeout bounds what reading the control plane adds to the status of an
+// organization where nothing was ever seeded.
+const askedForTimeout = 5 * time.Second
 
 type Handler struct {
 	core    seed.Core
@@ -39,6 +44,9 @@ type DemoStatus struct {
 	// DataRemoved is the one state no run leads to. Only a deployment that
 	// moves licences looks for it.
 	DataRemoved bool `json:"data_removed,omitempty" doc:"Whether part of the demo dataset was deleted by hand since it was seeded, which put the organization back on the base licence. Seeding again restores both"`
+	// SeedOnOpen is for whoever opens the organization first. It is false for
+	// good once any run has started, however it ended.
+	SeedOnOpen bool `json:"seed_on_open,omitempty" doc:"Whether the console should start the seed by itself: the organization's customer asked for this demo, and nothing was ever seeded in it"`
 }
 
 // Failure is a run that did not finish.
@@ -79,9 +87,17 @@ func (h *Handler) Handle(ctx context.Context) (*DemoStatus, error) {
 		return &DemoStatus{IsDemo: false}, nil
 	}
 
-	run, _, err := h.runs.Latest(ctx, p.ExternalOrganizationID)
+	run, found, err := h.runs.Latest(ctx, p.ExternalOrganizationID)
 	if err != nil {
 		return nil, kaitenerrors.Wrap(err, kaitenerrors.KindInternal, "Demo.StatusUnavailable", "failed to look up seed run status")
+	}
+	if !found {
+		status := FromRun(run)
+		ctx, cancel := context.WithTimeout(ctx, askedForTimeout)
+		defer cancel()
+		// Unknown is no: there is the button.
+		status.SeedOnOpen, _ = h.license.AskedFor(ctx, internalOrgID)
+		return status, nil
 	}
 	return FromRun(h.checked(ctx, p.ExternalOrganizationID, internalOrgID, run)), nil
 }

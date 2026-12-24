@@ -190,6 +190,40 @@ describe('DemoBanner', () => {
     expect(await screen.findByText(`${BANNER}.seedingProgress`)).toBeVisible();
   });
 
+  it('seeds without a click at the first opening of a demo that was asked for, once', async () => {
+    const service = serve({ ...EMPTY, seed_on_open: true });
+    const { rerender } = renderWithClient(<DemoBanner />);
+
+    expect(await screen.findByText(`${BANNER}.seedingProgress`)).toBeVisible();
+    await waitFor(() => expect(service.statusReads).toBe(2));
+    rerender(<DemoBanner />);
+    expect(service.started).toEqual(['seed']);
+  });
+
+  it('does not seed by itself again after a failure', async () => {
+    const service = serve(SEED_FAILED);
+    renderWithClient(<DemoBanner />);
+
+    expect(await screen.findByText(`${BANNER}.seedFailed`)).toBeVisible();
+    expect(service.started).toEqual([]);
+  });
+
+  it('says why the person who opens it cannot seed, and does not insist', async () => {
+    const service = serve({ ...EMPTY, seed_on_open: true });
+    let asked = 0;
+    server.use(
+      http.post('*/demo/seed', () => {
+        asked += 1;
+        return refusal(403, { code: 'Demo.SeedForbidden', detail: 'the API wording' });
+      }),
+    );
+    renderWithClient(<DemoBanner />);
+
+    expect(await screen.findByText('Features.DemoSandbox.Toasts.seedForbidden')).toBeVisible();
+    await waitFor(() => expect(service.statusReads).toBe(2));
+    expect(asked).toBe(1);
+  });
+
   it('names a reset in progress for what it is', async () => {
     serve({ ...EMPTY, resettable: true, seeding: true, operation: 'reset' });
     renderWithClient(<DemoBanner />);

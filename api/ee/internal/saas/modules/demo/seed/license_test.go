@@ -36,12 +36,13 @@ type controlPlane struct {
 	// onUpdate runs before an update is made.
 	onUpdate func()
 	changed  int
+	metadata map[string]any
 }
 
 func (c *controlPlane) Get(_ context.Context, slug string) (sdk.Instance, error) {
 	require.Equal(c.t, externalid.DeriveOrganizationID("org_demo").String(), slug)
 	c.reads++
-	return sdk.Instance{Slug: &slug, LicenseId: c.license, Name: "Acme Demo"}, c.down
+	return sdk.Instance{Slug: &slug, LicenseId: c.license, Name: "Acme Demo", Metadata: &c.metadata}, c.down
 }
 
 func (c *controlPlane) Update(_ context.Context, slug string, in sdk.InstanceInput) error {
@@ -97,7 +98,6 @@ func TestLicense_FollowsTheDemoData(t *testing.T) {
 	m, plane := newLicensedModule(t, baseLicense)
 	m.org.BillingOn()
 	m.requireStatus(neverSeeded)
-	require.Zero(t, plane.reads, "nothing recorded, nothing to check")
 
 	m.start("seed")
 	require.Equal(t, []string{demoLicense}, plane.moves)
@@ -299,4 +299,36 @@ func TestLicense_NotConfigured(t *testing.T) {
 	m.requireStatus(seeded)
 	require.Len(t, m.org.Calls(), calls, "the status reads the record and nothing else")
 	require.Equal(t, row, m.table.Row("org_demo"))
+}
+
+// The first opening of a demo organization that its customer asked for is told
+// to seed, until a run has started. Nobody is told to seed one made by hand.
+func TestSeedOnOpen(t *testing.T) {
+	const seedOnOpen = `{"is_demo":true,"seeded":false,"seeding":false,"resettable":false,"seed_on_open":true}`
+	askedFor := map[string]any{"demo": true, "demoActivatedFrom": "instance-1"}
+
+	t.Run("once, whatever comes of it", func(t *testing.T) {
+		m, plane := newLicensedModule(t, baseLicense)
+		plane.metadata = askedFor
+		m.requireStatus(seedOnOpen)
+
+		m.scopes = []string{"read:*"}
+		m.refused("seed", http.StatusForbidden, "Demo.SeedForbidden")
+		m.requireStatus(seedOnOpen) // For the next person, who may be able to.
+
+		m.scopes = []string{"write:*"}
+		m.org.Refuse("POST /customers sakura-tokyo", http.StatusForbidden)
+		m.start("seed")
+		m.requireStatus(failed("seed", "forbidden", "true"))
+		m.org.Accept()
+		m.start("reset")
+		m.requireStatus(neverSeeded)
+	})
+	t.Run("not when made by hand, nor when it cannot be told", func(t *testing.T) {
+		m, plane := newLicensedModule(t, baseLicense)
+		plane.metadata = map[string]any{"demo": true}
+		m.requireStatus(neverSeeded)
+		plane.metadata, plane.down = askedFor, &sdk.Error{StatusCode: http.StatusBadGateway}
+		m.requireStatus(neverSeeded)
+	})
 }
