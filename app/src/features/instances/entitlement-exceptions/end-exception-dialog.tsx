@@ -88,6 +88,8 @@ export function EndExceptionDialog({
             !allowed ||
             !exception ||
             mutation.isPending ||
+            // Ended: the dialog is on its way out, and there is nothing left to send.
+            mutation.isSuccess ||
             !['ACTIVE', 'SCHEDULED'].includes(exception.status)
           }
           onClick={() => end({ path: { instanceSlug, exceptionId } })}
