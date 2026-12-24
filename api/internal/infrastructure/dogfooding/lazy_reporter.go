@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kaitencloud/kaiten/api/config"
+	"github.com/kaitencloud/kaiten/api/internal/infrastructure/services"
 	"github.com/kaitencloud/kaiten/api/pkg/secretfile"
 )
 
@@ -135,6 +136,9 @@ func (p *workerPool) close() {
 // client whenever the secret rotates. When reporting is enabled, asynchronous
 // reports wait in a bounded queue until a valid token is available.
 type Reporter struct {
+	// Told when a licence it answers for changes, for those who keep its answers.
+	services.EntitlementRevisions
+
 	cancel        context.CancelFunc
 	closeOnce     sync.Once
 	readyOnce     sync.Once

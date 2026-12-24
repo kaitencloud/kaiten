@@ -52,11 +52,12 @@ func New(enabled bool, entitlements services.ConnectorEntitlements) Gate {
 // routes do not each wait on the licensing authority, and a blip of it does
 // not refuse them all -- while it cannot be reached, the last answer stands
 // for staleFor times ttl, and only an organization never answered for gets
-// 503. A ttl of 0 caches nothing.
+// 503. An answer from before a change of licence the authority was told of
+// (services.EntitlementRevisions) is no answer. A ttl of 0 caches nothing.
 func NewCached(enabled bool, entitlements services.ConnectorEntitlements, ttl time.Duration) Gate {
 	g := Gate{enabled: enabled, entitlements: services.ConnectorEntitlementsOrAlways(entitlements), answers: nil}
 	if ttl > 0 {
-		g.answers = &answers{ttl: ttl, now: time.Now, byEntitlement: map[entitlementKey]answer{}}
+		g.answers = newAnswers(entitlements, ttl)
 	}
 	return g
 }
@@ -138,6 +139,8 @@ func (g Gate) entitled(ctx context.Context, organizationID uuid.UUID, slug strin
 	if entitled, fresh, ok := g.answers.get(organizationID, slug); ok && fresh {
 		return entitled, nil
 	}
+	// Read before asking: an answer the change overtakes is not kept for it.
+	revision := g.answers.revision(organizationID)
 	entitled, err := g.entitlements.Entitled(ctx, organizationID, slug)
 	if err != nil {
 		if last, _, ok := g.answers.get(organizationID, slug); ok {
@@ -145,7 +148,7 @@ func (g Gate) entitled(ctx context.Context, organizationID uuid.UUID, slug strin
 		}
 		return false, err
 	}
-	g.answers.set(organizationID, slug, entitled)
+	g.answers.set(organizationID, slug, entitled, revision)
 	return entitled, nil
 }
 
@@ -208,7 +211,7 @@ func NewFeature(entitlements services.ConnectorEntitlements, slug string, ttl ti
 		failures:     &failures{now: time.Now, until: map[entitlementKey]time.Time{}},
 	}
 	if ttl > 0 {
-		f.answers = &answers{ttl: ttl, now: time.Now, byEntitlement: map[entitlementKey]answer{}}
+		f.answers = newAnswers(entitlements, ttl)
 	}
 	return f
 }
@@ -238,6 +241,10 @@ func (f *Feature) Granted(ctx context.Context, organizationID uuid.UUID) bool {
 	if f.failures != nil && f.failures.waiting(key) {
 		return f.fallback(organizationID)
 	}
+	var revision uint64
+	if f.answers != nil {
+		revision = f.answers.revision(organizationID)
+	}
 	granted, err := f.entitlements.Entitled(ctx, organizationID, f.slug)
 	if err != nil {
 		if f.failures != nil {
@@ -249,7 +256,7 @@ func (f *Feature) Granted(ctx context.Context, organizationID uuid.UUID) bool {
 		f.failures.clear(key)
 	}
 	if f.answers != nil {
-		f.answers.set(organizationID, f.slug, granted)
+		f.answers.set(organizationID, f.slug, granted, revision)
 	}
 	return granted
 }
@@ -268,6 +275,7 @@ func (f *Feature) fallback(organizationID uuid.UUID) bool {
 type answer struct {
 	entitled bool
 	at       time.Time
+	revision uint64
 }
 
 type entitlementKey struct {
@@ -279,13 +287,28 @@ type entitlementKey struct {
 type answers struct {
 	ttl time.Duration
 	now func() time.Time
+	// revision counts the changes of an organization's licence; see
+	// services.EntitlementRevisions.
+	revision func(uuid.UUID) uint64
 
 	mu            sync.Mutex
 	byEntitlement map[entitlementKey]answer
 }
 
+func newAnswers(authority services.ConnectorEntitlements, ttl time.Duration) *answers {
+	a := &answers{
+		ttl: ttl, now: time.Now, byEntitlement: map[entitlementKey]answer{},
+		revision: func(uuid.UUID) uint64 { return 0 },
+	}
+	if told, ok := authority.(interface{ EntitlementsRevision(uuid.UUID) uint64 }); ok {
+		a.revision = told.EntitlementsRevision
+	}
+	return a
+}
+
 // get is the last answer for organizationID: fresh while younger than ttl,
-// and kept as a fallback until staleFor times ttl.
+// and kept as a fallback until staleFor times ttl. One from before a change of
+// its licence is neither.
 func (a *answers) get(organizationID uuid.UUID, slug string) (entitled, fresh, ok bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -295,15 +318,15 @@ func (a *answers) get(organizationID uuid.UUID, slug string) (entitled, fresh, o
 		return false, false, false
 	}
 	age := a.now().Sub(last.at)
-	if age > staleFor*a.ttl {
+	if age > staleFor*a.ttl || last.revision != a.revision(organizationID) {
 		delete(a.byEntitlement, key)
 		return false, false, false
 	}
 	return last.entitled, age < a.ttl, true
 }
 
-func (a *answers) set(organizationID uuid.UUID, slug string, entitled bool) {
+func (a *answers) set(organizationID uuid.UUID, slug string, entitled bool, revision uint64) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.byEntitlement[entitlementKey{organizationID: organizationID, slug: slug}] = answer{entitled: entitled, at: a.now()}
+	a.byEntitlement[entitlementKey{organizationID: organizationID, slug: slug}] = answer{entitled: entitled, at: a.now(), revision: revision}
 }

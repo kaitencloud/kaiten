@@ -3,6 +3,7 @@ package kaiten
 import (
 	"errors"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kaitencloud/kaiten/api/config"
@@ -124,6 +125,10 @@ type Kaiten struct {
 	// unconditionally, and a stop hook dropped because the registry happened to be
 	// nil is a worker nothing can stop.
 	workers *services.WorkerRegistry
+
+	// entitlements is the licensing authority the modules ask; nil when there is
+	// none.
+	entitlements services.ConnectorEntitlements
 }
 
 // New constructs the application.
@@ -149,8 +154,9 @@ func New(opts Options) (*Kaiten, error) {
 	}
 
 	return &Kaiten{
-		modules: built,
-		workers: workers,
+		modules:      built,
+		workers:      workers,
+		entitlements: opts.ConnectorEntitlements,
 	}, nil
 }
 
@@ -175,6 +181,16 @@ func (k *Kaiten) OnStop(fn func()) {
 // Safe to call on an application that started nothing.
 func (k *Kaiten) Close() {
 	k.workers.StopAll()
+}
+
+// EntitlementsChanged tells the application that organizationID's licence is
+// another one now. The answers this process keeps about its plan are asked again
+// instead of standing out their time. It is for whoever changes that licence at
+// the licensing authority, once the change is made; it changes nothing itself.
+func (k *Kaiten) EntitlementsChanged(organizationID uuid.UUID) {
+	if told, ok := k.entitlements.(interface{ EntitlementsChanged(uuid.UUID) }); ok {
+		told.EntitlementsChanged(organizationID)
+	}
 }
 
 // OrganizationTokenValidator is the same tenant credential validator used by Envoy ext_authz.

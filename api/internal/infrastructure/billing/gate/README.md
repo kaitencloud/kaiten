@@ -28,6 +28,10 @@ checks; an exhausted budget stops before any licensing call.
 Answers are cached per organization **and slug**, with the billing cache TTL.
 During an outage a known answer stands for at most 24 TTLs. A display-only
 capabilities read keeps a feature false when its grant is denied or unknown.
+An answer never outlives a change of the organization's licence that this
+process was told of: `kaiten.Kaiten.EntitlementsChanged` moves the revision the
+licensing authority keeps (`services.EntitlementRevisions`), which every gate and
+feature reads. Another process keeps its answers for their TTL.
 The two independent display checks run together instead of stacking timeouts.
 Unknown grants also appear in `featureCheckUnavailable`, so clients can retry
 without confusing an outage with a known denial or losing baseline read access.

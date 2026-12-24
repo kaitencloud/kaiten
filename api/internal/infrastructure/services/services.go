@@ -184,6 +184,37 @@ func ConnectorEntitlementsOrAlways(checker ConnectorEntitlements) ConnectorEntit
 	return checker
 }
 
+// EntitlementRevisions counts, per organization, the changes of licence this
+// process was told of. The checkers that keep an answer of ConnectorEntitlements
+// (billing/gate) are many, one per module, and each trusts its own for a while:
+// they read the count from the authority they all ask, and an answer asked for
+// under an older one is asked again. An authority embeds it to be told; one that
+// does not is trusted for the whole while, as before.
+//
+// The zero value is ready to use.
+type EntitlementRevisions struct {
+	mu             sync.Mutex
+	byOrganization map[uuid.UUID]uint64
+}
+
+// EntitlementsChanged says that organizationID's licence is another one now, so
+// that no earlier answer about it stands.
+func (r *EntitlementRevisions) EntitlementsChanged(organizationID uuid.UUID) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.byOrganization == nil {
+		r.byOrganization = map[uuid.UUID]uint64{}
+	}
+	r.byOrganization[organizationID]++
+}
+
+// EntitlementsRevision is how many changes were told for organizationID.
+func (r *EntitlementRevisions) EntitlementsRevision(organizationID uuid.UUID) uint64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.byOrganization[organizationID]
+}
+
 // EntitlementConfig reads a CONFIG entitlement of an organization's licence: a
 // setting the licence states, such as how long usage history is kept.
 //
