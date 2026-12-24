@@ -34,7 +34,8 @@ type instance struct {
 	// are read here: "owner" (an email made org:admin -- added as a member if it
 	// already has a Clerk account, invited otherwise; see ensureOwnerAdmin) and "demo"
 	// (a bool marking this instance as a customer's throwaway sandbox --
-	// see isSandbox). There is deliberately no zone-level equivalent: a
+	// see isSandbox). A sandbox its customer asked for carries two more, see
+	// demo.go. There is deliberately no zone-level equivalent: a
 	// customer's sandbox and their real instance share a deployment zone.
 	Metadata map[string]any `json:"metadata,omitempty"`
 }

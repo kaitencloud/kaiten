@@ -295,8 +295,8 @@ func (h *Handler) onboard(ctx context.Context, c fiber.Ctx, inst instance, zone 
 	sandbox := isSandbox(inst)
 
 	orgName := inst.Name
-	if sandbox && !hasDemoSuffix(inst.Name) {
-		orgName = inst.Name + " Demo"
+	if sandbox {
+		orgName = DemoOrganizationName(inst.Name)
 	}
 
 	slog.InfoContext(ctx, "received instance creation webhook",
