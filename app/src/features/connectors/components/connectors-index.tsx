@@ -83,6 +83,7 @@ export function ConnectorsIndex({
     return (
       <ConnectorCard
         key={connector.id}
+        id={connector.id}
         connector={connector}
         description={t(connector.note ?? connector.tagline)}
         name={connector.name}
@@ -107,6 +108,7 @@ export function ConnectorsIndex({
     return (
       <ConnectorCard
         key={assistant.id}
+        id={assistant.id}
         connector={assistant}
         description={t(assistant.tagline)}
         name={name}
@@ -184,6 +186,8 @@ function ConnectorGrid({ children }: { children: ReactNode }) {
 }
 
 type ConnectorCardProps = {
+  /** The stable id of the entry: what a guided tour finds its tile by. */
+  id: string;
   /** What the tile draws: the logo, or the initial on its tone. */
   connector: Pick<ConnectorMeta, 'initial' | 'logo' | 'tile'>;
   name: string;
@@ -195,6 +199,7 @@ type ConnectorCardProps = {
 };
 
 function ConnectorCard({
+  id,
   connector,
   name,
   description,
@@ -202,7 +207,7 @@ function ConnectorCard({
   children,
 }: ConnectorCardProps) {
   return (
-    <Card className="h-full gap-3 py-4">
+    <Card className="h-full gap-3 py-4" data-tour={`connector-${id}`}>
       <div className="flex items-start gap-3 px-4">
         <ConnectorTile connector={connector} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">

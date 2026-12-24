@@ -12,13 +12,15 @@ import {
 } from '@/components/ui/dialog';
 import { useIsMobile } from '@/hooks/use-mobile';
 import type { TourId } from '../tours';
-import { firstTourOf, type WorkAreaId } from '../work-areas';
+import type { WorkAreaId } from '../work-areas';
 
 type WorkAreasFormProps = {
   initial: WorkAreaId[];
   offered: WorkAreaId[];
   /** `tour` is the one to start, absent when the person wants none. */
   onSubmit: (selected: WorkAreaId[], tour?: TourId) => void;
+  /** The tour a person who ticked these areas is offered, if any. */
+  tourOf: (selected: WorkAreaId[]) => TourId | undefined;
 };
 
 /** The question about what the person comes to do, then the offer of a tour of it. */
@@ -26,11 +28,12 @@ export function WorkAreasForm({
   initial,
   offered,
   onSubmit,
+  tourOf,
 }: WorkAreasFormProps) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const [selected, setSelected] = useState(initial);
-  const tour = firstTourOf(selected);
+  const tour = tourOf(selected);
   // No tour on a phone: the navigation it points at is in a closed drawer.
   const offersTour = !isMobile && (selected.length === 0 || Boolean(tour));
   const toggle = (id: WorkAreaId) =>
@@ -48,7 +51,7 @@ export function WorkAreasForm({
       selected={selected.includes(id)}
       trailing={
         selected.includes(id) ? (
-          <Check aria-hidden className="size-4 text-primary" />
+          <Check aria-hidden className="size-4 text-foreground" />
         ) : null
       }
     />

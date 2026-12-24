@@ -9181,11 +9181,86 @@ export default {
       previous: 'Previous',
       finish: 'Finish',
       close: 'Close the tour',
+      nextTour: 'Next tour: {{name}}',
+      welcome: {
+        name: 'Kaiten in two minutes',
+        welcome: {
+          title: 'Welcome to Kaiten',
+          text: 'Kaiten knows what each customer bought, what they can use, what they consume and what runs for them. Two minutes to see where it all lives. This tour creates nothing.',
+        },
+        dashboard: {
+          title: 'One view per job',
+          text: 'Customers, Offer, Integration, and Billing where it is on. Each tab starts with what needs a decision.',
+        },
+        catalog: {
+          title: 'What you sell, described once',
+          text: 'An entitlement is something you grant: a feature, a quota or a setting. A license puts entitlements together with their limits, and has versions.',
+        },
+        customers: {
+          title: 'Each customer, and what they have',
+          text: 'A customer has one or more instances. Each instance sits on a license version: its entitlements, its usage and its exceptions are read there.',
+        },
+        featureFlags: {
+          title: 'Flags that know the contract',
+          text: 'Turn a feature on for a license, a customer or a percentage, without deploying again.',
+        },
+        releases: {
+          title: 'Which version runs, for whom, where',
+          text: 'Components, releases and deployment zones. Kaiten records what your CI deploys; it does not deploy.',
+        },
+        invoices: {
+          title: 'The invoice follows the contract',
+          text: 'Kaiten composes each invoice from the license and the usage. Once Stripe is connected, Stripe taxes, sends and collects it.',
+        },
+        integrations: {
+          title: 'Your code and your agents read the same model',
+          text: 'Service accounts and tokens for your product, connectors, and the MCP server for your AI assistants.',
+        },
+        audit: {
+          title: 'Who changed what, and when',
+          text: 'Every change is recorded here. Roles are set in Settings: a new member starts with read-only access.',
+        },
+        done: {
+          title: 'Your turn',
+          text: 'The next tours make you create for real. They all wait in this compass.',
+        },
+      },
+      catalog: {
+        name: 'Build your offer',
+        welcome: {
+          title: 'What you sell, in two objects',
+          text: 'An entitlement first, then a license that grants it. You create both for real, so use your real names.',
+        },
+        entitlements: {
+          title: 'Entitlements first',
+          text: 'Everything you can grant is created here. Click New Entitlement.',
+        },
+        type: {
+          title: 'Choose its type',
+          text: 'Boolean for a feature, Number for a quota that Kaiten counts and limits, Config for a setting. Once it is created, the tour moves on to the license.',
+        },
+        licenses: {
+          title: 'Then a license',
+          text: 'A license is what a customer buys. Click New License.',
+        },
+        grant: {
+          title: 'Grant the entitlement, with its limit',
+          text: 'Name the license, add your entitlement and set its limit: a hard limit, an overage allowance, or unlimited. Unless you tick Save as draft, it is published when you create it.',
+        },
+        matrix: {
+          title: 'The whole offer on one screen',
+          text: 'The matrix compares what each license grants. What you change there is saved as a draft version: the customers who already signed keep theirs.',
+        },
+        done: {
+          title: 'Your offer exists',
+          text: 'The next step is to give it to a customer.',
+        },
+      },
       customers: {
         name: 'Create your first customer',
         welcome: {
-          title: 'Welcome to Kaiten',
-          text: 'In a minute, see where your customers live and how to add one.',
+          title: 'A customer, an instance, a license',
+          text: 'A few clicks and a customer exists with what they bought. You need a license first: the tour Build your offer creates one.',
         },
         nav: {
           title: 'Your customers',
@@ -9193,19 +9268,70 @@ export default {
         },
         create: {
           title: 'Add a customer',
-          text: 'Click New Customer to open the form. Nothing is created until you submit it.',
+          text: 'Click New Customer to open the form.',
         },
         form: {
-          title: 'Name it',
-          text: 'Type a name: the slug follows on its own. You can try it, then carry on.',
+          title: 'Name it, then create it',
+          text: 'The slug follows the name, and the external ID links it to your CRM. Its page opens once it is created.',
+        },
+        instance: {
+          title: 'Give it an instance',
+          text: 'An instance is one running copy of your product for this customer. It carries the license, the usage and the billing. Click New Instance.',
+        },
+        instanceForm: {
+          title: 'Choose its license',
+          text: 'A name, a license version and the dates of the contract. The deployment zone is optional. Its page opens once it is created.',
+        },
+        usage: {
+          title: 'What this customer can use',
+          text: 'Click Entitlements & Usage: the limit granted and, once your product reports usage, what was consumed. Past the limit and its overage allowance, Kaiten refuses the report.',
+        },
+        exception: {
+          title: 'An exception, not a new license',
+          text: 'For this customer only, until a date, without touching the license.',
         },
         done: {
-          title: 'That is it',
-          text: 'The next step for a customer is an instance, which carries its license. Start this tour again from the compass at the top.',
+          title: 'Your watch list',
+          text: 'This dashboard fills up: who nears a limit, whose contract ends. The next step is to connect your product.',
+        },
+      },
+      integration: {
+        name: 'Connect your product',
+        welcome: {
+          title: 'Your product asks Kaiten',
+          text: 'With a token, your code reads entitlements and flags, and reports usage.',
+        },
+        account: {
+          title: 'One service account per application',
+          text: 'It holds the tokens your code signs in with. Click the button to create one.',
+        },
+        accountForm: {
+          title: 'Name it',
+          text: 'The name of your application will do. The list comes back once it is created.',
+        },
+        token: {
+          title: 'Generate a token',
+          text: 'Click Generate Token on its row.',
+        },
+        access: {
+          title: 'Data plane is enough to start',
+          text: 'It evaluates flags, reads licenses and reports usage. Control plane is for an automation that manages customers, licenses and releases. Name the token, then create it.',
+        },
+        value: {
+          title: 'Copy it now',
+          text: 'It is shown only once.',
+        },
+        mcp: {
+          title: 'And for your AI assistants',
+          text: 'The MCP server gives Claude, ChatGPT or Gemini the same model, within your own rights.',
+        },
+        done: {
+          title: 'Over to your code',
+          text: 'Report a first usage, then evaluate a flag: the <a href="https://docs.kaiten.sh/docs/get-started/quickstart/" target="_blank" rel="noreferrer">quickstart</a> gives both calls.',
         },
       },
       featureFlags: {
-        name: 'Discover feature flags',
+        name: 'A flag that follows the license',
         welcome: {
           title: 'Release without deploying',
           text: 'A feature flag turns a part of your product on for the customers you choose.',
@@ -9216,82 +9342,91 @@ export default {
         },
         create: {
           title: 'Create a flag',
-          text: 'Click this button to open the form. Nothing is created until you submit it.',
+          text: 'Click New Feature Flag to open the form.',
         },
         steps: {
-          title: 'One step at a time',
-          text: 'Describe the flag, set its variants, then say who gets which one.',
+          title: 'Four steps',
+          text: 'Basic information, variants, default variant, targeting rules.',
+        },
+        form: {
+          title: 'Describe it',
+          text: 'A name and a type. A boolean flag already has its two variants. Go on to the targeting rules.',
+        },
+        rule: {
+          title: 'The rule reads the license',
+          text: "For example <code>__kaiten.license.familySlug == 'your-license'</code>. The editor suggests your own licenses, and Test this rule evaluates it on a real instance. Then create the flag.",
         },
         done: {
-          title: 'Your turn',
-          text: 'Fill in the form when you are ready. Start this tour again from the compass at the top.',
+          title: 'It follows the contract',
+          text: 'Change the license of a customer and the flag follows, with no list to maintain. Open your flag and click Try it to see which variant an instance gets.',
         },
       },
       releases: {
         name: 'Follow a release to its zones',
         welcome: {
-          title: 'From a version to your customers',
-          text: 'See what you ship, what it is made of and where it runs.',
+          title: 'Which version runs for which customer',
+          text: 'Kaiten keeps the record. Your CI writes to it, or you do by hand. Kaiten does not deploy.',
         },
         nav: {
           title: 'Your releases',
           text: 'A release is a set of component versions that go out together. Click Releases to open the list.',
         },
         components: {
-          title: 'What a release is made of',
+          title: 'Components first',
           text: 'Components are the parts you version. Click this tab to see them.',
         },
+        component: {
+          title: 'A component, a version',
+          text: 'Create one for each part you ship: an API, a web app, a worker.',
+        },
+        release: {
+          title: 'Then the release',
+          text: 'It names the version of each component that goes out together.',
+        },
         zones: {
-          title: 'Where a release runs',
-          text: 'A deployment zone runs one release for the instances in it. Click this tab to see yours.',
+          title: 'Where your customers run',
+          text: 'A deployment zone is an environment, shared or dedicated to one customer. Click this tab to see yours.',
+        },
+        zone: {
+          title: 'One zone per environment',
+          text: 'An instance may sit in a zone: that is how Kaiten knows which release runs for which customer.',
         },
         done: {
-          title: 'You know the way',
-          text: 'From here you deploy a release to a zone. Start this tour again from the compass at the top.',
+          title: 'Deploying is recording',
+          text: 'From a release, Deploy to a zone records its arrival. In a CI, the CLI or the API does it: see the <a href="https://docs.kaiten.sh/docs/guides/deploy-with-ci-cd/" target="_blank" rel="noreferrer">guide</a>.',
         },
       },
-      integration: {
-        name: 'Connect your product',
+      billing: {
+        name: 'From the license to the invoice',
         welcome: {
-          title: 'Plug your code into Kaiten',
-          text: 'Two things are enough to start: a token, and a first flag to read.',
+          title: 'Kaiten composes, Stripe collects',
+          text: 'Kaiten composes each invoice from the license and the usage. Stripe taxes, sends and collects it. With no provider connected, invoices wait in a queue for your accounting.',
         },
-        account: {
-          title: 'Get a token',
-          text: 'A service account holds the tokens your code signs in with. Create one per application, with only the rights it needs.',
+        stripe: {
+          title: 'Connect Stripe',
+          text: 'One connection for the whole organization, made from this tile.',
         },
-        flag: {
-          title: 'Create a flag to read',
-          text: 'Your code reads it through OpenFeature or a Kaiten SDK.',
+        prices: {
+          title: 'A price sits on a license version',
+          text: 'Open a license, then its Prices tab. One price is one invoice line, and Preview invoice computes it before any customer is billed.',
+        },
+        subscribe: {
+          title: 'A subscription sits on an instance',
+          text: 'Open an instance, then its Billing tab, and subscribe it. Its license must be published.',
+        },
+        invoices: {
+          title: 'Your invoices',
+          text: 'What each instance owes for a period, line by line.',
         },
         done: {
-          title: 'Ready to code',
-          text: 'Create the service account first, then the flag. Start this tour again from the compass at the top.',
-        },
-      },
-      catalog: {
-        name: 'Build your offer',
-        welcome: {
-          title: 'What you sell, in two parts',
-          text: 'Entitlements say what a customer may use. Licenses put them together into an offer.',
-        },
-        entitlements: {
-          title: 'Entitlements first',
-          text: 'A feature, a quota or a setting: each thing you can grant is created here.',
-        },
-        licenses: {
-          title: 'Then licenses',
-          text: 'A license grants a set of entitlements, and has versions, so your offer can change without surprising your customers.',
-        },
-        done: {
-          title: 'Your offer is yours to write',
-          text: 'Start with one entitlement and one license. Start this tour again from the compass at the top.',
+          title: 'Your tab',
+          text: 'What waits for a decision on billing shows here.',
         },
       },
       WorkAreas: {
         title: 'What brings you to Kaiten?',
         description:
-          'Pick one or more. We start with a short tour; the others, and this question, are in the compass at the top.',
+          'Pick one or more. We start with a short tour of the console, then the one of what you came to do. The others, and this question, are in the compass at the top.',
         descriptionPhone: 'Pick one or more.',
         start: 'Start the tour',
         skip: 'Explore on my own',
@@ -9305,7 +9440,7 @@ export default {
         offer: {
           name: 'Offer',
           label: 'Build the offer',
-          detail: 'I decide what each plan includes and who gets it.',
+          detail: 'I decide what each license includes and who gets it.',
         },
         customers: {
           name: 'Customers',

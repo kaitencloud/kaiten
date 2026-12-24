@@ -41,3 +41,59 @@
 .driver-popover-arrow-side-bottom {
   border-bottom-color: var(--popover);
 }
+
+/* The offer of the next tour, on its own line under the buttons of the last step. */
+.driver-popover .guided-tour-next {
+  width: 100%;
+  margin-top: 0.75rem;
+}
+
+.driver-popover-description a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.driver-popover-description code {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+/* Over a form as wide as the page there is no room beside it: a low bar at the foot of the
+   window instead, between the buttons of the form, where it hides the least of the fields,
+   wherever the library meant to put the popover. */
+.driver-popover.guided-tour-docked {
+  position: fixed;
+  top: auto !important;
+  right: auto !important;
+  bottom: 0.75rem !important;
+  left: 50% !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 1.5rem;
+  align-items: end;
+  width: min(44rem, calc(100vw - 2rem));
+  max-width: none;
+  transform: translateX(-50%);
+}
+
+/* Only while the library shows it: between two steps it hides the popover it is leaving. */
+.driver-popover.guided-tour-docked[style*='display: block'] {
+  display: grid !important;
+}
+
+.guided-tour-docked .driver-popover-title,
+.guided-tour-docked .driver-popover-description {
+  grid-column: 1;
+}
+
+.guided-tour-docked .driver-popover-footer {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  gap: 0.75rem;
+  margin-top: 0;
+}
+
+.guided-tour-docked .driver-popover-arrow {
+  display: none;
+}

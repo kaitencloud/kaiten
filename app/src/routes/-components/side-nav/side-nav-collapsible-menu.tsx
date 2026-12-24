@@ -9,6 +9,7 @@ import { SidebarMenuButton } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 import {
   isRouteActive,
+  type SideNavSectionId,
   type SideNavResolvedSubRoute,
   topLevelButtonClassName,
 } from './side-nav.constants';
@@ -45,6 +46,7 @@ function CollapsedMenuLink({
 
 type CollapsedMenuProps = {
   Icon: LucideIcon;
+  id: SideNavSectionId;
   isActive: boolean;
   isOpen: boolean;
   isTooltipEnabled: boolean;
@@ -58,6 +60,7 @@ type CollapsedMenuProps = {
 
 function CollapsedMenu({
   Icon,
+  id,
   isActive,
   isOpen,
   isTooltipEnabled,
@@ -84,6 +87,7 @@ function CollapsedMenu({
       <PopoverTrigger
         render={
           <SidebarMenuButton
+            data-tour={`nav-${id}`}
             isActive={isActive}
             tooltip={isTooltipEnabled ? title : undefined}
             className={topLevelButtonClassName}
@@ -113,6 +117,7 @@ function CollapsedMenu({
 
 type ExpandedMenuProps = {
   Icon: LucideIcon;
+  id: SideNavSectionId;
   isActive: boolean;
   isOpen: boolean;
   items: SideNavResolvedSubRoute[];
@@ -123,6 +128,7 @@ type ExpandedMenuProps = {
 
 function ExpandedMenu({
   Icon,
+  id,
   isActive,
   isOpen,
   items,
@@ -134,6 +140,7 @@ function ExpandedMenu({
     <>
       <SidebarMenuButton
         type="button"
+        data-tour={`nav-${id}`}
         isActive={isActive}
         tooltip={title}
         className={cn(topLevelButtonClassName, 'relative pr-8')}
@@ -159,6 +166,8 @@ function ExpandedMenu({
 type SideNavCollapsibleMenuProps = {
   /** The icon of the section. */
   Icon: LucideIcon;
+  /** Which section it is, whatever the language: what a guided tour finds its button by. */
+  id: SideNavSectionId;
   /** Whether the page is inside the section, which highlights its button. */
   isActive: boolean;
   isCollapsed: boolean;
@@ -175,6 +184,7 @@ type SideNavCollapsibleMenuProps = {
  */
 export function SideNavCollapsibleMenu({
   Icon,
+  id,
   isActive,
   isCollapsed,
   items,
@@ -186,6 +196,7 @@ export function SideNavCollapsibleMenu({
     return (
       <CollapsedMenu
         Icon={Icon}
+        id={id}
         isActive={isActive}
         isOpen={state.isPopoverOpen}
         isTooltipEnabled={!state.isTooltipSuppressed}
@@ -202,6 +213,7 @@ export function SideNavCollapsibleMenu({
   return (
     <ExpandedMenu
       Icon={Icon}
+      id={id}
       isActive={isActive}
       isOpen={state.isOpen}
       items={items}

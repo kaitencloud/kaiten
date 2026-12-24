@@ -55,6 +55,9 @@ export type SideNavBillingGate = {
 export type SideNavBillingRouteDefinition = SideNavBillingGate &
   SideNavRouteDefinition;
 
+/** A section of the nav that holds sub-entries. */
+export type SideNavSectionId = 'ai' | 'catalog' | 'integrations';
+
 export type SideNavResolvedSubRoute = {
   label: string;
   path: string;

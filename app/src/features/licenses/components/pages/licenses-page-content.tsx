@@ -71,24 +71,26 @@ export function LicensesPageContent({
   // creates a licence, so that both sit where they are when the view changes.
   const actions = (
     <>
-      <ViewSwitch
-        label={t('Pages.Licenses.Views.label')}
-        onChange={(next) =>
-          void navigate({
-            search: next === 'matrix' ? { view: 'matrix' } : {},
-            to: '/catalog/licenses',
-          })
-        }
-        value={view}
-        views={[
-          { icon: List, id: 'list', label: t('Pages.Licenses.Views.list') },
-          {
-            icon: Table2,
-            id: 'matrix',
-            label: t('Pages.Licenses.Views.matrix'),
-          },
-        ]}
-      />
+      <div className="shrink-0" data-tour="license-view-switch">
+        <ViewSwitch
+          label={t('Pages.Licenses.Views.label')}
+          onChange={(next) =>
+            void navigate({
+              search: next === 'matrix' ? { view: 'matrix' } : {},
+              to: '/catalog/licenses',
+            })
+          }
+          value={view}
+          views={[
+            { icon: List, id: 'list', label: t('Pages.Licenses.Views.list') },
+            {
+              icon: Table2,
+              id: 'matrix',
+              label: t('Pages.Licenses.Views.matrix'),
+            },
+          ]}
+        />
+      </div>
       {mayCreate ? (
         <GradientButton
           label={t('Pages.Licenses.Mutation.titleNew')}

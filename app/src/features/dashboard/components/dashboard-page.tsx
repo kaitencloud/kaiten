@@ -151,45 +151,47 @@ export function DashboardPage({
             </span>
           </Page.Actions>
         </Page.Header>
-        <RouteTabs
-          className="mt-4"
-          // Four tabs and their counts are wider than a phone.
-          listClassName="no-scrollbar max-w-full overflow-x-auto"
-          tabs={[
-            {
-              id: 'customers',
-              label: t('Pages.Dashboard.tabs.customers'),
-              to: '/dashboard',
-              search: toDashboardSearch({ range, view: 'customers' }),
-              count: countOf(lines.customers),
-            },
-            {
-              id: 'offer',
-              label: t('Pages.Dashboard.tabs.offer'),
-              to: '/dashboard',
-              search: toDashboardSearch({ range, view: 'offer' }),
-              count: countOf(lines.offer),
-            },
-            {
-              id: 'integration',
-              label: t('Pages.Dashboard.tabs.integration'),
-              to: '/dashboard',
-              search: toDashboardSearch({ range, view: 'integration' }),
-              count: countOf(lines.integration),
-            },
-            ...(billingOffered
-              ? [
-                  {
-                    id: 'billing',
-                    label: t('Pages.Dashboard.tabs.billing'),
-                    to: '/dashboard',
-                    search: toDashboardSearch({ range, view: 'billing' }),
-                    count: countOf(lines.billing),
-                  },
-                ]
-              : []),
-          ]}
-        />
+        <div className="mt-4 w-fit max-w-full" data-tour="dashboard-tabs">
+          <RouteTabs
+            className="mt-0"
+            // Four tabs and their counts are wider than a phone.
+            listClassName="no-scrollbar max-w-full overflow-x-auto"
+            tabs={[
+              {
+                id: 'customers',
+                label: t('Pages.Dashboard.tabs.customers'),
+                to: '/dashboard',
+                search: toDashboardSearch({ range, view: 'customers' }),
+                count: countOf(lines.customers),
+              },
+              {
+                id: 'offer',
+                label: t('Pages.Dashboard.tabs.offer'),
+                to: '/dashboard',
+                search: toDashboardSearch({ range, view: 'offer' }),
+                count: countOf(lines.offer),
+              },
+              {
+                id: 'integration',
+                label: t('Pages.Dashboard.tabs.integration'),
+                to: '/dashboard',
+                search: toDashboardSearch({ range, view: 'integration' }),
+                count: countOf(lines.integration),
+              },
+              ...(billingOffered
+                ? [
+                    {
+                      id: 'billing',
+                      label: t('Pages.Dashboard.tabs.billing'),
+                      to: '/dashboard',
+                      search: toDashboardSearch({ range, view: 'billing' }),
+                      count: countOf(lines.billing),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </div>
         {cutLines.length === 0 || view === 'billing' ? null : (
           <div
             data-testid="dashboard-activity-cut"

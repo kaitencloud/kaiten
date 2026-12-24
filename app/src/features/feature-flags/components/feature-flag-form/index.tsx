@@ -60,6 +60,8 @@ export const FeatureFlagForm = ({ featureFlag }: FeatureFlagFormProps) => {
   return (
     <>
       <form
+        // Editing a flag draws this form too, on its own page.
+        data-tour={isEditMode ? undefined : 'feature-flag-form'}
         onSubmit={createFormSubmitHandler(form.handleSubmit)}
         className="flex h-full min-h-0 flex-col overflow-hidden"
       >
