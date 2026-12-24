@@ -16,10 +16,10 @@ account switcher. A third path needs no stack at all: [mocked API](#mocked-api).
 | --- | --- | --- |
 | Node.js | 24 (`app/.nvmrc`) | Everything in `app/` |
 | pnpm | 12 (the `packageManager` field of the root `package.json` pins the exact version) | Installing and running scripts |
-| [Task](https://taskfile.dev/installation/) | Task 3 | The nominal path (`task dev`) |
+| [Task](https://taskfile.dev/installation/) | Task 3 | The nominal path (`task setup`, `task quickstart`, `task app`) |
 | Docker with the Compose plugin | Running daemon | The backend stack |
-| Go | The version in `api/go.mod` | `task dev`, through `task generate`, which builds `app/openapi.yaml` from the Go source |
-| nvm | Any | `task app` runs `nvm use` |
+| Go | The version in `api/go.mod` | `task setup`, which downloads the Go modules and installs the Go tools, and `task generate`, which builds `app/openapi.yaml` from the Go source |
+| nvm | Any | `task generate` runs `nvm use` |
 
 Enable Corepack once, after installing Node. It provides pnpm at the version of
 the `packageManager` field, so there is nothing else to pick:
@@ -63,19 +63,27 @@ From the repository root:
 
 ```bash
 cp .env.example .env
-task dev
+task setup        # once: dependencies, the generated client and the local images
+task quickstart   # the stack, with the Kaiten Sushi Shop demo data
+task app          # the console
 ```
 
-`.env.example` holds working values for a local stack. `task dev` runs, in order:
+`.env.example` holds working values for a local stack. The three tasks do, in
+order:
 
-1. `task quickstart`: builds and starts the backend in Docker (database, API,
-   events pipeline, Envoy), with an organization, five users and fake product
+1. `task setup` starts nothing. It installs the workspace, generates the REST
+   and GraphQL clients into `app/src/api-client` and builds the local images.
+   Run it once, and again when the dependencies change.
+2. `task quickstart` starts the backend in Docker (database, API, events
+   pipeline, Envoy) with an organization and five users, then loads the demo
    data.
-2. `task generate`: writes `app/openapi.yaml` from the Go source, then generates
-   the REST and GraphQL clients into `app/src/api-client`.
-3. `task app`: `nvm use`, `pnpm install`, then the dev server on
-   `KAITEN_APP_PORT`. It sets `VITE_LOCAL_AUTH=true` and derives `VITE_API_URL`
-   from `KAITEN_PORT`, so the console talks to this stack's own API.
+3. `task app` starts the dev server on `KAITEN_APP_PORT`. It installs nothing.
+   It sets `VITE_LOCAL_AUTH=true` and derives `VITE_API_URL` from
+   `KAITEN_PORT`, so the console talks to this stack's own API.
+
+`task dev` is the short form when no product data is needed: it starts the same
+backend without loading the demo data (`task up`), then the console. It does
+not install, generate or build either, so it also needs `task setup` first.
 
 Open <http://localhost:3000>, choose an organization and a user in the dev account
 switcher, and the console loads. The root DEVELOPMENT.md lists the other tasks
