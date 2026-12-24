@@ -3,7 +3,7 @@ INSERT INTO instance_invoice (organization_id, instance_billing_id, customer_id,
                               customer_slug, customer_name, license_id, license_slug, billing_email, kind,
                               boundary_at, service_from, service_to, currency, subtotal_minor,
                               discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at,
-                              provider_kind, collection_method, issued_at, days_until_due, due_at, paid_at,
+                              provider_kind, issuer, collection_method, issued_at, days_until_due, due_at, paid_at,
                               replaces_invoice_id, handoff_status, next_push_at, created_at, updated_at)
 VALUES (sqlc.arg(organization_id), sqlc.arg(instance_billing_id), sqlc.narg(customer_id), sqlc.arg(instance_slug),
         sqlc.arg(instance_name), sqlc.arg(customer_slug), sqlc.arg(customer_name), sqlc.arg(license_id),
@@ -11,7 +11,7 @@ VALUES (sqlc.arg(organization_id), sqlc.arg(instance_billing_id), sqlc.narg(cust
         sqlc.arg(service_from), sqlc.arg(service_to), sqlc.arg(currency), sqlc.arg(subtotal_minor),
         sqlc.arg(discount_total_minor), sqlc.arg(total_minor), sqlc.arg(lines), sqlc.arg(status),
         sqlc.narg(hold_reason), sqlc.narg(hold_detail), sqlc.narg(held_at), sqlc.arg(provider_kind),
-        sqlc.arg(collection_method), sqlc.narg(issued_at), sqlc.narg(days_until_due), sqlc.narg(due_at),
+        sqlc.arg(issuer), sqlc.arg(collection_method), sqlc.narg(issued_at), sqlc.narg(days_until_due), sqlc.narg(due_at),
         sqlc.narg(paid_at), sqlc.narg(replaces_invoice_id), sqlc.arg(handoff_status), sqlc.narg(next_push_at),
         sqlc.arg(now), sqlc.arg(now))
 RETURNING *;
@@ -173,10 +173,12 @@ RETURNING *;
 -- A held draft recomposed in place, or released: its lines and totals, its
 -- hold, and -- when it leaves the hold -- its issue, written whole. A
 -- recompose also takes the subscription's current provider and collection
--- method (§8.8); NULL keeps the invoice's.
+-- method (§8.8); NULL keeps the invoice's. Its issuer is decided again
+-- either way, for the provider it ends with.
 UPDATE instance_invoice
 SET lines                = sqlc.arg(lines),
     provider_kind        = coalesce(sqlc.narg(provider_kind)::billing_provider_kind, provider_kind),
+    issuer               = sqlc.arg(issuer),
     collection_method    = coalesce(sqlc.narg(collection_method)::collection_method, collection_method),
     service_from         = sqlc.arg(service_from),
     service_to           = sqlc.arg(service_to),
