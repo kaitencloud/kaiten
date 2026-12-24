@@ -60,6 +60,33 @@ func (i *Instances) Update(ctx context.Context, slug string, input sdk.InstanceI
 	return client.Instances.Update(ctx, slug, input)
 }
 
+func (i *Instances) Create(ctx context.Context, input sdk.InstanceInput) (sdk.Instance, error) {
+	client, err := i.client()
+	if err != nil {
+		return sdk.Instance{}, err
+	}
+	return client.Instances.Create(ctx, input)
+}
+
+// List reads every page of them.
+func (i *Instances) List(ctx context.Context) ([]sdk.Instance, error) {
+	client, err := i.client()
+	if err != nil {
+		return nil, err
+	}
+	return client.Instances.List(ctx, nil)
+}
+
+// IsNotFound and IsConflict read the control plane's answer in an error of any
+// of the calls.
+func IsNotFound(err error) bool { return answered(err, http.StatusNotFound) }
+func IsConflict(err error) bool { return answered(err, http.StatusConflict) }
+
+func answered(err error, status int) bool {
+	var apiErr *sdk.Error
+	return errors.As(err, &apiErr) && apiErr.StatusCode == status
+}
+
 func (i *Instances) client() (*sdk.Client, error) {
 	if i.tokenFile == "" {
 		return nil, errors.New("no dogfooding credential configured (SAAS_API_DOGFOODING_TOKEN_FILE)")

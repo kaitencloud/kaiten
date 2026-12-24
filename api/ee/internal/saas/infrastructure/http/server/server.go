@@ -21,6 +21,7 @@ import (
 	svix "github.com/svix/svix-webhooks/go"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/config"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/advisory"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/flagcheck"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/inbox"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/kbk"
@@ -28,6 +29,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/sqlc"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/betafeatures"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/demoactivation"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/demolicense"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/seed"
 	clerkwebhooks "github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/incomingwebhooks/clerk"
@@ -187,6 +189,10 @@ func (s *Server) setupApp() error {
 		demoUseCases := demo.NewUseCases(*s.deps.DemoCore, s.deps.Flags, runs, s.demoLicense())
 		demoUseCases.RegisterAPI(apiGroup)
 		s.demo = demoUseCases
+
+		if s.cfg.Demo.ActivationEnabled {
+			demoactivation.NewUseCase(s.controlPlaneInstances(), advisory.New(s.deps.DB), s.cfg.Demo.BaseLicenseID).RegisterAPI(apiGroup)
+		}
 	}
 
 	// The console's Plan & usage page: only where this deployment serves it,
@@ -302,10 +308,14 @@ func (s *Server) demoLicense() *demolicense.Keeper {
 		return nil
 	}
 	return demolicense.New(
-		kbk.New(s.cfg.Kaiten.ControlPlaneAPIURL(), s.cfg.Kaiten.DogfoodingTokenFile),
+		s.controlPlaneInstances(),
 		demolicense.Licenses{Base: s.cfg.Demo.BaseLicenseID, Demo: s.cfg.Demo.LicenseID},
 		s.deps.EntitlementsChanged,
 	)
+}
+
+func (s *Server) controlPlaneInstances() *kbk.Instances {
+	return kbk.New(s.cfg.Kaiten.ControlPlaneAPIURL(), s.cfg.Kaiten.DogfoodingTokenFile)
 }
 
 // Router keeps the retained HTTP contract separate from the Core listeners.

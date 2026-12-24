@@ -479,6 +479,10 @@ demo:
   # empty, no licence is ever moved.
   baseLicenseId: ""
   licenseId: ""
+  # Lets a customer ask for their demo organization from Settings
+  # (/api/demo/activation, under the /api/demo path of ingress.paths). It needs both
+  # licences, and a vendor deployment whose onboarding is as recent as this one.
+  activationEnabled: false
 
 # The console's Plan & usage page (POST /api/plan/session): an organization
 # administrator gets a KbK customer session (kst_) for their own organization,

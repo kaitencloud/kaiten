@@ -116,6 +116,9 @@ func TestLocalCoreOrganizationAuthorization(t *testing.T) {
 	require.Equal(t, customer.ID, got.ID)
 	_, err = app.Customers().Create(ctx, machine, &createcustomer.Command{Name: "Must not be created"})
 	require.Equal(t, http.StatusForbidden, apierrors.GetHTTPStatus(err))
+	robot, err := (&organizationPort{credentials: authPort}).saasAuthorization(ctx, token.Value)
+	require.NoError(t, err)
+	require.Empty(t, robot.Email, "a service account is no person to give access to")
 	require.NoError(t, app.ServiceAccounts().DeleteToken(ctx, tenantA, account.Slug, token.Slug))
 	_, _, err = resolveOrganization(ctx, authPort, token.Value)
 	require.Error(t, err)
@@ -123,6 +126,9 @@ func TestLocalCoreOrganizationAuthorization(t *testing.T) {
 	// Run the actual EE demo routines against the same database, still with no
 	// HTTP listeners or Core URL, and check attribution to the minted identity.
 	orgPort := organizationPort{credentials: authPort}
+	person, err := orgPort.saasAuthorization(ctx, tenantABearer)
+	require.NoError(t, err)
+	require.Equal(t, "fixture@example.test", person.Email)
 	demoCore := demoadapter.New(func() *kaiten.Kaiten { return app }, orgPort.caller)
 	demoCtx := saasprincipal.ContextWithPrincipal(ctx, &saasprincipal.Principal{
 		Token: tenantABearer, ExternalOrganizationID: "org_direct_core_a",

@@ -457,6 +457,33 @@ func TestDemoLicences(t *testing.T) {
 	}
 }
 
+// Asking for a demo organization is off by default, and needs somewhere to put
+// it: the base licence, and the demo one for its data.
+func TestDemoActivation(t *testing.T) {
+	const licences = "  base_license_id: 11111111-1111-4111-8111-111111111111\n  license_id: 22222222-2222-4222-8222-222222222222\n"
+	for yaml, starts := range map[string]bool{
+		"demo:\n  activation_enabled: true\n" + licences:                   true,
+		"demo:\n  activation_enabled: true\n":                              false,
+		"demo:\n  enabled: false\n  activation_enabled: true\n" + licences: false,
+	} {
+		minimum(t)
+		write(t, "config.yaml", yaml)
+		cfg, err := config.LoadConfig()
+		if starts {
+			require.NoError(t, err)
+			assert.True(t, cfg.Demo.ActivationEnabled)
+			continue
+		}
+		require.ErrorContains(t, err, "SAAS_API_DEMO_ACTIVATION_ENABLED")
+	}
+
+	minimum(t)
+	write(t, "config.yaml", "demo:\n"+licences)
+	cfg, err := config.LoadConfig()
+	require.NoError(t, err)
+	assert.False(t, cfg.Demo.ActivationEnabled)
+}
+
 // Which kaiten the flags come from is not the same question as which kaiten this
 // deployment serves, and conflating them is a silent failure rather than a loud
 // one: a lookup sent to the wrong installation finds nothing, and a not-found

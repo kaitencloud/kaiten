@@ -44,6 +44,9 @@ demo:
 {{- with .Values.demo.licenseId }}
   license_id: {{ . | quote }}
 {{- end }}
+{{- if .Values.demo.activationEnabled }}
+  activation_enabled: true
+{{- end }}
 plan_billing:
   enabled: {{ .Values.planBilling.enabled }}
 beta_features:

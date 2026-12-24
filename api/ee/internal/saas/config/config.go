@@ -120,6 +120,14 @@ type Demo struct {
 	// under whatever licence the organization is on.
 	BaseLicenseID string `mapstructure:"base_license_id" validate:"omitempty,uuid"`
 	LicenseID     string `mapstructure:"license_id" validate:"omitempty,uuid"`
+
+	// ActivationEnabled lets a customer ask for their demo organization from the
+	// console: GET and POST /api/demo/activation. Off by default. It creates
+	// instances on the control plane with the dogfooding credential, on
+	// BaseLicenseID, so it needs both licences; and it counts on the control
+	// plane's onboarding to know the metadata it writes (onboarding.DemoMetadata),
+	// so the vendor deployment is upgraded before this is turned on.
+	ActivationEnabled bool `mapstructure:"activation_enabled"`
 }
 
 // MovesLicenses reports whether demo organizations are moved between the two
@@ -403,6 +411,7 @@ var settings = []struct {
 	{"demo.enabled", "SAAS_API_DEMO_ENABLED", true},
 	{"demo.base_license_id", "SAAS_API_DEMO_BASE_LICENSE_ID", nil},
 	{"demo.license_id", "SAAS_API_DEMO_LICENSE_ID", nil},
+	{"demo.activation_enabled", "SAAS_API_DEMO_ACTIVATION_ENABLED", false},
 	{"plan_billing.enabled", "SAAS_API_PLAN_BILLING_ENABLED", false},
 	{"beta_features.enabled", "SAAS_API_BETA_FEATURES_ENABLED", false},
 	{"otel.enabled", "OTEL_ENABLED", false},
@@ -543,6 +552,14 @@ func conditionallyRequired(cfg *Config) []string {
 		where := fieldPaths()["Demo.LicenseID"]
 		problems = append(problems, fmt.Sprintf(
 			"%s / %s: names the same licence as demo.base_license_id", where.key, where.envVar))
+	}
+
+	if cfg.Demo.ActivationEnabled && (!cfg.Demo.Enabled || !cfg.Demo.MovesLicenses()) {
+		where := fieldPaths()["Demo.ActivationEnabled"]
+		problems = append(problems, fmt.Sprintf(
+			"%s / %s: needs demo.enabled, demo.base_license_id and demo.license_id: a demo organization is created "+
+				"on the first of the two licences, and its data needs the second",
+			where.key, where.envVar))
 	}
 
 	// The Plan & usage route reads the plan-billing flag and mints the session
