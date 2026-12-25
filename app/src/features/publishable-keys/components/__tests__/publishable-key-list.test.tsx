@@ -7,6 +7,7 @@ import {
   renderWithClient,
   useBillingTexts,
 } from '@/test-fixtures/billing-test-support';
+import { TEST_ZONES, useTimeZone } from '@/test-fixtures/time-zone';
 import { buildPublishableKey } from '../../../../../e2e/app/_support/fixtures';
 import { publishableKeysQueryOptions } from '../../queries';
 import { PublishableKeysPageContent } from '..';
@@ -232,3 +233,33 @@ describe('the list of publishable keys', () => {
     ).toBeVisible();
   });
 });
+
+// The moment of each zone, written in UTC: the day there is another one.
+const UTC_INSTANTS = {
+  'America/Los_Angeles': 'Oct 7, 2026, 3:30 AM (UTC)',
+  'Pacific/Kiritimati': 'Oct 7, 2026, 11:30 PM (UTC)',
+};
+
+describe.each(TEST_ZONES)(
+  'the dates of a publishable key in $zone',
+  ({ zone, utcMoment }) => {
+    useTimeZone(zone, utcMoment);
+
+    it('writes the UTC day it was made and the UTC moment it was last used, and says so', async () => {
+      serveKeys([
+        buildPublishableKey({
+          createdAt: utcMoment,
+          id: 'pk-dated',
+          label: 'pricing',
+          lastUsedAt: utcMoment,
+        }),
+      ]);
+      await page();
+
+      const pricing = await screen.findByRole('row', { name: /pricing/ });
+
+      expect(within(pricing).getByText('Oct 7, 2026 (UTC)')).toBeVisible();
+      expect(within(pricing).getByText(UTC_INSTANTS[zone])).toBeVisible();
+    });
+  },
+);
