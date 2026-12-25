@@ -676,6 +676,11 @@ var legitimateQueries = map[string]string{
 			addonGrants { entitlementSlug addonSlug addonFamilySlug addonName lifecycleState }
 		}
 	}`,
+	"console/GetReleaseDeployments": `query GetReleaseDeployments($id: UUID!) {
+		release(id: $id) {
+			deployments { deploymentZoneId createdAt createdBy { id name } }
+		}
+	}`,
 	"console/GetInstancesWithRelations": `query GetInstancesWithRelations($limit: Int, $cursor: String) {
 		instances(limit: $limit, cursor: $cursor) {
 			nextCursor hasMore

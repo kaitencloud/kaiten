@@ -6,6 +6,7 @@ import type { PropsWithChildren } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Release } from '@/api-client';
 import { DestructiveActionButton } from '@/components/destructive-action-button';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   formatReleaseStatus,
   getReleaseStatusBadgeVariant,
@@ -41,6 +42,7 @@ function ReleaseDetailLayout({ children }: PropsWithChildren) {
   });
   const locale = i18n.resolvedLanguage ?? 'en-US';
   const {
+    isLastDeploymentPending,
     lastDeploymentAt,
     linkedDeploymentZones,
     productionZonesCount,
@@ -171,7 +173,7 @@ function ReleaseDetailLayout({ children }: PropsWithChildren) {
             </StatCard.Icon>
             <StatCard.Value>{productionZonesCount}</StatCard.Value>
           </StatCard>
-          <StatCard>
+          <StatCard aria-busy={isLastDeploymentPending || undefined}>
             <StatCard.Label>
               {t(
                 'Pages.Releases.Detail.stats.lastDeployment',
@@ -182,9 +184,15 @@ function ReleaseDetailLayout({ children }: PropsWithChildren) {
               <CalendarClock />
             </StatCard.Icon>
             <StatCard.Value>
-              {lastDeploymentAt
-                ? formatDetailDateTime(lastDeploymentAt, locale)
-                : t('Pages.Releases.Detail.stats.never', 'Never')}
+              {isLastDeploymentPending ? (
+                <Skeleton className="h-7 w-32" />
+              ) : lastDeploymentAt ? (
+                formatDetailDateTime(lastDeploymentAt, locale)
+              ) : lastDeploymentAt === null ? (
+                t('Pages.Releases.Detail.stats.never', 'Never')
+              ) : (
+                '-'
+              )}
             </StatCard.Value>
           </StatCard>
         </StatCard.Row>

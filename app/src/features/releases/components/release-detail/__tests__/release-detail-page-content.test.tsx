@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -169,8 +170,19 @@ const restLinkedDeploymentZones = [
   },
 ];
 
+// The page reads the deployment log of the release, so it needs a client.
+function renderPage(ui: ReactNode) {
+  const client = new QueryClient();
+
+  return render(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+}
+
 function renderDetail() {
-  return render(
+  return renderPage(
     <ReleaseDetailPageContent release={release} releaseSlug="release-1-0-0">
       <ReleaseDetailOverviewTab />
     </ReleaseDetailPageContent>,
@@ -406,7 +418,7 @@ describe('ReleaseDetailPageContent', () => {
   });
 
   it('lists the components the release ships', () => {
-    render(
+    renderPage(
       <ReleaseDetailPageContent
         release={{
           ...release,
@@ -445,7 +457,7 @@ describe('ReleaseDetailPageContent', () => {
   });
 
   it('renders the release notes through the safe markdown renderer', () => {
-    render(
+    renderPage(
       <ReleaseDetailPageContent
         release={{
           ...release,
@@ -491,7 +503,7 @@ describe('ReleaseDetailPageContent', () => {
   });
 
   it('draws no release notes section for notes that are only whitespace', () => {
-    render(
+    renderPage(
       <ReleaseDetailPageContent
         release={{ ...release, releaseNote: '  \n ' }}
         releaseSlug="release-1-0-0"

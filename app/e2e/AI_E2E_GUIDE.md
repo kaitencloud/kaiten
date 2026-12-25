@@ -95,7 +95,7 @@ A workspace pack fits a sub-domain that spans several features, where a flow mov
 - the REST routes of releases, components and deployment zones;
 - the `GetReleaseManagementOverview` GraphQL query, which lists each release with its components, every deployment zone it was ever deployed to and the instances in them;
 - the relations between a release, its deployment zones and their instances;
-- the deployment log: a zone only holds the release it runs now, so the model keeps what each zone ran before (`deployments` in the seed, which defaults to each zone's current release, and one more entry for every deployment a spec makes). It is what makes a release read Superseded once every zone has moved on.
+- the deployment log: a zone only holds the release it runs now, so the model keeps what each zone ran before (`deployments` in the seed, which defaults to each zone's current release, and one more entry for every deployment a spec makes). It is what makes a release read Superseded once every zone has moved on. It is also what `GetReleaseDeployments` answers, the date of the last deployment on a release and on an instance.
 
 Keep the specs in one folder and do not compose several object models when one shared model is clearer. The pack holds:
 
