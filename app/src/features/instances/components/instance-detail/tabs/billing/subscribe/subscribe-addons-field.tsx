@@ -10,6 +10,8 @@ type SubscribeAddonsFieldProps = {
   /** The versions the subscription can start with: on sale, fitting the instance. */
   addons: readonly Addon[];
   form: any;
+  /** The version the refusal of the add-ons is about, when the API located one. */
+  refusedSlug: string | null;
 };
 
 // Written out in full, so that a key that does not exist fails the check of the keys.
@@ -29,9 +31,11 @@ type ChoiceProps = {
   /** The units chosen, or `undefined` when the add-on is left out. */
   units: number | undefined;
   onChange: (units: number | undefined) => void;
+  /** The id of the refusal of the add-ons, on a choice it is about. */
+  refusalId?: string;
 };
 
-function AddonChoice({ addon, onChange, units }: ChoiceProps) {
+function AddonChoice({ addon, onChange, refusalId, units }: ChoiceProps) {
   const { t } = useTranslation();
   const checkboxId = useId();
   const label = getAddonTitle(addon);
@@ -40,6 +44,8 @@ function AddonChoice({ addon, onChange, units }: ChoiceProps) {
     <li className="flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2">
       <div className="flex min-w-0 items-start gap-2">
         <Checkbox
+          aria-describedby={refusalId}
+          aria-invalid={refusalId !== undefined}
           checked={units !== undefined}
           id={checkboxId}
           onCheckedChange={(checked) =>
@@ -82,8 +88,10 @@ function AddonChoice({ addon, onChange, units }: ChoiceProps) {
 export function SubscribeAddonsField({
   addons,
   form,
+  refusedSlug,
 }: SubscribeAddonsFieldProps) {
   const { t } = useTranslation();
+  const messageId = useId();
 
   return (
     <form.AppField name="addOns">
@@ -113,6 +121,14 @@ export function SubscribeAddonsField({
                         : { ...rest, [addon.slug]: units },
                     );
                   }}
+                  // The one the API located, or every one sent when it located none.
+                  refusalId={
+                    message &&
+                    chosen[addon.slug] !== undefined &&
+                    (refusedSlug === null || refusedSlug === addon.slug)
+                      ? messageId
+                      : undefined
+                  }
                   units={chosen[addon.slug]}
                 />
               ))}
@@ -120,6 +136,7 @@ export function SubscribeAddonsField({
             {message ? (
               <p
                 className="text-[0.8rem] font-medium text-destructive-subtle-foreground"
+                id={messageId}
                 role="alert"
               >
                 {t(message)}

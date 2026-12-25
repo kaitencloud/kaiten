@@ -1,6 +1,11 @@
 import { useRef, useState } from 'react';
 import type { Addon, Price, StartedSubscription } from '@/api-client';
-import { canStartWithTrial, placeRefusalOnFields } from '@/domains/billing';
+import {
+  canStartWithTrial,
+  clearProblemFieldError,
+  handleBillingProblem,
+  placeRefusalOnFields,
+} from '@/domains/billing';
 import { useAppForm } from '@/hooks/form';
 import {
   getSubscribeFormErrors,
@@ -10,6 +15,29 @@ import {
 } from '../schemas/subscribe-instance.schema';
 import { getDefaultBasePrice } from '../utils/subscribe-instance.utils';
 import { useSubscribeInstance } from './use-subscribe-instance';
+
+// An error about one add-on is located by its place in the request: `body.addOns[1]`.
+const ADDON_LOCATION = /^(?:body\.)?addOns\[(\d+)\]/;
+
+/**
+ * The add-on a refusal is about, when it locates one: the request lists them as the form
+ * holds them. Of several, the last, whose message is the one the field shows.
+ */
+function getRefusedAddonSlug(
+  error: unknown,
+  addOns: Record<string, number>,
+): string | null {
+  const slugs = Object.keys(addOns);
+  let refused: string | null = null;
+  for (const { location } of handleBillingProblem(error).errors) {
+    const place = ADDON_LOCATION.exec(location ?? '')?.[1];
+    if (place !== undefined) {
+      refused = slugs[Number(place)] ?? null;
+    }
+  }
+
+  return refused;
+}
 
 type UseSubscribeInstanceFormOptions = {
   /** Recheck only known AI-bearing codes; an ordinary coupon never requires validation. */
@@ -49,6 +77,7 @@ export function useSubscribeInstanceForm({
 }: UseSubscribeInstanceFormOptions) {
   const subscribe = useSubscribeInstance(instanceSlug);
   const [failure, setFailure] = useState<unknown>(null);
+  const [refusedAddonSlug, setRefusedAddonSlug] = useState<string | null>(null);
   const sending = useRef(false);
 
   const form = useAppForm({
@@ -58,7 +87,16 @@ export function useSubscribeInstanceForm({
       trialDays: defaultTrialDays,
     },
     listeners: {
-      onChange: () => setFailure(null),
+      onChange: ({ fieldApi, formApi }) => {
+        setFailure(null);
+        // An add-on is refused for the period of the base price as much as for itself.
+        if (fieldApi.name === 'basePriceId') {
+          clearProblemFieldError(formApi, 'addOns');
+        }
+        if (fieldApi.name === 'addOns' || fieldApi.name === 'basePriceId') {
+          setRefusedAddonSlug(null);
+        }
+      },
     },
     onSubmit: async ({ formApi, value }) => {
       if (sending.current) {
@@ -66,6 +104,7 @@ export function useSubscribeInstanceForm({
       }
       sending.current = true;
       setFailure(null);
+      setRefusedAddonSlug(null);
       try {
         assertVoucherAllowed?.(value.voucherCode.trim());
         onSubscribed(
@@ -78,6 +117,7 @@ export function useSubscribeInstanceForm({
           }),
         );
       } catch (error) {
+        setRefusedAddonSlug(getRefusedAddonSlug(error, value.addOns));
         if (!placeRefusalOnFields(formApi, error, SUBSCRIBE_REFUSAL_FIELDS)) {
           setFailure(error);
         }
@@ -112,5 +152,5 @@ export function useSubscribeInstanceForm({
     },
   });
 
-  return { failure, form };
+  return { failure, form, refusedAddonSlug };
 }

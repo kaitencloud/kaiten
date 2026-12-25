@@ -74,7 +74,7 @@ export function SubscribeInstanceForm({
   });
   const { entitlements } = useInstanceDetail();
   const voucherChecker = useSubscribeVoucherCheck(instanceSlug, entitlements);
-  const { failure, form } = useSubscribeInstanceForm({
+  const { failure, form, refusedAddonSlug } = useSubscribeInstanceForm({
     assertVoucherAllowed: voucherChecker.assertCodeAllowed,
     addons,
     canceledAt,
@@ -181,7 +181,11 @@ export function SubscribeInstanceForm({
               }}
             </form.Subscribe>
             {addons.length > 0 ? (
-              <SubscribeAddonsField addons={addons} form={form} />
+              <SubscribeAddonsField
+                addons={addons}
+                form={form}
+                refusedSlug={refusedAddonSlug}
+              />
             ) : null}
             {readError ? (
               <AddonsReadNotice

@@ -733,6 +733,8 @@ test.describe('subscribing an instance with add-ons', () => {
       "the add-on has no default ACTIVE price for the subscription's ANNUAL period",
     );
     await expect(billing.started()).toHaveCount(0);
+    // The refused choice takes the focus the button had.
+    await expect(addons.subscribeChoice(TOKENS)).toBeFocused();
     // What was typed stays, and nothing was attached: the instance still bills nothing.
     await expect(addons.subscribeChoice(TOKENS)).toBeChecked();
     await billing.close();
