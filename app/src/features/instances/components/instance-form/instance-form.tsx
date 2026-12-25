@@ -17,7 +17,7 @@ import { StepStack, type StepStackOrientation } from '@/functionals/step-stack';
 import { createFormSubmitHandler, useAppForm } from '@/hooks/form';
 import { getApiErrorMessage } from '@/lib/errors';
 import {
-  initialInstanceFormValues,
+  getInitialInstanceFormValues,
   instanceFormSchema,
   instanceFormValuesToInstanceInput,
   instanceLifecycleStageToPatchBody,
@@ -53,13 +53,11 @@ type InstanceFormContentProps = InstanceFormProps & {
 /** The values a creation opens with: the customer's, when it is opened for one. */
 export const getInstanceFormDefaults = (
   lockedCustomer?: LockedCustomer,
-): InstanceFormValues =>
-  lockedCustomer
-    ? {
-        ...initialInstanceFormValues,
-        customerId: lockedCustomer.id,
-      }
-    : initialInstanceFormValues;
+): InstanceFormValues => {
+  const values = getInitialInstanceFormValues();
+
+  return lockedCustomer ? { ...values, customerId: lockedCustomer.id } : values;
+};
 
 /**
  * Sends a creation: the instance, through the recovery when there is one, then its
