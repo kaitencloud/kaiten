@@ -211,8 +211,10 @@ with any provider needed.
 
 Community is the default. In a checkout with the Cloud module, explicitly set
 `KAITEN_BUILD_EDITION=cloud` before `task setup:images` and keep it set for
-`task up`, `task dev`, `task restart` and `task debug`. The default and Cloud
-tags differ so a prepared run cannot silently use the other edition's binary.
+`task up`, `task dev`, `task restart` and `task debug`, and for the seed,
+credentials and reset tasks, which check that the images of that edition are
+there. The default and Cloud tags differ so a prepared run cannot silently use
+the other edition's binary.
 Use `task stop` before switching editions, then a normal `task up` rather than
 a no-dependency restart. `task dev` composes the matching console route tree;
 it does not change editions at runtime. The same services, gateway and

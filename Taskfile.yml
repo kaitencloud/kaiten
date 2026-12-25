@@ -199,7 +199,8 @@ tasks:
     cmds:
       - task: ready
         vars: { ACCOUNT_ONESHOTS: "seed-accounts tokens" }
-      - "{{.COMPOSE}} run --rm --no-deps --no-build --pull never seed-data"
+      - task: images
+      - "{{.COMPOSE}} run --rm --no-deps seed-data"
 
   seed:ai:
     desc: "Explicit LOCAL AI flag convergence, then optional demo data; never called by dev/startup"
@@ -209,7 +210,8 @@ tasks:
     cmds:
       - task: ready
         vars: { ACCOUNT_ONESHOTS: "seed-accounts tokens" }
-      - '{{.COMPOSE}} run --rm --no-deps --no-build --pull never -e KAITEN_METERED_ENABLED=false -e KAITEN_METERED_ORGANIZATION_EXTERNAL_ID=org_dogfooding -e KAITEN_METERED_ORGANIZATION_ID seed-data --profile local-ai --profile demo'
+      - task: images
+      - '{{.COMPOSE}} run --rm --no-deps -e KAITEN_METERED_ENABLED=false -e KAITEN_METERED_ORGANIZATION_EXTERNAL_ID=org_dogfooding -e KAITEN_METERED_ORGANIZATION_ID seed-data --profile local-ai --profile demo'
 
   seed:ai:flag:
     desc: "Explicit LOCAL AI flag convergence only; no demo data or credential issuance"
@@ -218,19 +220,22 @@ tasks:
         msg: "seed:ai:flag is local-only: remote platform source/reporting must not be configured"
     cmds:
       - task: ready
-      - '{{.COMPOSE}} run --rm --no-deps --no-build --pull never -e KAITEN_METERED_ENABLED=false -e KAITEN_METERED_ORGANIZATION_EXTERNAL_ID=org_dogfooding -e KAITEN_METERED_ORGANIZATION_ID seed-data --profile local-ai'
+      - task: images
+      - '{{.COMPOSE}} run --rm --no-deps -e KAITEN_METERED_ENABLED=false -e KAITEN_METERED_ORGANIZATION_EXTERNAL_ID=org_dogfooding -e KAITEN_METERED_ORGANIZATION_ID seed-data --profile local-ai'
 
   credentials:flags:
     desc: "Explicitly prepare Dogfooding's browser-visible flags-read token; preserve existing file"
     cmds:
       - task: ready
-      - '{{.COMPOSE}} run --rm --no-deps --no-build --pull never -e KAITEN_PLATFORM_FLAGS_TOKEN_FILE=/credentials/platform-flags-token -e PLATFORM_FLAGS_ORGANIZATION_EXTERNAL_ID=org_dogfooding bootstrap flags-ensure'
+      - task: images
+      - '{{.COMPOSE}} run --rm --no-deps -e KAITEN_PLATFORM_FLAGS_TOKEN_FILE=/credentials/platform-flags-token -e PLATFORM_FLAGS_ORGANIZATION_EXTERNAL_ID=org_dogfooding bootstrap flags-ensure'
 
   credentials:flags:rotate:
     desc: "Explicit recovery: replace the local flags-read token (never a dev/startup dependency)"
     cmds:
       - task: ready
-      - '{{.COMPOSE}} run --rm --no-deps --no-build --pull never -e KAITEN_PLATFORM_FLAGS_TOKEN_FILE=/credentials/platform-flags-token -e PLATFORM_FLAGS_ORGANIZATION_EXTERNAL_ID=org_dogfooding bootstrap flags-rotate'
+      - task: images
+      - '{{.COMPOSE}} run --rm --no-deps -e KAITEN_PLATFORM_FLAGS_TOKEN_FILE=/credentials/platform-flags-token -e PLATFORM_FLAGS_ORGANIZATION_EXTERNAL_ID=org_dogfooding bootstrap flags-rotate'
 
   up:
     desc: "Prepared backend and local accounts, no demo reseed"
@@ -258,6 +263,26 @@ tasks:
       - node "{{.TASKFILE_DIR}}/scripts/local-ready.mjs" --services "{{.READY_SERVICES}}" --one-shots "{{.ONESHOT_SERVICES}} {{.ACCOUNT_ONESHOTS}}" --urls "{{.READY_URLS}}"
       - echo "Selected gateway is ready; task app serves the frontend"
 
+  # `compose run` cannot be told not to build: it has no --no-build flag, and
+  # --pull never, which it only has since Compose 2.32.2, stops the pull, not
+  # the build. Where an image is missing it builds it, while the tasks that run
+  # a one-off container never build. So they check first that every image the
+  # stack names is there. Compose is asked for the names, because they follow
+  # the edition and the image prefix.
+  images:
+    internal: true
+    preconditions:
+      - sh: docker image inspect $({{.COMPOSE}} --profile '*' config --images) >/dev/null 2>&1
+        msg: "An image this stack names is missing, or Docker or the Compose configuration does not answer: run task setup:images first"
+
+  # The same check for the SaaS migration alone: its image and those of what it
+  # depends on. restart and debug leave the rest of the stack alone.
+  images:saas-migration:
+    internal: true
+    preconditions:
+      - sh: docker image inspect $({{.COMPOSE}} config --images migrate-saas) >/dev/null 2>&1
+        msg: "An image the SaaS migration needs is missing, or Docker or the Compose configuration does not answer: run task setup:images first"
+
   # ─────────────────────────────────────────────────────────────────────────────
   # Stack
   # ─────────────────────────────────────────────────────────────────────────────
@@ -280,11 +305,13 @@ tasks:
   reset:
     desc: "Throw the database away and rebuild from scratch"
     cmds:
+      # Before the data goes: a missing image must fail while the database exists.
+      - task: images
       - task: down:clean
       - sh -c 'umask 077; mkdir -p "$KAITEN_DEV_DIR"'
       - "{{.COMPOSE}} up -d --no-build --pull never migrate"
       - LOCAL_COMPOSE='{{.COMPOSE}}' node scripts/local-ready.mjs --services db --one-shots migrate --no-http
-      - "{{.COMPOSE}} run --rm --no-deps --no-build --pull never bootstrap rotate"
+      - "{{.COMPOSE}} run --rm --no-deps bootstrap rotate"
       - task: quickstart
 
   # Restart/debug deliberately bypass other dependencies. On a Cloud run
@@ -292,11 +319,12 @@ tasks:
   # and dev already wait on the Compose one-shot dependency.
   ready:saas-migration:
     internal: true
+    # Nothing to migrate outside the Cloud edition.
+    status:
+      - test "${KAITEN_BUILD_EDITION:-community}" != cloud
     cmds:
-      - |
-        if [ "${KAITEN_BUILD_EDITION:-community}" = cloud ]; then
-          {{.COMPOSE}} run --rm --no-deps --no-build --pull never migrate-saas
-        fi
+      - task: images:saas-migration
+      - "{{.COMPOSE}} run --rm --no-deps migrate-saas"
 
   restart:
     desc: "Explicitly rebuild/restart only api; independent sidecar remains running (CDC proof required)"
@@ -342,7 +370,8 @@ tasks:
   credentials:rotate:
     desc: "Explicit recovery/rotation: revokes local platform token and its children"
     cmds:
-      - "{{.COMPOSE}} run --rm --no-deps --no-build --pull never bootstrap rotate"
+      - task: images
+      - "{{.COMPOSE}} run --rm --no-deps bootstrap rotate"
 
   status:
     desc: "Normal accounts stack readiness; use ACCOUNT_ONESHOTS='' for bare mode"
