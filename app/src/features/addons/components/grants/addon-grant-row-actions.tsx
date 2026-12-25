@@ -80,7 +80,9 @@ function RemoveGrantDialog({
             {t('Pages.Addons.Grants.Remove.description')}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {error ? <ProblemAlert error={error} onRetry={confirm} /> : null}
+        {error ? (
+          <ProblemAlert autoFocus error={error} onRetry={confirm} />
+        ) : null}
         <AlertDialogFooter>
           <AlertDialogCancel variant="outline">
             {t('Common.cancel')}

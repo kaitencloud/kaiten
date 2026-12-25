@@ -182,6 +182,7 @@ export function StripeSettingsCard({
             />
             {failure ? (
               <ProblemAlert
+                autoFocus
                 error={failure}
                 onRetry={() => void form.handleSubmit()}
               />

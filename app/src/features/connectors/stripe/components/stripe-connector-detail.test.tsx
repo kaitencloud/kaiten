@@ -214,7 +214,7 @@ describe('connecting Stripe', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
-  it('shows an account that changed above the button, with what was typed kept', async () => {
+  it('shows an account that changed above the button, with what was typed kept, and gives it the focus', async () => {
     standing('connected');
     serveSaves(() =>
       refusal(409, {
@@ -235,6 +235,7 @@ describe('connecting Stripe', () => {
     expect(alert).toHaveAttribute('data-kind', 'generic');
     expect(field).toHaveValue('rk_live_key');
     expect(field).not.toHaveAttribute('aria-invalid', 'true');
+    await waitFor(() => expect(alert).toHaveFocus());
   });
 
   it('says that Stripe cannot be reached, offers to ask again, and connects when it can', async () => {

@@ -629,6 +629,26 @@ describe('editing and removing a grant', () => {
     await waitFor(() => expect(removed).toHaveBeenCalledWith('seats'));
   });
 
+  it('shows any other refusal of a removal in the dialog, which stays open, and gives it the focus', async () => {
+    server.use(
+      handleUnassignAddonEntitlement(() =>
+        refusal(409, {
+          code: 'UnassignAddonEntitlement.MeteredByPrice',
+          detail: 'a price of this version measures the entitlement',
+        }),
+      ),
+    );
+    await renderTab();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove Seats' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('a price of this version measures the entitlement');
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    await waitFor(() => expect(alert).toHaveFocus());
+  });
+
   it('leads to a new version when the version cannot be changed, and says why', async () => {
     server.use(
       handleUnassignAddonEntitlement(() =>

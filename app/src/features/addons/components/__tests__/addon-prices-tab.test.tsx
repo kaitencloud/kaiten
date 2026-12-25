@@ -709,7 +709,7 @@ describe('deprecating a price', () => {
     await waitFor(() => expect(deprecated).toHaveBeenCalledWith('price-metered'));
   });
 
-  it('shows a refusal in the dialog, which stays open', async () => {
+  it('shows a refusal in the dialog, which stays open, and gives it the focus', async () => {
     server.use(
       handleDeprecateAddonPrice(() =>
         refusal(409, {
@@ -723,8 +723,10 @@ describe('deprecating a price', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Deprecate Extra seat, monthly \(launch\)/ }));
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Deprecate' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('bills every instance holding this version');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('bills every instance holding this version');
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    await waitFor(() => expect(alert).toHaveFocus());
   });
 
   it('is not offered to a session that may not write add-ons', async () => {

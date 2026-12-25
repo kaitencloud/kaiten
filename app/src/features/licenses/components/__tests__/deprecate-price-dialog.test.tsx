@@ -156,7 +156,7 @@ describe('deprecating a price', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
-  it('shows another refusal as the API wrote it, and looks for no instance', async () => {
+  it('shows another refusal as the API wrote it, gives it the focus, and looks for no instance', async () => {
     let looked = 0;
     server.use(
       handleDeprecateLicensePrice(() =>
@@ -172,7 +172,9 @@ describe('deprecating a price', () => {
 
     await userEvent.click(await confirm());
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('it is already deprecated');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('it is already deprecated');
+    await waitFor(() => expect(alert).toHaveFocus());
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByTestId('plan-change-instances')).toBeNull();
     expect(looked).toBe(0);

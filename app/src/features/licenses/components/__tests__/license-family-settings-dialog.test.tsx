@@ -225,7 +225,7 @@ describe('the settings of a family of licenses', () => {
     expect(screen.queryByText('Fill in the required fields')).toBeNull();
   });
 
-  it('says any other refusal above the buttons', async () => {
+  it('says any other refusal above the buttons, and gives it the focus', async () => {
     const { onClose } = renderDialog();
     server.use(
       handleUpdateLicenseFamily(() =>
@@ -245,6 +245,7 @@ describe('the settings of a family of licenses', () => {
       await screen.findByText('license family "pro" not found'),
     ).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveFocus());
   });
 
   it.each([

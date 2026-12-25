@@ -105,6 +105,28 @@ test('creates a BOOLEAN exception with an expiry through a refreshed dialog URL'
   });
 });
 
+test('says that an exception overlaps another in the dialog, with a link to it, and gives the refusal the focus', async ({
+  page,
+}) => {
+  await install(page, [row()]);
+  await page.goto(`${BASE}/exceptions/new`);
+  const dialog = page.getByRole('dialog');
+  await dialog
+    .getByRole('combobox', { name: 'Entitlement', exact: true })
+    .click();
+  await page.getByRole('option', { name: 'SSO', exact: true }).click();
+  await dialog.getByLabel('Reason', { exact: true }).fill('SSO evaluation');
+  await dialog
+    .getByRole('button', { name: 'Create exception', exact: true })
+    .click();
+
+  const refusal = dialog.getByRole('alert').filter({
+    has: page.getByRole('link', { name: 'Review the existing exception' }),
+  });
+  await expect(refusal).toBeFocused();
+  await expect(page).toHaveURL(`${BASE}/exceptions/new`);
+});
+
 test('ends an exception from a deep link and refreshes the effective provenance', async ({
   page,
 }) => {

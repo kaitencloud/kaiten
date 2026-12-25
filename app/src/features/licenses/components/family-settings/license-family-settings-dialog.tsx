@@ -88,6 +88,7 @@ function SettingsForm({
             />
             {failure ? (
               <ProblemAlert
+                autoFocus
                 error={failure}
                 onRetry={() => {
                   // As a press of the button, so that a refusal of a field takes the focus there.

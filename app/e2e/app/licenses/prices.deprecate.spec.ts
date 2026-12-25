@@ -101,7 +101,7 @@ test.describe('deprecating a price', () => {
     expect(writes).toEqual([]);
   });
 
-  test('shows the reason the API gives, in the dialog, which stays open', async ({
+  test('shows the reason the API gives, in the dialog, which stays open, and gives it the focus', async ({
     page,
   }) => {
     const prices = new LicensePricesDriver(page);
@@ -120,6 +120,7 @@ test.describe('deprecating a price', () => {
     await expect(prices.deprecateDialog()).toContainText(
       'this price is the target of a scheduled plan change',
     );
+    await expect(prices.deprecateDialog().getByRole('alert')).toBeFocused();
 
     // The refusal was the one armed: asking again goes through, from the same
     // dialog, which did not close.

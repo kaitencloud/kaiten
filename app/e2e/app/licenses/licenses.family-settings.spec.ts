@@ -300,7 +300,7 @@ test.describe('the settings of a family of licenses', () => {
     });
   }
 
-  test('say any other refusal above the buttons, and keep what was typed', async ({
+  test('say any other refusal above the buttons, give it the focus, and keep what was typed', async ({
     page,
   }) => {
     const list = new LicensesListDriver(page);
@@ -321,6 +321,7 @@ test.describe('the settings of a family of licenses', () => {
     await expect(settings.dialog()).toContainText(
       'license family "pro" not found',
     );
+    await expect(settings.dialog().getByRole('alert')).toBeFocused();
     await expect(settings.reminder()).toHaveValue('12');
   });
 });

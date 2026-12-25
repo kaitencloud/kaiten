@@ -87,7 +87,9 @@ export function DeprecatePriceDialog({
             {t('Pages.Licenses.Prices.Deprecate.defaultNote')}
           </p>
         ) : null}
-        {error ? <ProblemAlert error={error} onRetry={confirm} /> : null}
+        {error ? (
+          <ProblemAlert autoFocus error={error} onRetry={confirm} />
+        ) : null}
         {error && getProblemCode(error) === PLAN_CHANGE_TARGET ? (
           <PlanChangeTargetInstances priceId={price.id} />
         ) : null}

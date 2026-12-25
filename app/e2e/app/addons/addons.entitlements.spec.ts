@@ -433,7 +433,7 @@ test.describe('changing and taking away a grant', () => {
     expect(writes).toEqual([]);
   });
 
-  test('says in the words of the API why a grant a price meters cannot be removed, in the dialog', async ({
+  test('says in the words of the API why a grant a price meters cannot be removed, in the dialog, and gives the refusal the focus', async ({
     page,
   }) => {
     const grants = new AddonGrantsDriver(page);
@@ -446,6 +446,7 @@ test.describe('changing and taking away a grant', () => {
     await expect(grants.confirmation()).toContainText(
       'an ACTIVE price of the version meters this entitlement: deprecate the price first',
     );
+    await expect(grants.confirmation().getByRole('alert')).toBeFocused();
     await expectNoToast(page);
     // The grant stays where it was.
     await grants.confirmation().getByRole('button', { name: 'Cancel' }).click();

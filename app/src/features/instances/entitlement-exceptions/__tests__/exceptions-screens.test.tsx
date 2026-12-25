@@ -82,7 +82,7 @@ describe('the exception screens', () => {
     expect(asked).toEqual([{ entitlementSlug: 'sso', kind: 'SET', value: false, reason: 'Pilot' }]);
     expect(reads).toBeGreaterThanOrEqual(2);
   });
-  it('retrieves a conflicting exception by the response id', async () => {
+  it('retrieves a conflicting exception by the response id, and gives it the focus', async () => {
     server.use(handleCreateEntitlementException(() => HttpResponse.json({ code: 'CreateEntitlementException.Overlap', detail: 'Overlap', errors: [{ value: { exceptionId: row.id } }] }, { status: 409 })));
     renderWithClient(<CreateExceptionDialog onClose={vi.fn()} />);
     const dialog = await screen.findByRole('dialog');
@@ -90,7 +90,9 @@ describe('the exception screens', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'SSO' }));
     await userEvent.type(within(dialog).getByLabelText(/^Reason/), 'Overlap pilot');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create exception' }));
-    expect(await screen.findByRole('link', { name: 'Review the existing exception' })).toHaveAttribute('href', '/customers/instances/test/entitlements/exceptions/exception-1/revoke');
+    const review = await screen.findByRole('link', { name: 'Review the existing exception' });
+    expect(review).toHaveAttribute('href', '/customers/instances/test/entitlements/exceptions/exception-1/revoke');
+    await waitFor(() => expect(review.closest('[role="alert"]')).toHaveFocus());
   });
   it('takes a refusal off its field once another field changes', async () => {
     server.use(handleCreateEntitlementException(() => refusal(404, { code: 'CreateEntitlementException.EntitlementNotFound', detail: 'entitlement "sso" not found' })));
@@ -112,7 +114,7 @@ describe('the exception screens', () => {
   it.each([
     ['one press', 1],
     ['two presses made in the same task', 2],
-  ])('offers Retry when creating is refused and nothing changed, and sends the exception once more on %s', async (_, presses) => {
+  ])('offers Retry when creating is refused and nothing changed, gives the refusal the focus, and sends the exception once more on %s', async (_, presses) => {
     const asked: NewEntitlementException[] = [];
     const saved = vi.fn();
     server.use(handleCreateEntitlementException(async ({ request }) => {
@@ -127,6 +129,7 @@ describe('the exception screens', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create exception' }));
 
     const alert = (await screen.findByText('the service is unavailable')).closest<HTMLElement>('[role="alert"]')!;
+    await waitFor(() => expect(alert).toHaveFocus());
     const retry = within(alert).getByRole('button', { name: 'Retry' });
     act(() => { for (let press = 0; press < presses; press += 1) retry.click(); });
 
@@ -139,7 +142,7 @@ describe('the exception screens', () => {
   it.each([
     ['one press', 1],
     ['two presses made in the same task', 2],
-  ])('offers Retry when ending is refused and nothing changed, and sends the request once more on %s', async (_, presses) => {
+  ])('offers Retry when ending is refused and nothing changed, gives the refusal the focus, and sends the request once more on %s', async (_, presses) => {
     const saved = vi.fn(); const writes = vi.fn();
     server.use(handleRevokeEntitlementException(() => {
       writes();
@@ -151,6 +154,7 @@ describe('the exception screens', () => {
     await userEvent.click(button);
 
     const alert = (await screen.findByText('the service is unavailable')).closest<HTMLElement>('[role="alert"]')!;
+    await waitFor(() => expect(alert).toHaveFocus());
     const retry = within(alert).getByRole('button', { name: 'Retry' });
     act(() => { for (let press = 0; press < presses; press += 1) retry.click(); });
 

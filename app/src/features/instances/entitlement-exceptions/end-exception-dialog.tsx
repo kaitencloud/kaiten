@@ -116,6 +116,7 @@ export function EndExceptionDialog({
         )}
         {mutation.isError && (
           <ProblemAlert
+            autoFocus
             error={mutation.error}
             onRetry={() => void end({ path: { instanceSlug, exceptionId } })}
           />
