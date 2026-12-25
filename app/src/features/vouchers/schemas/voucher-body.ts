@@ -5,8 +5,8 @@ import type {
   VoucherDraft,
 } from '@/api-client';
 import {
-  dateTimeInputToInstant,
   instantToDateTimeInput,
+  keepStoredInstant,
 } from '@/lib/date-time-input';
 import { majorToMinorDecimal, minorToMajorDecimal } from '@/lib/money';
 import {
@@ -25,9 +25,6 @@ const toOptionalText = (text: string): string | undefined =>
 
 const toOptionalCount = (count: number): number | undefined =>
   Number.isNaN(count) ? undefined : count;
-
-const toOptionalInstant = (text: string): string | undefined =>
-  dateTimeInputToInstant(text) ?? undefined;
 
 /**
  * The rules of eligibility of a body. This is the one place that knows the shape of the
@@ -123,10 +120,13 @@ function priceMembers(values: VoucherFormValues): Partial<VoucherDraft> {
 /**
  * The body of a new voucher, or of the replacement of a draft. Only the members of its
  * type are sent: a discount carries no grants, a boost no price. What was left empty is
- * left out, so that the API generates the code and applies no limit.
+ * left out, so that the API generates the code and applies no limit. `stored` is the
+ * voucher the form was filled from, a draft or the discount a boost copies: a start or
+ * an end the form still shows to the minute goes as it is stored there.
  */
 export function voucherFormValuesToBody(
   values: VoucherFormValues,
+  stored?: Pick<Voucher, 'expiresAt' | 'startsAt'>,
 ): VoucherDraft {
   const composite = values.voucherType === 'COMPOSITE';
   const boost =
@@ -147,7 +147,7 @@ export function voucherFormValuesToBody(
       values.duration === 'REPEATING'
         ? toOptionalCount(values.durationInPeriods)
         : undefined,
-    expiresAt: toOptionalInstant(values.expiresAt),
+    expiresAt: keepStoredInstant(values.expiresAt, stored?.expiresAt),
     grants: boost ? values.grants.map(grantToBody) : undefined,
     ...(flags
       ? {
@@ -161,7 +161,7 @@ export function voucherFormValuesToBody(
     name: values.name.trim(),
     redemptionRules: redemptionRulesToBody(values),
     restrictedCustomerSlug: toOptionalText(values.restrictedCustomerSlug),
-    startsAt: toOptionalInstant(values.startsAt),
+    startsAt: keepStoredInstant(values.startsAt, stored?.startsAt),
     voucherType: values.voucherType,
     ...(price ? priceMembers(values) : {}),
   };
