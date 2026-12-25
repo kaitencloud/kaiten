@@ -12,7 +12,7 @@ and a production build refuses to start without `VITE_API_URL`.
 
 | You run | The values come from |
 | --- | --- |
-| `task dev` or `task app` (repo root) | The task sets `VITE_LOCAL_AUTH` (`true`, unless you pass `LOCAL_AUTH=false`) and derives `VITE_API_URL` from `KAITEN_PORT`. |
+| `task dev` or `task app` (repo root) | The task sets `VITE_LOCAL_AUTH` (`true`, unless you pass `LOCAL_AUTH=false`) and derives `VITE_API_URL` from `KAITEN_PORT`. With local accounts it starts Vite through `app/scripts/local-dev.mjs`, which gives Vite its whole environment: the console sees only the variables that script sets, and Vite reads no `.env` file. |
 | The dev server on its own (`pnpm run dev` from `app/`) | `app/.env.local`, copied from `app/.env.example`, or the shell. |
 | The Docker image | Environment variables of the container, at start (see [Docker](./docker.md)). |
 | The Playwright suites | The configs (`app/playwright.config.ts`, `app/playwright.app.config.ts`) set what they need; see [testing](../06-testing/README.md). |
@@ -21,7 +21,8 @@ and a production build refuses to start without `VITE_API_URL`.
 for builds as well as for the dev server, so keep the local-only variables
 below out of any file a deployment build reads. A variable that is already set
 in the shell when Vite starts takes precedence over the files, which is how
-`task app` sets its two.
+`task app LOCAL_AUTH=false` sets its two; with local accounts, Vite reads none
+of these files.
 
 ## Build time and start time
 
@@ -68,9 +69,10 @@ included, from the mocks. The webhooks pages do not depend on
 these flags: the console shows them where `GET /api/webhooks` answers
 (`app/src/domains/webhooks/`), which only Kaiten Cloud's saas-api does, for an
 organization whose licence carries them. It asks only where webhooks can exist:
-a build that names `VITE_KAITEN_PLATFORM_API_URL` (Kaiten Cloud's), or a dev or
-e2e build started with `VITE_KAITEN_WEBHOOKS=true`. A self-hosted build never
-sends the request.
+a build that names `VITE_KAITEN_PLATFORM_API_URL` (Kaiten Cloud's), unless Vite
+built or served it with `VITE_KAITEN_WEBHOOKS=false`, or a dev or e2e build
+started with `VITE_KAITEN_WEBHOOKS=true`. A self-hosted build never sends the
+request.
 
 All seven values reach the browser. None of them is a secret.
 
@@ -85,7 +87,7 @@ them.
 | `VITE_E2E_BYPASS_AUTH` | `true` skips sign-in: the app renders without Clerk and without tokens. For the Playwright app suite and `pnpm run dev:mock`. |
 | `VITE_E2E_MSW` | `true` lets the Playwright app suite start Mock Service Worker in the browser and serve the API from mocks (`app/src/e2e/msw/`). |
 | `VITE_MOCK_API` | `true` serves the whole API from mocks in the browser (`app/src/e2e/msw/dev.ts`), with no backend behind the dev server. `pnpm run dev:mock` sets it, with `VITE_E2E_BYPASS_AUTH`, and sets `VITE_LOCAL_AUTH` to `false`, which would otherwise win over the bypass. Ignored when `VITE_E2E_MSW` is `true`. |
-| `VITE_KAITEN_WEBHOOKS` | `true` tells a dev server or an e2e build that a saas-api answers `/api/webhooks` behind it, so the console asks (`app/src/domains/webhooks/`). The Playwright app suite sets it. Without it, and without `VITE_KAITEN_PLATFORM_API_URL`, the console never calls `GET /webhooks`; in a build whose whole API is mocked, the platform URL does not count. `pnpm run dev:mock` and a dev server over the open-source stack have no webhooks. |
+| `VITE_KAITEN_WEBHOOKS` | `true` tells a dev server or an e2e build that a saas-api answers `/api/webhooks` behind it, so the console asks (`app/src/domains/webhooks/`). The Playwright app suite sets it. `false` says that none does: the console never calls `GET /webhooks`, even where `VITE_KAITEN_PLATFORM_API_URL` is set. `task dev` and `task app` set it with local accounts, in either edition: no local stack answers `/api/webhooks`, and that URL, once `task credentials:flags` has run, names the local API for the flags. With neither value, and without `VITE_KAITEN_PLATFORM_API_URL`, the console never calls `GET /webhooks`; in a build whose whole API is mocked, the platform URL does not count. `pnpm run dev:mock` and a dev server over the open-source stack have no webhooks. |
 | `VITE_MOCK_NOTIFICATIONS` | `true` serves only the notifications endpoints from mocks (`app/src/e2e/msw/notifications-dev-seed.ts`); every other request reaches the real API. Ignored when `VITE_E2E_MSW` or `VITE_MOCK_API` is `true`. |
 
 ### Read by the build tooling
