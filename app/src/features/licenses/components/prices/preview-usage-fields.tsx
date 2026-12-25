@@ -85,17 +85,22 @@ export const PreviewUsageFields = withForm({
             <p className="text-sm font-medium">
               {t('Pages.Licenses.Prices.Preview.Labels.usage')}
             </p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {PREVIEW_USAGE_SOURCES.map((option) => (
-                <ChoiceButton
-                  detail={t(SOURCE_KEYS[option].detail)}
-                  key={option}
-                  label={t(SOURCE_KEYS[option].label)}
-                  onSelect={() => form.setFieldValue('usageSource', option)}
-                  selected={source === option}
-                />
-              ))}
-            </div>
+            {/* Changed through its field, so that the listeners of the form hear it. */}
+            <form.AppField name="usageSource">
+              {(field) => (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {PREVIEW_USAGE_SOURCES.map((option) => (
+                    <ChoiceButton
+                      detail={t(SOURCE_KEYS[option].detail)}
+                      key={option}
+                      label={t(SOURCE_KEYS[option].label)}
+                      onSelect={() => field.handleChange(option)}
+                      selected={source === option}
+                    />
+                  ))}
+                </div>
+              )}
+            </form.AppField>
           </div>
         ) : null}
         {instances && source === 'instance' ? (

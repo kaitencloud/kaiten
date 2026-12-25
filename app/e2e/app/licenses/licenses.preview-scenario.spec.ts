@@ -100,7 +100,14 @@ test.describe('the invoice preview of a version, with an instance, add-ons and a
     await preview.source('An instance').click();
     // One or the other: the fields of the samples are gone, and the one that was typed is not sent.
     await expect(preview.sampleUsage()).toHaveCount(0);
-    await expect(preview.run()).toHaveAttribute('aria-disabled', 'true');
+    // Run stays clickable with no instance chosen: pressing it says so and goes to the choice.
+    await expect(preview.run()).toBeEnabled();
+    await preview.run().click();
+    await expect(
+      preview.dialog().getByText('Choose the instance to rate.'),
+    ).toBeVisible();
+    await expect(preview.instance()).toBeFocused();
+    expect(writes).toEqual([]);
     await preview.chooseInstance('Initech Production (initech-prod)');
     await preview.run().click();
 

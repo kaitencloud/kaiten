@@ -1,15 +1,22 @@
 import { Button } from '@/components/ui/button';
 import { LoaderCircle } from 'lucide-react';
-import { useCallback, useRef, type ComponentProps } from 'react';
+import { useCallback, useEffect, useRef, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFormContext } from './form-context';
-import { useSubmitFocus } from './use-submit-focus';
+import { focusFirstInvalidControl, useSubmitFocus } from './use-submit-focus';
 
 type SubmitButtonProps = Omit<
   ComponentProps<typeof Button>,
   'children' | 'type'
 > & {
   label: string;
+  /**
+   * Keeps the button clickable while the form is invalid. A field shows its error
+   * once it is touched, and a select that was never chosen from is not: pressing the
+   * button touches every field, so each says what it misses, and the focus goes to
+   * the first one in error.
+   */
+  allowInvalid?: boolean;
   /**
    * Lets the form be submitted untouched. An edit form has nothing to save
    * until something changes, which is why that is the rule; a create form
@@ -28,17 +35,70 @@ type SubmitButtonProps = Omit<
 
 type SubmitButtonState = {
   disabled: boolean;
+  isSubmitSuccessful: boolean;
   isSubmitting: boolean;
   isValid: boolean;
   isValidating: boolean;
   needsInput: boolean;
+  submissionAttempts: number;
 };
 
 type SubmitControlsProps = Omit<SubmitButtonProps, 'allowPristine'> & {
   state: SubmitButtonState;
 };
 
+/**
+ * Puts the focus on the first control in error when validation refuses a send of a
+ * form whose button stays clickable. A first press on a form already known to be
+ * invalid is refused before the button is disabled, so `useSubmitFocus` has nothing to
+ * act on then. A send whose `onSubmit` resolved is left alone, whatever the API
+ * answered: a person who moved on keeps their place.
+ */
+function useRefusedSendFocus(
+  buttonRef: React.RefObject<HTMLButtonElement | null>,
+  enabled: boolean,
+  {
+    isSubmitSuccessful,
+    isSubmitting,
+    isValid,
+    isValidating,
+    submissionAttempts,
+  }: SubmitButtonState,
+) {
+  const seenAttempts = useRef(submissionAttempts);
+
+  useEffect(() => {
+    if (
+      !enabled ||
+      isSubmitting ||
+      isValidating ||
+      submissionAttempts === seenAttempts.current
+    ) {
+      return undefined;
+    }
+
+    // One frame later: the fields draw the errors after the attempt is counted.
+    const frame = requestAnimationFrame(() => {
+      seenAttempts.current = submissionAttempts;
+      if (!isValid && !isSubmitSuccessful) {
+        focusFirstInvalidControl(buttonRef.current?.form ?? null);
+      }
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [
+    buttonRef,
+    enabled,
+    isSubmitSuccessful,
+    isSubmitting,
+    isValid,
+    isValidating,
+    submissionAttempts,
+  ]);
+}
+
 const SubmitControls = ({
+  allowInvalid = false,
   disabled: disabledProp,
   label,
   needsInputHint,
@@ -57,6 +117,7 @@ const SubmitControls = ({
     [ref],
   );
   useSubmitFocus(buttonRef, state);
+  useRefusedSendFocus(buttonRef, allowInvalid, state);
 
   return (
     <>
@@ -106,6 +167,7 @@ const isInvalidOnlyByServerRefusal = (state: {
   );
 
 const SubmitButton = ({
+  allowInvalid = false,
   allowPristine = false,
   ...props
 }: SubmitButtonProps) => {
@@ -116,9 +178,10 @@ const SubmitButton = ({
       selector={(state): SubmitButtonState => ({
         disabled:
           state.isValidating ||
-          !state.isValid ||
+          (!state.isValid && !allowInvalid) ||
           (!state.isDirty && !allowPristine) ||
           state.isSubmitting,
+        isSubmitSuccessful: state.isSubmitSuccessful,
         isSubmitting: state.isSubmitting,
         isValid: state.isValid,
         isValidating: state.isValidating,
@@ -129,9 +192,12 @@ const SubmitButton = ({
           !state.isValid &&
           !state.isSubmitting &&
           !isInvalidOnlyByServerRefusal(state),
+        submissionAttempts: state.submissionAttempts,
       })}
     >
-      {(state) => <SubmitControls {...props} state={state} />}
+      {(state) => (
+        <SubmitControls {...props} allowInvalid={allowInvalid} state={state} />
+      )}
     </form.Subscribe>
   );
 };

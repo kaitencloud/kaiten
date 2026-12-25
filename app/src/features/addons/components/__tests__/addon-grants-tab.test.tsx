@@ -293,11 +293,30 @@ describe('giving a version a grant', () => {
     });
   });
 
-  it('asks for an entitlement before it asks the API: nothing is sent while none is chosen', async () => {
+  it('says what is missing when a new grant is sent empty, and nothing is sent', async () => {
     const bodies = serveAssign();
     await renderTab('new');
+    const submit = await screen.findByRole('button', { name: 'Add entitlement' });
 
-    expect(await screen.findByRole('button', { name: 'Add entitlement' })).toBeDisabled();
+    await userEvent.click(submit);
+
+    const entitlement = screen.getByRole('combobox', { name: /Entitlement/ });
+    await waitFor(() => expect(entitlement).toHaveFocus());
+    expect(entitlement).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Pick an entitlement.')).toBeInTheDocument();
+    expect(screen.getByText('Enter a whole number, 0 or more, or choose unlimited.')).toBeInTheDocument();
+    expect(bodies).toEqual([]);
+
+    await choose('API Calls');
+    await userEvent.click(submit);
+
+    const value = screen.getByLabelText(/Value per unit/);
+    await waitFor(() => expect(value).toHaveFocus());
+    expect(value).toHaveAttribute('aria-invalid', 'true');
+    expect(bodies).toEqual([]);
+
+    await userEvent.click(submit);
+    await waitFor(() => expect(value).toHaveFocus());
     expect(bodies).toEqual([]);
   });
 
@@ -316,7 +335,7 @@ describe('giving a version a grant', () => {
   });
 
   it('shows the refusal of a value on its field, with the words of the API', async () => {
-    serveAssign(() =>
+    const bodies = serveAssign(() =>
       refusal(422, {
         code: 'AssignAddonEntitlement.InvalidValue',
         detail: 'value.type must be "number" for NUMBER entitlements',
@@ -330,6 +349,12 @@ describe('giving a version a grant', () => {
 
     expect(await screen.findByText('value.type must be "number" for NUMBER entitlements')).toBeInTheDocument();
     expect(route.navigations).toEqual([]);
+
+    // The button stays clickable: pressing it again sends nothing and goes to the value.
+    const value = screen.getByLabelText(/Value per unit/);
+    await userEvent.click(screen.getByRole('button', { name: 'Add entitlement' }));
+    await waitFor(() => expect(value).toHaveFocus());
+    expect(bodies).toHaveLength(1);
   });
 
   it.each([
@@ -541,6 +566,8 @@ describe('editing and removing a grant', () => {
 
     const value = await screen.findByLabelText(/Value per unit/);
     expect(value).toHaveValue('5');
+    // A grant opened and left as it is has nothing to save.
+    expect(screen.getByRole('button', { name: 'Save entitlement' })).toHaveAttribute('aria-disabled', 'true');
     await userEvent.clear(value);
     await userEvent.type(value, '8');
     await userEvent.click(await screen.findByRole('button', { name: 'Save entitlement' }));

@@ -224,11 +224,17 @@ test.describe('the invoice preview of a version', () => {
     await expect(
       preview.dialog().getByText(/Enter a quantity: zero or more/),
     ).toBeVisible();
-    await expect(preview.run()).toBeDisabled();
+    // The button stays clickable: pressing it goes to the quantity, and sends nothing.
+    await expect(preview.run()).toBeEnabled();
+    await preview.run().click();
+    await expect(preview.sample('Traces')).toBeFocused();
     expect(writes).toEqual([]);
 
     await preview.sample('Traces').fill('172345');
-    await expect(preview.run()).toBeEnabled();
+    await expect(preview.sample('Traces')).not.toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
   });
 
   test('shows the refusal of the sample on the usage, and keeps the dialog open', async ({

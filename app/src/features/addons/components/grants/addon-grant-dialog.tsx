@@ -60,7 +60,13 @@ function GrantForm({
           <Button onClick={onClose} type="button" variant="outline">
             {t('Common.cancel')}
           </Button>
+          {/* Clickable on an invalid form, so that a choice never made says so once the
+              button is pressed. A new grant is sendable untouched for the same reason. */}
           <form.SubmitButton
+            allowInvalid
+            allowPristine={!isEditing}
+            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            focusableWhenDisabled
             form={formId}
             label={t(
               isEditing

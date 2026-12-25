@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { previewLicenseInvoiceMutation } from '@/api-client/@tanstack/react-query.gen';
 import {
   addonPricesQueryOptions,
+  clearProblemFieldError,
   formatUtcDate,
   handleBillingProblem,
   placeRefusalOnFields,
@@ -75,6 +76,15 @@ export function useLicensePreviewForm({
       initialBasePriceId,
       meters.map((meter) => meter.entitlementSlug),
     ),
+    listeners: {
+      // What the API says of an instance also depends on what is rated beside it, and the
+      // instance leaves the screen when the samples are chosen: another change takes it off.
+      onChange: ({ fieldApi, formApi }) => {
+        if (fieldApi.name !== 'instanceSlug') {
+          clearProblemFieldError(formApi, 'instanceSlug');
+        }
+      },
+    },
     onSubmit: async ({ formApi, value }) => {
       setFailure(null);
       setPlaced(false);
