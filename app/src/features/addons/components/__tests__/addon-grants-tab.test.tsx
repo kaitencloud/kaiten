@@ -332,6 +332,34 @@ describe('giving a version a grant', () => {
     expect(route.navigations).toEqual([]);
   });
 
+  it.each([
+    ['one press', 1],
+    ['two presses made in the same task', 2],
+  ])('offers Retry on a refusal that changed nothing, and sends the grant once more on %s', async (_, presses) => {
+    let calls = 0;
+    const bodies = serveAssign(() =>
+      ++calls === 1
+        ? refusal(503, { detail: 'the service is unavailable' })
+        : HttpResponse.json(seatsGrant(), { status: 201 }),
+    );
+    const route = await renderTab('new');
+    await choose('API Calls');
+    await userEvent.type(await screen.findByLabelText(/Value per unit/), '1000');
+    await userEvent.click(await screen.findByRole('button', { name: 'Add entitlement' }));
+
+    const alert = await screen.findByRole('alert');
+    const retry = within(alert).getByRole('button', { name: 'Retry' });
+    act(() => {
+      for (let press = 0; press < presses; press += 1) retry.click();
+    });
+
+    // The dialog ends as on a success: it goes back to the tab it was opened from.
+    await waitFor(() => expect(route.at()).toBe(TAB));
+    await waitFor(() => expect(tabClient.isMutating()).toBe(0));
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toEqual(bodies[0]);
+  });
+
   it('leads to a new version when an instance with a live subscription holds this one', async () => {
     serveAssign(() =>
       refusal(409, {

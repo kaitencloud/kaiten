@@ -114,7 +114,12 @@ export function EndExceptionDialog({
         ) : (
           <p role="alert">{t(`${KEY}.notFound`)}</p>
         )}
-        {mutation.isError && <ProblemAlert error={mutation.error} />}
+        {mutation.isError && (
+          <ProblemAlert
+            error={mutation.error}
+            onRetry={() => void end({ path: { instanceSlug, exceptionId } })}
+          />
+        )}
       </StackedFormDialogPanel>
     </StackedFormDialog>
   );

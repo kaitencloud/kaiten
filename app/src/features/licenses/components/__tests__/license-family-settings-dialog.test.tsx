@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw/http';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -245,6 +245,92 @@ describe('the settings of a family of licenses', () => {
       await screen.findByText('license family "pro" not found'),
     ).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['one press', 1],
+    ['two presses made in the same task', 2],
+  ])('offers Retry on a refusal that changed nothing, and sends the change once more on %s', async (_, presses) => {
+    const { client, onClose } = renderDialog();
+    let calls = 0;
+    server.use(
+      handleUpdateLicenseFamily(async ({ params, request }) => {
+        updates.push({
+          body: (await request.json()) as LicenseFamilyUpdate,
+          familySlug: String(params.familySlug),
+        });
+
+        return ++calls === 1
+          ? refusal(503, { detail: 'the service is unavailable' })
+          : HttpResponse.json(families[0]);
+      }),
+    );
+    const days = await reminder();
+    await userEvent.clear(days);
+    await userEvent.type(days, '12');
+    await userEvent.click(await save());
+
+    const alert = await screen.findByRole('alert');
+    const retry = within(alert).getByRole('button', { name: 'Retry' });
+    act(() => {
+      for (let press = 0; press < presses; press += 1) retry.click();
+    });
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    expect(updates).toEqual([
+      { body: { trialReminderDays: 12 }, familySlug: 'pro' },
+      { body: { trialReminderDays: 12 }, familySlug: 'pro' },
+    ]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts the focus on the field that the answer to a Retry is about', async () => {
+    renderDialog();
+    let calls = 0;
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      handleUpdateLicenseFamily(async () => {
+        if (++calls === 1) {
+          return refusal(503, { detail: 'the service is unavailable' });
+        }
+        await held;
+
+        return refusal(422, {
+          code: 'UpdateLicenseFamily.InvalidTrialReminderDays',
+          detail: 'trialReminderDays is between 1 and 30',
+        });
+      }),
+    );
+    const days = await reminder();
+    await userEvent.clear(days);
+    await userEvent.type(days, '12');
+    await userEvent.click(await save());
+
+    const alert = await screen.findByRole('alert');
+    const sent = await save();
+    await waitFor(() => expect(sent).toBeEnabled());
+    // What follows a refusal with the focus runs one frame later: a person reads before pressing.
+    await act(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => resolve());
+        }),
+    );
+    await userEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+
+    const button = await save();
+    await waitFor(() => expect(button).toBeDisabled());
+    // A browser takes the focus off a button that is natively disabled, jsdom does not.
+    act(() => button.blur());
+    answer();
+
+    await waitFor(() => expect(days).toHaveFocus());
+    expect(days).toHaveAttribute('aria-invalid', 'true');
+    expect(calls).toBe(2);
   });
 
   it('warns that a public family with a paid version and no fallback cannot be sold anonymously, until a fallback is chosen', async () => {

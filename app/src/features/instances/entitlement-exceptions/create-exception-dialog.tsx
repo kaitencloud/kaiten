@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { getEntitlementsUsageMetricsOptions } from '@/api-client/@tanstack/react-query.gen';
@@ -11,6 +11,7 @@ import {
   StackedFormDialogPanel,
 } from '@/functionals/stacked-form-dialog';
 import { createFormSubmitHandler } from '@/hooks/form';
+import { useSingleFlight } from '@/hooks/use-single-flight';
 import { OPERATION_SCOPES } from '@/lib/api/operation-scopes.gen';
 import { hasScope } from '@/lib/granted-scopes';
 import { useInstanceDetail } from '../components/instance-detail/instance-detail-context';
@@ -28,6 +29,9 @@ export function CreateExceptionDialog({ onClose }: { onClose: () => void }) {
     onClose,
     entitlements,
   );
+  const submitButton = useRef<HTMLButtonElement>(null);
+  // One guard for the form element and Retry: a press made while a send is out is dropped.
+  const submit = useSingleFlight(() => form.handleSubmit());
   const current = useQuery(
     getEntitlementsUsageMetricsOptions({ path: { instanceSlug } }),
   );
@@ -46,14 +50,18 @@ export function CreateExceptionDialog({ onClose }: { onClose: () => void }) {
         if (!open) onClose();
       }}
     >
-      <form id={formId} onSubmit={createFormSubmitHandler(form.handleSubmit)}>
+      <form id={formId} onSubmit={createFormSubmitHandler(submit)}>
         <form.AppForm>
           <StackedFormDialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {t('Common.cancel')}
             </Button>
             {allowed && (
-              <form.SubmitButton form={formId} label={t(`${KEY}.save`)} />
+              <form.SubmitButton
+                form={formId}
+                label={t(`${KEY}.save`)}
+                ref={submitButton}
+              />
             )}
           </StackedFormDialogFooter>
           <StackedFormDialogPanel>
@@ -67,7 +75,16 @@ export function CreateExceptionDialog({ onClose }: { onClose: () => void }) {
                   current={current.data ?? []}
                 />
               )}
-              {failure ? <ProblemAlert error={failure} /> : null}
+              {failure ? (
+                <ProblemAlert
+                  error={failure}
+                  onRetry={() => {
+                    // As a press of the button, so that a refusal of a field takes the focus there.
+                    submitButton.current?.focus();
+                    void submit();
+                  }}
+                />
+              ) : null}
               {conflictId && (
                 <div role="alert">
                   <p>{t(`${KEY}.overlap`)}</p>
