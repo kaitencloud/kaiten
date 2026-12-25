@@ -162,19 +162,6 @@ export function LicenseFamilySettingsDialog({
       description={t('Pages.Licenses.FamilySettings.dialogDescription', {
         name: getFamilyName(family, licenses ?? []),
       })}
-      finalFocus={() => {
-        // The dialog opens from a link of the page behind it, which the
-        // navigation that closes it renders again.
-        requestAnimationFrame(() =>
-          document
-            .querySelector<HTMLAnchorElement>(
-              `[data-family-settings="${CSS.escape(familySlug)}"]`,
-            )
-            ?.focus(),
-        );
-
-        return false;
-      }}
       onOpenChange={(open) => !open && onClose()}
       open
       title={t('Pages.Licenses.FamilySettings.dialogTitle')}
