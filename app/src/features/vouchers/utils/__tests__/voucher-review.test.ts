@@ -128,6 +128,41 @@ describe('a voucher in plain language', () => {
     ]);
   });
 
+  const minimumOf = (unitAmountDecimal: string, language = 'en') =>
+    review(
+      {
+        ...DISCOUNT,
+        redemptionRules: {
+          minimumSubscriptionAmount: { currency: 'EUR', unitAmountDecimal },
+        },
+      },
+      language,
+    ).at(-1);
+
+  it('says a minimum that is not a whole number of cents, with every decimal it has', () => {
+    expect(minimumOf('2900.5')).toBe(
+      'The base price of the subscription must be at least €29.005.',
+    );
+  });
+
+  it('says a minimum written with trailing zeros as the whole number of cents it is', () => {
+    expect(minimumOf('2900')).toBe(
+      'The base price of the subscription must be at least €29.00.',
+    );
+    expect(minimumOf('2900.00')).toBe(minimumOf('2900'));
+  });
+
+  it('says a minimum that is not a whole number of cents in French', async () => {
+    await testI18n.changeLanguage('fr');
+    try {
+      expect(minimumOf('2900.5', 'fr')).toBe(
+        'Le prix de base de l’abonnement doit être d’au moins 29,005\u00a0€.',
+      );
+    } finally {
+      await testI18n.changeLanguage('en');
+    }
+  });
+
   it('says it has no limit when it has none', () => {
     expect(review(DISCOUNT)[1]).toBe('It has no limit on the number of redemptions.');
   });
