@@ -40,18 +40,3 @@ export const getReleaseDeploymentZoneCounts = (
     })),
   };
 };
-
-export const getLastDeploymentAt = (
-  linkedDeploymentZones: ReleaseDetailLinkedDeploymentZone[],
-): string | null => {
-  if (linkedDeploymentZones.length === 0) {
-    return null;
-  }
-
-  return linkedDeploymentZones.reduce((latestUpdatedAt, deploymentZone) => {
-    return new Date(deploymentZone.updatedAt).getTime() >
-      new Date(latestUpdatedAt).getTime()
-      ? deploymentZone.updatedAt
-      : latestUpdatedAt;
-  }, linkedDeploymentZones[0].updatedAt);
-};

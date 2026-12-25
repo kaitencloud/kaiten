@@ -3,11 +3,13 @@ import type {
   GetCatalogPricesQuery,
   GetInstancesBillingQuery,
   GetLicensesWithPricesQuery,
+  GetReleaseDeploymentsQuery,
 } from '@/api-client/graphql/graphql';
 import type { AuditTrailAppModel } from './audit-trail-app-model';
 import type { BillingAppModel } from './billing-app-model';
 import type { ConnectorAppModel } from './connector-app-model';
 import type { CustomerAppModel } from './customer-app-model';
+import type { ReleaseManagementAppModel } from './release-management-app-model';
 import type { GraphQLVariables } from '../contracts/mock-http';
 
 // Operation descriptions used by MSW handlers over the stateful models.
@@ -23,6 +25,42 @@ export const connectorOperations = (model: ConnectorAppModel) => ({
 export const customerOperations = (model: CustomerAppModel) => ({
   GetCustomersWithInstances: () => model.getCustomersWithInstances(),
   GetInstancesWithRelations: () => model.getInstancesWithRelations(),
+});
+
+/** Who deployed, for the entries of the mock's log, which records no author. */
+const DEPLOYMENT_AUTHOR = { id: 'user-e2e', name: 'E2E Tester' };
+
+/**
+ * `Release.deployments`: newest first and, of two entries at the same instant,
+ * the one recorded last, as the API decides. The model's log is oldest first.
+ * An id that is no release of the model has no release.
+ */
+export const releaseDeploymentsOperations = (
+  model: ReleaseManagementAppModel,
+) => ({
+  GetReleaseDeployments: (
+    variables: GraphQLVariables,
+  ): GetReleaseDeploymentsQuery => {
+    const { deployments, releases } = model.serializeForMsw();
+
+    if (!releases.some(({ id }) => id === variables?.id)) {
+      return { release: null };
+    }
+
+    return {
+      release: {
+        deployments: deployments
+          .filter(({ releaseId }) => releaseId === variables?.id)
+          .reverse()
+          .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+          .map(({ createdAt, deploymentZoneId }) => ({
+            createdAt,
+            createdBy: DEPLOYMENT_AUTHOR,
+            deploymentZoneId,
+          })),
+      },
+    };
+  },
 });
 
 /** The page the API serves when a list names none, and the most it serves (`pagination`). */

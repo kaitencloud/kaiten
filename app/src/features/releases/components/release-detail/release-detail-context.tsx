@@ -1,23 +1,26 @@
-import { useSuspenseQuery } from '@tanstack/react-query';
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { createContext, type PropsWithChildren, use, useMemo } from 'react';
 import type { Release } from '@/api-client';
 import { allDeploymentZonesOptions } from '@/lib/api/all-pages-query-options';
 import {
   getCurrentDeploymentZones,
   getReleaseOverviewStatus,
+  releaseDeploymentsQueryOptions,
   releaseManagementOverviewQueryOptions,
   type ReleaseManagementOverviewRelease,
   type ReleaseStatus,
 } from '@/domains/release-management';
 import {
-  getLastDeploymentAt as getLastDeploymentAtFromHelpers,
   getReleaseDeploymentZoneCounts as getReleaseDeploymentZoneCountsFromHelpers,
   type ReleaseDetailLinkedDeploymentZone,
   type ZoneTypeCount,
 } from '../../utils';
 
 type ReleaseDetailContextValue = {
-  lastDeploymentAt: string | null;
+  /** True until the deployment log has been read a first time. */
+  isLastDeploymentPending: boolean;
+  /** Null when the log holds no deployment; undefined while it is not read. */
+  lastDeploymentAt: string | null | undefined;
   linkedDeploymentZones: ReleaseDetailLinkedDeploymentZone[];
   productionZonesCount: number;
   release: Release;
@@ -97,13 +100,16 @@ export function ReleaseDetailProvider({
     [linkedDeploymentZones],
   );
 
-  const lastDeploymentAt = useMemo(
-    () => getLastDeploymentAtFromHelpers(linkedDeploymentZones),
-    [linkedDeploymentZones],
+  // The newest entry of the log, on whatever zone: a release that every zone
+  // has left was deployed all the same.
+  const { data: deployments, isPending: isLastDeploymentPending } = useQuery(
+    releaseDeploymentsQueryOptions(release.id),
   );
+  const lastDeploymentAt = deployments && (deployments[0]?.createdAt ?? null);
 
   const contextValue = useMemo(
     () => ({
+      isLastDeploymentPending,
       lastDeploymentAt,
       linkedDeploymentZones,
       productionZonesCount,
@@ -113,6 +119,7 @@ export function ReleaseDetailProvider({
       zoneTypeCounts,
     }),
     [
+      isLastDeploymentPending,
       lastDeploymentAt,
       linkedDeploymentZones,
       productionZonesCount,

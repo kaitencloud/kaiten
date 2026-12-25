@@ -4,11 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { useCanPerform } from '@/domains/billing';
 import { AttioSyncCard } from '@/domains/crm-sync';
 import { metadataFieldsActiveQueryOptions } from '@/domains/metadata-fields';
+import { releaseDeploymentsQueryOptions } from '@/domains/release-management';
 import type { MetadataFieldDescriptor } from '@/functionals/metadata-fields';
 import {
   allCustomersOptions,
   allLicensesOptions,
 } from '@/lib/api/all-pages-query-options';
+import { getAuditDisplayName } from '@/lib/detail';
 import { isInstanceDeployed } from '../../../../utils/instance-deployment.utils';
 import { formatDateTime } from '../../../../utils/instance-detail-overview.utils';
 import { InstanceDeploymentButton } from '../../../instance-deployment';
@@ -30,8 +32,7 @@ export const InstanceDetailOverviewTab = () => {
     releaseSlug,
     deploymentZone,
     zoneSlug,
-    deployedAt,
-    deployedByName,
+    deployedReleaseId,
     createdByName,
     updatedByName,
     licenseProgress,
@@ -46,6 +47,17 @@ export const InstanceDetailOverviewTab = () => {
   // a spinner.
   const customers = useQuery({ ...allCustomersOptions(), enabled: mayUpdate });
   const licenses = useQuery({ ...allLicensesOptions(), enabled: mayUpdate });
+
+  // When and by whom the release was last deployed on the instance's zone.
+  // Read without suspending: the card draws at once.
+  const deployments = useQuery({
+    ...releaseDeploymentsQueryOptions(deployedReleaseId ?? ''),
+    enabled: deployedReleaseId !== null,
+  });
+  // Newest first, so the first entry of the zone is the one it runs.
+  const deployment = deployments.data?.find(
+    (entry) => entry.deploymentZoneId === instance.deploymentZoneId,
+  );
 
   // Read from the instance, not from the resolved release chain: a zone with
   // no release deployed on it is still a deployment.
@@ -129,8 +141,10 @@ export const InstanceDetailOverviewTab = () => {
         releaseStatus={releaseStatus}
         deploymentZone={deploymentZone}
         zoneSlug={zoneSlug}
-        deployedAt={deployedAt}
-        deployedByName={deployedByName}
+        deployedAt={deployment?.createdAt ?? null}
+        deployedByName={getAuditDisplayName({ actor: deployment?.createdBy })}
+        // Not `isPending`: the read of a zone without a release never starts.
+        isDeploymentLoading={deployments.isLoading}
       />
     </div>
   );

@@ -373,6 +373,7 @@ func TestClientDocumentsRequireTheseScopes(t *testing.T) {
 		"console/AiAddonGrants":             {readLicenses, readAddons},
 		"console/LicenseMatrix":             {readLicenses},
 		"console/LicenseMatrixAddonGrants":  {readLicenses, readAddons},
+		"console/GetReleaseDeployments":     {readReleases, readDeploymentZones},
 		"console/GetInstancesWithRelations": {readInstances, readCustomers, readLicenses},
 		"console/GetCustomersWithInstances": {readCustomers, readInstances, readLicenses},
 		"console/GetInstancesBilling":       {readInstances, readBilling},
