@@ -22,15 +22,21 @@ The field components and `SubmitButton` are imported statically, so a form draws
 // app/src/features/service-accounts/components/create-dialog.tsx
 // (abridged: the dialog markup, the type cast on `defaultValues` and the
 // field's `description` are left out)
+import { z } from 'zod';
 import { zServiceAccountWritable } from '@/api-client/zod.gen';
 import { createFormSubmitHandler, useAppForm } from '@/hooks/form';
 
 const createServiceAccountSchema = zServiceAccountWritable
   .pick({ name: true })
   .extend({
-    name: zServiceAccountWritable.shape.name.min(1, {
-      message: 'Pages.Integrations.ServiceAccounts.Dialog.nameRequired',
-    }),
+    // The console's rule comes first and pipes into the generated one, so that an
+    // empty name is told in the translated message alone.
+    name: z
+      .string()
+      .min(1, {
+        message: 'Pages.Integrations.ServiceAccounts.Dialog.nameRequired',
+      })
+      .pipe(zServiceAccountWritable.shape.name),
   });
 
 // inside the component

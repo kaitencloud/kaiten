@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { useTranslation } from 'react-i18next';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { zServiceAccountWritable } from '@/api-client/zod.gen';
 import {
   Dialog,
@@ -18,9 +18,14 @@ const createServiceAccountSchema = zServiceAccountWritable
     name: true,
   })
   .extend({
-    name: zServiceAccountWritable.shape.name.min(1, {
-      message: 'Pages.Integrations.ServiceAccounts.Dialog.nameRequired',
-    }),
+    // The console's rule comes first and pipes into the generated one, so that an
+    // empty name is told in the translated message alone.
+    name: z
+      .string()
+      .min(1, {
+        message: 'Pages.Integrations.ServiceAccounts.Dialog.nameRequired',
+      })
+      .pipe(zServiceAccountWritable.shape.name),
   });
 
 type CreateServiceAccountFormValues = z.infer<

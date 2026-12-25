@@ -18,3 +18,12 @@ it('inherits generated model constraints and accepts optional disjoint cache cos
   expect(modelFormSchema.safeParse({ ...value, slug: 'UPPERCASE' }).success).toBe(false);
   expect(modelFormSchema.safeParse({ ...value, vendorCosts: { currency: 'USD', perInputToken: '-1' } }).success).toBe(false);
 });
+it.each([
+  ['an empty name', { name: '' }, 'AI.nameRequired'],
+  ['an empty vendor', { vendor: '' }, 'AI.vendorRequired'],
+  ['a slug of one character', { slug: 'a' }, 'AI.slugInvalid'],
+  ['a slug with capitals', { slug: 'UPPERCASE' }, 'AI.slugInvalid'],
+])("says %s in the console's words", (_, change, key) => {
+  const value = { name: 'Synthetic', slug: 'synthetic', vendor: 'Local fixture', modality: 'TEXT', status: 'ACTIVE', vendorCosts: { currency: 'USD' } };
+  expect(modelFormSchema.safeParse({ ...value, ...change }).error?.issues[0]?.message).toBe(key);
+});

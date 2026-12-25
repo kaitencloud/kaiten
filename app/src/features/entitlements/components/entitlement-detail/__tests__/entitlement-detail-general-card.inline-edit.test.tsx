@@ -123,6 +123,22 @@ describe('the General card of an entitlement', () => {
     expect(updates).toHaveLength(0);
   });
 
+  it('says an emptied name is required, and sends nothing', async () => {
+    renderCard();
+    await userEvent.click(
+      await screen.findByRole('button', { description: 'Edit name' }),
+    );
+    const input = await screen.findByRole('textbox', { name: 'Name' });
+
+    await userEvent.clear(input);
+
+    expect(await screen.findByText('Name is required')).toBeInTheDocument();
+    expect(screen.queryByText(/Too small/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await userEvent.type(input, '{Enter}');
+    expect(updates).toHaveLength(0);
+  });
+
   it('says the entitlement is gone when it was deleted meanwhile, and does not create it again', async () => {
     renderCard();
     server.use(
