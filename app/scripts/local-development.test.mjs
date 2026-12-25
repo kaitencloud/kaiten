@@ -70,6 +70,20 @@ test('frontend platform flag wiring reads only the selected real stack token', a
   } finally { rmSync(credentials, { recursive: true, force: true }); }
 });
 
+test('the real console is told that no local stack answers webhooks, whatever the edition and the flags token', async () => {
+  const { writeFileSync } = await import('node:fs');
+  const credentials = mkdtempSync(resolve(tmpdir(), 'local-webhooks-fixture-'));
+  const args = ['--mode', 'real', '--credentials', credentials];
+  try {
+    assert.equal(configuration(args).env.VITE_KAITEN_WEBHOOKS, 'false');
+    assert.equal(configuration([...args, '--edition', 'cloud']).env.VITE_KAITEN_WEBHOOKS, 'false');
+    writeFileSync(resolve(credentials, 'platform-flags-token'), 'synthetic-read-only-token\n', { mode: 0o600 });
+    assert.equal(configuration(args).env.VITE_KAITEN_WEBHOOKS, 'false');
+    assert.equal(configuration([...args, '--edition', 'cloud']).env.VITE_KAITEN_WEBHOOKS, 'false');
+    assert(!('VITE_KAITEN_WEBHOOKS' in configuration(['--mode', 'mock', '--credentials', credentials]).env));
+  } finally { rmSync(credentials, { recursive: true, force: true }); }
+});
+
 test('capture retains private failure summary and closes only its own browser', async () => {
   const parent = mkdtempSync(resolve(tmpdir(), 'local-capture-fixture-'));
   let closed = 0;

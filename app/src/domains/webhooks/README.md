@@ -34,12 +34,16 @@ declines to ask where nothing can answer (`webhooksCanBeServed`). A build with n
 carries a 404 for it. A dev server or an e2e build, which cannot tell, sets
 `VITE_KAITEN_WEBHOOKS=true` to ask: the Playwright app suite does, and so must any
 other suite that builds the console with the e2e mocks and shows the webhooks pages
-(the console screenshots of the workspace repo); `dev:mock` does not. On Kaiten
+(a suite that captures the console's screenshots, for example); `dev:mock` does
+not. `VITE_KAITEN_WEBHOOKS=false` declines whatever the build names. No local
+stack answers `/api/webhooks`, in either edition, so `task dev` and `task app`
+set it when they sign in with local accounts: once `task credentials:flags` has
+run, that console names the local API as its platform, for the flags. On Kaiten
 Cloud the nav entry needs the answer, so the call is still made on the pages that
 carry the nav; the query caches it for five minutes, so it is at most one request
-every five minutes and not one per page. The call is written by
-hand, on the shared `client`, because `app/openapi.yaml` does not describe the
-webhooks paths (see the feature's [Data](../../features/webhooks/README.md#data)).
+every five minutes and not one per page. The call is written by hand, on the
+shared `client`, because `app/openapi.yaml` does not describe the webhooks paths
+(see the feature's [Data](../../features/webhooks/README.md#data)).
 
 ## Public API
 

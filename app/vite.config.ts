@@ -347,6 +347,7 @@ export default defineConfig({
             VITE_CLERK_PUBLISHABLE_KEY: '',
             VITE_KAITEN_PLATFORM_API_URL: '',
             VITE_KAITEN_PLATFORM_FLAGS_TOKEN: '',
+            VITE_KAITEN_WEBHOOKS: '',
             VITE_LOCAL_AUTH: 'false',
             VITE_E2E_BYPASS_AUTH: 'false',
             VITE_E2E_MSW: 'false',
