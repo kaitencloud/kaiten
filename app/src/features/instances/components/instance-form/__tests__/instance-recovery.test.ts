@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { MetadataFieldDescriptor } from '@/functionals/metadata-fields';
-import { initialInstanceFormValues } from '../../../utils/instance-form.shared';
+import { getInitialInstanceFormValues } from '../../../utils/instance-form.shared';
 import {
   INSTANCE_RECOVERY_STEPS,
   instanceRecovery,
@@ -21,7 +21,7 @@ describe('the recovery descriptor of the instance creation', () => {
   });
 
   it('names every field of the form, and puts each on a step', () => {
-    const fields = Object.keys(initialInstanceFormValues).sort();
+    const fields = Object.keys(getInitialInstanceFormValues()).sort();
     expect(Object.keys(instanceRecovery.fieldLabels ?? {}).sort()).toEqual(
       fields,
     );

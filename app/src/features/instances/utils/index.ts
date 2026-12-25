@@ -26,7 +26,7 @@ export {
 } from './instance-detail-overview.utils';
 export type { InstanceFormValues } from './instance-form.shared';
 export {
-  initialInstanceFormValues,
+  getInitialInstanceFormValues,
   instanceDetailsFormSchema,
   instanceFormSchema,
   instanceFormValuesToInstanceInput,

@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react';
 import { type ReactElement, Suspense } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { getInstanceQueryKey } from '@/api-client/@tanstack/react-query.gen';
 import { InstanceForm } from './instance-form';
 import { serveInstanceApi } from './__tests__/instance-api-test-support';
@@ -171,6 +171,32 @@ describe('InstanceForm', () => {
     toastSuccessSpy.mockReset();
     toastErrorSpy.mockReset();
   });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // The module is loaded long before these clocks are set, as in a tab that
+  // was left open since the day before.
+  it.each([
+    ['for any customer', undefined],
+    ['for one customer', { id: 'customer-1', name: 'Acme Corp' }],
+  ])(
+    'proposes a licence period that starts when the form opens, %s',
+    async (_, lockedCustomer) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2030-03-15T12:00:00.000Z'));
+
+      await renderForm(
+        <InstanceForm lockedCustomer={lockedCustomer} onSuccess={vi.fn()} />,
+      );
+
+      expect(capturedFormOptions.defaultValues.licenseDate).toEqual({
+        from: new Date('2030-03-15T12:00:00.000Z'),
+        to: new Date('2031-03-15T12:00:00.000Z'),
+      });
+    },
+  );
 
   it('prefills and locks the customer in the customer-scoped create flow', async () => {
     await renderForm(
