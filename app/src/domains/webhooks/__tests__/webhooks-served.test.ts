@@ -90,6 +90,16 @@ describe('getWebhooksServed', () => {
       expect(getMock).not.toHaveBeenCalled();
     });
 
+    // The local console names its own API as the platform once it has a flags
+    // token, to read the flags from it, over a stack that answers no webhooks.
+    it('does not ask a build that switches webhooks off, though it names a platform', async () => {
+      vi.stubEnv('VITE_KAITEN_WEBHOOKS', 'false');
+      getMock.mockResolvedValue({ data: [] });
+
+      await expect(getWebhooksServed()).resolves.toBe(false);
+      expect(getMock).not.toHaveBeenCalled();
+    });
+
     it('asks a dev or e2e build that says a saas-api answers behind it', async () => {
       platform.url = '';
       vi.stubEnv('VITE_KAITEN_WEBHOOKS', 'true');
@@ -103,7 +113,6 @@ describe('getWebhooksServed', () => {
     // the Plan & usage page's SDK: that says nothing of a saas-api.
     it.each(['VITE_E2E_MSW', 'VITE_MOCK_API'])('does not ask a build whose whole API is mocked for naming a platform (%s)', async (switchName) => {
       vi.stubEnv(switchName, 'true');
-      vi.stubEnv('VITE_KAITEN_WEBHOOKS', 'false');
 
       await expect(getWebhooksServed()).resolves.toBe(false);
       expect(getMock).not.toHaveBeenCalled();
