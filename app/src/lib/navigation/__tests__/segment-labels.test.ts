@@ -34,6 +34,12 @@ describe('segment labels', () => {
     expect(getSegmentLabel('customers', t)).toBe('Clients');
   });
 
+  it('names the Features by the title of their page, not by the words of the segment', () => {
+    const keyOf = ((key: string) => key) as unknown as TFunction;
+
+    expect(getSegmentLabel('features', keyOf)).toBe('Pages.Features.title');
+  });
+
   it('labels the segments of the billing screens', () => {
     expect(
       Object.fromEntries(
@@ -101,6 +107,11 @@ describe('segment labels', () => {
     expect(getSectionForPath('/catalog/vouchers/new', t)).toEqual({
       href: '/catalog/vouchers',
       label: 'Codes promo',
+    });
+    // So are the Features: the way back from one that does not exist is their list.
+    expect(getSectionForPath('/catalog/features/unknown', t)).toEqual({
+      href: '/catalog/features',
+      label: 'Features',
     });
     // The routes the catalog replaced are no section.
     expect(getSectionForPath('/licenses/pro-v2', t)).toBeUndefined();
