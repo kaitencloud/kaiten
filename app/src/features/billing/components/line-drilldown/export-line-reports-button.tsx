@@ -1,6 +1,7 @@
 import { Download, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { useSingleFlightMutate } from '@/hooks/use-single-flight';
 import { useExportLineReports } from '../../hooks';
 
 type ExportLineReportsButtonProps = {
@@ -22,12 +23,13 @@ export function ExportLineReportsButton({
   lineSeq,
 }: ExportLineReportsButtonProps) {
   const { t } = useTranslation();
-  const { isPending, mutate } = useExportLineReports();
+  const { isPending, mutateAsync } = useExportLineReports();
+  const exportOnce = useSingleFlightMutate(mutateAsync);
 
   return (
     <Button
       disabled={isPending}
-      onClick={() => mutate({ invoiceId, lineId, lineSeq })}
+      onClick={() => exportOnce({ invoiceId, lineId, lineSeq })}
       type="button"
       variant="outline"
     >

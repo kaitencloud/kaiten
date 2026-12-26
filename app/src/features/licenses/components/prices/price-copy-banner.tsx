@@ -7,6 +7,7 @@ import type { Entitlement, Price } from '@/api-client';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ProblemAlert, getPriceLabel, useCanPerform } from '@/domains/billing';
+import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useLicensePriceCopy } from '../../hooks/use-license-price-copy';
 import { licenseQueryOptions, licensePricesQueryOptions } from '../../queries';
 import {
@@ -74,6 +75,20 @@ export function PriceCopyBanner({
   const { data: sourcePrices } = useQuery(licensePricesQueryOptions(copyFrom));
   const [failure, setFailure] = useState<unknown>(null);
   const [isCopying, setIsCopying] = useState(false);
+  const mayCopy = useCanPerform('licensePrices.create');
+  const resume = useSingleFlight(async (pending: Price[]) => {
+    setFailure(null);
+    setIsCopying(true);
+    try {
+      await copyPrices({ existing: prices, pending, targetSlug: licenseSlug });
+      toast.success(t('Pages.Licenses.PriceCopy.Toasts.done'));
+      onDone();
+    } catch (error) {
+      setFailure(getCopyFailure(error));
+    } finally {
+      setIsCopying(false);
+    }
+  });
 
   if (!source || !sourcePrices) {
     return null;
@@ -91,22 +106,6 @@ export function PriceCopyBanner({
         : undefined,
       t,
     );
-
-  const mayCopy = useCanPerform('licensePrices.create');
-
-  async function resume() {
-    setFailure(null);
-    setIsCopying(true);
-    try {
-      await copyPrices({ existing: prices, pending, targetSlug: licenseSlug });
-      toast.success(t('Pages.Licenses.PriceCopy.Toasts.done'));
-      onDone();
-    } catch (error) {
-      setFailure(getCopyFailure(error));
-    } finally {
-      setIsCopying(false);
-    }
-  }
 
   return (
     <Alert>
@@ -138,7 +137,7 @@ export function PriceCopyBanner({
           <div>
             <Button
               disabled={isCopying}
-              onClick={resume}
+              onClick={() => void resume(pending)}
               size="sm"
               type="button"
               variant="outline"

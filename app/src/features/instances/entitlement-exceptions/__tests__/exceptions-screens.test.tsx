@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { Entitlement, EntitlementException, EntitlementUsage, NewEntitlementException } from '@/api-client';
 import { handleCreateEntitlementException, handleGetEntitlementsUsageMetrics, handleListEntitlementExceptions, handleRevokeEntitlementException } from '@/api-client/msw.gen';
 import { server } from '@/__tests__/msw-server';
-import { createTestClient, renderWithClient, useBillingTexts } from '@/test-fixtures/billing-test-support';
+import { createTestClient, refusal, renderWithClient, useBillingTexts } from '@/test-fixtures/billing-test-support';
 import { setAiAccessInputsForTest } from '@/test-fixtures/ai-access';
 import { useExceptionForm } from '../use-exception-form';
 import { buildEntitlement } from '../../../../../e2e/app/_support/fixtures';
@@ -92,15 +92,34 @@ describe('the exception screens', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create exception' }));
     expect(await screen.findByRole('link', { name: 'Review the existing exception' })).toHaveAttribute('href', '/customers/instances/test/entitlements/exceptions/exception-1/revoke');
   });
-  it('ends once and waits for invalidation before closing', async () => {
+  it('ends with one request, closes only once the list is read again, and sends no other when that read fails', async () => {
+    let failRead: () => void = () => {};
+    const held = new Promise<void>((resolve) => { failRead = resolve; });
+    let reads = 0;
     const saved = vi.fn(); const writes = vi.fn();
-    server.use(handleRevokeEntitlementException(() => { writes(); return new HttpResponse(null, { status: 204 }); }));
-    renderWithClient(<EndExceptionDialog exceptionId={row.id} onClose={saved} />);
+    server.use(
+      handleListEntitlementExceptions(async () => {
+        if (++reads === 1) return HttpResponse.json([row]);
+        await held;
+        return refusal(500, { detail: 'The list cannot be read' });
+      }),
+      handleRevokeEntitlementException(() => { writes(); return new HttpResponse(null, { status: 204 }); }),
+    );
+    const { client } = renderWithClient(<EndExceptionDialog exceptionId={row.id} onClose={saved} />);
     const button = await screen.findByRole('button', { name: 'End exception' });
     await waitFor(() => expect(button).toBeEnabled());
-    await userEvent.dblClick(button);
+    // Twice before anything is painted.
+    act(() => { button.click(); button.click(); });
+    await waitFor(() => expect(reads).toBe(2));
+    expect(saved).not.toHaveBeenCalled();
+    failRead();
     await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    // The close is only asked for here, and the row is still the active one that was read first.
+    await userEvent.click(button);
+    await waitFor(() => expect(client.isMutating()).toBe(0));
     expect(writes).toHaveBeenCalledOnce();
+    expect(button).toBeDisabled();
   });
 });
 

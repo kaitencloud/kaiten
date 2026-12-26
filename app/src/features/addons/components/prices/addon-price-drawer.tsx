@@ -58,7 +58,7 @@ export function AddonPriceDrawer({
     overage: 'instance' as const,
     prices: pricing.prices,
   };
-  const { cancelReplace, confirmReplace, failure, form, replacing } =
+  const { cancelReplace, confirmReplace, failure, form, isPending, replacing } =
     useAddonPriceForm({
       addonSlug: addon.slug,
       onDone: onClose,
@@ -108,7 +108,13 @@ export function AddonPriceDrawer({
               <Button onClick={onClose} type="button" variant="outline">
                 {t('Common.cancel')}
               </Button>
+              {/* Disabled while the request is out, and focusable meanwhile: the question
+                  about the replaced default gives the focus back here as the request
+                  leaves, and a refused field takes it from here. */}
               <form.SubmitButton
+                className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                disabled={isPending}
+                focusableWhenDisabled
                 form={formId}
                 label={t('Pages.Addons.Prices.Drawer.create')}
               />

@@ -7,6 +7,7 @@ import {
   type RefusalFields,
 } from '@/domains/billing';
 import { useAppForm } from '@/hooks/form';
+import { useSingleFlight } from '@/hooks/use-single-flight';
 import {
   addonPriceFormValuesToCreateBody,
   initialAddonPriceFormValues,
@@ -104,7 +105,7 @@ export function useAddonPriceForm({
         return undefined;
       }
 
-      return send();
+      return sendOnce();
     },
   });
 
@@ -133,11 +134,15 @@ export function useAddonPriceForm({
     }
   }
 
+  // The answer to the replacement is a button and no submit of the form: what keeps a
+  // second press from sending a second price is this, and not the button's state.
+  const sendOnce = useSingleFlight(send);
+
   return {
     cancelReplace: () => setReplacing(null),
     confirmReplace: async () => {
       setReplacing(null);
-      await send();
+      await sendOnce();
     },
     failure,
     form,

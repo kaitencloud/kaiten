@@ -350,6 +350,88 @@ describe('adding a price', () => {
     expect(bodies[0]).toMatchObject({ isDefault: true, unitAmountDecimal: '1500' });
   });
 
+  it('sends one price for two answers to the replacement given in the same task, and takes no other while it is out', async () => {
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const bodies: NewAddonPrice[] = [];
+    server.use(
+      handleCreateAddonPrice(async ({ request }) => {
+        bodies.push((await request.json()) as NewAddonPrice);
+        await held;
+
+        return HttpResponse.json(buildPrice({ id: 'price-new', unitAmountDecimal: '1500' }), { status: 201 });
+      }),
+    );
+    const route = await renderTab('new');
+    await fill('15');
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Default price of this period/ }));
+    await userEvent.click(await create());
+    const confirm = within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: 'Replace the default',
+    });
+
+    act(() => {
+      confirm.click();
+      confirm.click();
+    });
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(async () => expect(await create()).toHaveAttribute('aria-disabled', 'true'));
+    // It keeps the focus, so a press still reaches it: it asks nothing and sends nothing.
+    await userEvent.click(await create());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    answer();
+    await waitFor(() => expect(route.at()).toBe(TAB));
+    expect(bodies).toHaveLength(1);
+  });
+
+  it('moves the focus to the amount the API refuses once the replacement was confirmed, and sends again', async () => {
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const bodies: NewAddonPrice[] = [];
+    server.use(
+      handleCreateAddonPrice(async ({ request }) => {
+        bodies.push((await request.json()) as NewAddonPrice);
+        await held;
+
+        return refusal(422, {
+          code: 'CreateAddonPrice.InvalidAmount',
+          detail: 'unitAmountDecimal is a decimal string of minor units',
+          errors: [{ location: 'body.unitAmountDecimal', message: 'unitAmountDecimal is a decimal string of minor units' }],
+        });
+      }),
+    );
+    await renderTab('new');
+    await fill('15');
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Default price of this period/ }));
+    const replace = async () => {
+      await userEvent.click(await create());
+      await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Replace the default' }));
+    };
+
+    await replace();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    const button = await create();
+    await waitFor(() => expect(button.matches(':disabled, [aria-disabled="true"]')).toBe(true));
+    // A browser takes the focus off a button that is natively disabled, jsdom does not.
+    if (button.matches(':disabled')) act(() => button.blur());
+    answer();
+
+    const amount = screen.getByLabelText(/Amount per unit/);
+    await waitFor(() => expect(amount).toHaveFocus());
+    expect(bodies).toHaveLength(1);
+
+    await userEvent.type(amount, '0');
+    await replace();
+
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toMatchObject({ unitAmountDecimal: '15000' });
+  });
+
   it('shows the refusal of the amount on its field, in the words of the API', async () => {
     serveCreate(() =>
       refusal(422, {

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw/http';
 import { Suspense } from 'react';
@@ -204,6 +204,49 @@ describe('creating an instance', () => {
       reason: 'sent',
     });
   });
+
+  it('creates one instance for two submits of the same task', async () => {
+    let answer: () => void = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      handleCreateInstance(async ({ request }) => {
+        api.writes.push({ op: 'create', body: await request.json() });
+        await answered;
+
+        return HttpResponse.json(
+          { integrations: {}, slug: 'acme-europe' },
+          { status: 201 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    await fillSteps(user);
+    const button = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Create Instance',
+    });
+    await waitFor(() => expect(button).toBeEnabled());
+    const form = button.form!;
+
+    // Both before anything is painted: the button cannot have been disabled yet.
+    act(() => {
+      for (let press = 0; press < 2; press += 1) {
+        form.dispatchEvent(
+          new Event('submit', { bubbles: true, cancelable: true }),
+        );
+      }
+    });
+    await waitFor(() => expect(api.writes).not.toHaveLength(0));
+    // Time for a second request to reach the server before the first is answered.
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    answer();
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    expect(api.writes.map(({ op }) => op)).toEqual(['create']);
+  });
+
   it('keeps the form and says the stage failed when the PATCH is refused after the instance was created', async () => {
     server.use(
       handlePatchInstance(async ({ params, request }) => {
