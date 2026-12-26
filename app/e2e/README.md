@@ -357,7 +357,7 @@ VITE_API_URL=/api VITE_LOCAL_AUTH=false VITE_E2E_BYPASS_AUTH=true VITE_E2E_MSW=t
 pnpm run test:e2e:codegen:app          # in a second terminal
 ```
 
-To record against real data instead, start the whole stack with `task dev` from the repository root, and run `pnpm exec playwright codegen http://localhost:3000`.
+To record against real data instead, load the demo data with `task quickstart` and start the console with `task app`, from the repository root, and run `pnpm exec playwright codegen http://localhost:3000`.
 
 The generated code is notes, not a spec. Before you commit:
 

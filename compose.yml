@@ -334,11 +334,11 @@ services:
   # ─── Fake product data ───────────────────────────────────────────────────────
   # The only genuinely optional part, and the only slow one, so it is the
   # only thing behind a profile: `docker compose up -d` gives a working empty
-  # stack, `docker compose run --rm seed` fills it.
+  # stack, `docker compose run --rm seed-data` fills it.
 
   # The Kaiten Sushi Shop demo dataset, written through the same use cases
   # the product uses. `stress-test` (a high-volume, multi-org load-testing
-  # profile) is still available via `docker compose run --rm seeder
+  # profile) is still available via `docker compose run --rm seed-data
   # --profile stress-test` -- it's just no longer what a plain local stack
   # boots with.
   seed-data:
