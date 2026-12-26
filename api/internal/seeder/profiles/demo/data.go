@@ -3,6 +3,7 @@ package demo
 import (
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/addons/assignaddonentitlement"
 	addoncatalogue "github.com/kaitencloud/kaiten/api/internal/modules/addons/catalogue"
 	"github.com/kaitencloud/kaiten/api/internal/modules/addons/createaddon"
+	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements/exceptions"
 	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements/period"
 	entitlementschema "github.com/kaitencloud/kaiten/api/internal/modules/entitlements/schema"
 	entitlementvalue "github.com/kaitencloud/kaiten/api/internal/modules/entitlements/value"
@@ -34,6 +36,13 @@ var datasetReferenceDate = time.Date(2026, 9, 8, 0, 0, 0, 0, time.UTC)
 
 func relativeToNow(t time.Time, now time.Time) time.Time {
 	return now.Add(t.Sub(datasetReferenceDate))
+}
+
+// relativeDay is relativeToNow for a date that names a day rather than a
+// moment: the same distance, from the start of the seed's own UTC day. The
+// dated rollouts are such dates.
+func relativeDay(t time.Time, now time.Time) time.Time {
+	return relativeToNow(t, now.UTC().Truncate(24*time.Hour))
 }
 
 var metadataFieldsDeploymentZone = []seedkit.MetadataFieldDef{
@@ -154,10 +163,14 @@ const (
 // ResetPeriod and ResetAnchor make a NUMBER entitlement periodic: its usage is
 // counted in a window that restarts on that cadence instead of over the life
 // of the instance. Both nil is a lifetime counter. They go to create-entitlement
-// as written, and seedUsageMetrics reads them to store each usage row in the
-// window its entitlement measures (usagePeriodStart), so which entitlements
-// reset is said once, here. The anchor is spelled out even where it is the
-// default the API would fill in, because the seed computes the window from it.
+// as written, and the seed reads the window of a counter that moves with the day
+// from them (usageEntry.at), so which entitlements reset is said once, here. The
+// anchor is spelled out even where it is the default the API would fill in,
+// because the seed computes the window from it.
+//
+// WarningThresholdPercent is the share of the grant from which usage is worth
+// a look before anything is refused: the mark on a usage meter, and what puts
+// an instance in "Watch". Nil is no warning.
 //
 // The presentation fields are what customer-facing components render: a
 // pricing table or a usage meter shows the user-facing entitlements, in
@@ -194,8 +207,11 @@ type entitlementDef struct {
 	SaleUnitSingular  *string
 	SaleUnitPlural    *string
 	SaleUnitFactor    *float64
-	UserFacing        bool
-	DisplayOrder      int32
+	// WarningThresholdPercent goes on NUMBER entitlements only, and never on a
+	// combined one, which the API refuses.
+	WarningThresholdPercent *int32
+	UserFacing              bool
+	DisplayOrder            int32
 }
 
 var entitlementGroups = []seedkit.EntitlementGroupDef{
@@ -249,8 +265,12 @@ var entitlements = []entitlementDef{
 		Icon:              "lucide:bike",
 		UnitSingular:      ptr.To("driver"),
 		UnitPlural:        ptr.To("drivers"),
-		UserFacing:        true,
-		DisplayOrder:      3,
+		// The dataset's one warning: usage worth a look before anything is
+		// refused. The examples report on the other counts and state that no
+		// warning fires on the way, so those carry none.
+		WarningThresholdPercent: ptr.To(int32(80)),
+		UserFacing:              true,
+		DisplayOrder:            3,
 	},
 	{
 		Name:              "Locations",
@@ -431,9 +451,8 @@ type licenseDef struct {
 // because a demo where every product has exactly one published version shows
 // none of what license families are for.
 //
-// They are sold the way brain's console captures sell them
-// (screenshots/specs/screenshots.billing.ts): Starter is the free plan and the
-// fallback of the two others, Standard is sold online, Premium on request.
+// They are sold the three ways a catalogue sells: Starter is the free plan and
+// the fallback of the two others, Standard is sold online, Premium on request.
 // Amounts are in euro cents.
 //
 // The License matrix (the Licenses page's Matrix tab) shows their notes beside
@@ -746,9 +765,50 @@ var addons = []addonDef{
 
 // ── Customers & Instances ──────────────────────────────────────────────────
 
+// usageEntry is an instance's usage of one entitlement, and the number of
+// reports that made it. Both are written as they are, whichever day the seed
+// runs, monthly counters included: the examples count from these figures.
+//
+// LeadDays is for a counter that is to show the console's sentence on the day a
+// limit will be reached, and for no counter an example quotes. Value is then
+// the entitlement's grant and EventCount the reports it takes to get there, and
+// the seed writes the share of them that the window will have seen LeadDays
+// from now (at).
 type usageEntry struct {
 	Value      int32
 	EventCount int32
+	LeadDays   int32
+}
+
+// at is what the seed writes for the entry, on a counter of ent, at now.
+//
+// Being LeadDays ahead of the pace that would spend the grant exactly at the
+// reset, the counter is on course to reach it before then, and goes on saying
+// so for LeadDays although nothing more is reported: the pace the console reads
+// is the counter over the time elapsed, which falls as the clock moves. After
+// that it reads that the reset comes first, and from the next month it is zero,
+// like every monthly counter of a stack that stays up. On the first day of a
+// month the console draws no pace yet, for any counter; it does once a full day
+// has gone by. In the last days of a month the counter stops one short of the
+// grant, so it is never the fact that the limit is reached, and the sentence
+// holds until the last hours of the month.
+func (u usageEntry) at(ent entitlementDef, now time.Time) (usageEntry, error) {
+	if u.LeadDays == 0 {
+		return u, nil
+	}
+	if ent.ResetPeriod == nil {
+		return usageEntry{}, fmt.Errorf("%q never resets, so no pace leads its counter", ent.Slug)
+	}
+	window, err := period.Current(now, *ent.ResetPeriod, *ent.ResetAnchor, now)
+	if err != nil {
+		return usageEntry{}, fmt.Errorf("current window of %q: %w", ent.Slug, err)
+	}
+	elapsed := now.Sub(window.Start) + time.Duration(u.LeadDays)*24*time.Hour
+	share := float64(elapsed) / float64(window.End.Sub(window.Start))
+	written := func(total int32) int32 {
+		return min(int32(math.Ceil(float64(total)*share)), total-1)
+	}
+	return usageEntry{Value: written(u.Value), EventCount: written(u.EventCount), LeadDays: 0}, nil
 }
 
 // resourceUsage is one resource's counter under an entitlement that counts
@@ -758,6 +818,22 @@ type resourceUsage struct {
 	Key        string
 	Value      int32
 	EventCount int32
+}
+
+// instanceAddonDef is an add-on attached to an instance, by the add-on's slug.
+type instanceAddonDef struct {
+	Slug     string
+	Quantity int32
+}
+
+// exceptionDef is a vendor's exception on one entitlement of an instance, from
+// the seed until EndsInDays later. Value is the raw JSON value the API takes.
+type exceptionDef struct {
+	EntitlementSlug string
+	Kind            string
+	Value           string
+	EndsInDays      int
+	Reason          string
 }
 
 type instanceDef struct {
@@ -779,14 +855,26 @@ type instanceDef struct {
 	// Status is the seeded operational status. An empty value
 	// defaults to HEALTHY.
 	Status instanceschema.InstanceStatus
-	// LifecycleStage isn't part of the source dataset's schema, so
-	// it stays unset (NULL) for every sushi-shop instance.
+	// LifecycleStage is where the customer is commercially: free text, of which
+	// the console suggests and labels TRIAL, ACTIVE, AT_RISK and CHURNED. Nil
+	// is unset, for the sales demo, which nobody bought.
 	LifecycleStage *string
 	// CreatedAt backdates the instance to the source dataset's timeline (see
 	// relativeToNow) when the dataset gives it an explicit creation event.
 	// Zero value means "created now" -- the dataset doesn't date every
 	// instance.
 	CreatedAt time.Time
+	// TermEndsInDays is when the License term ends, in days from the seed;
+	// negative is a term already over. Zero, the usual case, is a year after
+	// the term's start (licenseTerm).
+	TermEndsInDays int
+	// Addons, Vouchers (by code) and Exceptions are what the instance holds on
+	// top of its License. They are written last, and none needs a subscription.
+	// No voucher here grants a flag: a redeemed grant decides the flag's answer
+	// for the instance, over its rules.
+	Addons     []instanceAddonDef
+	Vouchers   []string
+	Exceptions []exceptionDef
 	// UsageValues maps entitlement slug → usage value/event-count for this
 	// instance. Only NUMBER-type entitlements that count per instance need
 	// usage values, and never a combined one, which is computed.
@@ -794,6 +882,21 @@ type instanceDef struct {
 	// ResourceUsageValues maps the slug of an entitlement that counts per
 	// resource → each resource's counter, in the order they are written.
 	ResourceUsageValues map[string][]resourceUsage
+}
+
+// licenseTerm is the instance's License term for a seed run at now. It starts
+// when the instance was created, and lasts a year unless TermEndsInDays says
+// when it ends. A term that is over is only a date to the API: the instance is
+// created with it, and goes on reporting usage.
+func (d instanceDef) licenseTerm(now time.Time) (start, end time.Time) {
+	start = now
+	if !d.CreatedAt.IsZero() {
+		start = relativeToNow(d.CreatedAt, now)
+	}
+	if d.TermEndsInDays != 0 {
+		return start, now.AddDate(0, 0, d.TermEndsInDays)
+	}
+	return start, start.AddDate(1, 0, 0)
 }
 
 // MetadataPayload is the metadata the instance is created with.
@@ -807,22 +910,36 @@ type customerDef struct {
 	Name               string
 	Slug               string
 	ExternalCustomerID *string
+	Domain             string
+	BillingEmail       string
 	Instances          []instanceDef
 }
 
+// The fleet gives each of the console's signals an instance to show it on: two
+// at a hard limit, two past the warning on their drivers, one term over, one
+// ending within a month and one within six, one instance degraded and one in
+// maintenance, one License version archived. Every address is on .example.
+//
+// The examples count from these instances: what one is entitled to and what it
+// has used do not change (TestTheDatasetKeepsItsContract). What instances hold
+// on top of their License, and the one counter that moves with the day, are all
+// on Ninja Osaka's delivery pilot, whose limits no example reads.
 var customers = []customerDef{
 	{
 		Name:               "Sakura Tokyo",
 		Slug:               "sakura-tokyo",
 		ExternalCustomerID: ptr.To("crm-1024"),
+		Domain:             "sakura-tokyo.example",
+		BillingEmail:       "finance@sakura-tokyo.example",
 		Instances: []instanceDef{
 			{
 				Slug: "sakura-tokyo-prod", NameSuffix: "Production",
 				Description: "Production environment for the Sakura Tokyo restaurant group.",
 				LicenseName: "Premium", Environment: "production", ZoneKey: zoneKeySakuraDedicated,
-				Status:    instanceschema.InstanceStatusHealthy,
-				CreatedAt: time.Date(2026, 7, 2, 9, 0, 0, 0, time.UTC),
-				Metadata:  map[string]any{"betaAccess": []string{betaFlagSlug}},
+				Status:         instanceschema.InstanceStatusHealthy,
+				LifecycleStage: ptr.To("ACTIVE"),
+				CreatedAt:      time.Date(2026, 7, 2, 9, 0, 0, 0, time.UTC),
+				Metadata:       map[string]any{"betaAccess": []string{betaFlagSlug}},
 				UsageValues: map[string]usageEntry{
 					"menu-items":           {Value: 42, EventCount: 12},
 					"monthly-orders":       {Value: 730, EventCount: 730},
@@ -844,6 +961,10 @@ var customers = []customerDef{
 				LicenseName: "Starter", Environment: "demo", ZoneKey: zoneKeySharedAPAC,
 				Status:    instanceschema.InstanceStatusMaintenance,
 				CreatedAt: time.Date(2026, 7, 2, 9, 20, 0, 0, time.UTC),
+				// Ending soon, and not over: the components SDK refuses every
+				// entitlement outside the term, and this is the instance it reads
+				// for Sakura Tokyo when it is given the customer alone.
+				TermEndsInDays: 30,
 				UsageValues: map[string]usageEntry{
 					"menu-items":           {Value: 3, EventCount: 3},
 					"monthly-orders":       {Value: 7, EventCount: 7},
@@ -863,14 +984,17 @@ var customers = []customerDef{
 		Name:               "Ninja Osaka",
 		Slug:               "ninja-osaka",
 		ExternalCustomerID: ptr.To("crm-2048"),
+		Domain:             "ninja-osaka.example",
+		BillingEmail:       "admin@ninja-osaka.example",
 		Instances: []instanceDef{
 			{
 				Slug: "ninja-osaka-prod", NameSuffix: "Production",
 				Description: "Production environment for Ninja Osaka.",
 				LicenseName: "Starter", Environment: "production", ZoneKey: zoneKeySharedAPAC,
-				Status:    instanceschema.InstanceStatusHealthy,
-				CreatedAt: time.Date(2026, 7, 2, 9, 10, 0, 0, time.UTC),
-				Metadata:  map[string]any{"betaOptIn": []string{betaFlagSlug}},
+				Status:         instanceschema.InstanceStatusHealthy,
+				LifecycleStage: ptr.To("ACTIVE"),
+				CreatedAt:      time.Date(2026, 7, 2, 9, 10, 0, 0, time.UTC),
+				Metadata:       map[string]any{"betaOptIn": []string{betaFlagSlug}},
 				UsageValues: map[string]usageEntry{
 					"menu-items":           {Value: 5, EventCount: 4},
 					"monthly-orders":       {Value: 18, EventCount: 18},
@@ -892,14 +1016,30 @@ var customers = []customerDef{
 				Slug: "ninja-osaka-delivery", NameSuffix: "Delivery Pilot",
 				Description: "Ninja Osaka's delivery pilot, on Standard v2 for its courier tracking.",
 				LicenseName: "Standard", LicenseVersion: 2, Environment: "staging", ZoneKey: zoneKeySharedAPAC,
-				Status:    instanceschema.InstanceStatusHealthy,
-				CreatedAt: time.Date(2026, 8, 18, 10, 0, 0, 0, time.UTC),
+				// The one instance of the dataset that is not well: a pilot, on
+				// staging, so that no customer's production is in trouble.
+				Status:         instanceschema.InstanceStatusDegraded,
+				LifecycleStage: ptr.To("TRIAL"),
+				CreatedAt:      time.Date(2026, 8, 18, 10, 0, 0, 0, time.UTC),
+				TermEndsInDays: 120,
+				// Its couriers are what it pilots: Standard's five drivers, a
+				// pack of five more and the voucher's two make twelve.
+				Addons:   []instanceAddonDef{{Slug: "extra-delivery-drivers", Quantity: 1}},
+				Vouchers: []string{"COURIER-PILOT"},
+				Exceptions: []exceptionDef{{
+					EntitlementSlug: "menu-items",
+					Kind:            exceptions.KindAdd,
+					Value:           "5",
+					EndsInDays:      30,
+					Reason:          "Festival menu: five more dishes for a month, agreed with sales.",
+				}},
 				UsageValues: map[string]usageEntry{
-					"menu-items":           {Value: 4, EventCount: 4},
-					"monthly-orders":       {Value: 26, EventCount: 26},
-					"delivery-drivers":     {Value: 3, EventCount: 3},
-					"locations":            {Value: 1, EventCount: 1},
-					"monthly-reservations": {Value: 34, EventCount: 8},
+					"menu-items":       {Value: 4, EventCount: 4},
+					"monthly-orders":   {Value: 26, EventCount: 26},
+					"delivery-drivers": {Value: 3, EventCount: 3},
+					"locations":        {Value: 1, EventCount: 1},
+					// Standard's three hundred, spent before the month is.
+					"monthly-reservations": {Value: 300, EventCount: 60, LeadDays: 2},
 				},
 				ResourceUsageValues: map[string][]resourceUsage{
 					"tables-per-location": {
@@ -913,12 +1053,15 @@ var customers = []customerDef{
 		Name:               "Demo Restaurant",
 		Slug:               "demo-restaurant",
 		ExternalCustomerID: nil,
+		Domain:             "demo-restaurant.example",
+		BillingEmail:       "billing@demo-restaurant.example",
 		Instances: []instanceDef{
 			{
 				Slug: "demo-restaurant-prod", NameSuffix: "Production",
 				Description: "Sandbox environment used for demos and testing.",
 				LicenseName: "Standard", Environment: "demo", ZoneKey: zoneKeySharedEU,
-				Status: instanceschema.InstanceStatusHealthy,
+				Status:         instanceschema.InstanceStatusHealthy,
+				LifecycleStage: ptr.To("Onboarding"),
 				// The dataset gives this one no creation date, so it isn't
 				// backdated (CreatedAt left zero).
 
@@ -951,13 +1094,20 @@ var customers = []customerDef{
 		Name:               "Kappa Kyoto",
 		Slug:               "kappa-kyoto",
 		ExternalCustomerID: ptr.To("crm-4096"),
+		Domain:             "kappa-kyoto.example",
+		BillingEmail:       "accounts@kappa-kyoto.example",
 		Instances: []instanceDef{
 			{
 				Slug: "kappa-kyoto-prod", NameSuffix: "Production",
 				Description: "Production environment for Kappa Kyoto, still on the first version of Premium.",
 				LicenseName: "Premium", LicenseVersion: 1, Environment: "production", ZoneKey: zoneKeySharedAPAC,
-				Status:    instanceschema.InstanceStatusHealthy,
-				CreatedAt: time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC),
+				Status:         instanceschema.InstanceStatusHealthy,
+				LifecycleStage: ptr.To("AT_RISK"),
+				CreatedAt:      time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC),
+				// Over since last week, and nobody has decided what comes next. The
+				// API goes on taking its usage and answering its flags; only the
+				// components SDK, which no example points at it, refuses it.
+				TermEndsInDays: -5,
 				UsageValues: map[string]usageEntry{
 					"menu-items":           {Value: 31, EventCount: 9},
 					"monthly-orders":       {Value: 412, EventCount: 412},
@@ -1098,10 +1248,15 @@ type componentPatch struct {
 // is: a release created without one gets its version plus six random
 // characters, so every seed would give the same release a new address and
 // nothing could link to one.
+//
+// ReleaseNote is Markdown, what the vendor tells its customers. A release takes
+// it when it is created and never after; empty is none. 2026.8.0 has none: the
+// documentation reads that release back in full.
 type releaseDef struct {
 	Slug            string
 	Version         string
 	Description     string
+	ReleaseNote     string
 	PreviousVersion string
 	Patches         []componentPatch
 }
@@ -1132,6 +1287,14 @@ var releases = []releaseDef{
 		Slug:        "r-2026-7-0",
 		Version:     "2026.7.0",
 		Description: "July platform release.",
+		ReleaseNote: `## Your restaurant on one platform
+
+Ordering, the kitchen and deliveries now ship together, as one release.
+
+- **Ordering.** Guests order from the web app, and the kitchen sees it at once.
+- **Kitchen display.** Orders arrive on the screen in the order they were placed.
+- **Deliveries, in beta.** Assign each order to one of your drivers.
+`,
 		Patches: []componentPatch{
 			addComp("API", "2026.7.0", "api-2026-7-0", "Core ordering and kitchen API."),
 			addComp("Web App", "2026.7.0", "web-app-2026-7-0", "Customer-facing ordering web app."),
@@ -1200,6 +1363,10 @@ func releaseBundles() (map[string][]string, error) {
 
 // ── Feature Flags ──────────────────────────────────────────────────────────
 
+// featureFlags are the eight flags that the documentation's examples and the
+// reference application evaluate. What each answers does not move, its
+// variants' payloads and its metadata included (TestTheDatasetKeepsItsContract):
+// whatever else a page needs goes on a flag of its own, in consoleFlags.
 var featureFlags = []schema.FeatureFlag{
 	// 1. Delivery Tracking Enabled — boolean, reads the delivery-tracking
 	// entitlement directly (the canonical flag-reads-entitlement chain).
@@ -1403,8 +1570,138 @@ var featureFlags = []schema.FeatureFlag{
 	},
 }
 
+// allFeatureFlags are the dataset's flags for a seed run at now.
+func allFeatureFlags(now time.Time) []schema.FeatureFlag {
+	return slices.Concat(featureFlags, consoleFlags(now))
+}
+
+// consoleFlags are there for the console's flags page: between them and the
+// vouchers, they raise the signals it ranks its list by, except evaluations,
+// which only an evaluation makes. No example and no sample application names
+// one of them. The three dated rollouts are where their comment says on the day
+// of the seed: on a stack that stays up, the scheduled one starts after six
+// days, and none is running after three weeks.
+func consoleFlags(now time.Time) []schema.FeatureFlag {
+	return []schema.FeatureFlag{
+		// Courier Tips — boolean, tied to one License version: only the version
+		// named reads on, not the next one of its family. It is the one rule here
+		// that reads __kaiten.license.slug, for the console to point out; every
+		// other targets the product by its family. The one instance on Standard
+		// v2 runs 2026.8.0, which has the tracking page the tips are given on.
+		{
+			Name:        "Courier Tips",
+			Slug:        versionRuleFlagSlug,
+			Type:        "boolean",
+			Enabled:     true,
+			EventName:   versionRuleFlagSlug + ".evaluated",
+			Description: ptr.To("Lets guests tip their courier from the order's tracking page. Tried on Standard v2 first."),
+			Variants: []schema.Variant{
+				{Name: "on", Value: true, Description: "Guests can tip their courier"},
+				{Name: "off", Value: false, Description: "No tip is offered"},
+			},
+			Targetings: schema.Targetings{
+				schema.NewBasicTargeting("Standard v2", "__kaiten.license.slug == 'standard-v2'", "on"),
+			},
+			DefaultVariant: &schema.DefaultVariant{
+				Type:  schema.BasicType,
+				Value: schema.BasicVariant("off"),
+			},
+		},
+
+		// Legacy Loyalty Points — object, turned off since Loyalty Offer took
+		// over, with a variant nothing serves any more.
+		{
+			Name:        "Legacy Loyalty Points",
+			Slug:        "legacy-loyalty-points",
+			Type:        "object",
+			Enabled:     false,
+			EventName:   "legacy-loyalty-points.evaluated",
+			Description: ptr.To("Points on every order. Replaced by Loyalty Offer, and turned off."),
+			Variants: []schema.Variant{
+				{Name: "none", Description: "No points", Value: map[string]any{"pointsPerOrder": 0}},
+				{Name: "single", Description: "One point per order", Value: map[string]any{"pointsPerOrder": 1}},
+				{Name: "double", Description: "Two points per order, for a launch month long over", Value: map[string]any{"pointsPerOrder": 2}},
+			},
+			Targetings: schema.Targetings{
+				schema.NewBasicTargeting("Standard or Premium license", "__kaiten.license.familySlug in ['standard', 'premium']", "single"),
+			},
+			DefaultVariant: &schema.DefaultVariant{
+				Type:  schema.BasicType,
+				Value: schema.BasicVariant("none"),
+			},
+		},
+
+		// Menu Layout — string, no rule yet: every restaurant has the list until
+		// the vendor adds one, which is what the photo grid waits for.
+		{
+			Name:        "Menu Layout",
+			Slug:        "menu-layout",
+			Type:        "string",
+			Enabled:     true,
+			EventName:   "menu-layout.evaluated",
+			Description: ptr.To("How a restaurant's dishes are laid out: a list, or a grid of photos."),
+			Variants: []schema.Variant{
+				{Name: "list", Value: "list", Description: "One dish per line"},
+				{Name: "photo-grid", Value: "photo-grid", Description: "A grid of photos"},
+			},
+			Targetings: schema.Targetings{},
+			DefaultVariant: &schema.DefaultVariant{
+				Type:  schema.BasicType,
+				Value: schema.BasicVariant("list"),
+			},
+		},
+
+		// One dated rollout in each state, for the rollout calendar.
+		datedRolloutFlag(now, "Group Ordering", "group-ordering",
+			"Lets several guests add dishes to one order. Reaching the Standard restaurants over a month.",
+			// Running: started eight days ago, ends in three weeks.
+			"Standard restaurants", "__kaiten.license.familySlug == 'standard'",
+			time.Date(2026, 8, 31, 0, 0, 0, 0, time.UTC), time.Date(2026, 9, 29, 0, 0, 0, 0, time.UTC)),
+		datedRolloutFlag(now, "Allergen Labels", "allergen-labels",
+			"Shows each dish's allergens on the menu. Open to every Premium restaurant.",
+			// Complete for eight days, and still there: a rule to clean up.
+			"Premium restaurants", "__kaiten.license.familySlug == 'premium'",
+			time.Date(2026, 8, 17, 0, 0, 0, 0, time.UTC), time.Date(2026, 8, 31, 0, 0, 0, 0, time.UTC)),
+		datedRolloutFlag(now, "Reservation Reminders", "reservation-reminders",
+			"Reminds guests of their table the day before. Opens to every restaurant over two days.",
+			// Scheduled: starts in six days.
+			"Every restaurant", "true",
+			time.Date(2026, 9, 14, 0, 0, 0, 0, time.UTC), time.Date(2026, 9, 16, 0, 0, 0, 0, time.UTC)),
+	}
+}
+
+// datedRolloutFlag is a boolean flag whose one rule moves whoever it matches from
+// off to on between two days of the dataset's time (relativeDay).
+func datedRolloutFlag(now time.Time, name, slug, description, ruleName, rule string, from, to time.Time) schema.FeatureFlag {
+	return schema.FeatureFlag{
+		Name:        name,
+		Slug:        slug,
+		Type:        "boolean",
+		Enabled:     true,
+		EventName:   slug + ".evaluated",
+		Description: ptr.To(description),
+		Variants: []schema.Variant{
+			{Name: "on", Value: true, Description: name + " is available"},
+			{Name: "off", Value: false, Description: name + " is hidden"},
+		},
+		Targetings: schema.Targetings{
+			schema.NewRolloutDateTargeting(ruleName, rule,
+				&schema.RolloutStep{Variant: "off", Percentage: 0, Date: relativeDay(from, now)},
+				&schema.RolloutStep{Variant: "on", Percentage: 100, Date: relativeDay(to, now)}),
+		},
+		DefaultVariant: &schema.DefaultVariant{
+			Type:  schema.BasicType,
+			Value: schema.BasicVariant("off"),
+		},
+	}
+}
+
 // betaFlagSlug is the dataset's flag in public beta.
 const betaFlagSlug = "order-forecast"
+
+// versionRuleFlagSlug is the dataset's one flag whose rule names a License
+// version rather than its family.
+const versionRuleFlagSlug = "courier-tips"
 
 // betaListRule matches an instance whose metadata list key names the beta.
 func betaListRule(key string) string {
@@ -1423,7 +1720,8 @@ type voucherDef struct {
 	ApplicableLicenses []string
 }
 
-// vouchers are the captures' five. A code under twelve characters, separators
+// vouchers are the captures' five, which nothing here redeems, then one for the
+// instance that shows a redemption. A code under twelve characters, separators
 // left out, can be guessed, so each such code is bounded by maxRedemptions or
 // expiresAt, which create-voucher requires (CreateVoucher.WeakCodeUnbounded).
 var vouchers = []voucherDef{
@@ -1500,5 +1798,21 @@ var vouchers = []voucherDef{
 			Currency:           ptr.To("EUR"),
 			PriceAppliesTo:     ptr.To("LICENSE_BASE"),
 		},
+	},
+	{
+		// Redeemed by Ninja Osaka's delivery pilot. A voucher redeemed once can
+		// no longer be deleted, and an instance redeems it only once: the
+		// examples do both with the five above.
+		Draft: vouchercatalogue.VoucherDraft{
+			Code:              ptr.To("COURIER-PILOT"),
+			Name:              "Courier pilot",
+			Description:       ptr.To("Two more delivery drivers for three months, to try courier tracking."),
+			VoucherType:       vouchercatalogue.TypeBoost,
+			Duration:          vouchercatalogue.DurationRepeating,
+			DurationInPeriods: ptr.To(int32(3)),
+			MaxRedemptions:    ptr.To(int32(10)),
+			Grants:            []vouchercatalogue.Grant{{EntitlementSlug: "delivery-drivers", ModifierType: "ADD", ModifierValue: ptr.To("2")}},
+		},
+		ApplicableLicenses: []string{"standard-v2"},
 	},
 }

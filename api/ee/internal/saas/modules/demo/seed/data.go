@@ -12,9 +12,10 @@ import (
 // This file is the SaaS-side counterpart of kaiten's own
 // internal/seeder/profiles/demo data.go: same Kaiten Sushi Shop dataset,
 // deliberately reimplemented rather than shared -- see this package's doc
-// comment for why. It transcribes that file value for value, so a change to
-// one is made to the other; where the two are written differently, it is
-// because this seed has to reach the same state through the public API.
+// comment for why, and for what that dataset has gained since and this one
+// has not. What it holds is transcribed from that file value for value; where
+// the two are written differently, it is because this seed has to reach the
+// same state through the public API.
 
 // ── entitlement type/license type string literals ──────────────────────────
 //
