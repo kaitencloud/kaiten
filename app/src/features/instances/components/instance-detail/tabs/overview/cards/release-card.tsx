@@ -1,4 +1,5 @@
 import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -23,6 +24,8 @@ type InstanceReleaseCardProps = {
   deployedAt: string | null;
   deployedByName: string;
   deploymentZone: string;
+  /** True until the deployment log, which dates and names it, has been read a first time. */
+  isDeploymentLoading?: boolean;
   /**
    * Whether the instance is attached to a deployment zone. Read from the
    * instance itself, not from the resolved release: a zone with no release
@@ -42,6 +45,7 @@ export const InstanceReleaseCard = ({
   deployedByName,
   deploymentZone,
   isDeployed,
+  isDeploymentLoading,
   releaseSlug,
   releaseStatus,
   releaseVersion,
@@ -72,6 +76,7 @@ export const InstanceReleaseCard = ({
             deployedAt={deployedAt}
             deployedByName={deployedByName}
             deploymentZone={deploymentZone}
+            isDeploymentLoading={isDeploymentLoading}
             locale={locale}
             releaseSlug={releaseSlug}
             releaseStatus={releaseStatus}
@@ -110,6 +115,7 @@ const DeployedRelease = ({
   deployedAt,
   deployedByName,
   deploymentZone,
+  isDeploymentLoading,
   locale,
   releaseSlug,
   releaseStatus,
@@ -171,16 +177,25 @@ const DeployedRelease = ({
 
       <DetailCard.Divider />
 
-      <div className="space-y-1">
+      <div aria-busy={isDeploymentLoading || undefined} className="space-y-1">
         <p className="text-xs text-muted-foreground">
           {t('Pages.Customers.Instances.Detail.release.deployedAt')}
         </p>
-        <p className="text-sm">
-          {deployedAt ? formatDateTime(deployedAt, locale) : '-'}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {t('Pages.Customers.Instances.Detail.audit.by')} {deployedByName}
-        </p>
+        {isDeploymentLoading ? (
+          <Skeleton className="h-5 w-40" />
+        ) : (
+          <>
+            <p className="text-sm">
+              {deployedAt ? formatDateTime(deployedAt, locale) : '-'}
+            </p>
+            {deployedByName ? (
+              <p className="text-xs text-muted-foreground">
+                {t('Pages.Customers.Instances.Detail.audit.by')}{' '}
+                {deployedByName}
+              </p>
+            ) : null}
+          </>
+        )}
       </div>
     </>
   );

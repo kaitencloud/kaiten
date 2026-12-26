@@ -53,3 +53,20 @@ export const GET_RELEASE_MANAGEMENT_OVERVIEW = graphql(`
     }
   }
 `);
+
+// The deployment log of one release, newest first: when, by whom and on which
+// zone it was deployed. A zone's own `updatedAt` moves with every edit of it.
+export const GET_RELEASE_DEPLOYMENTS = graphql(`
+  query GetReleaseDeployments($id: UUID!) {
+    release(id: $id) {
+      deployments {
+        deploymentZoneId
+        createdAt
+        createdBy {
+          id
+          name
+        }
+      }
+    }
+  }
+`);
