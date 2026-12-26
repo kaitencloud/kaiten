@@ -316,3 +316,38 @@ describe('a voucher that exists, as the form of the wizard', () => {
     expect(boost.priceAppliesTo).toBe('LICENSE_BASE');
   });
 });
+
+describe('the start and the end of a voucher that is stored', () => {
+  // The API holds seconds; the fields of the form hold an instant to the minute.
+  const stored = buildVoucher({
+    code: 'SUMMER-SALE-2027',
+    expiresAt: '2027-12-31T23:59:59Z',
+    id: 'voucher-draft',
+    name: 'Summer sale',
+    startsAt: '2027-01-01T00:00:30Z',
+    status: 'DRAFT',
+  });
+  const held = voucherToFormValues(stored);
+
+  it('go as stored when the person left them alone', () => {
+    expect(
+      voucherFormValuesToBody({ ...held, name: 'Winter sale' }, stored),
+    ).toMatchObject({
+      expiresAt: '2027-12-31T23:59:59Z',
+      name: 'Winter sale',
+      startsAt: '2027-01-01T00:00:30Z',
+    });
+  });
+
+  it('are read from the field for the one that was changed, the other kept', () => {
+    expect(
+      voucherFormValuesToBody(
+        { ...held, expiresAt: '2028-01-31T12:00' },
+        stored,
+      ),
+    ).toMatchObject({
+      expiresAt: '2028-01-31T12:00:00.000Z',
+      startsAt: '2027-01-01T00:00:30Z',
+    });
+  });
+});

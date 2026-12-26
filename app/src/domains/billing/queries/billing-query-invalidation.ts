@@ -182,16 +182,22 @@ export async function invalidateInstanceAddonQueries(
  * every instance, since a recompose replaces an invoice by another, the health
  * of billing, whose counts (held, overdue, failed pushes, waiting for the
  * accounting system) are made of invoices, and the Billing column of the lists of
- * instances: a subscription leaves PAST_DUE once nothing of it is overdue, which
- * settling, voiding or writing off its last overdue invoice brings about.
+ * instances and the subscription of every instance: a subscription leaves PAST_DUE
+ * once nothing of it is overdue, which settling, voiding or writing off its last
+ * overdue invoice brings about. This helper is given an invoice's id, not its
+ * instance, and a pass of the provider names neither, so every subscription that
+ * was read is marked and only what is on screen is asked again.
  */
 export async function invalidateInvoiceQueries(
   queryClient: QueryClient,
   invoiceId?: string,
 ) {
-  // Every instance's list: the operation is named by its generated key, with no
-  // instance in it.
+  // Every instance's list and subscription: each operation is named by its
+  // generated key, with no instance in it.
   const [{ _id: instanceInvoicesId }] = listInstanceInvoicesQueryKey({
+    path: { instanceSlug: '' },
+  });
+  const [{ _id: subscriptionId }] = getInstanceBillingQueryKey({
     path: { instanceSlug: '' },
   });
   const invalidations = [
@@ -202,6 +208,7 @@ export async function invalidateInvoiceQueries(
     }),
     queryClient.invalidateQueries({ queryKey: getBillingHealthQueryKey() }),
     queryClient.invalidateQueries({ queryKey: instancesBillingBaseQueryKey }),
+    queryClient.invalidateQueries({ queryKey: [{ _id: subscriptionId }] }),
   ];
 
   if (invoiceId) {
@@ -293,17 +300,15 @@ export async function invalidateCustomerBillingQueries(
 
 /**
  * The payment provider was read for what changed on its side (a pass of the
- * provider): the invoices and the health, which count them, every invoice page that
- * was read, the subscriptions of every instance, since an invoice paid there ends a
- * late payment, and what every customer holds in the provider, whose payment method
- * may have changed. Each operation is named by its generated key, with nobody in it,
- * so that what was read so far is marked and only what is on screen is asked again.
+ * provider): what any change to an invoice refreshes, the subscriptions among it,
+ * since an invoice paid there ends a late payment, and on top of that every invoice
+ * page that was read and what every customer holds in the provider, whose payment
+ * method may have changed. Each operation is named by its generated key, with nobody
+ * in it, so that what was read so far is marked and only what is on screen is asked
+ * again.
  */
 export async function invalidateProviderSyncQueries(queryClient: QueryClient) {
   const [{ _id: invoiceId }] = getInvoiceQueryKey({ path: { invoiceId: '' } });
-  const [{ _id: subscriptionId }] = getInstanceBillingQueryKey({
-    path: { instanceSlug: '' },
-  });
   const [{ _id: customerBillingId }] = getCustomerBillingQueryKey({
     path: { customerSlug: '' },
   });
@@ -311,7 +316,6 @@ export async function invalidateProviderSyncQueries(queryClient: QueryClient) {
   await Promise.all([
     invalidateInvoiceQueries(queryClient),
     queryClient.invalidateQueries({ queryKey: [{ _id: invoiceId }] }),
-    queryClient.invalidateQueries({ queryKey: [{ _id: subscriptionId }] }),
     queryClient.invalidateQueries({ queryKey: [{ _id: customerBillingId }] }),
   ]);
 }

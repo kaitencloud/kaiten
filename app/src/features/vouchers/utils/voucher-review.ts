@@ -5,7 +5,7 @@ import {
   formatUtcDate,
   type NullableOptional,
 } from '@/domains/billing';
-import { formatMoney } from '@/lib/money';
+import { formatUnitAmountDecimal } from '@/lib/money';
 import type { VoucherNames } from '../types';
 
 /** What a voucher says of itself, beyond its offer: a stored voucher or the draft being made. */
@@ -111,11 +111,11 @@ function describeRules(
   return [
     rules?.firstTimeOnly ? t('Pages.Vouchers.Review.firstTimeOnly') : null,
     rules?.annualOnly ? t('Pages.Vouchers.Review.annualOnly') : null,
-    minimum && /^\d+$/.test(minimum.unitAmountDecimal)
+    minimum
       ? t('Pages.Vouchers.Review.minimumAmount', {
-          amount: formatMoney(
+          amount: formatUnitAmountDecimal(
             minimum.currency,
-            BigInt(minimum.unitAmountDecimal),
+            minimum.unitAmountDecimal,
             language,
           ),
         })

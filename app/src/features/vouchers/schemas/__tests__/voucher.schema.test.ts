@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import {
   getStepErrors,
   getVoucherFormErrors,
@@ -353,5 +353,23 @@ describe('the steps together', () => {
 
     expect(first.key).not.toBe(second.key);
     expect(first).toMatchObject({ entitlementSlug: '', modifierType: 'ADD', modifierValue: '' });
+  });
+});
+
+describe('the key of a line of changes', () => {
+  // The unsent-input recovery restores the lines with their keys, after a reload that
+  // evaluates the module again: a line added then must not take one of them.
+  it('is not handed out again after the page is loaded again', async () => {
+    const keyAfterALoad = async () => {
+      vi.resetModules();
+      const loaded = await import('../voucher.schema');
+
+      return loaded.newGrant().key;
+    };
+
+    const before = await keyAfterALoad();
+    const after = await keyAfterALoad();
+
+    expect(after).not.toBe(before);
   });
 });

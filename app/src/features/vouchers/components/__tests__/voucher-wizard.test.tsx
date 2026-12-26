@@ -15,6 +15,7 @@ import {
 import { pageOf, refusal, useBillingTexts } from '@/test-fixtures/billing-test-support';
 import { buildEntitlement, buildVoucher } from '../../../../../e2e/app/_support/fixtures';
 import { buildGrant } from '../../../../../e2e/app/_support/fixtures/build-pricing';
+import { pickDateTime } from '@/test-fixtures/date-picker-test-support';
 import { VoucherWizardPage } from '../index';
 import {
   renderScreen,
@@ -555,6 +556,37 @@ describe('the review and the publication', () => {
     expect(screen.queryByTestId('voucher-published')).not.toBeInTheDocument();
   });
 
+  it('carries no instant of the voucher just made into the next one typed to the same minute', async () => {
+    // The API holds seconds that the picker does not show.
+    const expiresAt = '2099-12-31T23:59:59Z';
+    const asked = serveMaking({
+      publish: () =>
+        HttpResponse.json(buildVoucher({ code: 'FIRST-VOUCHER-CODE', expiresAt, id: 'voucher-new', name: 'First' })),
+    });
+    const makeOne = async (name: string) => {
+      await toOffer(name);
+      await toEligibility();
+      await pickDateTime(userEvent, screen.getByRole('button', { name: /^Can be redeemed until/ }), '2099-12-31T23:59');
+      await next();
+      await screen.findByTestId('voucher-review');
+      await publish();
+      await screen.findByTestId('voucher-published');
+    };
+    renderScreen(<VoucherWizardPage />);
+    await makeOne('First');
+    await userEvent.click(screen.getByRole('button', { name: 'Make another voucher' }));
+
+    await makeOne('Second');
+
+    expect(asked.map(({ call }) => call)).toEqual([
+      'create',
+      'publish voucher-new',
+      'create',
+      'publish voucher-new',
+    ]);
+    expect(asked[2].body).toMatchObject({ expiresAt: '2099-12-31T23:59:00.000Z', name: 'Second' });
+  });
+
   it('keeps the voucher as a draft and goes to its page when asked not to publish', async () => {
     const asked = serveMaking();
     renderScreen(<VoucherWizardPage />);
@@ -686,6 +718,34 @@ describe('a boost for the same offer', () => {
     await userEvent.click(screen.getByRole('button', { name: /Kind/ }));
     expect(await nameField()).toHaveValue('Launch discount (boost)');
   });
+
+  it('is created with the start and the end of the discount as stored, to the second', async () => {
+    const asked = serveMaking();
+    const discount = buildVoucher({
+      code: 'LAUNCH-20-OFF',
+      expiresAt: '2027-12-31T23:59:59Z',
+      id: 'voucher-launch',
+      name: 'Launch discount',
+      startsAt: '2027-01-01T00:00:30Z',
+    });
+    renderScreen(<VoucherWizardPage boostFor={discount} />);
+    await stepTitle('Offer');
+    await userEvent.click(await screen.findByRole('button', { name: /Add a change/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Choose an entitlement/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'SSO' }));
+    await next();
+    await stepTitle('Who and when');
+    await next();
+    await screen.findByTestId('voucher-review');
+
+    await publish();
+
+    expect(await screen.findByTestId('voucher-published')).toBeInTheDocument();
+    expect(asked[0].body).toMatchObject({
+      expiresAt: '2027-12-31T23:59:59Z',
+      startsAt: '2027-01-01T00:00:30Z',
+    });
+  });
 });
 
 describe('finishing a draft', () => {
@@ -715,6 +775,28 @@ describe('finishing a draft', () => {
       currency: 'USD',
       priceDiscountType: 'FIXED_AMOUNT',
       priceDiscountValue: '2500',
+    });
+  });
+
+  it('keeps the start and the end of the draft as stored, to the second', async () => {
+    const asked = serveMaking();
+    renderScreen(
+      <VoucherWizardPage
+        draft={{
+          ...DRAFT,
+          expiresAt: '2027-12-31T23:59:59Z',
+          startsAt: '2027-01-01T00:00:30Z',
+        }}
+      />,
+    );
+    await screen.findByTestId('voucher-review');
+
+    await publish();
+
+    expect(await screen.findByTestId('voucher-published')).toBeInTheDocument();
+    expect(asked[0].body).toMatchObject({
+      expiresAt: '2027-12-31T23:59:59Z',
+      startsAt: '2027-01-01T00:00:30Z',
     });
   });
 });

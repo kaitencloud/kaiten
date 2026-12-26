@@ -68,15 +68,11 @@ export function readConfigValue(text: string): Record<string, unknown> | null {
 
 export type GrantFormValues = z.infer<typeof grantFormSchema>;
 
-let grantCount = 0;
-
 /** A row of changes for a boost that has none yet: nothing chosen, to add something to. */
 export function newGrant(): GrantFormValues {
-  grantCount += 1;
-
   return {
     entitlementSlug: '',
-    key: `grant-${grantCount}`,
+    key: crypto.randomUUID(),
     modifierType: 'ADD',
     modifierValue: '',
     booleanValue: false,

@@ -43,6 +43,24 @@ export function instantToDateTimeInput(instant: string | undefined): string {
     : '';
 }
 
+/**
+ * The instant to send for a `datetime-local` value that was filled from a stored
+ * one. The input holds an instant to the minute, so an instant it still shows
+ * goes as it is stored: rewritten from the input, `23:59:59` would fall back by
+ * 59 seconds. A value that was changed is read from the input, as
+ * `dateTimeInputToInstant` reads it, and an emptied one is none.
+ */
+export function keepStoredInstant(
+  text: string,
+  stored: string | null | undefined,
+): string | undefined {
+  if (text === instantToDateTimeInput(stored ?? undefined)) {
+    return stored ?? undefined;
+  }
+
+  return dateTimeInputToInstant(text) ?? undefined;
+}
+
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Whether a text is a time of day to the minute, as a time input holds it: `09:30`. */

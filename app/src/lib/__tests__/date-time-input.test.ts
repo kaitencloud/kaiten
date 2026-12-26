@@ -4,6 +4,7 @@ import {
   instantToDateTimeInput,
   isTimeOfDay,
   joinDateTimeInput,
+  keepStoredInstant,
   leadingDayOfDateTimeInput,
   parseTimeOfDay,
   splitDateTimeInput,
@@ -13,6 +14,37 @@ import { TEST_ZONES, useTimeZone } from '@/test-fixtures/time-zone';
 
 describe.each(TEST_ZONES)('in $zone', ({ zone, utcMoment }) => {
   useTimeZone(zone, utcMoment);
+
+  describe('keepStoredInstant', () => {
+    const stored = '2027-12-31T23:59:59Z';
+
+    it('gives the stored instant while the input still shows it to the minute', () => {
+      expect(keepStoredInstant(instantToDateTimeInput(stored), stored)).toBe(
+        stored,
+      );
+    });
+
+    it('reads the input once it was changed, to the minute', () => {
+      expect(keepStoredInstant('2027-12-31T23:58', stored)).toBe(
+        '2027-12-31T23:58:00.000Z',
+      );
+    });
+
+    it('reads the input when nothing is stored', () => {
+      expect(keepStoredInstant('2027-12-31T23:59', undefined)).toBe(
+        '2027-12-31T23:59:00.000Z',
+      );
+      expect(keepStoredInstant('2027-12-31T23:59', null)).toBe(
+        '2027-12-31T23:59:00.000Z',
+      );
+    });
+
+    it('is none for an emptied input, whatever is stored', () => {
+      expect(keepStoredInstant('', stored)).toBeUndefined();
+      expect(keepStoredInstant('', undefined)).toBeUndefined();
+      expect(keepStoredInstant('', null)).toBeUndefined();
+    });
+  });
 
   describe('dateTimeInputToInstant', () => {
     it('reads the text of a datetime-local input as UTC, as every billing time is', () => {
