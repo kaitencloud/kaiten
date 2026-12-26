@@ -21,6 +21,10 @@ import { createFamilySettingsCatalogModel } from './licenses.scenarios';
 // of its own entry with the list. A family that does not exist is not left by a person: the list
 // takes the place of the address that names it.
 //
+// Once the dialog is closed, the focus goes back to the link of the row that opened it, and to the
+// title of the page where that link is not there, as after the other dialogs built on
+// DialogContent.
+//
 // A typed address has no entry below the list, where leaving and taking its place end in the same
 // history, so the spec of a family that does not exist cannot tell the two apart; and a save whose
 // answer comes after the person went back leaves the same address and the same entries whether the
@@ -161,6 +165,57 @@ test.describe('the dialog that edits the settings of a family, opened by its add
   });
 });
 
+test.describe('the focus once the dialog opened from a row is closed', () => {
+  const leavings: ReadonlyArray<{
+    by: string;
+    leave: (
+      page: Page,
+      settings: LicenseFamilySettingsDriver,
+    ) => Promise<unknown>;
+  }> = [
+    { by: 'Cancel', leave: (_, settings) => settings.cancel().click() },
+    { by: 'Escape', leave: (page) => page.keyboard.press('Escape') },
+    {
+      by: 'a save',
+      leave: async (_, settings) => {
+        await settings.reminder().fill('10');
+        await settings.save().click();
+      },
+    },
+    { by: 'the back button', leave: (page) => page.goBack() },
+  ];
+
+  for (const { by, leave } of leavings) {
+    test(`is on the link of the row after ${by}`, async ({ page }) => {
+      const settings = new LicenseFamilySettingsDriver(page);
+      await new LicensesListDriver(page).goto();
+      await settings.open('Pro');
+
+      await leave(page, settings);
+
+      await expect(settings.dialog()).toHaveCount(0);
+      await expect(page).toHaveURL(LIST);
+      await expect(settings.link('Pro')).toBeFocused();
+    });
+  }
+});
+
+test.describe('the focus once the dialog opened by its address is closed', () => {
+  test('is on the title of the page, since no control opened it', async ({
+    page,
+  }) => {
+    const settings = new LicenseFamilySettingsDriver(page);
+    await page.goto(`${LIST}?familySettings=pro`);
+    await expect(settings.dialog()).toBeVisible();
+
+    await close(page, settings, 'Cancel');
+
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Licenses' }),
+    ).toBeFocused();
+  });
+});
+
 test.describe('a change that is on its way', () => {
   test('leaves the person on the page they went back to when the answer comes after the back button, which still tells them: a toast', async ({
     page,
@@ -183,6 +238,10 @@ test.describe('a change that is on its way', () => {
     await expect(settings.dialog()).toHaveCount(0);
     await expect(page).toHaveURL(ENTERPRISE);
     await new LicenseDetailDriver(page).expectLoaded('Enterprise');
+    // The link that opened the dialog is not on this page: the focus does not fall to the page.
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Enterprise' }),
+    ).toBeFocused();
     await expectToast(page, 'The license settings were saved');
     await expect(page).toHaveURL(ENTERPRISE);
     await expect(settings.dialog()).toHaveCount(0);

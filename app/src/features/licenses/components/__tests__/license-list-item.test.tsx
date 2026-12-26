@@ -23,10 +23,15 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({
     children,
     params,
+    search,
     to,
     ...props
-  }: AnchorHTMLAttributes<HTMLAnchorElement> & { params?: unknown; to: string }) => (
-    <a {...props} data-params={JSON.stringify(params)} href={to}>
+  }: AnchorHTMLAttributes<HTMLAnchorElement> & {
+    params?: unknown;
+    search?: unknown;
+    to: string;
+  }) => (
+    <a {...props} data-params={JSON.stringify(params)} data-search={JSON.stringify(search)} href={to}>
       {children}
     </a>
   ),
@@ -98,10 +103,9 @@ describe('a family in the list of licenses', () => {
   it('offers the settings of the family, named after it, where billing is on', async () => {
     renderItem(group());
 
-    expect(await screen.findByRole('link', { name: 'Settings of Pro' })).toHaveAttribute(
-      'data-family-settings',
-      'pro',
-    );
+    const link = await screen.findByRole('link', { name: 'Settings of Pro' });
+    expect(link).toHaveAttribute('href', '/catalog/licenses');
+    expect(link).toHaveAttribute('data-search', '{"familySettings":"pro"}');
   });
 
   it('offers no settings where billing is off, or for a family the API did not list', async () => {

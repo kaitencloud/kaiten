@@ -15,6 +15,7 @@ import {
   StackedFormDialogPanel,
 } from '@/functionals/stacked-form-dialog';
 import { createFormSubmitHandler } from '@/hooks/form';
+import { useSingleFlight } from '@/hooks/use-single-flight';
 import {
   licenseFamiliesQueryOptions,
   licensesWithInstancesQueryOptions,
@@ -61,9 +62,12 @@ function SettingsForm({
     family,
     onDone: onClose,
   });
+  const submitButton = useRef<HTMLButtonElement>(null);
+  // One guard for the form element and Retry: a press made while a send is out is dropped.
+  const submit = useSingleFlight(() => form.handleSubmit());
 
   return (
-    <form id={formId} onSubmit={createFormSubmitHandler(form.handleSubmit)}>
+    <form id={formId} onSubmit={createFormSubmitHandler(submit)}>
       <form.AppForm>
         <StackedFormDialogFooter>
           <Button onClick={onClose} type="button" variant="outline">
@@ -72,6 +76,7 @@ function SettingsForm({
           <form.SubmitButton
             form={formId}
             label={t('Pages.Licenses.FamilySettings.save')}
+            ref={submitButton}
           />
         </StackedFormDialogFooter>
         <StackedFormDialogPanel>
@@ -81,7 +86,17 @@ function SettingsForm({
               form={form}
               warnWithoutFallback={warnWithoutFallback}
             />
-            {failure ? <ProblemAlert error={failure} /> : null}
+            {failure ? (
+              <ProblemAlert
+                autoFocus
+                error={failure}
+                onRetry={() => {
+                  // As a press of the button, so that a refusal of a field takes the focus there.
+                  submitButton.current?.focus();
+                  void submit();
+                }}
+              />
+            ) : null}
           </div>
         </StackedFormDialogPanel>
       </form.AppForm>
@@ -147,19 +162,6 @@ export function LicenseFamilySettingsDialog({
       description={t('Pages.Licenses.FamilySettings.dialogDescription', {
         name: getFamilyName(family, licenses ?? []),
       })}
-      finalFocus={() => {
-        // The dialog opens from a link of the page behind it, which the
-        // navigation that closes it renders again.
-        requestAnimationFrame(() =>
-          document
-            .querySelector<HTMLAnchorElement>(
-              `[data-family-settings="${CSS.escape(familySlug)}"]`,
-            )
-            ?.focus(),
-        );
-
-        return false;
-      }}
       onOpenChange={(open) => !open && onClose()}
       open
       title={t('Pages.Licenses.FamilySettings.dialogTitle')}

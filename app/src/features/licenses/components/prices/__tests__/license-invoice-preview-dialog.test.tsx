@@ -230,7 +230,7 @@ describe('what the preview of an invoice offers', () => {
     expect(screen.queryByLabelText('Traces')).not.toBeInTheDocument();
     // An instance has to be chosen to run.
     expect(await screen.findByText('Fill in the required fields')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Run preview' })).toHaveAttribute('aria-disabled', 'true');
+    await run();
     expect(asked).toEqual([]);
 
     await choose(/Choose an instance/, 'Initech Production (initech-prod)');
@@ -282,7 +282,8 @@ describe('the add-ons of a preview', () => {
 
     // The row has no version yet: nothing can be run until it has one, or is taken off.
     expect(await screen.findByText('Fill in the required fields')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Run preview' })).toHaveAttribute('aria-disabled', 'true');
+    await run();
+    expect(asked).toEqual([]);
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove add-on 1' }));
     expect(screen.queryByTestId('preview-addon-row')).not.toBeInTheDocument();
@@ -307,6 +308,40 @@ describe('the add-ons of a preview', () => {
     await run();
     await waitFor(() => expect(asked).toHaveLength(2));
     expect(asked[1].sampleUsage).toBeUndefined();
+  });
+});
+
+describe('a required choice that was never made', () => {
+  it.each([
+    {
+      control: /Choose an instance/,
+      message: 'Choose the instance to rate.',
+      name: 'the instance to rate',
+      press: /An instance/,
+    },
+    {
+      control: /Choose an add-on/,
+      message: 'Choose an add-on.',
+      name: 'the add-on of a row',
+      press: 'Add an add-on',
+    },
+  ])('is shown and takes the focus when Run is pressed: $name', async ({ control, message, press }) => {
+    await openDialog();
+    await userEvent.click(screen.getByRole('button', { name: press }));
+    const field = await screen.findByRole('button', { name: control });
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+
+    await run();
+
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(asked).toEqual([]);
+
+    // The next press says the same, and asks the API for nothing more.
+    await run();
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(asked).toEqual([]);
   });
 });
 
@@ -400,6 +435,30 @@ describe('what the API refuses of a preview', () => {
     await run();
 
     expect(await screen.findByText('instance "initech-prod" not found')).toBeInTheDocument();
+  });
+
+  it('takes the refusal of an instance off once the samples are chosen, and sends them when asked', async () => {
+    let calls = 0;
+    serve({
+      answer: () =>
+        ++calls === 1
+          ? refusal(404, {
+              code: 'PreviewLicenseInvoice.InstanceNotFound',
+              detail: 'instance "initech-prod" not found',
+            })
+          : HttpResponse.json(storyInvoicePreview),
+    });
+    await openDialog();
+    await userEvent.click(screen.getByRole('button', { name: /An instance/ }));
+    await choose(/Choose an instance/, 'Initech Production (initech-prod)');
+    await run();
+    expect(await screen.findByText('instance "initech-prod" not found')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /Samples/ }));
+    await run();
+
+    await waitFor(() => expect(asked).toHaveLength(2));
+    expect(asked[1]).not.toHaveProperty('instanceSlug');
   });
 
   it('says where the usage that is kept begins when the period of an instance began before', async () => {

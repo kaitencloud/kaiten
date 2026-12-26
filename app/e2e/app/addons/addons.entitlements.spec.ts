@@ -212,10 +212,20 @@ test.describe('giving a version an entitlement', () => {
 
     await grants.addLink().click();
     await grants.chooseEntitlement('Seats');
-    // Nothing can be sent without a value.
-    await expect(grants.submitButton()).toBeDisabled();
-    await grants.valueField().fill('5');
+    // Nothing is sent without a value: pressing the button asks for it and goes there.
     await expect(grants.submitButton()).toBeEnabled();
+    await grants.submitButton().click();
+    await expect(
+      grants
+        .dialog()
+        .getByText('Enter a whole number, 0 or more, or choose unlimited.'),
+    ).toBeVisible();
+    await expect(grants.valueField()).toBeFocused();
+    await grants.valueField().fill('5');
+    await expect(grants.valueField()).not.toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
 
     await grants.overageField().fill('-5');
     await grants.overageField().blur();
@@ -224,9 +234,13 @@ test.describe('giving a version an entitlement', () => {
         .dialog()
         .getByText('Enter a whole percentage, 0 or more, or leave it empty.'),
     ).toBeVisible();
-    await expect(grants.submitButton()).toBeDisabled();
+    await grants.submitButton().click();
+    await expect(grants.overageField()).toBeFocused();
     await grants.overageField().fill('');
-    await expect(grants.submitButton()).toBeEnabled();
+    await expect(grants.overageField()).not.toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
 
     await grants.valueField().fill('');
     await grants.valueField().blur();
@@ -235,7 +249,8 @@ test.describe('giving a version an entitlement', () => {
         .dialog()
         .getByText('Enter a whole number, 0 or more, or choose unlimited.'),
     ).toBeVisible();
-    await expect(grants.submitButton()).toBeDisabled();
+    await grants.submitButton().click();
+    await expect(grants.valueField()).toBeFocused();
     expect(writes).toEqual([]);
   });
 
@@ -433,7 +448,7 @@ test.describe('changing and taking away a grant', () => {
     expect(writes).toEqual([]);
   });
 
-  test('says in the words of the API why a grant a price meters cannot be removed, in the dialog', async ({
+  test('says in the words of the API why a grant a price meters cannot be removed, in the dialog, and gives the refusal the focus', async ({
     page,
   }) => {
     const grants = new AddonGrantsDriver(page);
@@ -446,6 +461,7 @@ test.describe('changing and taking away a grant', () => {
     await expect(grants.confirmation()).toContainText(
       'an ACTIVE price of the version meters this entitlement: deprecate the price first',
     );
+    await expect(grants.confirmation().getByRole('alert')).toBeFocused();
     await expectNoToast(page);
     // The grant stays where it was.
     await grants.confirmation().getByRole('button', { name: 'Cancel' }).click();

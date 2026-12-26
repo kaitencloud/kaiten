@@ -293,11 +293,30 @@ describe('giving a version a grant', () => {
     });
   });
 
-  it('asks for an entitlement before it asks the API: nothing is sent while none is chosen', async () => {
+  it('says what is missing when a new grant is sent empty, and nothing is sent', async () => {
     const bodies = serveAssign();
     await renderTab('new');
+    const submit = await screen.findByRole('button', { name: 'Add entitlement' });
 
-    expect(await screen.findByRole('button', { name: 'Add entitlement' })).toBeDisabled();
+    await userEvent.click(submit);
+
+    const entitlement = screen.getByRole('combobox', { name: /Entitlement/ });
+    await waitFor(() => expect(entitlement).toHaveFocus());
+    expect(entitlement).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Pick an entitlement.')).toBeInTheDocument();
+    expect(screen.getByText('Enter a whole number, 0 or more, or choose unlimited.')).toBeInTheDocument();
+    expect(bodies).toEqual([]);
+
+    await choose('API Calls');
+    await userEvent.click(submit);
+
+    const value = screen.getByLabelText(/Value per unit/);
+    await waitFor(() => expect(value).toHaveFocus());
+    expect(value).toHaveAttribute('aria-invalid', 'true');
+    expect(bodies).toEqual([]);
+
+    await userEvent.click(submit);
+    await waitFor(() => expect(value).toHaveFocus());
     expect(bodies).toEqual([]);
   });
 
@@ -316,7 +335,7 @@ describe('giving a version a grant', () => {
   });
 
   it('shows the refusal of a value on its field, with the words of the API', async () => {
-    serveAssign(() =>
+    const bodies = serveAssign(() =>
       refusal(422, {
         code: 'AssignAddonEntitlement.InvalidValue',
         detail: 'value.type must be "number" for NUMBER entitlements',
@@ -330,6 +349,40 @@ describe('giving a version a grant', () => {
 
     expect(await screen.findByText('value.type must be "number" for NUMBER entitlements')).toBeInTheDocument();
     expect(route.navigations).toEqual([]);
+
+    // The button stays clickable: pressing it again sends nothing and goes to the value.
+    const value = screen.getByLabelText(/Value per unit/);
+    await userEvent.click(screen.getByRole('button', { name: 'Add entitlement' }));
+    await waitFor(() => expect(value).toHaveFocus());
+    expect(bodies).toHaveLength(1);
+  });
+
+  it.each([
+    ['one press', 1],
+    ['two presses made in the same task', 2],
+  ])('offers Retry on a refusal that changed nothing, and sends the grant once more on %s', async (_, presses) => {
+    let calls = 0;
+    const bodies = serveAssign(() =>
+      ++calls === 1
+        ? refusal(503, { detail: 'the service is unavailable' })
+        : HttpResponse.json(seatsGrant(), { status: 201 }),
+    );
+    const route = await renderTab('new');
+    await choose('API Calls');
+    await userEvent.type(await screen.findByLabelText(/Value per unit/), '1000');
+    await userEvent.click(await screen.findByRole('button', { name: 'Add entitlement' }));
+
+    const alert = await screen.findByRole('alert');
+    const retry = within(alert).getByRole('button', { name: 'Retry' });
+    act(() => {
+      for (let press = 0; press < presses; press += 1) retry.click();
+    });
+
+    // The dialog ends as on a success: it goes back to the tab it was opened from.
+    await waitFor(() => expect(route.at()).toBe(TAB));
+    await waitFor(() => expect(tabClient.isMutating()).toBe(0));
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toEqual(bodies[0]);
   });
 
   it('leads to a new version when an instance with a live subscription holds this one', async () => {
@@ -513,6 +566,8 @@ describe('editing and removing a grant', () => {
 
     const value = await screen.findByLabelText(/Value per unit/);
     expect(value).toHaveValue('5');
+    // A grant opened and left as it is has nothing to save.
+    expect(screen.getByRole('button', { name: 'Save entitlement' })).toHaveAttribute('aria-disabled', 'true');
     await userEvent.clear(value);
     await userEvent.type(value, '8');
     await userEvent.click(await screen.findByRole('button', { name: 'Save entitlement' }));
@@ -599,6 +654,26 @@ describe('editing and removing a grant', () => {
     await userEvent.click(within(confirmation).getByRole('button', { name: 'Remove' }));
 
     await waitFor(() => expect(removed).toHaveBeenCalledWith('seats'));
+  });
+
+  it('shows any other refusal of a removal in the dialog, which stays open, and gives it the focus', async () => {
+    server.use(
+      handleUnassignAddonEntitlement(() =>
+        refusal(409, {
+          code: 'UnassignAddonEntitlement.MeteredByPrice',
+          detail: 'a price of this version measures the entitlement',
+        }),
+      ),
+    );
+    await renderTab();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove Seats' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('a price of this version measures the entitlement');
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    await waitFor(() => expect(alert).toHaveFocus());
   });
 
   it('leads to a new version when the version cannot be changed, and says why', async () => {

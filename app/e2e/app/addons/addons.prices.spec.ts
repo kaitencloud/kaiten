@@ -671,7 +671,7 @@ test.describe('deprecating a price', () => {
     await expect(prices.confirmation()).toHaveCount(0);
   });
 
-  test('keeps the price, and says why, in the words of the API', async ({
+  test('keeps the price, and says why, in the words of the API, and gives the refusal the focus', async ({
     page,
   }) => {
     const prices = new AddonPricesDriver(page);
@@ -696,6 +696,7 @@ test.describe('deprecating a price', () => {
     await expect(prices.confirmation()).toContainText(
       'the price is already deprecated',
     );
+    await expect(prices.confirmation().getByRole('alert')).toBeFocused();
     await prices.confirmation().getByRole('button', { name: 'Cancel' }).click();
     await expect(prices.row('Extra seat, promo')).not.toContainText(
       'Deprecated',

@@ -315,7 +315,7 @@ test.describe('a refusal of the Stripe connector', () => {
     ).toHaveCount(0);
   });
 
-  test('shows a Stripe that cannot be reached above the button as a refusal that changed nothing, and sends again when asked', async ({
+  test('shows a Stripe that cannot be reached above the button as a refusal that changed nothing, gives it the focus, and sends again when asked', async ({
     page,
   }) => {
     const stripe = new StripeConnectorDriver(page);
@@ -332,6 +332,7 @@ test.describe('a refusal of the Stripe connector', () => {
     await expect(alert).toContainText(
       'The payment provider could not be reached',
     );
+    await expect(alert).toBeFocused();
     await alert.getByRole('button', { name: 'Retry' }).click();
 
     await expect.poll(() => writes.length).toBe(2);

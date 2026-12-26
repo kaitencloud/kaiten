@@ -651,3 +651,34 @@ describe('the fields of the creation of an entitlement', () => {
     });
   });
 });
+
+// The rest of the file draws a stand-in of the form. This needs the real one, and under it the
+// real schema of the API, whose own words would otherwise reach the screen.
+describe('the name of an entitlement', () => {
+  it("says it is required, in the console's words, once emptied", async () => {
+    vi.doUnmock('@/hooks/form');
+    vi.doUnmock('@/api-client/zod.gen');
+    vi.doUnmock('@/components/form/fields/form-field');
+    vi.resetModules();
+    const fields = await import('../entitlement-form-fields');
+    const hook = await import('../use-entitlement-mutation-form');
+
+    function IdentityForm() {
+      const { form } = hook.useEntitlementMutationForm();
+
+      return (
+        <form.AppForm>
+          <fields.EntitlementIdentityFields form={form} />
+        </form.AppForm>
+      );
+    }
+    render(<IdentityForm />, { wrapper: createWrapper() });
+    const name = screen.getByRole('textbox', { name: 'Nom' });
+
+    fireEvent.change(name, { target: { value: 'API calls' } });
+    fireEvent.change(name, { target: { value: '' } });
+
+    expect(await screen.findByText('Le nom est requis')).toBeInTheDocument();
+    expect(screen.queryByText(/Too small/)).not.toBeInTheDocument();
+  });
+});

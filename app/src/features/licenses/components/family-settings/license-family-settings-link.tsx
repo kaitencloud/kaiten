@@ -32,7 +32,6 @@ export function LicenseFamilySettingsLink({
       aria-label={t('Pages.Licenses.FamilySettings.linkLabel', {
         name: group.licenseName,
       })}
-      data-family-settings={familySlug}
       nativeButton={false}
       render={
         <Link search={{ familySettings: familySlug }} to="/catalog/licenses">

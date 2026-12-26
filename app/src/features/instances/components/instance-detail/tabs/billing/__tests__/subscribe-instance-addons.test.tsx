@@ -61,6 +61,12 @@ const MONTHLY = buildPrice({
   isDefault: true,
   unitAmountDecimal: '9900',
 });
+const ANNUAL = buildPrice({
+  billingPeriod: 'ANNUAL',
+  displayLabel: 'Business, annual',
+  id: 'price-annual',
+  unitAmountDecimal: '99000',
+});
 const BUSINESS_FAMILY: LicenseFamilyView = {
   createdAt: '2026-01-01T00:00:00.000Z',
   id: 'family-business',
@@ -138,7 +144,9 @@ beforeEach(() => {
 });
 
 /** Records the bodies of the subscriptions the API is asked to start. */
-function serveSubscribe(answer?: (body: NewSubscription) => Response) {
+function serveSubscribe(
+  answer?: (body: NewSubscription) => Response | Promise<Response>,
+) {
   const bodies: NewSubscription[] = [];
   server.use(
     handleSubscribeInstance(async ({ request }) => {
@@ -164,6 +172,18 @@ function serveSubscribe(answer?: (body: NewSubscription) => Response) {
 
   return bodies;
 }
+
+/** The refusal of a subscription for one of its add-ons, located where the request holds it. */
+const addOnRefusal = (location: string, message: string) =>
+  HttpResponse.json(
+    {
+      code: 'SubscribeInstance.AddonInvalid',
+      detail: 'an add-on cannot be attached',
+      errors: [{ location, message }],
+      status: 422,
+    },
+    { status: 422 },
+  );
 
 const renderDialog = (onClose = vi.fn()) => {
   const { client } = renderWithClient(<SubscribeInstanceDialog onClose={onClose} />);
@@ -339,8 +359,14 @@ describe('the add-ons a subscription can start with', () => {
   });
 
   it('show the refusal of one of them on their field, with the words of the API, and keep the subscription from starting', async () => {
-    const bodies = serveSubscribe(() =>
-      HttpResponse.json(
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const bodies = serveSubscribe(async () => {
+      await held;
+
+      return HttpResponse.json(
         {
           code: 'SubscribeInstance.AddonInvalid',
           detail: 'an add-on cannot be attached',
@@ -354,17 +380,30 @@ describe('the add-ons a subscription can start with', () => {
           status: 422,
         },
         { status: 422 },
-      ),
-    );
+      );
+    });
     const { onClose } = renderDialog();
     const add = await fieldset();
-    await userEvent.click(within(add).getByRole('checkbox', { name: 'Extra seats · 2026' }));
+    const chosen = within(add).getByRole('checkbox', { name: 'Extra seats · 2026' });
+    const left = within(add).getByRole('checkbox', { name: 'Extra storage · 2026' });
+    await userEvent.click(chosen);
 
-    await userEvent.click(await subscribe());
+    const button = await subscribe();
+    await userEvent.click(button);
+    await waitFor(() => expect(button).toBeDisabled());
+    // A browser takes the focus off a button that is natively disabled, jsdom does not.
+    act(() => button.blur());
+    answer();
 
     expect(
       await within(add).findByRole('alert'),
     ).toHaveTextContent('this add-on allows at most 3 units');
+    // The choice sent is the one marked, described by the reason, and where the focus goes.
+    await waitFor(() => expect(chosen).toHaveFocus());
+    expect(chosen).toHaveAttribute('aria-invalid', 'true');
+    expect(chosen).toHaveAccessibleDescription('this add-on allows at most 3 units');
+    expect(left).not.toHaveAttribute('aria-invalid', 'true');
+    expect(left).not.toHaveAccessibleDescription();
     expect(bodies).toHaveLength(1);
     expect(onClose).not.toHaveBeenCalled();
     // What was typed stays, and a change of it takes the refusal away.
@@ -373,5 +412,84 @@ describe('the add-ons a subscription can start with', () => {
       await screen.findByRole('button', { name: 'One unit more of Extra seats · 2026' }),
     );
     await waitFor(() => expect(within(add).queryByRole('alert')).toBeNull());
+    expect(chosen).not.toHaveAttribute('aria-invalid', 'true');
+    expect(chosen).not.toHaveAccessibleDescription();
+  });
+
+  it.each([
+    ['Extra seats · 2026', 'Extra storage · 2026'],
+    ['Extra storage · 2026', 'Extra seats · 2026'],
+  ])('mark only the one the API locates in the request: %s is sent first, %s is refused', async (first, second) => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    serveSubscribe(async () => {
+      await held;
+
+      return addOnRefusal('body.addOns[1]', 'this add-on allows at most 3 units');
+    });
+    renderDialog();
+    const add = await fieldset();
+    const accepted = within(add).getByRole('checkbox', { name: first });
+    const refused = within(add).getByRole('checkbox', { name: second });
+    await userEvent.click(accepted);
+    await userEvent.click(refused);
+
+    const button = await subscribe();
+    await userEvent.click(button);
+    await waitFor(() => expect(button).toBeDisabled());
+    // A browser takes the focus off a button that is natively disabled, jsdom does not.
+    act(() => button.blur());
+    answer();
+
+    await waitFor(() => expect(refused).toHaveFocus());
+    expect(refused).toHaveAttribute('aria-invalid', 'true');
+    expect(refused).toHaveAccessibleDescription('this add-on allows at most 3 units');
+    expect(accepted).not.toHaveAttribute('aria-invalid', 'true');
+    expect(accepted).not.toHaveAccessibleDescription();
+  });
+
+  it('mark every one sent when the refusal gives no place among them', async () => {
+    serveSubscribe(() => addOnRefusal('body.addOns', 'the add-ons cannot be attached together'));
+    renderDialog();
+    const add = await fieldset();
+    const seats = within(add).getByRole('checkbox', { name: 'Extra seats · 2026' });
+    const storage = within(add).getByRole('checkbox', { name: 'Extra storage · 2026' });
+    await userEvent.click(seats);
+    await userEvent.click(storage);
+
+    await userEvent.click(await subscribe());
+
+    await within(add).findByRole('alert');
+    expect(seats).toHaveAttribute('aria-invalid', 'true');
+    expect(storage).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('take the refusal of one of them off when another base price is chosen', async () => {
+    server.use(handleListLicensePrices({ body: [MONTHLY, ANNUAL] }));
+    const reason = "the add-on has no default ACTIVE price for the subscription's ANNUAL period";
+    serveSubscribe(() => addOnRefusal('body.addOns[0]', reason));
+    renderDialog();
+    const basePrice = async (name: RegExp) => {
+      await userEvent.click(await screen.findByRole('combobox', { name: /Base price/ }));
+      await userEvent.click(await screen.findByRole('option', { name }));
+    };
+    const add = await fieldset();
+    const chosen = within(add).getByRole('checkbox', { name: 'Extra seats · 2026' });
+    await basePrice(/Business, annual/);
+    await userEvent.click(chosen);
+
+    const button = await subscribe();
+    await userEvent.click(button);
+    expect(await within(add).findByRole('alert')).toHaveTextContent(reason);
+    await waitFor(() => expect(button).toBeDisabled());
+
+    await basePrice(/Business, monthly/);
+
+    await waitFor(() => expect(within(add).queryByRole('alert')).toBeNull());
+    expect(chosen).not.toHaveAttribute('aria-invalid', 'true');
+    expect(chosen).not.toHaveAccessibleDescription();
+    expect(button).toBeEnabled();
   });
 });

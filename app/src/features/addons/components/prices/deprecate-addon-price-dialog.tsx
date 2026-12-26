@@ -66,7 +66,9 @@ export function DeprecateAddonPriceDialog({
             )}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {error ? <ProblemAlert error={error} onRetry={confirm} /> : null}
+        {error ? (
+          <ProblemAlert autoFocus error={error} onRetry={confirm} />
+        ) : null}
         <AlertDialogFooter>
           <AlertDialogCancel variant="outline">
             {t('Common.cancel')}

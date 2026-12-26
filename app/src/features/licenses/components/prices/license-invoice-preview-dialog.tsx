@@ -118,8 +118,11 @@ export function LicenseInvoicePreviewDialog({
           <div className="flex justify-end">
             {/* The dialog stays open once the invoice is composed, so the button
                 keeps the focus while it works: a disabled one would drop it on the
-                page, and the next key would start from nowhere. */}
+                page, and the next key would start from nowhere. It stays clickable
+                on an invalid form: an instance or an add-on never chosen says so
+                once Run is pressed. */}
             <form.SubmitButton
+              allowInvalid
               allowPristine
               className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
               focusableWhenDisabled

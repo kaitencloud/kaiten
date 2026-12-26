@@ -10,11 +10,13 @@ import {
 } from './entitlement-reset-period.shared';
 import { entitlementSlugSchema } from './entitlement-slug.shared';
 
-// The generated schema already enforces a non-empty name; the override only
-// attaches the translated error message.
-export const entitlementNameSchema = zEntitlementWritable.shape.name.min(1, {
-  message: 'Pages.Entitlements.Mutation.Form.Errors.name',
-});
+// The generated schema already enforces a non-empty name, in words of its own. The
+// console's rule comes first and pipes into it, so that an empty name is told in the
+// translated message alone.
+export const entitlementNameSchema = z
+  .string()
+  .min(1, { message: 'Pages.Entitlements.Mutation.Form.Errors.name' })
+  .pipe(zEntitlementWritable.shape.name);
 
 // Deviates from the generated schema (min 1) to tolerate the empty string of a
 // cleared input while typing; emptiness is resolved by conditionUnitFields on

@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AddonEntitlement, Entitlement } from '@/api-client';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,7 @@ import {
   StackedFormDialogPanel,
 } from '@/functionals/stacked-form-dialog';
 import { createFormSubmitHandler } from '@/hooks/form';
+import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useAddonGrantForm, useCompatibleLicenseGrants } from '../../hooks';
 import { AddonGrantFields } from './addon-grant-fields';
 
@@ -48,21 +49,31 @@ function GrantForm({
     onDone: onClose,
     onFrozen,
   });
+  const submitButton = useRef<HTMLButtonElement>(null);
+  // One guard for the form element and Retry: a press made while a send is out is dropped.
+  const submit = useSingleFlight(() => form.handleSubmit());
 
   return (
-    <form id={formId} onSubmit={createFormSubmitHandler(form.handleSubmit)}>
+    <form id={formId} onSubmit={createFormSubmitHandler(submit)}>
       <form.AppForm>
         <StackedFormDialogFooter>
           <Button onClick={onClose} type="button" variant="outline">
             {t('Common.cancel')}
           </Button>
+          {/* Clickable on an invalid form, so that a choice never made says so once the
+              button is pressed. A new grant is sendable untouched for the same reason. */}
           <form.SubmitButton
+            allowInvalid
+            allowPristine={!isEditing}
+            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            focusableWhenDisabled
             form={formId}
             label={t(
               isEditing
                 ? 'Pages.Addons.Grants.Form.update'
                 : 'Pages.Addons.Grants.Form.create',
             )}
+            ref={submitButton}
           />
         </StackedFormDialogFooter>
         <StackedFormDialogPanel>
@@ -73,7 +84,17 @@ function GrantForm({
               licenseGrants={licenseGrants}
               options={options}
             />
-            {failure ? <ProblemAlert autoFocus error={failure} /> : null}
+            {failure ? (
+              <ProblemAlert
+                autoFocus
+                error={failure}
+                onRetry={() => {
+                  // As a press of the button, so that a refusal of a field takes the focus there.
+                  submitButton.current?.focus();
+                  void submit();
+                }}
+              />
+            ) : null}
           </div>
         </StackedFormDialogPanel>
       </form.AppForm>
