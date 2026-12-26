@@ -380,3 +380,61 @@ jobs:
       # runs the same flag.
       - name: ${{ matrix.mode.label }}
         run: go test -shuffle=on ${{ matrix.mode.flag }} ${{ matrix.shard.packages }}
+
+  # The Cloud edition is a Go module of its own (api/ee/go.mod), and
+  # `go ... ./...` in api/ stops at a nested module: no job above reaches its
+  # tests. To run them locally: cd api/ee && go test -shuffle=on ./...
+  # (Docker for the database tests, and the two variables of the last step,
+  # without which most of those skip).
+  test-cloud:
+    name: ${{ matrix.mode.label }} (cloud)
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api/ee
+
+    strategy:
+      fail-fast: false
+      matrix:
+        mode:
+          - label: Test
+            flag: -v
+          - label: Race test
+            flag: -race
+
+    env:
+      POSTGRES_IMAGE: postgres:17.4
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+
+      # See the first Set up Go step for why 1.27.x and check-latest.
+      - name: Set up Go
+        uses: actions/setup-go@v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+          cache-dependency-path: api/ee/go.sum
+
+      # One test renders charts/kaiten, and skips when there is no helm.
+      - name: Set up Helm
+        uses: azure/setup-helm@v5.0.1
+        with:
+          version: v4.2.4 # the Helm that charts-ci uses
+
+      # Not golangci-lint yet: the module was never linted and has findings.
+      - name: go vet
+        run: go vet -mod=readonly ./...
+
+      # The database tests give their container one minute, pull included.
+      - name: Pull the PostgreSQL image
+        run: docker pull "$POSTGRES_IMAGE"
+
+      - name: ${{ matrix.mode.label }}
+        env:
+          KAITEN_TEST_LOCAL_CORE_POSTGRES_IMAGE: ${{ env.POSTGRES_IMAGE }}
+          KAITEN_TEST_RETAINED_SAAS_POSTGRES_IMAGE: ${{ env.POSTGRES_IMAGE }}
+        run: go test -mod=readonly -shuffle=on ${{ matrix.mode.flag }} ./...
