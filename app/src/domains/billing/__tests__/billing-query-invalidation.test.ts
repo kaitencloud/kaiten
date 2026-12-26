@@ -140,7 +140,7 @@ describe('invalidateInstanceAddonQueries', () => {
 });
 
 describe('invalidateInvoiceQueries', () => {
-  it('refreshes every list under any scope, both parts of the handoff queue and the page of the invoice', async () => {
+  it('refreshes every list under any scope, both parts of the handoff queue, the subscriptions and the page of the invoice', async () => {
     const client = new QueryClient();
     const touched = [
       organizationInvoices,
@@ -151,13 +151,14 @@ describe('invalidateInvoiceQueries', () => {
       instanceCardInvoices,
       otherInstanceCardInvoices,
       getInvoiceQueryKey({ path: { invoiceId: 'inv-m1' } }),
-      // Settling the last overdue invoice takes a subscription out of PAST_DUE.
+      // Settling the last overdue invoice takes a subscription out of PAST_DUE,
+      // on the lists of instances and on the Billing tab of its instance, which
+      // the helper is not told: every subscription is marked.
       instancesBillingBaseQueryKey,
-    ];
-    const untouched = [
-      getInvoiceQueryKey({ path: { invoiceId: 'inv-h1' } }),
       getInstanceBillingQueryKey({ path }),
+      getInstanceBillingQueryKey({ path: otherPath }),
     ];
+    const untouched = [getInvoiceQueryKey({ path: { invoiceId: 'inv-h1' } })];
     seed(client, [...touched, ...untouched]);
 
     await invalidateInvoiceQueries(client, 'inv-m1');

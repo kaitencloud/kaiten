@@ -61,6 +61,7 @@ export function VoucherWizardPage({ boostFor, draft }: VoucherWizardPageProps) {
   const [start] = useState(() =>
     boostFor
       ? {
+          source: boostFor,
           step: 1,
           values: boostLikeToFormValues(
             boostFor,
@@ -124,7 +125,9 @@ function VoucherWizard({
   stepLabels,
 }: VoucherWizardPageProps & {
   recovery: FormRecovery<VoucherFormValues>;
-  start: { step: number; values: VoucherFormValues } | undefined;
+  start:
+    | { source: Voucher; step: number; values: VoucherFormValues }
+    | undefined;
   stepLabels: string[];
 }) {
   const { t } = useTranslation();

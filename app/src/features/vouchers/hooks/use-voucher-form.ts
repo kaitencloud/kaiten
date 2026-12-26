@@ -36,8 +36,11 @@ export type VoucherSubmitIntent = 'draft' | 'publish';
 type UseVoucherFormOptions = {
   /** The draft being edited in the wizard that made it; a new voucher when left out. */
   draft?: Voucher;
-  /** Where a new voucher starts, and the step it starts on. */
-  start?: { step: number; values: VoucherFormValues };
+  /**
+   * Where a new voucher starts, and the step it starts on. `source` is the discount a
+   * boost is filled from: what its instants are compared with until the boost is stored.
+   */
+  start?: { source?: Voucher; step: number; values: VoucherFormValues };
   /** Called with the voucher once it is kept as a draft, for the page to go to it. */
   onDraftSaved?: (voucher: Voucher) => void;
   /**
@@ -128,7 +131,9 @@ export function useVoucherForm({
       busy.current = true;
       setFailure(null);
       try {
-        const body = voucherFormValuesToBody(value);
+        // A field holds an instant to the minute: one left alone goes as the voucher
+        // it was read from stores it.
+        const body = voucherFormValuesToBody(value, saved ?? start?.source);
         if (
           !access.available &&
           (body.grants?.length || saved?.grants.length)
