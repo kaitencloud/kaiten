@@ -25,9 +25,10 @@ func TestManagedCoreVersions(t *testing.T) {
 func TestManagedCloudUp(t *testing.T) {
 	coreDSN, saasDSN := cloudFixtureAt(t, 0)
 	core, saas := fixtureConn(t, coreDSN), fixtureConn(t, saasDSN)
+	pending := pendingCoreVersions(t, viewerCoreVersion)
 	binding := cloudBinding{
 		corePin: managedFixturePin(t, core), saasPin: managedFixturePin(t, saas),
-		baseline: viewerCoreVersion, allowed: []int64{entitlementSourcesVersion},
+		baseline: viewerCoreVersion, allowed: pending,
 		publication: "fixture_outbox", cdcRole: "fixture_cdc",
 	}
 	wrong := binding
@@ -47,7 +48,7 @@ func TestManagedCloudUp(t *testing.T) {
 	require.False(t, ledger)
 
 	require.NoError(t, managedCloudUp(t.Context(), coreDSN, saasDSN, binding))
-	require.Equal(t, entitlementSourcesVersion, fixtureVersion(t, core))
+	require.Equal(t, pending[len(pending)-1], fixtureVersion(t, core))
 	saasBefore, err := history.Read(t.Context(), saasDSN)
 	require.NoError(t, err)
 	require.Equal(t, history.ExpectedVersion, saasBefore.Version())

@@ -1,5 +1,9 @@
 // Package rundb tracks demo seed run state, keyed by the caller's kaiten
 // external org id, in saas-api's own dedicated database.
+//
+// A run holds a lease on its organization's row (Lease): it renews it while it
+// works, records what it creates as it creates it, and writes nothing once
+// another run has taken the row over.
 package rundb
 
 import (
@@ -9,25 +13,30 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/sqlc"
 )
 
-// ErrAlreadyRunning is returned by Claim when a seed or reset run is already
-// in progress for the given org.
-var ErrAlreadyRunning = errors.New("rundb: a run is already in progress")
+var (
+	// ErrAlreadyRunning is returned by Claim when a seed or reset run is
+	// already in progress for the given org.
+	ErrAlreadyRunning = errors.New("rundb: a run is already in progress")
+	// ErrAlreadySeeded is returned by Claim when a seed is asked of an org
+	// that holds the whole dataset already.
+	ErrAlreadySeeded = errors.New("rundb: the demo data is already there")
+	// ErrLeaseLost is returned to a run that no longer holds its row: another
+	// one took it over, or it could not be renewed in time.
+	ErrLeaseLost = errors.New("rundb: the run lost its lease")
+)
 
-// DefaultLeaseTTL bounds how long a 'running' row is trusted before Claim
-// treats it as abandoned and reclaims it. A crash, OOM kill, or ungraceful
-// pod restart mid-seed/reset previously left status='running' forever, with
-// no operator path short of manual SQL to unstick that org (see the
-// runSeed/runReset goroutines' own doc comments for the other half of this
-// fix — draining them at shutdown). Real seed/reset runs make a handful of
-// sequential calls to kaiten's public API and finish in seconds; this TTL
-// is deliberately generous so it never fires on a legitimate slow run.
-const DefaultLeaseTTL = 15 * time.Minute
+// DefaultLeaseTTL bounds how long a 'running' row is trusted after its last
+// renewal. Past it the run is reported as interrupted and Claim takes the row
+// over: its process crashed or was killed, since a live one renews the lease
+// several times over that period, however long the run is. A run that cannot
+// renew for that long stops by itself.
+const DefaultLeaseTTL = 3 * time.Minute
 
 type Status string
 
@@ -37,9 +46,40 @@ const (
 	StatusFailed    Status = "failed"
 )
 
-// Entities are the slugs of everything a successful seed run created in
-// kaiten -- persisted (as the demo_seed_run.entities jsonb column) so a
-// later Reset knows exactly what to delete without listing/guessing at it.
+// Operation is what a run does.
+type Operation string
+
+const (
+	OperationSeed  Operation = "seed"
+	OperationReset Operation = "reset"
+)
+
+// Reason says why a run failed, in terms that can be shown to anyone: never an
+// error's text, never an identifier. The error itself is in the logs.
+type Reason string
+
+const (
+	// ReasonInterrupted: the process running it stopped, or lost its lease.
+	ReasonInterrupted Reason = "interrupted"
+	// ReasonSessionExpired: the credential was no longer accepted.
+	ReasonSessionExpired Reason = "session_expired"
+	// ReasonForbidden: the credential lacks a permission.
+	ReasonForbidden Reason = "forbidden"
+	// ReasonLimitReached: the organization's plan allows no more of something.
+	ReasonLimitReached Reason = "limit_reached"
+	// ReasonConflict: something of the organization's is in the way.
+	ReasonConflict Reason = "conflict"
+	// ReasonUnavailable: a dependency did not answer; trying again may work.
+	ReasonUnavailable Reason = "unavailable"
+	// ReasonUnknown: anything else, and every run that failed before reasons
+	// were recorded.
+	ReasonUnknown Reason = "unknown"
+)
+
+// Entities are the slugs of everything seed runs created in kaiten and no
+// reset removed since -- persisted in the demo_seed_run.entities jsonb column
+// as they are created, so a later Reset knows exactly what to delete without
+// listing/guessing at it, whether the seed finished or not.
 //
 // This must stay structurally identical to seed.Entities: both
 // internal/modules/demo/seed/seeddemo and .../resetdemo convert directly
@@ -66,112 +106,198 @@ type Entities struct {
 	VoucherIDs          []string
 }
 
+// Empty reports whether there is nothing for a Reset to remove. The service
+// account does not count: Reset leaves it.
+func (e Entities) Empty() bool {
+	for _, list := range [][]string{
+		e.EntitlementGroupSlugs, e.EntitlementSlugs, e.LicenseSlugs, e.DeploymentZoneSlugs,
+		e.ComponentSlugs, e.ReleaseSlugs, e.MetadataFieldIDs, e.CustomerSlugs, e.InstanceSlugs,
+		e.FeatureFlagSlugs, e.FallbackFamilySlugs, e.AddonSlugs, e.VoucherIDs,
+	} {
+		if len(list) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// record is the entities column. A complete dataset is its list alone, which
+// is also what every row written before Incomplete and Run existed holds; a
+// version that does not know those two ignores them, and finds in the list
+// what its own Reset needs.
+type record struct {
+	Entities
+	recordState
+}
+
+type recordState struct {
+	// Incomplete: a run started writing or removing the dataset and did not
+	// finish, so the list is what may be there, not the whole of it.
+	Incomplete bool `json:",omitempty"`
+	// Run is the run in progress, or the last one when it failed.
+	Run *recordedRun `json:",omitempty"`
+}
+
+type recordedRun struct {
+	Owner     string    `json:",omitempty"`
+	Operation Operation `json:",omitempty"`
+	Failure   Reason    `json:",omitempty"`
+}
+
+// Failure is a last run that did not finish.
+type Failure struct {
+	Operation Operation
+	Reason    Reason
+}
+
+// Run is what an organization's row says, as of the read.
 type Run struct {
 	ExternalOrganizationID string
 	Status                 Status
-	// Non-nil exactly when a seed has succeeded and no reset has cleared it
-	// since -- this, not Status, is the source of truth for "is there demo
-	// data right now": Status only reflects the outcome of the *last*
-	// operation (which may itself have been a reset).
+	// Entities is what runs created and none removed since, nil when nothing
+	// is recorded. It, not Status, is the source of truth for "is there demo
+	// data right now": Status only reflects the *last* operation, which may
+	// itself have been a reset.
 	Entities *Entities
+	// Complete: Entities is the whole dataset.
+	Complete bool
+	// Running is the operation in progress, under a live lease; "" when none.
+	Running Operation
+	// Failure is set when the last run failed, or stopped renewing its lease.
+	Failure *Failure
+}
+
+// Queries is what the Store asks of the database: sqlc.Queries, or
+// rundbtest's stand-in for it.
+type Queries interface {
+	GetLatestDemoSeedRun(context.Context, sqlc.GetLatestDemoSeedRunParams) (sqlc.GetLatestDemoSeedRunRow, error)
+	ClaimDemoSeedRun(context.Context, sqlc.ClaimDemoSeedRunParams) ([]byte, error)
+	RenewDemoSeedRun(context.Context, sqlc.RenewDemoSeedRunParams) (int64, error)
+	RecordDemoSeedRunEntities(context.Context, sqlc.RecordDemoSeedRunEntitiesParams) (int64, error)
+	FinishDemoSeedRun(context.Context, sqlc.FinishDemoSeedRunParams) (int64, error)
 }
 
 type Store struct {
-	queries  *sqlc.Queries
+	queries  Queries
 	leaseTTL time.Duration
 }
 
-// New creates a Store. leaseTTL is how long a claimed ('running') row is
-// trusted before Claim treats it as abandoned and reclaims it — see
-// DefaultLeaseTTL.
-func New(queries *sqlc.Queries, leaseTTL time.Duration) *Store {
+// New creates a Store. leaseTTL is how long a 'running' row is trusted after
+// its last renewal — see DefaultLeaseTTL.
+func New(queries Queries, leaseTTL time.Duration) *Store {
 	return &Store{queries: queries, leaseTTL: leaseTTL}
 }
 
 // Latest returns the most recent run for externalOrgID, or (Run{}, false) if
 // none has ever been recorded.
 func (s *Store) Latest(ctx context.Context, externalOrgID string) (Run, bool, error) {
-	row, err := s.queries.GetLatestDemoSeedRun(ctx, externalOrgID)
-
+	row, err := s.queries.GetLatestDemoSeedRun(ctx, sqlc.GetLatestDemoSeedRunParams{
+		ExternalOrganizationID: externalOrgID,
+		LeaseSeconds:           s.leaseTTL.Seconds(),
+	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return Run{}, false, nil
 	case err != nil:
 		return Run{}, false, fmt.Errorf("get latest run: %w", err)
+	case row.ExternalOrganizationID != externalOrgID:
+		return Run{}, false, errors.New("get latest run: the row belongs to a different organization")
 	}
 
-	run := Run{ExternalOrganizationID: row.ExternalOrganizationID, Status: Status(row.Status)}
-	if len(row.Entities) > 0 {
-		var entities Entities
-		if err := json.Unmarshal(row.Entities, &entities); err != nil {
-			return Run{}, false, fmt.Errorf("decode stored entities: %w", err)
-		}
-		run.Entities = &entities
+	run, err := decodeRun(row)
+	if err != nil {
+		return Run{}, false, err
 	}
-
 	return run, true, nil
 }
 
-// Claim atomically starts a new run for externalOrgID, or returns
-// ErrAlreadyRunning if one is already in progress. Leaves any previously
-// recorded Entities untouched until Finish* records the new outcome, so
-// status stays accurate (Seeded reflects real state, not "an operation is
-// in flight") for the duration of the run.
+func decodeRun(row sqlc.GetLatestDemoSeedRunRow) (Run, error) {
+	run := Run{ExternalOrganizationID: row.ExternalOrganizationID, Status: Status(row.Status)}
+
+	var rec record
+	if len(row.Entities) > 0 {
+		if err := json.Unmarshal(row.Entities, &rec); err != nil {
+			return Run{}, fmt.Errorf("decode stored entities: %w", err)
+		}
+		run.Complete = !rec.Incomplete
+		if run.Complete || !rec.Empty() {
+			run.Entities = &rec.Entities
+		}
+	}
+
+	last := recordedRun{}
+	if rec.Run != nil {
+		last = *rec.Run
+	}
+	if last.Operation == "" {
+		// A row written before operations were recorded: Seed was refused over
+		// existing data and Reset without any, so what is there tells which.
+		last.Operation = OperationSeed
+		if run.Entities != nil {
+			last.Operation = OperationReset
+		}
+	}
+
+	switch {
+	case run.Status == StatusRunning && !row.Expired:
+		run.Running = last.Operation
+	case run.Status == StatusRunning:
+		run.Failure = &Failure{Operation: last.Operation, Reason: ReasonInterrupted}
+	case run.Status == StatusFailed:
+		if last.Failure == "" {
+			last.Failure = ReasonUnknown
+		}
+		run.Failure = &Failure{Operation: last.Operation, Reason: last.Failure}
+	}
+	return run, nil
+}
+
+// Claim atomically starts a run for externalOrgID and returns the lease it
+// works under. It returns ErrAlreadyRunning while another run holds a live
+// lease, and ErrAlreadySeeded for a seed over a complete dataset. A row whose
+// lease expired is taken over -- see DefaultLeaseTTL.
 //
-// A 'running' row older than leaseTTL is treated as abandoned (the process
-// that claimed it crashed or was killed before calling Finish*) and is
-// reclaimed rather than blocking forever — see DefaultLeaseTTL.
-func (s *Store) Claim(ctx context.Context, externalOrgID string) error {
-	staleBefore := time.Now().Add(-s.leaseTTL)
+// What was recorded stays recorded, now as incomplete: from here on the run
+// may change any of it.
+func (s *Store) Claim(ctx context.Context, externalOrgID string, operation Operation) (*Lease, error) {
+	run := recordedRun{Owner: uuid.NewString(), Operation: operation}
+	claim, err := json.Marshal(recordState{Incomplete: true, Run: &run})
+	if err != nil {
+		return nil, fmt.Errorf("encode claim: %w", err)
+	}
 
-	rowsAffected, err := s.queries.ClaimDemoSeedRun(ctx, sqlc.ClaimDemoSeedRunParams{
+	claimedAt := time.Now()
+	stored, err := s.queries.ClaimDemoSeedRun(ctx, sqlc.ClaimDemoSeedRunParams{
 		ExternalOrganizationID: externalOrgID,
-		StaleBefore:            pgtype.Timestamptz{Time: staleBefore, Valid: true},
+		Claim:                  claim,
+		LeaseSeconds:           s.leaseTTL.Seconds(),
+		RefuseComplete:         operation == OperationSeed,
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, s.refusal(ctx, externalOrgID)
+	}
 	if err != nil {
-		return fmt.Errorf("claim run: %w", err)
+		return nil, fmt.Errorf("claim run: %w", err)
 	}
 
-	if rowsAffected == 0 {
-		return ErrAlreadyRunning
+	var rec record
+	if err := json.Unmarshal(stored, &rec); err != nil {
+		return nil, fmt.Errorf("decode stored entities: %w", err)
 	}
-
-	return nil
+	return &Lease{
+		queries: s.queries, ttl: s.leaseTTL, org: externalOrgID, run: run,
+		entities: rec.Entities, renewedAt: claimedAt,
+	}, nil
 }
 
-// FinishSeeded records a successful seed run, storing the slugs Reset will
-// later need to delete exactly what this run created.
-func (s *Store) FinishSeeded(ctx context.Context, externalOrgID string, entities Entities) error {
-	encoded, err := json.Marshal(entities)
+// refusal says why the row could not be claimed.
+func (s *Store) refusal(ctx context.Context, externalOrgID string) error {
+	run, _, err := s.Latest(ctx, externalOrgID)
 	if err != nil {
-		return fmt.Errorf("encode entities: %w", err)
+		return err
 	}
-
-	if err := s.queries.FinishDemoSeedRunSeeded(ctx, sqlc.FinishDemoSeedRunSeededParams{
-		ExternalOrganizationID: externalOrgID,
-		Entities:               encoded,
-	}); err != nil {
-		return fmt.Errorf("finish seeded run: %w", err)
+	if run.Running == "" && run.Complete {
+		return ErrAlreadySeeded
 	}
-	return nil
-}
-
-// FinishReset records a successful reset, clearing the stored entity slugs
-// back to empty -- the org has no demo data again.
-func (s *Store) FinishReset(ctx context.Context, externalOrgID string) error {
-	if err := s.queries.FinishDemoSeedRunReset(ctx, externalOrgID); err != nil {
-		return fmt.Errorf("finish reset run: %w", err)
-	}
-	return nil
-}
-
-// FinishFailed records a failed run (seed or reset), leaving any previously
-// stored entity slugs untouched -- a failed reset must not make the UI
-// think the org's existing data disappeared, and a failed seed has nothing
-// new to record.
-func (s *Store) FinishFailed(ctx context.Context, externalOrgID string) error {
-	if err := s.queries.FinishDemoSeedRunFailed(ctx, externalOrgID); err != nil {
-		return fmt.Errorf("finish failed run: %w", err)
-	}
-	return nil
+	return ErrAlreadyRunning
 }

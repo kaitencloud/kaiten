@@ -23,14 +23,16 @@ import {
 import { useDemoStatus } from '../hooks/use-demo-status';
 import { useResetDemoData } from '../hooks/use-reset-demo';
 import { useSeedDemoData } from '../hooks/use-seed-demo';
+import { demoFailureReasonKey, demoStateOf } from '../utils/demo-state';
 
-// Settings-page section for demo/sandbox organizations. Seeding a
-// never-seeded sandbox is a safe first action (there's nothing to lose yet),
-// so it fires immediately; resetting an already-seeded sandbox permanently
-// deletes it (customer, license, entitlements, instance, and everything
-// kaiten cascades from the instance — usage history included), so it goes
-// behind a confirm dialog. Seed and reset are two distinct endpoints
-// (POST /demo/seed, POST /demo/reset) — not the same call twice.
+// Settings-page section for demo/sandbox organizations. Seeding a sandbox
+// without a whole dataset is a safe action (there's nothing to lose yet), so it
+// fires immediately; resetting permanently deletes the demo data (customers,
+// licenses, entitlements, instances, and everything kaiten cascades from an
+// instance — usage history included), so it goes behind a confirm dialog. Seed
+// and reset are two distinct endpoints (POST /demo/seed, POST /demo/reset) —
+// not the same call twice. After a run that did not finish, both are offered:
+// either one clears what it left.
 export function DemoSettingsCard() {
   const { t } = useTranslation();
   const { data } = useDemoStatus();
@@ -41,8 +43,16 @@ export function DemoSettingsCard() {
     return null;
   }
 
-  const isSeeding =
-    data.seeding || seedDemoData.isPending || resetDemoData.isPending;
+  const asked = seedDemoData.isPending
+    ? 'seed'
+    : resetDemoData.isPending
+      ? 'reset'
+      : undefined;
+  const { running, failure, canSeed, canReset } = demoStateOf(data, asked);
+  const busy = running !== undefined;
+  // During a run, the button of that run only, disabled.
+  const showSeed = running ? running === 'seed' : canSeed;
+  const showReset = running ? running === 'reset' : canReset;
 
   return (
     <Card>
@@ -55,72 +65,90 @@ export function DemoSettingsCard() {
               <CardDescription>
                 {t('Pages.Settings.Demo.description')}
               </CardDescription>
-              {isSeeding && (
+              {running && (
                 <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                   <LoaderCircle className="size-3.5 animate-spin" />
-                  {t('Pages.Settings.Demo.seedingProgress')}
+                  {running === 'reset'
+                    ? t('Pages.Settings.Demo.resettingProgress')
+                    : t('Pages.Settings.Demo.seedingProgress')}
                 </p>
+              )}
+              {failure && (
+                <div role="status" className="space-y-1 text-sm">
+                  <p className="text-destructive-subtle-foreground">
+                    {failure.operation === 'reset'
+                      ? t('Pages.Settings.Demo.Failure.reset')
+                      : t('Pages.Settings.Demo.Failure.seed')}{' '}
+                    {t(demoFailureReasonKey(failure.reason))}
+                  </p>
+                  {canSeed && canReset && (
+                    <p className="text-muted-foreground">
+                      {t('Pages.Settings.Demo.Failure.recovery')}
+                    </p>
+                  )}
+                </div>
               )}
             </div>
           </div>
 
-          {data.seeded ? (
-            <AlertDialog>
-              <AlertDialogTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    className="gap-2 self-start"
-                    disabled={isSeeding}
-                  >
-                    {isSeeding ? (
-                      <LoaderCircle className="size-4 animate-spin" />
-                    ) : (
-                      <RotateCcw className="size-4" />
-                    )}
-                    {t('Pages.Settings.Demo.resetButton')}
-                  </Button>
-                }
-              />
-              <AlertDialogContent size="sm">
-                <AlertDialogHeader>
-                  <AlertDialogMedia className="bg-destructive/10 text-destructive-subtle-foreground dark:bg-destructive/20 dark:text-destructive-subtle-foreground">
-                    <RotateCcw className="size-5" />
-                  </AlertDialogMedia>
-                  <AlertDialogTitle>
-                    {t('Pages.Settings.Demo.ResetDialog.title')}
-                  </AlertDialogTitle>
-                  <AlertDialogDescription>
-                    {t('Pages.Settings.Demo.ResetDialog.description')}
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel variant="outline">
-                    {t('Common.cancel')}
-                  </AlertDialogCancel>
-                  <AlertDialogClose
-                    render={
-                      <AlertDialogAction
-                        variant="destructive"
-                        onClick={() => resetDemoData.mutate()}
-                      >
-                        {t('Pages.Settings.Demo.ResetDialog.confirmButton')}
-                      </AlertDialogAction>
-                    }
-                  />
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          ) : (
-            <Button
-              className="gap-2 self-start"
-              disabled={isSeeding}
-              onClick={() => seedDemoData.mutate()}
-            >
-              {isSeeding && <LoaderCircle className="size-4 animate-spin" />}
-              {t('Pages.Settings.Demo.seedButton')}
-            </Button>
-          )}
+          <div className="flex shrink-0 flex-wrap justify-end gap-2">
+            {showReset && (
+              <AlertDialog>
+                <AlertDialogTrigger
+                  render={
+                    <Button variant="outline" className="gap-2" disabled={busy}>
+                      {busy ? (
+                        <LoaderCircle className="size-4 animate-spin" />
+                      ) : (
+                        <RotateCcw className="size-4" />
+                      )}
+                      {t('Pages.Settings.Demo.resetButton')}
+                    </Button>
+                  }
+                />
+                <AlertDialogContent size="sm">
+                  <AlertDialogHeader>
+                    <AlertDialogMedia className="bg-destructive/10 text-destructive-subtle-foreground dark:bg-destructive/20 dark:text-destructive-subtle-foreground">
+                      <RotateCcw className="size-5" />
+                    </AlertDialogMedia>
+                    <AlertDialogTitle>
+                      {t('Pages.Settings.Demo.ResetDialog.title')}
+                    </AlertDialogTitle>
+                    <AlertDialogDescription>
+                      {t('Pages.Settings.Demo.ResetDialog.description')}
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel variant="outline">
+                      {t('Common.cancel')}
+                    </AlertDialogCancel>
+                    <AlertDialogClose
+                      render={
+                        <AlertDialogAction
+                          variant="destructive"
+                          onClick={() => resetDemoData.mutate()}
+                        >
+                          {t('Pages.Settings.Demo.ResetDialog.confirmButton')}
+                        </AlertDialogAction>
+                      }
+                    />
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            )}
+            {showSeed && (
+              <Button
+                className="gap-2"
+                disabled={busy}
+                onClick={() => seedDemoData.mutate()}
+              >
+                {busy && <LoaderCircle className="size-4 animate-spin" />}
+                {failure
+                  ? t('Pages.Settings.Demo.seedAgainButton')
+                  : t('Pages.Settings.Demo.seedButton')}
+              </Button>
+            )}
+          </div>
         </div>
       </CardHeader>
     </Card>

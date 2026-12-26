@@ -21,6 +21,8 @@ import (
 	"github.com/kaitencloud/kaiten/api/ee/internal/coreports/demoadapter"
 	"github.com/kaitencloud/kaiten/api/ee/internal/coreports/onboardingadapter"
 	"github.com/kaitencloud/kaiten/api/ee/internal/database/saasdb"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/rundb"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/sqlc"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/incomingwebhooks/clerk/common"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/onboarding"
 	saasauth "github.com/kaitencloud/kaiten/api/ee/internal/saas/platform/auth"
@@ -236,7 +238,7 @@ func registerDemoStatus(ctx context.Context, dsn string) func(fiber.Router, serv
 			demo.RegisterStatus(router, nil, nil)
 			return nil
 		}
-		demo.RegisterStatus(router, flags, demo.NewRunReader(pool))
+		demo.RegisterStatus(router, flags, rundb.New(sqlc.New(pool), rundb.DefaultLeaseTTL))
 		return pool.Close
 	}
 }

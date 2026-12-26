@@ -8169,11 +8169,19 @@ export default {
           'This organization is a self-service demo sandbox. Data may be reset at any time.',
         seedButton: 'Seed demo data',
         resetButton: 'Reset demo data',
+        seedAgainButton: 'Seed again',
         seedingProgress: 'Seeding demo data…',
+        resettingProgress: 'Removing demo data…',
+        Failure: {
+          seed: 'The last seed did not finish.',
+          reset: 'The last reset did not finish.',
+          recovery:
+            'Reset removes the demo data that is there. Seeding again removes it first, then creates the whole dataset.',
+        },
         ResetDialog: {
           title: 'Reset demo data?',
           description:
-            'This wipes all current organization data and reseeds the demo dataset.',
+            'This removes the demo data that seeding created: customers, instances and their usage, licenses, entitlements, feature flags and releases. What you created yourself stays, and so do the two demo service accounts. The data is not seeded again.',
           confirmButton: 'Reset demo data',
         },
       },
@@ -9187,12 +9195,35 @@ export default {
           'This is a demo/sandbox environment — data may be reset at any time.',
         seedButton: 'Seed demo data',
         seedingProgress: 'Seeding demo data…',
+        resettingProgress: 'Removing demo data…',
+        seedFailed: 'The last demo data seed did not finish.',
+        resetFailed: 'The last demo data reset did not finish.',
         manageLink: 'Manage demo data in Settings',
+      },
+      FailureReasons: {
+        interrupted: 'It was interrupted along the way.',
+        session_expired:
+          'The session it ran under expired along the way. Try again.',
+        forbidden: 'It was refused a permission it needs.',
+        limit_reached:
+          'The organization’s plan does not allow everything the demo data needs.',
+        conflict:
+          'Something in the organization is in the way: an item already has a name the demo data uses, or still depends on the demo data.',
+        unavailable: 'A service did not answer. Try again in a moment.',
+        unknown: 'An unexpected error stopped it.',
       },
       Toasts: {
         seedStarted: 'Demo data seeding started.',
         resetStarted: 'Demo data reset started.',
         alreadyRunning: 'A demo data seed or reset is already running.',
+        alreadySeeded:
+          'The demo data is already there. Reset it before seeding again.',
+        nothingToReset: 'There is no demo data to reset.',
+        seedForbidden:
+          'You cannot seed the demo data: it needs write access to everything the data covers, service account tokens included. Ask an administrator.',
+        resetForbidden:
+          'You cannot reset the demo data: it needs write access to everything the data covers. Ask an administrator.',
+        notSandbox: 'This organization is not a demo sandbox.',
       },
     },
   },
