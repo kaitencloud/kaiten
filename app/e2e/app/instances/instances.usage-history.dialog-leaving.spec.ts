@@ -28,7 +28,7 @@ import { createBilledInstancesModel } from './instances.scenarios';
 // period that only lives with it. Its period is written with a replace, and a history that names no
 // counter of the instance is dropped by the page, not left by the person. A drawer that is closed
 // while the page the back button led to is still loading leaves the person on that page: nothing
-// goes back a second time.
+// goes back a second time. A period chosen in it then is not written on that page's address.
 
 const ACME = '/customers/instances/acme-production';
 const TAB = `${ACME}/entitlements`;
@@ -176,48 +176,79 @@ test.describe('the usage history, opened from the Billing tab by the banner that
     await detail.expectLoaded('Acme Production');
   });
 
+  /**
+   * The drawer, opened from the banner of the Billing tab, once the back button has led to that
+   * tab and it is still loading. Answers the hold on the request the tab waits for. The date of
+   * the page is frozen (`installWorld`), and the router reads it to know when its loading screen
+   * takes the place of the drawer: the drawer stays drawn for as long as the request is held.
+   */
+  async function goBackToALoadingBillingTab(page: Page) {
+    const billing = new InstanceBillingDriver(page);
+    const detail = new InstanceDetailDriver(page);
+    const history = new UsageHistoryDriver(page);
+    await arriveFromAnotherPage(page, ACME, async () => {
+      await detail.openTab('Billing');
+      await expect(page).toHaveURL(BILLING);
+    });
+    await billing
+      .wouldHoldBanner()
+      .getByRole('link', { name: 'See its usage history' })
+      .click();
+    await expect(page).toHaveURL(`${TAB}?history=api-calls`);
+    await expect(history.drawer()).toBeVisible();
+    // The document is reloaded, so that it has read nothing of the Billing tab: going back to it
+    // waits for the API.
+    const tab = await holdRequests(page, {
+      methods: ['GET'],
+      pathname: /^\/api\/instances\/acme-production\/billing$/,
+    });
+    await page.reload();
+    await expect(history.drawer()).toBeVisible();
+
+    await page.goBack();
+    await expect.poll(tab.reached).toBeGreaterThan(0);
+    // The drawer is still drawn while that tab loads.
+    await expect(history.drawer()).toBeVisible();
+
+    return tab;
+  }
+
+  /** The tab loads: the person is on it, the drawer is gone with the page, and Back leaves it once. */
+  async function expectTheBillingTab(page: Page) {
+    await expect(
+      new InstanceBillingDriver(page).wouldHoldBanner(),
+    ).toBeVisible();
+    await expect(new UsageHistoryDriver(page).drawer()).toHaveCount(0);
+    await expect(page).toHaveURL(BILLING);
+    await expectBackLeavesFor(page, ACME);
+    await new InstanceDetailDriver(page).expectLoaded('Acme Production');
+  }
+
   for (const way of ['Close', 'Escape'] as const) {
     test(`is closed with ${way} while the Billing tab, which the back button led to, is still loading: the person stays on that tab`, async ({
       page,
     }) => {
-      const billing = new InstanceBillingDriver(page);
-      const detail = new InstanceDetailDriver(page);
-      const history = new UsageHistoryDriver(page);
-      await arriveFromAnotherPage(page, ACME, async () => {
-        await detail.openTab('Billing');
-        await expect(page).toHaveURL(BILLING);
-      });
-      await billing
-        .wouldHoldBanner()
-        .getByRole('link', { name: 'See its usage history' })
-        .click();
-      await expect(page).toHaveURL(`${TAB}?history=api-calls`);
-      await expect(history.drawer()).toBeVisible();
-      // The document is reloaded, so that it has read nothing of the Billing tab: going back to it
-      // waits for the API.
-      const tab = await holdRequests(page, {
-        methods: ['GET'],
-        pathname: /^\/api\/instances\/acme-production\/billing$/,
-      });
-      await page.reload();
-      await expect(history.drawer()).toBeVisible();
+      const tab = await goBackToALoadingBillingTab(page);
 
-      await page.goBack();
-      await expect.poll(tab.reached).toBeGreaterThan(0);
-      // The drawer is still drawn while that tab loads, and a person who has not seen the page
-      // change closes it.
-      await expect(history.drawer()).toBeVisible();
+      // A person who has not seen the page change closes the drawer: nothing takes them further back.
       await press(page, way);
 
-      // The tab loads: nothing took the person further back, and the drawer is gone with the page.
       await tab.release();
-      await expect(billing.wouldHoldBanner()).toBeVisible();
-      await expect(history.drawer()).toHaveCount(0);
-      await expect(page).toHaveURL(BILLING);
-      await expectBackLeavesFor(page, ACME);
-      await detail.expectLoaded('Acme Production');
+      await expectTheBillingTab(page);
     });
   }
+
+  test('writes no period on the address of the Billing tab, which the back button led to, when one is chosen while that tab is still loading', async ({
+    page,
+  }) => {
+    const tab = await goBackToALoadingBillingTab(page);
+
+    await new UsageHistoryDriver(page).setFrom('2026-09-10');
+
+    await expect(page).toHaveURL(BILLING);
+    await tab.release();
+    await expectTheBillingTab(page);
+  });
 });
 
 test.describe('the usage history, opened by its address', () => {
