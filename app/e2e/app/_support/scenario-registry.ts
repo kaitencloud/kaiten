@@ -461,6 +461,10 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     "instances/createEditableInstanceModel({ description: '' })",
     () => createEditableInstanceModel({ description: '' }),
   ],
+  [
+    "instances/createEditableInstanceModel({ status: 'DEGRADED' })",
+    () => createEditableInstanceModel({ status: 'DEGRADED' }),
+  ],
   ['instances/createDeletableInstanceModel', createDeletableInstanceModel],
   ['instances/createDeployableInstanceModel', createDeployableInstanceModel],
   [

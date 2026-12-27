@@ -293,7 +293,8 @@ export function createCustomerScopedInstanceModel(customerSlug?: string) {
 
 export function createEditableInstanceModel({
   description = 'Primary production environment',
-}: { description?: string } = {}) {
+  status,
+}: { description?: string; status?: Instance['status'] } = {}) {
   const { customers, licenses } = createBaseEntities();
   const [acme, beta] = customers;
   const [enterprise, growth] = licenses;
@@ -310,6 +311,7 @@ export function createEditableInstanceModel({
         licenseSlug: enterprise.slug ?? 'enterprise',
         name: 'Acme Production',
         slug: 'acme-production',
+        status,
       }),
     ],
     licenses: [enterprise, growth],

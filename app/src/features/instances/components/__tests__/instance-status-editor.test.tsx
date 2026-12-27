@@ -30,4 +30,26 @@ describe('InstanceStatusEditor', () => {
 
     expect(onSelect).toHaveBeenCalledWith('MAINTENANCE', 'HEALTHY');
   });
+
+  it('marks its hover with a tint, never by opacity', () => {
+    render(<InstanceStatusEditor status="HEALTHY" onSelect={vi.fn()} />);
+
+    const trigger = screen.getByRole('button');
+    expect(trigger).toHaveClass(
+      'hover:bg-foreground/10',
+      'hover:ring-4',
+      'hover:ring-foreground/10',
+    );
+    expect(trigger.className).not.toContain('hover:opacity-');
+  });
+
+  it('keeps the colours of a degraded status under the pointer', () => {
+    render(<InstanceStatusEditor status="DEGRADED" onSelect={vi.fn()} />);
+
+    const badge = screen.getByText(
+      'Pages.Customers.Instances.Detail.status.degraded',
+    );
+    expect(badge).toHaveClass('bg-warning-subtle');
+    expect(badge.className).not.toContain('hover:');
+  });
 });

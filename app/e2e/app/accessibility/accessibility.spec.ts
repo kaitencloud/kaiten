@@ -121,6 +121,20 @@ test.describe('accessibility smoke', () => {
     await expectNoAccessibilityViolations(page);
   });
 
+  test('the status of a flag under the pointer keeps its contrast, in the light theme', async ({
+    page,
+  }) => {
+    const detail = new FeatureFlagDetailDriver(page);
+
+    await installFeatureFlagAppMocks(page, createEditableFeatureFlagModel());
+    await detail.goto('checkout-experiment');
+    await detail.expectLoaded('Checkout Experiment');
+    await useLightTheme(page);
+    await page.getByTitle('Edit status', { exact: true }).hover();
+
+    await expectNoAccessibilityViolations(page);
+  });
+
   test('release-management workspace has no WCAG A/AA violations', async ({
     page,
   }) => {
@@ -164,6 +178,36 @@ test.describe('accessibility smoke', () => {
 
     await expectNoAccessibilityViolations(page);
     await useLightTheme(page);
+    await expectNoAccessibilityViolations(page);
+  });
+
+  test('a degraded status under the pointer keeps its contrast, in either theme', async ({
+    page,
+  }) => {
+    const detail = new InstanceDetailDriver(page);
+
+    await installInstanceAppMocks(
+      page,
+      createEditableInstanceModel({ status: 'DEGRADED' }),
+    );
+    await detail.goto('acme-production');
+    await detail.expectLoaded('Acme Production');
+    const status = page.getByRole('button', {
+      name: 'Degraded Operational Status',
+    });
+
+    const isUnderThePointer = () =>
+      status.evaluate((badge) => badge.matches(':hover'));
+
+    // At rest its contrast is fine: the case proves nothing unless the pointer
+    // is over the badge when axe reads the page.
+    await status.hover();
+    expect(await isUnderThePointer()).toBe(true);
+    await expectNoAccessibilityViolations(page);
+    await useLightTheme(page);
+    // An axe run opens and closes a page of its own: hover the badge again.
+    await status.hover();
+    expect(await isUnderThePointer()).toBe(true);
     await expectNoAccessibilityViolations(page);
   });
 

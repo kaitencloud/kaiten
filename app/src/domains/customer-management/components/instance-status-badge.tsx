@@ -14,11 +14,7 @@ type StatusBadgeConfig = {
 
 const STATUS_BADGE_CONFIG: Record<InstanceStatus, StatusBadgeConfig> = {
   HEALTHY: { variant: 'success' },
-  DEGRADED: {
-    className:
-      'border-transparent bg-warning-subtle text-warning-subtle-foreground',
-    variant: 'secondary',
-  },
+  DEGRADED: { variant: 'warning' },
   INCIDENT: { variant: 'destructive' },
   MAINTENANCE: {
     className:

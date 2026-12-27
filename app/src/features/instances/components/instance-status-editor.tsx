@@ -53,9 +53,13 @@ export const InstanceStatusEditor = ({
           <button
             type="button"
             disabled={isUpdating}
+            // The wash of the title beside it: the header has no card under
+            // it, and `muted` is the colour of the page in the light theme.
             className={cn(
-              'rounded-md outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring',
-              isUpdating ? 'opacity-60' : 'cursor-pointer hover:opacity-80',
+              'rounded-md outline-none transition-[background-color,box-shadow,opacity] focus-visible:ring-2 focus-visible:ring-ring',
+              isUpdating
+                ? 'opacity-60'
+                : 'cursor-pointer hover:bg-foreground/10 hover:ring-4 hover:ring-foreground/10',
             )}
           >
             <InstanceStatusBadge status={current} />
