@@ -44,7 +44,7 @@ In a form, use the [form fields](./form-components.md): they wrap these controls
 | --- | --- | --- |
 | `Dialog` | `Dialog`, `DialogTrigger`, `DialogContent`, `DialogHeader`, `DialogBody`, `DialogFooter`, `DialogTitle`, `DialogDescription`. `DialogContent variant="form"` delimits the header and the footer as bands, and `DialogBody` is the zone that scrolls. | [dialog](../../src/components/ui/stories/dialog.stories.tsx) |
 | `AlertDialog` | A modal that asks for a decision. `AlertDialogAction` is a button; compose `AlertDialogClose render={<AlertDialogAction ... />}` when confirming should also close the dialog. | [alert-dialog](../../src/components/ui/stories/alert-dialog.stories.tsx) |
-| `Sheet` | A panel that slides in from an edge. | [sheet](../../src/components/ui/stories/sheet.stories.tsx) |
+| `Sheet` | A panel that slides in from an edge. It [gives the focus back](../03-patterns/dialog-via-route.md#where-the-focus-goes-when-the-dialog-closes) to what opened it. | [sheet](../../src/components/ui/stories/sheet.stories.tsx) |
 | `Popover` | A floating panel anchored to a trigger. | none |
 | `DropdownMenu` | A menu of actions that opens from a button, on Base UI's Menu: `DropdownMenu`, `DropdownMenuTrigger` (pass the button with `render`), `DropdownMenuContent`, `DropdownMenuItem` (`variant="destructive"` for what cannot be undone), `DropdownMenuGroup`, `DropdownMenuLabel`, `DropdownMenuSeparator`. For the actions that do not fit beside each other, such as the actions of an invoice on a phone. A choice that stays, a value, is a `Select`. | [dropdown-menu](../../src/components/ui/stories/dropdown-menu.stories.tsx) |
 

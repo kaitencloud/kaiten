@@ -69,6 +69,11 @@ test.describe('the charge receipt, opened from the row of the feed on the tab re
 
       await expect(page).toHaveURL(USAGE);
       await expect(usage.feedRow('txn_acme_003')).toBeVisible();
+      await expect(
+        usage
+          .feed()
+          .getByRole('button', { name: 'Open the receipt of txn_acme_003' }),
+      ).toBeFocused();
       await expectBackLeavesFor(page, ACME);
       await new InstanceDetailDriver(page).expectLoaded('Acme Production');
     });
@@ -125,6 +130,11 @@ test.describe('the charge receipt, opened from the row of the feed on the tab op
 
       await expect(page).toHaveURL(USAGE);
       await expect(usage.feedRow('txn_acme_003')).toBeVisible();
+      await expect(
+        usage
+          .feed()
+          .getByRole('button', { name: 'Open the receipt of txn_acme_003' }),
+      ).toBeFocused();
       await expectOnlyEntry(page);
     });
   }
@@ -140,6 +150,11 @@ test.describe('the charge receipt, opened from the row of the feed on the tab op
 
     await expect(usage.receipt()).toHaveCount(0);
     await expect(page).toHaveURL(USAGE);
+    await expect(
+      usage
+        .feed()
+        .getByRole('button', { name: 'Open the receipt of txn_acme_003' }),
+    ).toBeFocused();
     await expectOnlyEntry(page);
   });
 });
@@ -157,6 +172,9 @@ test.describe('the charge receipt, opened by its address', () => {
 
       await expect(page).toHaveURL(USAGE);
       await expect(usage.feedRow('txn_acme_004')).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Acme Production' }),
+      ).toBeFocused();
       await expectOnlyEntry(page);
     });
   }

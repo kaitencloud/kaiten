@@ -43,9 +43,10 @@ function DetailSkeleton() {
 
 /**
  * Gives the focus back to the link of the row the panel was opened from, once the panel is
- * gone: the URL drives the panel, which is unmounted rather than closed, so there is no
- * trigger for the dialog to remember and the focus would fall to the page. A row the
- * filters have since hidden has no link, and the focus stays where it falls.
+ * gone. The panel does it itself, so that the link also takes the focus when the panel came
+ * with its address or was opened by a click on a cell, where the sheet would give it to the
+ * title of the page. A row the filters have since hidden has no link, and the focus stays
+ * where it falls.
  */
 function useReturnFocusToOpener(sessionId: string) {
   useEffect(

@@ -90,6 +90,7 @@ test.describe('the sheet of a user, opened from the users', () => {
 
       await expect(page).toHaveURL(USERS);
       await access.expectLoaded();
+      await expect(access.manageUserButton('Grace Hopper')).toBeFocused();
       await expectBackLeavesFor(page, SETTINGS);
     });
   }
@@ -124,6 +125,7 @@ test.describe('the sheet of a user, opened from the users', () => {
 
     await access.expectEditorClosed();
     await expect(page).toHaveURL(USERS);
+    await expect(access.manageUserButton('Grace Hopper')).toBeFocused();
     await expectBackLeavesFor(page, SETTINGS);
   });
 
@@ -174,6 +176,9 @@ test.describe('the sheet of a user, opened by its address', () => {
 
     await expect(page).toHaveURL(`${USERS}&q=grace`);
     await access.expectLoaded();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Users & roles' }),
+    ).toBeFocused();
     await expectOnlyEntry(page);
   });
 

@@ -248,6 +248,7 @@ test.describe('the panel of a checkout', () => {
 
     await checkouts.close();
     await expect(page).toHaveURL('/customers/checkout-sessions');
+    await expect(checkouts.openLink('dana@hooli.test')).toBeFocused();
 
     await page.goBack();
     await expect(page).toHaveURL('/customers');

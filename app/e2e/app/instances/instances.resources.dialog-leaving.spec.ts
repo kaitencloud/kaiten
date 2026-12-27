@@ -86,6 +86,7 @@ test.describe('the resources of an entitlement, opened from its row', () => {
 
       await expect(page).toHaveURL(TAB);
       await expect(resources.summary(NAME)).toBeVisible();
+      await expect(resources.summary(NAME)).toBeFocused();
       await expectBackLeavesFor(page, INSTANCE);
       await new InstanceDetailDriver(page).expectLoaded('Nagare Production');
     });
@@ -105,6 +106,8 @@ test.describe('the resources of an entitlement, opened from its row', () => {
       `${TAB}?history=${ENTITLEMENT}&resource=stigg`,
     );
     await expect(history.drawer()).toBeVisible();
+    // The drawer that took the place of another has the focus.
+    await expect(history.drawer().locator(':focus')).toHaveCount(1);
 
     await history
       .drawer()
@@ -116,8 +119,10 @@ test.describe('the resources of an entitlement, opened from its row', () => {
     await expect(history.drawer()).toHaveCount(0);
     await expect(page).toHaveURL(`${TAB}?resources=${ENTITLEMENT}`);
     await expect(resources.drawer()).toBeVisible();
+    await expect(resources.drawer().locator(':focus')).toHaveCount(1);
     await close(page, 'Close');
     await expect(page).toHaveURL(TAB);
+    await expect(resources.summary(NAME)).toBeFocused();
     await expectBackLeavesFor(page, INSTANCE);
     await new InstanceDetailDriver(page).expectLoaded('Nagare Production');
   });
@@ -189,6 +194,9 @@ test.describe('the resources of an entitlement, opened by its address', () => {
 
       await expect(page).toHaveURL(TAB);
       await expect(resources.summary(NAME)).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Nagare Production' }),
+      ).toBeFocused();
       await expectOnlyEntry(page);
     });
   }

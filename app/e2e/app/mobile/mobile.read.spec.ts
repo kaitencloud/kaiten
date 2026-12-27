@@ -114,4 +114,22 @@ test.describe('mobile (Pixel 5) read smoke', () => {
     await list.expectFlagVisibleInTable('Beta Access');
     await list.expectFlagVisibleInTable('Homepage Redesign');
   });
+
+  test('the navigation drawer gives the focus back to the button that opened it', async ({
+    page,
+  }) => {
+    await installDashboardAppMocks(page, createDashboardReadModel());
+    await page.goto('/dashboard');
+    const toggle = page
+      .getByRole('banner')
+      .getByRole('button', { name: 'Toggle Sidebar' });
+    await toggle.press('Enter');
+    const drawer = page.getByRole('dialog');
+    await expect(drawer.locator(':focus')).toHaveCount(1);
+
+    await page.keyboard.press('Escape');
+
+    await expect(drawer).toHaveCount(0);
+    await expect(toggle).toBeFocused();
+  });
 });

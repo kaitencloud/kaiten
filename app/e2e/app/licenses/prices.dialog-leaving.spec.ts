@@ -86,6 +86,7 @@ test.describe('the drawer that makes a price, opened from the tab', () => {
 
       await expect(page).toHaveURL(DRAFT_TAB);
       await expect(prices.card()).toBeVisible();
+      await expect(prices.addPrice()).toBeFocused();
       await expectBackLeavesFor(page, DRAFT);
       await new LicenseDetailDriver(page).expectLoaded('Pro');
     });
@@ -123,6 +124,7 @@ test.describe('the drawer that makes a price, opened from the tab', () => {
     await close(page, drawer, 'Cancel');
 
     await expect(page).toHaveURL(DRAFT_TAB);
+    await expect(prices.edit('Pro, monthly')).toBeFocused();
     await prices.edit('Pro, monthly').click();
     await drawer.amount().fill('42.50');
     await drawer.submit('Save price').click();
@@ -131,6 +133,7 @@ test.describe('the drawer that makes a price, opened from the tab', () => {
     await drawer.expectClosed();
     await expect(page).toHaveURL(DRAFT_TAB);
     await expect(prices.row('Pro, monthly').getByText('$42.50')).toBeVisible();
+    await expect(prices.edit('Pro, monthly')).toBeFocused();
     // The tab is in the history once: the next step back is the Overview it was reached from.
     await expectBackLeavesFor(page, DRAFT);
   });
@@ -170,6 +173,9 @@ test.describe('the drawer that makes a price, opened by its address', () => {
 
     await expect(page).toHaveURL(DRAFT_TAB);
     await expect(prices.card()).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Pro' }),
+    ).toBeFocused();
     await expectOnlyEntry(page);
   });
 
@@ -245,6 +251,12 @@ test.describe('a price that a live subscription bills the version against', () =
     await freeze.expectTitle('This version is billed');
     await drawer.expectClosed();
     await expect(page).toHaveURL(BILLED_TAB);
+    // The dialog that says why has the focus. The mocks answer at once, so the drawer is usually
+    // gone before that dialog takes it: the other order, a drawer that goes last and must not take
+    // the focus back, is played in `src/components/ui/sheet.test.tsx`.
+    await expect(
+      freeze.dialog().getByRole('button', { name: 'Cancel' }),
+    ).toBeFocused();
     await freeze.dialog().getByRole('button', { name: 'Cancel' }).click();
     await expect(freeze.dialog()).toHaveCount(0);
     // The tab is in the history once: the Overview is below it.
@@ -269,6 +281,9 @@ test.describe('a price that a live subscription bills the version against', () =
     await freeze.expectTitle('This version is billed');
     await drawer.expectClosed();
     await expect(page).toHaveURL(BILLED_TAB);
+    await expect(
+      freeze.dialog().getByRole('button', { name: 'Cancel' }),
+    ).toBeFocused();
     await freeze.dialog().getByRole('button', { name: 'Cancel' }).click();
     await expect(freeze.dialog()).toHaveCount(0);
     await expectOnlyEntry(page);

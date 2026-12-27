@@ -1,9 +1,9 @@
 // What a dialog needs to give the focus back to the control that opened it when the page was
 // drawn again in between. A route dialog is opened by a link, and the navigation that opens or
 // closes it renders the page again: the link the dialog remembers is gone, and the focus would
-// fall to `<body>`. Nothing here is specific to a dialog component; the dialog primitive
-// calls it (`components/ui/use-dialog-final-focus`) and the app switches the tracking on once
-// (`main.tsx`).
+// fall to `<body>`. Nothing here is specific to a dialog component: the dialog and the sheet
+// primitives call it (`components/ui/use-dialog-final-focus`) and the app switches the
+// tracking on once (`main.tsx`).
 
 /** What identifies a control, to find it again once the page has drawn a new one in its place. */
 export type Opener = {
