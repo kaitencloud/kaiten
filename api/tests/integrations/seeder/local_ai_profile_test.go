@@ -72,5 +72,5 @@ func TestOrdinaryDemoDoesNotWritePlatformRolloutOrAIData(t *testing.T) {
 	require.Zero(t, countRows(t, ctx, testDB, `SELECT count(*) FROM model WHERE organization_id=$1`, tenantID.String()))
 	// The nine catalogue entitlements, and no AI credit pool.
 	require.Equal(t, 9, countRows(t, ctx, testDB, `SELECT count(*) FROM entitlement WHERE organization_id=$1`, tenantID.String()))
-	require.Equal(t, 8, countRows(t, ctx, testDB, `SELECT count(*) FROM feature_flags WHERE organization_id=$1`, tenantID.String()))
+	require.Equal(t, 14, countRows(t, ctx, testDB, `SELECT count(*) FROM feature_flags WHERE organization_id=$1`, tenantID.String()))
 }

@@ -13,8 +13,10 @@ import (
 
 	outboxdb "github.com/kaitencloud/kaiten/api/internal/infrastructure/outbox/db"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/uow"
+	"github.com/kaitencloud/kaiten/api/internal/kaiten"
 	"github.com/kaitencloud/kaiten/api/internal/modules/audittrail/subscriber"
 	customertargetingfacts "github.com/kaitencloud/kaiten/api/internal/modules/customers/targetingfacts"
+	"github.com/kaitencloud/kaiten/api/internal/modules/dashboard/getsummary"
 	deploymentzoneevents "github.com/kaitencloud/kaiten/api/internal/modules/deploymentzones/events"
 	instanceevents "github.com/kaitencloud/kaiten/api/internal/modules/instances/events"
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/entitlementnotes"
@@ -23,6 +25,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/licenses/prices"
 	"github.com/kaitencloud/kaiten/api/internal/modules/notifications/feed"
 	notificationsdb "github.com/kaitencloud/kaiten/api/internal/modules/notifications/infrastructure/db"
+	"github.com/kaitencloud/kaiten/api/internal/platform/caller"
 	"github.com/kaitencloud/kaiten/api/internal/platform/currentuser"
 	"github.com/kaitencloud/kaiten/api/internal/platform/platformidentity"
 	"github.com/kaitencloud/kaiten/api/internal/seeder"
@@ -31,6 +34,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/shared/ptr"
 	"github.com/kaitencloud/kaiten/api/pkg/apierrors"
 	"github.com/kaitencloud/kaiten/api/pkg/debezium"
+	"github.com/kaitencloud/kaiten/api/pkg/scope"
 	"github.com/kaitencloud/kaiten/api/tests"
 )
 
@@ -72,24 +76,25 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 	require.Equal(t, 3, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM deployment_zone WHERE organization_id = $1`, orgID))
 	require.Equal(t, 2, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM release WHERE organization_id = $1`, orgID))
 	require.Equal(t, 7, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM component WHERE organization_id = $1`, orgID))
-	require.Equal(t, 8, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM feature_flags WHERE organization_id = $1`, orgID))
+	require.Equal(t, 14, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM feature_flags WHERE organization_id = $1`, orgID))
 	require.Equal(t, 5, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM deployment d JOIN deployment_zone z ON z.id = d.deployment_zone_id WHERE z.organization_id = $1`, orgID))
 	// The seed writes no audit entries of its own: the trail is what the use
 	// cases publish, recorded by the event pipeline, which this test does not
-	// run. A hundred and seventy-six events is the trail a running stack ends
-	// up with: a hundred and twelve for the catalogue, fleet and flags (nine
+	// run. A hundred and eighty-seven events is the trail a running stack ends
+	// up with: a hundred and eighteen for the catalogue, fleet and flags (nine
 	// entitlements, and the two new grantable ones assigned to the six
-	// versions), thirty-four for
-	// the billing catalogue (twelve license prices; two add-ons with four
-	// prices, two grants, three compatibilities and one listing; five
-	// vouchers, each created and published), and thirty for the AI
+	// versions; fourteen flags), thirty-six for the billing catalogue (twelve
+	// license prices; two add-ons with four prices, two grants, three
+	// compatibilities and one listing; six vouchers, each created and
+	// published), three for what an instance holds on top of its License (an
+	// add-on, a redemption, an exception), and thirty for the AI
 	// model/pool/grants/rules and eighteen reports. The License matrix's notes
 	// add none: a note publishes no event, and neither does a usage snapshot,
 	// per resource or not.
 	require.Zero(t, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM audit_trail WHERE organization_id = $1`, orgID))
-	require.Equal(t, 176, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM outbox_events WHERE organization_id = $1`, orgID))
+	require.Equal(t, 187, countRows(t, ctx, testDB, `SELECT COUNT(*) FROM outbox_events WHERE organization_id = $1`, orgID))
 
-	// The billing catalogue brain's console captures show: how each version is
+	// The billing catalogue the documentation's captures show: how each version is
 	// sold and its number of prices, every family listed with Standard and
 	// Premium falling back to Starter, the two add-ons, and the vouchers,
 	// published.
@@ -132,7 +137,7 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 		ORDER BY a.slug
 	`, orgID))
 	require.Equal(t, []string{
-		"NEW-LOCATION COMPOSITE 100 ACTIVE", "PEAK-SEASON ENTITLEMENT_BOOST 25 ACTIVE", "SUMMER-FESTIVAL PRICE - ACTIVE",
+		"COURIER-PILOT ENTITLEMENT_BOOST 10 ACTIVE", "NEW-LOCATION COMPOSITE 100 ACTIVE", "PEAK-SEASON ENTITLEMENT_BOOST 25 ACTIVE", "SUMMER-FESTIVAL PRICE - ACTIVE",
 		"TRACKING-PILOT FLAG_GRANT - ACTIVE", "WELCOME20 PRICE 200 ACTIVE",
 	}, stringColumn(t, ctx, testDB, `
 		SELECT code || ' ' || voucher_type::text || ' ' || COALESCE(max_redemptions::text, '-') || ' ' || status::text
@@ -219,8 +224,9 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 
 	// The releases carry fixed slugs rather than the version plus six random
 	// characters a slugless create gets.
-	require.Equal(t, []string{"2026.7.0 r-2026-7-0", "2026.8.0 r-2026-8-0"}, stringColumn(t, ctx, testDB, `
-		SELECT version || ' ' || slug FROM release WHERE organization_id = $1 ORDER BY version
+	require.Equal(t, []string{"2026.7.0 r-2026-7-0 noted", "2026.8.0 r-2026-8-0"}, stringColumn(t, ctx, testDB, `
+		SELECT version || ' ' || slug || CASE WHEN COALESCE(release_note, '') <> '' THEN ' noted' ELSE '' END
+		FROM release WHERE organization_id = $1 ORDER BY version
 	`, orgID))
 
 	// 2026.8.0 upgrades three of July's four components and keeps Kitchen
@@ -477,10 +483,10 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 		require.Equal(t, versionSlug, rows[0].LicenseSlug, customerSlug)
 		require.Equal(t, "premium", rows[0].LicenseFamilySlug, customerSlug)
 	}
-	require.Zero(t, countRows(t, ctx, testDB, `
-		SELECT COUNT(*) FROM feature_flags
+	require.Equal(t, []string{"courier-tips"}, stringColumn(t, ctx, testDB, `
+		SELECT slug FROM feature_flags
 		WHERE organization_id = $1 AND targeting_rules::text LIKE '%license.slug%'
-	`, orgID), "the demo's rules target products, not versions")
+	`, orgID), "the demo's rules target products, not versions, but for the one the console is to point out")
 
 	// Premium v1 got to ARCHIVED the way a vendor's version does: created on
 	// sale, then withdrawn through archive-license, which recorded it.
@@ -534,6 +540,95 @@ func TestDemoProfileSeedsTheSushiShopBaseline(t *testing.T) {
 		SELECT slug || ' ' || (metadata - 'environment')::text FROM instance
 		WHERE organization_id = $1 AND metadata - 'environment' <> '{}'::jsonb
 		ORDER BY slug
+	`, orgID))
+
+	// What the console's pages read beside the catalogue: where each instance
+	// stands in its License term, in days, and commercially, as the seed left
+	// it. The expired term did not stop the instance being created or its usage
+	// written, and the console looks no further ahead than 180 days.
+	require.Equal(t, []string{
+		"demo-restaurant-prod HEALTHY Onboarding later",
+		"kappa-kyoto-prod HEALTHY AT_RISK -5",
+		"ninja-osaka-delivery DEGRADED TRIAL 120",
+		"ninja-osaka-prod HEALTHY ACTIVE later",
+		"sakura-tokyo-demo MAINTENANCE - 30",
+		"sakura-tokyo-prod HEALTHY ACTIVE later",
+	}, stringColumn(t, ctx, testDB, `
+		SELECT slug || ' ' || status::text || ' ' || COALESCE(lifecycle_stage, '-') || ' ' ||
+		       CASE WHEN end_license_date > (now() AT TIME ZONE 'UTC') + interval '180 days' THEN 'later'
+		            ELSE round(extract(epoch FROM end_license_date - (now() AT TIME ZONE 'UTC')) / 86400)::text END
+		FROM instance WHERE organization_id = $1 ORDER BY slug
+	`, orgID))
+	require.Equal(t, []string{
+		"demo-restaurant.example billing@demo-restaurant.example", "kappa-kyoto.example accounts@kappa-kyoto.example",
+		"ninja-osaka.example admin@ninja-osaka.example", "sakura-tokyo.example finance@sakura-tokyo.example",
+	}, stringColumn(t, ctx, testDB, `
+		SELECT domain || ' ' || billing_email FROM customer WHERE organization_id = $1 ORDER BY slug
+	`, orgID))
+
+	// What instances hold on top of their License, and what it makes of their
+	// limits: Ninja Osaka's pilot has Standard's five drivers, a pack of five
+	// and the voucher's two, and five dishes more than Standard's ten. Every
+	// other instance is entitled to what its License grants, which the
+	// documentation's examples count on.
+	require.Equal(t, []string{"extra-delivery-drivers ninja-osaka-delivery 1"}, stringColumn(t, ctx, testDB, `
+		SELECT a.slug || ' ' || i.slug || ' ' || ia.quantity
+		FROM instance_addon ia JOIN addon a ON a.id = ia.addon_id JOIN instance i ON i.id = ia.instance_id
+		WHERE ia.organization_id = $1 AND ia.removed_at IS NULL
+	`, orgID))
+	require.Equal(t, []string{"COURIER-PILOT ninja-osaka-delivery ACTIVE"}, stringColumn(t, ctx, testDB, `
+		SELECT v.code || ' ' || i.slug || ' ' || iv.status::text
+		FROM instance_voucher iv JOIN voucher v ON v.id = iv.voucher_id JOIN instance i ON i.id = iv.instance_id
+		WHERE iv.organization_id = $1 ORDER BY v.code
+	`, orgID))
+	require.Equal(t, []string{
+		"ninja-osaka-delivery delivery-drivers 12", "ninja-osaka-delivery menu-items 15",
+	}, stringColumn(t, ctx, testDB, `
+		SELECT i.slug || ' ' || iee.entitlement_slug || ' ' || (iee.value->>'value')
+		FROM instance_effective_entitlement iee JOIN instance i ON i.id = iee.instance_id
+		WHERE iee.organization_id = $1 AND iee.entitlement_type = 'NUMBER'
+		  AND iee.value->>'value' <> iee.license_value->>'value'
+		ORDER BY i.slug, iee.entitlement_slug
+	`, orgID))
+
+	// The monthly counters the examples quote are the dataset's figures whatever
+	// the day of the month. The one that follows the day is short of its limit.
+	require.Equal(t, []string{
+		"demo-restaurant-prod monthly-orders 41", "demo-restaurant-prod monthly-reservations 96",
+		"kappa-kyoto-prod monthly-orders 412", "kappa-kyoto-prod monthly-reservations 654",
+		"ninja-osaka-delivery monthly-orders 26", "ninja-osaka-delivery monthly-reservations under 300",
+		"ninja-osaka-prod monthly-orders 18", "ninja-osaka-prod monthly-reservations 46",
+		"sakura-tokyo-demo monthly-orders 7", "sakura-tokyo-demo monthly-reservations 12",
+		"sakura-tokyo-prod monthly-orders 730", "sakura-tokyo-prod monthly-reservations 1180",
+	}, stringColumn(t, ctx, testDB, `
+		SELECT i.slug || ' ' || e.slug || ' ' ||
+		       CASE WHEN i.slug = 'ninja-osaka-delivery' AND e.slug = 'monthly-reservations' AND (eu.value->>'value')::numeric BETWEEN 1 AND 299
+		            THEN 'under 300' ELSE eu.value->>'value' END
+		FROM entitlement_usage eu
+		       JOIN instance i ON i.id = eu.instance_id
+		       JOIN entitlement e ON e.id = eu.entitlement_id
+		WHERE eu.organization_id = $1 AND e.slug IN ('monthly-orders', 'monthly-reservations')
+		ORDER BY i.slug, e.slug
+	`, orgID))
+
+	// The dashboard's own reading of all of it.
+	summary := dashboardSummary(t, ctx, testDB, orgUUID)
+	standings := map[string]string{}
+	for _, instance := range summary.UsageReports.ByInstance {
+		standings[instance.InstanceSlug] = instance.Standing
+	}
+	require.Equal(t, map[string]string{
+		"sakura-tokyo-prod": "watch", "sakura-tokyo-demo": "atLimit", "ninja-osaka-prod": "atLimit",
+		"ninja-osaka-delivery": "healthy", "demo-restaurant-prod": "healthy", "kappa-kyoto-prod": "watch",
+	}, standings)
+
+	// Four administrators and a Viewer.
+	require.Equal(t, []string{
+		"user_april viewer", "user_donnie administrator", "user_leo administrator", "user_raph administrator", "user_splinter administrator",
+	}, stringColumn(t, ctx, testDB, `
+		SELECT u.external_id || ' ' || array_to_string(a.roles, ',')
+		FROM user_organization_authorization a JOIN "user" u ON u.id = a.user_id
+		WHERE a.organization_id = $1 ORDER BY u.external_id
 	`, orgID))
 
 	// Locally the owner the seed resolves is Splinter, the dataset's primary
@@ -780,6 +875,17 @@ func recordAuditTrail(t *testing.T, ctx context.Context, testDB *tests.TestDatab
 			OccurredAt:     event.OccurredAt.Time,
 		}), "recording %s", event.EventName)
 	}
+}
+
+// dashboardSummary is what the console's home reads for orgID, over 30 days.
+func dashboardSummary(t *testing.T, ctx context.Context, testDB *tests.TestDatabase, orgID uuid.UUID) *getsummary.DashboardSummary {
+	t.Helper()
+
+	app, err := kaiten.New(kaiten.Options{DB: testDB.DbPool, UserProvider: &currentuser.StaticUserProvider{OrganizationID: orgID}})
+	require.NoError(t, err)
+	summary, err := app.Dashboard().GetSummary(ctx, caller.Static(uuid.Nil, orgID, scope.AllScopes()), getsummary.Range30Days)
+	require.NoError(t, err)
+	return summary
 }
 
 // resolveFamily returns the version the family slugged familySlug resolves to,

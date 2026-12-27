@@ -97,9 +97,9 @@ func TestEntitlementsArePresentedToCustomers(t *testing.T) {
 // reads as zero. monthly-orders was the first case: its rows were dated to the
 // month, from a slug kept beside the definitions, while the entitlement was
 // created without a reset period. The row's window now comes from the
-// definition (usagePeriodStart), so this checks that derivation on every row
-// the dataset reports, and that each definition is one create-entitlement
-// accepts -- the database refuses the rest, but only once a seed runs.
+// definition, so this checks that it resolves for every row the dataset
+// reports, and that each definition is one create-entitlement accepts -- the
+// database refuses the rest, but only once a seed runs.
 func TestUsageRowsFollowTheirEntitlementsResetPeriod(t *testing.T) {
 	for _, ent := range entitlements {
 		// The check create-entitlement runs, on the anchor as written: the
@@ -110,8 +110,8 @@ func TestUsageRowsFollowTheirEntitlementsResetPeriod(t *testing.T) {
 			"entitlement %q", ent.Slug)
 	}
 
-	// The seed runs at any time; the dataset's own "today" will do. Instances
-	// start their license when they are seeded, so that is their start too.
+	// The seed runs at any time; the dataset's own "today" will do. No
+	// entitlement counts from the License's start, so any start will do too.
 	now := datasetReferenceDate
 	periodic := 0
 	for _, cust := range customers {
@@ -387,22 +387,25 @@ var (
 // fact that survives a new version (F1). __kaiten.license.slug names one
 // version, so a rule reading it for a product stops matching once the product
 // is revised: these rules matched nothing while the facts had no family.
-// Every rule also lints against this dataset's entitlements, and names only
-// families the catalogue has.
+// Every rule also lints against this dataset's catalogue, and names only
+// families it has. One flag names a version on purpose, for the console to
+// point out, and it is the only one.
 func TestFlagRulesTargetProductsByFamily(t *testing.T) {
-	known := knownEntitlements()
+	known := targetingCatalogue()
 	families := make(map[string]struct{}, len(licenses))
 	for _, lic := range licenses {
 		families[lic.Slug] = struct{}{}
 	}
 
 	named := 0
-	for _, flag := range featureFlags {
+	var naming []string
+	for _, flag := range allFeatureFlags(datasetReferenceDate) {
 		for _, targeting := range flag.Targetings {
 			rule := targeting.GetRule().Value
-			require.NoErrorf(t, featureflag.LintTargetingRule(rule, featureflag.TargetingCatalogue{Entitlements: known}), "flag %q: %s", flag.Slug, rule)
-			require.NotContainsf(t, rule, "__kaiten.license.slug",
-				"flag %q targets one license version; target the product with __kaiten.license.familySlug", flag.Slug)
+			require.NoErrorf(t, featureflag.LintTargetingRule(rule, known), "flag %q: %s", flag.Slug, rule)
+			if strings.Contains(rule, "__kaiten.license.slug") {
+				naming = append(naming, flag.Slug)
+			}
 
 			var slugs []string
 			for _, match := range familySlugEquals.FindAllStringSubmatch(rule, -1) {
@@ -420,6 +423,8 @@ func TestFlagRulesTargetProductsByFamily(t *testing.T) {
 		}
 	}
 	require.Positive(t, named, "no demo rule targets a license family")
+	require.Equal(t, []string{versionRuleFlagSlug}, naming,
+		"the flags that target one license version; the others target the product with __kaiten.license.familySlug")
 }
 
 // TestLicenseSlugsAreFixedAndDistinct pins the catalogue's addresses: the same
@@ -796,10 +801,9 @@ func numberGrant(t *testing.T, grant entitlementGrant) (float64, int32) {
 	return limit, *grant.LimitCapExceededOveragePercent
 }
 
-// The billing tests below pin the catalogue to the one brain's console captures
-// show (screenshots/specs/screenshots.billing.ts), so the seeder, the captures
-// and the docs tell one story: a change here that the captures do not make is
-// a test to change on purpose.
+// The billing tests below pin the catalogue that the documentation and its
+// captures show, so that the three tell one story: a change here that they do
+// not make is a test to change on purpose.
 
 // versionSlug is the slug of version vi of lic: the family's own for the
 // first, {slug}-v{n} after.
@@ -965,7 +969,8 @@ func TestAddonsFollowTheCaptures(t *testing.T) {
 	}, got)
 }
 
-// TestVouchersFollowTheCaptures pins the five vouchers the seed publishes:
+// TestVouchersFollowTheCaptures pins the vouchers the seed publishes, the
+// captures' five and the one an instance redeems:
 // type, code, duration, bounds, discount, grants and flag grants, and the
 // license versions they apply to. What they name must be in the dataset: the
 // versions, the entitlements a grant changes, and a flag with its variant.
@@ -1023,6 +1028,7 @@ func TestVouchersFollowTheCaptures(t *testing.T) {
 		"TRACKING-PILOT FLAG_GRANT REPEATING x2 delivery-tracking-enabled=on for starter",
 		"NEW-LOCATION COMPOSITE REPEATING x3 max 100 10 PERCENTAGE on LICENSE_BASE ADD 2 delivery-drivers for standard,standard-v2",
 		"SUMMER-FESTIVAL PRICE ONE_TIME expires 2026-08-31T23:59:59Z 1000 FIXED_AMOUNT EUR on LICENSE_BASE",
+		"COURIER-PILOT ENTITLEMENT_BOOST REPEATING x3 max 10 ADD 2 delivery-drivers for standard-v2",
 	}, got)
 }
 
@@ -1042,13 +1048,29 @@ func knownEntitlements() []featureflag.KnownEntitlement {
 	return known
 }
 
+// targetingCatalogue is what a targeting rule may name in this dataset: its
+// entitlements, license families, license versions and deployment zones.
+func targetingCatalogue() featureflag.TargetingCatalogue {
+	catalogue := featureflag.TargetingCatalogue{Entitlements: knownEntitlements()}
+	for _, lic := range licenses {
+		catalogue.Plans = append(catalogue.Plans, featureflag.TargetingKnownValue{Value: lic.Slug})
+		for vi := range lic.Versions {
+			catalogue.Licenses = append(catalogue.Licenses, featureflag.TargetingKnownValue{Value: versionSlug(lic, vi)})
+		}
+	}
+	for _, zone := range deploymentZones {
+		catalogue.DeploymentZones = append(catalogue.DeploymentZones, featureflag.TargetingKnownValue{Value: zone.Key})
+	}
+	return catalogue
+}
+
 // TestFlagsPassTheCreateValidation runs every seeded flag through the
 // validation create-feature-flag applies: variants, default, metadata and
-// each targeting rule against the dataset's entitlements.
+// each targeting rule against the dataset's catalogue.
 func TestFlagsPassTheCreateValidation(t *testing.T) {
-	known := knownEntitlements()
-	for i := range featureFlags {
-		require.NoErrorf(t, flagvalidator.NewValidator().ValidateFlagInOrganization(&featureFlags[i], featureflag.TargetingCatalogue{Entitlements: known}), "flag %q", featureFlags[i].Slug)
+	known := targetingCatalogue()
+	for _, flag := range allFeatureFlags(datasetReferenceDate) {
+		require.NoErrorf(t, flagvalidator.NewValidator().ValidateFlagInOrganization(&flag, known), "flag %q", flag.Slug)
 	}
 }
 

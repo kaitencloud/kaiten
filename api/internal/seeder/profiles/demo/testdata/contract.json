@@ -1,0 +1,546 @@
+{
+  "flags": [
+    {
+      "slug": "delivery-tracking-enabled",
+      "type": "boolean",
+      "enabled": true,
+      "metadata": null,
+      "variants": [
+        {
+          "name": "on",
+          "description": "Delivery tracking is visible",
+          "value": true
+        },
+        {
+          "name": "off",
+          "description": "Delivery tracking is hidden",
+          "value": false
+        }
+      ],
+      "targetings": [
+        {
+          "type": "basic",
+          "name": "Delivery tracking entitlement granted",
+          "variant": "on",
+          "rule": "__kaiten.entitlements['delivery-tracking'] == true"
+        }
+      ],
+      "default": {
+        "type": "basic",
+        "value": "off"
+      }
+    },
+    {
+      "slug": "analytics-dashboard-enabled",
+      "type": "boolean",
+      "enabled": true,
+      "metadata": null,
+      "variants": [
+        {
+          "name": "on",
+          "description": "Analytics dashboard is visible",
+          "value": true
+        },
+        {
+          "name": "off",
+          "description": "Analytics dashboard is hidden",
+          "value": false
+        }
+      ],
+      "targetings": [
+        {
+          "type": "basic",
+          "name": "Sakura Tokyo, high order volume",
+          "variant": "on",
+          "rule": "__kaiten.customer.slug == 'sakura-tokyo' \u0026\u0026 orderCount \u003e 10"
+        }
+      ],
+      "default": {
+        "type": "basic",
+        "value": "off"
+      }
+    },
+    {
+      "slug": "new-ordering-flow",
+      "type": "boolean",
+      "enabled": true,
+      "metadata": null,
+      "variants": [
+        {
+          "name": "on",
+          "description": "Redesigned ordering flow",
+          "value": true
+        },
+        {
+          "name": "off",
+          "description": "Legacy ordering flow",
+          "value": false
+        }
+      ],
+      "targetings": [
+        {
+          "type": "basic",
+          "name": "Demo Restaurant",
+          "variant": "on",
+          "rule": "__kaiten.customer.slug == 'demo-restaurant'"
+        }
+      ],
+      "default": {
+        "type": "basic",
+        "value": "off"
+      }
+    },
+    {
+      "slug": "random-discount",
+      "type": "boolean",
+      "enabled": true,
+      "metadata": null,
+      "variants": [
+        {
+          "name": "on",
+          "description": "Surprise discount applied",
+          "value": true
+        },
+        {
+          "name": "off",
+          "description": "No surprise discount",
+          "value": false
+        }
+      ],
+      "targetings": [
+        {
+          "type": "rollout_percentage",
+          "name": "50/50 rollout",
+          "rule": "true",
+          "distribution": {
+            "off": 50,
+            "on": 50
+          }
+        }
+      ],
+      "default": {
+        "type": "basic",
+        "value": "off"
+      }
+    },
+    {
+      "slug": "promo-banner",
+      "type": "object",
+      "enabled": true,
+      "metadata": null,
+      "variants": [
+        {
+          "name": "control",
+          "description": "Default welcome banner",
+          "value": {
+            "bannerColor": "#070708",
+            "bannerText": "Welcome to Kaiten Sushi"
+          }
+        },
+        {
+          "name": "salmon-week",
+          "description": "Salmon week promotional banner",
+          "value": {
+            "bannerColor": "#C91D21",
+            "bannerText": "Fresh salmon week — new arrivals daily"
+          }
+        }
+      ],
+      "targetings": [
+        {
+          "type": "basic",
+          "name": "Standard or Premium license",
+          "variant": "salmon-week",
+          "rule": "__kaiten.license.familySlug in ['standard', 'premium']"
+        }
+      ],
+      "default": {
+        "type": "basic",
+        "value": "control"
+      }
+    },
+    {
+      "slug": "discount-campaign",
+      "type": "object",
+      "enabled": true,
+      "metadata": null,
+      "variants": [
+        {
+          "name": "none",
+          "description": "No active campaign",
+          "value": {
+            "endsAt": null,
+            "label": "",
+            "percentage": 0
+          }
+        },
+        {
+          "name": "autumn-10",
+          "description": "Autumn 10% discount",
+          "value": {
+            "endsAt": "2026-10-31T23:59:59Z",
+            "label": "Autumn special",
+            "percentage": 10
+          }
+        }
+      ],
+      "targetings": [
+        {
+          "type": "basic",
+          "name": "Premium license",
+          "variant": "autumn-10",
+          "rule": "__kaiten.license.familySlug == 'premium'"
+        }
+      ],
+      "default": {
+        "type": "basic",
+        "value": "none"
+      }
+    },
+    {
+      "slug": "loyalty-offer",
+      "type": "object",
+      "enabled": true,
+      "metadata": null,
+      "variants": [
+        {
+          "name": "none",
+          "description": "No loyalty reward yet",
+          "value": {
+            "reward": null,
+            "threshold": null
+          }
+        },
+        {
+          "name": "free-maki",
+          "description": "Free maki roll after 10 orders",
+          "value": {
+            "reward": "free-maki-roll",
+            "threshold": 10
+          }
+        }
+      ],
+      "targetings": [
+        {
+          "type": "basic",
+          "name": "10+ orders",
+          "variant": "free-maki",
+          "rule": "orderCount \u003e= 10"
+        }
+      ],
+      "default": {
+        "type": "basic",
+        "value": "none"
+      }
+    },
+    {
+      "slug": "order-forecast",
+      "type": "boolean",
+      "enabled": true,
+      "metadata": {
+        "stage": "public_beta"
+      },
+      "variants": [
+        {
+          "name": "on",
+          "description": "Order forecast is visible",
+          "value": true
+        },
+        {
+          "name": "off",
+          "description": "Order forecast is hidden",
+          "value": false
+        }
+      ],
+      "targetings": [
+        {
+          "type": "basic",
+          "name": "Opted out",
+          "variant": "off",
+          "rule": "has(__kaiten.instance) \u0026\u0026 has(__kaiten.instance.metadata.betaOptOut) \u0026\u0026 'order-forecast' in __kaiten.instance.metadata.betaOptOut"
+        },
+        {
+          "type": "basic",
+          "name": "Invited",
+          "variant": "on",
+          "rule": "has(__kaiten.instance) \u0026\u0026 has(__kaiten.instance.metadata.betaAccess) \u0026\u0026 'order-forecast' in __kaiten.instance.metadata.betaAccess"
+        },
+        {
+          "type": "basic",
+          "name": "Opted in",
+          "variant": "on",
+          "rule": "has(__kaiten.instance) \u0026\u0026 has(__kaiten.instance.metadata.betaOptIn) \u0026\u0026 'order-forecast' in __kaiten.instance.metadata.betaOptIn"
+        }
+      ],
+      "default": {
+        "type": "basic",
+        "value": "off"
+      }
+    }
+  ],
+  "instances": {
+    "demo-restaurant-prod": {
+      "customer": "demo-restaurant",
+      "license": "standard",
+      "zone": "shared-eu",
+      "created": "by the seed",
+      "oldestOfCustomer": true,
+      "metadata": {
+        "betaAccess": [
+          "order-forecast"
+        ],
+        "betaOptOut": [
+          "order-forecast"
+        ],
+        "environment": "demo"
+      },
+      "entitlements": {
+        "delivery-drivers": [
+          "2 of 5 +10% in 2 reports"
+        ],
+        "delivery-tracking": [
+          "false"
+        ],
+        "locations": [
+          "2 of 3 +10% in 2 reports"
+        ],
+        "menu-items": [
+          "6 of 10 +10% in 3 reports"
+        ],
+        "monthly-orders": [
+          "41 of 100 +10% in 41 reports"
+        ],
+        "monthly-reservations": [
+          "96 of 300 +10% in 8 reports"
+        ],
+        "support-tier": [
+          "{\"channels\":[\"email\"],\"response_sla_hours\":48,\"tier\":\"standard\"}"
+        ],
+        "tables-per-location": [
+          "downtown: 38 of 40 +10% in 5 reports",
+          "riverside: 22 of 40 +10% in 3 reports"
+        ]
+      }
+    },
+    "kappa-kyoto-prod": {
+      "customer": "kappa-kyoto",
+      "license": "premium",
+      "zone": "shared-apac",
+      "created": "2847h0m0s before",
+      "oldestOfCustomer": true,
+      "metadata": {
+        "environment": "production"
+      },
+      "entitlements": {
+        "delivery-drivers": [
+          "5 of 5 +20% in 5 reports"
+        ],
+        "delivery-tracking": [
+          "true"
+        ],
+        "locations": [
+          "2 of unlimited in 2 reports"
+        ],
+        "menu-items": [
+          "31 of 50 +20% in 9 reports"
+        ],
+        "monthly-orders": [
+          "412 of 1000 +20% in 412 reports"
+        ],
+        "monthly-reservations": [
+          "654 of 3000 +20% in 8 reports"
+        ],
+        "support-tier": [
+          "{\"channels\":[\"email\",\"slack\"],\"response_sla_hours\":4,\"tier\":\"priority\"}"
+        ],
+        "tables-per-location": [
+          "gion: 56 of 120 +20% in 4 reports",
+          "arashiyama: 24 of 120 +20% in 2 reports"
+        ]
+      }
+    },
+    "ninja-osaka-delivery": {
+      "customer": "ninja-osaka",
+      "license": "standard-v2",
+      "zone": "shared-apac",
+      "created": "494h0m0s before",
+      "oldestOfCustomer": false,
+      "metadata": {
+        "environment": "staging"
+      },
+      "entitlements": {
+        "delivery-drivers": [
+          "3 of 5 +10% in 3 reports"
+        ],
+        "delivery-tracking": [
+          "true"
+        ],
+        "locations": [
+          "1 of 3 +10% in 1 reports"
+        ],
+        "menu-items": [
+          "4 of 10 +10% in 4 reports"
+        ],
+        "monthly-orders": [
+          "26 of 100 +10% in 26 reports"
+        ],
+        "monthly-reservations": [
+          "34 of 300 +10% in 8 reports"
+        ],
+        "support-tier": [
+          "{\"channels\":[\"email\"],\"response_sla_hours\":48,\"tier\":\"standard\"}"
+        ],
+        "tables-per-location": [
+          "umeda: 18 of 40 +10% in 2 reports"
+        ]
+      }
+    },
+    "ninja-osaka-prod": {
+      "customer": "ninja-osaka",
+      "license": "starter",
+      "zone": "shared-apac",
+      "created": "1622h50m0s before",
+      "oldestOfCustomer": true,
+      "metadata": {
+        "betaOptIn": [
+          "order-forecast"
+        ],
+        "environment": "production"
+      },
+      "entitlements": {
+        "delivery-drivers": [
+          "1 of 2 +0% in 1 reports"
+        ],
+        "delivery-tracking": [
+          "false"
+        ],
+        "locations": [
+          "1 of 1 +0% in 1 reports"
+        ],
+        "menu-items": [
+          "5 of 5 +0% in 4 reports"
+        ],
+        "monthly-orders": [
+          "18 of 20 +0% in 18 reports"
+        ],
+        "monthly-reservations": [
+          "46 of 50 +0% in 8 reports"
+        ],
+        "support-tier": [
+          "{\"channels\":[\"community-forum\"],\"response_sla_hours\":null,\"tier\":\"community\"}"
+        ],
+        "tables-per-location": [
+          "namba: 14 of 15 +0% in 3 reports"
+        ]
+      }
+    },
+    "sakura-tokyo-demo": {
+      "customer": "sakura-tokyo",
+      "license": "starter",
+      "zone": "shared-apac",
+      "created": "1622h40m0s before",
+      "oldestOfCustomer": false,
+      "metadata": {
+        "environment": "demo"
+      },
+      "entitlements": {
+        "delivery-drivers": [
+          "1 of 2 +0% in 1 reports"
+        ],
+        "delivery-tracking": [
+          "false"
+        ],
+        "locations": [
+          "1 of 1 +0% in 1 reports"
+        ],
+        "menu-items": [
+          "3 of 5 +0% in 3 reports"
+        ],
+        "monthly-orders": [
+          "7 of 20 +0% in 7 reports"
+        ],
+        "monthly-reservations": [
+          "12 of 50 +0% in 4 reports"
+        ],
+        "support-tier": [
+          "{\"channels\":[\"community-forum\"],\"response_sla_hours\":null,\"tier\":\"community\"}"
+        ],
+        "tables-per-location": [
+          "shibuya: 8 of 15 +0% in 2 reports"
+        ]
+      }
+    },
+    "sakura-tokyo-prod": {
+      "customer": "sakura-tokyo",
+      "license": "premium-v2",
+      "zone": "sakura-dedicated",
+      "created": "1623h0m0s before",
+      "oldestOfCustomer": true,
+      "metadata": {
+        "betaAccess": [
+          "order-forecast"
+        ],
+        "environment": "production"
+      },
+      "entitlements": {
+        "delivery-drivers": [
+          "8 of 10 +20% in 5 reports"
+        ],
+        "delivery-tracking": [
+          "true"
+        ],
+        "locations": [
+          "3 of unlimited in 3 reports"
+        ],
+        "menu-items": [
+          "42 of 50 +20% in 12 reports"
+        ],
+        "monthly-orders": [
+          "730 of 1000 +20% in 730 reports"
+        ],
+        "monthly-reservations": [
+          "1180 of 3000 +20% in 8 reports"
+        ],
+        "support-tier": [
+          "{\"channels\":[\"email\",\"slack\"],\"response_sla_hours\":4,\"tier\":\"priority\"}"
+        ],
+        "tables-per-location": [
+          "shibuya: 120 of 120 +20% in 6 reports",
+          "ginza: 46 of 120 +20% in 4 reports",
+          "shinjuku: 32 of 120 +20% in 3 reports"
+        ]
+      }
+    }
+  },
+  "zones": {
+    "sakura-dedicated": [
+      "2026.7.0, 1480h0m0s before"
+    ],
+    "shared-apac": [
+      "2026.7.0, 1550h30m0s before",
+      "2026.8.0, 615h0m0s before"
+    ],
+    "shared-eu": [
+      "2026.7.0, 1551h0m0s before",
+      "2026.8.0, 639h0m0s before"
+    ]
+  },
+  "releases": {
+    "r-2026-7-0": [
+      "2026.7.0",
+      "July platform release.",
+      "api-2026-7-0",
+      "web-app-2026-7-0",
+      "kitchen-display-1-2-0",
+      "delivery-service-0-9-0"
+    ],
+    "r-2026-8-0": [
+      "2026.8.0",
+      "Introduces real-time delivery tracking.",
+      "kitchen-display-1-2-0",
+      "api-2026-8-0",
+      "web-app-2026-8-0",
+      "delivery-service-1-0-0"
+    ]
+  }
+}

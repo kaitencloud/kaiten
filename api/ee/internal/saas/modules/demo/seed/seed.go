@@ -8,26 +8,35 @@
 // internal/seeder/profiles/demo seeds directly against its database. The two
 // intentionally do not share code: each is free to grow fixtures the other
 // has no use for (stress-test volume in the OSS profile, SaaS-only entities
-// here) without either having to stay generic enough to serve both. What
-// both create is the same, value for value: data.go transcribes the OSS
-// profile's data.go, and this file follows its order of steps. What still
-// differs is what the public API cannot do, by design:
+// here) without either having to stay generic enough to serve both. data.go
+// transcribes the OSS profile's data.go as it stood in Kaiten 26.12.4, and this
+// file follows its order of steps.
+//
+// The OSS profile has since grown data this seed does not have, for the console
+// pages of 26.12: a warning threshold on delivery drivers, License terms that
+// start when the instance was created and end at different dates, customers'
+// domains and billing e-mails, lifecycle stages, Ninja Osaka's pilot degraded
+// and holding an add-on, a redeemed voucher and an exception, its monthly
+// reservations following the day of the month (34 of 300 here), a sixth
+// voucher, six more flags, three of them dated rollouts, and a release note.
+// That difference is known: do not add it here, the two are to become one
+// dataset.
+//
+// Of what both create, what differs is what the public API cannot do, by
+// design:
 //   - Nothing is backdated. The OSS profile dates its instances and its
 //     deployment journal to the dataset's July and August 2026 history; here
 //     everything is created when the seed runs, in the same order, so the
 //     same instances come first.
-//   - The audit trail is the real one. The OSS profile's seeder never runs
-//     the CDC consumer, so it writes a short, hand-written audit story into
-//     the table itself, including flag evaluations attached to instances: a
-//     shape live entries do not have, since kaiten records an evaluation for
-//     the organization, without an instance. This seed evaluates no flag, so
-//     its trail has no evaluation entry: it is what kaiten records for this
-//     seed's calls, attributed to Ops Team.
+//   - Usage is reported, one call per report, so each report is an audit
+//     entry and a row of the usage journal. The OSS profile writes each
+//     counter once, as a snapshot, which publishes no event. Neither seed
+//     writes an audit entry of its own: both trails are what kaiten records
+//     for the seed's calls, attributed to Ops Team.
 //   - The OSS organization's five local dev identities are not seeded: the
 //     members of a hosted organization are its real users.
 //   - InstanceInput has no status field at create time; Instances.UpdateStatus
-//     is used as a follow-up call instead, and there is no equivalent for
-//     lifecycle_stage (not set for any sushi-shop instance, same as OSS).
+//     is used as a follow-up call instead. No lifecycle stage is set.
 //   - ServiceAccounts have no delete endpoint (MetadataFields.Archive exists
 //     and is used by Reset) -- Reset leaves the seeded "Ops Team" and "SDK"
 //     service accounts and their tokens behind, and the next Seed takes both
