@@ -267,6 +267,7 @@ Run from `app/`.
   - `feature-flags.evaluation.spec.ts`: Try it and the recorded sample.
   - `feature-flags.errors.spec.ts`: a server error on creation.
   - The drivers are `app/e2e/app/_support/drivers/feature-flag-*.driver.ts` and `feature-flags-list.driver.ts`. The accessibility and mobile specs also open the list.
+  - `app/e2e/app/accessibility/accessibility.spec.ts` also runs the WCAG checks on the page of a flag without a description, in both themes.
 
 ## Public API
 
