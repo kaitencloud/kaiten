@@ -371,13 +371,13 @@ The overlap alert of the exception dialog (`exceptions/new`) links to the revoke
 
 #### A dialog that shows what was done
 
-Some dialogs do not leave at their write: they show what was done (a subscription started, a subscription canceled, a voucher redeemed, a publishable key created) and wait for the person. Their Close or Done button, Escape, the cross and a press outside are `leave`.
+Some dialogs do not leave at their write: they show what was done (a subscription started, a subscription canceled, a voucher redeemed, a publishable key created) and wait for the person. Their Close or Done button, Escape, the cross and a press outside are `leave`. The publishable key dialog asks first while its key is being issued or was not copied, Back included, through `useDirtyGuard` (`@/hooks/use-dirty-guard`); its Done button does not ask.
 
 A link in that view is the person leaving a dialog that is done with. When it leads elsewhere, it takes the place of the dialog's entry, so that Back from where it leads returns to where the dialog was opened from and not to the form of a write that is done: the invoice links of the started and of the canceled subscription are the router's own `<Link replace>`, with no click handler of ours, so that a click with ctrl, cmd or shift held still opens a tab and leaves the dialog alone. A link of such a view to the page beneath is a close: it keeps its `href`, and its click handler calls `event.preventDefault()` and `leave` for a plain left click only (`event.button === 0`, and none of `metaKey`, `ctrlKey`, `shiftKey` and `altKey` held), leaving any other click to the browser. A link shown before any write stays a plain link.
 
 #### Two panels that do not follow it
 
-- The pricing panel of `/ai/pricing` (`?cell=`) is not modal. Each cell adds an entry, and the panel holds the router's only blocker (`useDirtyGuard`), which a close that goes back would have to pass through.
+- The pricing panel of `/ai/pricing` (`?cell=`) is not modal. Each cell adds an entry, and the panel holds a blocker of the router (`useDirtyGuard`), which a close that goes back would have to pass through.
 - The checkout sessions panel (`?session=`) goes back by its own hook, `usePanelOpenedHere` (`routes/customers/checkout-sessions.tsx`): a panel opened from the list goes back one entry, and one that came with the address replaces its own.
 
 #### Testing a dialog's leaving

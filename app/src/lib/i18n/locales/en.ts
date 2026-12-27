@@ -4971,6 +4971,15 @@ export default {
           title: 'New publishable key',
           description: 'The key is shown once, when you create it.',
           submit: 'Create key',
+          Issuing: {
+            Leave: {
+              title: 'Leave while the key is being created?',
+              description:
+                'The key is still being created. If you leave now, it may be created without being shown to you, and it cannot be shown again: you would have to revoke it and create a new one.',
+              stay: 'Wait for the key',
+              leave: 'Leave anyway',
+            },
+          },
           Created: {
             title: 'Publishable key created',
             description: 'Copy the key now and put it in your web page.',

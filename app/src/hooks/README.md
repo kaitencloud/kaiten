@@ -31,8 +31,9 @@ confirms, any other navigation is stopped by the router's blocker, and closing
 or reloading the tab asks the browser's own question. The owner says when there
 are changes (`setDirty`), draws the question while `asking` is true, and says
 which navigations drop them (`drops`; `leavesPage` by default): the AI rate
-card's rule form (`dropsRuleForm`) and the licence matrix's buffer
-(`leavesLicenseMatrix`) use it.
+card's rule form (`dropsRuleForm`), the licence matrix's buffer
+(`leavesLicenseMatrix`) and the publishable key dialog, while the key it issues
+can still be lost, use it.
 
 `use-route-dialog.ts` is how a dialog that has its own address is left, so that the back
 button never opens a dialog that is done with: back to where it was opened from, or, when

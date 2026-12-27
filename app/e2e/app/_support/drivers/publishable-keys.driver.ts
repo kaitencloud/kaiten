@@ -175,6 +175,13 @@ export class PublishableKeysDriver {
     });
   }
 
+  /** The question asked before the dialog is left while the request for the key is on its way. */
+  issuingQuestion(): Locator {
+    return this.page.getByRole('alertdialog', {
+      name: 'Leave while the key is being created?',
+    });
+  }
+
   // --- Changing and revoking a key ---------------------------------------------------
 
   editLink(label: string): Locator {

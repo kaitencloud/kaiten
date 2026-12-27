@@ -33,6 +33,11 @@ const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 
 vi.mock('@/lib/auth-token', () => ({ getAuthToken }));
 vi.mock('sonner', () => ({ toast }));
+// The dialog is drawn here with no router to block: the browser's Back is played end to end.
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  useBlocker: () => ({ status: 'idle' }),
+}));
 
 useBillingTexts();
 
@@ -221,6 +226,30 @@ describe('issuing a publishable key', () => {
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     });
 
+    it('closes the question when the copy it was asked during ends', async () => {
+      const user = userEvent.setup();
+      await issueKey(user);
+      // The clipboard answers once the question is open.
+      let written = () => {};
+      vi.spyOn(navigator.clipboard, 'writeText').mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          written = resolve;
+        }),
+      );
+      await user.click(screen.getByRole('button', { name: 'Copy the key' }));
+      await user.keyboard('{Escape}');
+      await screen.findByRole('alertdialog');
+
+      act(written);
+
+      await waitFor(() =>
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),
+      );
+      expect(onClose).not.toHaveBeenCalled();
+      await user.keyboard('{Escape}');
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
     it('lets the Done button close a key that was not copied without asking', async () => {
       const user = userEvent.setup();
       await issueKey(user);
@@ -229,6 +258,182 @@ describe('issuing a publishable key', () => {
 
       expect(onClose).toHaveBeenCalledTimes(1);
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('leaving the dialog while the key is being issued', () => {
+    /** Sends the issue of a key, which the API answers once the test says how. */
+    const sendIssue = async (user: ReturnType<typeof userEvent.setup>) => {
+      let answer: (response: 'issued' | 'refused') => void = () => {};
+      const answered = new Promise<'issued' | 'refused'>((resolve) => {
+        answer = resolve;
+      });
+      server.use(
+        handleCreatePublishableKey(async () =>
+          (await answered) === 'refused'
+            ? refusal(503, { detail: 'the service is unavailable' })
+            : HttpResponse.json(
+                {
+                  allowedOrigins: [],
+                  createdAt: '2026-10-08T12:00:00Z',
+                  id: 'pk-new',
+                  key: SECRET,
+                  keyHint: '_key',
+                  label: 'pricing',
+                  updatedAt: '2026-10-08T12:00:00Z',
+                },
+                { status: 201 },
+              ),
+        ),
+      );
+      renderScreen(<PublishableKeyFormDialog onClose={onClose} />);
+      await fill(user, { label: 'pricing' });
+      await user.click(
+        await screen.findByRole('button', { name: 'Create key' }),
+      );
+
+      return (response: 'issued' | 'refused') => act(() => answer(response));
+    };
+    const question = () =>
+      screen.findByRole('alertdialog', {
+        name: 'Leave while the key is being created?',
+      });
+    const WAYS = {
+      Cancel: (user: ReturnType<typeof userEvent.setup>) =>
+        user.click(screen.getByRole('button', { name: 'Cancel' })),
+      Escape: (user: ReturnType<typeof userEvent.setup>) =>
+        user.keyboard('{Escape}'),
+    };
+
+    it.each(['Escape', 'Cancel'] as const)(
+      'asks before %s leaves, stays when the person waits, and then shows the key',
+      async (way) => {
+        const user = userEvent.setup();
+        const answer = await sendIssue(user);
+
+        await WAYS[way](user);
+
+        expect(await question()).toHaveTextContent(
+          'it may be created without being shown to you',
+        );
+        expect(onClose).not.toHaveBeenCalled();
+        await user.click(
+          screen.getByRole('button', { name: 'Wait for the key' }),
+        );
+        // The focus comes back to the form, not to the page behind the dialog.
+        await waitFor(() =>
+          expect(screen.getByLabelText(/^Label/)).toHaveFocus(),
+        );
+        await answer('issued');
+        expect(await screen.findByTestId('created-key')).toHaveValue(SECRET);
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+        expect(onClose).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(['Escape', 'Cancel'] as const)(
+      'leaves once when the person who used %s says to leave anyway',
+      async (way) => {
+        const user = userEvent.setup();
+        const answer = await sendIssue(user);
+
+        await WAYS[way](user);
+        await question();
+        await user.click(
+          screen.getByRole('button', { name: 'Leave anyway' }),
+        );
+
+        expect(onClose).toHaveBeenCalledTimes(1);
+        await answer('issued');
+      },
+    );
+
+    it('turns into the question about the key when the answer comes while it is open', async () => {
+      const user = userEvent.setup();
+      const answer = await sendIssue(user);
+      await user.keyboard('{Escape}');
+      const inFlight = await question();
+      await waitFor(() =>
+        expect(inFlight).toContainElement(
+          document.activeElement as HTMLElement,
+        ),
+      );
+
+      await answer('issued');
+
+      const asked = await screen.findByRole('alertdialog', {
+        name: 'Close without the key?',
+      });
+      // The key that just appeared behind the question does not take the focus from it.
+      expect(asked).toContainElement(document.activeElement as HTMLElement);
+
+      await user.keyboard('{Escape}');
+
+      await waitFor(() =>
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId('created-key')).toHaveFocus(),
+      );
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('closes the question when the issue is refused while it is open, and shows the refusal on the form', async () => {
+      const user = userEvent.setup();
+      const answer = await sendIssue(user);
+      await user.keyboard('{Escape}');
+      await question();
+
+      await answer('refused');
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'the service is unavailable',
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),
+      );
+      expect(screen.getByLabelText(/^Label/)).toHaveValue('pricing');
+      // The refusal took the focus, and the question that closes leaves it there.
+      expect(screen.getByRole('alert')).toHaveFocus();
+      expect(onClose).not.toHaveBeenCalled();
+
+      await user.keyboard('{Escape}');
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('puts the focus on the field that a refusal is about when it lands under the question', async () => {
+      const user = userEvent.setup();
+      let answer = () => {};
+      const held = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      server.use(
+        handleCreatePublishableKey(async () => {
+          await held;
+
+          return refusal(422, {
+            code: 'CreatePublishableKey.InvalidOrigin',
+            detail: 'the origin is refused',
+          });
+        }),
+      );
+      renderScreen(<PublishableKeyFormDialog onClose={onClose} />);
+      await fill(user, { label: 'pricing', origins: 'https://exa.mple' });
+      await user.click(
+        await screen.findByRole('button', { name: 'Create key' }),
+      );
+      await user.keyboard('{Escape}');
+      await question();
+
+      act(answer);
+
+      await waitFor(() =>
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),
+      );
+      const origins = screen.getByLabelText(/^Allowed origins/);
+      await waitFor(() => expect(origins).toHaveFocus());
+      expect(origins).toHaveAttribute('aria-invalid', 'true');
+      expect(onClose).not.toHaveBeenCalled();
     });
   });
 

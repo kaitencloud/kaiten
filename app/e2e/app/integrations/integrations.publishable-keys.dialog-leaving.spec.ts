@@ -10,6 +10,7 @@ import {
   holdRequests,
   pressTwiceInOneFrame,
 } from '../_support/assertions/requests';
+import { expectDialogClosed } from '../_support/assertions/toast';
 import { IntegrationsNavDriver } from '../_support/drivers/integrations-nav.driver';
 import { PublishableKeysDriver } from '../_support/drivers/publishable-keys.driver';
 import { installBillingAppMocks } from '../_support/mocks/install-billing-app-mocks';
@@ -25,12 +26,14 @@ import {
 // over the list of keys, and is left by going back to where it was opened from, so that the back
 // button never opens a dialog that is done with. A dialog opened by its address alone has nothing
 // below it: it takes the place of its own entry with the list, with the search the address had.
-// A key that was issued and not copied is asked about before the dialog is dismissed, and left by
-// the rule once the person says so. A write that is on its way when the back button is pressed
-// leaves the person where they went, and a dialog that is left twice before the browser has gone
-// back is left once.
+// While a key is being issued or was not copied, every way out of the dialog but its Done button
+// asks first, the back button included, and is taken by the rule once the person says so. A change
+// that is on its way when the back button is pressed leaves the person where they went, and a dialog
+// that is left twice before the browser has gone back is left once.
 
 const WRITES = /^\/api\/publishable-keys(\/.*)?$/;
+
+const ISSUE = /^\/api\/publishable-keys$/;
 
 const KEYS = '/integrations/publishable-keys';
 const ACCOUNTS = '/integrations/service-accounts';
@@ -547,31 +550,202 @@ test.describe('a write of a dialog of the publishable keys that is on its way', 
     await keys.expectDialogClosed();
     expect(writes).toHaveLength(1);
   });
+});
 
-  test('leaves the person on the list when the back button is pressed before the answer of an issue: the list shows the key issued', async ({
+/**
+ * The list is what is shown, with nothing over it. Its heading is what proves it: the address is
+ * the list's as soon as the back button is pressed, and the question about a key that is shown
+ * hides the dialog beneath it.
+ */
+async function expectTheList(page: Page, keys: PublishableKeysDriver) {
+  await keys.expectLoaded();
+  await expect(page).toHaveURL(KEYS);
+  await expectDialogClosed(page);
+}
+
+/** Opens the dialog from the list and sends the issue of a key labelled Checkout. */
+async function sendIssue(keys: PublishableKeysDriver) {
+  await keys.newKey().click();
+  await keys.fill({ label: 'Checkout' });
+  await keys.createButton().click();
+}
+
+test.describe('the back button of the browser on the dialog that issues a key', () => {
+  test('asks before a key that was not copied is left, keeps the same key for a person who goes back to it, and leaves for the list once they say so', async ({
+    page,
+  }) => {
+    const keys = new PublishableKeysDriver(page);
+    await installBillingAppMocks(page, createPublishableKeysBillingModel());
+    await arriveOnTheKeys(page);
+    await sendIssue(keys);
+    await expect(keys.createdKey()).toHaveValue('pk_test_key_0001');
+
+    await page.goBack();
+    await keys
+      .leaveQuestion()
+      .getByRole('button', { name: 'Back to the key' })
+      .click();
+
+    await expect(keys.leaveQuestion()).toHaveCount(0);
+    await expect(keys.createdKey()).toHaveValue('pk_test_key_0001');
+    await expect(page).toHaveURL(`${KEYS}/new`);
+
+    await page.goBack();
+    await keys
+      .leaveQuestion()
+      .getByRole('button', { name: 'Close without copying' })
+      .click();
+
+    await expectTheList(page, keys);
+    await expectBackLeavesFor(page, ACCOUNTS);
+  });
+
+  test('asks while the key is being issued, and then about the key when the answer comes under the question', async ({
+    page,
+  }) => {
+    const keys = new PublishableKeysDriver(page);
+    const issue = await holdRequests(page, { pathname: ISSUE });
+    await installBillingAppMocks(page, createPublishableKeysBillingModel());
+    await arriveOnTheKeys(page);
+    await sendIssue(keys);
+    await expect.poll(issue.reached).toBe(1);
+
+    await page.goBack();
+    await expect(keys.issuingQuestion()).toBeVisible();
+    await issue.release();
+
+    await keys
+      .leaveQuestion()
+      .getByRole('button', { name: 'Back to the key' })
+      .click();
+    await expect(keys.createdKey()).toHaveValue('pk_test_key_0001');
+    await expect(keys.createdKey()).toBeFocused();
+    await expect(page).toHaveURL(`${KEYS}/new`);
+  });
+
+  test('takes its question back when the issue is refused under it: the form says why, and the next Back leaves for the list with no question', async ({
+    page,
+  }) => {
+    const keys = new PublishableKeysDriver(page);
+    const model = createPublishableKeysBillingModel();
+    model.publishableKeys.armProblem('createPublishableKey', {
+      detail: 'The billing service is restarting',
+      status: 503,
+    });
+    const issue = await holdRequests(page, { pathname: ISSUE });
+    await installBillingAppMocks(page, model);
+    await arriveOnTheKeys(page);
+    await sendIssue(keys);
+    await expect.poll(issue.reached).toBe(1);
+
+    await page.goBack();
+    await expect(keys.issuingQuestion()).toBeVisible();
+    await issue.release();
+
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await expect(page).toHaveURL(`${KEYS}/new`);
+    await expect(keys.dialog().getByRole('alert')).toBeFocused();
+
+    await page.goBack();
+
+    await expectTheList(page, keys);
+    await expectBackLeavesFor(page, ACCOUNTS);
+  });
+
+  test('keeps a person who waits for the key on the dialog, and leaves for the list, which shows the key issued, once they leave anyway', async ({
     page,
   }) => {
     const keys = new PublishableKeysDriver(page);
     const writes = recordWrites(page, WRITES);
-    await delayRequests(page, {
-      ms: 1500,
-      pathname: /^\/api\/publishable-keys$/,
-    });
+    const issue = await holdRequests(page, { pathname: ISSUE });
     await installBillingAppMocks(page, createPublishableKeysBillingModel());
     await arriveOnTheKeys(page);
-    await keys.newKey().click();
-    await keys.fill({ label: 'Checkout' });
-    await keys.createButton().click();
+    await sendIssue(keys);
+    await expect.poll(issue.reached).toBe(1);
+
+    await page.goBack();
+    await keys
+      .issuingQuestion()
+      .getByRole('button', { name: 'Wait for the key' })
+      .click();
+
+    await expect(keys.issuingQuestion()).toHaveCount(0);
+    await expect(page).toHaveURL(`${KEYS}/new`);
+    // The focus is not lost to the page behind the dialog.
+    await expect(keys.labelField()).toBeFocused();
+
+    await page.goBack();
+    await keys
+      .issuingQuestion()
+      .getByRole('button', { name: 'Leave anyway' })
+      .click();
+
+    await expectTheList(page, keys);
+    await issue.release();
+    // The answer comes: the list shows the key by its last characters, and nothing opens.
+    await expect(keys.row('Checkout')).toContainText('…0001');
+    await expectTheList(page, keys);
+    expect(writes).toHaveLength(1);
+    await expectBackLeavesFor(page, ACCOUNTS);
+  });
+
+  test('pressed on the question that Escape asked, leaves one page back and no more once the person says so', async ({
+    page,
+  }) => {
+    const keys = new PublishableKeysDriver(page);
+    await installBillingAppMocks(page, createPublishableKeysBillingModel());
+    await arriveOnTheKeys(page);
+    await sendIssue(keys);
+    await expect(keys.createdKey()).toHaveValue('pk_test_key_0001');
+
+    await page.keyboard.press('Escape');
+    await expect(keys.leaveQuestion()).toBeVisible();
+    await page.goBack();
+    await keys
+      .leaveQuestion()
+      .getByRole('button', { name: 'Close without copying' })
+      .click();
+
+    await expectTheList(page, keys);
+    await expectBackLeavesFor(page, ACCOUNTS);
+  });
+
+  test('leaves for the list with no question once the key was copied', async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const keys = new PublishableKeysDriver(page);
+    await installBillingAppMocks(page, createPublishableKeysBillingModel());
+    await arriveOnTheKeys(page);
+    await sendIssue(keys);
+    await keys.copyKey().click();
+    await expectToast(page, 'Key copied');
 
     await page.goBack();
 
-    await keys.expectDialogClosed();
-    await expect(page).toHaveURL(KEYS);
-    await keys.expectLoaded();
-    // The answer comes: the list shows the key by its last characters, and nothing opens.
-    await expect(keys.row('Checkout')).toContainText('…0001');
-    await expect(page).toHaveURL(KEYS);
-    await keys.expectDialogClosed();
-    expect(writes).toHaveLength(1);
+    await expectTheList(page, keys);
+    await expectBackLeavesFor(page, ACCOUNTS);
+  });
+
+  test('that would leave the console, on a dialog opened by its address, gets the question of the browser', async ({
+    page,
+  }) => {
+    const keys = new PublishableKeysDriver(page);
+    await installBillingAppMocks(page, createPublishableKeysBillingModel());
+    await page.goto(`${KEYS}/new`);
+    await keys.fill({ label: 'Checkout' });
+    await keys.createButton().click();
+    await expect(keys.createdKey()).toHaveValue('pk_test_key_0001');
+
+    // `page.goBack` rejects once the question is dismissed: the page is asked to go back itself.
+    const asked = page.waitForEvent('dialog');
+    await page.evaluate(() => window.history.back());
+    const question = await asked;
+    expect(question.type()).toBe('beforeunload');
+    await question.dismiss();
+
+    await expect(keys.createdKey()).toHaveValue('pk_test_key_0001');
+    await expect(page).toHaveURL(`${KEYS}/new`);
   });
 });
