@@ -272,7 +272,12 @@ export function EntitlementGroupCommandList({
         <ComboboxEmpty>
           {t('Pages.Entitlements.Mutation.Form.Empty.noGroupResults')}
         </ComboboxEmpty>
-        <ComboboxList id={listboxId}>
+        <ComboboxList
+          id={listboxId}
+          aria-label={t(
+            'Pages.Entitlements.Mutation.Form.Placeholders.groupSearch',
+          )}
+        >
           {(group: GroupEntryGroup) => (
             <ComboboxGroup key={group.value} items={group.items}>
               <ComboboxCollection>{renderEntry}</ComboboxCollection>

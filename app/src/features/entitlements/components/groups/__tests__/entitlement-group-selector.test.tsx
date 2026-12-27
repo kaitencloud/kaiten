@@ -100,6 +100,14 @@ describe('EntitlementGroupSelector', () => {
     });
   });
 
+  it('names the list of groups after its search box', () => {
+    render(<EntitlementGroupSelector value={[]} onChange={vi.fn()} />);
+
+    expect(
+      screen.getByRole('listbox', { name: 'Search groups' }),
+    ).toBeInTheDocument();
+  });
+
   it('creates a new group inline and selects it', async () => {
     const handleChange = vi.fn();
     createGroupPendingMock.mockReturnValue(false);

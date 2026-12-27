@@ -4,6 +4,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { useEffect, useId, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   EntitlementGroupCommandList,
   SelectedGroupsValue,
@@ -45,6 +46,7 @@ export function EntitlementGroupSelector({
   open,
   value = EMPTY_VALUE,
 }: EntitlementGroupSelectorProps) {
+  const { t } = useTranslation();
   const anchorRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const listboxId = useId();
@@ -128,6 +130,9 @@ export function EntitlementGroupSelector({
           />
         )}
         <PopoverContent
+          aria-label={t(
+            'Pages.Entitlements.Mutation.Form.Placeholders.groupSearch',
+          )}
           className="popover-content-full-width p-0"
           align="start"
           anchor={anchorRef}

@@ -30,7 +30,7 @@ test('creates an entitlement from its creation page', async ({ page }) => {
   await list.expectEntitlementVisible('Storage Reads');
 });
 
-test('names the groups field by its label, so that a screen reader can say what it is', async ({
+test('names the groups field by its label, and what it opens by its search box, so that a screen reader can say what they are', async ({
   page,
 }) => {
   const form = new EntitlementFormDriver(page);
@@ -43,6 +43,17 @@ test('names the groups field by its label, so that a screen reader can say what 
   await expect(groups).toBeVisible();
   await expect(groups).toHaveAccessibleDescription(/group/i);
   await expectNoAccessibilityViolations(page);
+
+  // The scan leaves out the names of what a combobox opens, even once it is open: they are
+  // asserted.
+  await groups.click();
+  await expect(
+    page.getByRole('dialog', { name: 'Search groups' }),
+  ).toBeVisible();
+  // With no group to offer the list has no height: it is counted, not seen.
+  await expect(
+    page.getByRole('listbox', { name: 'Search groups' }),
+  ).toHaveCount(1);
 });
 
 // Where the usage of a number comes from is a choice of its own: calculated, which is every
