@@ -1,13 +1,13 @@
 import { type ReactNode, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PublishableKey } from '@/api-client';
+import { formatInstant, formatUtcDate } from '@/domains/billing';
 import {
   type ColumnDef,
   createActionsColumn,
   DataTable,
   dataTableSortableHeader,
 } from '@/functionals/table';
-import { formatDate, formatDateTime } from '@/lib/format-date';
 import { OriginsCell } from './origins-cell';
 import { PublishableKeyRowActions } from './publishable-key-row-actions';
 import { PublishableKeyStatusBadge } from './publishable-key-status-badge';
@@ -72,7 +72,9 @@ export function PublishableKeysTable({
       {
         accessorFn: (publishableKey) => Date.parse(publishableKey.createdAt),
         cell: ({ row }) => (
-          <span className="text-sm">{formatDate(row.original.createdAt)}</span>
+          <span className="text-sm">
+            {formatUtcDate(row.original.createdAt)}
+          </span>
         ),
         header: dataTableSortableHeader(
           t('Pages.Integrations.PublishableKeys.List.Columns.created'),
@@ -86,7 +88,7 @@ export function PublishableKeysTable({
         cell: ({ row }) =>
           row.original.lastUsedAt ? (
             <span className="text-sm">
-              {formatDateTime(row.original.lastUsedAt)}
+              {formatInstant(row.original.lastUsedAt)}
             </span>
           ) : (
             <span className="text-sm text-muted-foreground">

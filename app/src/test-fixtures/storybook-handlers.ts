@@ -82,6 +82,18 @@ export const instanceDetailHandlers = [
         nextCursor: null,
       },
     }),
+    // One deployment per zone that runs the release, the day it was last saved.
+    GetReleaseDeployments: (variables) => ({
+      release: {
+        deployments: storyDeploymentZones
+          .filter((zone) => zone.releaseId === variables?.id)
+          .map((zone) => ({
+            createdAt: zone.updatedAt,
+            createdBy: zone.updatedBy,
+            deploymentZoneId: zone.id,
+          })),
+      },
+    }),
   }),
   metadataFieldsHandler({ INSTANCE: storyInstanceMetadataFields }),
 ];

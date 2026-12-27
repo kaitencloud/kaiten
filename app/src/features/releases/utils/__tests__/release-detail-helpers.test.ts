@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
-  getLastDeploymentAt,
   type ReleaseDetailLinkedDeploymentZone,
   getReleaseDeploymentZoneCounts,
 } from '../release-detail-helpers';
@@ -61,31 +60,6 @@ describe('release-detail-helpers', () => {
         productionZonesCount: 0,
         zoneTypeCounts: [],
       });
-    });
-  });
-
-  describe('getLastDeploymentAt', () => {
-    it('returns null when there are no linked zones', () => {
-      expect(getLastDeploymentAt([])).toBeNull();
-    });
-
-    it('returns the most recent updatedAt value across linked overview zones', () => {
-      const linkedZones = [
-        makeZone({
-          id: 'zone-1',
-          updatedAt: '2025-02-01T00:00:00Z',
-        }),
-        makeZone({
-          id: 'zone-2',
-          updatedAt: '2025-03-01T00:00:00Z',
-        }),
-        makeZone({
-          id: 'zone-3',
-          updatedAt: '2025-01-15T00:00:00Z',
-        }),
-      ];
-
-      expect(getLastDeploymentAt(linkedZones)).toBe('2025-03-01T00:00:00Z');
     });
   });
 });

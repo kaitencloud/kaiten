@@ -14,6 +14,7 @@ import {
   handleUpdateComponent,
   handleUpdateDeploymentZone,
 } from '@/api-client/msw.gen';
+import { releaseDeploymentsOperations } from '../../../e2e/app/_support/model/graphql-operations';
 import type { ReleaseManagementAppModel } from '../../../e2e/app/_support/model/release-management-app-model';
 import {
   asFallback,
@@ -29,6 +30,7 @@ export const releaseManagementHandlers = (
   graphqlOperationHandler({
     GetReleaseManagementOverview: () =>
       model.getReleaseManagementOverviewData(),
+    ...releaseDeploymentsOperations(model),
   }),
   asFallback(
     graphqlOperationHandler({

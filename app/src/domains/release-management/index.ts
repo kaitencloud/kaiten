@@ -31,6 +31,7 @@ export type {
   ReleaseStatus,
 } from './logic';
 export {
+  releaseDeploymentsQueryOptions,
   releaseManagementOverviewBaseQueryKey,
   releaseManagementOverviewQueryOptions,
 } from './queries';

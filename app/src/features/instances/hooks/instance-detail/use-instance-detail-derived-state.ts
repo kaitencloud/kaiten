@@ -92,15 +92,6 @@ export const useInstanceDetailDerivedState = ({
         })
       : null;
   const deploymentZone = overviewZone?.name ?? linkedZone?.name ?? unknown;
-  const deployedAt =
-    (overviewZone?.updatedAt ? String(overviewZone.updatedAt) : null) ??
-    (linkedZone?.updatedAt ? String(linkedZone.updatedAt) : null);
-  const deployedByName = getAuditDisplayName({
-    // Only the zone carries an updatedBy: a release is immutable, so it has
-    // no "last updated by" to fall back on.
-    actor: linkedZone?.updatedBy,
-  });
-
   const createdByName = getAuditDisplayName({
     actor: instance.createdBy,
   });
@@ -143,8 +134,9 @@ export const useInstanceDetailDerivedState = ({
     releaseSlug: overviewRelease?.slug ?? linkedRelease?.slug ?? null,
     deploymentZone,
     zoneSlug: overviewZone?.slug ?? linkedZone?.slug ?? null,
-    deployedAt,
-    deployedByName,
+    // The release the zone runs, whose deployment log dates it: the zone's own
+    // `updatedAt` moves with every edit of the zone.
+    deployedReleaseId: linkedZone?.releaseId ?? null,
     createdByName,
     updatedByName,
     daysLeft,

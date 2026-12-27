@@ -83,7 +83,11 @@ export const instanceFormSchema = instanceDetailsFormSchema
 
 export type InstanceFormValues = z.infer<typeof instanceFormSchema>;
 
-export const initialInstanceFormValues: InstanceFormValues = {
+// A new object each time: the licence period starts when the form opens, not
+// when this module loaded, which can be days earlier in a tab left open.
+export const getInitialInstanceFormValues = (
+  now = new Date(),
+): InstanceFormValues => ({
   name: '',
   description: '',
   customerId: '',
@@ -93,10 +97,10 @@ export const initialInstanceFormValues: InstanceFormValues = {
   metadata: {},
   lifecycleStage: '',
   licenseDate: {
-    from: new Date(),
-    to: new Date(new Date().setFullYear(new Date().getFullYear() + 1)),
+    from: now,
+    to: new Date(new Date(now).setFullYear(now.getFullYear() + 1)),
   },
-};
+});
 
 // The creation body is built field by field, never by spreading the form
 // values: they carry fields the body does not take (the license slug, the

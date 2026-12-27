@@ -88,16 +88,17 @@ export const instanceHandlers = (
         ? model.getMetadataFields()
         : { metadataFields: { hasMore: false, nextCursor: null, items: [] } },
   }),
-  // Lists other slots own, as fallbacks: the customer list, built from this
-  // slot's instances, and the release-management overview, which the instance
-  // detail overview pulls eagerly and gets empty, to keep the slot
-  // self-contained.
+  // Reads other slots own, as fallbacks: the customer list, built from this
+  // slot's instances, and the release-management overview and a release's
+  // deployments, which the instance detail overview reads and gets empty, to
+  // keep the slot self-contained.
   asFallback(
     graphqlOperationHandler({
       GetCustomersWithInstances: () => model.getCustomersWithInstances(),
       GetReleaseManagementOverview: () => ({
         releases: { hasMore: false, items: [], nextCursor: null },
       }),
+      GetReleaseDeployments: () => ({ release: null }),
     }),
   ),
   // Relations keep this slot self-contained, as before the extraction.

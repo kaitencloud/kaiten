@@ -98,7 +98,7 @@ Create Release is enabled when the whole form is valid and has changed, and the 
 ### Detail
 
 - The header shows the version, the status badge, the description ("No description provided." when empty), a Deploy button that opens `/releases/$releaseSlug/deploy`, and a Delete button that asks for confirmation. A release is immutable, so there is no edit action and no "updated" date.
-- Three cards: Deployment zones and Production zones (the zones that run the release), and Last deployment update (the most recent update among those zones, or "Never").
+- Three cards: Deployment zones and Production zones (the zones that run the release), and Last deployment update (the newest entry of the release's deployment log, on whatever zone, so a release that every zone has left keeps its date; "Never" when the log is empty).
 - **Overview** tab: General Information (version, slug, id, status, description, creation date and author), Deployment Footprint (the number of zones, one row per zone type, and the first five zones, each linking to `/releases/deployment-zones/$zoneSlug`), Release notes and Components (name, version and description of what the release ships).
 - Release notes (`ReleaseNoteCard`) show the release's `releaseNote`, markdown of up to 62,000 characters, through `SafeMarkdown` from [`@/functionals/markdown`](../../functionals/markdown/README.md): no raw HTML, no images, and no link but `http:`, `https:` and `mailto:`. A release without notes, or with notes that are only whitespace, draws no card.
 - **Deployment Zones** tab: the zones that run the release, each linking to the zone. With none, the tab offers "Deploy to a zone".
