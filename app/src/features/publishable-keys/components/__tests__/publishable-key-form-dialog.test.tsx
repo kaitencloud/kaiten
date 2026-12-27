@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
 import {
@@ -314,6 +314,86 @@ describe('issuing a publishable key', () => {
     expect(
       await screen.findByText(/write:publishable_keys/),
     ).toBeVisible();
+  });
+
+  it.each([
+    ['one press', 1],
+    ['two presses made in the same task', 2],
+  ])('offers Retry when the key could not be issued, and sends it once more on %s', async (_, presses) => {
+    const user = userEvent.setup();
+    const sent: PublishableKeyDraft[] = [];
+    serveCreate(sent);
+    server.use(
+      handleCreatePublishableKey(
+        async ({ request }) => {
+          sent.push(await request.json());
+
+          return refusal(503, { detail: 'the service is unavailable' });
+        },
+        { once: true },
+      ),
+    );
+    const { client } = renderScreen(
+      <PublishableKeyFormDialog onClose={onClose} />,
+    );
+
+    await fill(user, { label: 'pricing' });
+    await user.click(await screen.findByRole('button', { name: 'Create key' }));
+
+    const alert = await screen.findByRole('alert');
+    const retry = within(alert).getByRole('button', { name: 'Retry' });
+    act(() => {
+      for (let press = 0; press < presses; press += 1) retry.click();
+    });
+
+    expect(await screen.findByTestId('created-key')).toHaveValue(SECRET);
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    const body = { allowedOrigins: [], label: 'pricing' };
+    expect(sent).toEqual([body, body]);
+  });
+
+  it('puts the focus on the field that the answer to a Retry is about', async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      handleCreatePublishableKey(async () => {
+        if (++calls === 1) {
+          return refusal(503, { detail: 'the service is unavailable' });
+        }
+        await held;
+
+        return refusal(422, {
+          code: 'CreatePublishableKey.InvalidLabel',
+          detail: 'the label is refused',
+        });
+      }),
+    );
+    renderScreen(<PublishableKeyFormDialog onClose={onClose} />);
+    await fill(user, { label: 'pricing' });
+    const button = await screen.findByRole('button', { name: 'Create key' });
+    await user.click(button);
+
+    const alert = await screen.findByRole('alert');
+    await waitFor(() => expect(button).toBeEnabled());
+    // What follows a refusal with the focus runs one frame later: a person reads before pressing.
+    await act(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    );
+    await user.click(within(alert).getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => expect(button).toBeDisabled());
+    // A browser takes the focus off a button that is natively disabled, jsdom does not.
+    act(() => button.blur());
+    answer();
+
+    const label = screen.getByLabelText(/^Label/);
+    await waitFor(() => expect(label).toHaveFocus());
+    expect(label).toHaveAttribute('aria-invalid', 'true');
+    expect(calls).toBe(2);
   });
 
   it('opens nothing for a session that may not write the keys', async () => {

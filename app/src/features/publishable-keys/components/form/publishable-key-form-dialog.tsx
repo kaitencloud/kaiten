@@ -1,6 +1,6 @@
 import { Link, useNavigate } from '@tanstack/react-router';
 import type { TFunction } from 'i18next';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PublishableKey, PublishableKeyCreated } from '@/api-client';
 import { Button } from '@/components/ui/button';
@@ -25,6 +25,7 @@ import {
   StackedFormDialogPanel,
 } from '@/functionals/stacked-form-dialog';
 import { createFormSubmitHandler } from '@/hooks/form';
+import { useSingleFlight } from '@/hooks/use-single-flight';
 import {
   REVOKED_REFUSAL,
   usePublishableKeyForm,
@@ -69,6 +70,9 @@ function PublishableKeyForm({
     recovery: publishableKey ? undefined : recovery,
   });
   const { focusRef } = useFormRecoveryForm(recovery, form);
+  const submitButton = useRef<HTMLButtonElement>(null);
+  // One guard for the form element and Retry: a press made while a send is out is dropped.
+  const submit = useSingleFlight(() => form.handleSubmit());
   // The secret is never kept: the offer says it is to be entered again.
   const omittedLabels = {
     turnstileSecret: t(`${BASE}.Form.Labels.turnstileSecret`),
@@ -85,11 +89,7 @@ function PublishableKeyForm({
   };
 
   return (
-    <form
-      id={formId}
-      ref={focusRef}
-      onSubmit={createFormSubmitHandler(form.handleSubmit)}
-    >
+    <form id={formId} ref={focusRef} onSubmit={createFormSubmitHandler(submit)}>
       <form.AppForm>
         <StackedFormDialogFooter>
           <Button onClick={cancel} type="button" variant="outline">
@@ -113,6 +113,7 @@ function PublishableKeyForm({
                     ? t(`${BASE}.Edit.save`)
                     : t(`${BASE}.Create.submit`)
                 }
+                ref={submitButton}
               />
             )}
           </form.Subscribe>
@@ -130,7 +131,11 @@ function PublishableKeyForm({
             {failure ? (
               <FormFailure
                 failure={failure}
-                onRetry={() => void form.handleSubmit()}
+                onRetry={() => {
+                  // As a press of the button, so that a refusal of a field takes the focus there.
+                  submitButton.current?.focus();
+                  void submit();
+                }}
               />
             ) : null}
             <FormRecoverySubmitWarning recovery={recovery}>
