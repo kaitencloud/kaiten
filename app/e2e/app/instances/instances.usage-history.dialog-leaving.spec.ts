@@ -328,4 +328,19 @@ test.describe('the usage history of a counter whose slug reads as a number', () 
     await expect(history.link('API Calls')).toBeVisible();
     await expectOnlyEntry(page);
   });
+
+  test('is opened by a slug typed without quotes, which the address then writes between them, and is left with its button for the tab, which is then the only entry of the console', async ({
+    page,
+  }) => {
+    const history = new UsageHistoryDriver(page);
+    await history.gotoEntitlements('acme-production', '?history=2024');
+    await expect(history.drawer()).toBeVisible();
+    await expect(page).toHaveURL(`${TAB}?history=%222024%22`);
+
+    await close(page, 'Close');
+
+    await expect(page).toHaveURL(TAB);
+    await expect(history.link('API Calls')).toBeVisible();
+    await expectOnlyEntry(page);
+  });
 });

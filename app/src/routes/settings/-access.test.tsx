@@ -1,8 +1,12 @@
+import { defaultParseSearch } from '@tanstack/react-router';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import type { AccessSearch } from '@/features/user-management';
+import {
+  parseAccessSearch,
+  type AccessSearch,
+} from '@/features/user-management';
 import { renderWithRouteHistory } from '@/test-fixtures/route-history-test-support';
 import { Route } from './access';
 
@@ -19,7 +23,9 @@ type PageProps = {
 
 const mockPage = vi.fn<(props: PageProps) => void>();
 
-vi.mock('@/features/user-management', () => ({
+vi.mock('@/features/user-management', async (importOriginal) => ({
+  // The real reader of the search, so that a test can give the route what it reads of an address.
+  ...(await importOriginal<typeof import('@/features/user-management')>()),
   AccessPage: (props: PageProps) => {
     mockPage(props);
 
@@ -45,7 +51,6 @@ vi.mock('@/features/user-management', () => ({
       </>
     );
   },
-  parseAccessSearch: vi.fn(),
 }));
 
 vi.mock('@/lib/i18n/config', () => ({ default: { t: (key: string) => key } }));
@@ -219,7 +224,7 @@ describe.each(CASES)('the route of $name', (testCase) => {
 describe('the route of the sheet of a user whose id reads as a number', () => {
   const search = { manageUser: '2024', tab: 'users' };
   // The router writes a text that reads as a number between quotes, so that it reads it back as text.
-  // The page keeps text only: an address typed with the bare number reads a number and opens nothing.
+  // An address typed with the bare number is read as the same id: see below.
   const address = `${PAGE}?tab=users&manageUser=%222024%22`;
 
   it('goes back to where it was opened from', async () => {
@@ -254,6 +259,51 @@ describe('the route of the sheet of a user whose id reads as a number', () => {
     ]);
   });
 });
+
+describe.each([
+  { query: 'tab=users&manageUser=2024', tab: `${PAGE}?tab=users` },
+  { query: 'tab=roles&manageRole=true', tab: `${PAGE}?tab=roles` },
+])(
+  'the route of an editor whose address was typed without quotes, ?$query',
+  ({ query, tab }) => {
+    const address = `${PAGE}?${query}`;
+    // What the route reads of that address: the router gives a number or a boolean.
+    const holdTypedSearch = () =>
+      holdSearch(parseAccessSearch(defaultParseSearch(query)));
+
+    it('goes back to where it was opened from', async () => {
+      const user = userEvent.setup();
+      holdTypedSearch();
+      const route = await renderWithRouteHistory(<AccessRoute />, {
+        entries: [tab, address],
+        routes: ROUTES,
+      });
+
+      await user.click(
+        await screen.findByRole('button', { name: 'close editor' }),
+      );
+
+      expect(route.navigations).toEqual([{ action: 'BACK', to: tab }]);
+      expect(route.at()).toBe(tab);
+    });
+
+    it('takes the place of its own entry with the tab when its address was opened directly', async () => {
+      const user = userEvent.setup();
+      holdTypedSearch();
+      const route = await renderWithRouteHistory(<AccessRoute />, {
+        entries: [address],
+        routes: ROUTES,
+      });
+
+      await user.click(
+        await screen.findByRole('button', { name: 'close editor' }),
+      );
+
+      expect(route.navigations).toEqual([{ action: 'REPLACE', to: tab }]);
+      expect(route.at()).toBe(tab);
+    });
+  },
+);
 
 describe('the route of the page of access', () => {
   it('writes a change of tab that drops the editor as an entry of its own, and does not leave the editor', async () => {

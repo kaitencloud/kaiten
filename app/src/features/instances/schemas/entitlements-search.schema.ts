@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { zListUsageReportsQuery } from '@/api-client/zod.gen';
+import { searchValueAsText } from '@/lib/search-param';
 
 /**
  * What the URL of the entitlements tab of an instance holds: the entitlement
@@ -15,9 +16,13 @@ const api = zListUsageReportsQuery.shape;
 
 export const entitlementsSearchSchema = z.object({
   from: api.from.catch(undefined),
-  history: z.string().optional().catch(undefined),
-  resource: api.resourceKey.catch(undefined),
-  resources: z.string().optional().catch(undefined),
+  history: z
+    .preprocess(searchValueAsText, z.string().optional())
+    .catch(undefined),
+  resource: z.preprocess(searchValueAsText, api.resourceKey).catch(undefined),
+  resources: z
+    .preprocess(searchValueAsText, z.string().optional())
+    .catch(undefined),
   to: api.to.catch(undefined),
 });
 

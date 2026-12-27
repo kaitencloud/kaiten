@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { zAiInference } from '@/api-client/zod.gen';
+import { searchValueAsText } from '@/lib/search-param';
 
 /**
  * What the URL of an instance's AI usage tab holds, so that a link opens the
@@ -13,7 +14,9 @@ export const aiUsageSearchSchema = z.object({
   from: z.string().trim().min(1).optional().catch(undefined),
   model: z.string().trim().min(1).optional().catch(undefined),
   pool: z.string().trim().min(1).optional().catch(undefined),
-  receipt: z.string().trim().min(1).optional().catch(undefined),
+  receipt: z
+    .preprocess(searchValueAsText, z.string().trim().min(1).optional())
+    .catch(undefined),
   status: zAiInference.shape.status.optional().catch(undefined),
   to: z.string().trim().min(1).optional().catch(undefined),
   tx: z.string().trim().min(1).optional().catch(undefined),

@@ -8,10 +8,13 @@ import {
 import { BillingNotFound, requireBillingCapability } from '@/domains/billing';
 import { useRouteDialog } from '@/hooks/use-route-dialog';
 import i18n from '@/lib/i18n/config';
+import { searchValueAsText } from '@/lib/search-param';
 
 // `?family=<slug>` makes the dialog the next version of that family; without it, it
 // opens a new family.
-const newAddonSearchSchema = z.object({ family: z.string().optional() });
+const newAddonSearchSchema = z.object({
+  family: z.preprocess(searchValueAsText, z.string().optional()),
+});
 
 export const Route = createFileRoute('/catalog/addons/new/')({
   component: NewAddonRoute,

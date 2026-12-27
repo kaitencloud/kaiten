@@ -14,6 +14,7 @@ import {
   licensesWithInstancesQueryOptions,
 } from '@/features/licenses';
 import { useRouteDialog } from '@/hooks/use-route-dialog';
+import { searchValueAsText } from '@/lib/search-param';
 
 // `?familySettings=<slug>` opens the dialog the settings of that family are edited
 // in, over the list, wherever it was opened from.
@@ -22,7 +23,7 @@ import { useRouteDialog } from '@/hooks/use-route-dialog';
 // routes of a version and an instance.
 const licensesSearchSchema = licensesPageSearchSchema
   .extend({
-    familySettings: z.string().optional(),
+    familySettings: z.preprocess(searchValueAsText, z.string().optional()),
   })
   .loose();
 
