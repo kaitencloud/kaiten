@@ -28,8 +28,9 @@ the users the stack seeded. The dev server listens on port 3000, the one origin 
 local stack's Envoy accepts credentialed requests from (`KAITEN_APP_URL` in the root
 `.env.example`).
 
-For the whole stack, the client and the dev server in one command, run `task dev`
-from the repository root instead. [Setup](./docs/00-getting-started/setup.md) covers
+For the stack and the dev server in one command, run `task dev` from the
+repository root instead, once `task setup` has installed the workspace, generated
+the client and built the local images. [Setup](./docs/00-getting-started/setup.md) covers
 both paths, the prerequisites (Node 24, pnpm through Corepack) and the environment
 variables; [`.env.example`](./.env.example) lists them.
 

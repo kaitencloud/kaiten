@@ -4,25 +4,23 @@
 // Seed call uses that token, so domain data is attributed to Ops Team.
 // Reset still runs as the caller: removing the demo is that person's act.
 //
-// This is saas-api's own independent implementation of the dataset kaiten's
-// internal/seeder/profiles/demo seeds directly against its database. The two
+// This is the Cloud edition's own, independent implementation of the dataset
+// the OSS profile, internal/seeder/profiles/demo, seeds in process. The two
 // intentionally do not share code: each is free to grow fixtures the other
 // has no use for (stress-test volume in the OSS profile, SaaS-only entities
 // here) without either having to stay generic enough to serve both. What
 // both create is the same, value for value: data.go transcribes the OSS
-// profile's data.go, and this file follows its order of steps. What still
-// differs is what the public API cannot do, by design:
+// profile's data.go, and this file follows its order of steps. Neither seed
+// writes an audit entry of its own or evaluates a flag: the trail is what
+// kaiten records for the seed's writes, attributed to Ops Team, with no
+// evaluation entry. What still differs is what the public API cannot do, by
+// design, and one layer this seed does not have:
 //   - Nothing is backdated. The OSS profile dates its instances and its
 //     deployment journal to the dataset's July and August 2026 history; here
 //     everything is created when the seed runs, in the same order, so the
 //     same instances come first.
-//   - The audit trail is the real one. The OSS profile's seeder never runs
-//     the CDC consumer, so it writes a short, hand-written audit story into
-//     the table itself, including flag evaluations attached to instances: a
-//     shape live entries do not have, since kaiten records an evaluation for
-//     the organization, without an instance. This seed evaluates no flag, so
-//     its trail has no evaluation entry: it is what kaiten records for this
-//     seed's calls, attributed to Ops Team.
+//   - The OSS profile's optional AI layer (ai.go), seeded where the platform's
+//     AI flag reads on for the organization, has no counterpart here.
 //   - The OSS organization's five local dev identities are not seeded: the
 //     members of a hosted organization are its real users.
 //   - InstanceInput has no status field at create time; Instances.UpdateStatus
