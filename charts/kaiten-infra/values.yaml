@@ -21,6 +21,18 @@ rabbitmq:
     - rabbitmq_stream_management
   additionalConfig: |
     loopback_users = none
+  # Free disk below which RabbitMQ raises its free-disk alarm and blocks every
+  # publisher. Debezium then times out waiting for publish confirms and
+  # crash-loops, and its replication slot pins WAL in Postgres until the alarm
+  # clears. Rendered as disk_free_limit.absolute ahead of additionalConfig.
+  #
+  # The cluster operator's own default is 2GB, and the 2Gi volume below starts
+  # with about 2,016 MB free: 16 MB of queued messages were enough to trip it.
+  # Keep this well under the volume's free space, and raise the two together.
+  # Empty keeps the operator's 2GB, for an additionalConfig that sets
+  # disk_free_limit itself. Changing it restarts the broker (the operator
+  # restarts RabbitMQ on any configuration change).
+  diskFreeLimit: 500MB
   # Requires the RabbitMQ Messaging Topology Operator to be installed.
   # Pre-declares the exchange and Dapr subscriber queues so Debezium can
   # publish on first startup without racing Dapr sidecar initialization.

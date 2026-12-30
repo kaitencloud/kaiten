@@ -37,5 +37,8 @@ comment about a field that is not there does not belong in the manifest.
     additionalPlugins:
       {{- toYaml .Values.rabbitmq.additionalPlugins | nindent 6 }}
     additionalConfig: |
+{{- with .Values.rabbitmq.diskFreeLimit }}
+      disk_free_limit.absolute = {{ . }}
+{{- end }}
 {{ .Values.rabbitmq.additionalConfig | indent 6 }}
 {{- end }}
