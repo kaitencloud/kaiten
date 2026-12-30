@@ -438,6 +438,7 @@ func TestProviderItemLimit(t *testing.T) {
 	require.EqualValues(t, 2, held.HoldDetail.ItemLimit.Limit)
 	require.EqualValues(t, len(held.Lines), held.HoldDetail.ItemLimit.Items, "one item per line, no discount here")
 	require.Empty(t, held.HoldDetail.Pairs)
+	require.Equal(t, "PROVIDER", issuerOf(t, held.ID))
 	time.Sleep(200 * time.Millisecond) // a few push passes
 	require.Equal(t, created, fake.Calls(fakeprovider.OpCreateDraft), "never pushed as composed")
 
@@ -454,4 +455,5 @@ func TestProviderItemLimit(t *testing.T) {
 	require.Nil(t, issued.HoldReason)
 	require.Equal(t, "NOOP", issued.ProviderKind, "the recompose re-resolved the provider")
 	require.Equal(t, "MANUAL", issued.Status)
+	require.Equal(t, "HANDOFF", issuerOf(t, issued.ID), "and the route with it")
 }

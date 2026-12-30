@@ -33,7 +33,7 @@ func (q *Queries) GetHeldInvoice(ctx context.Context, id uuid.UUID) (GetHeldInvo
 }
 
 const getInvoice = `-- name: GetInvoice :one
-SELECT id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at
+SELECT id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at, issuer
 FROM instance_invoice i
 WHERE i.organization_id = $1
   AND i.id = $2
@@ -115,6 +115,7 @@ func (q *Queries) GetInvoice(ctx context.Context, arg GetInvoiceParams) (Instanc
 		&i.UpdatedAt,
 		&i.FinalizeRequested,
 		&i.HandoffReclaimedAt,
+		&i.Issuer,
 	)
 	return i, err
 }
@@ -138,7 +139,7 @@ INSERT INTO instance_invoice (organization_id, instance_billing_id, customer_id,
                               customer_slug, customer_name, license_id, license_slug, billing_email, kind,
                               boundary_at, service_from, service_to, currency, subtotal_minor,
                               discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at,
-                              provider_kind, collection_method, issued_at, days_until_due, due_at, paid_at,
+                              provider_kind, issuer, collection_method, issued_at, days_until_due, due_at, paid_at,
                               replaces_invoice_id, handoff_status, next_push_at, created_at, updated_at)
 VALUES ($1, $2, $3, $4,
         $5, $6, $7, $8,
@@ -146,10 +147,10 @@ VALUES ($1, $2, $3, $4,
         $13, $14, $15, $16,
         $17, $18, $19, $20,
         $21, $22, $23, $24,
-        $25, $26, $27, $28,
-        $29, $30, $31, $32,
-        $33, $33)
-RETURNING id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at
+        $25, $26, $27, $28, $29,
+        $30, $31, $32, $33,
+        $34, $34)
+RETURNING id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at, issuer
 `
 
 type InsertInvoiceParams struct {
@@ -177,6 +178,7 @@ type InsertInvoiceParams struct {
 	HoldDetail         []byte              `json:"hold_detail"`
 	HeldAt             pgtype.Timestamp    `json:"held_at"`
 	ProviderKind       BillingProviderKind `json:"provider_kind"`
+	Issuer             InvoiceIssuer       `json:"issuer"`
 	CollectionMethod   CollectionMethod    `json:"collection_method"`
 	IssuedAt           pgtype.Timestamp    `json:"issued_at"`
 	DaysUntilDue       *int32              `json:"days_until_due"`
@@ -214,6 +216,7 @@ func (q *Queries) InsertInvoice(ctx context.Context, arg InsertInvoiceParams) (I
 		arg.HoldDetail,
 		arg.HeldAt,
 		arg.ProviderKind,
+		arg.Issuer,
 		arg.CollectionMethod,
 		arg.IssuedAt,
 		arg.DaysUntilDue,
@@ -293,6 +296,7 @@ func (q *Queries) InsertInvoice(ctx context.Context, arg InsertInvoiceParams) (I
 		&i.UpdatedAt,
 		&i.FinalizeRequested,
 		&i.HandoffReclaimedAt,
+		&i.Issuer,
 	)
 	return i, err
 }
@@ -343,7 +347,7 @@ func (q *Queries) ListHeldInvoices(ctx context.Context, arg ListHeldInvoicesPara
 }
 
 const listInvoices = `-- name: ListInvoices :many
-SELECT id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at
+SELECT id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at, issuer
 FROM instance_invoice i
 WHERE i.organization_id = $1
   AND (cardinality($2::text[]) = 0 OR i.status::text = ANY ($2::text[]))
@@ -501,6 +505,7 @@ func (q *Queries) ListInvoices(ctx context.Context, arg ListInvoicesParams) ([]I
 			&i.UpdatedAt,
 			&i.FinalizeRequested,
 			&i.HandoffReclaimedAt,
+			&i.Issuer,
 		); err != nil {
 			return nil, err
 		}
@@ -513,7 +518,7 @@ func (q *Queries) ListInvoices(ctx context.Context, arg ListInvoicesParams) ([]I
 }
 
 const listInvoicesUpdatedSince = `-- name: ListInvoicesUpdatedSince :many
-SELECT id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at
+SELECT id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at, issuer
 FROM instance_invoice i
 WHERE i.organization_id = $1
   AND (cardinality($2::text[]) = 0 OR i.status::text = ANY ($2::text[]))
@@ -673,6 +678,7 @@ func (q *Queries) ListInvoicesUpdatedSince(ctx context.Context, arg ListInvoices
 			&i.UpdatedAt,
 			&i.FinalizeRequested,
 			&i.HandoffReclaimedAt,
+			&i.Issuer,
 		); err != nil {
 			return nil, err
 		}
@@ -685,7 +691,7 @@ func (q *Queries) ListInvoicesUpdatedSince(ctx context.Context, arg ListInvoices
 }
 
 const listSessionInvoices = `-- name: ListSessionInvoices :many
-SELECT id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at
+SELECT id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at, issuer
 FROM instance_invoice i
 WHERE i.organization_id = $1
   AND i.customer_id = $2
@@ -801,6 +807,7 @@ func (q *Queries) ListSessionInvoices(ctx context.Context, arg ListSessionInvoic
 			&i.UpdatedAt,
 			&i.FinalizeRequested,
 			&i.HandoffReclaimedAt,
+			&i.Issuer,
 		); err != nil {
 			return nil, err
 		}
@@ -813,7 +820,7 @@ func (q *Queries) ListSessionInvoices(ctx context.Context, arg ListSessionInvoic
 }
 
 const lockInvoice = `-- name: LockInvoice :one
-SELECT id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at
+SELECT id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at, issuer
 FROM instance_invoice i
 WHERE i.organization_id = $1
   AND i.id = $2
@@ -896,6 +903,7 @@ func (q *Queries) LockInvoice(ctx context.Context, arg LockInvoiceParams) (Insta
 		&i.UpdatedAt,
 		&i.FinalizeRequested,
 		&i.HandoffReclaimedAt,
+		&i.Issuer,
 	)
 	return i, err
 }
@@ -973,7 +981,7 @@ SET status                     = 'PAID',
     handoff_leased_until       = NULL,
     updated_at                 = $4
 WHERE id = $5
-RETURNING id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at
+RETURNING id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at, issuer
 `
 
 type MarkInvoicePaidParams struct {
@@ -1063,6 +1071,7 @@ func (q *Queries) MarkInvoicePaid(ctx context.Context, arg MarkInvoicePaidParams
 		&i.UpdatedAt,
 		&i.FinalizeRequested,
 		&i.HandoffReclaimedAt,
+		&i.Issuer,
 	)
 	return i, err
 }
@@ -1071,33 +1080,35 @@ const rewriteInvoice = `-- name: RewriteInvoice :one
 UPDATE instance_invoice
 SET lines                = $1,
     provider_kind        = coalesce($2::billing_provider_kind, provider_kind),
-    collection_method    = coalesce($3::collection_method, collection_method),
-    service_from         = $4,
-    service_to           = $5,
-    subtotal_minor       = $6,
-    discount_total_minor = $7,
-    total_minor          = $8,
-    status               = $9,
-    hold_reason          = $10,
-    hold_detail          = $11,
-    held_at              = $12,
-    hold_released_at     = $13,
-    hold_released_by_id  = $14,
-    hold_release_reason  = $15,
-    issued_at            = $16,
-    days_until_due       = $17,
-    due_at               = $18,
-    paid_at              = $19,
-    handoff_status       = $20,
-    next_push_at         = $21,
-    updated_at           = $22
-WHERE id = $23
-RETURNING id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at
+    issuer               = $3,
+    collection_method    = coalesce($4::collection_method, collection_method),
+    service_from         = $5,
+    service_to           = $6,
+    subtotal_minor       = $7,
+    discount_total_minor = $8,
+    total_minor          = $9,
+    status               = $10,
+    hold_reason          = $11,
+    hold_detail          = $12,
+    held_at              = $13,
+    hold_released_at     = $14,
+    hold_released_by_id  = $15,
+    hold_release_reason  = $16,
+    issued_at            = $17,
+    days_until_due       = $18,
+    due_at               = $19,
+    paid_at              = $20,
+    handoff_status       = $21,
+    next_push_at         = $22,
+    updated_at           = $23
+WHERE id = $24
+RETURNING id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at, issuer
 `
 
 type RewriteInvoiceParams struct {
 	Lines              []byte               `json:"lines"`
 	ProviderKind       *BillingProviderKind `json:"provider_kind"`
+	Issuer             InvoiceIssuer        `json:"issuer"`
 	CollectionMethod   *CollectionMethod    `json:"collection_method"`
 	ServiceFrom        pgtype.Timestamp     `json:"service_from"`
 	ServiceTo          pgtype.Timestamp     `json:"service_to"`
@@ -1124,11 +1135,13 @@ type RewriteInvoiceParams struct {
 // A held draft recomposed in place, or released: its lines and totals, its
 // hold, and -- when it leaves the hold -- its issue, written whole. A
 // recompose also takes the subscription's current provider and collection
-// method (§8.8); NULL keeps the invoice's.
+// method (§8.8); NULL keeps the invoice's. Its issuer is decided again
+// either way, for the provider it ends with.
 func (q *Queries) RewriteInvoice(ctx context.Context, arg RewriteInvoiceParams) (InstanceInvoice, error) {
 	row := q.db.QueryRow(ctx, rewriteInvoice,
 		arg.Lines,
 		arg.ProviderKind,
+		arg.Issuer,
 		arg.CollectionMethod,
 		arg.ServiceFrom,
 		arg.ServiceTo,
@@ -1220,6 +1233,7 @@ func (q *Queries) RewriteInvoice(ctx context.Context, arg RewriteInvoiceParams) 
 		&i.UpdatedAt,
 		&i.FinalizeRequested,
 		&i.HandoffReclaimedAt,
+		&i.Issuer,
 	)
 	return i, err
 }
@@ -1236,7 +1250,7 @@ SET status       = 'VOID',
     next_push_at = NULL,
     updated_at   = $1
 WHERE id = $4
-RETURNING id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at
+RETURNING id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at, issuer
 `
 
 type VoidInvoiceParams struct {
@@ -1324,6 +1338,7 @@ func (q *Queries) VoidInvoice(ctx context.Context, arg VoidInvoiceParams) (Insta
 		&i.UpdatedAt,
 		&i.FinalizeRequested,
 		&i.HandoffReclaimedAt,
+		&i.Issuer,
 	)
 	return i, err
 }
@@ -1334,7 +1349,7 @@ SET status           = 'UNCOLLECTIBLE',
     uncollectible_at = $1,
     updated_at       = $1
 WHERE id = $2
-RETURNING id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at
+RETURNING id, organization_id, instance_billing_id, customer_id, instance_slug, instance_name, customer_slug, customer_name, license_id, license_slug, billing_email, kind, boundary_at, service_from, service_to, currency, subtotal_minor, discount_total_minor, total_minor, lines, status, hold_reason, hold_detail, held_at, hold_released_at, hold_released_by_id, hold_release_reason, provider_kind, collection_method, external_customer_id, external_invoice_id, provider_invoice_number, provider_status, hosted_invoice_url, invoice_pdf_url, provider_total_excluding_tax_minor, reconciliation_status, reconciliation_detail, reconciled_at, push_attempts, next_push_at, last_push_error, pushed_at, synced_at, issued_at, days_until_due, due_at, paid_at, marked_paid_by_id, payment_failed_at, last_payment_error, uncollectible_at, voided_at, voided_by_id, void_reason, replaces_invoice_id, handoff_status, handoff_lease_id, handoff_leased_until, handoff_claim_count, handoff_acknowledged_at, handoff_acknowledged_by_id, external_reference, created_at, updated_at, finalize_requested, handoff_reclaimed_at, issuer
 `
 
 type WriteOffInvoiceParams struct {
@@ -1413,6 +1428,7 @@ func (q *Queries) WriteOffInvoice(ctx context.Context, arg WriteOffInvoiceParams
 		&i.UpdatedAt,
 		&i.FinalizeRequested,
 		&i.HandoffReclaimedAt,
+		&i.Issuer,
 	)
 	return i, err
 }

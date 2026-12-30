@@ -176,6 +176,11 @@ Enum "invoice_hold_reason" {
   "PROVIDER_ITEM_LIMIT"
 }
 
+Enum "invoice_issuer" {
+  "PROVIDER"
+  "HANDOFF"
+}
+
 Enum "invoice_kind" {
   "ACTIVATION"
   "RENEWAL"
@@ -510,6 +515,7 @@ Table "instance" {
   Indexes {
     (id, organization_id) [type: btree, unique, name: "instance_id_organization_id_key"]
     (organization_id, slug) [type: btree, unique, name: "instance_organization_id_slug_key"]
+    (organization_id, `lower((metadata ->> 'owner'::text))`) [type: btree, name: "idx_instance_active_owner_email"]
   }
 }
 
@@ -1057,13 +1063,13 @@ Table "instance_invoice" {
   "updated_at" timestamp [not null, default: `CURRENT_TIMESTAMP`]
   "finalize_requested" bool [not null, default: false]
   "handoff_reclaimed_at" timestamp
+  "issuer" invoice_issuer [not null]
 
   Checks {
     `(subtotal_minor >= 0) AND (discount_total_minor >= 0) AND (discount_total_minor <= subtotal_minor) AND (total_minor = (subtotal_minor - discount_total_minor))` [name: 'instance_invoice_total_check']
     `service_from <= service_to` [name: 'instance_invoice_service_period_check']
     `((hold_reason IS NULL) OR (status = 'DRAFT'::invoice_status)) AND ((hold_reason IS NULL) = (held_at IS NULL)) AND ((hold_detail IS NULL) OR (hold_reason IS NOT NULL))` [name: 'instance_invoice_hold_check']
     `(hold_released_at IS NULL) = (hold_release_reason IS NULL)` [name: 'instance_invoice_hold_release_check']
-    `(status <> ALL (ARRAY['PUSHED'::invoice_status, 'PAYMENT_FAILED'::invoice_status])) OR (external_invoice_id IS NOT NULL)` [name: 'instance_invoice_pushed_check']
     `(status = ANY (ARRAY['DRAFT'::invoice_status, 'PUSH_FAILED'::invoice_status, 'VOID'::invoice_status])) OR (issued_at IS NOT NULL)` [name: 'instance_invoice_issued_check']
     `((issued_at IS NULL) AND (days_until_due IS NULL) AND (due_at IS NULL)) OR ((issued_at IS NOT NULL) AND (days_until_due IS NOT NULL) AND (due_at IS NOT NULL) AND ((days_until_due >= 0) AND (days_until_due <= 365)) AND (due_at = (issued_at + make_interval(days => days_until_due))))` [name: 'instance_invoice_due_check']
     `(status = 'PAID'::invoice_status) = (paid_at IS NOT NULL)` [name: 'instance_invoice_paid_check']
@@ -1076,8 +1082,9 @@ Table "instance_invoice" {
     `((handoff_lease_id IS NULL) = (handoff_leased_until IS NULL)) AND ((handoff_lease_id IS NULL) OR (handoff_status = 'PENDING'::handoff_status))` [name: 'instance_invoice_handoff_lease_check']
     `(handoff_status = 'ACKNOWLEDGED'::handoff_status) = (handoff_acknowledged_at IS NOT NULL)` [name: 'instance_invoice_handoff_acknowledged_check']
     `(char_length(instance_slug) > 0) AND (char_length(customer_slug) > 0) AND (char_length(license_slug) > 0)` [name: 'instance_invoice_snapshot_check']
-    `((provider_kind = 'NOOP'::billing_provider_kind) AND (status <> ALL (ARRAY['PUSHED'::invoice_status, 'PUSH_FAILED'::invoice_status, 'PAYMENT_FAILED'::invoice_status])) AND (external_invoice_id IS NULL) AND (provider_status IS NULL) AND (reconciliation_status IS NULL)) OR ((provider_kind <> 'NOOP'::billing_provider_kind) AND (status <> 'MANUAL'::invoice_status))` [name: 'instance_invoice_provider_status_check']
     `(handoff_reclaimed_at IS NULL) OR (handoff_claim_count >= 2)` [name: 'instance_invoice_handoff_reclaimed_at_check']
+    `((issuer = 'PROVIDER'::invoice_issuer) AND (provider_kind <> 'NOOP'::billing_provider_kind) AND (status <> 'MANUAL'::invoice_status)) OR ((issuer = 'HANDOFF'::invoice_issuer) AND (status <> ALL (ARRAY['PUSHED'::invoice_status, 'PUSH_FAILED'::invoice_status])) AND ((status <> 'PAYMENT_FAILED'::invoice_status) OR (provider_kind <> 'NOOP'::billing_provider_kind)) AND ((status <> 'DRAFT'::invoice_status) OR (hold_reason IS NOT NULL)) AND (external_invoice_id IS NULL) AND (provider_status IS NULL) AND (reconciliation_status IS NULL))` [name: 'instance_invoice_provider_status_check']
+    `(issuer <> 'PROVIDER'::invoice_issuer) OR (status <> ALL (ARRAY['PUSHED'::invoice_status, 'PAYMENT_FAILED'::invoice_status])) OR (external_invoice_id IS NOT NULL)` [name: 'instance_invoice_pushed_check']
   }
 
   Indexes {
@@ -2299,6 +2306,7 @@ The DBML above renders these without their `WHERE` clause, as plain indexes -- a
 - `idx_customer_billing_payment_method_expiry`: `CREATE INDEX idx_customer_billing_payment_method_expiry ON public.customer_billing USING btree (payment_method_exp_year, payment_method_exp_month) WHERE (payment_method_status = 'ACTIVE'::payment_method_status)`
 - `idx_customer_session_lookup_hash_active`: `CREATE UNIQUE INDEX idx_customer_session_lookup_hash_active ON public.customer_session USING btree (lookup_hash) INCLUDE (organization_id, customer_id, instance_id, expires_at) WHERE (revoked_at IS NULL)`
 - `idx_customer_trial_instance`: `CREATE INDEX idx_customer_trial_instance ON public.customer_trial USING btree (instance_id) WHERE (instance_id IS NOT NULL)`
+- `idx_instance_active_owner_email`: `CREATE INDEX idx_instance_active_owner_email ON public.instance USING btree (organization_id, lower((metadata ->> 'owner'::text))) WHERE ((metadata ->> 'owner'::text) IS NOT NULL)`
 - `idx_instance_billing_customer`: `CREATE INDEX idx_instance_billing_customer ON public.instance_billing USING btree (customer_id) WHERE (customer_id IS NOT NULL)`
 - `idx_instance_billing_incomplete_expires_at`: `CREATE INDEX idx_instance_billing_incomplete_expires_at ON public.instance_billing USING btree (incomplete_expires_at) WHERE (incomplete_expires_at IS NOT NULL)`
 - `idx_instance_billing_pending_license`: `CREATE INDEX idx_instance_billing_pending_license ON public.instance_billing USING btree (pending_license_id) WHERE (pending_license_id IS NOT NULL)`

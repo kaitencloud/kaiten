@@ -315,6 +315,48 @@ func (ns NullInvoiceHoldReason) Value() (driver.Value, error) {
 	return string(ns.InvoiceHoldReason), nil
 }
 
+type InvoiceIssuer string
+
+const (
+	InvoiceIssuerPROVIDER InvoiceIssuer = "PROVIDER"
+	InvoiceIssuerHANDOFF  InvoiceIssuer = "HANDOFF"
+)
+
+func (e *InvoiceIssuer) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = InvoiceIssuer(s)
+	case string:
+		*e = InvoiceIssuer(s)
+	default:
+		return fmt.Errorf("unsupported scan type for InvoiceIssuer: %T", src)
+	}
+	return nil
+}
+
+type NullInvoiceIssuer struct {
+	InvoiceIssuer InvoiceIssuer `json:"invoice_issuer"`
+	Valid         bool          `json:"valid"` // Valid is true if InvoiceIssuer is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullInvoiceIssuer) Scan(value interface{}) error {
+	if value == nil {
+		ns.InvoiceIssuer, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.InvoiceIssuer.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullInvoiceIssuer) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.InvoiceIssuer), nil
+}
+
 type InvoiceKind string
 
 const (
@@ -719,4 +761,5 @@ type InstanceInvoice struct {
 	UpdatedAt                      pgtype.Timestamp      `json:"updated_at"`
 	FinalizeRequested              bool                  `json:"finalize_requested"`
 	HandoffReclaimedAt             pgtype.Timestamp      `json:"handoff_reclaimed_at"`
+	Issuer                         InvoiceIssuer         `json:"issuer"`
 }
