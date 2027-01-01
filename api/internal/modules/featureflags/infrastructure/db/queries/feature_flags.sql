@@ -104,3 +104,16 @@ FROM feature_flags ff
 WHERE ff.slug = sqlc.arg(feature_flag_slug)
   AND ff.organization_id = sqlc.arg(organization_id)
 RETURNING ff.*;
+
+
+-- name: LockFeatureFlagForDelete :one
+-- The flag's row, locked before anything else of its deletion: the Features
+-- linked to it are locked after it, the order every write that links a flag
+-- follows too (it takes the flag's row with a key share first), so the two can
+-- never wait for each other. A link or an unlink in flight holds the row
+-- already: the deletion waits for it and then sees what it wrote.
+SELECT ff.id
+FROM feature_flags ff
+WHERE ff.slug = sqlc.arg(feature_flag_slug)
+  AND ff.organization_id = sqlc.arg(organization_id)
+FOR UPDATE;

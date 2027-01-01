@@ -12,6 +12,109 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countInstancesGrantedLinkedEntitlements = `-- name: CountInstancesGrantedLinkedEntitlements :one
+WITH linked AS MATERIALIZED (
+  SELECT l.entitlement_id
+  FROM feature_entitlement_link l
+  WHERE l.organization_id = $1
+    AND l.feature_id = $2
+    AND l.ended_at IS NULL
+)
+SELECT count(*)::integer AS instances
+FROM unnest(ARRAY(SELECT i.id
+                  FROM instance i
+                  WHERE i.organization_id = $1)) AS walked (instance_id)
+WHERE EXISTS (
+  SELECT 1
+  FROM (
+      SELECT one.entitlement_type, one.value, one.limit_cap_exceeded_overage_percent
+      FROM linked
+        CROSS JOIN LATERAL (
+          SELECT effective.entitlement_type, effective.value, effective.limit_cap_exceeded_overage_percent
+          FROM instance_effective_entitlement effective
+          WHERE effective.organization_id = $1
+            AND effective.instance_id = walked.instance_id
+            AND effective.entitlement_id = linked.entitlement_id
+          OFFSET 0
+        ) AS one
+      WHERE (SELECT count(*) FROM linked) <= 3
+      UNION ALL
+      SELECT effective.entitlement_type, effective.value, effective.limit_cap_exceeded_overage_percent
+      FROM instance_effective_entitlement effective
+      WHERE (SELECT count(*) FROM linked) > 3
+        AND effective.organization_id = $1
+        AND effective.instance_id = walked.instance_id
+        AND (effective.entitlement_id = ANY (ARRAY(SELECT linked.entitlement_id FROM linked))) IS TRUE
+    ) AS iee
+  WHERE
+      CASE
+        WHEN iee.entitlement_type = 'BOOLEAN' THEN
+          COALESCE(CASE WHEN iee.value->>'type' = 'boolean' THEN (iee.value->>'value')::boolean END, FALSE)
+        WHEN iee.entitlement_type IN ('NUMBER', 'NUMBER_AI_CREDIT') THEN
+          COALESCE(CASE WHEN iee.value->>'type' = 'number'
+                        THEN (iee.value->>'value')::numeric = -1
+                          OR (iee.value->>'value')::numeric > 0
+                          OR ((iee.value->>'value')::numeric = 0
+                              AND COALESCE(iee.limit_cap_exceeded_overage_percent, 0) <> 0)
+                   END, FALSE)
+        ELSE iee.value IS NOT NULL
+      END)
+`
+
+type CountInstancesGrantedLinkedEntitlementsParams struct {
+	OrganizationID uuid.UUID `json:"organization_id"`
+	FeatureID      uuid.UUID `json:"feature_id"`
+}
+
+// The definition of "granted" for a Feature's linked entitlements: how many
+// Instances of the organization are granted at least one entitlement the
+// Feature has a live link to, each counted once.
+//
+// Granted is read from instance_effective_entitlement, where the licence, the
+// add-ons, the voucher boosts and the entitlement exceptions are already
+// combined, and never from license_entitlement. A row exists for the Instance
+// and the entitlement when the licence, an attached add-on or an exception in
+// force grants it; a voucher boost alone gives none. The row then counts when:
+//   - a BOOLEAN is true;
+//   - a NUMBER, AI credits included, leaves something to use: unlimited (-1),
+//     a limit above zero, or a limit of zero with an overage allowed (an
+//     overage percent other than 0, which is the hard limit);
+//   - a CONFIG is present.
+//
+// Usage, the licence's state and term, the subscription and the Instance's
+// status are not read: an Instance on an archived or a draft licence counts.
+// Every cast sits in a CASE on the value's type, since SQL does not promise to
+// skip a cast the other branch makes impossible.
+//
+// The Instances are walked once. For each of them, the view is asked for one
+// linked entitlement at a time, until one is granted. Beyond three links it is
+// asked for all of them at once instead: one at a time, the time would grow
+// with the links for an Instance granted none. Four things in the statement
+// keep the walk cheap, and none of them changes the count:
+//   - OFFSET 0 closes the look-up of one entitlement. Without it the planner
+//     opens the view into the join, and works out every entitlement of an
+//     Instance before it keeps the one asked for.
+//   - IS TRUE keeps an index from being used for the condition on several
+//     entitlements. With an index, the planner can start from the linked
+//     entitlements, and then works out what the Instance has once for each.
+//   - MATERIALIZED says that the links are read once. PostgreSQL does so by
+//     itself while they are named more than once; folded in where they are
+//     named, they would be read again for each Instance.
+//   - The Instances' ids are given as an array, whose length the planner does
+//     not know and takes to be short. Taken from the table instead, those of a
+//     large organization make the statement look so costly that PostgreSQL
+//     compiles it before it runs it (its jit setting, on by default), which can
+//     take longer than running it.
+//
+// The instance table belongs to the instances module: this reads the ids of the
+// organization's Instances, and nothing else.
+func (q *Queries) CountInstancesGrantedLinkedEntitlements(ctx context.Context, arg CountInstancesGrantedLinkedEntitlementsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countInstancesGrantedLinkedEntitlements, arg.OrganizationID, arg.FeatureID)
+	var instances int32
+	err := row.Scan(&instances)
+	return instances, err
+}
+
 const createFeature = `-- name: CreateFeature :one
 INSERT INTO feature (organization_id, slug, name, description, stage, stage_since,
                      target_stage, target_period_unit, target_period_start, tags,
@@ -210,19 +313,37 @@ FROM feature f
 WHERE f.organization_id = $1
   AND (cardinality($2::text[]) = 0 OR f.stage::text = ANY ($2::text[]))
   AND f.tags @> $3::text[]
-  AND ($4::timestamp IS NULL
-    OR (f.created_at, f.id) < ($4::timestamp, $5::uuid))
+  AND ($4::text IS NULL OR EXISTS (SELECT 1
+                                                     FROM feature_flag_link fl
+                                                       INNER JOIN feature_flags ff
+                                                         ON ff.id = fl.flag_id AND ff.organization_id = fl.organization_id
+                                                     WHERE fl.organization_id = f.organization_id
+                                                       AND fl.feature_id = f.id
+                                                       AND fl.ended_at IS NULL
+                                                       AND ff.slug = $4::text))
+  AND ($5::text IS NULL OR EXISTS (SELECT 1
+                                                            FROM feature_entitlement_link el
+                                                              INNER JOIN entitlement en
+                                                                ON en.id = el.entitlement_id AND en.organization_id = el.organization_id
+                                                            WHERE el.organization_id = f.organization_id
+                                                              AND el.feature_id = f.id
+                                                              AND el.ended_at IS NULL
+                                                              AND en.slug = $5::text))
+  AND ($6::timestamp IS NULL
+    OR (f.created_at, f.id) < ($6::timestamp, $7::uuid))
 ORDER BY f.created_at DESC, f.id DESC
-LIMIT $6::integer
+LIMIT $8::integer
 `
 
 type ListFeaturesParams struct {
-	OrganizationID uuid.UUID        `json:"organization_id"`
-	Stages         []string         `json:"stages"`
-	Tags           []string         `json:"tags"`
-	CursorAt       pgtype.Timestamp `json:"cursor_at"`
-	CursorID       *uuid.UUID       `json:"cursor_id"`
-	RowLimit       *int32           `json:"row_limit"`
+	OrganizationID  uuid.UUID        `json:"organization_id"`
+	Stages          []string         `json:"stages"`
+	Tags            []string         `json:"tags"`
+	FlagSlug        *string          `json:"flag_slug"`
+	EntitlementSlug *string          `json:"entitlement_slug"`
+	CursorAt        pgtype.Timestamp `json:"cursor_at"`
+	CursorID        *uuid.UUID       `json:"cursor_id"`
+	RowLimit        *int32           `json:"row_limit"`
 }
 
 type ListFeaturesRow struct {
@@ -235,12 +356,18 @@ type ListFeaturesRow struct {
 // One page of the organization's Features, newest first, with GetFeature's
 // deletion rule and authors. An empty stages list keeps every stage, ARCHIVED
 // included; tags keeps the Features carrying every one of them, and the empty
-// list is contained in every list. Fetched one row past the page.
+// list is contained in every list. flag_slug and entitlement_slug keep the
+// Features that have a live link to the flag, and to the entitlement, of that
+// slug in the organization: an unknown slug matches no Feature, and an ended
+// link matches none. Each is read through the object's own row, so a renamed
+// object is found by its new slug. Fetched one row past the page.
 func (q *Queries) ListFeatures(ctx context.Context, arg ListFeaturesParams) ([]ListFeaturesRow, error) {
 	rows, err := q.db.Query(ctx, listFeatures,
 		arg.OrganizationID,
 		arg.Stages,
 		arg.Tags,
+		arg.FlagSlug,
+		arg.EntitlementSlug,
 		arg.CursorAt,
 		arg.CursorID,
 		arg.RowLimit,

@@ -4298,6 +4298,37 @@ export default {
             more_one: 'Afficher {{count}} autre licence',
             more_other: 'Afficher {{count}} autres licences',
           },
+          features: {
+            title: 'Fonctionnalités',
+            description: 'Les fonctionnalités que ce droit accorde.',
+            empty: 'Aucune fonctionnalité n’est encore liée à ce droit.',
+            emptyCombined:
+              'Un droit combiné n’est jamais accordé, donc aucune fonctionnalité ne lui est liée. Les fonctionnalités sont liées à ses sources.',
+            needsScope:
+              'Afficher les fonctionnalités de ce droit demande le scope read:features, que votre session n’a pas.',
+            unlink: 'Délier',
+            unlinkAria: 'Délier de la fonctionnalité {{name}}',
+            Dialog: {
+              description:
+                'Choisissez une fonctionnalité que ce droit accorde.',
+              nothingLeft:
+                'Ce droit est déjà lié à toutes les fonctionnalités non archivées.',
+              Descriptions: {
+                feature:
+                  'Les fonctionnalités archivées et celles déjà liées ne sont pas proposées.',
+              },
+            },
+            Unlink: {
+              title: 'Délier de « {{name}} » ?',
+              description:
+                'Le lien prend fin. Il reste dans l’historique de la fonctionnalité, et le droit pourra être lié de nouveau.',
+              confirm: 'Délier',
+            },
+            Toasts: {
+              linked: 'Lié à la fonctionnalité {{name}}',
+              unlinked: 'Délié de la fonctionnalité {{name}}',
+            },
+          },
           sources: {
             title: 'Sources',
             description:
@@ -4445,10 +4476,149 @@ export default {
           },
           since: 'Depuis le {{date}}',
         },
+        Links: {
+          showEnded: 'Afficher les liens terminés',
+          Flags: {
+            title: 'Flags',
+            description:
+              'Les flags qui déploient cette fonctionnalité, et le rôle de chacun.',
+            loading: 'Chargement des flags',
+            Columns: {
+              flag: 'Flag',
+              type: 'Type',
+              role: 'Rôle',
+              betaStage: 'Étape de la bêta',
+              linked: 'Lié le',
+            },
+            Ended: {
+              UNLINKED: 'Lien retiré le {{date}}',
+              DELETED: 'Flag supprimé le {{date}}',
+            },
+            Actions: {
+              link: 'Lier un flag',
+              unlink: 'Délier',
+              unlinkAria: 'Délier {{name}}',
+            },
+            needsFlagsScope:
+              'Lier un flag demande le droit de lire les flags, que votre session n’a pas.',
+            flagsFailed:
+              'Les flags n’ont pas pu être lus : aucun ne peut être lié pour l’instant.',
+            Problem: {
+              title: 'Les flags liés n’ont pas pu être lus',
+            },
+            Empty: {
+              title: 'Aucun flag lié',
+              description: 'Cette fonctionnalité n’est liée à aucun flag.',
+              descriptionWriter:
+                'Cette fonctionnalité n’est liée à aucun flag. Liez-en un pour dire quel flag la déploie.',
+            },
+            Dialog: {
+              title: 'Lier un flag',
+              description:
+                'Choisissez un flag de votre organisation à lier à cette fonctionnalité, et le rôle que la fonctionnalité lui donne s’il y en a un.',
+              submit: 'Lier',
+              needsInput: 'Choisissez un flag à lier.',
+              noFlag: 'Votre organisation n’a pas encore de flag.',
+              nothingLeft:
+                'Il ne reste aucun flag à lier à cette fonctionnalité.',
+              searchPlaceholder: 'Rechercher par nom ou slug',
+              Labels: {
+                flag: 'Flag',
+                role: 'Rôle',
+              },
+              Placeholders: {
+                flag: 'Choisir un flag',
+              },
+              Descriptions: {
+                flag: 'Un flag sert une seule fonctionnalité à la fois : celui d’une autre est refusé, et le refus nomme cette fonctionnalité.',
+                role: 'La façon dont cette fonctionnalité utilise le flag. Facultatif.',
+              },
+              Errors: {
+                flagRequired: 'Choisissez un flag.',
+              },
+            },
+            Unlink: {
+              title: 'Délier {{name}} ?',
+              description:
+                'Le lien prend fin. Il reste dans l’historique de cette fonctionnalité, et le flag pourra être lié de nouveau.',
+              confirm: 'Délier',
+            },
+            Toasts: {
+              linked: 'Lié au flag {{name}}',
+              unlinked: 'Flag {{name}} délié',
+            },
+          },
+          Entitlements: {
+            title: 'Droits',
+            description: 'Les droits qui accordent cette fonctionnalité.',
+            loading: 'Chargement des droits',
+            Columns: {
+              entitlement: 'Droit',
+              type: 'Type',
+              linked: 'Lié le',
+            },
+            Ended: {
+              UNLINKED: 'Lien retiré le {{date}}',
+              DELETED: 'Droit supprimé le {{date}}',
+            },
+            Actions: {
+              link: 'Lier un droit',
+              unlink: 'Délier',
+              unlinkAria: 'Délier {{name}}',
+            },
+            needsEntitlementsScope:
+              'Lier un droit demande l’autorisation de lire les droits, que votre session n’a pas.',
+            entitlementsFailed:
+              'Les droits n’ont pas pu être lus : aucun ne peut être lié pour l’instant.',
+            Problem: {
+              title: 'Les droits liés n’ont pas pu être lus',
+            },
+            Empty: {
+              title: 'Aucun droit lié',
+              description: 'Cette fonctionnalité n’est liée à aucun droit.',
+              descriptionWriter:
+                'Cette fonctionnalité n’est liée à aucun droit. Liez-en un pour dire quel droit l’accorde.',
+            },
+            Dialog: {
+              title: 'Lier un droit',
+              description:
+                'Choisissez un droit de votre organisation à lier à cette fonctionnalité.',
+              submit: 'Lier',
+              needsInput: 'Choisissez un droit à lier.',
+              noEntitlement: 'Votre organisation n’a pas encore de droit.',
+              nothingLeft:
+                'Il ne reste aucun droit à lier à cette fonctionnalité.',
+              searchPlaceholder: 'Rechercher par nom ou slug',
+              Labels: {
+                entitlement: 'Droit',
+              },
+              Placeholders: {
+                entitlement: 'Choisir un droit',
+              },
+              Descriptions: {
+                entitlement:
+                  'Un droit combiné n’est pas proposé : il n’est jamais accordé, liez les droits qu’il additionne.',
+              },
+              Errors: {
+                entitlementRequired: 'Choisissez un droit.',
+              },
+            },
+            Unlink: {
+              title: 'Délier {{name}} ?',
+              description:
+                'Le lien prend fin. Il reste dans l’historique de cette fonctionnalité, et le droit pourra être lié de nouveau.',
+              confirm: 'Délier',
+            },
+            Toasts: {
+              linked: 'Lié au droit {{name}}',
+              unlinked: 'Droit {{name}} délié',
+            },
+          },
+        },
         Timeline: {
           title: 'Chronologie',
           description:
-            'Chaque changement d’étape et de cible, du plus récent au plus ancien.',
+            'Chaque changement d’étape, de cible et de liens, du plus récent au plus ancien.',
           loading: 'Chargement de la chronologie',
           loadMore: 'Charger plus',
           loadedMore_one:
@@ -4461,7 +4631,7 @@ export default {
           Empty: {
             title: 'Rien d’enregistré pour l’instant',
             description:
-              'Chaque changement d’étape et de cible est consigné ici, avec son auteur.',
+              'Chaque changement d’étape, de cible et de liens est consigné ici, avec son auteur.',
           },
           by: 'par {{name}}',
           withRelease: 'avec la release',
@@ -4479,6 +4649,28 @@ export default {
             removed: 'Cible retirée',
             was: 'était',
             becoming: 'devenant',
+          },
+          FlagLink: {
+            linked: 'Lié au flag <object/>',
+            unlinked: 'Lien avec le flag <object/> retiré',
+            deleted: 'Flag <object/> supprimé alors qu’il était lié',
+            roleChanged: 'Rôle modifié sur le flag <object/>',
+            changed: 'Lien avec le flag <object/> modifié',
+            linkedWithRole: 'Lié au flag <object/> avec le rôle « {{role}} »',
+            unlinkedWithRole:
+              'Lien avec le flag <object/> retiré (rôle : « {{role}} »)',
+            deletedWithRole:
+              'Flag <object/> supprimé alors qu’il était lié (rôle : « {{role}} »)',
+            roleChangedFromTo:
+              'Rôle modifié sur le flag <object/> : de « {{from}} » à « {{role}} »',
+            roleGiven: 'Rôle « {{role}} » attribué au flag <object/>',
+            roleRemoved: 'Rôle « {{from}} » retiré du flag <object/>',
+          },
+          EntitlementLink: {
+            linked: 'Lié au droit <object/>',
+            unlinked: 'Lien avec le droit <object/> retiré',
+            deleted: 'Droit <object/> supprimé alors qu’il était lié',
+            changed: 'Lien avec le droit <object/> modifié',
           },
         },
       },
@@ -4602,6 +4794,14 @@ export default {
         Warnings: {
           GA_WITHOUT_CARRIER:
             'Rien n’indique où cette fonctionnalité est livrée : aucun changement de son étape ne nomme la release qui l’a livrée.',
+          ARCHIVED_WITH_GRANTED_INSTANCES: {
+            counted_one:
+              'Un droit auquel cette fonctionnalité est liée est encore accordé à {{count}} instance.',
+            counted_other:
+              'Un droit auquel cette fonctionnalité est liée est encore accordé à {{count}} instances.',
+            uncounted:
+              'Un droit auquel cette fonctionnalité est liée est encore accordé à des instances.',
+          },
         },
       },
       Delete: {
@@ -4895,6 +5095,37 @@ export default {
               createdAt: 'Créé',
               updatedAt: 'Dernière mise à jour',
               by: 'par',
+            },
+          },
+          feature: {
+            title: 'Fonctionnalité',
+            description:
+              'La fonctionnalité que ce flag déploie auprès des clients.',
+            empty: 'Ce flag ne déploie aucune fonctionnalité.',
+            needsScope:
+              'Afficher la fonctionnalité de ce flag demande le scope read:features, que votre session n’a pas.',
+            roleLoading: 'Chargement du rôle',
+            roleProblem: 'Le rôle n’a pas pu être lu',
+            unlink: 'Délier',
+            unlinkAria: 'Délier de la fonctionnalité {{name}}',
+            Dialog: {
+              description:
+                'Choisissez la fonctionnalité que ce flag déploie, et le rôle qu’elle lui donne s’il en a un.',
+              Descriptions: {
+                feature:
+                  'Un flag sert une seule fonctionnalité à la fois. Les fonctionnalités archivées ne sont pas proposées.',
+                role: 'La façon dont la fonctionnalité utilise ce flag. Facultatif.',
+              },
+            },
+            Unlink: {
+              title: 'Délier de « {{name}} » ?',
+              description:
+                'Le lien prend fin. Il reste dans l’historique de la fonctionnalité, et le flag pourra être lié de nouveau.',
+              confirm: 'Délier',
+            },
+            Toasts: {
+              linked: 'Lié à la fonctionnalité {{name}}',
+              unlinked: 'Délié de la fonctionnalité {{name}}',
             },
           },
           defaultVariant: {
@@ -9095,6 +9326,10 @@ export default {
         FEATURE_FLAG_DELETED: 'Feature flag supprimé',
         FEATURE_FLAG_EVALUATED: 'Feature flag évalué',
         FEATURE_FLAG_UPDATED: 'Feature flag mis à jour',
+        FEATURE_LINKED_ENTITLEMENTS_CHANGED:
+          'Droits liés à la fonctionnalité modifiés',
+        FEATURE_LINKED_FLAGS_CHANGED:
+          'Feature flags liés à la fonctionnalité modifiés',
         FEATURE_STAGE_CHANGED: 'Étape de la fonctionnalité modifiée',
         FEATURE_TARGET_CHANGED: 'Cible de la fonctionnalité modifiée',
         FEATURE_UPDATED: 'Fonctionnalité mise à jour',
@@ -9238,6 +9473,61 @@ export default {
       },
       target: {
         none: 'Sans cible',
+      },
+      roles: {
+        none: 'Aucun',
+        GATING: 'Contrôle d’accès',
+        ROLLOUT: 'Déploiement progressif',
+        AB_TEST: 'Test A/B',
+        KILL_SWITCH: 'Coupe-circuit',
+      },
+      roleField: {
+        label: 'Rôle',
+        edit: 'Modifier le rôle de {{name}}',
+      },
+      linkRefusals: {
+        flagLinkedElsewhere:
+          'Ce flag sert déjà la fonctionnalité « {{name}} ».',
+        flagLinkedElsewhereUnnamed:
+          'Ce flag sert déjà une autre fonctionnalité.',
+        featureGone: 'Cette fonctionnalité n’existe plus.',
+        featureGoneNamed: 'La fonctionnalité « {{name}} » n’existe plus.',
+        flagGone: 'Ce flag n’existe plus.',
+        entitlementGone: 'Ce droit n’existe plus.',
+        flagNotLinked: 'Ce flag n’est plus lié à cette fonctionnalité.',
+        flagNotLinkedNamed:
+          'Ce flag n’est plus lié à la fonctionnalité « {{name}} ».',
+        entitlementNotLinked: 'Ce droit n’est plus lié à cette fonctionnalité.',
+        entitlementNotLinkedNamed:
+          'Ce droit n’est plus lié à la fonctionnalité « {{name}} ».',
+        entitlementCombined:
+          'Ce droit est combiné : il n’est jamais accordé, liez les droits qu’il additionne.',
+        invalidRole: 'Une fonctionnalité ne peut pas donner ce rôle à un flag.',
+      },
+      linkToFeature: {
+        title: 'Lier à une fonctionnalité',
+        submit: 'Lier',
+        needsInput: 'Choisissez une fonctionnalité à lier.',
+        readFailed: 'Les fonctionnalités n’ont pas pu être lues',
+        noFeature: 'Votre organisation n’a pas encore de fonctionnalité.',
+        allArchived:
+          'Toutes les fonctionnalités sont archivées, et une fonctionnalité archivée n’est pas proposée.',
+        searchPlaceholder: 'Rechercher par nom',
+        Labels: {
+          feature: 'Fonctionnalité',
+        },
+        Placeholders: {
+          feature: 'Choisir une fonctionnalité',
+        },
+        Errors: {
+          featureRequired: 'Choisissez une fonctionnalité.',
+        },
+      },
+      linked: {
+        loading: 'Chargement des fonctionnalités liées',
+        problem: 'Les fonctionnalités liées n’ont pas pu être lues',
+        more_one: 'Afficher {{count}} autre fonctionnalité',
+        more_other: 'Afficher {{count}} autres fonctionnalités',
       },
       periodUnit: {
         year: 'Année',

@@ -19,6 +19,13 @@ popups that sit elsewhere in the DOM included (`DateTimePicker`, `TimeField`).
 It decides one task after the focus moves, so a move from one part to another,
 or a popup handing the focus back, is not a leave.
 
+`use-keep-focus.ts` keeps the focus in a region whose content changes under it:
+when the control that held the focus is taken out of the page, the region takes
+it instead of the body, as the timeline of a Feature and the Feature card of a
+flag's page do. `use-may-read.ts` tells whether the session holds the scopes of
+a read, and whether its token is read yet, so that a read it may not make is not
+asked for.
+
 `use-single-flight.ts` lets an action that is not a form submit run once at a
 time: `useSingleFlight` for a promise, `useSingleFlightMutate` for a mutation
 fired with `mutate`, which it takes as `mutateAsync` so that the guard follows the promise and not a callback the query library may drop. A button guarded by `disabled={isPending}` alone sends two

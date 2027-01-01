@@ -3,11 +3,27 @@ export {
   featureToUpdateBody,
 } from './feature-body';
 export {
+  type FeatureDetailSearch,
+  featureDetailSearchSchema,
+} from './feature-detail-search.schema';
+export {
   createFeatureFormSchema,
   type FeatureFormValues,
   initialFeatureFormValues,
   isReservedFeatureSlug,
 } from './feature-form.schema';
+export {
+  featureEntitlementLinkSchema,
+  type FeatureEntitlementLinkValues,
+  initialFeatureEntitlementLinkValues,
+} from './feature-entitlement-link.schema';
+export { featureEntitlementLinkFormOpts } from './feature-entitlement-link-form-options';
+export {
+  featureFlagLinkSchema,
+  type FeatureFlagLinkValues,
+  initialFeatureFlagLinkValues,
+} from './feature-flag-link.schema';
+export { featureFlagLinkFormOpts } from './feature-flag-link-form-options';
 export { featureFormOpts } from './feature-form-options';
 export {
   createFeatureStageChangeSchema,

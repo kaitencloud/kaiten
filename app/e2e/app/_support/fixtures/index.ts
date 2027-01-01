@@ -9,6 +9,7 @@
  * import { buildCustomer, buildLicense, TEST_USER } from '../_support/fixtures';
  * ```
  */
+export { buildFeatureFlag } from './build-feature-flag';
 export { buildAddon, buildAddonGrant, buildInstanceAddon } from './build-addon';
 export { buildCheckoutSession } from './build-checkout-session';
 export { buildCustomer, SYSTEM_USER, TEST_USER } from './build-customer';
@@ -25,6 +26,13 @@ export {
   featureSeedOf,
   GRACE,
 } from './build-feature';
+export {
+  buildFeatureEntitlementLink,
+  buildFeatureFlagLink,
+  type EndedLink,
+  type EntitlementLinkStep,
+  type FlagLinkStep,
+} from './build-feature-links';
 export { NULL_LINE_MEMBERS } from './build-invoice';
 export { buildLicense } from './build-license';
 export { buildPublishableKey } from './build-publishable-key';

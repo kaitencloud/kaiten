@@ -306,3 +306,347 @@ func receive(t *testing.T, answers <-chan sent) sent {
 		return sent{}
 	}
 }
+
+// TestConcurrentLinksOfOneFlag_OneWins races six Features for one flag. A
+// flag serves one Feature at a time, and the Features' locks do not order
+// them: the flag's partial unique index settles it. One link is made, every
+// other request is told which Feature holds the flag, and nothing else is
+// written: one link, one entry and one event.
+func TestConcurrentLinksOfOneFlag_OneWins(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFlag(t, "contended-flag")
+	racers := []string{"feature-a", "feature-b", "feature-c", "feature-d", "feature-e", "feature-f"}
+	for _, slug := range racers {
+		newFeature(t, minimal(slug))
+	}
+	mark := markOutbox(t)
+
+	answers := make([]sent, len(racers))
+	var wg sync.WaitGroup
+	for i, slug := range racers {
+		payload := mustJSON(t, roleBody(schema.RoleGating))
+		wg.Go(func() { answers[i] = send(testServer, http.MethodPut, flagLinkPath(slug, "contended-flag"), payload) })
+	}
+	wg.Wait()
+
+	winner := ""
+	for i, answer := range answers {
+		require.NoError(t, answer.err)
+		switch answer.status {
+		case http.StatusOK:
+			require.Empty(t, winner, "a second request won the flag")
+			winner = racers[i]
+		case http.StatusConflict:
+			problem := decode[apierrors.Problem](t, answer.body)
+			require.Equal(t, "LinkFeatureToFlag.FlagLinkedElsewhere", problem.Code)
+			require.NotContains(t, problem.Detail, racers[i]+`"`, "it names the Feature that holds the flag, not the one refused")
+		default:
+			t.Fatalf("link %d answered %d: %s", i, answer.status, answer.body)
+		}
+	}
+	require.NotEmpty(t, winner)
+	for i, answer := range answers {
+		if racers[i] != winner {
+			require.Contains(t, decode[apierrors.Problem](t, answer.body).Detail, `"`+winner+`"`)
+		}
+	}
+	require.Equal(t, 1, flagLinkEntries(t))
+	require.Len(t, linkedFlags(t, winner, true), 1)
+	for _, slug := range racers {
+		if slug != winner {
+			require.Empty(t, linkedFlags(t, slug, true), slug)
+			require.Len(t, history(t, slug), 1, slug)
+		}
+	}
+	requireEvents(t, featureEventsSince(t, mark), events.FeatureLinkedFlagsChanged)
+}
+
+// TestConcurrentRolesOfOneLink_RecordAnUnbrokenChain races eight requests
+// that set a link's role on one Feature. Each takes the Feature's lock before
+// it reads the role it changes from, so whatever order they get it in, each
+// ROLE_CHANGED entry starts from the role the one before it set, and the link
+// ends with the role of the last. A request that finds its role already set
+// writes nothing, so there is one event per entry.
+func TestConcurrentRolesOfOneLink_RecordAnUnbrokenChain(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("contended"))
+	newFlag(t, "contended-flag")
+	mark := markOutbox(t)
+
+	roles := []schema.FeatureFlagRole{
+		schema.RoleGating, schema.RoleRollout, schema.RoleABTest, schema.RoleKillSwitch,
+		schema.RoleGating, schema.RoleRollout, schema.RoleABTest, schema.RoleKillSwitch,
+	}
+	answers := make([]sent, len(roles))
+	var wg sync.WaitGroup
+	for i, r := range roles {
+		payload := mustJSON(t, roleBody(r))
+		wg.Go(func() {
+			answers[i] = send(testServer, http.MethodPut, flagLinkPath("contended", "contended-flag"), payload)
+		})
+	}
+	wg.Wait()
+
+	for i, answer := range answers {
+		require.NoError(t, answer.err)
+		require.Equal(t, http.StatusOK, answer.status, "request %d: %s", i, answer.body)
+	}
+	entries := history(t, "contended")
+	slices.Reverse(entries)
+	require.Equal(t, schema.KindStage, entries[0].Kind)
+	opening := entries[1]
+	require.Equal(t, schema.LinkLinked, opening.FlagLink.Action, "the first to get the lock made the link")
+	require.NotNil(t, opening.FlagLink.Role)
+	current := *opening.FlagLink.Role
+	for i, entry := range entries[2:] {
+		require.Equal(t, schema.LinkRoleChanged, entry.FlagLink.Action, "entry %d", i)
+		require.Equal(t, ptr.To(current), entry.FlagLink.FromRole, "entry %d changes from the role the one before it set", i)
+		require.NotEqual(t, current, *entry.FlagLink.Role, "entry %d", i)
+		require.False(t, entry.OccurredAt.Before(entries[i+1].OccurredAt), "entry %d is dated before the one before it", i)
+		current = *entry.FlagLink.Role
+	}
+	links := linkedFlags(t, "contended", true)
+	require.Len(t, links, 1, "one link, whatever the order")
+	require.Equal(t, ptr.To(current), links[0].Role)
+	require.Len(t, featureEventsSince(t, mark), len(entries)-1, "one event per entry")
+}
+
+// TestALinkWhoseFlagIsDeletedMeanwhile_FindsNoFlag: a link locks the flag it
+// names before the Feature, the order the flag's deletion follows too, so a
+// deletion under way makes the link wait on the flag. Once it commits the link
+// finds no flag and answers what it answers for one that was never there,
+// writing nothing.
+func TestALinkWhoseFlagIsDeletedMeanwhile_FindsNoFlag(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("csv-export"))
+	newFlag(t, "new-dashboard")
+	row := featureRow(t, testDb.DefaultData.OrganizationID, "csv-export")
+	mark := markOutbox(t)
+	var inFlight sync.WaitGroup
+	t.Cleanup(inFlight.Wait)
+	// The deletion is under way, not committed: the link waits for the flag's
+	// row, which the deletion holds.
+	holder, err := testServer.Dependencies.DB.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	_, err = holder.Exec(t.Context(), `DELETE FROM feature_flags WHERE organization_id = $1 AND slug = 'new-dashboard'`, testDb.DefaultData.OrganizationID)
+	require.NoError(t, err)
+
+	linked := make(chan sent, 1)
+	payload := mustJSON(t, roleBody(schema.RoleGating))
+	inFlight.Go(func() {
+		linked <- send(testServer, http.MethodPut, flagLinkPath("csv-export", "new-dashboard"), payload)
+	})
+	waitUntilWaitingFor(t, "LockFlagForLink")
+	require.NoError(t, holder.Commit(t.Context()))
+
+	answer := receive(t, linked)
+	require.Equal(t, http.StatusNotFound, answer.status, string(answer.body))
+	require.Equal(t, "LinkFeatureToFlag.FlagNotFound", decode[apierrors.Problem](t, answer.body).Code)
+	require.Equal(t, row, featureRow(t, testDb.DefaultData.OrganizationID, "csv-export"))
+	require.Equal(t, "[]", flagLinkRows(t, testDb.DefaultData.OrganizationID))
+	require.Len(t, history(t, "csv-export"), 1)
+	requireNoFeatureEventSince(t, mark)
+}
+
+// TestALinkThatWaitedForAnotherFeaturesLink_IsToldWhoseItIs: two Features'
+// locks do not order their writes, so a link can read the flag as free and
+// find it taken when it writes: another transaction's link of the flag has
+// not committed yet. The write waits for it on the partial unique index, and
+// when it commits, answers 409 naming that Feature, with nothing written
+// rather than the transaction aborted on the index's error.
+func TestALinkThatWaitedForAnotherFeaturesLink_IsToldWhoseItIs(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	holding := newFeature(t, minimal("holding"))
+	newFeature(t, minimal("waiting"))
+	flagID := newFlag(t, "contended-flag")
+	row := featureRow(t, testDb.DefaultData.OrganizationID, "waiting")
+	mark := markOutbox(t)
+	var inFlight sync.WaitGroup
+	t.Cleanup(inFlight.Wait)
+	holder, err := testServer.Dependencies.DB.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	_, err = holder.Exec(t.Context(),
+		`INSERT INTO feature_flag_link (organization_id, feature_id, flag_id, linked_at, linked_by_id) VALUES ($1, $2, $3, now(), $4)`,
+		testDb.DefaultData.OrganizationID, holding.ID, flagID, testDb.DefaultData.UserID)
+	require.NoError(t, err)
+
+	linked := make(chan sent, 1)
+	inFlight.Go(func() { linked <- send(testServer, http.MethodPut, flagLinkPath("waiting", "contended-flag"), nil) })
+	waitUntilWaitingFor(t, "InsertFlagLink")
+	require.NoError(t, holder.Commit(t.Context()))
+
+	answer := receive(t, linked)
+	require.Equal(t, http.StatusConflict, answer.status, string(answer.body))
+	problem := decode[apierrors.Problem](t, answer.body)
+	require.Equal(t, "LinkFeatureToFlag.FlagLinkedElsewhere", problem.Code)
+	require.Contains(t, problem.Detail, `"holding"`)
+	require.Equal(t, row, featureRow(t, testDb.DefaultData.OrganizationID, "waiting"))
+	require.Empty(t, linkedFlags(t, "waiting", true))
+	require.Len(t, history(t, "waiting"), 1)
+	requireNoFeatureEventSince(t, mark)
+}
+
+// TestConcurrentLinksOfOnePair_MakeOneLink races six identical requests to
+// link one Feature and one entitlement. The Feature's lock orders them: the
+// first makes the link, and each other finds it live and answers it. One link,
+// one entry and one event, and every request answers 200 with the same link.
+func TestConcurrentLinksOfOnePair_MakeOneLink(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("contended"))
+	newEntitlement(t, "contended-entitlement")
+	mark := markOutbox(t)
+
+	answers := make([]sent, 6)
+	var wg sync.WaitGroup
+	for i := range answers {
+		wg.Go(func() {
+			answers[i] = send(testServer, http.MethodPut, entitlementLinkPath("contended", "contended-entitlement"), nil)
+		})
+	}
+	wg.Wait()
+
+	var made schema.FeatureEntitlementLink
+	for i, answer := range answers {
+		require.NoError(t, answer.err)
+		require.Equal(t, http.StatusOK, answer.status, "request %d: %s", i, answer.body)
+		link := decode[schema.FeatureEntitlementLink](t, answer.body)
+		if i == 0 {
+			made = link
+		}
+		require.Equal(t, made, link, "request %d answers the one link", i)
+	}
+	require.Equal(t, []schema.FeatureEntitlementLink{made}, linkedEntitlements(t, "contended", true))
+	require.Equal(t, 1, entitlementLinkEntries(t))
+	require.Len(t, history(t, "contended"), 2)
+	requireEvents(t, featureEventsSince(t, mark), events.FeatureLinkedEntitlementsChanged)
+}
+
+// TestConcurrentLinksAndUnlinksOfOnePair_KeepEveryEntryTrue races links and
+// unlinks of one pair. Each takes the Feature's lock before it reads the
+// link, so whatever order they get it in, the entries alternate: a LINKED is
+// always followed by an UNLINKED and the other way round, the live links are
+// the unlinked ones' complement, and there is one event per entry.
+func TestConcurrentLinksAndUnlinksOfOnePair_KeepEveryEntryTrue(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("contended"))
+	newEntitlement(t, "contended-entitlement")
+	mark := markOutbox(t)
+
+	const requests = 8
+	answers := make([]sent, requests)
+	var wg sync.WaitGroup
+	for i := range answers {
+		method := http.MethodPut
+		if i%2 == 1 {
+			method = http.MethodDelete
+		}
+		wg.Go(func() {
+			answers[i] = send(testServer, method, entitlementLinkPath("contended", "contended-entitlement"), nil)
+		})
+	}
+	wg.Wait()
+
+	for i, answer := range answers {
+		require.NoError(t, answer.err)
+		if i%2 == 0 {
+			require.Equal(t, http.StatusOK, answer.status, "link %d: %s", i, answer.body)
+		} else {
+			require.Contains(t, []int{http.StatusNoContent, http.StatusNotFound}, answer.status, "unlink %d: %s", i, answer.body)
+		}
+	}
+	entries := history(t, "contended")
+	slices.Reverse(entries)
+	next := schema.LinkLinked
+	for i, entry := range entries[1:] {
+		require.Equal(t, next, entry.EntitlementLink.Action, "entry %d", i)
+		if next == schema.LinkLinked {
+			next = schema.LinkUnlinked
+		} else {
+			next = schema.LinkLinked
+		}
+	}
+	live := 0
+	if next == schema.LinkUnlinked {
+		live = 1
+	}
+	require.Len(t, linkedEntitlements(t, "contended", false), live)
+	require.Len(t, featureEventsSince(t, mark), len(entries)-1, "one event per entry")
+}
+
+// TestALinkWhoseEntitlementIsDeletedMeanwhile_FindsNoEntitlement: a link locks
+// the entitlement it names before the Feature, the order the entitlement's
+// deletion follows too, so a deletion under way makes the link wait on the
+// entitlement. Once it commits the link finds no entitlement and answers what
+// it answers for one that was never there, writing nothing.
+func TestALinkWhoseEntitlementIsDeletedMeanwhile_FindsNoEntitlement(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("csv-export"))
+	newEntitlement(t, "seats")
+	row := featureRow(t, testDb.DefaultData.OrganizationID, "csv-export")
+	mark := markOutbox(t)
+	var inFlight sync.WaitGroup
+	t.Cleanup(inFlight.Wait)
+	// The deletion is under way, not committed: the link waits for the
+	// entitlement's row, which the deletion holds.
+	holder, err := testServer.Dependencies.DB.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	_, err = holder.Exec(t.Context(), `DELETE FROM entitlement WHERE organization_id = $1 AND slug = 'seats'`, testDb.DefaultData.OrganizationID)
+	require.NoError(t, err)
+
+	linked := make(chan sent, 1)
+	inFlight.Go(func() {
+		linked <- send(testServer, http.MethodPut, entitlementLinkPath("csv-export", "seats"), nil)
+	})
+	waitUntilWaitingFor(t, "LockEntitlementForLink")
+	require.NoError(t, holder.Commit(t.Context()))
+
+	answer := receive(t, linked)
+	require.Equal(t, http.StatusNotFound, answer.status, string(answer.body))
+	require.Equal(t, "LinkFeatureToEntitlement.EntitlementNotFound", decode[apierrors.Problem](t, answer.body).Code)
+	require.Equal(t, row, featureRow(t, testDb.DefaultData.OrganizationID, "csv-export"))
+	require.Equal(t, "[]", entitlementLinkRows(t, testDb.DefaultData.OrganizationID))
+	require.Len(t, history(t, "csv-export"), 1)
+	requireNoFeatureEventSince(t, mark)
+}
+
+// TestALinkHoldsTheEntitlementItNames: the entitlement's row is held with a
+// key share until the link commits, so a deletion that starts meanwhile waits
+// for it instead of ending a link it cannot see, and a link in flight never
+// meets the deletion's lock after the Feature's.
+func TestALinkHoldsTheEntitlementItNames(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("csv-export"))
+	newEntitlement(t, "seats")
+	var inFlight sync.WaitGroup
+	t.Cleanup(inFlight.Wait)
+	// The Feature is held by a transaction the test keeps open, so the link
+	// stops after it has locked the entitlement and before it writes.
+	holder, err := testServer.Dependencies.DB.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	_, err = holder.Exec(t.Context(), `SELECT 1 FROM feature WHERE organization_id = $1 AND slug = 'csv-export' FOR UPDATE`, testDb.DefaultData.OrganizationID)
+	require.NoError(t, err)
+
+	linked := make(chan sent, 1)
+	inFlight.Go(func() { linked <- send(testServer, http.MethodPut, entitlementLinkPath("csv-export", "seats"), nil) })
+	waitUntilWaitingFor(t, "LockFeature")
+
+	deleter, err := testServer.Dependencies.DB.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = deleter.Rollback(context.Background()) }()
+	// A key share does not block the update of a non-key column, but it does
+	// block a delete: the deletion would be the one to wait.
+	_, err = deleter.Exec(t.Context(), `SET LOCAL lock_timeout = '300ms'`)
+	require.NoError(t, err)
+	_, err = deleter.Exec(t.Context(), `DELETE FROM entitlement WHERE organization_id = $1 AND slug = 'seats'`, testDb.DefaultData.OrganizationID)
+	require.Error(t, err, "the link holds the entitlement")
+	_ = deleter.Rollback(context.Background())
+
+	require.NoError(t, holder.Commit(t.Context()))
+	answer := receive(t, linked)
+	require.Equal(t, http.StatusOK, answer.status, string(answer.body))
+	require.Equal(t, 1, entitlementLinkEntries(t))
+}

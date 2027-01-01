@@ -16,10 +16,13 @@ import (
 const operation = "ListFeatures"
 
 // Filter narrows the list: the Features at any of Stages, every stage when
-// it is empty, that carry every one of Tags.
+// it is empty, that carry every one of Tags, and, when set, have a live link
+// to the feature flag Flag and to the entitlement Entitlement, each a slug.
 type Filter struct {
-	Stages []string
-	Tags   []string
+	Stages      []string
+	Tags        []string
+	Flag        string
+	Entitlement string
 }
 
 type UseCase struct{ deps catalogue.Deps }
@@ -53,6 +56,7 @@ func (u *UseCase) Execute(ctx context.Context, filter Filter, cursor string, lim
 	}
 	rows, err := u.deps.Queries(ctx).ListFeatures(ctx, db.ListFeaturesParams{
 		OrganizationID: user.OrganizationID, Stages: stages, Tags: tags,
+		FlagSlug: optional(filter.Flag), EntitlementSlug: optional(filter.Entitlement),
 		CursorAt: page.CursorAt, CursorID: page.CursorID, RowLimit: page.RowLimit,
 	})
 	if err != nil {
@@ -67,4 +71,13 @@ func (u *UseCase) Execute(ctx context.Context, filter Filter, cursor string, lim
 		features = append(features, feature)
 	}
 	return pagination.KeysetPage(features, page, func(f *schema.Feature) (time.Time, uuid.UUID) { return f.CreatedAt, f.ID })
+}
+
+// optional is a filter's slug as a nullable query parameter: no slug, no
+// filter.
+func optional(slug string) *string {
+	if slug == "" {
+		return nil
+	}
+	return &slug
 }

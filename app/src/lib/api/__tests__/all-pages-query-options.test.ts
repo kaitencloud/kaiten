@@ -27,6 +27,7 @@ import {
 } from '@/api-client/msw.gen';
 import {
   allEntitlementsOptions,
+  allFeaturesLinkedToOptions,
   allFeaturesOptions,
   allHandoffOptions,
   allInstanceInvoicesOptions,
@@ -135,6 +136,60 @@ describe('allFeaturesOptions', () => {
     await expect(allFeaturesOptions().queryFn(signal())).rejects.toThrow(
       'Invalid pagination response',
     );
+  });
+});
+
+describe('allFeaturesLinkedToOptions', () => {
+  it.each([
+    [{ flag: 'new-dashboard' }, { flag: 'new-dashboard' }],
+    [{ entitlement: 'seats' }, { entitlement: 'seats' }],
+  ])(
+    'reads every page of the Features narrowed by %j, repeating the filter on each request',
+    async (filter, expected) => {
+      const asked: Array<Record<string, string>> = [];
+      server.use(
+        handleListFeatures(({ request }) => {
+          const query = Object.fromEntries(new URL(request.url).searchParams);
+          asked.push(query);
+
+          return HttpResponse.json(
+            query.cursor === 'c1'
+              ? { hasMore: false, items: [feature('f2')] }
+              : { hasMore: true, items: [feature('f1')], nextCursor: 'c1' },
+          );
+        }),
+      );
+      const options = allFeaturesLinkedToOptions(filter);
+
+      expect(options.queryKey).toEqual(
+        listFeaturesQueryKey({ query: filter }),
+      );
+      await expect(options.queryFn(signal())).resolves.toEqual({
+        hasMore: false,
+        items: [feature('f1'), feature('f2')],
+      });
+      expect(asked).toEqual([
+        { ...expected, limit: '200' },
+        { ...expected, cursor: 'c1', limit: '200' },
+      ]);
+    },
+  );
+
+  it('is reached by the invalidation of the list of Features, and keeps each object apart', () => {
+    const client = new QueryClient();
+    const byFlag = allFeaturesLinkedToOptions({ flag: 'a' }).queryKey;
+    const byOther = allFeaturesLinkedToOptions({ flag: 'b' }).queryKey;
+    const byEntitlement = allFeaturesLinkedToOptions({ entitlement: 'a' }).queryKey;
+    for (const key of [byFlag, byOther, byEntitlement]) {
+      client.setQueryData(key, { hasMore: false, items: [] });
+    }
+    const reached = (key: readonly unknown[]) =>
+      client.getQueryCache().findAll({ queryKey: key as never }).length;
+
+    expect(reached(listFeaturesQueryKey())).toBe(3);
+    expect(reached(listFeaturesQueryKey({ query: { flag: 'a' } }))).toBe(1);
+    expect(reached(listFeaturesQueryKey({ query: { entitlement: 'a' } }))).toBe(1);
+    expect(byFlag).not.toEqual(allFeaturesOptions().queryKey);
   });
 });
 

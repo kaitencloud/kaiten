@@ -8,9 +8,15 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/createfeature"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/deletefeature"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/getfeature"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/linkfeaturetoentitlement"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/linkfeaturetoflag"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeaturehistory"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeaturelinkedentitlements"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeaturelinkedflags"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/listfeatures"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/schema"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/unlinkfeaturefromentitlement"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/unlinkfeaturefromflag"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/updatefeature"
 	"github.com/kaitencloud/kaiten/api/internal/platform/caller"
 	"github.com/kaitencloud/kaiten/api/internal/shared/pagination"
@@ -71,4 +77,46 @@ func (f Features) ListHistory(ctx context.Context, cl caller.OrganizationCaller,
 		return pagination.Page[*schema.FeatureHistoryEntry]{}, err
 	}
 	return f.uc.ListFeatureHistory.Execute(bindOrganization(ctx, cl), slug, cursor, limit)
+}
+
+func (f Features) LinkFlag(ctx context.Context, cl caller.OrganizationCaller, slug, flagSlug string, cmd *linkfeaturetoflag.Command) (*schema.FeatureFlagLink, error) {
+	if err := cl.Require(linkfeaturetoflag.RequiredScope); err != nil {
+		return nil, err
+	}
+	return f.uc.LinkFeatureToFlag.Execute(bindOrganization(ctx, cl), slug, flagSlug, cmd)
+}
+
+func (f Features) UnlinkFlag(ctx context.Context, cl caller.OrganizationCaller, slug, flagSlug string) error {
+	if err := cl.Require(unlinkfeaturefromflag.RequiredScope); err != nil {
+		return err
+	}
+	return f.uc.UnlinkFeatureFromFlag.Execute(bindOrganization(ctx, cl), slug, flagSlug)
+}
+
+func (f Features) ListLinkedFlags(ctx context.Context, cl caller.OrganizationCaller, slug string, includeEnded bool) ([]schema.FeatureFlagLink, error) {
+	if err := cl.Require(listfeaturelinkedflags.RequiredScope); err != nil {
+		return nil, err
+	}
+	return f.uc.ListFeatureLinkedFlags.Execute(bindOrganization(ctx, cl), slug, includeEnded)
+}
+
+func (f Features) LinkEntitlement(ctx context.Context, cl caller.OrganizationCaller, slug, entitlementSlug string) (*schema.FeatureEntitlementLink, error) {
+	if err := cl.Require(linkfeaturetoentitlement.RequiredScope); err != nil {
+		return nil, err
+	}
+	return f.uc.LinkFeatureToEntitlement.Execute(bindOrganization(ctx, cl), slug, entitlementSlug)
+}
+
+func (f Features) UnlinkEntitlement(ctx context.Context, cl caller.OrganizationCaller, slug, entitlementSlug string) error {
+	if err := cl.Require(unlinkfeaturefromentitlement.RequiredScope); err != nil {
+		return err
+	}
+	return f.uc.UnlinkFeatureFromEntitlement.Execute(bindOrganization(ctx, cl), slug, entitlementSlug)
+}
+
+func (f Features) ListLinkedEntitlements(ctx context.Context, cl caller.OrganizationCaller, slug string, includeEnded bool) ([]schema.FeatureEntitlementLink, error) {
+	if err := cl.Require(listfeaturelinkedentitlements.RequiredScope); err != nil {
+		return nil, err
+	}
+	return f.uc.ListFeatureLinkedEntitlements.Execute(bindOrganization(ctx, cl), slug, includeEnded)
 }

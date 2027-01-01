@@ -31,6 +31,23 @@ func (r *CommandRepository) q(ctx context.Context) *db.Queries {
 	return db.New(r.uof.DBTX(ctx))
 }
 
+// LockFeatureFlag locks the flag's row for its deletion and returns its id:
+// 404 DeleteFeatureFlag.NotFound when the organization has no flag by that
+// slug.
+func (r *CommandRepository) LockFeatureFlag(ctx context.Context, slug string, organizationID uuid.UUID) (uuid.UUID, error) {
+	id, err := r.q(ctx).LockFeatureFlagForDelete(ctx, db.LockFeatureFlagForDeleteParams{
+		FeatureFlagSlug: slug,
+		OrganizationID:  organizationID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return uuid.Nil, kaitenerrors.NotFound("DeleteFeatureFlag.NotFound", fmt.Sprintf("Feature flag with slug %s and organization %s not found", slug, organizationID))
+		}
+		return uuid.Nil, err
+	}
+	return id, nil
+}
+
 func (r *CommandRepository) DeleteFeatureFlag(ctx context.Context, slug string, organizationID uuid.UUID) (*schema.FeatureFlag, error) {
 	params := db.DeleteFeatureFlagParams{
 		FeatureFlagSlug: slug,

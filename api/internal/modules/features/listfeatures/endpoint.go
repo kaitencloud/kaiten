@@ -26,9 +26,13 @@ type Request struct {
 	// The bounds of a Feature's tags: a value no Feature can carry, a NUL
 	// byte above all, which Postgres answers with an error, is refused (422)
 	// before the query.
-	Tags   []string `query:"tag,explode" maxItems:"20" maxLength:"50" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" doc:"Only the Features carrying every one of these tags; repeat the parameter for several (at most 20). Each value has the form of a Feature's tag."`
-	Cursor string   `query:"cursor" doc:"Opaque pagination cursor from a previous response's nextCursor"`
-	Limit  int32    `query:"limit" default:"50" minimum:"1" maximum:"200" doc:"Maximum number of entries to return (default 50, max 200)"`
+	Tags []string `query:"tag,explode" maxItems:"20" maxLength:"50" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" doc:"Only the Features carrying every one of these tags; repeat the parameter for several (at most 20). Each value has the form of a Feature's tag."`
+	// A slug of the form the other routes' slugs have: nothing else can name
+	// a feature flag or an entitlement.
+	Flag        string `query:"flag" minLength:"2" maxLength:"100" pattern:"^[a-z0-9][a-z0-9-]*[a-z0-9]$" example:"new-dashboard" doc:"Only the Features with a live link to the feature flag of this slug. A slug no feature flag has narrows the list to nothing: an empty page, not a 404."`
+	Entitlement string `query:"entitlement" minLength:"2" maxLength:"100" pattern:"^[a-z0-9][a-z0-9-]*[a-z0-9]$" example:"seats" doc:"Only the Features with a live link to the entitlement of this slug. A slug no entitlement has narrows the list to nothing: an empty page, not a 404."`
+	Cursor      string `query:"cursor" doc:"Opaque pagination cursor from a previous response's nextCursor"`
+	Limit       int32  `query:"limit" default:"50" minimum:"1" maximum:"200" doc:"Maximum number of entries to return (default 50, max 200)"`
 }
 
 type Response struct {
@@ -42,7 +46,9 @@ func RegisterEndpoint(api huma.API, app Lister) {
 		Path:        "/features",
 		Summary:     "List Features",
 		Description: "The organization's Features, newest first. Every stage is listed, ARCHIVED included, unless stage narrows the list; " +
-			"tag keeps the Features carrying every tag given. A cursor is refused (400 ListFeatures.InvalidCursor) when it does not " +
+			"tag keeps the Features carrying every tag given; flag and entitlement keep the Features with a live link to the feature flag, " +
+			"and to the entitlement, of that slug (an ended link does not count, and a slug nothing has gives an empty page). " +
+			"Every filter given must hold. A cursor is refused (400 ListFeatures.InvalidCursor) when it does not " +
 			"decode to a position in this list: a creation date and a Feature id, both set.",
 		Tags: []string{"features"},
 		// 400 is ListFeatures.InvalidCursor, raised by pagination.ParseKeyset
@@ -54,7 +60,7 @@ func RegisterEndpoint(api huma.API, app Lister) {
 		if err != nil {
 			return nil, err
 		}
-		page, err := app.List(ctx, cl, Filter{Stages: request.Stages, Tags: request.Tags}, request.Cursor, request.Limit)
+		page, err := app.List(ctx, cl, Filter{Stages: request.Stages, Tags: request.Tags, Flag: request.Flag, Entitlement: request.Entitlement}, request.Cursor, request.Limit)
 		if err != nil {
 			return nil, err
 		}

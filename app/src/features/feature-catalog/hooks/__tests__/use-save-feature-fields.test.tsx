@@ -14,10 +14,8 @@ const { invalidateFeatureQueriesMock } = vi.hoisted(() => ({
   invalidateFeatureQueriesMock: vi.fn(),
 }));
 
-vi.mock('../../queries/feature-query-invalidation', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('../../queries/feature-query-invalidation')
-  >()),
+vi.mock('@/domains/feature-catalog', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/domains/feature-catalog')>()),
   invalidateFeatureQueries: invalidateFeatureQueriesMock,
 }));
 

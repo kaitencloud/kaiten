@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { aiRateCardQueryKey, isAiEntitlement } from '@/domains/ai-credits';
 import { isCombinedEntitlement } from '@/domains/entitlement-usage';
+import { invalidateFeaturesOfDeletedObject } from '@/domains/feature-catalog';
 import { useRouteContext } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -78,6 +79,13 @@ export const EntitlementTableActions = ({
       // no row there to make the delete refuse: it leaves them with it.
       if (isCombinedEntitlement(entitlement)) {
         void invalidateInstanceUsage(queryClient);
+      }
+      // The links of the entitlement to Features end with it: what a Feature's page and the
+      // Features of the entitlement show is read again, and each Feature records the deletion.
+      if (entitlement.slug) {
+        void invalidateFeaturesOfDeletedObject(queryClient, {
+          entitlement: entitlement.slug,
+        });
       }
     },
   });

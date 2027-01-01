@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import type { Feature } from '@/api-client';
 import { useLeaveRestrictedDialog } from '@/domains/billing';
+import { useFeatureWriteAccess } from '@/domains/feature-catalog';
 import { StackedFormDialog } from '@/functionals/stacked-form-dialog';
 import { useFeatureForm } from '../../hooks/use-feature-form';
-import { useFeatureWriteAccess } from '../../hooks/use-feature-write-access';
 import { FeatureForm } from './feature-form';
 
 type FeatureFormDialogProps = {

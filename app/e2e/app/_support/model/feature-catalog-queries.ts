@@ -10,7 +10,9 @@ import type { FeatureStage } from './feature-catalog-types';
  * The query of the two lists, read as the API reads it (Huma,
  * api/internal/modules/features/listfeatures and listfeaturehistory): the
  * cursor and the limit of a page, and for the Features the `stage` and `tag`
- * filters, each value held to the bounds of the generated Zod schemas.
+ * filters, each value held to the bounds of the generated Zod schemas. The
+ * `flag` and `entitlement` filters take one slug each, and an empty value is no
+ * filter.
  */
 
 /** The page a list is asked for: the API serves fifty rows unless told, at most two hundred. */
@@ -22,15 +24,29 @@ export type FeatureHistoryQuery = {
   limit?: number | string | null;
 };
 
-/** What a request to the list of Features adds: `stage` repeats and matches any, `tag` repeats and must all be carried. */
+/**
+ * What a request to the list of Features adds: `stage` repeats and matches any, `tag` repeats
+ * and must all be carried, `flag` and `entitlement` each name the one the Feature must be live
+ * linked to.
+ */
 export type FeatureListQuery = FeatureHistoryQuery & {
+  entitlement?: string | null;
+  flag?: string | null;
   stage?: readonly string[];
   tag?: readonly string[];
 };
 
+/** What a request to the lists of a Feature's links carries: whether the ended ones are listed too. */
+export type LinkListQuery = { includeEnded?: string | boolean | null };
+
 /** A page, as asked once the request is checked. */
 type PageAsked = { cursor?: string; limit: number };
-type ListAsked = PageAsked & { stages: FeatureStage[]; tags: string[] };
+type ListAsked = PageAsked & {
+  entitlement?: string;
+  flag?: string;
+  stages: FeatureStage[];
+  tags: string[];
+};
 
 export const featureHistoryQueryOf = (
   query: URLSearchParams,
@@ -54,6 +70,8 @@ export const featureListQueryOf = (
   query: URLSearchParams,
 ): FeatureListQuery => ({
   ...featureHistoryQueryOf(query),
+  entitlement: query.get('entitlement'),
+  flag: query.get('flag'),
   stage: valuesOf(query, 'stage'),
   tag: valuesOf(query, 'tag'),
 });
@@ -102,6 +120,8 @@ export function checkListQuery(query: FeatureListQuery): ListAsked {
   const limit = limitOf(query.limit, details);
   const asked = {
     cursor: query.cursor || undefined,
+    entitlement: query.entitlement || undefined,
+    flag: query.flag || undefined,
     limit,
     stage: query.stage?.length ? [...query.stage] : undefined,
     tag: query.tag?.length ? [...query.tag] : undefined,
@@ -116,6 +136,8 @@ export function checkListQuery(query: FeatureListQuery): ListAsked {
 
   return {
     cursor: asked.cursor,
+    entitlement: asked.entitlement,
+    flag: asked.flag,
     limit: limit ?? DEFAULT_LIMIT,
     stages: (asked.stage ?? []) as FeatureStage[],
     tags: asked.tag ?? [],
@@ -136,4 +158,37 @@ export function checkHistoryQuery(query: FeatureHistoryQuery): PageAsked {
   }
 
   return { cursor: asked.cursor, limit: limit ?? DEFAULT_LIMIT };
+}
+
+export const linkListQueryOf = (query: URLSearchParams): LinkListQuery => ({
+  includeEnded: query.get('includeEnded'),
+});
+
+// What Go's strconv.ParseBool reads, which is how the API reads a boolean parameter.
+const TRUE_SPELLINGS = new Set(['1', 't', 'T', 'TRUE', 'true', 'True']);
+const FALSE_SPELLINGS = new Set(['0', 'f', 'F', 'FALSE', 'false', 'False']);
+
+/** The query of the lists of a Feature's links: whether the ended ones come too, which is no by default. */
+export function checkLinkListQuery(query: LinkListQuery): boolean {
+  const raw = query.includeEnded;
+  if (raw === undefined || raw === null || raw === '') {
+    return false;
+  }
+  if (typeof raw === 'boolean') {
+    return raw;
+  }
+  if (TRUE_SPELLINGS.has(raw)) {
+    return true;
+  }
+  if (FALSE_SPELLINGS.has(raw)) {
+    return false;
+  }
+
+  return refuse([
+    {
+      location: 'query.includeEnded',
+      message: 'invalid boolean',
+      value: raw,
+    },
+  ]);
 }

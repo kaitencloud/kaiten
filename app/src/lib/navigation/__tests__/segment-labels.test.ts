@@ -40,6 +40,17 @@ describe('segment labels', () => {
     expect(getSegmentLabel('features', keyOf)).toBe('Pages.Features.title');
   });
 
+  it('names the dialogs that link a Feature by their titles', () => {
+    const keyOf = ((key: string) => key) as unknown as TFunction;
+
+    expect(getSegmentLabel('link-flag', keyOf)).toBe(
+      'Pages.Features.Detail.Links.Flags.Dialog.title',
+    );
+    expect(getSegmentLabel('link-entitlement', keyOf)).toBe(
+      'Pages.Features.Detail.Links.Entitlements.Dialog.title',
+    );
+  });
+
   it('labels the segments of the billing screens', () => {
     expect(
       Object.fromEntries(

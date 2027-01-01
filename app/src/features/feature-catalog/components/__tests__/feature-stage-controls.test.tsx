@@ -80,7 +80,7 @@ const ARCHIVED_REASON =
 
 async function renderPage(feature: Feature, scopes?: string[]) {
   serveFeature(feature, []);
-  renderScreen(<FeatureDetailPage featureSlug={feature.slug} />, scopes);
+  renderScreen(<FeatureDetailPage featureSlug={feature.slug} onSearchChange={vi.fn()} search={{}} />, scopes);
   await screen.findByRole('heading', { level: 1, name: feature.name });
   await screen.findByRole('region', { name: feature.name });
   const header = screen.getByRole('heading', { level: 1 }).closest('section');
@@ -452,7 +452,7 @@ describe('deleting a Feature from its page', () => {
         });
       }),
     );
-    renderScreen(<FeatureDetailPage featureSlug="saved-views" />, WRITER);
+    renderScreen(<FeatureDetailPage featureSlug="saved-views" onSearchChange={vi.fn()} search={{}} />, WRITER);
     const header = (await screen.findByRole('heading', { level: 1 })).closest(
       'section',
     ) as HTMLElement;

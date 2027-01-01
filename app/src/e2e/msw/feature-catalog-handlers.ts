@@ -4,8 +4,16 @@ import {
   handleCreateFeature,
   handleDeleteFeature,
   handleGetFeature,
+  handleGetFeatureFlags,
+  handleLinkFeatureToEntitlement,
+  handleLinkFeatureToFlag,
   handleListFeatureHistory,
+  handleListFeatureLinkedEntitlements,
+  handleListEntitlements,
+  handleListFeatureLinkedFlags,
   handleListFeatures,
+  handleUnlinkFeatureFromEntitlement,
+  handleUnlinkFeatureFromFlag,
   handleUpdateFeature,
 } from '@/api-client/msw.gen';
 import { OPERATION_SCOPES } from '@/lib/api/operation-scopes.gen';
@@ -17,18 +25,23 @@ import type {
 } from '../../../e2e/app/_support/model/feature-catalog-app-model';
 import {
   checkFeatureBody,
+  checkFlagLinkBody,
   checkStageChangeBody,
 } from '../../../e2e/app/_support/model/feature-catalog-checks';
 import {
   checkHistoryQuery,
+  checkLinkListQuery,
   checkListQuery,
   featureHistoryQueryOf,
   featureListQueryOf,
+  linkListQueryOf,
 } from '../../../e2e/app/_support/model/feature-catalog-queries';
-import { withErrorHandling } from './handler-factory';
+import { asFallback, withErrorHandling } from './handler-factory';
 import { noop, type PersistMswState } from './persistence';
 
 const FAILED = 'Unexpected Feature catalogue mock error';
+
+const emptyPage = { body: { hasMore: false, items: [] } };
 
 /**
  * The API's check of the scope an operation needs. It comes after the schema
@@ -55,7 +68,8 @@ function requireScope(request: Request, operation: FeatureCatalogOperation) {
 }
 
 /**
- * The seven operations of the Features, answered by their model. A refusal of
+ * The thirteen operations of the Features, those of their links to flags and to entitlements
+ * included, answered by their model. A refusal of
  * the model is a problem document with its code, and the state is saved after
  * a write, and after a call that met a refusal a spec armed, whose countdown
  * is part of it.
@@ -175,5 +189,111 @@ export const featureCatalogHandlers = (
         persist,
       ),
     ),
+    handleListFeatureLinkedFlags(
+      withErrorHandling(
+        FAILED,
+        ({ params, request }) => {
+          const query = linkListQueryOf(new URL(request.url).searchParams);
+          checkLinkListQuery(query);
+          requireScope(request, 'listFeatureLinkedFlags');
+          const links = model.listFeatureLinkedFlags(params.featureSlug, query);
+          afterRead('listFeatureLinkedFlags');
+
+          return HttpResponse.json(links);
+        },
+        persist,
+      ),
+    ),
+    handleLinkFeatureToFlag(
+      withErrorHandling(
+        FAILED,
+        async ({ params, request }) => {
+          // The body may be left out: a link with no role.
+          const text = await request.text();
+          const body = text === '' ? undefined : JSON.parse(text);
+          checkFlagLinkBody(body);
+          requireScope(request, 'linkFeatureToFlag');
+          const link = model.linkFeatureToFlag(
+            params.featureSlug,
+            params.featureFlagSlug,
+            body,
+          );
+          persist();
+
+          return HttpResponse.json(link);
+        },
+        persist,
+      ),
+    ),
+    handleUnlinkFeatureFromFlag(
+      withErrorHandling(
+        FAILED,
+        ({ params, request }) => {
+          requireScope(request, 'unlinkFeatureFromFlag');
+          model.unlinkFeatureFromFlag(
+            params.featureSlug,
+            params.featureFlagSlug,
+          );
+          persist();
+
+          return new HttpResponse(null, { status: 204 });
+        },
+        persist,
+      ),
+    ),
+    handleListFeatureLinkedEntitlements(
+      withErrorHandling(
+        FAILED,
+        ({ params, request }) => {
+          const query = linkListQueryOf(new URL(request.url).searchParams);
+          checkLinkListQuery(query);
+          requireScope(request, 'listFeatureLinkedEntitlements');
+          const links = model.listFeatureLinkedEntitlements(
+            params.featureSlug,
+            query,
+          );
+          afterRead('listFeatureLinkedEntitlements');
+
+          return HttpResponse.json(links);
+        },
+        persist,
+      ),
+    ),
+    handleLinkFeatureToEntitlement(
+      withErrorHandling(
+        FAILED,
+        ({ params, request }) => {
+          requireScope(request, 'linkFeatureToEntitlement');
+          const link = model.linkFeatureToEntitlement(
+            params.featureSlug,
+            params.entitlementSlug,
+          );
+          persist();
+
+          return HttpResponse.json(link);
+        },
+        persist,
+      ),
+    ),
+    handleUnlinkFeatureFromEntitlement(
+      withErrorHandling(
+        FAILED,
+        ({ params, request }) => {
+          requireScope(request, 'unlinkFeatureFromEntitlement');
+          model.unlinkFeatureFromEntitlement(
+            params.featureSlug,
+            params.entitlementSlug,
+          );
+          persist();
+
+          return new HttpResponse(null, { status: 204 });
+        },
+        persist,
+      ),
+    ),
+    // The pickers of a link read the flags and the entitlements, which the models of those
+    // answer when the page serves them: without them, there is none to offer.
+    asFallback(handleGetFeatureFlags(emptyPage)),
+    asFallback(handleListEntitlements(emptyPage)),
   ];
 };

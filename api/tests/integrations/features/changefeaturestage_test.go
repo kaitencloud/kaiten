@@ -107,6 +107,7 @@ func TestChangeFeatureStage(t *testing.T) {
 			added := featureEventsSince(t, mark)
 			requireEvents(t, added, events.FeatureStageChanged)
 			require.NotContains(t, string(added[0].Data), schema.WarningGAWithoutCarrier, "a warning is recorded nowhere")
+			require.NotContains(t, string(added[0].Data), schema.WarningArchivedWithGrantedInstances, "a warning is recorded nowhere")
 
 			require.Empty(t, moveTo(t, "csv-export", schema.FeatureStageChange{Stage: schema.Deprecated}).Warnings)
 			again := moveTo(t, "csv-export", schema.FeatureStageChange{Stage: schema.GA})

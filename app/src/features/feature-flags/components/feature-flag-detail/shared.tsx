@@ -13,6 +13,12 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 
+/**
+ * The row of a value edited in place that can take all the room its label leaves: the pencil that
+ * comes before the value needs a place between the two.
+ */
+export const EDITED_TEXT_ROW = 'gap-7';
+
 export const formatNumber = (value: number, locale: string) =>
   value.toLocaleString(locale);
 

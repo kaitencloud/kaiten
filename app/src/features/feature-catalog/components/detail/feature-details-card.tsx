@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import type { User } from '@/api-client';
+import { EMPTY_VALUE, EMPTY_VALUE_CLASS_NAME } from '@/domains/feature-catalog';
 import { DetailCard } from '@/functionals/detail-card';
 import { formatDetailDateTime } from '@/lib/detail';
 import { authorNameOf } from '../../utils/feature-author';
-import { EMPTY_VALUE, EMPTY_VALUE_CLASS_NAME } from '../shared/empty-value';
 import {
   FeatureDescriptionField,
   type FeatureFieldProps,

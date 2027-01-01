@@ -149,6 +149,8 @@ describe('the list of the Features', () => {
 
       expect(featureListQueryOf(query)).toEqual({
         cursor: '',
+        entitlement: null,
+        flag: null,
         limit: '',
         stage: ['GA', 'BETA'],
         tag: ['export'],

@@ -25,6 +25,11 @@ export type ComboboxProps<TOption = unknown> = {
   searchPlaceholder: string;
   options: TOption[];
   value?: string;
+  /**
+   * What the trigger shows for a value that none of the options holds, in place of the value
+   * itself: the name of a choice that the list, read again, no longer has.
+   */
+  valueLabel?: string;
   onSelect: (value: string) => void;
   getOptionLabel: (option: TOption) => string;
   getOptionValue: (option: TOption) => string;
@@ -67,7 +72,9 @@ export const getComboboxTriggerClassName = ({
 } = {}) =>
   cn(
     buttonVariants({ size: 'default', variant: 'outline' }),
-    'w-full justify-between',
+    // `min-w-0`: a field lays its control out in a grid, which a long value would widen past the
+    // field it is in, as a flex item would.
+    'w-full min-w-0 justify-between',
     !hasValue && 'text-muted-foreground',
     multiLine &&
       'h-auto min-h-9 flex-wrap justify-start whitespace-normal px-3 py-1.5 text-left',
@@ -89,6 +96,7 @@ export const Combobox = <TOption,>({
   searchPlaceholder,
   options,
   value,
+  valueLabel,
   onSelect,
   getOptionLabel,
   getOptionValue,
@@ -115,7 +123,7 @@ export const Combobox = <TOption,>({
     : undefined;
   const displayValue = selectedOption
     ? getOptionLabel(selectedOption)
-    : value || placeholder;
+    : (value && valueLabel) || value || placeholder;
 
   // Nothing to clear when nothing is selected, so the entry only appears once
   // the field holds a value.
@@ -214,7 +222,7 @@ export const Combobox = <TOption,>({
               hasValue: Boolean(value),
             })}
           >
-            {displayValue}
+            <span className="min-w-0 truncate">{displayValue}</span>
             <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
           </Button>
         }

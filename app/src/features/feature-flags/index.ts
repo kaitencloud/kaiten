@@ -9,6 +9,7 @@ export {
   FeatureFlagList,
   FeatureFlagStatsCards,
   FeatureFlagsPageContent,
+  LinkToFeatureDialog,
 } from './components';
 export { SIGNAL_FILTERS, type SignalFilter } from '@/domains/flag-signals';
 export {

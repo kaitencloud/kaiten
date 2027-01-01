@@ -11,6 +11,7 @@ import { formatDetailDateTime } from '@/lib/detail';
 import { useSaveFeatureFlagFields } from '../../hooks/use-save-feature-flag-fields';
 import { useFeatureFlagDetailContext } from './context';
 import { FeatureFlagBetaCard } from './feature-flag-beta-card';
+import { FeatureFlagFeatureCard } from './feature-flag-feature-card';
 import { FeatureFlagGeneralCard } from './feature-flag-general-card';
 import {
   DistributionBars,
@@ -29,15 +30,19 @@ export function FeatureFlagDetailOverviewTab() {
   const onSaveFields = useSaveFeatureFlagFields(featureFlag);
 
   return (
-    <div className="space-y-4">
+    // The third column spans the two rows beside it, for it is often longer than the general card:
+    // the cards under that one follow it without a hole, and the second row takes what is left.
+    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3 xl:grid-rows-[auto_1fr]">
       <FeatureFlagGeneralCard onSaveFields={onSaveFields} />
+      <div className="grid grid-cols-1 gap-4 xl:row-span-2">
+        <FeatureFlagFeatureCard featureFlag={featureFlag} />
+        <FeatureFlagBetaCard
+          featureFlag={featureFlag}
+          onSaveFields={onSaveFields}
+        />
+      </div>
 
-      <FeatureFlagBetaCard
-        featureFlag={featureFlag}
-        onSaveFields={onSaveFields}
-      />
-
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 xl:col-span-2">
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">

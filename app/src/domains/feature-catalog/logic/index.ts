@@ -1,4 +1,12 @@
 export {
+  ENTITLEMENT_IS_COMBINED,
+  FLAG_LINKED_ELSEWHERE,
+  refusalSaying,
+} from './feature-link-refusals';
+export { choicesByName } from './choices-by-name';
+export { featureChoiceLabelOf, featureNameAmong } from './feature-choice';
+export { isOutdatedLinkRefusal } from './outdated-link-refusal';
+export {
   FEATURE_STAGE_LABEL_KEYS,
   FEATURE_STAGES,
   type FeatureStage,
@@ -21,3 +29,12 @@ export {
   formatFeaturePeriod,
   formatFeaturePeriodIndex,
 } from './feature-period-format';
+export {
+  FLAG_LINK_ROLES,
+  type FlagLinkRole,
+  NO_ROLE,
+  ROLE_LABEL_KEYS,
+  ROLE_OPTIONS,
+  type RoleOption,
+  roleBodyOf,
+} from './flag-link-role';

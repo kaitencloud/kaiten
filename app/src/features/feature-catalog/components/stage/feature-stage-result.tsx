@@ -25,13 +25,16 @@ export function FeatureStageResult({ outcome }: FeatureStageResultProps) {
     heading.current?.focus();
   }, []);
 
-  function renderWarning({ code, message }: FeatureWarning, index: number) {
-    const key = featureWarningKey(code);
+  function renderWarning(
+    { code, instanceCount, message }: FeatureWarning,
+    index: number,
+  ) {
+    const key = featureWarningKey(code, instanceCount);
 
     return (
       <li className="flex items-start gap-2" key={`${code}-${index}`}>
         <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-        <span>{key ? t(key) : message}</span>
+        <span>{key ? t(key, { count: instanceCount }) : message}</span>
       </li>
     );
   }

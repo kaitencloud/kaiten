@@ -23,6 +23,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/infrastructure/db"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/schema"
 	"github.com/kaitencloud/kaiten/api/internal/platform/currentuser"
+	"github.com/kaitencloud/kaiten/api/internal/shared/aiusage"
 	shared "github.com/kaitencloud/kaiten/api/internal/shared/user"
 	"github.com/kaitencloud/kaiten/api/pkg/apierrors"
 )
@@ -37,6 +38,9 @@ const SlugConstraint = "feature_organization_id_slug_key"
 type Deps struct {
 	UserProvider currentuser.Provider
 	Uof          *uow.UnitOfWork
+	// AIPolicy says whether AI credit entitlements are offered to the
+	// organization. The zero value is closed.
+	AIPolicy aiusage.Policy
 }
 
 // Caller is the user a request acts for, in its organization.

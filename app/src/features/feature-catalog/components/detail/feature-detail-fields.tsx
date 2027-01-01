@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Feature } from '@/api-client';
+import { EMPTY_VALUE, EMPTY_VALUE_CLASS_NAME } from '@/domains/feature-catalog';
 import {
   InlineEditFooter,
   InlineEditPopover,
@@ -14,7 +15,6 @@ import { useFeatureTagSuggestions } from '../../hooks/use-feature-tag-suggestion
 import { addFeatureTags, createFeatureFormSchema } from '../../schemas';
 import { featureTags } from '../../utils/feature-list';
 import { FeatureTagsInput } from '../form/feature-tags-input';
-import { EMPTY_VALUE, EMPTY_VALUE_CLASS_NAME } from '../shared/empty-value';
 import { FeatureTags } from '../shared/feature-tags';
 
 export const INLINE_EDIT = 'Pages.Features.Detail.inlineEdit';

@@ -15,6 +15,14 @@ export const FEATURE_WEBHOOK_EVENTS = {
     type: 'com.kaiten.feature.v1.deleted',
     group: 'feature',
   },
+  FEATURE_LINKED_ENTITLEMENTS_CHANGED: {
+    type: 'com.kaiten.feature.v1.linked_entitlements_changed',
+    group: 'feature',
+  },
+  FEATURE_LINKED_FLAGS_CHANGED: {
+    type: 'com.kaiten.feature.v1.linked_flags_changed',
+    group: 'feature',
+  },
   FEATURE_STAGE_CHANGED: {
     type: 'com.kaiten.feature.v1.stage_changed',
     group: 'feature',

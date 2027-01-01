@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { expectInVerticalOrder } from '../assertions/layout';
 
 export class FeatureFlagDetailDriver {
@@ -34,6 +34,15 @@ export class FeatureFlagDetailDriver {
     await editor.getByRole('textbox').fill(value);
     await editor.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(editor).toHaveCount(0);
+  }
+
+  /** A card of the Overview tab, found by its title. */
+  overviewCard(title: string): Locator {
+    return this.page.locator('main [data-slot="card"]').filter({
+      has: this.page
+        .locator('[data-slot="card-title"]')
+        .getByText(title, { exact: true }),
+    });
   }
 
   async openConfigure() {

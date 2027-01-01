@@ -432,8 +432,16 @@ export class FeatureCatalogDriver extends FilterToolbarDriver {
     return this.timeline().getByRole('listitem');
   }
 
-  /** The entries of one kind: `created`, `moved`, `target` or `other`. */
-  entriesOfKind(kind: 'created' | 'moved' | 'target' | 'other'): Locator {
+  /** The entries of one kind: `created`, `moved`, `target`, `flagLink`, `entitlementLink` or `other`. */
+  entriesOfKind(
+    kind:
+      | 'created'
+      | 'moved'
+      | 'target'
+      | 'flagLink'
+      | 'entitlementLink'
+      | 'other',
+  ): Locator {
     return this.timeline().locator(`li[data-kind="${kind}"]`);
   }
 
@@ -460,6 +468,14 @@ export class FeatureCatalogDriver extends FilterToolbarDriver {
 
   async expectEntryCount(count: number) {
     await expect(this.entries()).toHaveCount(count);
+  }
+
+  /**
+   * The links of an entry, to what it names: the flag or the entitlement of a link, while it
+   * exists, or the Release of a move.
+   */
+  entryLinks(entry: Locator): Locator {
+    return entry.getByRole('link');
   }
 
   loadMore(): Locator {

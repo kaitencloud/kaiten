@@ -43,7 +43,7 @@ import {
   sameTarget,
   stageWarnings,
 } from './feature-catalog-rules';
-import { FeatureCatalogStore } from './feature-catalog-store';
+import { FeatureCatalogLinkOperations } from './feature-catalog-link-operations';
 import type {
   FeatureCatalogOperation,
   SerializedFeatureCatalogAppModel,
@@ -51,9 +51,13 @@ import type {
 } from './feature-catalog-types';
 
 export type {
+  EntitlementSource,
   FeatureCatalogOperation,
   FeatureCatalogRelease,
   FeatureCatalogSeed,
+  FlagSource,
+  LinkableEntitlement,
+  LinkableFlag,
   ReleaseSource,
   SerializedFeatureCatalogAppModel,
 } from './feature-catalog-types';
@@ -61,19 +65,26 @@ export type {
 /**
  * The Features of the organization, as the API of the feature catalogue
  * serves them (`api/internal/modules/features`): a Feature, its stage and its
- * target, and the history that records every change of either. It answers
- * the seven operations, with their statuses, codes and the order in which the
+ * target, and the history that records every change of either, and the links
+ * of a Feature to feature flags and to entitlements. It answers
+ * the thirteen operations, with their statuses, codes and the order in which the
  * handlers check, and a refusal is thrown as a problem document. A write is
  * dated a minute after the last, by the user of the seed. What it holds and
  * how is `FeatureCatalogStore`'s.
  */
-export class FeatureCatalogAppModel extends FeatureCatalogStore {
+export class FeatureCatalogAppModel extends FeatureCatalogLinkOperations {
   private readonly errors = new ErrorInjector<FeatureCatalogOperation>();
   private problems = new ArmedProblems<FeatureCatalogOperation>();
 
   static fromSerialized(state: SerializedFeatureCatalogAppModel) {
     const model = new FeatureCatalogAppModel({
+      aiDisabled: state.aiDisabled,
+      entitlementLinks: state.entitlementLinks,
+      entitlements: state.entitlements,
       features: state.features,
+      flagLinks: state.flagLinks,
+      flags: state.flags,
+      grantedInstances: state.grantedInstances,
       history: state.history,
       releases: state.releases,
       user: state.user,
@@ -88,9 +99,15 @@ export class FeatureCatalogAppModel extends FeatureCatalogStore {
 
   serializeForMsw(): SerializedFeatureCatalogAppModel {
     return {
+      aiDisabled: this.aiDisabled,
       armedProblems: this.problems.serialize(),
       clock: this.clock,
+      entitlementLinks: clone(this.entitlementLinks),
+      entitlements: clone(this.entitlements),
       features: this.features.map((row) => this.present(row)),
+      flagLinks: clone(this.flagLinks),
+      flags: clone(this.flags),
+      grantedInstances: clone(this.grantedInstances),
       history: clone(this.history),
       pendingErrors: this.errors.snapshot(),
       releases: clone(this.releases),
@@ -126,17 +143,30 @@ export class FeatureCatalogAppModel extends FeatureCatalogStore {
     );
   }
 
-  /** `GET /features`: newest first, `stage` any of, `tag` all of, a cursor per page. */
+  /**
+   * `GET /features`: newest first, `stage` any of, `tag` all of, a cursor per page. `flag` and
+   * `entitlement` keep the Features live linked to the object that has that slug now: an ended
+   * link matches nothing, nor does a slug nothing has, which is an empty page.
+   */
   listFeatures(query: FeatureListQuery = {}): PageFeature {
     this.begin('listFeatures');
-    const { cursor, limit, stages, tags } = checkListQuery(query);
+    const { cursor, entitlement, flag, limit, stages, tags } =
+      checkListQuery(query);
     const after =
       cursor === undefined ? undefined : decodeFeatureCursor(cursor, this.isId);
     const rows = this.features
       .filter(
         (row) =>
           (stages.length === 0 || stages.includes(row.stage)) &&
-          tags.every((tag) => row.tags.includes(tag)),
+          tags.every((tag) => row.tags.includes(tag)) &&
+          (flag === undefined ||
+            this.listedFlagLinks(row.slug, false).some(
+              (link) => link.flag.slug === flag,
+            )) &&
+          (entitlement === undefined ||
+            this.listedEntitlementLinks(row.slug, false).some(
+              (link) => link.entitlement.slug === entitlement,
+            )),
       )
       .sort(newestFirst)
       .filter((row) => !after || comesAfter(row, after));
@@ -292,6 +322,7 @@ export class FeatureCatalogAppModel extends FeatureCatalogStore {
       change.stage,
       release !== undefined,
       namedARelease(this.entriesOf(slug)),
+      change.stage === 'ARCHIVED' ? this.grantedInstanceCount(slug) : 0,
     );
     const at = this.tick();
     const from = row.stage;
@@ -333,7 +364,7 @@ export class FeatureCatalogAppModel extends FeatureCatalogStore {
   }
 
   /** The arming of a spec, then the call: the first thing every operation does. */
-  private begin(operation: FeatureCatalogOperation) {
+  protected begin(operation: FeatureCatalogOperation) {
     this.errors.consume(operation);
     this.problems.consume(operation);
   }

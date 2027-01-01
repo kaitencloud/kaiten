@@ -1,0 +1,107 @@
+import type { FeatureFlag, FeatureFlagLink } from '@/api-client';
+import { betaStageOf } from '@/domains/flag-signals';
+import { isLiveLink, liveLinksFirst } from './feature-links';
+
+/** What the link says of its flag, matched with the flag the organization has now, when it is read. */
+export type FlagLinkRow = {
+  /** The stage the flag's metadata names as a beta, as written; none when the flag has none or is not known. */
+  betaStage: string | null;
+  /** The flag as the organization has it now: absent when it is gone or the flags are not read. */
+  flag: FeatureFlag | undefined;
+  link: FeatureFlagLink;
+  live: boolean;
+  /** Where the flag's page is: the slug the flag has now, or none once it is gone. */
+  pageSlug: string | null;
+};
+
+/**
+ * The flag of a link: by its id while it has one, which survives a rename, or else by the slug the
+ * link names. A flag the API says is gone is none, whatever a flag of the same slug is now.
+ */
+export function flagOfLink(
+  link: { flag: Pick<FeatureFlagLink['flag'], 'id'> },
+  flags: readonly FeatureFlag[] | undefined,
+): FeatureFlag | undefined {
+  if (!flags || link.flag.id === null) {
+    return undefined;
+  }
+
+  return flags.find((flag) => flag.id === link.flag.id);
+}
+
+/**
+ * Where the page of a flag named by a link, or by an entry of the history, is: at the slug the flag
+ * has now, or else at the one recorded; nowhere once the flag is deleted.
+ */
+export function flagPageSlugOf(
+  linked: Pick<FeatureFlagLink['flag'], 'id' | 'slug'>,
+  flags: readonly FeatureFlag[] | undefined,
+): string | null {
+  return linked.id === null
+    ? null
+    : (flagOfLink({ flag: linked }, flags)?.slug ?? linked.slug);
+}
+
+/**
+ * The stage a flag's metadata names, one of the console's own or the organization's, which is
+ * shown as it is written. A flag that names none, or a stage that is not text, has none.
+ */
+export function betaStageOfFlag(flag: FeatureFlag | undefined): string | null {
+  if (!flag) {
+    return null;
+  }
+  const known = betaStageOf(flag.metadata);
+  if (known) {
+    return known;
+  }
+  const own = flag.metadata.stage;
+
+  return typeof own === 'string' && own !== '' ? own : null;
+}
+
+/**
+ * The rows of the card: the live links first, then the ended ones, each with the flag it names as
+ * the organization has it. `flags` is undefined when the session may not read them or they are not
+ * read yet, so that no row has a beta stage.
+ */
+export function flagLinkRows(
+  links: readonly FeatureFlagLink[],
+  flags: readonly FeatureFlag[] | undefined,
+): FlagLinkRow[] {
+  return liveLinksFirst(links).map((link) => {
+    const flag = flagOfLink(link, flags);
+
+    return {
+      betaStage: betaStageOfFlag(flag),
+      flag,
+      link,
+      live: isLiveLink(link),
+      pageSlug: flagPageSlugOf(link.flag, flags),
+    };
+  });
+}
+
+/** A flag a link can be made to: one with a slug, which the API names it by. */
+export type LinkableFlag = FeatureFlag & { slug: string };
+
+/**
+ * The flags of the organization this Feature is not linked to yet. A flag another Feature serves
+ * is offered all the same: the API says so, naming that Feature, when it is chosen.
+ */
+export function linkableFlags(
+  flags: readonly FeatureFlag[],
+  links: readonly FeatureFlagLink[],
+): LinkableFlag[] {
+  const linked = new Set(
+    links.filter(isLiveLink).map((link) => link.flag.id ?? link.flag.slug),
+  );
+
+  return flags.filter(
+    (flag): flag is LinkableFlag =>
+      flag.slug !== undefined && !linked.has(flag.id) && !linked.has(flag.slug),
+  );
+}
+
+/** What a picker shows of a flag: its name and, when the name is not it, its slug. */
+export const flagChoiceLabel = (flag: LinkableFlag): string =>
+  flag.name === flag.slug ? flag.slug : `${flag.name} (${flag.slug})`;

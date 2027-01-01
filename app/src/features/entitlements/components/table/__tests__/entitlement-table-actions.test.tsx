@@ -6,7 +6,13 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { server } from '@/__tests__/msw-server';
 import { testI18n } from '@/__tests__/test-i18n';
 import type { Entitlement } from '@/api-client';
-import { getEntitlementsUsageMetricsQueryKey } from '@/api-client/@tanstack/react-query.gen';
+import {
+  getEntitlementsUsageMetricsQueryKey,
+  listFeatureHistoryInfiniteQueryKey,
+  listFeatureLinkedEntitlementsQueryKey,
+  listFeatureLinkedFlagsQueryKey,
+  listFeaturesQueryKey,
+} from '@/api-client/@tanstack/react-query.gen';
 import { handleDeleteEntitlement } from '@/api-client/msw.gen';
 import '@/lib/api/bootstrap';
 import en from '@/lib/i18n/locales/en';
@@ -34,6 +40,29 @@ const usageOf = (instanceSlug: string) =>
   getEntitlementsUsageMetricsQueryKey({ path: { instanceSlug } });
 const isStale = (instanceSlug: string) =>
   router.queryClient.getQueryState(usageOf(instanceSlug))?.isInvalidated;
+
+// What the pages of the Features read about their links, as they left it.
+const featureReads = {
+  entitlementsOfFeature: listFeatureLinkedEntitlementsQueryKey({
+    path: { featureSlug: 'csv-export' },
+    query: { includeEnded: true },
+  }),
+  featuresOfEntitlement: listFeaturesQueryKey({
+    query: { entitlement: 'credits' },
+  }),
+  featuresOfOtherEntitlement: listFeaturesQueryKey({
+    query: { entitlement: 'seats' },
+  }),
+  flagsOfFeature: listFeatureLinkedFlagsQueryKey({
+    path: { featureSlug: 'csv-export' },
+    query: { includeEnded: true },
+  }),
+  historyOfFeature: listFeatureHistoryInfiniteQueryKey({
+    path: { featureSlug: 'csv-export' },
+  }),
+};
+const isInvalidated = (key: keyof typeof featureReads) =>
+  router.queryClient.getQueryState(featureReads[key])?.isInvalidated;
 
 const entitlement = (overrides: Partial<Entitlement>): Entitlement => ({
   createdAt: '2026-03-01T09:00:00.000Z',
@@ -79,6 +108,9 @@ beforeEach(() => {
   for (const instance of instances) {
     router.queryClient.setQueryData(usageOf(instance), []);
   }
+  for (const key of Object.values(featureReads)) {
+    router.queryClient.setQueryData(key, []);
+  }
 });
 
 describe('deleting an entitlement from the table', () => {
@@ -99,5 +131,29 @@ describe('deleting an entitlement from the table', () => {
     await confirmDeleteOf(entitlement({}));
 
     expect(instances.map(isStale)).toEqual([false, false]);
+  });
+});
+
+describe('deleting a linked entitlement from the table', () => {
+  // Deleting an entitlement ends its links to the Features and writes an entry in the history of
+  // each. A page of a Feature open in the same session must not show the link as live.
+  it('reads again the links of the Features to entitlements, their history and the Features of the entitlement', async () => {
+    await confirmDeleteOf(entitlement({}));
+
+    await waitFor(() =>
+      expect(isInvalidated('entitlementsOfFeature')).toBe(true),
+    );
+    expect(isInvalidated('historyOfFeature')).toBe(true);
+    expect(isInvalidated('featuresOfEntitlement')).toBe(true);
+  });
+
+  it('leaves the links to flags and the Features of another entitlement alone', async () => {
+    await confirmDeleteOf(entitlement({}));
+
+    await waitFor(() =>
+      expect(isInvalidated('entitlementsOfFeature')).toBe(true),
+    );
+    expect(isInvalidated('flagsOfFeature')).toBe(false);
+    expect(isInvalidated('featuresOfOtherEntitlement')).toBe(false);
   });
 });

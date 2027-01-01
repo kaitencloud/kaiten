@@ -48,7 +48,7 @@ async function renderList(scopes?: string[], features: Feature[] = FEATURES) {
 
 async function renderPage(scopes?: string[], feature: Feature = DARK_MODE) {
   serveFeature(feature, []);
-  renderScreen(<FeatureDetailPage featureSlug={feature.slug} />, scopes);
+  renderScreen(<FeatureDetailPage featureSlug={feature.slug} onSearchChange={vi.fn()} search={{}} />, scopes);
   await screen.findByRole('heading', { level: 1, name: feature.name });
   // The body of the page is the scrolled region the Feature names, in any language.
   await screen.findByRole('region', { name: feature.name });

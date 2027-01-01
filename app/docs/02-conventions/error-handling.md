@@ -63,6 +63,20 @@ shown as is; only the generic `Errors.api.*` messages follow the active language
 `Jwt is missing` of a 401 or the HTML page of a 502, and is never printed: a 401 says
 that the session is not signed in, a 502 that the server failed.
 
+**When a feature words a refusal itself.** It may, when the API's sentence does not serve
+the person who reads it, as one that names records by their slugs where the screen shows
+their names. It chooses its words by the `code` of the problem, never by its `detail`: a
+`ProblemCodeTable` of translation keys (see [Reading a problem code](#reading-a-problem-code)),
+in both locales. A name the problem does not carry is read from the API, with a sentence
+that does without it when that read gives none, or takes too long. The rest of the problem
+stays the API's (the status, the `code`, the `errorId`), and so does the whole text of a
+refusal the table does not list, a missing scope or a failure of the API included: that one
+is shown as every error is, through `getApiErrorMessage`. The refusals of a Feature's links
+are worded this way: `linkRefusalKeyOf` and `refusalSaying`
+(`app/src/domains/feature-catalog/logic/feature-link-refusals.ts`), and
+`useLinkRefusalSentence` (`app/src/domains/feature-catalog/hooks/use-link-refusal-sentence.ts`),
+which names the other Feature that has a flag.
+
 Every call to `handleApiError` is logged with `logger.error`
 (`app/src/lib/logger.ts`), which prints to the browser console in development. No
 error-reporting service is wired.
@@ -163,7 +177,8 @@ Rules:
 
 - Show the message from `getApiErrorMessage(error)`. The server says why an action
   failed (a slug is taken, a resource is still referenced), and the user needs that
-  reason. Never `(error as Error).message`: on an `ApiError` it reads
+  reason; a feature that words a refusal itself does so as
+  [above](#from-a-failed-request-to-a-message). Never `(error as Error).message`: on an `ApiError` it reads
   `Request failed with status 409`.
 - Optimistic deletes show a fixed translated message instead (see below).
 - A shared component can do it for the callback it receives: `EditableTitle`

@@ -12,7 +12,7 @@ import {
 // For its side effect: the REST client then throws an `ApiError`, which carries the
 // words of the API's refusal.
 import '@/lib/api/bootstrap';
-import { withBetaStage } from '../utils/beta-stage';
+import { withBetaStage } from '@/domains/flag-signals';
 import { useSaveFeatureFlagFields } from './use-save-feature-flag-fields';
 
 const { cacheMock, revalidateMock } = vi.hoisted(() => ({

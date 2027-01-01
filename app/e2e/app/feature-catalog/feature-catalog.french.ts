@@ -149,11 +149,13 @@ const FORBIDDEN_WORDS = new Set(['feature', 'features', 'stade', 'stades']);
 
 /**
  * What the model of a scenario holds of what the API wrote: the names, the slugs, the
- * descriptions, the tags, the notes, the authors and the Releases, longest first so that a text
- * that holds another is cut out whole.
+ * descriptions, the tags, the notes, the authors and the Releases, the feature flags and the
+ * entitlements the Features are linked to, longest first so that a text that holds another is cut
+ * out whole.
  */
 export function writtenByTheApi(model: FeatureCatalogAppModel): string[] {
   const { features, history, releases } = model.snapshot();
+  const { entitlements, flags } = model.serializeForMsw();
   const texts = new Set<string>(['E2E Tester']);
   for (const feature of features) {
     texts.add(feature.name);
@@ -183,6 +185,20 @@ export function writtenByTheApi(model: FeatureCatalogAppModel): string[] {
   for (const release of releases) {
     texts.add(release.slug);
     texts.add(release.version);
+  }
+  for (const named of [...(flags ?? []), ...(entitlements ?? [])]) {
+    texts.add(named.name);
+    texts.add(named.slug);
+  }
+  for (const entries of Object.values(history)) {
+    for (const { entitlementLink, flagLink } of entries) {
+      for (const named of [flagLink?.flag, entitlementLink?.entitlement]) {
+        if (named) {
+          texts.add(named.name);
+          texts.add(named.slug);
+        }
+      }
+    }
   }
 
   return [...texts].sort((a, b) => b.length - a.length);

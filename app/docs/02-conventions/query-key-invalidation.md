@@ -219,7 +219,8 @@ slug:
 
 They live in `app/src/domains/customer-management/queries/`,
 `app/src/features/releases/queries/`, `app/src/features/licenses/queries/`,
-`app/src/features/webhooks/queries/`, `app/src/features/publishable-keys/queries/`, `app/src/features/feature-catalog/queries/`, `app/src/features/notifications/queries/`,
+`app/src/features/webhooks/queries/`, `app/src/features/publishable-keys/queries/`, `app/src/domains/feature-catalog/queries/` (all of the Features' but
+`forgetDeletedFeatureQueries`, in `app/src/features/feature-catalog/queries/`), `app/src/features/notifications/queries/`,
 `app/src/features/connectors/attio/queries/` and `app/src/domains/billing/queries/`.
 
 Some release-area mutations invalidate keys directly instead of calling

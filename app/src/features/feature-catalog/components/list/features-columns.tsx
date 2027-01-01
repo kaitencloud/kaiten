@@ -2,8 +2,11 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Feature } from '@/api-client';
 import {
+  EMPTY_VALUE,
+  EMPTY_VALUE_CLASS_NAME,
   FeatureStageBadge,
   FeatureTargetLabel,
+  useFeatureWriteAccess,
 } from '@/domains/feature-catalog';
 import {
   type ColumnDef,
@@ -11,14 +14,12 @@ import {
   dataTableSortableHeader,
 } from '@/functionals/table';
 import { formatDate } from '@/lib/detail';
-import { useFeatureWriteAccess } from '../../hooks/use-feature-write-access';
 import {
   compareTargetPeriods,
   featureStageSortKey,
   featureTags,
   featureTargetSortKey,
 } from '../../utils/feature-list';
-import { EMPTY_VALUE, EMPTY_VALUE_CLASS_NAME } from '../shared/empty-value';
 import { FeatureTags } from '../shared/feature-tags';
 import { FeatureRowActions } from './feature-row-actions';
 

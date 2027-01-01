@@ -20,6 +20,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements/revokeentitlementexception"
 	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements/updateentitlement"
 	"github.com/kaitencloud/kaiten/api/internal/modules/entitlements/updateentitlementgroup"
+	featurelinks "github.com/kaitencloud/kaiten/api/internal/modules/features/links"
 	"github.com/kaitencloud/kaiten/api/internal/shared/aiusage"
 )
 
@@ -63,6 +64,9 @@ func NewUseCases(svc services.Container, groupUsage getentitlementgroupusage.Usa
 			UserProvider:  svc.UserProvider,
 			Uof:           svc.Uof,
 			UsageReporter: svc.UsageReporter,
+			// The Features' links to the entitlement end with it, in the
+			// deletion's own transaction.
+			Links: featurelinks.New(featurelinks.Deps{UserProvider: svc.UserProvider, Uof: svc.Uof}),
 		}),
 		GetEntitlement: getentitlement.NewUseCase(getentitlement.Deps{
 			AIPolicy:     aiusage.Policy{Flags: svc.PlatformFlags},

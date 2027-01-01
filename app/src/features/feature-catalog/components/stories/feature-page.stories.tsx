@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { HttpResponse, delay, http } from 'msw';
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { handleGetFeature } from '@/api-client/msw.gen';
 import { StorybookRouter } from '@/test-fixtures/storybook-router';
+import type { FeatureDetailSearch } from '../../schemas';
 import { FeatureDetailPage } from '../detail/feature-detail-page';
 import {
   EVERY_ROW,
@@ -23,12 +24,27 @@ const meta = {
 export default meta;
 type Story = StoryObj;
 
+// What the route does for the page: it holds what the address would.
+function PageOfARoute({ slug }: { slug: string }) {
+  const [search, setSearch] = useState<FeatureDetailSearch>({});
+
+  return (
+    <FeatureDetailPage
+      featureSlug={slug}
+      onSearchChange={(change) =>
+        setSearch((previous) => ({ ...previous, ...change }))
+      }
+      search={search}
+    />
+  );
+}
+
 // The page takes the height of its content, so that nothing of it scrolls inside the story.
 const renderPage = (slug: string) => (
   <StorybookRouter initialEntries={[`/catalog/features/${slug}`]}>
     <div className="min-h-screen">
       <Suspense fallback={null}>
-        <FeatureDetailPage featureSlug={slug} />
+        <PageOfARoute slug={slug} />
       </Suspense>
     </div>
   </StorybookRouter>
@@ -41,18 +57,29 @@ const entriesOf = (canvas: ReturnType<typeof within>) =>
 // story is rendered again.
 const refusals = { next: true, first: true };
 
-// Every kind of row in the timeline, newest first: a kind nothing records yet as its date and
-// its author, a target removed, changed, brought forward and postponed, a move with a Release
-// that was deleted and one with a Release that exists and a note, and the creation.
+// Every kind of row in the timeline, newest first: an entitlement linked and unlinked, a flag
+// linked with a role and without one, a role changed from a role to another, from none and to
+// none, a flag unlinked and one deleted, then a kind nothing records yet as its date and its
+// author, a target removed, changed, brought forward and postponed, a move with a Release that
+// was deleted and one with a Release that exists and a note, and the creation.
 export const EveryKindOfRow: Story = {
   parameters: { msw: { handlers: featureHandlers(EVERY_ROW) } },
   render: () => renderPage('single-sign-on'),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    await waitFor(() => expect(entriesOf(canvas)).toHaveLength(11));
+    await waitFor(() => expect(entriesOf(canvas)).toHaveLength(20));
     const kinds = entriesOf(canvas).map((entry) => entry.getAttribute('data-change') ?? entry.getAttribute('data-kind'));
     await expect(kinds).toEqual([
+      'entitlementLink',
+      'entitlementLink',
+      'flagLink',
+      'flagLink',
+      'flagLink',
+      'flagLink',
+      'flagLink',
+      'flagLink',
+      'flagLink',
       'other',
       'removed',
       'changed',
@@ -64,6 +91,40 @@ export const EveryKindOfRow: Story = {
       'moved',
       'set',
       'created',
+    ]);
+    // What happened to each link, and the role it concerns, in words: the newest first.
+    await expect(
+      entriesOf(canvas)
+        .slice(0, 9)
+        .map((entry) => entry.querySelector('p')?.textContent),
+    ).toEqual([
+      'Unlinked from entitlement SSO seats',
+      'Linked to entitlement SSO seats',
+      'Unlinked from feature flag SSO banner',
+      'Feature flag New login deleted while linked (role: Kill switch)',
+      'Role Rollout removed from feature flag SSO banner',
+      'Role Rollout given to feature flag SSO banner',
+      'Linked to feature flag SSO banner',
+      'Role on feature flag New login changed from Gating to Kill switch',
+      'Linked to feature flag New login as Gating',
+    ]);
+    // An object that exists is named by a link to its page, one that was deleted in plain text:
+    // the fourth entry is the deletion of a flag, whose name leads nowhere there.
+    const links = entriesOf(canvas)
+      .slice(0, 9)
+      .map((entry) =>
+        within(entry).queryByRole('link')?.getAttribute('href') ?? null,
+      );
+    await expect(links).toEqual([
+      '/catalog/entitlements/sso-seats',
+      '/catalog/entitlements/sso-seats',
+      '/feature-flags/sso-banner',
+      null,
+      '/feature-flags/sso-banner',
+      '/feature-flags/sso-banner',
+      '/feature-flags/sso-banner',
+      '/feature-flags/new-login',
+      '/feature-flags/new-login',
     ]);
     await expect(canvas.getByRole('link', { name: 'v1.4.0' })).toHaveAttribute(
       'href',
@@ -151,7 +212,7 @@ export const FailedHistory: Story = {
 
     await userEvent.click(within(error).getByRole('button', { name: 'Retry' }));
 
-    await waitFor(() => expect(entriesOf(canvas)).toHaveLength(11));
+    await waitFor(() => expect(entriesOf(canvas)).toHaveLength(20));
   },
 };
 

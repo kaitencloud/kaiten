@@ -1,45 +1,30 @@
 import { useTranslation } from 'react-i18next';
-import { DetailCard } from '@/functionals/detail-card';
-import { InlineSelect, InlineText } from '@/functionals/inline-edit';
 import {
-  BETA_STAGES,
+  BETA_STAGE_OPTIONS,
   type BetaCopyKey,
   type BetaStage,
+  BetaStageLabel,
+  type BetaStageOption,
   betaCopyOf,
+  betaStageLabelKey,
   betaStageOf,
   isListedBetaStage,
+  NOT_A_BETA,
   withBetaCopy,
   withBetaStage,
-} from '../../utils/beta-stage';
+} from '@/domains/flag-signals';
+import { DetailCard } from '@/functionals/detail-card';
+import { InlineSelect, InlineText } from '@/functionals/inline-edit';
+
 import type { FeatureFlagFieldProps } from './feature-flag-general-fields';
+import { EDITED_TEXT_ROW } from './shared';
 
-/** The list has no empty value: a flag that is not a beta picks this option. */
-const NOT_A_BETA = 'none';
-
-const STAGE_OPTIONS = [NOT_A_BETA, ...BETA_STAGES] as const;
-
-type StageOption = (typeof STAGE_OPTIONS)[number];
-
-const stageLabelKey = (option: StageOption) =>
-  `Pages.FeatureFlags.Mutation.Form.Step1.Beta.Stages.${option}` as const;
-
-function getStageValue(option: StageOption) {
+function getStageValue(option: BetaStageOption) {
   return option;
 }
 
-/**
- * The stage the metadata names, as its label. A stage of the organization's
- * own, outside the convention, is shown as it is written.
- */
-function StageValue({ stage }: { stage: string }) {
-  const { t } = useTranslation();
-  const known = STAGE_OPTIONS.find((option) => option === stage);
-
-  return known ? t(stageLabelKey(known)) : stage;
-}
-
 function renderStage(stage: string | null | undefined) {
-  return <StageValue stage={stage ?? NOT_A_BETA} />;
+  return <BetaStageLabel stage={stage ?? NOT_A_BETA} />;
 }
 
 /** The stage a flag names, or the organization's own one, or none. */
@@ -65,9 +50,9 @@ function FeatureFlagBetaStageField({
       label={t('Pages.FeatureFlags.Detail.inlineEdit.editBetaStage')}
       fieldLabel={t('Pages.FeatureFlags.Mutation.Form.Step1.Beta.Labels.stage')}
       value={currentStage(featureFlag.metadata)}
-      options={STAGE_OPTIONS}
+      options={BETA_STAGE_OPTIONS}
       getOptionValue={getStageValue}
-      getOptionLabel={(option) => t(stageLabelKey(option))}
+      getOptionLabel={(option) => t(betaStageLabelKey(option))}
       renderValue={renderStage}
       onSave={(option) =>
         onSaveFields({
@@ -125,7 +110,7 @@ function FeatureFlagBetaCopyField({
 function StageNote({ metadata }: { metadata: Record<string, unknown> }) {
   const { t } = useTranslation();
   const stage = currentStage(metadata);
-  const known = STAGE_OPTIONS.find((option) => option === stage);
+  const known = BETA_STAGE_OPTIONS.find((option) => option === stage);
 
   return (
     <p className="text-xs text-muted-foreground">
@@ -163,7 +148,10 @@ export function FeatureFlagBetaCard({
       </DetailCard.Header>
       <DetailCard.Content>
         <DetailCard.Rows>
+          {/* A stage of the organization's own can be longer than the column. */}
           <DetailCard.Row
+            align="start"
+            className={EDITED_TEXT_ROW}
             label={t(
               'Pages.FeatureFlags.Mutation.Form.Step1.Beta.Labels.stage',
             )}
@@ -172,6 +160,8 @@ export function FeatureFlagBetaCard({
           {listed ? (
             <>
               <DetailCard.Row
+                align="start"
+                className={EDITED_TEXT_ROW}
                 label={t(COPY_KEYS.title.label)}
                 value={
                   <FeatureFlagBetaCopyField {...fieldProps} copyKey="title" />
@@ -179,6 +169,7 @@ export function FeatureFlagBetaCard({
               />
               <DetailCard.Row
                 align="start"
+                className={EDITED_TEXT_ROW}
                 label={t(COPY_KEYS.description.label)}
                 value={
                   <FeatureFlagBetaCopyField

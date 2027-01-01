@@ -187,6 +187,23 @@ export const allFeaturesOptions = () => ({
   }),
 });
 
+/** What narrows the list of Features to those with a live link to one flag or one entitlement. */
+export type FeaturesLinkedQuery = { entitlement: string } | { flag: string };
+
+// The Features live linked to one flag or one entitlement: the filter is part of the key, so that
+// each object has its own read, and an invalidation of the list of Features still reaches it.
+export const allFeaturesLinkedToOptions = (query: FeaturesLinkedQuery) => ({
+  ...listFeaturesOptions({ query }),
+  queryFn: async ({ signal }: QueryContext): Promise<ListFeaturesResponse> => ({
+    hasMore: false,
+    items: await fetchAllPages(
+      async (cursor) =>
+        (await listFeatures(pageRequest(cursor, signal, query))).data,
+      signal,
+    ),
+  }),
+});
+
 export const allHandoffOptions = (query: HandoffQuery = {}) => ({
   ...listHandoffOptions({ query }),
   queryFn: async ({ signal }: QueryContext): Promise<ListHandoffResponse> => ({

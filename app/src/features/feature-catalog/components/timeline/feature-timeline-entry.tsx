@@ -14,6 +14,7 @@ import type {
   TargetChange,
   TimelineRow,
 } from '../../utils/feature-timeline-rows';
+import { TimelineLinkSentence } from './timeline-link-sentence';
 import { TimelineReleaseReference } from './timeline-release-reference';
 
 type FeatureTimelineEntryProps = {
@@ -58,6 +59,8 @@ function TimelineMarker({ row }: { row: TimelineRow }) {
           <Target className="size-3.5" />
         </span>
       );
+    case 'flagLink':
+    case 'entitlementLink':
     case 'other':
       return (
         <span aria-hidden className={MARKER_BOX}>
@@ -127,7 +130,7 @@ function TargetSentence({ row }: { row: TargetRow }) {
 function StageSentence({
   row,
 }: {
-  row: Exclude<TimelineRow, { kind: 'target' | 'other' }>;
+  row: Extract<TimelineRow, { kind: 'created' | 'moved' }>;
 }) {
   const { t } = useTranslation();
 
@@ -157,6 +160,9 @@ function TimelineSentence({ row }: { row: TimelineRow }): ReactNode {
       return <StageSentence row={row} />;
     case 'target':
       return <TargetSentence row={row} />;
+    case 'flagLink':
+    case 'entitlementLink':
+      return <TimelineLinkSentence row={row} />;
     case 'other':
       return null;
   }
@@ -194,8 +200,8 @@ function TimelineByLine({ row }: { row: TimelineRow }) {
 /**
  * One entry of the timeline: a marker on the rail, the date and what happened, then who did
  * it and the note it was given. A stage entry is marked by the fill of the stage it reached,
- * a target entry by a glyph, and any other kind by a neutral dot with its date and its
- * author alone. The rail is drawn from each marker to the next entry.
+ * a target entry by a glyph, a change of a link by a neutral dot and a sentence that names
+ * what it links, with a way to its page while it exists, and any other kind by a neutral dot with its date and its author alone. The rail is drawn from each marker to the next entry.
  */
 export function FeatureTimelineEntry({ row }: FeatureTimelineEntryProps) {
   const { i18n, t } = useTranslation();

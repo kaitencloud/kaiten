@@ -60,17 +60,62 @@ export const GA_WITHOUT_CARRIER: FeatureWarning = {
 };
 
 /**
+ * What the API says of a Feature that moved to ARCHIVED while Instances are
+ * still granted an entitlement it is linked to: the fact and its number, with
+ * no advice.
+ */
+export const archivedWithGrantedInstances = (
+  count: number,
+): FeatureWarning => ({
+  code: 'ARCHIVED_WITH_GRANTED_INSTANCES',
+  instanceCount: count,
+  message:
+    count === 1
+      ? '1 Instance is still granted an entitlement this Feature is linked to.'
+      : `${count} Instances are still granted an entitlement this Feature is linked to.`,
+});
+
+/**
  * What a change of stage notices without refusing it: a move to GA that names
- * no Release, when no earlier change of stage named one either. Never null.
+ * no Release, when no earlier change of stage named one either, and a move to
+ * ARCHIVED while Instances (`grantedInstances`, each counted once) are granted
+ * an entitlement the Feature is linked to. Never null.
  */
 export const stageWarnings = (
   to: FeatureStage,
   namesRelease: boolean,
   namedBefore: boolean,
-): FeatureWarning[] =>
-  to === 'GA' && !namesRelease && !namedBefore
+  grantedInstances = 0,
+): FeatureWarning[] => [
+  ...(to === 'GA' && !namesRelease && !namedBefore
     ? [{ ...GA_WITHOUT_CARRIER }]
-    : [];
+    : []),
+  ...(to === 'ARCHIVED' && grantedInstances > 0
+    ? [archivedWithGrantedInstances(grantedInstances)]
+    : []),
+];
+
+/**
+ * The links of a Feature as the API lists them: the live ones first and, when asked, the ended
+ * ones after them, each group newest first by the date it was made, then by id.
+ */
+export const listedLinks = <
+  Link extends { endedAt: string | null; id: string; linkedAt: string },
+>(
+  links: readonly Link[],
+  includeEnded: boolean,
+): Link[] => {
+  const newest = (left: Link, right: Link) =>
+    Date.parse(right.linkedAt) - Date.parse(left.linkedAt) ||
+    (left.id < right.id ? 1 : left.id > right.id ? -1 : 0);
+
+  return [
+    ...links.filter(({ endedAt }) => endedAt === null).sort(newest),
+    ...(includeEnded
+      ? links.filter(({ endedAt }) => endedAt !== null).sort(newest)
+      : []),
+  ];
+};
 
 /** Newest first by creation, then by id: the order the list of Features is read in. */
 export const newestFirst = (left: StoredFeature, right: StoredFeature) =>

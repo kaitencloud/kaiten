@@ -33,7 +33,18 @@ func (r *CommandRepository) q(ctx context.Context) *db.Queries {
 	return db.New(r.uof.DBTX(ctx))
 }
 
-func (r *CommandRepository) DeleteEntitlement(ctx context.Context, organizationID uuid.UUID, slug string) (*schema.Entitlement, error) {
+// LockedEntitlement is an entitlement that a deletion holds and has found free
+// of what refuses it: the sources it sums when it is combined, which its event
+// still names.
+type LockedEntitlement struct {
+	ID      uuid.UUID
+	Sources []db.ListCombinedSourcesRow
+}
+
+// LockEntitlement locks the entitlement's row for its deletion, and checks the
+// one refusal that is not a foreign key's: a source of a combined entitlement
+// is not deleted (errInUse).
+func (r *CommandRepository) LockEntitlement(ctx context.Context, organizationID uuid.UUID, slug string) (*LockedEntitlement, error) {
 	queries := r.q(ctx)
 
 	// A source is refused here, not by a foreign key: the link rows cascade, so
@@ -63,13 +74,17 @@ func (r *CommandRepository) DeleteEntitlement(ctx context.Context, organizationI
 			return nil, err
 		}
 	}
+	return &LockedEntitlement{ID: locked.ID, Sources: sources}, nil
+}
 
+// DeleteEntitlement deletes an entitlement LockEntitlement returned.
+func (r *CommandRepository) DeleteEntitlement(ctx context.Context, organizationID uuid.UUID, slug string, sources []db.ListCombinedSourcesRow) (*schema.Entitlement, error) {
 	params := db.DeleteEntitlementParams{
 		Slug:           slug,
 		OrganizationID: organizationID,
 	}
 
-	result, err := queries.DeleteEntitlement(ctx, params)
+	result, err := r.q(ctx).DeleteEntitlement(ctx, params)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, kaitenerrors.NotFound("DeleteEntitlement.NotFound", fmt.Sprintf("Entitlement with slug %q not found", slug))

@@ -327,6 +327,31 @@ func (q *Queries) GetFeatureFlagsBySlugs(ctx context.Context, arg GetFeatureFlag
 	return items, nil
 }
 
+const lockFeatureFlagForDelete = `-- name: LockFeatureFlagForDelete :one
+SELECT ff.id
+FROM feature_flags ff
+WHERE ff.slug = $1
+  AND ff.organization_id = $2
+FOR UPDATE
+`
+
+type LockFeatureFlagForDeleteParams struct {
+	FeatureFlagSlug string    `json:"feature_flag_slug"`
+	OrganizationID  uuid.UUID `json:"organization_id"`
+}
+
+// The flag's row, locked before anything else of its deletion: the Features
+// linked to it are locked after it, the order every write that links a flag
+// follows too (it takes the flag's row with a key share first), so the two can
+// never wait for each other. A link or an unlink in flight holds the row
+// already: the deletion waits for it and then sees what it wrote.
+func (q *Queries) LockFeatureFlagForDelete(ctx context.Context, arg LockFeatureFlagForDeleteParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockFeatureFlagForDelete, arg.FeatureFlagSlug, arg.OrganizationID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const updateFeatureFlag = `-- name: UpdateFeatureFlag :one
 UPDATE feature_flags ff
 SET type            = $1,

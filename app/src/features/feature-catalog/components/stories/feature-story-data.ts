@@ -105,11 +105,18 @@ export const LIST_FEATURES: Feature[] = [
   }),
 ];
 
+// The flags and the entitlement the journal of the Feature below links, as an entry names them.
+const NEW_LOGIN = { id: 'feature-flag-new-login', name: 'New login', slug: 'new-login' };
+const SSO_BANNER = { id: 'feature-flag-sso-banner', name: 'SSO banner', slug: 'sso-banner' };
+const SSO_SEATS = { id: 'entitlement-sso-seats', name: 'SSO seats', slug: 'sso-seats' };
+
 /**
  * A Feature with a row of every kind in its timeline, oldest first as it was recorded: the
  * creation and the target set with it, a move with the Release it came with and a note, a
  * target postponed, brought forward, changed and removed, a move with a Release that was
- * deleted since, and an entry of a kind nothing records yet.
+ * deleted since, an entry of a kind nothing records yet, a flag linked with a role and without
+ * one, a role changed from a role to another, from none and to none, a flag unlinked and one
+ * deleted, and an entitlement linked and unlinked.
  */
 export const EVERY_ROW = buildFeatureRecord({
   by: ADA,
@@ -155,6 +162,55 @@ export const EVERY_ROW = buildFeatureRecord({
       target: [aimedAt('BETA', '2026-Q4'), null],
     },
     { at: '2026-03-25T09:00:00.000Z', kind: 'CARRIED' },
+    {
+      at: '2026-03-26T09:00:00.000Z',
+      flagLink: { action: 'LINKED', flag: NEW_LOGIN, role: 'GATING' },
+    },
+    {
+      at: '2026-03-26T10:00:00.000Z',
+      flagLink: {
+        action: 'ROLE_CHANGED',
+        flag: NEW_LOGIN,
+        fromRole: 'GATING',
+        role: 'KILL_SWITCH',
+      },
+    },
+    {
+      at: '2026-03-27T09:00:00.000Z',
+      flagLink: { action: 'LINKED', flag: SSO_BANNER },
+    },
+    {
+      at: '2026-03-27T10:00:00.000Z',
+      flagLink: { action: 'ROLE_CHANGED', flag: SSO_BANNER, role: 'ROLLOUT' },
+    },
+    {
+      at: '2026-03-27T11:00:00.000Z',
+      flagLink: {
+        action: 'ROLE_CHANGED',
+        flag: SSO_BANNER,
+        fromRole: 'ROLLOUT',
+      },
+    },
+    {
+      at: '2026-03-30T09:00:00.000Z',
+      flagLink: {
+        action: 'DELETED',
+        flag: { ...NEW_LOGIN, id: null },
+        role: 'KILL_SWITCH',
+      },
+    },
+    {
+      at: '2026-03-30T10:00:00.000Z',
+      flagLink: { action: 'UNLINKED', flag: SSO_BANNER },
+    },
+    {
+      at: '2026-03-31T09:00:00.000Z',
+      entitlementLink: { action: 'LINKED', entitlement: SSO_SEATS },
+    },
+    {
+      at: '2026-03-31T10:00:00.000Z',
+      entitlementLink: { action: 'UNLINKED', entitlement: SSO_SEATS },
+    },
   ],
   tags: ['enterprise', 'security'],
 });

@@ -18,6 +18,18 @@ pencil, a click opens a small popover. This page says how a feature wires them.
 - **Every field the card shows that the session may change.** A session without
   the right gets plain text: pass `disabled={!useCanPerform('<scope>')}`, with
   the scope the update needs (`customers.update`, `instance.update`).
+- **A cell of a table may hold a field.** A row that has a property of its own
+  and no page of its own (the role a Feature gives a flag it is linked to,
+  `domains/feature-catalog/components/feature-flag-role-field.tsx`) edits
+  it in its cell with an `InlineSelect`, saved at once as in a card, with the
+  same Undo. A list in a cell opens under the value, no wider than its options
+  (`align="start"` and a `contentClassName` on the field, not on the shared
+  default): the list a card opens, at the end of its row and as wide as a
+  searchable one, covers the column beside it. The editor opens over the row, a
+  keyboard opens it with Enter and
+  leaves it with Escape on the value, and the value is a button named by what
+  it does ("Edit the role of Checkout banner"). A session without the right
+  reads the property as text, and the row's actions column is not drawn for it.
 - **What is not a field stays where it is.** A structured editor (a list of
   variants, targeting rules, the grants of a license) keeps its own place, a
   tab or a dialog of its own, opened by an action that names it.

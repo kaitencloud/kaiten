@@ -4,6 +4,7 @@ export {
   EntitlementDetailPageContent,
   EntitlementDetailUsageTab,
   EntitlementsPageContent,
+  LinkToFeatureDialog,
 } from './components';
 export {
   entitlementGroupsQueryOptions,

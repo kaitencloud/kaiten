@@ -48,6 +48,20 @@ export const SESSION_SCOPES = {
     'write:features',
     'read:releases',
   ],
+  /** Reads the Features and, as the cards of their links name them, the flags and the entitlements: it writes none. */
+  featuresReaderOfLinks: [
+    'read:features',
+    'read:feature_flags',
+    'read:entitlements',
+  ],
+  /** Writes the Features and reads the flags they are linked to, and not the entitlements. */
+  featuresWriterWithFlags: ['write:features', 'read:feature_flags'],
+  /** Writes the Features and reads the entitlements they are linked to, and not the flags. */
+  featuresWriterWithEntitlements: ['write:features', 'read:entitlements'],
+  /** Reads the feature flags and not the Features, as the page of a flag meets a session. */
+  flagsReader: ['read:feature_flags'],
+  /** Reads the entitlements and not the Features, as the page of an entitlement meets a session. */
+  entitlementsReader: ['read:entitlements'],
   /** Writes the Features and names no other scope: the scope to write a module covers reading it. */
   featuresWriteOnly: ['write:features'],
   /** Every read and no write: the wildcard of a role that only looks. */

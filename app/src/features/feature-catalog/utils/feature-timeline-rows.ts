@@ -1,10 +1,18 @@
-import type { FeatureHistoryEntry, FeatureTarget, User } from '@/api-client';
+import type {
+  FeatureFlag,
+  FeatureHistoryEntry,
+  FeatureTarget,
+  User,
+} from '@/api-client';
 import {
   type FeatureStage,
   featurePeriodEnd,
+  FLAG_LINK_ROLES,
+  type FlagLinkRole,
   isFeatureStage,
   parseFeaturePeriod,
 } from '@/domains/feature-catalog';
+import { flagPageSlugOf } from './feature-flag-links';
 
 /** The Release a change of stage came with, as the entry kept it. */
 export type TimelineRelease = {
@@ -22,6 +30,17 @@ export type TargetChange =
   | 'changed'
   | 'removed';
 
+/**
+ * What happened to a link, as the screen words it. The API's set of actions is open, and the
+ * one a build does not know reads as a change.
+ */
+export type LinkChange =
+  | 'linked'
+  | 'unlinked'
+  | 'deleted'
+  | 'roleChanged'
+  | 'changed';
+
 type TimelineRowKind =
   | { kind: 'created'; stage: FeatureStage }
   | {
@@ -35,6 +54,26 @@ type TimelineRowKind =
       from: FeatureTarget | null;
       kind: 'target';
       to: FeatureTarget | null;
+    }
+  | {
+      action: LinkChange;
+      /** The role the link had before, on a change of role that started from one. */
+      fromRole?: FlagLinkRole;
+      kind: 'flagLink';
+      /** The flag's name when the fact happened. */
+      name: string;
+      /** Where the flag's page is now: none once the flag is deleted. */
+      pageSlug: string | null;
+      /** The link's role after the fact, or the one it had when it ended. Absent when it has none, or one this build does not know. */
+      role?: FlagLinkRole;
+    }
+  | {
+      action: LinkChange;
+      kind: 'entitlementLink';
+      /** The entitlement's name when the fact happened. */
+      name: string;
+      /** Where the entitlement's page is: none once the entitlement is deleted. */
+      pageSlug: string | null;
     }
   | { kind: 'other' };
 
@@ -118,12 +157,98 @@ function stageRowOf(
   };
 }
 
-function rowKindOf(entry: FeatureHistoryEntry): TimelineRowKind {
+const LINK_CHANGES: Record<string, LinkChange> = {
+  DELETED: 'deleted',
+  LINKED: 'linked',
+  ROLE_CHANGED: 'roleChanged',
+  UNLINKED: 'unlinked',
+};
+
+// The name an entry kept for what it linked, or its slug when the name is blank.
+function linkedName({ name, slug }: { name: string; slug: string }): string {
+  return name.trim() ? name : slug;
+}
+
+function linkChangeOf(action: string, allowed: readonly LinkChange[]) {
+  const change = Object.hasOwn(LINK_CHANGES, action)
+    ? LINK_CHANGES[action]
+    : undefined;
+
+  return change && allowed.includes(change) ? change : 'changed';
+}
+
+// A role this build can word, or nothing: the link has none, or the API names one that is newer
+// than this build.
+function knownRole(role: string | null | undefined): FlagLinkRole | undefined {
+  return FLAG_LINK_ROLES.find((known) => known === role);
+}
+
+// A role the API names that this build cannot word.
+const isUnknownRole = (role: string | null | undefined) =>
+  role != null && knownRole(role) === undefined;
+
+function flagLinkRowOf(
+  move: NonNullable<FeatureHistoryEntry['flagLink']>,
+  flags: readonly FeatureFlag[] | undefined,
+): TimelineRowKind {
+  const action = linkChangeOf(move.action, [
+    'linked',
+    'unlinked',
+    'deleted',
+    'roleChanged',
+  ]);
+  const name = linkedName(move.flag);
+  const pageSlug = flagPageSlugOf(move.flag, flags);
+  const unreadable =
+    action === 'roleChanged' &&
+    (isUnknownRole(move.role) || isUnknownRole(move.fromRole));
+  if (unreadable) {
+    // A change from or to a role the sentence cannot name reads as a change of the link.
+    return { action: 'changed', kind: 'flagLink', name, pageSlug };
+  }
+  const role = knownRole(move.role);
+  const fromRole =
+    action === 'roleChanged' ? knownRole(move.fromRole) : undefined;
+
+  return {
+    action,
+    ...(fromRole ? { fromRole } : {}),
+    kind: 'flagLink',
+    name,
+    pageSlug,
+    ...(role ? { role } : {}),
+  };
+}
+
+// An entitlement keeps its slug for good, so the entry's is where its page is while it exists.
+function entitlementLinkRowOf(
+  move: NonNullable<FeatureHistoryEntry['entitlementLink']>,
+): TimelineRowKind {
+  const { entitlement } = move;
+
+  return {
+    action: linkChangeOf(move.action, ['linked', 'unlinked', 'deleted']),
+    kind: 'entitlementLink',
+    name: linkedName(entitlement),
+    pageSlug: entitlement.id === null ? null : entitlement.slug,
+  };
+}
+
+function rowKindOf(
+  entry: FeatureHistoryEntry,
+  flags: readonly FeatureFlag[] | undefined,
+): TimelineRowKind {
   if (entry.kind === 'STAGE' && entry.stage) {
     return stageRowOf(entry.stage);
   }
   if (entry.kind === 'TARGET' && entry.target) {
     return targetRowOf(entry.target);
+  }
+  if (entry.kind === 'FLAG_LINK' && entry.flagLink) {
+    return flagLinkRowOf(entry.flagLink, flags);
+  }
+  if (entry.kind === 'ENTITLEMENT_LINK' && entry.entitlementLink) {
+    return entitlementLinkRowOf(entry.entitlementLink);
   }
 
   return { kind: 'other' };
@@ -133,12 +258,19 @@ function rowKindOf(entry: FeatureHistoryEntry): TimelineRowKind {
  * What a row of the timeline shows for an entry of the history. A change of stage is the
  * creation (it left no stage) or a move between two stages, with the Release it came with
  * and the note it was given. A change of target is set, postponed, brought forward,
- * changed or removed, and carries both targets. Any other kind, one the API records later
- * than this build, and an entry without what its kind says it holds, is a row with its date
- * and its author and nothing the screen could word.
+ * changed or removed, and carries both targets. A change of a link to a feature flag or to
+ * an entitlement says what happened to it, the name of what it links and where its page is, for
+ * which `flags`, the flags of the organization when they are read, give the slug a flag has
+ * now; for a feature flag it also carries the role the link has, had, or moved from. Any other
+ * kind, one
+ * the API records later than this build, and an entry without what its kind says it holds,
+ * is a row with its date and its author and nothing the screen could word.
  */
-export function toTimelineRow(entry: FeatureHistoryEntry): TimelineRow {
-  const row = rowKindOf(entry);
+export function toTimelineRow(
+  entry: FeatureHistoryEntry,
+  flags?: readonly FeatureFlag[],
+): TimelineRow {
+  const row = rowKindOf(entry, flags);
 
   return {
     ...row,

@@ -9,11 +9,11 @@ import { getProblemCode } from '@/domains/billing';
 import {
   FEATURE_STAGE_LABEL_KEYS,
   type FeatureStage,
+  invalidateFeatureQueries,
 } from '@/domains/feature-catalog';
 import { useAppForm } from '@/hooks/form';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { getApiErrorMessage } from '@/lib/errors';
-import { invalidateFeatureQueries } from '../queries';
 import {
   createFeatureStageChangeSchema,
   featureStageChangeBody,

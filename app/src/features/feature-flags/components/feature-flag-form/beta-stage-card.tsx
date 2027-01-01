@@ -19,16 +19,14 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import {
   BETA_STAGES,
+  type BetaStage,
   betaCopyOf,
   betaStageOf,
   isListedBetaStage,
+  NOT_A_BETA,
   withBetaCopy,
   withBetaStage,
-  type BetaStage,
-} from '../../utils/beta-stage';
-
-/** The select has no empty value: a flag that is not a beta picks this option. */
-const NOT_A_BETA = 'none';
+} from '@/domains/flag-signals';
 
 type BetaStageCardProps = {
   metadata: Record<string, unknown>;
