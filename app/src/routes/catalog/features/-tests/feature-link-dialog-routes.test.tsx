@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { renderWithRouteHistory } from '@/test-fixtures/route-history-test-support';
 import { Route as linkEntitlement } from '../$featureSlug/link-entitlement';
 import { Route as linkFlag } from '../$featureSlug/link-flag';
+import { Route as linkRelease } from '../$featureSlug/link-release';
 
-// The two dialogs that link a Feature, each with an address of its own over the page of the
+// The three dialogs that link a Feature, each with an address of its own over the page of the
 // Feature. Each is left by going back to where it was opened from, so a dialog opened by its
 // address alone takes the place of its own entry with that page. The search of the address is the
 // page's and goes with it. The dialogs are stood in for by one button, so that this test is about
@@ -35,6 +36,9 @@ vi.mock('@/features/feature-catalog', () => ({
     <StandInDialog {...props} />
   ),
   LinkFeatureFlagDialog: (props: DialogProps) => <StandInDialog {...props} />,
+  LinkFeatureReleaseDialog: (props: DialogProps) => (
+    <StandInDialog {...props} />
+  ),
 }));
 
 const PAGE = '/catalog/features/dark-mode';
@@ -47,6 +51,11 @@ const CASES = [
     address: `${PAGE}/link-entitlement`,
     name: 'links an entitlement',
     route: linkEntitlement,
+  },
+  {
+    address: `${PAGE}/link-release`,
+    name: 'links a Release',
+    route: linkRelease,
   },
 ] as const;
 

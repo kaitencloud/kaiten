@@ -667,7 +667,7 @@ test.describe('the timeline of a Feature', () => {
     await expect(deleted.getByRole('link')).toHaveCount(0);
   });
 
-  test('draws an entry of a kind nothing records yet as a date and an author, with no sentence', async ({
+  test('says of a Release linked to a Feature that it was, with a link to its page', async ({
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);
@@ -676,18 +676,19 @@ test.describe('the timeline of a Feature', () => {
 
     await features.gotoFeature(slug, name);
 
-    const other = features.entriesOfKind('other');
-    await expect(other).toHaveCount(1);
-    await expect(other).toHaveText(
-      /^Mar 25, 2026, 09:00 AM\s*by Ada Lovelace$/,
+    const linked = features.entriesOfKind('releaseLink');
+    await expect(linked).toHaveCount(1);
+    await expect(linked).toHaveText(
+      /^Mar 25, 2026, 09:00 AM\s*Linked to release v1\.4\.0\s*by Ada Lovelace$/,
     );
-    await expect(
-      other.locator('[data-stage], [data-target-period]'),
-    ).toHaveCount(0);
+    await expect(linked.getByRole('link', { name: 'v1.4.0' })).toHaveAttribute(
+      'href',
+      '/releases/release-1-4-0',
+    );
     // It is the newest, and the stages before it read as they do.
     await expect(features.entries().first()).toHaveAttribute(
       'data-kind',
-      'other',
+      'releaseLink',
     );
     await expect(features.entriesOfKind('moved')).toHaveCount(2);
   });

@@ -49,6 +49,9 @@ describe('segment labels', () => {
     expect(getSegmentLabel('link-entitlement', keyOf)).toBe(
       'Pages.Features.Detail.Links.Entitlements.Dialog.title',
     );
+    expect(getSegmentLabel('link-release', keyOf)).toBe(
+      'Pages.Features.Detail.Links.Releases.Dialog.title',
+    );
   });
 
   it('labels the segments of the billing screens', () => {

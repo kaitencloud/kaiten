@@ -92,10 +92,7 @@ export class FeatureCatalogStore {
     return new Date(this.clock).toISOString();
   }
 
-  /**
-   * The Release deleted: no change of stage can name it any more, and the
-   * entries that did keep its slug and its version, and lose its id.
-   */
+  /** Deletes one of the model's own Releases, as `releaseDeleted` says what that does. */
   deleteRelease(slug: string) {
     const release = this.releases.find((candidate) => candidate.slug === slug);
     if (!release) {
@@ -103,15 +100,27 @@ export class FeatureCatalogStore {
         `FeatureCatalogAppModel knows no Release ${quoted(slug)}`,
       );
     }
-    this.releases = this.releases.filter((candidate) => candidate !== release);
+    this.releaseDeleted(release);
+  }
+
+  /**
+   * A Release the organization deleted, its own or one of the model that serves
+   * the Releases: no write can name it any more, and the entries that did keep
+   * its slug and its version, and lose its id. Call it once the deletion was
+   * accepted: a refused one changes nothing.
+   */
+  releaseDeleted(release: FeatureCatalogRelease) {
+    this.releases = this.releases.filter(({ id }) => id !== release.id);
     for (const entry of Object.values(this.history).flat()) {
-      if (entry.stage?.release?.id === release.id) {
-        entry.stage.release.id = null;
+      for (const named of [entry.stage?.release, entry.carried?.release]) {
+        if (named?.id === release.id) {
+          named.id = null;
+        }
       }
     }
   }
 
-  /** A Release created elsewhere, which a change of stage may name. */
+  /** A Release created elsewhere, which a change of stage or a link may name. */
   addRelease(release: FeatureCatalogRelease) {
     if (this.releases.some((known) => known.slug === release.slug)) {
       throw new Error(
@@ -170,13 +179,16 @@ export class FeatureCatalogStore {
     return row;
   }
 
-  /** The Release of this slug a change of stage names, or `ChangeFeatureStage.ReleaseNotFound`. */
-  protected releaseNamed(slug: string): FeatureCatalogRelease {
+  /** The Release of this slug a write names, or `<operation>.ReleaseNotFound`. */
+  protected releaseNamed(
+    slug: string,
+    operation: string,
+  ): FeatureCatalogRelease {
     const release = this.knownReleases().find((known) => known.slug === slug);
     if (!release) {
       throw new BillingProblem(
         404,
-        'ChangeFeatureStage.ReleaseNotFound',
+        `${operation}.ReleaseNotFound`,
         `Release ${quoted(slug)} not found`,
       );
     }
@@ -184,7 +196,7 @@ export class FeatureCatalogStore {
     return release;
   }
 
-  private knownReleases(): ReadonlyArray<FeatureCatalogRelease> {
+  protected knownReleases(): ReadonlyArray<FeatureCatalogRelease> {
     return this.releaseSource
       ? this.releaseSource().flatMap(({ id, slug, version }) =>
           slug ? [{ id, slug, version }] : [],
@@ -198,13 +210,14 @@ export class FeatureCatalogStore {
    */
   protected presentEntry(entry: FeatureHistoryEntry): FeatureHistoryEntry {
     const copy = clone(entry);
-    const release = copy.stage?.release;
-    if (
-      release?.id &&
-      this.releaseSource &&
-      !this.releaseSource().some(({ id }) => id === release.id)
-    ) {
-      release.id = null;
+    for (const release of [copy.stage?.release, copy.carried?.release]) {
+      if (
+        release?.id &&
+        this.releaseSource &&
+        !this.releaseSource().some(({ id }) => id === release.id)
+      ) {
+        release.id = null;
+      }
     }
 
     return copy;

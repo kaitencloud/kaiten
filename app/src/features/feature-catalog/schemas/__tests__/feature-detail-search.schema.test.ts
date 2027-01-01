@@ -5,19 +5,24 @@ const read = (search: Record<string, unknown>) =>
   featureDetailSearchSchema.parse(search);
 
 describe('what the address of the page of a Feature says', () => {
-  it('is that both switches are off when it holds neither parameter', () => {
+  it('is that every switch is off when it holds no parameter', () => {
     expect(read({})).toStrictEqual({});
   });
 
   it.each([
     ['endedFlags', { endedFlags: true }],
     ['endedEntitlements', { endedEntitlements: true }],
+    ['endedReleases', { endedReleases: true }],
   ])('turns one switch on with %s alone', (_parameter, search) => {
     expect(read(search)).toStrictEqual(search);
   });
 
-  it('turns both on with both parameters', () => {
-    const search = { endedEntitlements: true, endedFlags: true };
+  it('turns every one on with every parameter', () => {
+    const search = {
+      endedEntitlements: true,
+      endedFlags: true,
+      endedReleases: true,
+    };
 
     expect(read(search)).toStrictEqual(search);
   });
@@ -26,10 +31,15 @@ describe('what the address of the page of a Feature says', () => {
   it.each([false, 'true', 'yes', 1, 0, '', null, [true], { on: true }])(
     'reads %j as off, with no error',
     (value) => {
-      const search = read({ endedEntitlements: value, endedFlags: value });
+      const search = read({
+        endedEntitlements: value,
+        endedFlags: value,
+        endedReleases: value,
+      });
 
       expect(search.endedEntitlements).toBeUndefined();
       expect(search.endedFlags).toBeUndefined();
+      expect(search.endedReleases).toBeUndefined();
     },
   );
 

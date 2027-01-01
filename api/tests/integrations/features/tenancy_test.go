@@ -45,6 +45,9 @@ func TestFeatureTenancy(t *testing.T) {
 			{http.MethodPut, "/features/sso/entitlements/their-entitlement", nil, "LinkFeatureToEntitlement.NotFound"},
 			{http.MethodDelete, "/features/sso/entitlements/their-entitlement", nil, "UnlinkFeatureFromEntitlement.NotFound"},
 			{http.MethodGet, "/features/sso/entitlements", nil, "ListFeatureLinkedEntitlements.NotFound"},
+			{http.MethodPut, "/features/sso/releases/v2-4-0", nil, "LinkFeatureToRelease.NotFound"},
+			{http.MethodDelete, "/features/sso/releases/v2-4-0", nil, "UnlinkFeatureFromRelease.NotFound"},
+			{http.MethodGet, "/features/sso/releases", nil, "ListFeatureLinkedReleases.NotFound"},
 		} {
 			t.Run(c.method+" "+c.path, func(t *testing.T) {
 				requireProblem(t, call(t, c.method, c.path, c.body), http.StatusNotFound, c.code)

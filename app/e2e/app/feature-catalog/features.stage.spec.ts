@@ -9,11 +9,12 @@ import { delayRequests } from '../_support/assertions/requests';
 import { expectNoToast } from '../_support/assertions/toast';
 import { FeatureCatalogDriver } from '../_support/drivers/feature-catalog.driver';
 import { FeatureLifecycleDriver } from '../_support/drivers/feature-lifecycle.driver';
+import { FeatureReleaseLinksDriver } from '../_support/drivers/feature-release-links.driver';
 import { updateMswMocks } from '../_support/mocks/install-app-mocks';
 import { installFeatureCatalogAppMocks } from '../_support/mocks/install-feature-catalog-app-mocks';
 import { startInLanguage } from '../_support/language';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
-import { signInWithScopes } from '../_support/session-scopes';
+import { SESSION_SCOPES, signInWithScopes } from '../_support/session-scopes';
 import {
   createFeatureCatalogModel,
   createFeatureLinksCatalogModel,
@@ -163,7 +164,7 @@ test.describe('moving a Feature to another stage from its page', () => {
       'Stage changed to Generally available',
     );
     await expect(lifecycle.stageWarnings()).toContainText(
-      'Nothing records where this feature is carried: no change of its stage names the release it came with.',
+      'Nothing records where this feature is carried: no release is linked to it, and no change of its stage names the release it came with.',
     );
     await expect(lifecycle.stageWarnings().getByRole('listitem')).toHaveCount(
       1,
@@ -190,6 +191,35 @@ test.describe('moving a Feature to another stage from its page', () => {
     await expect(features.entries().first()).not.toContainText('carried');
     // The focus is back on the control that opened the dialog.
     await expect(lifecycle.changeStageButton()).toBeFocused();
+  });
+
+  test('raises no warning for a move to GA of a Feature that a Release is linked to, though the change names none', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    const lifecycle = new FeatureLifecycleDriver(page);
+    const releases = new FeatureReleaseLinksDriver(page);
+    const writes = recordWrites(page, WRITES);
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    // In beta, with no Release linked and none named by a change of its stage: the move
+    // would be warned about as it stands.
+    const { severalFlags: checkout } = LINKED_FEATURES;
+    await features.gotoFeature(checkout.slug, checkout.name);
+    await releases.openLinkDialog();
+    await releases.chooseRelease('v1.4.0');
+    await releases.submitLinkButton().click();
+    await expectToast(page, 'Linked to v1.4.0');
+
+    await lifecycle.changeStageButton().click();
+    await lifecycle.moveTo('Generally available');
+
+    await expectToast(page, 'Stage changed to Generally available');
+    await lifecycle.expectStageDialogClosed();
+    expect(writes.at(-1)).toEqual({
+      body: { stage: 'GA' },
+      method: 'POST',
+      pathname: `/api/features/${checkout.slug}/change-stage`,
+    });
   });
 
   test('raises no warning for a move to GA that names a Release', async ({
@@ -362,6 +392,52 @@ test.describe('archiving a Feature', () => {
     // Changing the stage and editing are still there: nothing is final.
     await expect(lifecycle.changeStageButton()).toBeVisible();
     await expect(features.nameEditor()).toBeVisible();
+  });
+
+  test('names the deployment zones that run a Release linked to the Feature, and archives it all the same', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    const lifecycle = new FeatureLifecycleDriver(page);
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    // Linked to v1.4.0, which both production zones run and staging ran before it moved on,
+    // and to v1.6.0, which no zone ran.
+    const { endedLinks: bulkImport } = LINKED_FEATURES;
+    await features.gotoFeature(bulkImport.slug, bulkImport.name);
+
+    await lifecycle.archiveButton().click();
+    await lifecycle.expectStageDialogOpen();
+    await lifecycle.saveStageButton().click();
+
+    await expect(lifecycle.stageWarnings().getByRole('listitem')).toHaveText([
+      '2 deployment zones currently run a release linked to this feature: Production EU and Production US.',
+    ]);
+    await expectNoToast(page);
+    await lifecycle.doneButton().click();
+    await lifecycle.expectStageDialogClosed();
+    await expect(
+      features.header().locator('[data-stage="ARCHIVED"]'),
+    ).toBeVisible();
+  });
+
+  test('gives the number of these zones alone to a session that may not read deployment zones', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    const lifecycle = new FeatureLifecycleDriver(page);
+    await signInWithScopes(page, SESSION_SCOPES.featuresEditorWithReleases);
+    await installFeatureCatalogWorld(page, createFeatureLinksCatalogModel());
+    const { endedLinks: bulkImport } = LINKED_FEATURES;
+    await features.gotoFeature(bulkImport.slug, bulkImport.name);
+
+    await lifecycle.archiveButton().click();
+    await lifecycle.expectStageDialogOpen();
+    await lifecycle.saveStageButton().click();
+
+    await expect(lifecycle.stageWarnings().getByRole('listitem')).toHaveText([
+      '2 deployment zones currently run a release linked to this feature.',
+    ]);
+    await expect(lifecycle.stageDialog()).not.toContainText('Production');
   });
 
   test('says how many Instances are still granted an entitlement the Feature is linked to, and archives it all the same', async ({
@@ -570,10 +646,10 @@ test.describe('the Release a change of stage names', () => {
     await lifecycle.stageChoice('Alpha').click();
     await lifecycle.releaseField().click();
     await expect(page.getByRole('option')).toHaveText([
+      'v1.6.0',
       'v1.5.0-rc1',
       'v1.4.0',
       'v1.3.0',
-      'v1.6.0',
     ]);
     await page.getByPlaceholder('Search a release').fill('1.3');
     await expect(page.getByRole('option')).toHaveText(['v1.3.0']);

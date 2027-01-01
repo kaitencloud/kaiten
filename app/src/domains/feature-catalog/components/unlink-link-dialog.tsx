@@ -111,7 +111,13 @@ export function UnlinkLinkDialog({
           <AlertDialogDescription>{texts.description}</AlertDialogDescription>
         </AlertDialogHeader>
         {error ? (
-          <ProblemAlert error={error} onRetry={() => void send()} />
+          // The sentence can name a Feature in one word with no place to break, which would
+          // otherwise widen the dialog past the screen.
+          <ProblemAlert
+            className="min-w-0 wrap-anywhere"
+            error={error}
+            onRetry={() => void send()}
+          />
         ) : null}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending} variant="outline">

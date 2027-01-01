@@ -104,8 +104,10 @@ export function FeatureEntitlementsCard({
           needsScopeText={t(
             'Pages.Features.Detail.Links.Entitlements.needsEntitlementsScope',
           )}
+          focusAfterRetry={focus.focusInCard}
           offer={offer}
           onRetry={organization.retry}
+          reading={organization.state === 'loading'}
         />
         <ShowEndedLinksSwitch
           checked={showEnded}
@@ -129,6 +131,7 @@ export function FeatureEntitlementsCard({
             testId: 'feature-entitlements-empty',
             title: t('Pages.Features.Detail.Links.Entitlements.Empty.title'),
           }}
+          focusAfterRetry={focus.focusInCard}
           isEmpty={rows.length === 0}
           loadingLabel={t('Pages.Features.Detail.Links.Entitlements.loading')}
           onRetry={() => void links.refetch()}
@@ -141,6 +144,7 @@ export function FeatureEntitlementsCard({
             error: links.error,
             isError: links.isError && links.data === undefined,
             isPending: links.isPending,
+            isPlaceholderData: links.isPlaceholderData,
           }}
         >
           <FeatureEntitlementLinksTable

@@ -35,6 +35,7 @@ const WRITTEN_ALIKE = new Set([
   'Flag',
   'Note',
   'Release',
+  'Releases',
   'Slug',
   'Tags',
   'Type',
@@ -83,6 +84,18 @@ describe('the French of the Feature screens and of the Feature domain', () => {
         'Un droit auquel cette fonctionnalité est liée est encore accordé à {{count}} instances.',
       uncounted:
         'Un droit auquel cette fonctionnalité est liée est encore accordé à des instances.',
+    });
+    expect(fr.Pages.Features.Stage.Warnings.ARCHIVED_WITH_CARRYING_ZONES).toEqual({
+      named_one:
+        '{{count}} zone de déploiement exécute actuellement une release liée à cette fonctionnalité : {{zones}}.',
+      named_other:
+        '{{count}} zones de déploiement exécutent actuellement une release liée à cette fonctionnalité : {{zones}}.',
+      counted_one:
+        '{{count}} zone de déploiement exécute actuellement une release liée à cette fonctionnalité.',
+      counted_other:
+        '{{count}} zones de déploiement exécutent actuellement une release liée à cette fonctionnalité.',
+      uncounted:
+        'Des zones de déploiement exécutent actuellement une release liée à cette fonctionnalité.',
     });
     // A flag releases a Feature, in the two places that say so.
     expect(fr.Pages.FeatureFlags.Detail.Overview.feature.empty).toBe(

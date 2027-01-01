@@ -1,9 +1,11 @@
-import type { LucideIcon } from 'lucide-react';
-import type { ReactElement, ReactNode } from 'react';
+import { type LucideIcon, RefreshCw } from 'lucide-react';
+import { type ReactElement, type ReactNode, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ListEmptyState } from '@/domains/billing';
-import { ReadProblem } from '@/domains/feature-catalog';
+import { isRefusedRead, ReadProblemAlert } from '@/domains/feature-catalog';
+import { useRetryInPlace } from './use-retry-in-place';
 
 type LinksCardBodyProps = {
   /** The table of the links: drawn when the links are read and there is one. */
@@ -18,13 +20,21 @@ type LinksCardBodyProps = {
     testId: string;
     title: string;
   };
+  /** The control of the card that takes the focus once the button that read again is gone. */
+  focusAfterRetry: () => HTMLElement | null;
   isEmpty: boolean;
   /** The router's link to the dialog that links, the header's own: the same address and text. */
   opener: ReactElement | null;
   onRetry: () => void;
   problem: { testId: string; titleKey: string };
   /** The reading of the links: what the card has to say before it has rows. */
-  reading: { error: unknown; isError: boolean; isPending: boolean };
+  reading: {
+    error: unknown;
+    isError: boolean;
+    isPending: boolean;
+    /** The rows are those of the other read of the links, shown while this one is on its way. */
+    isPlaceholderData: boolean;
+  };
   /** What a screen reader hears while the links are read. */
   loadingLabel: string;
 };
@@ -32,11 +42,15 @@ type LinksCardBodyProps = {
 /**
  * What a card of links holds under its toolbar: a skeleton while the links are read, the refusal
  * of the read with a way to ask again, the empty state (which invites a session that may link to
- * do it), or the table.
+ * do it), or the table. Asking again keeps the refusal and its button until the read answers
+ * (`useRetryInPlace`), even when the other read of the links has rows to show meanwhile. A
+ * screen reader hears that the links are read while they are, and the refusal again when the
+ * read fails again. A session that was refused (403) is offered no button.
  */
 export function LinksCardBody({
   children,
   empty,
+  focusAfterRetry,
   isEmpty,
   loadingLabel,
   opener,
@@ -44,9 +58,22 @@ export function LinksCardBody({
   problem,
   reading,
 }: LinksCardBodyProps) {
+  const { t } = useTranslation();
+  // The read asked again forgets why the last one failed: it is kept to be shown meanwhile.
+  const [askedError, setAskedError] = useState<unknown>(null);
+  const retry = useRetryInPlace({
+    failed: reading.isError,
+    focusAfterRetry,
+    onRetry: () => {
+      setAskedError(reading.error);
+      onRetry();
+    },
+    reading: reading.isPending || reading.isPlaceholderData,
+  });
+  const error = retry.retrying ? askedError : reading.error;
   let body: ReactNode;
 
-  if (reading.isPending) {
+  if (reading.isPending && !retry.retrying) {
     body = (
       <Skeleton
         aria-busy="true"
@@ -55,14 +82,26 @@ export function LinksCardBody({
         role="status"
       />
     );
-  } else if (reading.isError) {
+  } else if (retry.showsFailure) {
     body = (
-      <ReadProblem
-        error={reading.error}
-        onRetry={onRetry}
-        testId={problem.testId}
-        titleKey={problem.titleKey}
-      />
+      // `relative` keeps the hidden status, positioned absolutely, inside this block.
+      <div className="relative space-y-3" data-testid={problem.testId}>
+        {/* There before it has text: a live region that arrives with it may stay silent. */}
+        <span className="sr-only" role="status">
+          {retry.retrying ? loadingLabel : null}
+        </span>
+        <ReadProblemAlert
+          key={retry.answered}
+          error={error}
+          titleKey={problem.titleKey}
+        />
+        {isRefusedRead(error) ? null : (
+          <Button {...retry.buttonProps} variant="outline">
+            <RefreshCw />
+            {t('Common.retry')}
+          </Button>
+        )}
+      </div>
     );
   } else if (isEmpty) {
     body = (

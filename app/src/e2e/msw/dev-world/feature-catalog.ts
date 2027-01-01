@@ -44,7 +44,9 @@ const quarter = (offset: number) => {
  * own words: the entitlements its licenses grant, the flags that open it, the
  * components its Releases ship. Each Feature moved when the Release train says
  * it did: the ones that came with a Release name it, as the console links to
- * it, and Trial extension names one that was deleted since.
+ * it, and Trial extension names one that was deleted since. Some also have
+ * Releases named as carrying them: live ones, one withdrawn, and one that was
+ * deleted while it was named.
  *
  * Every instant is dated from the moment the console starts, like the rest of
  * the world; each is read once, so that a Feature created and recorded at
@@ -135,6 +137,14 @@ export function createFeatureCatalog({
             entitlement: entitlement('advanced-analytics'),
           },
         },
+        {
+          at: daysAgo(86),
+          carried: { action: 'LINKED', release: release('release-1-3-0') },
+        },
+        {
+          at: daysAgo(32),
+          carried: { action: 'LINKED', release: release('release-1-4-0') },
+        },
       ],
       tags: ['analytics', 'premium'],
     }),
@@ -164,7 +174,11 @@ export function createFeatureCatalog({
     buildFeatureRecord(notificationHub(release('release-1-4-0'))),
     buildFeatureRecord(newCheckout(release('release-1-4-0'), flag)),
     buildFeatureRecord(
-      reportExports(release('release-1-5-0-rc1'), entitlement),
+      reportExports(
+        release('release-1-5-0-rc1'),
+        release('release-1-4-0'),
+        entitlement,
+      ),
     ),
     buildFeatureRecord(aiCredits(release('release-1-5-0-rc1'))),
     buildFeatureRecord(homepageRedesign(flag)),
@@ -200,6 +214,14 @@ export function createFeatureCatalog({
           note: 'Shipped with 1.2.0.',
           release: DELETED_RELEASE,
           stage: ['BETA', 'GA'],
+        },
+        {
+          at: daysAgo(340),
+          carried: { action: 'LINKED', release: DELETED_RELEASE },
+        },
+        {
+          at: daysAgo(100),
+          carried: { action: 'DELETED', release: DELETED_RELEASE },
         },
         {
           at: daysAgo(20),
@@ -278,13 +300,19 @@ function newCheckout(
           role: 'ROLLOUT',
         },
       },
+      {
+        at: daysAgo(26),
+        carried: { action: 'LINKED', release: { ...carrier } },
+      },
     ],
     tags: ['billing', 'checkout'],
   };
 }
 
+/** v1.4.0 was named for it by mistake, then withdrawn: the release candidate is what carries it. */
 function reportExports(
   carrier: FeatureCatalogRelease,
+  withdrawn: FeatureCatalogRelease,
   entitlement: (slug: string) => {
     id: string;
     name: string;
@@ -340,6 +368,18 @@ function reportExports(
           action: 'UNLINKED',
           entitlement: entitlement('api-calls'),
         },
+      },
+      {
+        at: daysAgo(2),
+        carried: { action: 'LINKED', release: { ...withdrawn } },
+      },
+      {
+        at: daysAgo(1),
+        carried: { action: 'UNLINKED', release: { ...withdrawn } },
+      },
+      {
+        at: daysAgo(1),
+        carried: { action: 'LINKED', release: { ...carrier } },
       },
     ],
     tags: ['exports', 'reporting'],

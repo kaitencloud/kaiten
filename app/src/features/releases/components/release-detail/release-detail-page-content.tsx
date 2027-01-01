@@ -1,6 +1,11 @@
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
+import {
+  Link,
+  useNavigate,
+  useRouteContext,
+  useRouterState,
+} from '@tanstack/react-router';
 import { CalendarClock, Rocket, Trash } from 'lucide-react';
 import type { PropsWithChildren } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,9 +18,11 @@ import {
 import { DetailEntityLayout } from '@/functionals/detail-entity-layout';
 import { Page, PageActionsMenu } from '@/functionals/page';
 import { StatCard } from '@/functionals/stat-card';
+import { useSingleFlightMutate } from '@/hooks/use-single-flight';
 import { dataModelIcons } from '@/lib/data-model-icons';
 import { formatDetailDateTime, getActiveTabFromPathname } from '@/lib/detail';
-import { useDeleteReleaseMutation } from '../../hooks';
+import { isReleaseAlreadyDeleted, useDeleteReleaseMutation } from '../../hooks';
+import { forgetDeletedReleaseQueries } from '../../queries';
 import {
   ReleaseDetailProvider,
   useReleaseDetailContext,
@@ -48,13 +55,38 @@ function ReleaseDetailLayout({ children }: PropsWithChildren) {
     releaseSlug,
     status,
   } = useReleaseDetailContext();
+  const { queryClient } = useRouteContext({ from: '__root__' });
   const deleteMutation = useDeleteReleaseMutation(release);
-  const deleteRelease = async () => {
-    await deleteMutation.mutateAsync({
-      path: { releaseSlug },
-    });
-    navigate({ to: '/releases/deployments' });
+  const leaveDeletedRelease = async () => {
+    await navigate({ to: '/releases/deployments' });
+    // Once left: the page observes the release it shows.
+    forgetDeletedReleaseQueries(queryClient, releaseSlug);
   };
+  // Sent once, however many times Confirm is pressed: the guard is held until the page is left.
+  // The page is left by a callback of the call: TanStack Query gives it up once the page is gone,
+  // so a person who went elsewhere meanwhile is not pulled back. It gives it up too when the
+  // mutation is fired again, which is why a second press must send nothing.
+  const sendDeletion = useSingleFlightMutate(async (slug: string) => {
+    let leaving: Promise<void> | undefined;
+    const leave = () => {
+      leaving = leaveDeletedRelease();
+    };
+    try {
+      await deleteMutation.mutateAsync(
+        { path: { releaseSlug: slug } },
+        {
+          onSuccess: leave,
+          // Somebody else deleted it first: there is no page to stay on.
+          onError: (error) => {
+            if (isReleaseAlreadyDeleted(error)) leave();
+          },
+        },
+      );
+    } finally {
+      await leaving;
+    }
+  });
+  const deleteRelease = () => sendDeletion(releaseSlug);
 
   return (
     <DetailEntityLayout>
@@ -66,7 +98,9 @@ function ReleaseDetailLayout({ children }: PropsWithChildren) {
             </Page.Icon>
             <Page.Heading>
               <Page.TitleRow>
-                <Page.Title>{release.version}</Page.Title>
+                <Page.Title className="min-w-0 wrap-anywhere">
+                  {release.version}
+                </Page.Title>
                 <Badge variant={getReleaseStatusBadgeVariant(status)}>
                   {formatReleaseStatus(status, t)}
                 </Badge>
@@ -99,7 +133,7 @@ function ReleaseDetailLayout({ children }: PropsWithChildren) {
                         cancelLabel: t('Common.cancel'),
                         confirmLabel: t('Common.confirm'),
                       },
-                      onSelect: () => void deleteRelease(),
+                      onSelect: deleteRelease,
                     },
                   ]}
                 />
@@ -140,7 +174,7 @@ function ReleaseDetailLayout({ children }: PropsWithChildren) {
                 cancelLabel={t('Common.cancel')}
                 confirmLabel={t('Common.confirm')}
                 onConfirm={deleteRelease}
-                disabled={deleteMutation.isPending}
+                busy={deleteMutation.isPending}
               />
             </div>
           </Page.Actions>

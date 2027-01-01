@@ -161,3 +161,32 @@ type FeatureEntitlementLinkMove struct {
 	Action      FeatureLinkAction         `json:"action" enum:"LINKED,UNLINKED,DELETED" doc:"What happened: LINKED, UNLINKED by a person, or DELETED when the entitlement was deleted while linked"`
 	Entitlement FeatureHistoryEntitlement `json:"entitlement" doc:"The entitlement"`
 }
+
+// FeatureReleaseLink is the link of a Feature to a Release named as carrying
+// it, with its own dates: when the Release was named, and when and how that
+// ended. An ended link is kept. While it is live the Release's slug and version
+// are read from the Release; once it has ended they are the copy the link kept.
+// A Release can be named for several Features.
+type FeatureReleaseLink struct {
+	ID       uuid.UUID          `json:"id"`
+	Release  FeatureRelease     `json:"release"`
+	LinkedAt time.Time          `json:"linkedAt" doc:"When the Release was named"`
+	LinkedBy shared.User        `json:"linkedBy" doc:"Who named it"`
+	EndedAt  *time.Time         `json:"endedAt" doc:"When the link ended; null while it is live"`
+	EndedBy  *shared.User       `json:"endedBy" doc:"Who ended it; null while it is live"`
+	EndedAs  *FeatureLinkAction `json:"endedAs" enum:"UNLINKED,DELETED" doc:"How it ended: UNLINKED by a person, DELETED by the deletion of the Release; null while it is live"`
+}
+
+// TransformSchema publishes a live link's absent members as null.
+func (FeatureReleaseLink) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	return nullable.Pointers(s, FeatureReleaseLink{})
+}
+
+// FeatureCarriedMove is what a CARRIED entry records. The Release is optional
+// so that the shape can also speak of another thing a Feature is carried by;
+// the actions are the three a link has, and no more: a link is never changed
+// in place.
+type FeatureCarriedMove struct {
+	Action  FeatureLinkAction `json:"action" enum:"LINKED,UNLINKED,DELETED" doc:"What happened: LINKED, UNLINKED by a person, or DELETED when the Release was deleted while linked"`
+	Release *FeatureRelease   `json:"release,omitempty" doc:"The Release the entry is about; absent when the entry is about something else a Feature is carried by"`
+}

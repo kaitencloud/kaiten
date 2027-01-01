@@ -33,7 +33,13 @@ function ReleaseDetailRouteLayout() {
   const { data: release } = useSuspenseQuery(releaseQueryOptions(releaseSlug));
 
   return (
-    <ReleaseDetailPageContent release={release} releaseSlug={releaseSlug}>
+    // One page per release: what one is doing, such as a deletion on its way, is never carried
+    // over to the next.
+    <ReleaseDetailPageContent
+      key={releaseSlug}
+      release={release}
+      releaseSlug={releaseSlug}
+    >
       <Suspense fallback={null}>
         <Outlet />
       </Suspense>

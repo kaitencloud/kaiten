@@ -53,7 +53,7 @@ export function ReleaseComponentsCard({
   );
 
   return (
-    <DetailCard className="lg:col-span-3">
+    <DetailCard className="lg:col-span-3 xl:col-span-2">
       <DetailCard.Header>
         <DetailCard.Title>
           {t('Pages.Releases.Detail.Overview.components.title', 'Components')}

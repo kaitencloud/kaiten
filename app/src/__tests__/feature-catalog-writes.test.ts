@@ -22,7 +22,7 @@ import {
 // check them, read off the model. The wire is read in feature-catalog-mocks.
 
 const GA_MESSAGE =
-  'Nothing records where this Feature is carried: no change of its stage names the Release it came with.';
+  'Nothing records where this Feature is carried: no Release is named for it, and no change of its stage names the Release it came with.';
 
 describe('creating a Feature', () => {
   it('declares it PLANNED unless the body names a stage, dates it with the write and opens its history', () => {

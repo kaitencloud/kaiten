@@ -125,7 +125,7 @@ describe('the dialog that changes a stage, when the Feature is archived while In
     await archive();
 
     expect(await warningTexts()).toEqual([
-      'Nothing records where this feature is carried: no change of its stage names the release it came with.',
+      'Nothing records where this feature is carried: no release is linked to it, and no change of its stage names the release it came with.',
       '2 instances are still granted an entitlement this feature is linked to.',
       'The API noticed something else.',
     ]);

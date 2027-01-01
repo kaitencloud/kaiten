@@ -32,6 +32,8 @@ import { ReleaseTableActions } from './release-table-actions';
 
 const VersionIcon = dataModelIcons.version;
 
+const getReleaseId = (release: ReleaseManagementOverviewRelease) => release.id;
+
 const createColumns = (
   t: any,
   locale: string,
@@ -200,6 +202,9 @@ export function ReleaseTable({
           className="h-full"
           columns={columns}
           data={filterController.filteredData}
+          // A row, with its delete and the guard of it, belongs to its release and not to its
+          // place: a search or a filter changes which release is where.
+          getRowId={getReleaseId}
           getPath={getReleasePath}
           linkColumnId="version"
           bodyScrollable

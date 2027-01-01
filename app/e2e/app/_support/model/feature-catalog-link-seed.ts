@@ -3,10 +3,12 @@ import type {
   FeatureEntitlementLink,
   FeatureFlagLink,
   FeatureHistoryEntry,
+  FeatureReleaseLink,
 } from '@/api-client';
 import {
   zFeatureEntitlementLink,
   zFeatureFlagLink,
+  zFeatureReleaseLink,
 } from '@/api-client/zod.gen';
 import { parseContract } from '../contracts/openapi-contract';
 import type {
@@ -38,6 +40,7 @@ export type FeatureCatalogLinks = {
   flagLinks: Record<string, FeatureFlagLink[]>;
   flags: LinkableFlag[];
   grantedInstances: Record<string, string[]>;
+  releaseLinks: Record<string, FeatureReleaseLink[]>;
 };
 
 type AnyLink = {
@@ -48,14 +51,14 @@ type AnyLink = {
   linkedAt: string;
 };
 
-/** What differs between the two kinds of link, for the checks they share. */
+/** What differs between the kinds of link, for the checks they share. */
 type Kind<Link extends AnyLink> = {
   /** The action of the entry of this kind, if the entry is one. */
   actionOf: (entry: FeatureHistoryEntry) => string | undefined;
   name: string;
   /** The id of the object a link names, null once it is deleted. */
   objectIdOf: (link: Link) => string | null;
-  /** The type a link names, which an ended link does not know. */
+  /** The type a link names, which an ended link does not know; a Release has none. */
   typeOf: (link: Link) => string | null;
 };
 
@@ -73,6 +76,14 @@ const entitlementKind: Kind<FeatureEntitlementLink> = {
   typeOf: (link) => link.entitlement.type,
 };
 
+const releaseKind: Kind<FeatureReleaseLink> = {
+  actionOf: (entry) =>
+    entry.carried?.release ? entry.carried.action : undefined,
+  name: 'Release',
+  objectIdOf: (link) => link.release.id,
+  typeOf: () => null,
+};
+
 /** The first value that comes twice. */
 const firstRepeat = (values: readonly string[]) =>
   values.find((value, index) => values.indexOf(value) !== index);
@@ -81,9 +92,9 @@ const firstRepeat = (values: readonly string[]) =>
  * The links of one kind, held to what the API keeps: each against the generated
  * schema, each live or ended in every member that says so, every id named once,
  * an object linked live once where it serves one Feature at a time (a flag) and
- * once per Feature where it serves several (an entitlement), and each Feature's
- * links against its history, which holds the entry that made each of them and
- * the entry that ended each one that ended.
+ * once per Feature where it serves several (an entitlement, a Release), and
+ * each Feature's links against its history, which holds the entry that made
+ * each of them and the entry that ended each one that ended.
  */
 function checkedLinks<Link extends AnyLink>(
   kind: Kind<Link>,
@@ -208,6 +219,13 @@ export function normalizeLinks(
       `${label}.entitlementLinks`,
     ),
   );
+  const releaseLinks = structuredClone(
+    parseContract(
+      z.record(z.string(), z.array(zFeatureReleaseLink)),
+      seed.releaseLinks ?? {},
+      `${label}.releaseLinks`,
+    ),
+  );
   const grantedInstances = structuredClone(
     parseContract(
       z.record(z.string(), z.array(z.string().min(1))),
@@ -229,5 +247,6 @@ export function normalizeLinks(
     flagLinks: checkedLinks(flagKind, flagLinks, history, true, fail),
     flags,
     grantedInstances,
+    releaseLinks: checkedLinks(releaseKind, releaseLinks, history, false, fail),
   };
 }

@@ -1,13 +1,13 @@
-// Package links is what the modules that own a feature flag or an entitlement
-// call when they delete one: it ends the links the Features have to it, in
-// the deleter's transaction, and records and announces each as the Feature's
-// own history.
+// Package links is what the modules that own a feature flag, an entitlement or
+// a Release call when they delete one: it ends the links the Features have to
+// it, and the entries that name a Release on them, in the deleter's
+// transaction, and records and announces each as the Feature's own history.
 //
 // The deleting modules hold their object's row with FOR UPDATE before they
-// call it, and the Features after: the order every write that links a flag
-// or an entitlement takes them in, so the two never wait for each other. A
-// deletion that is refused afterwards rolls the whole transaction back, the
-// ended links with it.
+// call it, and the Features after: the order every write that links a flag or
+// an entitlement, or names a Release, takes them in, so the two never wait
+// for each other. A deletion that is refused afterwards rolls the whole
+// transaction back, the ended links with it.
 package links
 
 import (
@@ -35,6 +35,7 @@ import (
 const (
 	deleteFlag        = "DeleteFeatureFlag"
 	deleteEntitlement = "DeleteEntitlement"
+	deleteRelease     = "DeleteRelease"
 )
 
 // Deps is what ending a link needs: the caller, whose actions the history
@@ -45,7 +46,7 @@ type Deps struct {
 }
 
 // Links ends the Features' links to a flag or to an entitlement that is
-// being deleted.
+// being deleted, and their entries naming a Release that is being deleted.
 type Links struct {
 	deps   catalogue.Deps
 	outbox *outbox.ScopedRepository
@@ -202,6 +203,82 @@ func (l *Links) EntitlementDeleted(ctx context.Context, entitlementID uuid.UUID)
 				return err
 			}
 			err = catalogue.Announce(ctx, l.outbox, user.OrganizationID, events.FeatureLinkedEntitlementsChanged, schema.FeatureChanged{Feature: feature, Entry: entry}, at)
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// ReleaseDeleted ends every live entry naming a Release, one per Feature it is
+// named for, in the order of the Features' ids: each entry keeps the Release's
+// slug and version and is marked DELETED, each Feature's history records a
+// CARRIED entry, and each is announced by FEATURE_CARRIED_CHANGED, all dated by
+// one instant read after the Features' locks. A Release with no live entry
+// writes nothing.
+//
+// The caller has locked the Release's row FOR UPDATE and is about to delete it,
+// in the same transaction. The Features are locked after the Release, in id
+// order, never before, and every Feature with an entry naming it is locked,
+// one whose entries have all ended included: the deletion empties release_id on
+// those entries and on their history, and the deletion of such a Feature, if it
+// never left PLANNED, deletes the same rows. Without its lock the two deletions
+// could wait for each other.
+func (l *Links) ReleaseDeleted(ctx context.Context, releaseID uuid.UUID) error {
+	user, err := l.deps.Caller(ctx)
+	if err != nil {
+		return err
+	}
+	return l.deps.Uof.Transact(ctx, func(ctx context.Context) error {
+		q := l.deps.Queries(ctx)
+		// No write can name the Release anew while its row is held, so no
+		// Feature joins this list after it is read.
+		featureIDs, err := q.ListFeaturesNamingRelease(ctx, db.ListFeaturesNamingReleaseParams{OrganizationID: user.OrganizationID, ReleaseID: releaseID})
+		if err != nil || len(featureIDs) == 0 {
+			return err
+		}
+		slugs, err := lockFeatures(ctx, q, user.OrganizationID, featureIDs)
+		if err != nil {
+			return err
+		}
+		// Read under the Features' locks: a Feature deleted while this waited
+		// took its entries with it.
+		held, err := q.ListLiveReleaseLinksOfRelease(ctx, db.ListLiveReleaseLinksOfReleaseParams{OrganizationID: user.OrganizationID, ReleaseID: releaseID})
+		if err != nil || len(held) == 0 {
+			return err
+		}
+		row, err := q.GetReleaseToEnd(ctx, db.GetReleaseToEndParams{OrganizationID: user.OrganizationID, ID: releaseID})
+		if err != nil {
+			return fmt.Errorf("end the entries of release %s: %w", releaseID, err)
+		}
+		release := catalogue.Release{ID: row.ID, Slug: row.Slug, Version: row.Version}
+		at, err := catalogue.Now(ctx, q)
+		if err != nil {
+			return err
+		}
+		for _, link := range held {
+			slug, ok := slugs[link.FeatureID]
+			if !ok {
+				return fmt.Errorf("release %s is named for Feature %s, which was not locked", releaseID, link.FeatureID)
+			}
+			_, err = q.EndReleaseLinkAsDeleted(ctx, db.EndReleaseLinkAsDeletedParams{
+				At: catalogue.Timestamp(at), ReleaseSlug: &release.Slug, ReleaseVersion: &release.Version,
+				OrganizationID: user.OrganizationID, UserID: user.ID, ID: link.ID,
+			})
+			if err != nil {
+				return catalogue.WriteError(err)
+			}
+			entry, err := catalogue.Record(ctx, q, user.OrganizationID, user.ID, link.FeatureID, at,
+				catalogue.CarriedEntry(schema.LinkDeleted, release))
+			if err != nil {
+				return err
+			}
+			feature, err := catalogue.Get(ctx, q, user.OrganizationID, slug, deleteRelease)
+			if err != nil {
+				return err
+			}
+			err = catalogue.Announce(ctx, l.outbox, user.OrganizationID, events.FeatureCarriedChanged, schema.FeatureChanged{Feature: feature, Entry: entry}, at)
 			if err != nil {
 				return err
 			}

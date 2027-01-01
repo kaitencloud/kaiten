@@ -3,6 +3,8 @@ package deleterelease
 import (
 	"context"
 
+	"github.com/google/uuid"
+
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/dogfooding"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/outbox"
 	"github.com/kaitencloud/kaiten/api/internal/infrastructure/services"
@@ -11,12 +13,21 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/platform/currentuser"
 )
 
+// LinkEnder is what a deletion asks of the Features module: to end the entries
+// that name the Release on Features, in this transaction, before the Release
+// goes. Declared here rather than imported, so that this module names no other
+// module's storage.
+type LinkEnder interface {
+	ReleaseDeleted(ctx context.Context, releaseID uuid.UUID) error
+}
+
 // Deps lists exactly what this handler needs, instead of the full
 // services.Container.
 type Deps struct {
 	UserProvider  currentuser.Provider
 	Uof           *uow.UnitOfWork
 	UsageReporter services.UsageReporter
+	Links         LinkEnder
 }
 
 type UseCase struct {
@@ -40,7 +51,18 @@ func (h *UseCase) Execute(ctx context.Context, slug string) error {
 	}
 
 	err = h.deps.Uof.Transact(ctx, func(ctx context.Context) error {
-		// Get the release first to include components in the event
+		// The Release first, then the Features that name it: the order every
+		// write that names a Release takes them in. A deletion refused below
+		// rolls the ended entries back with everything else.
+		releaseID, err := h.repo.LockRelease(ctx, user.OrganizationID, slug)
+		if err != nil {
+			return err
+		}
+		if err := h.deps.Links.ReleaseDeleted(ctx, releaseID); err != nil {
+			return err
+		}
+
+		// Read the release to include components in the event
 		release, err := h.repo.GetReleaseBySlug(ctx, user.OrganizationID, slug)
 		if err != nil {
 			return err

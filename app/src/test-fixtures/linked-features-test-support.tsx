@@ -10,7 +10,7 @@ import {
 } from '@/test-fixtures/billing-test-support';
 
 /**
- * What the tests of the Features shown on the page of a flag or an entitlement share: a router
+ * What the tests of the Features shown on the page of a flag, an entitlement or a release share: a router
  * over plain anchors, the API that lists the Features of an object and records what was asked, and
  * a session whose token carries the scopes a test names.
  */
@@ -42,7 +42,7 @@ export function createFeatureLinkRouterModule() {
   };
 }
 
-/** The requests for the Features of a flag or an entitlement that were made, by their query. */
+/** The requests for the Features of a flag, an entitlement or a release, by their query. */
 export type FeatureListReads = Array<Record<string, string>>;
 
 /** Serves `features` as the answer to every list of Features, and records what each asked. */

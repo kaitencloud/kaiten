@@ -7,13 +7,16 @@ import {
   handleGetFeatureFlags,
   handleLinkFeatureToEntitlement,
   handleLinkFeatureToFlag,
+  handleLinkFeatureToRelease,
   handleListFeatureHistory,
   handleListFeatureLinkedEntitlements,
   handleListEntitlements,
   handleListFeatureLinkedFlags,
+  handleListFeatureLinkedReleases,
   handleListFeatures,
   handleUnlinkFeatureFromEntitlement,
   handleUnlinkFeatureFromFlag,
+  handleUnlinkFeatureFromRelease,
   handleUpdateFeature,
 } from '@/api-client/msw.gen';
 import { OPERATION_SCOPES } from '@/lib/api/operation-scopes.gen';
@@ -43,6 +46,15 @@ const FAILED = 'Unexpected Feature catalogue mock error';
 
 const emptyPage = { body: { hasMore: false, items: [] } };
 
+/** What the token of a request says it may do: null when there is none, or it says nothing. */
+function grantedScopesOf(request: Request) {
+  const token = request.headers
+    .get('Authorization')
+    ?.match(/^Bearer (.+)$/)?.[1];
+
+  return decodeGrantedScopes(token);
+}
+
 /**
  * The API's check of the scope an operation needs. It comes after the schema
  * has read the request, which is the framework's, and before anything the
@@ -52,10 +64,7 @@ const emptyPage = { body: { hasMore: false, items: [] } };
  * its scopes, is served.
  */
 function requireScope(request: Request, operation: FeatureCatalogOperation) {
-  const token = request.headers
-    .get('Authorization')
-    ?.match(/^Bearer (.+)$/)?.[1];
-  const granted = decodeGrantedScopes(token);
+  const granted = grantedScopesOf(request);
   for (const scope of OPERATION_SCOPES[operation]) {
     if (!hasScope(granted, scope)) {
       throw new BillingProblem(
@@ -68,8 +77,8 @@ function requireScope(request: Request, operation: FeatureCatalogOperation) {
 }
 
 /**
- * The thirteen operations of the Features, those of their links to flags and to entitlements
- * included, answered by their model. A refusal of
+ * The sixteen operations of the Features, those of their links to flags, to entitlements and to
+ * Releases included, answered by their model. A refusal of
  * the model is a problem document with its code, and the state is saved after
  * a write, and after a call that met a refusal a spec armed, whose countdown
  * is part of it.
@@ -164,7 +173,13 @@ export const featureCatalogHandlers = (
           const body = await request.json();
           checkStageChangeBody(body);
           requireScope(request, 'changeFeatureStage');
-          const result = model.changeFeatureStage(params.featureSlug, body);
+          // A warning names deployment zones only to a caller that may read them.
+          const result = model.changeFeatureStage(params.featureSlug, body, {
+            zonesReadable: hasScope(
+              grantedScopesOf(request),
+              'read:deployment_zones',
+            ),
+          });
           persist();
 
           return HttpResponse.json(result);
@@ -283,6 +298,56 @@ export const featureCatalogHandlers = (
           model.unlinkFeatureFromEntitlement(
             params.featureSlug,
             params.entitlementSlug,
+          );
+          persist();
+
+          return new HttpResponse(null, { status: 204 });
+        },
+        persist,
+      ),
+    ),
+    handleListFeatureLinkedReleases(
+      withErrorHandling(
+        FAILED,
+        ({ params, request }) => {
+          const query = linkListQueryOf(new URL(request.url).searchParams);
+          checkLinkListQuery(query);
+          requireScope(request, 'listFeatureLinkedReleases');
+          const links = model.listFeatureLinkedReleases(
+            params.featureSlug,
+            query,
+          );
+          afterRead('listFeatureLinkedReleases');
+
+          return HttpResponse.json(links);
+        },
+        persist,
+      ),
+    ),
+    handleLinkFeatureToRelease(
+      withErrorHandling(
+        FAILED,
+        ({ params, request }) => {
+          requireScope(request, 'linkFeatureToRelease');
+          const link = model.linkFeatureToRelease(
+            params.featureSlug,
+            params.releaseSlug,
+          );
+          persist();
+
+          return HttpResponse.json(link);
+        },
+        persist,
+      ),
+    ),
+    handleUnlinkFeatureFromRelease(
+      withErrorHandling(
+        FAILED,
+        ({ params, request }) => {
+          requireScope(request, 'unlinkFeatureFromRelease');
+          model.unlinkFeatureFromRelease(
+            params.featureSlug,
+            params.releaseSlug,
           );
           persist();
 

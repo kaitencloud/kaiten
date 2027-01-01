@@ -17,6 +17,8 @@ const FEATURE_WRITE_OPERATIONS = [
   'unlinkFeatureFromFlag',
   'linkFeatureToEntitlement',
   'unlinkFeatureFromEntitlement',
+  'linkFeatureToRelease',
+  'unlinkFeatureFromRelease',
 ] as const satisfies readonly ApiOperationId[];
 
 /** Whether the session may write a Feature, as far as its scopes say, and whether they are known yet. */

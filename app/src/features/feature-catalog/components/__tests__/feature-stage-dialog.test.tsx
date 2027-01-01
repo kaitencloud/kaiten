@@ -420,7 +420,7 @@ describe('when the change was made', () => {
     const warnings = screen.getByRole('region', { name: 'Warnings' });
     expect(
       within(warnings).getByText(
-        'Nothing records where this feature is carried: no change of its stage names the release it came with.',
+        'Nothing records where this feature is carried: no release is linked to it, and no change of its stage names the release it came with.',
       ),
     ).toBeVisible();
     // The console's sentence, not the API's.
@@ -521,7 +521,7 @@ describe('when the change was made', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual([
-      'Nothing records where this feature is carried: no change of its stage names the release it came with.',
+      'Nothing records where this feature is carried: no release is linked to it, and no change of its stage names the release it came with.',
       'The API noticed something else.',
     ]);
   });
@@ -857,7 +857,9 @@ describe('in French', () => {
       expect(
         within(
           screen.getByRole('region', { name: 'Avertissements' }),
-        ).getByText(/Rien n’indique où cette fonctionnalité est livrée/),
+        ).getByText(
+          'Rien n’indique où cette fonctionnalité est livrée : aucune release ne lui est liée, et aucun changement de son étape ne nomme la release qui l’a livrée.',
+        ),
       ).toBeVisible();
       expect(screen.getByRole('button', { name: 'Terminé' })).toBeVisible();
     } finally {

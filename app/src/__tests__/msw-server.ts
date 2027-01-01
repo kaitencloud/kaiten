@@ -15,8 +15,8 @@ import { graphqlOperationHandler } from '../e2e/msw/handler-factory';
  * standing declares its own answer), and the two documents
  * the lists read once billing is on, with a page with nothing in it
  * (`emptyBillingDocuments`), and the reads of a Feature's links (what a Feature is linked to, the
- * Features a flag or an entitlement serves), with nothing linked: a page that shows them
- * declares its own answer to show something else. A request that no
+ * Features linked to a flag, an entitlement or a Release), with nothing linked: a page that shows
+ * them declares its own answer to show something else. A request that no
  * handler answers is never sent on: it gets an error response and an `[MSW]`
  * error, and fails the test that sent it (`msw-setup.ts` errors every unhandled
  * frame), so no test ever reaches a real API.

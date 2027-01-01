@@ -5,7 +5,11 @@ import { FeatureLifecycleDriver } from '../_support/drivers/feature-lifecycle.dr
 import { startInLanguage } from '../_support/language';
 import { installFeatureCatalogWorld } from '../_support/mocks/install-feature-catalog-world';
 import { expectReadInFrench, writtenByTheApi } from './feature-catalog.french';
-import { createFeatureCatalogModel } from './feature-catalog.scenarios';
+import { LINKED_FEATURES } from './feature-catalog.links-world';
+import {
+  createFeatureCatalogModel,
+  createFeatureLinksCatalogModel,
+} from './feature-catalog.scenarios';
 import { FEATURES } from './feature-catalog.world';
 
 // The dialog that moves a Feature to another stage, read in French from the button that opens it
@@ -96,10 +100,10 @@ test.describe('the dialog of a change of stage, in French', () => {
     await dialog.getByRole('button', { name: 'Release Aucune' }).click();
     const list = page.getByRole('dialog', { name: 'Rechercher une release' });
     await expect(page.getByRole('option')).toHaveText([
+      'v1.6.0',
       'v1.5.0-rc1',
       'v1.4.0',
       'v1.3.0',
-      'v1.6.0',
     ]);
     await expectReadInFrench(list, WRITTEN);
     await page.getByPlaceholder('Rechercher une release').fill('introuvable');
@@ -193,7 +197,7 @@ test.describe('the dialog of a change of stage, in French', () => {
     await expect(
       dialog.getByRole('region', { name: 'Avertissements' }),
     ).toContainText(
-      'Rien n’indique où cette fonctionnalité est livrée : aucun changement de son étape ne nomme la release qui l’a livrée.',
+      'Rien n’indique où cette fonctionnalité est livrée : aucune release ne lui est liée, et aucun changement de son étape ne nomme la release qui l’a livrée.',
     );
     await expectReadInFrench(dialog, WRITTEN);
     await expectNoToast(page);
@@ -207,6 +211,30 @@ test.describe('the dialog of a change of stage, in French', () => {
     await expect(
       page.getByRole('button', { name: 'Changer d’étape' }),
     ).toBeFocused();
+  });
+
+  test('names in French the deployment zones that run a Release linked to the Feature it archives', async ({
+    page,
+  }) => {
+    const features = new FeatureCatalogDriver(page);
+    const lifecycle = new FeatureLifecycleDriver(page, 'fr');
+    const model = createFeatureLinksCatalogModel();
+    await installFeatureCatalogWorld(page, model);
+    const { endedLinks: bulkImport } = LINKED_FEATURES;
+    await features.gotoFeature(bulkImport.slug, bulkImport.name);
+
+    await features.header().getByRole('button', { name: 'Archiver' }).click();
+    await lifecycle.saveStageButton().click();
+
+    await expect(lifecycle.stageWarnings().getByRole('listitem')).toHaveText([
+      '2 zones de déploiement exécutent actuellement une release liée à cette fonctionnalité : Production EU et Production US.',
+    ]);
+    // The names of the zones are the organization's, and stay as it wrote them.
+    await expectReadInFrench(lifecycle.stageResult(), [
+      ...writtenByTheApi(model),
+      'Production EU',
+      'Production US',
+    ]);
   });
 
   test('is opened by Archiver with Archivée chosen, and the move says it in French', async ({

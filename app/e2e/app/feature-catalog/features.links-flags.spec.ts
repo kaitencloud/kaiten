@@ -78,7 +78,7 @@ test.describe('the feature flags of a Feature', () => {
   }) => {
     const { features, flags } = await openFeature(page, IMPORT);
     const writes = recordWrites(page, LINKS);
-    await features.expectEntryCount(11);
+    await features.expectEntryCount(17);
 
     await flags.openLinkDialog();
     await expect(page).toHaveURL(flags.linkDialogPath(IMPORT.slug));
@@ -97,7 +97,7 @@ test.describe('the feature flags of a Feature', () => {
       },
     ]);
     await expect(flags.row('CSV columns')).toContainText('Kill switch');
-    await features.expectEntryCount(12);
+    await features.expectEntryCount(18);
     expect((await features.entryTexts())[0]).toContain(
       'Linked to feature flag CSV columns as Kill switch',
     );

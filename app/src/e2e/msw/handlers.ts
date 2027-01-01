@@ -155,10 +155,13 @@ export function createMockHandlers(
   if (instances && entitlements) {
     instances.setEntitlementCatalogue(() => entitlements.listEntitlements());
   }
-  // The Releases a change of stage may name are the organization's: when the page
-  // serves them too, a Release created or deleted there is seen by the Features.
+  // The Releases a change of stage or a link may name are the organization's: when the page
+  // serves them too, a Release created or deleted there is seen by the Features, and one it
+  // deleted ends the entries that named it (below, where its handlers are made). So are the
+  // deployment zones: a Feature that is archived is told of those that run a Release named for it.
   if (featureCatalog && releaseManagement) {
     featureCatalog.linkReleases(() => releaseManagement.listReleases());
+    featureCatalog.linkZones(() => releaseManagement.listDeploymentZones());
   }
   // The flags and the entitlements a Feature is linked to are the organization's: when the page
   // serves them too, a flag renamed there is the one a link shows, and one it deleted ends its
@@ -335,8 +338,19 @@ export function createMockHandlers(
         )
       : []),
     ...(releaseManagement
-      ? releaseManagementHandlers(releaseManagement, () =>
-          persist('releaseManagement', releaseManagement.serializeForMsw()),
+      ? releaseManagementHandlers(
+          releaseManagement,
+          () =>
+            persist('releaseManagement', releaseManagement.serializeForMsw()),
+          {
+            // The entries of the Features that named it end with it.
+            onDeleted: featureCatalog
+              ? (release) => {
+                  featureCatalog.releaseDeleted(release);
+                  persist('featureCatalog', featureCatalog.serializeForMsw());
+                }
+              : undefined,
+          },
         )
       : []),
     // Before the stub that serves the same routes read-only.

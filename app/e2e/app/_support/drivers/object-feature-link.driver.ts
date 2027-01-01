@@ -1,8 +1,11 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { expectNarrowedTo } from '../assertions/combobox';
-import { LinkedFeaturesCardDriver } from './linked-features-card.driver';
+import {
+  LinkedFeaturesCardDriver,
+  type LinkedObjectKind,
+} from './linked-features-card.driver';
 
-/** The words of what the page of a flag or of an entitlement does to a link, in the language it is read in. */
+/** The words of what the page of a flag, of an entitlement or of a release does to a link, in the language it is read in. */
 type ObjectFeatureLinkWords = {
   cancel: string;
   dialogTitle: string;
@@ -46,10 +49,11 @@ export const OBJECT_FEATURE_LINK_WORDS: Record<
 const LINK_DIALOG_PATHS = {
   entitlement: (slug: string) => `/catalog/entitlements/${slug}/link-feature`,
   flag: (slug: string) => `/feature-flags/${slug}/link-feature`,
+  release: (slug: string) => `/releases/${slug}/link-feature`,
 };
 
 /**
- * The card of linked Features of a flag or of an entitlement, with what its page does to a link:
+ * The card of linked Features of a flag, of an entitlement or of a release, with what its page does to a link:
  * the link to the dialog that links a Feature, at an address of its own, and the unlink with its
  * confirmation. The page is opened by the driver of the page of the object.
  */
@@ -58,7 +62,7 @@ export class ObjectFeatureLinkDriver extends LinkedFeaturesCardDriver {
 
   constructor(
     page: Page,
-    private readonly kind: 'entitlement' | 'flag',
+    private readonly kind: LinkedObjectKind,
     language: 'en' | 'fr' = 'en',
   ) {
     super(page, kind, language);

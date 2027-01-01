@@ -3533,6 +3533,7 @@ export default {
         },
         links: {
           openDeploymentZone: 'Ouvrir la zone de déploiement',
+          openDeploymentZoneNamed: 'Ouvrir la zone de déploiement {{name}}',
         },
         stats: {
           deploymentZones: 'Zones de déploiement',
@@ -3580,6 +3581,36 @@ export default {
               description: 'Description',
             },
             empty: 'Cette release ne contient aucun component.',
+          },
+          features: {
+            title: 'Fonctionnalités',
+            description:
+              'Les fonctionnalités que l’on a notées comme livrées par cette release.',
+            needsScope:
+              'Afficher les fonctionnalités de cette release demande le scope read:features, que votre session n’a pas.',
+            empty: 'Aucune fonctionnalité n’est encore liée à cette release.',
+            unlink: 'Délier',
+            unlinkAria: 'Délier de la fonctionnalité {{name}}',
+            Dialog: {
+              description:
+                'Choisissez une fonctionnalité que cette release livre.',
+              nothingLeft:
+                'Cette release est déjà liée à toutes les fonctionnalités non archivées.',
+              Descriptions: {
+                feature:
+                  'Les fonctionnalités archivées et celles déjà liées ne sont pas proposées.',
+              },
+            },
+            Unlink: {
+              title: 'Délier de « {{name}} » ?',
+              description:
+                'Le lien prend fin. Il reste dans l’historique de la fonctionnalité, et la release pourra être liée de nouveau.',
+              confirm: 'Délier',
+            },
+            Toasts: {
+              linked: 'Liée à la fonctionnalité {{name}}',
+              unlinked: 'Déliée de la fonctionnalité {{name}}',
+            },
           },
           releaseNote: {
             title: 'Notes de release',
@@ -4614,6 +4645,71 @@ export default {
               unlinked: 'Droit {{name}} délié',
             },
           },
+          Releases: {
+            title: 'Releases',
+            description: 'Les releases qui livrent cette fonctionnalité.',
+            loading: 'Chargement des releases',
+            Columns: {
+              release: 'Release',
+              linked: 'Liée le',
+            },
+            Ended: {
+              UNLINKED: 'Lien retiré le {{date}}',
+              DELETED: 'Release supprimée le {{date}}',
+            },
+            Actions: {
+              link: 'Lier une release',
+              unlink: 'Délier',
+              unlinkAria: 'Délier {{name}}',
+            },
+            needsReleasesScope:
+              'Lier une release demande le droit de lire les releases, que votre session n’a pas.',
+            releasesFailed:
+              'Les releases n’ont pas pu être lues : aucune ne peut être liée pour l’instant.',
+            Problem: {
+              title: 'Les releases liées n’ont pas pu être lues',
+            },
+            Empty: {
+              title: 'Aucune release liée',
+              description: 'Aucune release n’est liée à cette fonctionnalité.',
+              descriptionWriter:
+                'Aucune release n’est liée à cette fonctionnalité. Liez-en une pour dire quelle release la livre.',
+            },
+            Dialog: {
+              title: 'Lier une release',
+              description:
+                'Choisissez une release de votre organisation à lier à cette fonctionnalité.',
+              submit: 'Lier',
+              needsInput: 'Choisissez une release à lier.',
+              noRelease: 'Votre organisation n’a pas encore de release.',
+              nothingLeft:
+                'Il ne reste aucune release à lier à cette fonctionnalité.',
+              searchPlaceholder: 'Rechercher par version',
+              Labels: {
+                release: 'Release',
+              },
+              Placeholders: {
+                release: 'Choisir une release',
+              },
+              Descriptions: {
+                release:
+                  'La release la plus récente vient en premier. Une release déjà liée à cette fonctionnalité n’est pas proposée.',
+              },
+              Errors: {
+                releaseRequired: 'Choisissez une release.',
+              },
+            },
+            Unlink: {
+              title: 'Délier {{name}} ?',
+              description:
+                'Le lien prend fin. Il reste dans l’historique de cette fonctionnalité, et la release pourra être liée de nouveau.',
+              confirm: 'Délier',
+            },
+            Toasts: {
+              linked: 'Lié à la release {{name}}',
+              unlinked: 'Release {{name}} déliée',
+            },
+          },
         },
         Timeline: {
           title: 'Chronologie',
@@ -4671,6 +4767,12 @@ export default {
             unlinked: 'Lien avec le droit <object/> retiré',
             deleted: 'Droit <object/> supprimé alors qu’il était lié',
             changed: 'Lien avec le droit <object/> modifié',
+          },
+          ReleaseLink: {
+            linked: 'Lié à la release <object/>',
+            unlinked: 'Lien avec la release <object/> retiré',
+            deleted: 'Release <object/> supprimée alors qu’elle était liée',
+            changed: 'Lien avec la release <object/> modifié',
           },
         },
       },
@@ -4793,7 +4895,7 @@ export default {
         },
         Warnings: {
           GA_WITHOUT_CARRIER:
-            'Rien n’indique où cette fonctionnalité est livrée : aucun changement de son étape ne nomme la release qui l’a livrée.',
+            'Rien n’indique où cette fonctionnalité est livrée : aucune release ne lui est liée, et aucun changement de son étape ne nomme la release qui l’a livrée.',
           ARCHIVED_WITH_GRANTED_INSTANCES: {
             counted_one:
               'Un droit auquel cette fonctionnalité est liée est encore accordé à {{count}} instance.',
@@ -4801,6 +4903,18 @@ export default {
               'Un droit auquel cette fonctionnalité est liée est encore accordé à {{count}} instances.',
             uncounted:
               'Un droit auquel cette fonctionnalité est liée est encore accordé à des instances.',
+          },
+          ARCHIVED_WITH_CARRYING_ZONES: {
+            named_one:
+              '{{count}} zone de déploiement exécute actuellement une release liée à cette fonctionnalité : {{zones}}.',
+            named_other:
+              '{{count}} zones de déploiement exécutent actuellement une release liée à cette fonctionnalité : {{zones}}.',
+            counted_one:
+              '{{count}} zone de déploiement exécute actuellement une release liée à cette fonctionnalité.',
+            counted_other:
+              '{{count}} zones de déploiement exécutent actuellement une release liée à cette fonctionnalité.',
+            uncounted:
+              'Des zones de déploiement exécutent actuellement une release liée à cette fonctionnalité.',
           },
         },
       },
@@ -9320,6 +9434,8 @@ export default {
         ENTITLEMENT_USAGE_REPORT_ACCEPTED: 'Usage rapporté',
         ENTITLEMENT_USAGE_REPORT_REJECTED: 'Usage rejeté',
         ENTITLEMENT_VALUE_GET: 'Lecture de droit',
+        FEATURE_CARRIED_CHANGED:
+          'Lieux de livraison de la fonctionnalité modifiés',
         FEATURE_CREATED: 'Fonctionnalité créée',
         FEATURE_DELETED: 'Fonctionnalité supprimée',
         FEATURE_FLAG_CREATED: 'Feature flag créé',
@@ -9494,12 +9610,17 @@ export default {
         featureGoneNamed: 'La fonctionnalité « {{name}} » n’existe plus.',
         flagGone: 'Ce flag n’existe plus.',
         entitlementGone: 'Ce droit n’existe plus.',
+        releaseGone: 'Cette release n’existe plus.',
         flagNotLinked: 'Ce flag n’est plus lié à cette fonctionnalité.',
         flagNotLinkedNamed:
           'Ce flag n’est plus lié à la fonctionnalité « {{name}} ».',
         entitlementNotLinked: 'Ce droit n’est plus lié à cette fonctionnalité.',
         entitlementNotLinkedNamed:
           'Ce droit n’est plus lié à la fonctionnalité « {{name}} ».',
+        releaseNotLinked:
+          'Cette release n’est plus liée à cette fonctionnalité.',
+        releaseNotLinkedNamed:
+          'Cette release n’est plus liée à la fonctionnalité « {{name}} ».',
         entitlementCombined:
           'Ce droit est combiné : il n’est jamais accordé, liez les droits qu’il additionne.',
         invalidRole: 'Une fonctionnalité ne peut pas donner ce rôle à un flag.',
@@ -9894,6 +10015,9 @@ export default {
         zoneDeleted: 'Zone de déploiement supprimée avec succès',
       },
       deleteError: 'Échec de la suppression de la release',
+      alreadyDeletedError: 'La release {{version}} a déjà été supprimée.',
+      deleteDeployedError:
+        'La release {{version}} a été déployée sur une zone : elle ne peut pas être supprimée.',
       deleteZoneError: 'Échec de la suppression de la zone de déploiement',
       Metadata: {
         title: 'Configuration des métadonnées',

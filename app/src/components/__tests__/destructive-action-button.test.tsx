@@ -43,4 +43,22 @@ describe('DestructiveActionButton', () => {
       'Delete this customer?',
     );
   });
+
+  it('keeps the focus while its action runs, and asks for nothing', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<DestructiveActionButton {...baseProps} />);
+    const button = screen.getByRole('button', { name: 'Delete' });
+    button.focus();
+
+    rerender(<DestructiveActionButton {...baseProps} busy />);
+
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    // A button with the `disabled` attribute drops the focus in a browser.
+    expect(button).not.toHaveAttribute('disabled');
+    expect(button).toHaveFocus();
+    await user.click(button);
+    await user.keyboard('{Enter}');
+    await user.keyboard(' ');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
 });

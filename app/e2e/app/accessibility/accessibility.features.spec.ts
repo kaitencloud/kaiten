@@ -87,7 +87,7 @@ test.describe('accessibility of the page of a Feature', () => {
     await expectAccessibleInBothThemes(page);
   });
 
-  test('has none for a Feature with nothing optional, nor for one whose Release was deleted or whose entry has no kind this build knows', async ({
+  test('has none for a Feature with nothing optional, nor for one whose Release was deleted or that is linked to a Release', async ({
     page,
   }) => {
     const features = new FeatureCatalogDriver(page);

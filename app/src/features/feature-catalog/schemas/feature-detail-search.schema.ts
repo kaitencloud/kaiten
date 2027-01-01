@@ -11,6 +11,7 @@ import { z } from 'zod';
 export const featureDetailSearchSchema = z.object({
   endedEntitlements: z.literal(true).optional().catch(undefined),
   endedFlags: z.literal(true).optional().catch(undefined),
+  endedReleases: z.literal(true).optional().catch(undefined),
 });
 
 export type FeatureDetailSearch = z.output<typeof featureDetailSearchSchema>;

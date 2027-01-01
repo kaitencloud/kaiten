@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { FeatureWarning } from '@/api-client';
 import { FEATURE_STAGE_LABEL_KEYS } from '@/domains/feature-catalog';
 import type { FeatureStageOutcome } from '../../hooks/use-feature-stage-form';
-import { featureWarningKey } from '../../utils/feature-stage-warnings';
+import { featureWarningText } from '../../utils/feature-stage-warnings';
 
 type FeatureStageResultProps = {
   outcome: FeatureStageOutcome;
@@ -18,23 +18,23 @@ type FeatureStageResultProps = {
  * then reads, and the whole sits in a live region.
  */
 export function FeatureStageResult({ outcome }: FeatureStageResultProps) {
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     heading.current?.focus();
   }, []);
 
-  function renderWarning(
-    { code, instanceCount, message }: FeatureWarning,
-    index: number,
-  ) {
-    const key = featureWarningKey(code, instanceCount);
+  function renderWarning(warning: FeatureWarning, index: number) {
+    const text = featureWarningText(warning, i18n.language);
 
     return (
-      <li className="flex items-start gap-2" key={`${code}-${index}`}>
+      <li className="flex items-start gap-2" key={`${warning.code}-${index}`}>
         <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-        <span>{key ? t(key, { count: instanceCount }) : message}</span>
+        {/* The names of deployment zones are as long as whoever named them made them. */}
+        <span className="min-w-0 wrap-anywhere">
+          {text ? t(text.key, text.values) : warning.message}
+        </span>
       </li>
     );
   }
