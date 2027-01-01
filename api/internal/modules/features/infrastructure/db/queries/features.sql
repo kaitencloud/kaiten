@@ -204,14 +204,63 @@ WHERE r.organization_id = sqlc.arg(organization_id)
 -- status are not read: an Instance on an archived or a draft licence counts.
 -- Every cast sits in a CASE on the value's type, since SQL does not promise to
 -- skip a cast the other branch makes impossible.
-SELECT count(DISTINCT iee.instance_id)::integer AS instances
-FROM feature_entitlement_link l
-  INNER JOIN instance_effective_entitlement iee
-    ON iee.organization_id = l.organization_id AND iee.entitlement_id = l.entitlement_id
-WHERE l.organization_id = sqlc.arg(organization_id)
-  AND l.feature_id = sqlc.arg(feature_id)
-  AND l.ended_at IS NULL
-  AND CASE
+--
+-- The Instances are walked once. For each of them, the view is asked for one
+-- linked entitlement at a time, until one is granted. Beyond three links it is
+-- asked for all of them at once instead: one at a time, the time would grow
+-- with the links for an Instance granted none. Four things in the statement
+-- keep the walk cheap, and none of them changes the count:
+--   - OFFSET 0 closes the look-up of one entitlement. Without it the planner
+--     opens the view into the join, and works out every entitlement of an
+--     Instance before it keeps the one asked for.
+--   - IS TRUE keeps an index from being used for the condition on several
+--     entitlements. With an index, the planner can start from the linked
+--     entitlements, and then works out what the Instance has once for each.
+--   - MATERIALIZED says that the links are read once. PostgreSQL does so by
+--     itself while they are named more than once; folded in where they are
+--     named, they would be read again for each Instance.
+--   - The Instances' ids are given as an array, whose length the planner does
+--     not know and takes to be short. Taken from the table instead, those of a
+--     large organization make the statement look so costly that PostgreSQL
+--     compiles it before it runs it (its jit setting, on by default), which can
+--     take longer than running it.
+-- The instance table belongs to the instances module: this reads the ids of the
+-- organization's Instances, and nothing else.
+WITH linked AS MATERIALIZED (
+  SELECT l.entitlement_id
+  FROM feature_entitlement_link l
+  WHERE l.organization_id = sqlc.arg(organization_id)
+    AND l.feature_id = sqlc.arg(feature_id)
+    AND l.ended_at IS NULL
+)
+SELECT count(*)::integer AS instances
+FROM unnest(ARRAY(SELECT i.id
+                  FROM instance i
+                  WHERE i.organization_id = sqlc.arg(organization_id))) AS walked (instance_id)
+WHERE EXISTS (
+  SELECT 1
+  FROM (
+      SELECT one.entitlement_type, one.value, one.limit_cap_exceeded_overage_percent
+      FROM linked
+        CROSS JOIN LATERAL (
+          SELECT effective.entitlement_type, effective.value, effective.limit_cap_exceeded_overage_percent
+          FROM instance_effective_entitlement effective
+          WHERE effective.organization_id = sqlc.arg(organization_id)
+            AND effective.instance_id = walked.instance_id
+            AND effective.entitlement_id = linked.entitlement_id
+          OFFSET 0
+        ) AS one
+      WHERE (SELECT count(*) FROM linked) <= 3
+      UNION ALL
+      SELECT effective.entitlement_type, effective.value, effective.limit_cap_exceeded_overage_percent
+      FROM instance_effective_entitlement effective
+      WHERE (SELECT count(*) FROM linked) > 3
+        AND effective.organization_id = sqlc.arg(organization_id)
+        AND effective.instance_id = walked.instance_id
+        AND (effective.entitlement_id = ANY (ARRAY(SELECT linked.entitlement_id FROM linked))) IS TRUE
+    ) AS iee
+  WHERE
+      CASE
         WHEN iee.entitlement_type = 'BOOLEAN' THEN
           COALESCE(CASE WHEN iee.value->>'type' = 'boolean' THEN (iee.value->>'value')::boolean END, FALSE)
         WHEN iee.entitlement_type IN ('NUMBER', 'NUMBER_AI_CREDIT') THEN
@@ -222,4 +271,4 @@ WHERE l.organization_id = sqlc.arg(organization_id)
                               AND COALESCE(iee.limit_cap_exceeded_overage_percent, 0) <> 0)
                    END, FALSE)
         ELSE iee.value IS NOT NULL
-      END;
+      END);

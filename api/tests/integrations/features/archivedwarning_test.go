@@ -9,6 +9,8 @@ import (
 
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/events"
 	"github.com/kaitencloud/kaiten/api/internal/modules/features/schema"
+	"github.com/kaitencloud/kaiten/api/internal/shared/aiusage/aitest"
+	"github.com/kaitencloud/kaiten/api/tests"
 )
 
 // archive moves a Feature to ARCHIVED and returns the answer.
@@ -88,6 +90,9 @@ func TestArchivingWarnsOfInstancesGrantedALinkedEntitlement(t *testing.T) {
 			{"ANumberAtZeroWithNoOverage", kindNumber, number(0), &zero, false},
 			{"ANumberAtZeroWithAnOverage", kindNumber, number(0), &fifty, true},
 			{"AConfig", kindConfig, settings(), nil, true},
+			{"ANumberBetweenZeroAndOne", kindNumber, anyBody{"type": "number", "value": 0.25}, nil, true},
+			{"ANumberBelowZeroThatIsNotTheUnlimitedOne", kindNumber, number(-2), nil, false},
+			{"ANumberPerResource", kindPerResource, number(5), nil, true},
 		} {
 			t.Run(c.name, func(t *testing.T) {
 				t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
@@ -128,6 +133,140 @@ func TestArchivingWarnsOfInstancesGrantedALinkedEntitlement(t *testing.T) {
 		require.NotEqual(t, one, other)
 
 		requireGrantedWarning(t, archive(t, "csv-export"), 2)
+	})
+
+	t.Run("AnyLinkedEntitlementIsEnough_WhicheverItIs", func(t *testing.T) {
+		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+		aLinkedFeature(t, "csv-export", map[string]entitlementKind{"seats": kindNumber, "sso": kindBoolean})
+		// Each of the first two Instances can use one of the two, and has the
+		// other with nothing left to use. The third can use neither.
+		newGrantedInstance(t, map[string]anyBody{"seats": number(5), "sso": boolean(false)})
+		newGrantedInstance(t, map[string]anyBody{"seats": number(0), "sso": boolean(true)})
+		newGrantedInstance(t, map[string]anyBody{"seats": number(0), "sso": boolean(false)})
+
+		requireGrantedWarning(t, archive(t, "csv-export"), 2)
+	})
+
+	t.Run("AnyLinkedEntitlementIsEnough_WithThreeLinksAsWithFour", func(t *testing.T) {
+		// Up to three links the view is asked for one linked entitlement at a
+		// time, beyond for all of them at once: both have to count alike. A
+		// link whose entitlement is gone is still one of the links.
+		usable := map[string]anyBody{"seats": number(5), "sso": boolean(true), "audit": boolean(true), "saml": boolean(true)}
+		useless := map[string]anyBody{"seats": number(0), "sso": boolean(false), "audit": boolean(false), "saml": boolean(false)}
+		three := map[string]entitlementKind{"seats": kindNumber, "sso": kindBoolean, "audit": kindBoolean}
+		four := map[string]entitlementKind{"seats": kindNumber, "sso": kindBoolean, "audit": kindBoolean, "saml": kindBoolean}
+		for _, c := range []struct {
+			name   string
+			linked map[string]entitlementKind
+			gone   string
+		}{
+			{"ThreeLinks", three, ""},
+			{"FourLinks", four, ""},
+			{"FourLinksOneOfThemToAnEntitlementThatIsGone", four, "saml"},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+				aLinkedFeature(t, "csv-export", c.linked)
+				newEntitlement(t, "unlinked")
+				// One Instance for each linked entitlement, granted that one
+				// alone, and one that can use two: each is counted once. One has
+				// nothing left of any, and one is granted none of them.
+				nothingLeft := map[string]anyBody{}
+				counted := 1
+				for slug := range c.linked {
+					if slug != c.gone {
+						newGrantedInstance(t, map[string]anyBody{slug: usable[slug]})
+						nothingLeft[slug] = useless[slug]
+						counted++
+					}
+				}
+				newGrantedInstance(t, map[string]anyBody{"seats": number(5), "sso": boolean(true)})
+				newGrantedInstance(t, nothingLeft)
+				newGrantedInstance(t, map[string]anyBody{"unlinked": number(5)})
+				if c.gone != "" {
+					// Deleted as a row: the route would end its link first.
+					_, err := testServer.Dependencies.DB.Exec(t.Context(), `DELETE FROM entitlement WHERE id = $1`, entitlementID(t, c.gone))
+					require.NoError(t, err)
+				}
+
+				requireGrantedWarning(t, archive(t, "csv-export"), counted)
+			})
+		}
+	})
+
+	t.Run("InstancesOnOneLicenseAreJudgedOneByOne", func(t *testing.T) {
+		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+		aLinkedFeature(t, "csv-export", map[string]entitlementKind{"sso": kindBoolean})
+		licenseID, license := licenseIn(t, testServer, "PUBLISHED")
+		grantedBy(t, testServer, license, "sso", boolean(true), nil)
+		customer := theCustomer(t, testServer)
+		instanceOn(t, testServer, customer, licenseID)
+		instanceOn(t, testServer, customer, licenseID)
+		_, without := instanceOn(t, testServer, customer, licenseID)
+		grantedAnException(t, without, anyBody{"entitlementSlug": "sso", "kind": "SET", "value": false})
+
+		requireGrantedWarning(t, archive(t, "csv-export"), 2)
+	})
+
+	t.Run("AICreditsCountAsANumber_WhileTheOrganizationCannotUseAI", func(t *testing.T) {
+		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+		// The routes offer AI credits while AI is on: the link and the grants
+		// are made then. The Feature is archived through the suite's own
+		// server, where AI is off.
+		withAI := tests.NewTestServer(testDb, tests.TestServerOptions{PlatformFlags: aitest.Flags(true)})
+		t.Cleanup(func() { require.NoError(t, withAI.Close()) })
+		newFeature(t, minimal("csv-export"))
+		newEntitlementOn(t, testDb.DefaultData.OrganizationID, "ai-credits", kindAICredit)
+		require.Equal(t, http.StatusOK, callOn(t, withAI, http.MethodPut, entitlementLinkPath("csv-export", "ai-credits"), nil).StatusCode)
+		for _, credits := range []int{1000, 0} {
+			licenseID, license := licenseIn(t, withAI, "PUBLISHED")
+			grantedBy(t, withAI, license, "ai-credits", number(credits), nil)
+			instanceOn(t, withAI, theCustomer(t, withAI), licenseID)
+		}
+
+		requireGrantedWarning(t, archive(t, "csv-export"), 1)
+	})
+
+	t.Run("ABooleanOrANumberThatHoldsAnotherKindOfValueDoesNotCount", func(t *testing.T) {
+		for _, c := range []struct {
+			name    string
+			kind    entitlementKind
+			granted anyBody
+			value   string
+			overage *int
+		}{
+			{"ABooleanThatHoldsANumber", kindBoolean, boolean(true), `{"type": "number", "value": 1}`, &zero},
+			{"ANumberThatHoldsABoolean", kindNumber, number(5), `{"type": "boolean", "value": true}`, nil},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+				aLinkedFeature(t, "csv-export", map[string]entitlementKind{"quota": c.kind})
+				newGrantedInstance(t, map[string]anyBody{"quota": c.granted})
+				// The routes refuse such a value, so it is written as a row.
+				_, err := testServer.Dependencies.DB.Exec(t.Context(),
+					`UPDATE license_entitlement SET value = $1::jsonb, limit_cap_exceeded_overage_percent = $2 WHERE entitlement_id = $3`,
+					c.value, c.overage, entitlementID(t, "quota"))
+				require.NoError(t, err)
+
+				requireNoWarning(t, archive(t, "csv-export"))
+			})
+		}
+	})
+
+	t.Run("AConfigWithNoValueDoesNotCount", func(t *testing.T) {
+		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+		aLinkedFeature(t, "csv-export", map[string]entitlementKind{"settings": kindConfig})
+		id, _, _ := newGrantedInstance(t, nil)
+		// An unlimited CONFIG means nothing and the route refuses it: written
+		// as a row, it gives an effective entitlement with no value.
+		_, err := testServer.Dependencies.DB.Exec(t.Context(),
+			`INSERT INTO instance_entitlement_exception (organization_id, instance_id, entitlement_id, kind, starts_at, reason, created_by_id)
+			 VALUES ($1, $2, $3, 'UNLIMITED', now() - interval '1 day', 'A test', $4)`,
+			testDb.DefaultData.OrganizationID, id, entitlementID(t, "settings"), testDb.DefaultData.UserID)
+		require.NoError(t, err)
+		require.Equal(t, 1, effectiveRows(t, id, entitlementID(t, "settings")))
+
+		requireNoWarning(t, archive(t, "csv-export"))
 	})
 
 	t.Run("TheLicenseAnInstanceIsOnIsNotRead_ArchivedOrDraft", func(t *testing.T) {
@@ -231,6 +370,30 @@ func TestArchivingWarnsOfInstancesGrantedALinkedEntitlement(t *testing.T) {
 		unlinkEntitlement(t, "csv-export", "seats")
 
 		requireNoWarning(t, archive(t, "csv-export"))
+	})
+
+	t.Run("ALinkMadeAgainAfterItEndedCounts", func(t *testing.T) {
+		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+		aLinkedFeature(t, "csv-export", map[string]entitlementKind{"seats": kindNumber})
+		newGrantedInstance(t, map[string]anyBody{"seats": number(5)})
+		unlinkEntitlement(t, "csv-export", "seats")
+		linkEntitlement(t, "csv-export", "seats")
+
+		requireGrantedWarning(t, archive(t, "csv-export"), 1)
+	})
+
+	t.Run("ALinkWhoseEntitlementIsGoneCountsNothing_AndHidesNoOther", func(t *testing.T) {
+		t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+		aLinkedFeature(t, "csv-export", map[string]entitlementKind{"seats": kindNumber, "sso": kindBoolean})
+		newGrantedInstance(t, map[string]anyBody{"sso": boolean(true)})
+		newGrantedInstance(t, nil)
+		// The route ends the links of an entitlement before it deletes it:
+		// deleted as a row, the entitlement leaves a live link to nothing.
+		_, err := testServer.Dependencies.DB.Exec(t.Context(), `DELETE FROM entitlement WHERE id = $1`, entitlementID(t, "seats"))
+		require.NoError(t, err)
+		require.Contains(t, entitlementLinkRows(t, testDb.DefaultData.OrganizationID), `"entitlement_id": null`)
+
+		requireGrantedWarning(t, archive(t, "csv-export"), 1)
 	})
 
 	t.Run("AFeatureWithNoLinkedEntitlement_NeverWarns", func(t *testing.T) {
