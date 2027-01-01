@@ -19,6 +19,9 @@ import { isForbiddenError, isNotFoundError } from '@/lib/errors';
  *   `VITE_KAITEN_WEBHOOKS=true` says that a saas-api answers behind it (the
  *   Playwright app suite sets it; `dev:mock` and a dev server over the
  *   open-source stack do not).
+ * - `VITE_KAITEN_WEBHOOKS=false` says that none does, whatever the build names:
+ *   the local console names its own API as the platform once it has a flags
+ *   token, to read the flags, and is not Kaiten Cloud for that.
  * - A build whose whole API Mock Service Worker answers (the app suite,
  *   `dev:mock`) names a platform only for the Plan & usage page's SDK, which the
  *   mocks answer too: only `VITE_KAITEN_WEBHOOKS` says a saas-api answers there.
@@ -32,9 +35,11 @@ export function webhooksCanBeServed(): boolean {
     import.meta.env.VITE_E2E_MSW === 'true' ||
     import.meta.env.VITE_MOCK_API === 'true';
 
+  const webhooksSwitch = import.meta.env.VITE_KAITEN_WEBHOOKS;
+
   return (
-    (Boolean(env.PLATFORM_API_URL) && !mockedApi) ||
-    import.meta.env.VITE_KAITEN_WEBHOOKS === 'true'
+    webhooksSwitch === 'true' ||
+    (webhooksSwitch !== 'false' && Boolean(env.PLATFORM_API_URL) && !mockedApi)
   );
 }
 

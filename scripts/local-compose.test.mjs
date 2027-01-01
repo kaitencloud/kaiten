@@ -6,13 +6,25 @@ import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 
 // Compose config needs only the client, never a daemon, credentials or .env.
-function render(extra = {}, files = []) {
+function composeConfig(extra, args, profiles = ['--profile', '*']) {
   const env = { PATH: process.env.PATH, HOME: process.env.HOME,
     KAITEN_PORT: '6060', KAITEN_APP_URL: 'http://localhost:3000',
     KAITEN_DEV_JWT_SECRET: 'synthetic-fixture', KAITEN_DATABASE_USER: 'fixture',
     KAITEN_DATABASE_PASSWORD: 'fixture', KAITEN_DATABASE: 'fixture', ...extra };
-  return JSON.parse(execFileSync('docker', ['compose', '--env-file', '/dev/null', '--profile', '*', ...files, 'config', '--format', 'json'],
-    { env, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] }));
+  return execFileSync('docker', ['compose', '--env-file', '/dev/null', ...profiles, ...args],
+    { env, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+function render(extra = {}, files = []) {
+  return JSON.parse(composeConfig(extra, [...files, 'config', '--format', 'json']));
+}
+
+// Each task of the Taskfile as its own text, keyed by name.
+function taskSections() {
+  const taskfile = readFileSync(new URL('../Taskfile.yml', import.meta.url), 'utf8');
+  const tasks = taskfile.slice(taskfile.indexOf('\ntasks:\n'));
+  return new Map(tasks.split(/^(?=  [a-z][a-z0-9:-]*:$)/m).slice(1)
+    .map((section) => [section.slice(2, section.indexOf(':\n')), section]));
 }
 
 test('synthetic Compose render preserves ordering, escaping and loopback-only ports', () => {
@@ -152,5 +164,64 @@ test('destructive reset explicitly migrates and rotates before normal startup', 
   const section = task.slice(task.indexOf('  reset:'), task.indexOf('  restart:'));
   assert(section.indexOf('one-shots migrate --no-http') < section.indexOf('bootstrap rotate'));
   assert(section.indexOf('bootstrap rotate') < section.indexOf('task: quickstart'));
-  assert(section.includes('--no-deps --no-build --pull never'));
+  assert(section.includes('run --rm --no-deps bootstrap rotate'));
+  const check = section.indexOf('task: images');
+  assert(check >= 0 && check < section.indexOf('task: down:clean'), 'reset must check the images while the data still exists');
+});
+
+test('a one-off container passes neither --no-build nor --pull and runs only after the images check', () => {
+  const oneOff = /\{\{\.COMPOSE\}\}.* run /;
+  let found = 0;
+  for (const [name, section] of taskSections()) {
+    const lines = section.split('\n').filter((line) => oneOff.test(line));
+    if (lines.length === 0) continue;
+    found += lines.length;
+    for (const line of lines) {
+      // On one line, so that a flag cannot hide on the next one.
+      assert.match(line, /^ {6}- (["']).*\1$/, `${name}: the run is one quoted command on its own line`);
+      assert(!line.includes('--no-build'), `${name}: compose run has no --no-build flag`);
+      assert(!line.includes('--pull'), `${name}: compose run has --pull only since Compose 2.32.2, and the Taskfile accepts Compose from 2.24.4`);
+    }
+    // The SaaS migration has a check of its own; every other task checks the whole stack.
+    const check = section.indexOf(name === 'ready:saas-migration' ? '\n      - task: images:saas-migration\n' : '\n      - task: images\n');
+    assert(check >= 0 && check < section.search(oneOff), `${name}: its images check must come before the run`);
+  }
+  assert.equal(found, 8, 'a one-off container was added or removed: it must run after task: images and pass neither flag; then update this count');
+});
+
+test('the images check asks Compose for names that follow the edition and the prefix', () => {
+  const images = (extra) => composeConfig(extra, ['config', '--images']).trim().split('\n');
+  const community = images({});
+  for (const image of ['kaiten-local-api:community', 'kaiten-local-admin-tools:community', 'kaiten-local-seeder']) {
+    assert(community.includes(image), image);
+  }
+  const cloud = images({ KAITEN_BUILD_EDITION: 'cloud' });
+  for (const image of ['kaiten-local-api:cloud', 'kaiten-local-admin-tools:cloud', 'kaiten-local-seeder']) {
+    assert(cloud.includes(image), image);
+  }
+  assert(images({ KAITEN_LOCAL_IMAGE_PREFIX: 'kaiten-dev' }).includes('kaiten-dev-seeder'));
+  assert((taskSections().get('images') ?? '').includes(
+    "- sh: docker image inspect $({{.COMPOSE}} --profile '*' config --images) >/dev/null 2>&1\n",
+  ));
+});
+
+test('the check before the SaaS migration asks only for the images of the migration and what it depends on', () => {
+  // As the Taskfile asks: one service, no --profile.
+  const images = composeConfig({ KAITEN_BUILD_EDITION: 'cloud' }, ['config', '--images', 'migrate-saas'], []).trim().split('\n');
+  assert(images.includes('kaiten-local-admin-tools:cloud'));
+  for (const image of ['kaiten-local-api:cloud', 'kaiten-local-seeder']) assert(!images.includes(image), image);
+  const sections = taskSections();
+  assert((sections.get('images:saas-migration') ?? '').includes(
+    '- sh: docker image inspect $({{.COMPOSE}} config --images migrate-saas) >/dev/null 2>&1\n',
+  ));
+  const section = sections.get('ready:saas-migration') ?? '';
+  assert(section.includes('- test "${KAITEN_BUILD_EDITION:-community}" != cloud'), 'nothing to migrate outside the Cloud edition');
+  for (const [name, other] of sections) {
+    if (name === 'ready:saas-migration') continue;
+    assert(!other.includes('- task: images:saas-migration'), `${name}: only the SaaS migration narrows the images check`);
+  }
+  // restart and debug only reach a one-off container through the migration: the whole-stack check stays off them.
+  for (const name of ['restart', 'debug', 'ready:saas-migration']) {
+    assert(!(sections.get(name) ?? '').includes('- task: images\n'), `${name}: leaves the rest of the stack alone`);
+  }
 });

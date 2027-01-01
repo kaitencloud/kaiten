@@ -33,9 +33,10 @@ Test files are exempt from lint, from formatting and from the file-size limit, b
 
 ## What the environment gives you
 
-The `unit` project pins auth and mock switches to `false`, clears the Clerk
-and platform settings, and uses `http://api.test/api` before setup files import
-modules. Shell exports and `.env.local` cannot change those defaults. The test
+The `unit` project pins auth and mock switches to `false`, clears the Clerk,
+platform and webhooks settings, and uses `http://api.test/api` before setup
+files import modules. Shell exports and `.env.local` cannot change those
+defaults. The test
 virtual dev-token module is empty, so a run never reads a local credential file.
 Tests of a specific mode use `vi.stubEnv`, dynamically import modules after
 `vi.resetModules`, and restore with `vi.unstubAllEnvs` and `vi.resetModules`.

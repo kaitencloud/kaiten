@@ -32,6 +32,9 @@ export function configuration(args, inherited = process.env) {
     VITE_KAITEN_PLATFORM_API_URL: '', VITE_KAITEN_PLATFORM_FLAGS_TOKEN: '',
   });
   if (values.credentials) env.KAITEN_DEV_DIR = resolve(values.credentials);
+  // No local stack of this repository answers /api/webhooks, in either edition:
+  // naming its API as the platform, for the flags below, must not read as Kaiten Cloud.
+  if (values.mode === 'real') env.VITE_KAITEN_WEBHOOKS = 'false';
   // Only the selected real stack's explicitly provisioned flags-read token may
   // reach the browser. Never inherit hosted/provider credentials or use a tenant
   // session as platform flag authority. --check still reads no credential contents.
