@@ -46,7 +46,12 @@ type Subscription = {
   periodEnd?: string;
 };
 
-const SUBSCRIPTIONS: Record<string, Subscription & { license: string }> = {
+// A function, so that the periods are dated when the world is built, like its other
+// records, and not when this module is loaded.
+const subscriptionSeeds = (): Record<
+  string,
+  Subscription & { license: string }
+> => ({
   'acme-legacy': {
     anchoredDaysAgo: 330,
     license: 'enterprise',
@@ -87,7 +92,7 @@ const SUBSCRIPTIONS: Record<string, Subscription & { license: string }> = {
     period: 'monthly',
     periodStart: dayStart(8),
   },
-};
+});
 
 /** The statuses of an invoice that is not settled yet: the ones that keep an instance from being deleted. */
 const UNSETTLED = new Set([
@@ -172,7 +177,7 @@ export function createBillingSubscriptions(world: SubscriptionsWorld): {
   upcoming: Record<string, InvoicePreview>;
 } {
   const apiCalls = bySlug(world.entitlements, 'api-calls');
-  const subscriptions = Object.entries(SUBSCRIPTIONS).map(
+  const subscriptions = Object.entries(subscriptionSeeds()).map(
     ([instanceSlug, subscription]) => {
       const built = subscriptionOf(world, instanceSlug, subscription);
 

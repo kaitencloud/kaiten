@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vite-plus/test';
 import { useFixedDate } from '@/test-fixtures/fixed-date';
-
-useFixedDate('2026-12-11T10:00:00Z');
 import { createDevMockConfig } from '@/e2e/msw/dev-world';
 import { InstanceAppModel } from '../../e2e/app/_support/model/instance-app-model';
 import { createMockHandlers, undeclaredApiRequest } from '@/e2e/msw/handlers';
 import { server } from './msw-server';
+
+useFixedDate('2026-12-11T10:00:00Z');
 
 // The records of `pnpm run dev:mock` (src/e2e/msw/dev-world), tested here
 // rather than beside them: the unit project leaves out every e2e/ folder.
@@ -302,6 +302,26 @@ describe('dev world', () => {
       ).toBeDefined();
       expect(price?.billingModel).toBe('FLAT_FEE');
     }
+  });
+
+  it('dates the periods of its subscriptions from the day the world is built', () => {
+    const { subscriptions } = slot(slot(config.billing).subscriptions);
+    const periodOf = (slug: string) => {
+      const { currentPeriodEnd, currentPeriodStart } = slot(
+        subscriptions.find(({ instanceSlug }) => instanceSlug === slug),
+      );
+      return [currentPeriodStart, currentPeriodEnd];
+    };
+
+    // Their current periods started ten and 180 days before the frozen day, at midnight UTC.
+    expect(periodOf('globex-production')).toEqual([
+      '2026-12-01T00:00:00.000Z',
+      '2027-01-01T00:00:00.000Z',
+    ]);
+    expect(periodOf('acme-production')).toEqual([
+      '2026-06-14T00:00:00.000Z',
+      '2027-06-14T00:00:00.000Z',
+    ]);
   });
 
   it('sells add-ons in every state, that grant entitlements of the catalogue and fit license families of the world', () => {
