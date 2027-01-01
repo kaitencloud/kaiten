@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -126,6 +127,312 @@ func TestHandle_SvixOverItsRateIsUnavailable(t *testing.T) {
 			assert.Contains(t, fake.RequestLines(), request)
 		})
 	}
+}
+
+// The history reads the deliveries of every endpoint of the organization,
+// those Svix lists past its first page of endpoints included: it used to read
+// that page only, and the deliveries of the others were missing with nothing
+// to say so.
+func TestHandle_EndpointsPastTheFirstPageAreInTheHistory(t *testing.T) {
+	t.Parallel()
+
+	fake := svixtest.New(t, testAppID)
+	sent := time.Date(2026, time.November, 26, 8, 0, 0, 0, time.UTC)
+	fake.AddMessage(models.MessageOut{Id: "msg_1", EventType: "com.kaiten.instance.v1.created", Timestamp: sent})
+
+	// One endpoint more than a page of the size the history asks for, each
+	// with one delivery.
+	count := int(svixhelper.EndpointPageSize) + 1
+	want := make(map[string]string, count)
+	for i := range count {
+		id := fmt.Sprintf("ep_%04d", i)
+		fake.AddEndpoint(models.EndpointOut{Id: id, Url: "https://example.com/" + id})
+		fake.AddDelivery(id, svixtest.Delivery{MsgID: "msg_1", Status: models.MESSAGESTATUS_SUCCESS})
+		fake.AddAttempt(models.MessageAttemptOut{Id: "atmpt_" + id, EndpointId: id, MsgId: "msg_1", Status: models.MESSAGESTATUS_SUCCESS, ResponseStatusCode: 200, Timestamp: sent.Add(time.Second)})
+		want[id] = "https://example.com/" + id
+	}
+
+	history, err := NewHandler(fake.Client()).Handle(contextWithPrincipal())
+
+	require.NoError(t, err)
+	got := make(map[string]string, len(history.History))
+	for _, entry := range history.History {
+		got[entry.HookID] = entry.HookURL
+		assert.Equal(t, "com.kaiten.instance.v1.created", entry.EventType)
+	}
+	assert.Equal(t, want, got)
+	assert.Len(t, history.History, count)
+}
+
+// A later page of endpoints that Svix fails to list fails the request as the
+// first one does: a 429 is the 503 worth retrying, and the history read so far
+// is not answered as if it were whole.
+func TestHandle_ALaterPageOfEndpointsThatFailsFailsTheRequest(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		status   int
+		wantCode string
+	}{
+		{name: "svix over its rate", status: http.StatusTooManyRequests, wantCode: "GetHistory.Unavailable"},
+		{name: "svix failing", status: http.StatusInternalServerError, wantCode: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fake := svixtest.New(t, testAppID)
+			for i := range int(svixhelper.EndpointPageSize) + 1 {
+				id := fmt.Sprintf("ep_%04d", i)
+				fake.AddEndpoint(models.EndpointOut{Id: id, Url: "https://example.com/" + id})
+			}
+			fake.ForceAfter("GET /endpoint", 1, tt.status, "")
+
+			history, err := NewHandler(fake.Client()).Handle(contextWithPrincipal())
+
+			require.Error(t, err)
+			assert.Nil(t, history)
+			assert.Equal(t, tt.status, svixhelper.Status(err), "the Svix error is the cause")
+			if tt.wantCode != "" {
+				assert.Equal(t, tt.wantCode, kaitenerrors.GetCode(err))
+				assert.Equal(t, http.StatusServiceUnavailable, kaitenerrors.GetHTTPStatus(err))
+			}
+			assert.Equal(t, []string{"GET /endpoint", "GET /endpoint"}, fake.RequestLines(), "no delivery is read once the endpoints could not be")
+		})
+	}
+}
+
+// An organization that never configured a webhook has no Svix application:
+// Svix answers 404, and its history is an empty list.
+func TestHandle_NoSvixApplicationIsAnEmptyHistory(t *testing.T) {
+	t.Parallel()
+
+	fake := svixtest.New(t, testAppID)
+	fake.Force("GET /endpoint", http.StatusNotFound, "")
+
+	history, err := NewHandler(fake.Client()).Handle(contextWithPrincipal())
+
+	require.NoError(t, err)
+	body, err := json.Marshal(history)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"history": []}`, string(body))
+}
+
+// A Svix that cannot be reached is a history that failed, never an
+// organization with no delivery -- including for the organization whose
+// application id contains "404". The transport error names the request URL,
+// and the URL the application id: read from its text, as it used to be, the
+// error passed for a missing application and the answer was an empty history.
+func TestHandle_AnUnreachableSvixIsNotAnEmptyHistory(t *testing.T) {
+	t.Parallel()
+
+	var organizationID, appID string
+	for i := 0; !strings.Contains(appID, "404"); i++ {
+		require.Less(t, i, 100_000, "no organization whose application id holds 404")
+		organizationID = fmt.Sprintf("org_%d", i)
+		appID = externalid.DeriveOrganizationID(organizationID).String()
+	}
+
+	server := httptest.NewServer(http.NotFoundHandler())
+	serverURL, err := url.Parse(server.URL)
+	require.NoError(t, err)
+	server.Close()
+	client, err := svix.New("testsk_fake", &svix.SvixOptions{ServerUrl: serverURL, RetrySchedule: &[]time.Duration{}})
+	require.NoError(t, err)
+
+	history, err := NewHandler(client).Handle(principal.ContextWithPrincipal(context.Background(), &principal.Principal{
+		ExternalOrganizationID: organizationID,
+		Scopes:                 []string{"read:webhooks"},
+	}))
+
+	require.Error(t, err)
+	assert.Nil(t, history)
+	require.Contains(t, err.Error(), appID, "the transport error names the application id")
+}
+
+// gatedSvix is a Svix application with count endpoints, ep_00 first, each with
+// one delivery. It holds every listing of attempts until as many as wanted are
+// in flight at once (or patience runs out, so a handler that reads one
+// endpoint at a time fails its test instead of hanging), answers the first
+// endpoint last, and records the most listings it saw in flight.
+type gatedSvix struct {
+	count, wanted int
+
+	mu          sync.Mutex
+	inFlight    int
+	maxInFlight int
+	open        chan struct{}
+	opened      sync.Once
+}
+
+func (g *gatedSvix) client(t *testing.T) *svix.Svix {
+	t.Helper()
+
+	g.open = make(chan struct{})
+	sent := time.Date(2026, time.November, 26, 8, 0, 0, 0, time.UTC)
+	app := "/api/v1/app/" + testAppID
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET "+app+"/endpoint", func(w http.ResponseWriter, _ *http.Request) {
+		endpoints := make([]models.EndpointOut, 0, g.count)
+		for i := range g.count {
+			id := fmt.Sprintf("ep_%02d", i)
+			endpoints = append(endpoints, models.EndpointOut{Id: id, Url: "https://example.com/" + id})
+		}
+		writeJSON(t, w, models.ListResponseEndpointOut{Data: endpoints, Done: true})
+	})
+
+	mux.HandleFunc("GET "+app+"/attempt/endpoint/{endpointID}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("endpointID")
+
+		g.mu.Lock()
+		g.inFlight++
+		g.maxInFlight = max(g.maxInFlight, g.inFlight)
+		if g.inFlight >= g.wanted {
+			g.opened.Do(func() { close(g.open) })
+		}
+		g.mu.Unlock()
+
+		select {
+		case <-g.open:
+		case <-time.After(2 * time.Second):
+			g.opened.Do(func() { close(g.open) })
+		}
+		if id == "ep_00" {
+			// Answered after the endpoints read with it.
+			time.Sleep(50 * time.Millisecond)
+		}
+
+		g.mu.Lock()
+		g.inFlight--
+		g.mu.Unlock()
+
+		writeJSON(t, w, models.ListResponseMessageAttemptOut{Done: true, Data: []models.MessageAttemptOut{{
+			Id: "atmpt_" + id, EndpointId: id, MsgId: "msg_1", Timestamp: sent,
+			Status: models.MESSAGESTATUS_SUCCESS, StatusText: models.MESSAGESTATUSTEXT_SUCCESS, ResponseStatusCode: http.StatusOK,
+			TriggerType: models.MESSAGEATTEMPTTRIGGERTYPE_SCHEDULED,
+			Msg:         &models.MessageOut{Id: "msg_1", EventType: "com.kaiten.instance.v1.created", Timestamp: sent},
+		}}})
+	})
+
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected Svix request: %s %s", r.Method, r.URL.Path)
+		http.NotFound(w, r)
+	})
+
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	serverURL, err := url.Parse(server.URL)
+	require.NoError(t, err)
+	client, err := svix.New("testsk", &svix.SvixOptions{ServerUrl: serverURL, RetrySchedule: &[]time.Duration{}})
+	require.NoError(t, err)
+	return client
+}
+
+// The history costs Svix one request per endpoint. They are sent
+// attemptReaders at a time: more than one, so an organization with many
+// endpoints does not wait for the sum of them, and never more, so one history
+// does not spend the rate of the Svix key every organization shares. The
+// entries still come endpoint by endpoint, in the order Svix lists the
+// endpoints, whichever answer arrived first.
+func TestHandle_ReadsEndpointsAFewAtATimeAndKeepsTheirOrder(t *testing.T) {
+	t.Parallel()
+
+	svixAPI := &gatedSvix{count: 3 * attemptReaders, wanted: attemptReaders}
+
+	history, err := NewHandler(svixAPI.client(t)).Handle(contextWithPrincipal())
+
+	require.NoError(t, err)
+	assert.Equal(t, attemptReaders, svixAPI.maxInFlight)
+
+	want := make([]string, 0, svixAPI.count)
+	for i := range svixAPI.count {
+		want = append(want, fmt.Sprintf("ep_%02d", i))
+	}
+	got := make([]string, 0, len(history.History))
+	for _, entry := range history.History {
+		got = append(got, entry.HookID)
+	}
+	assert.Equal(t, want, got)
+}
+
+// givenEndpointsWithOneDelivery is a Svix application with count endpoints,
+// ep_00 first, each with one delivery of the same message.
+func givenEndpointsWithOneDelivery(t *testing.T, count int) *svixtest.Server {
+	t.Helper()
+
+	fake := svixtest.New(t, testAppID)
+	sent := time.Date(2026, time.November, 26, 8, 0, 0, 0, time.UTC)
+	fake.AddMessage(models.MessageOut{Id: "msg_1", EventType: "com.kaiten.instance.v1.created", Timestamp: sent})
+	for i := range count {
+		id := fmt.Sprintf("ep_%02d", i)
+		fake.AddEndpoint(models.EndpointOut{Id: id, Url: "https://example.com/" + id})
+		fake.AddDelivery(id, svixtest.Delivery{MsgID: "msg_1", Status: models.MESSAGESTATUS_SUCCESS})
+		fake.AddAttempt(models.MessageAttemptOut{Id: "atmpt_" + id, EndpointId: id, MsgId: "msg_1", Status: models.MESSAGESTATUS_SUCCESS, ResponseStatusCode: 200, Timestamp: sent.Add(time.Second)})
+	}
+	return fake
+}
+
+// Svix over its rate for one endpoint among many fails the request with the
+// 503 worth retrying, and with Svix's 429 as its cause: not with the
+// cancellation the other endpoints' reads end on once the request has failed.
+func TestHandle_SvixOverItsRateForOneEndpointAmongMany(t *testing.T) {
+	t.Parallel()
+
+	for _, endpointID := range []string{"ep_00", "ep_13", "ep_29"} {
+		t.Run(endpointID, func(t *testing.T) {
+			t.Parallel()
+			fake := givenEndpointsWithOneDelivery(t, 30)
+			fake.Force("GET /attempt/endpoint/"+endpointID, http.StatusTooManyRequests, "")
+
+			history, err := NewHandler(fake.Client()).Handle(contextWithPrincipal())
+
+			require.Error(t, err)
+			assert.Nil(t, history)
+			assert.Equal(t, "GetHistory.Unavailable", kaitenerrors.GetCode(err))
+			assert.Equal(t, http.StatusTooManyRequests, svixhelper.Status(err), "the Svix error is the cause")
+		})
+	}
+}
+
+// An endpoint whose attempts Svix fails to list, for another reason than its
+// rate, is left out of the history; the others are all there, in order.
+func TestHandle_AnEndpointThatFailsIsLeftOut(t *testing.T) {
+	t.Parallel()
+
+	fake := givenEndpointsWithOneDelivery(t, 30)
+	fake.Force("GET /attempt/endpoint/ep_13", http.StatusNotFound, "")
+
+	history, err := NewHandler(fake.Client()).Handle(contextWithPrincipal())
+
+	require.NoError(t, err)
+	var want []string
+	for i := range 30 {
+		if i != 13 {
+			want = append(want, fmt.Sprintf("ep_%02d", i))
+		}
+	}
+	got := make([]string, 0, len(history.History))
+	for _, entry := range history.History {
+		got = append(got, entry.HookID)
+	}
+	assert.Equal(t, want, got)
+}
+
+// A request that is over stops the history: it fails with the request's own
+// end, instead of answering the endpoints read so far as a whole history.
+func TestHandle_ARequestThatIsOverFailsTheHistory(t *testing.T) {
+	t.Parallel()
+
+	fake := givenEndpointsWithOneDelivery(t, 30)
+	ctx, cancel := context.WithCancel(contextWithPrincipal())
+	cancel()
+
+	history, err := NewHandler(fake.Client()).Handle(ctx)
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Nil(t, history)
 }
 
 // A message Svix no longer has leaves nothing to look up: its deliveries stay

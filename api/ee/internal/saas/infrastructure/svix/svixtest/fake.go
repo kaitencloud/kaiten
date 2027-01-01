@@ -9,6 +9,9 @@
 // or its uid -- and records every request, so a test can assert what was sent
 // and in which order. A request it does not serve fails the test.
 //
+// Endpoints are the exception to the order: the fake lists them as they were
+// added, where Svix lists the newest first.
+//
 // endpoint_id filters by the endpoint's id only: whether Svix also takes a
 // uid there is not documented, so the fake does not.
 package svixtest
@@ -34,6 +37,9 @@ import (
 
 // PageSize is how many items Svix lists when a request sets no limit.
 const PageSize = 50
+
+// MaxPageSize is the largest limit Svix takes: it answers 422 to a larger one.
+const MaxPageSize = 250
 
 // Start is the instant the fake's clock starts at: the first write it serves
 // is stamped one second after it, the next two seconds after, and so on.
@@ -72,6 +78,9 @@ type forced struct {
 	// afterServing serves the request, its effects included, before
 	// answering with status and body.
 	afterServing bool
+	// spared is how many more matching requests are served as usual before
+	// the answer is forced.
+	spared int
 }
 
 // Server is the fake. Seed it with the Add methods before the code under test
@@ -165,6 +174,18 @@ func (s *Server) Force(request string, status int, body string) {
 		body = fmt.Sprintf(`{"code":"forced","detail":"forced %d"}`, status)
 	}
 	s.forced[request] = forced{status: status, body: body}
+}
+
+// ForceAfter serves the first served requests matching "METHOD path" as usual
+// and answers every later one with status and body, as Force does: a listing
+// whose first pages arrive and whose next one fails.
+func (s *Server) ForceAfter(request string, served, status int, body string) {
+	s.Force(request, status, body)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f := s.forced[request]
+	f.spared = served
+	s.forced[request] = f
 }
 
 // FailAfterServing makes every request matching "METHOD path" take effect, as
@@ -286,6 +307,11 @@ func (s *Server) handler() http.Handler {
 		s.mu.Lock()
 		s.requests = append(s.requests, request)
 		f, isForced := s.forced[request.String()]
+		if isForced && f.spared > 0 {
+			f.spared--
+			s.forced[request.String()] = f
+			isForced = false
+		}
 		query := r.URL.Query()
 		for name := range s.ignoredQuery {
 			query.Del(name)
@@ -348,8 +374,11 @@ func (s *Server) listEndpoints(w http.ResponseWriter, r *http.Request) {
 	endpoints := slices.Clone(s.endpoints)
 	s.mu.Unlock()
 
-	data, next := page(r, endpoints, func(e models.EndpointOut) string { return e.Id })
-	s.writeJSON(w, http.StatusOK, models.ListResponseEndpointOut{Data: data, Done: next == nil, Iterator: next})
+	data, next, done, ok := page(w, r, endpoints, func(e models.EndpointOut) string { return e.Id })
+	if !ok {
+		return
+	}
+	s.writeJSON(w, http.StatusOK, models.ListResponseEndpointOut{Data: data, Done: done, Iterator: next})
 }
 
 func (s *Server) createEndpoint(w http.ResponseWriter, r *http.Request) {
@@ -548,8 +577,11 @@ func (s *Server) listAttemptedMessages(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 
-	data, next := page(r, messages, func(m models.EndpointMessageOut) string { return m.Id })
-	s.writeJSON(w, http.StatusOK, models.ListResponseEndpointMessageOut{Data: data, Done: next == nil, Iterator: next})
+	data, next, done, ok := page(w, r, messages, func(m models.EndpointMessageOut) string { return m.Id })
+	if !ok {
+		return
+	}
+	s.writeJSON(w, http.StatusOK, models.ListResponseEndpointMessageOut{Data: data, Done: done, Iterator: next})
 }
 
 func (s *Server) getMessage(w http.ResponseWriter, r *http.Request) {
@@ -592,8 +624,11 @@ func (s *Server) listAttemptedDestinations(w http.ResponseWriter, r *http.Reques
 	s.mu.Unlock()
 
 	slices.SortFunc(destinations, func(a, b models.MessageEndpointOut) int { return strings.Compare(a.Id, b.Id) })
-	data, next := page(r, destinations, func(d models.MessageEndpointOut) string { return d.Id })
-	s.writeJSON(w, http.StatusOK, models.ListResponseMessageEndpointOut{Data: data, Done: next == nil, Iterator: next})
+	data, next, done, ok := page(w, r, destinations, func(d models.MessageEndpointOut) string { return d.Id })
+	if !ok {
+		return
+	}
+	s.writeJSON(w, http.StatusOK, models.ListResponseMessageEndpointOut{Data: data, Done: done, Iterator: next})
 }
 
 // resend accepts the resend and answers 202 with an empty object, as Svix
@@ -612,11 +647,14 @@ func (s *Server) listAttemptsByEndpoint(w http.ResponseWriter, r *http.Request) 
 	attempts := slices.Clone(s.attempts[r.PathValue("id")])
 	s.mu.Unlock()
 
-	data, next := page(r, attempts, func(a models.MessageAttemptOut) string { return a.Id })
+	data, next, done, ok := page(w, r, attempts, func(a models.MessageAttemptOut) string { return a.Id })
+	if !ok {
+		return
+	}
 	if r.URL.Query().Get("with_msg") == "true" {
 		data = s.withMessages(data)
 	}
-	s.writeJSON(w, http.StatusOK, models.ListResponseMessageAttemptOut{Data: data, Done: next == nil, Iterator: next})
+	s.writeJSON(w, http.StatusOK, models.ListResponseMessageAttemptOut{Data: data, Done: done, Iterator: next})
 }
 
 // listAttemptsByMessage lists a message's attempts, newest first, to the
@@ -640,8 +678,11 @@ func (s *Server) listAttemptsByMessage(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 
 	slices.SortStableFunc(attempts, func(a, b models.MessageAttemptOut) int { return b.Timestamp.Compare(a.Timestamp) })
-	data, next := page(r, attempts, func(a models.MessageAttemptOut) string { return a.Id })
-	s.writeJSON(w, http.StatusOK, models.ListResponseMessageAttemptOut{Data: data, Done: next == nil, Iterator: next})
+	data, next, done, ok := page(w, r, attempts, func(a models.MessageAttemptOut) string { return a.Id })
+	if !ok {
+		return
+	}
+	s.writeJSON(w, http.StatusOK, models.ListResponseMessageAttemptOut{Data: data, Done: done, Iterator: next})
 }
 
 // withMessages returns the attempts carrying their message, as Svix Cloud
@@ -711,11 +752,18 @@ func writeError(w http.ResponseWriter, status int) {
 
 // page answers a list request the way Svix does: at most limit items
 // (PageSize when the request sets none), starting after the item the iterator
-// names, and the iterator for the next page if there is one.
-func page[T any](r *http.Request, items []T, id func(T) string) ([]T, *string) {
+// names, and whether the listing ends with them. The iterator it returns names
+// the last item of the page, on the last page too: only a page with no item
+// has none, so what says a listing is over is done. A limit above MaxPageSize
+// is answered 422, and ok is then false.
+func page[T any](w http.ResponseWriter, r *http.Request, items []T, id func(T) string) (data []T, next *string, done, ok bool) {
 	limit := PageSize
 	if n, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil {
 		limit = n
+	}
+	if limit > MaxPageSize {
+		writeError(w, http.StatusUnprocessableEntity)
+		return nil, nil, false, false
 	}
 
 	start := 0
@@ -724,12 +772,12 @@ func page[T any](r *http.Request, items []T, id func(T) string) ([]T, *string) {
 	}
 
 	end := min(start+limit, len(items))
-	if end == len(items) {
-		return slices.Clone(items[start:end]), nil
+	data = slices.Clone(items[start:end])
+	if len(data) > 0 {
+		last := id(data[len(data)-1])
+		next = &last
 	}
-
-	next := id(items[end-1])
-	return slices.Clone(items[start:end]), &next
+	return data, next, end == len(items), true
 }
 
 // insertNewestFirst inserts item after every item at least as new, so items
