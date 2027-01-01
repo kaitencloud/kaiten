@@ -1,4 +1,13 @@
-import type { Customer, Instance, License, Notification } from '@/api-client';
+import type {
+  AuditActor,
+  Customer,
+  Feature,
+  FeatureHistoryEntry,
+  Instance,
+  License,
+  Notification,
+  User,
+} from '@/api-client';
 import { TEST_USER } from '../../../../e2e/app/_support/fixtures';
 import type { AuditTrailSeedEntry } from '../../../../e2e/app/_support/model/audit-trail-app-model';
 import type { ReleaseManagementDeploymentRecord } from '../../../../e2e/app/_support/model/release-management-app-model';
@@ -9,6 +18,11 @@ import type { FeatureFlagRecord } from './feature-flags';
 type ActivitySources = {
   customers: Customer[];
   deployments: ReleaseManagementDeploymentRecord[];
+  /** The Features of the world, with the history each is told from (oldest entry first). */
+  features: {
+    features: Feature[];
+    history: Record<string, FeatureHistoryEntry[]>;
+  };
   featureFlags: FeatureFlagRecord[];
   instances: Instance[];
   licenses: License[];
@@ -41,14 +55,26 @@ const KAITEN_THE_SYSTEM = {
   name: 'Kaiten (system)',
 } as const;
 
+/** Who a Feature's history names, as the audit trail names the actor of an event. */
+const actorOf = ({ id, name }: User): AuditActor => ({
+  id,
+  kind: 'USER',
+  name: name ?? id,
+});
+
 /**
  * What the organization's audit trail recorded about the world: the usage
  * that the instances' entitlements tabs show, the flag changed minutes ago, the
- * last deployment, the newest customer and the newest license version.
+ * last deployment, the newest customer and the newest license version, and, from
+ * the history of two Features, the creation of one and the move of another to
+ * General availability. Each of those two events is dated and signed as the
+ * history entry it comes from, and carries the Feature as it stands, which is
+ * the Feature as that entry left it.
  */
 export const createAuditTrail = ({
   customers,
   deployments,
+  features,
   featureFlags,
   instances,
   licenses,
@@ -68,8 +94,37 @@ export const createAuditTrail = ({
   const gamma = bySlug(customers, 'gamma-labs');
   const enterprise = bySlug(licenses, 'enterprise-v2');
   const lastDeployment = deployments.at(-1);
+  // Created at Planned with a target, and not changed since: it is the Feature the creation made.
+  const created = bySlug(features.features, 'single-sign-on');
+  const creation = features.history[created.slug][0];
+  // Its last entry is the move to GA, with the Release it came with: it is the Feature that move left.
+  const moved = bySlug(features.features, 'notification-hub');
+  const move = features.history[moved.slug].at(-1);
+  if (!creation || !move) {
+    throw new Error(
+      'The dev world records no history for the Features of its audit trail',
+    );
+  }
 
   return [
+    {
+      ...NO_INSTANCE,
+      actor: actorOf(move.by),
+      eventName: 'FEATURE_STAGE_CHANGED',
+      eventType: 'com.kaiten.feature.v1.stage_changed',
+      id: 'dev-audit-12',
+      payload: structuredClone({ entry: move, feature: moved }),
+      timestamp: move.occurredAt,
+    },
+    {
+      ...NO_INSTANCE,
+      actor: actorOf(creation.by),
+      eventName: 'FEATURE_CREATED',
+      eventType: 'com.kaiten.feature.v1.created',
+      id: 'dev-audit-11',
+      payload: structuredClone(created),
+      timestamp: creation.occurredAt,
+    },
     {
       ...on('acme-production'),
       eventName: 'INSTANCE_ENTITLEMENT_USAGE_WARNING_THRESHOLD_REACHED',

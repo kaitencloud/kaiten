@@ -132,10 +132,10 @@ export const integrationsSubRoutes: SideNavSubRouteDefinition[] = [
   },
 ];
 
-// The Catalog section: what the organization sells. The licenses and the
-// entitlements exist on every deployment, so the section is always drawn. The
-// add-ons and the vouchers are billing's: each is listed entry by entry, by what the
-// baseline billing offers and by what the session may read.
+// The Catalog section: what the organization sells. The licenses, the entitlements and
+// the Features exist on every deployment, so the section is always drawn. The add-ons and
+// the vouchers are billing's: each is listed entry by entry, by what the baseline billing
+// offers and by what the session may read.
 export const catalogSubRoutes: SideNavSubRouteDefinition[] = [
   {
     labelKey: 'Pages.Licenses.title',
@@ -144,6 +144,10 @@ export const catalogSubRoutes: SideNavSubRouteDefinition[] = [
   {
     labelKey: 'Pages.Entitlements.title',
     path: '/catalog/entitlements',
+  },
+  {
+    labelKey: 'Pages.Features.title',
+    path: '/catalog/features',
   },
   {
     labelKey: 'Pages.Addons.title',

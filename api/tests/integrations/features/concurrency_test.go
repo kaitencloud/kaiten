@@ -1,0 +1,308 @@
+package features_test
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/events"
+	"github.com/kaitencloud/kaiten/api/internal/modules/features/schema"
+	"github.com/kaitencloud/kaiten/api/internal/shared/ptr"
+	"github.com/kaitencloud/kaiten/api/pkg/apierrors"
+)
+
+// TestConcurrentChangesOfStage_RecordAnUnbrokenChain races eight changes of
+// stage on one Feature. Each takes the Feature's lock before it reads the
+// stage it moves from and the clock it is dated by. Whatever order they get
+// the lock in, each entry moves from the stage the one before it entered and
+// is dated no earlier, and the Feature ends at the last entry's stage, dated
+// by it. A change that finds the Feature already at its stage is refused.
+func TestConcurrentChangesOfStage_RecordAnUnbrokenChain(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("contended"))
+	mark := markOutbox(t)
+
+	stages := []schema.Stage{schema.Alpha, schema.Beta, schema.GA, schema.Deprecated, schema.Archived, schema.Alpha, schema.Beta, schema.GA}
+	answers := make([]sent, len(stages))
+	var racers sync.WaitGroup
+	for i, stage := range stages {
+		payload := mustJSON(t, schema.FeatureStageChange{Stage: stage})
+		racers.Go(func() { answers[i] = send(testServer, http.MethodPost, "/features/contended/change-stage", payload) })
+	}
+	racers.Wait()
+
+	moved := 0
+	for i, answer := range answers {
+		require.NoError(t, answer.err)
+		switch answer.status {
+		case http.StatusOK:
+			moved++
+		case http.StatusConflict:
+			require.Equal(t, "ChangeFeatureStage.AlreadyInStage", decode[apierrors.Problem](t, answer.body).Code)
+		default:
+			t.Fatalf("change %d answered %d: %s", i, answer.status, answer.body)
+		}
+	}
+	require.Positive(t, moved)
+
+	entries := history(t, "contended")
+	require.Len(t, entries, moved+1)
+	slices.Reverse(entries)
+	require.Nil(t, entries[0].Stage.From)
+	for i := range len(entries) - 1 {
+		previous, entry := entries[i], entries[i+1]
+		require.NotNil(t, entry.Stage.From, "entry %d", i+1)
+		require.Equal(t, previous.Stage.To, *entry.Stage.From, "entry %d moves from the stage the one before it entered", i+1)
+		require.NotEqual(t, previous.Stage.To, entry.Stage.To)
+		require.False(t, entry.OccurredAt.Before(previous.OccurredAt), "entry %d is dated before the one before it", i+1)
+	}
+	last := entries[len(entries)-1]
+	feature := getFeature(t, "contended")
+	require.Equal(t, last.Stage.To, feature.Stage)
+	requireSameInstant(t, last.OccurredAt, feature.StageSince)
+	added := featureEventsSince(t, mark)
+	require.Len(t, added, moved, "one event per move")
+	for _, event := range added {
+		require.Equal(t, events.FeatureStageChanged.Name, event.EventName)
+	}
+}
+
+// TestConcurrentCreatesOfOneSlug_OneWins races six creates for one slug.
+// The unique key settles it: one Feature is created, every other create is
+// told the slug is taken, and nothing is written twice.
+func TestConcurrentCreatesOfOneSlug_OneWins(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	mark := markOutbox(t)
+
+	answers := make([]sent, 6)
+	var racers sync.WaitGroup
+	for i := range answers {
+		payload := mustJSON(t, with(minimal("raced"), map[string]any{"name": fmt.Sprintf("Racer %d", i), "target": target(schema.GA, "2027")}))
+		racers.Go(func() { answers[i] = send(testServer, http.MethodPost, "/features", payload) })
+	}
+	racers.Wait()
+
+	created := 0
+	for i, answer := range answers {
+		require.NoError(t, answer.err)
+		switch answer.status {
+		case http.StatusCreated:
+			created++
+		case http.StatusConflict:
+			require.Equal(t, "CreateFeature.SlugConflict", decode[apierrors.Problem](t, answer.body).Code)
+		default:
+			t.Fatalf("create %d answered %d: %s", i, answer.status, answer.body)
+		}
+	}
+	require.Equal(t, 1, created)
+	require.Len(t, listFeatures(t, "").Items, 1)
+	require.Len(t, history(t, "raced"), 2, "one STAGE and one TARGET entry")
+	requireEvents(t, featureEventsSince(t, mark), events.FeatureCreated)
+}
+
+// TestADeleteThatWaited_SeesTheChangeOfStageItWaitedFor: a delete decides on
+// the history it reads once the Feature's lock is granted, in a statement of
+// its own. A change of stage that committed while the delete waited is in
+// that history, so the Feature is refused rather than deleted with the entry
+// that says it left PLANNED.
+func TestADeleteThatWaited_SeesTheChangeOfStageItWaitedFor(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("csv-export"))
+	var inFlight sync.WaitGroup
+	t.Cleanup(inFlight.Wait)
+	holder, featureID := holdFeature(t, "csv-export", "NO KEY UPDATE")
+	defer func() { _ = holder.Rollback(context.Background()) }()
+
+	deleted := make(chan sent, 1)
+	inFlight.Go(func() { deleted <- send(testServer, http.MethodDelete, "/features/csv-export", nil) })
+	waitUntilWaitingFor(t, "LockFeatureForDelete")
+	changeStageIn(t, holder, featureID, schema.Planned, schema.Alpha)
+	require.NoError(t, holder.Commit(t.Context()))
+
+	answer := receive(t, deleted)
+	require.Equal(t, http.StatusConflict, answer.status, string(answer.body))
+	require.Equal(t, "DeleteFeature.LeftPlanned", decode[apierrors.Problem](t, answer.body).Code)
+	require.Equal(t, schema.Alpha, getFeature(t, "csv-export").Stage)
+	require.Len(t, history(t, "csv-export"), 2)
+}
+
+// TestAChangeOfStageThatWaited_ForADelete_FindsNoFeature: a change of stage
+// takes the Feature's lock before anything else, so one that waited for a
+// delete finds the Feature gone and says so, rather than writing an entry
+// about it.
+func TestAChangeOfStageThatWaited_ForADelete_FindsNoFeature(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("csv-export"))
+	var inFlight sync.WaitGroup
+	t.Cleanup(inFlight.Wait)
+	holder, featureID := holdFeature(t, "csv-export", "UPDATE")
+	defer func() { _ = holder.Rollback(context.Background()) }()
+
+	changed := make(chan sent, 1)
+	payload := mustJSON(t, schema.FeatureStageChange{Stage: schema.Alpha, Note: ptr.To("Too late")})
+	inFlight.Go(func() { changed <- send(testServer, http.MethodPost, "/features/csv-export/change-stage", payload) })
+	waitUntilWaitingFor(t, "LockFeature")
+	_, err := holder.Exec(t.Context(), `DELETE FROM feature WHERE id = $1`, featureID)
+	require.NoError(t, err)
+	require.NoError(t, holder.Commit(t.Context()))
+
+	answer := receive(t, changed)
+	require.Equal(t, http.StatusNotFound, answer.status, string(answer.body))
+	require.Equal(t, "ChangeFeatureStage.NotFound", decode[apierrors.Problem](t, answer.body).Code)
+	require.Zero(t, historyRows(t, featureID), "no entry outlived its Feature")
+}
+
+// TestAChangeOfStageThatWaited_FollowsTheWriteItWaitedFor: a change of stage
+// reads the stage it moves from, and the clock it is dated by, once it holds
+// the Feature's lock. One that waited for another change therefore moves
+// from the stage that change entered, and is dated after it -- not at the
+// start of its own transaction, which came first.
+func TestAChangeOfStageThatWaited_FollowsTheWriteItWaitedFor(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("csv-export"))
+	var inFlight sync.WaitGroup
+	t.Cleanup(inFlight.Wait)
+	holder, featureID := holdFeature(t, "csv-export", "NO KEY UPDATE")
+	defer func() { _ = holder.Rollback(context.Background()) }()
+
+	changed := make(chan sent, 1)
+	payload := mustJSON(t, schema.FeatureStageChange{Stage: schema.Beta})
+	inFlight.Go(func() { changed <- send(testServer, http.MethodPost, "/features/csv-export/change-stage", payload) })
+	waitUntilWaitingFor(t, "LockFeature")
+	// The waiting change's transaction began before this point: a date read
+	// from its start would fall before the write it waits for.
+	time.Sleep(50 * time.Millisecond)
+	before := changeStageIn(t, holder, featureID, schema.Planned, schema.Alpha)
+	require.NoError(t, holder.Commit(t.Context()))
+
+	answer := receive(t, changed)
+	require.Equal(t, http.StatusOK, answer.status, string(answer.body))
+	moved := decode[schema.FeatureStageChangeResult](t, answer.body).Feature
+	entries := history(t, "csv-export")
+	require.Len(t, entries, 3)
+	require.Equal(t, schema.Alpha, entries[1].Stage.To, "the change it waited for")
+	entry := entries[0]
+	require.NotNil(t, entry.Stage.From)
+	require.Equal(t, schema.Alpha, *entry.Stage.From, "it moved from the stage the change it waited for entered")
+	require.Equal(t, schema.Beta, entry.Stage.To)
+	require.False(t, entry.OccurredAt.Before(before), "dated %s, before the change it waited for, at %s", entry.OccurredAt, before)
+	requireSameInstant(t, entry.OccurredAt, moved.StageSince)
+}
+
+// TestAChangeOfStageWhoseReleaseGoesMeanwhile_FindsNoRelease: a change of
+// stage reads the Release it names without locking it, so the Release can
+// be deleted before the entry naming it is written. The entry's foreign key
+// then refuses it, and the change answers what it answers for a Release
+// that was never there, writing nothing.
+func TestAChangeOfStageWhoseReleaseGoesMeanwhile_FindsNoRelease(t *testing.T) {
+	t.Cleanup(func() { require.NoError(t, testDb.Reset()) })
+	newFeature(t, minimal("csv-export"))
+	release := newRelease(t, "v2-4-0", "2.4.0")
+	row := featureRow(t, testDb.DefaultData.OrganizationID, "csv-export")
+	mark := markOutbox(t)
+	var inFlight sync.WaitGroup
+	t.Cleanup(inFlight.Wait)
+	// The deletion is under way, not committed: the change still reads the
+	// Release, then waits on it when its entry's foreign key is checked.
+	holder, err := testServer.Dependencies.DB.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	_, err = holder.Exec(t.Context(), `DELETE FROM release WHERE organization_id = $1 AND id = $2`, testDb.DefaultData.OrganizationID, release.ID)
+	require.NoError(t, err)
+
+	changed := make(chan sent, 1)
+	payload := mustJSON(t, schema.FeatureStageChange{Stage: schema.GA, ReleaseSlug: ptr.To("v2-4-0")})
+	inFlight.Go(func() { changed <- send(testServer, http.MethodPost, "/features/csv-export/change-stage", payload) })
+	waitUntilWaitingFor(t, "InsertFeatureHistory")
+	require.NoError(t, holder.Commit(t.Context()))
+
+	answer := receive(t, changed)
+	require.Equal(t, http.StatusNotFound, answer.status, string(answer.body))
+	require.Equal(t, "ChangeFeatureStage.ReleaseNotFound", decode[apierrors.Problem](t, answer.body).Code)
+	require.Equal(t, row, featureRow(t, testDb.DefaultData.OrganizationID, "csv-export"), "the move went back with its entry")
+	require.Len(t, history(t, "csv-export"), 1)
+	requireNoFeatureEventSince(t, mark)
+}
+
+// holdFeature opens a transaction that holds a Feature's row lock in mode,
+// as a write of the module does. The caller rolls it back when it ends, with
+// a defer: that runs before the test's cleanups, which wait for its requests.
+func holdFeature(t *testing.T, slug, mode string) (pgx.Tx, uuid.UUID) {
+	t.Helper()
+	tx, err := testServer.Dependencies.DB.Begin(t.Context())
+	require.NoError(t, err)
+	var featureID uuid.UUID
+	err = tx.QueryRow(t.Context(), `SELECT id FROM feature WHERE organization_id = $1 AND slug = $2 FOR `+mode,
+		testDb.DefaultData.OrganizationID, slug).Scan(&featureID)
+	if err != nil {
+		_ = tx.Rollback(context.Background())
+	}
+	require.NoError(t, err)
+	return tx, featureID
+}
+
+// changeStageIn records a change of stage inside tx, as the module writes
+// one: a STAGE entry dated by the clock read now, and the Feature moved to
+// its stage at that instant, which it returns.
+func changeStageIn(t *testing.T, tx pgx.Tx, featureID uuid.UUID, from, to schema.Stage) time.Time {
+	t.Helper()
+	var at time.Time
+	require.NoError(t, tx.QueryRow(t.Context(), `
+		WITH clock AS (SELECT date_trunc('milliseconds', clock_timestamp() AT TIME ZONE 'UTC')::timestamp(3) AS instant),
+		     entry AS (INSERT INTO feature_history (organization_id, feature_id, kind, from_stage, to_stage, created_at, created_by_id)
+		               SELECT $1, $2, 'STAGE', $3::feature_stage, $4::feature_stage, clock.instant, $5 FROM clock)
+		UPDATE feature f
+		SET stage = $4::feature_stage, stage_since = clock.instant, updated_at = clock.instant
+		FROM clock
+		WHERE f.organization_id = $1 AND f.id = $2
+		RETURNING clock.instant`,
+		testDb.DefaultData.OrganizationID, featureID, string(from), string(to), testDb.DefaultData.UserID).Scan(&at))
+	return at
+}
+
+// waitUntilWaitingFor waits until a statement of the named sqlc query is
+// blocked on a lock: the request a test sent is then queued behind the
+// transaction the test holds. Matching the query by its name, which sqlc
+// sends as the statement's first line, keeps another backend's wait from
+// passing for it.
+func waitUntilWaitingFor(t *testing.T, query string) {
+	t.Helper()
+	for range 250 {
+		var waiting bool
+		require.NoError(t, testServer.Dependencies.DB.QueryRow(t.Context(),
+			`SELECT EXISTS (SELECT 1
+			                FROM pg_stat_activity
+			                WHERE datname = current_database()
+			                  AND state = 'active'
+			                  AND wait_event_type = 'Lock'
+			                  AND position($1 IN query) > 0)`,
+			"-- name: "+query+" ").Scan(&waiting))
+		if waiting {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("no %s ever waited for the Feature's lock: the race this test stages never happened", query)
+}
+
+// receive waits for an answer sent from another goroutine, for longer than
+// anything but a lock that is never released would take.
+func receive(t *testing.T, answers <-chan sent) sent {
+	t.Helper()
+	select {
+	case answer := <-answers:
+		require.NoError(t, answer.err)
+		return answer
+	case <-time.After(30 * time.Second):
+		t.Fatal("the request never answered")
+		return sent{}
+	}
+}

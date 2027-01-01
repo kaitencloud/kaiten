@@ -32,8 +32,8 @@
   --success-subtle-foreground: #057045;
   /* The fifth state: neither good nor bad, just in progress — an instance in
      MAINTENANCE and the 50-80% saturation band. The subtle pair is Tailwind's sky-50 /
-     sky-700. The solid `--info` has no consumer yet; it is 3.21:1 on the white page,
-     above the 3:1 non-text floor (sky-500 is 2.71:1). */
+     sky-700. The solid `--info` fills the mark of a Feature at the ALPHA stage; it is
+     3.21:1 on the white page, above the 3:1 non-text floor (sky-500 is 2.71:1). */
   --info: #0097e3;
   --info-subtle: #f0f9ff;
   --info-subtle-foreground: #0069a8;

@@ -63,7 +63,7 @@ test.describe('the billing entries of the navigation', () => {
     // The queue of the accounting system is a view of the invoices, not an entry.
     await expect(nav.entry('Handoff')).toHaveCount(0);
     await nav.open();
-    await nav.expectEntries(['Licenses', 'Entitlements']);
+    await nav.expectEntries(['Licenses', 'Entitlements', 'Features']);
     await expect(nav.entry('Add-ons')).toBeVisible();
     await expect(nav.entry('Vouchers')).toBeVisible();
   });
@@ -77,12 +77,17 @@ test.describe('the billing entries of the navigation', () => {
     await nav.gotoShell();
     await nav.open();
 
-    await nav.expectEntries(['Invoices', 'Licenses', 'Entitlements']);
+    await nav.expectEntries([
+      'Invoices',
+      'Licenses',
+      'Entitlements',
+      'Features',
+    ]);
     await expect(nav.entry('Add-ons')).toBeVisible();
     await expect(nav.entry('Vouchers')).toBeVisible();
   });
 
-  test('list every entry when every part is shipped, the add-ons and the vouchers after the licenses and the entitlements', async ({
+  test('list every entry when every part is shipped, the add-ons and the vouchers after the licenses, the entitlements and the Features', async ({
     page,
   }) => {
     const nav = new BillingNavDriver(page);
@@ -96,6 +101,14 @@ test.describe('the billing entries of the navigation', () => {
       'Invoices',
       'Licenses',
       'Entitlements',
+      'Features',
+      'Add-ons',
+      'Vouchers',
+    ]);
+    expect(await nav.catalogEntries()).toEqual([
+      'Licenses',
+      'Entitlements',
+      'Features',
       'Add-ons',
       'Vouchers',
     ]);
@@ -106,6 +119,10 @@ test.describe('the billing entries of the navigation', () => {
     await expect(nav.entry('Entitlements')).toHaveAttribute(
       'href',
       '/catalog/entitlements',
+    );
+    await expect(nav.entry('Features')).toHaveAttribute(
+      'href',
+      '/catalog/features',
     );
     await expect(nav.entry('Add-ons')).toHaveAttribute(
       'href',

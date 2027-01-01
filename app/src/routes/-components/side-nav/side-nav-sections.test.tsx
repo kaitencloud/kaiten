@@ -216,7 +216,11 @@ describe('useResolvedBillingRoutes', () => {
 });
 
 describe('useResolvedCatalogItems', () => {
-  const core = ['/catalog/licenses', '/catalog/entitlements'];
+  const core = [
+    '/catalog/licenses',
+    '/catalog/entitlements',
+    '/catalog/features',
+  ];
 
   it('keeps catalogue reads listed when independent feature grants are lost', () => {
     expect(catalogPathsWith(billingCapabilitiesProfiles.stack())).toEqual([...core, '/catalog/addons', '/catalog/vouchers']);
@@ -288,7 +292,7 @@ describe('useResolvedCatalogItems', () => {
   });
 
   it.each(['DEPLOYMENT_DISABLED', 'NOT_ENTITLED'] as const)(
-    'keeps the licenses and the entitlements where billing is off: %s',
+    'keeps the licenses, the entitlements and the Features where billing is off: %s',
     (reason) => {
       expect(
         catalogPathsWith(billingCapabilitiesProfiles.disabled(reason)),
@@ -298,6 +302,33 @@ describe('useResolvedCatalogItems', () => {
 
   it('keeps them while the capabilities load, and when they cannot be read', () => {
     expect(catalogPathsWith(undefined)).toEqual(core);
+  });
+
+  describe('the Features', () => {
+    it('come third, after the licenses and the entitlements and before the add-ons', () => {
+      expect(
+        catalogPathsWith(billingCapabilitiesProfiles.full()).slice(0, 4),
+      ).toEqual([
+        '/catalog/licenses',
+        '/catalog/entitlements',
+        '/catalog/features',
+        '/catalog/addons',
+      ]);
+    });
+
+    it.each<[string, GrantedScopes | 'unread']>([
+      ['a session whose scopes name none of them', ['read:customers']],
+      ['a session that holds read:features', ['read:features']],
+      ['a token that says nothing of its scopes', null],
+      ['scopes still being read', 'unread'],
+    ])('are listed for %s, as the licenses and the entitlements are', (_, scopes) => {
+      expect(
+        catalogPathsWith(
+          billingCapabilitiesProfiles.disabled('DEPLOYMENT_DISABLED'),
+          scopes,
+        ),
+      ).toContain('/catalog/features');
+    });
   });
 });
 

@@ -251,14 +251,20 @@ export const BillingOn: Story = {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     await userEvent.click(catalog);
-    for (const name of ['Licenses', 'Entitlements', 'Add-ons', 'Vouchers']) {
+    for (const name of [
+      'Licenses',
+      'Entitlements',
+      'Features',
+      'Add-ons',
+      'Vouchers',
+    ]) {
       await expect(canvas.getByRole('link', { name })).toBeVisible();
     }
   },
 };
 
 // A page of the catalog, billing off: the section is open on its own with the
-// licenses and the entitlements, which exist on every deployment.
+// licenses, the entitlements and the Features, which exist on every deployment.
 export const CatalogActive: Story = {
   render: () => (
     <SideNavWithContent
@@ -275,6 +281,7 @@ export const CatalogActive: Story = {
     await expect(
       canvas.getByRole('link', { name: 'Entitlements' }),
     ).toBeVisible();
+    await expect(canvas.getByRole('link', { name: 'Features' })).toBeVisible();
     await expect(canvas.queryByRole('link', { name: 'Add-ons' })).toBeNull();
     await expect(canvas.queryByRole('link', { name: 'Vouchers' })).toBeNull();
   },
@@ -282,7 +289,7 @@ export const CatalogActive: Story = {
 
 // Every part shipped, on a page of the catalog: the invoices stay an entry of the
 // navigation, and the catalog is open on its own with the add-ons and the vouchers
-// after the licenses and the entitlements.
+// after the licenses, the entitlements and the Features.
 export const BillingEveryPart: Story = {
   render: () => (
     <SideNavWithContent
@@ -297,7 +304,13 @@ export const BillingEveryPart: Story = {
     await expect(
       await canvas.findByRole('link', { name: 'Invoices' }),
     ).toBeVisible();
-    for (const name of ['Licenses', 'Entitlements', 'Add-ons', 'Vouchers']) {
+    for (const name of [
+      'Licenses',
+      'Entitlements',
+      'Features',
+      'Add-ons',
+      'Vouchers',
+    ]) {
       await expect(canvas.getByRole('link', { name })).toBeVisible();
     }
   },

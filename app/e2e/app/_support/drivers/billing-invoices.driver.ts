@@ -1,5 +1,6 @@
 import { expect, type Download, type Locator } from '@playwright/test';
 import { FilterToolbarDriver } from './filter-toolbar.driver';
+import { showRowsPerPage } from './rows-per-page.driver';
 
 /**
  * The invoices of the organization: the list with its search and filters, its
@@ -72,11 +73,8 @@ export class BillingInvoicesDriver extends FilterToolbarDriver {
    * Shows more rows of the table at a time than the ten it opens with: the pager
    * is under the table once there are more rows than a page holds.
    */
-  async showRowsPerPage(size: 20 | 30 | 50, label = 'Rows per page') {
-    await this.page.getByRole('combobox', { name: label }).click();
-    await this.page
-      .getByRole('option', { exact: true, name: String(size) })
-      .click();
+  async showRowsPerPage(size: 20 | 30 | 50, label?: string) {
+    await showRowsPerPage(this.page, size, label);
   }
 
   /**

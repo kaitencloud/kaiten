@@ -1,10 +1,10 @@
 # Kaiten console
 
 The web console of Kaiten: a React single-page application to manage customers,
-instances, entitlements, licenses, feature flags, releases, components, deployment
-zones, connectors, webhooks, service accounts and the audit trail. Features live
-in `src/features/<name>/`, and each has a README of its own. The interface is
-available in English and French.
+instances, entitlements, Features, licenses, feature flags, releases, components,
+deployment zones, connectors, webhooks, service accounts and the audit trail. Each
+feature module lives in `src/features/<name>/` and has a README of its own. The
+interface is available in English and French.
 
 ## Quick start
 

@@ -2,9 +2,10 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
  * The billing entries of the side nav: the Invoices entry, which stands on its own
- * where billing is on, and the Catalog section, which holds the licenses and the
- * entitlements on every deployment and the add-ons and the vouchers where the release
- * ships them, and the explanation a billing route shows where billing is not there. The
+ * where billing is on, and the Catalog section, which holds the licenses, the
+ * entitlements and the Features on every deployment and the add-ons and the vouchers
+ * where the release ships them, and the explanation a billing route shows where billing
+ * is not there. The
  * section opens by itself on a page of it; anywhere else it is a closed toggle, which
  * `open` clicks.
  */
@@ -55,6 +56,13 @@ export class BillingNavDriver {
     }
   }
 
+  /** The entries of the Catalog section, in the order the navigation lists them. */
+  async catalogEntries(): Promise<string[]> {
+    const links = this.content.locator('a[href^="/catalog/"]');
+
+    return (await links.allTextContents()).map((text) => text.trim());
+  }
+
   async expectEntries(labels: string[]) {
     for (const label of labels) {
       await expect(this.entry(label)).toBeVisible();
@@ -62,12 +70,12 @@ export class BillingNavDriver {
   }
 
   /**
-   * Where billing is not there: the catalog keeps the licenses and the entitlements,
-   * and holds no add-ons or vouchers; there are no invoices either.
+   * Where billing is not there: the catalog keeps the licenses, the entitlements and the
+   * Features, and holds no add-ons or vouchers; there are no invoices either.
    */
   async expectNoBillingEntries() {
     await this.open();
-    await this.expectEntries(['Licenses', 'Entitlements']);
+    await this.expectEntries(['Licenses', 'Entitlements', 'Features']);
     for (const label of ['Invoices', 'Add-ons', 'Vouchers']) {
       await expect(this.entry(label)).toHaveCount(0);
     }

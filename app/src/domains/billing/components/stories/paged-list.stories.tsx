@@ -60,10 +60,11 @@ export const FootReadingTheNextPage: Story = {
       query={{ ...idle, hasNextPage: true, isFetchingNextPage: true }}
     />
   ),
+  // It reads as disabled without being so for the browser, which would send the focus away.
   play: async ({ canvasElement }) => {
     await expect(
       await within(canvasElement).findByRole('button', { name: 'Load more' }),
-    ).toBeDisabled();
+    ).toHaveAttribute('aria-disabled', 'true');
   },
 };
 

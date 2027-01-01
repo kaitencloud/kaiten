@@ -12,6 +12,7 @@ import {
   type ListDeploymentZonesResponse,
   type ListEntitlementGroupsResponse,
   type ListEntitlementsResponse,
+  type ListFeaturesResponse,
   type ListHandoffData,
   type ListHandoffResponse,
   type ListInstanceInvoicesResponse,
@@ -24,6 +25,7 @@ import {
   listDeploymentZones,
   listEntitlementGroups,
   listEntitlements,
+  listFeatures,
   listHandoff,
   listInstanceInvoices,
   listInvoices,
@@ -40,6 +42,7 @@ import {
   listDeploymentZonesOptions,
   listEntitlementGroupsOptions,
   listEntitlementsOptions,
+  listFeaturesOptions,
   listHandoffOptions,
   listInstanceInvoicesOptions,
   listInvoicesOptions,
@@ -166,6 +169,19 @@ export const allFeatureFlagsOptions = () => ({
     items: await fetchAllPages(
       async (cursor) =>
         (await getFeatureFlags(pageRequest(cursor, signal))).data,
+      signal,
+    ),
+  }),
+});
+
+// The stage and tag filters of the list are not used: the screens read every Feature
+// and narrow the rows themselves, as they do for every catalogue list.
+export const allFeaturesOptions = () => ({
+  ...listFeaturesOptions(),
+  queryFn: async ({ signal }: QueryContext): Promise<ListFeaturesResponse> => ({
+    hasMore: false,
+    items: await fetchAllPages(
+      async (cursor) => (await listFeatures(pageRequest(cursor, signal))).data,
       signal,
     ),
   }),

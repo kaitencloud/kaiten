@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { startInLanguage } from '../app/_support/language';
 
 test('dev:mock boots its own world and reads it after reload without a stack', async ({
   page,
@@ -409,6 +410,80 @@ test('dev:mock answers the prices of the licenses in one document, for the list 
   expect(prices).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('dev:mock answers every request of the Features: the list, a Feature and its timeline', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.text().includes('[MSW] Unhandled API request:'))
+      errors.push(message.text());
+  });
+
+  // The list reads every Feature of the world, and the Features entry leads to it.
+  await page.goto('/catalog/features');
+  await expect(
+    page.getByRole('heading', { name: 'Features', level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByText('Showing 1-10 of 12 records')).toBeVisible();
+  await expect(
+    page.getByText('Homepage redesign', { exact: true }),
+  ).toBeVisible();
+  // A Feature, whose timeline names the Release a change of stage came with.
+  await page.goto('/catalog/features/notification-hub');
+  await expect(
+    page.getByRole('heading', { name: 'Notification hub', level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Timeline' })).toBeVisible();
+  await expect(
+    page.getByRole('list', { name: 'Timeline' }).getByRole('listitem'),
+  ).toHaveCount(4);
+  await expect(page.getByRole('link', { name: 'v1.4.0' })).toHaveAttribute(
+    'href',
+    '/releases/release-1-4-0',
+  );
+  // One whose target was postponed twice.
+  await page.goto('/catalog/features/homepage-redesign');
+  await expect(
+    page
+      .getByRole('list', { name: 'Timeline' })
+      .getByText('Target postponed', { exact: true }),
+  ).toHaveCount(2);
+
+  expect(errors).toEqual([]);
+});
+
+// The audit trail of the world records the creation of one Feature and the move of another, each
+// as the history of that Feature tells it, who made it included.
+for (const [language, created, stageChanged] of [
+  ['en', 'Feature created', 'Feature stage changed'],
+  ['fr', 'Fonctionnalité créée', 'Étape de la fonctionnalité modifiée'],
+] as const) {
+  test(`dev:mock draws the creation of a Feature and the move of another in its audit trail, in ${language === 'en' ? 'English' : 'French'}`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => {
+      if (message.text().includes('[MSW] Unhandled API request:'))
+        errors.push(message.text());
+    });
+    await startInLanguage(page, language);
+
+    await page.goto('/audit-trail');
+
+    await expect(
+      page.getByRole('button', { name: new RegExp(created) }),
+    ).toContainText('Ada Lovelace');
+    await expect(
+      page.getByRole('button', { name: new RegExp(stageChanged) }),
+    ).toContainText('Alan Turing');
+    expect(errors).toEqual([]);
+  });
+}
 
 test('dev:mock serves the settings of a family and an entitlement on the billing date', async ({
   page,

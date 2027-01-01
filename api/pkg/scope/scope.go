@@ -90,6 +90,14 @@ const (
 	// write:customer_sessions must be granted to that token; add it to the
 	// identity provider's JWT template too for the console to revoke one.
 	CustomerSessions Module = "customer_sessions"
+	// Features gates the feature catalogue: the capabilities of a vendor's
+	// product, their stage, their target, their tags and their history. Not
+	// FeatureFlags: a Feature is what a flag may gate, not the flag.
+	//
+	// DEPLOYMENT NOTE: like Billing, read:features and write:features have to
+	// be added to the identity provider's JWT template for the console to
+	// offer the Features actions.
+	Features Module = "features"
 )
 
 // allModules is the single source of truth for valid modules
@@ -118,6 +126,7 @@ var allModules = []Module{
 	VoucherRedemptions,
 	PublishableKeys,
 	CustomerSessions,
+	Features,
 }
 
 // Error codes a scope refusal answers with. They live here, next to the scopes

@@ -33,9 +33,9 @@ Paths below are relative to `app/src/functionals/table/`.
 | --- | --- | --- |
 | `createActionsColumn(render)` | The right-aligned "Actions" column, not sortable. | `components/actions/table-actions-column.tsx` |
 | `TableActions` | Lays out the buttons of a row and stops click propagation. | `components/actions/table-actions.tsx` |
-| `TableActionButton` | A ghost icon button with a tooltip, which is also its accessible label. | `components/actions/table-action-button.tsx` |
+| `TableActionButton` | A ghost icon button with a tooltip, which is also its accessible label unless it has an `aria-label`, and is then its accessible description. | `components/actions/table-action-button.tsx` |
 | `TableDeleteDialog` | A delete button that asks for a confirmation. | `components/actions/table-delete-dialog.tsx` |
-| `TableForbiddenDeleteButton` | A disabled delete button whose tooltip says why. | `components/actions/table-forbidden-delete-button.tsx` |
+| `TableForbiddenDeleteButton` | A disabled delete button whose tooltip says why, and which a `label` can name: the reason is then its accessible description. | `components/actions/table-forbidden-delete-button.tsx` |
 
 ## Dialogs opened from a cell
 

@@ -1,5 +1,6 @@
 import { expect, test } from '../_support/app-test';
 import {
+  expectAccessibleInBothThemes,
   expectDialogAccessible,
   expectNoAccessibilityViolations,
   settle,
@@ -22,16 +23,6 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date(BILLED_NOW));
   await installVouchersWorld(page);
 });
-
-async function expectAccessibleInBothThemes(
-  page: import('@playwright/test').Page,
-) {
-  await settle(page);
-  await expectNoAccessibilityViolations(page);
-
-  await useLightTheme(page);
-  await expectNoAccessibilityViolations(page);
-}
 
 test.describe('accessibility of the list of vouchers', () => {
   test('has no WCAG A/AA violations in either theme', async ({ page }) => {

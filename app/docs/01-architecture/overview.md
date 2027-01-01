@@ -32,7 +32,7 @@ The layer table, the placement rules and the enforced import rules are in [AI_CO
 
 ### A feature
 
-A feature is a self-contained module under `src/features/<name>/`. It owns its screens, its mutation hooks, its UI state and its form schemas, and its `index.ts` is the route-level API: routes import from `@/features/<name>`, and nothing else does.
+A feature is a self-contained module under `src/features/<name>/`. It owns its screens, its mutation hooks, its UI state and its form schemas, and its `index.ts` is the route-level API: routes import from `@/features/<name>`, and nothing else does. The word has a second sense in the product: a [Feature](../glossary.md#feature), with a capital letter, is a record of what the product promises, shown by the module `features/feature-catalog`, and is neither a feature flag nor an entitlement.
 
 ```txt
 features/<name>/
