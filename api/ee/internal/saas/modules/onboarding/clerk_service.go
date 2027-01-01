@@ -190,10 +190,12 @@ func (s *clerkService) ensureOrganization(
 //
 // Already-a-member and already-invited read as success, which is what makes a
 // redelivery converge rather than fail forever on the second attempt.
+//
+// A demo organization a customer asked for names a second address, the person
+// who did (demoRequesterMetadataKey), who gets the same access: see ensureAccess.
 func (s *clerkService) ensureOwnerAdmin(ctx context.Context, inst instance, orgID string, zone sdk.DeploymentZone) error {
-	email, _ := inst.Metadata[ownerMetadataKey].(string)
-	email = strings.TrimSpace(email)
-	if email == "" {
+	owner, requester := metadataEmail(inst, ownerMetadataKey), metadataEmail(inst, demoRequesterMetadataKey)
+	if owner == "" && requester == "" {
 		slog.InfoContext(ctx, "instance names no owner, nobody to make an administrator",
 			"instanceId", inst.ID, "clerkOrgId", orgID)
 
@@ -205,11 +207,42 @@ func (s *clerkService) ensureOwnerAdmin(ctx context.Context, inst instance, orgI
 		return err
 	}
 
-	return ensureOwnerAccess(ctx,
+	return ensureAccess(ctx,
 		clerkuser.NewClient(cfg),
 		clerkorganizationmembership.NewClient(cfg),
 		clerkorganizationinvitation.NewClient(cfg),
-		orgID, email, ownerInviteOnly(inst))
+		orgID, owner, requester, ownerInviteOnly(inst))
+}
+
+func metadataEmail(inst instance, key string) string {
+	email, _ := inst.Metadata[key].(string)
+
+	return strings.TrimSpace(email)
+}
+
+// ensureAccess gives access to the two addresses an instance can name, either of
+// which may be "". The person who asked for a demo organization was signed in
+// with theirs, so they are never made to prove it by an invitation, even when
+// they are an owner nobody had verified. One address that cannot be given access
+// does not keep the other out; either fails the delivery, and a redelivery finds
+// the one that worked already there.
+func ensureAccess(
+	ctx context.Context,
+	users userClient,
+	memberships membershipClient,
+	invitations invitationClient,
+	orgID, owner, requester string,
+	ownerInviteOnly bool,
+) error {
+	var errs []error
+	if requester != "" {
+		errs = append(errs, ensureOwnerAdmin(ctx, users, memberships, invitations, orgID, requester))
+	}
+	if owner != "" && !strings.EqualFold(owner, requester) {
+		errs = append(errs, ensureOwnerAccess(ctx, users, memberships, invitations, orgID, owner, ownerInviteOnly))
+	}
+
+	return errors.Join(errs...)
 }
 
 // ensureOwnerAccess gives the owner its way in. An owner nobody verified --
@@ -656,7 +689,7 @@ func hasClerkErrorCode(err error, codes ...string) bool {
 // Absent or non-boolean metadata reads as "not a sandbox" -- the direction
 // that leaves the demo-sandbox gate closed.
 func isSandbox(inst instance) bool {
-	sandbox, _ := inst.Metadata["demo"].(bool)
+	sandbox, _ := inst.Metadata[demoMetadataKey].(bool)
 	return sandbox
 }
 

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/database/saasdb"
@@ -123,6 +124,8 @@ type CorePorts struct {
 	Onboarding   func(string) onboarding.CorePort
 	ClerkDeletes func(string) clerkcommon.Deleter
 	ControlPlane ControlPlane
+	// EntitlementsChanged drops what Core keeps of an organization's plan.
+	EntitlementsChanged func(uuid.UUID)
 }
 
 // NewUnified builds the same SaaS application without a broker callback. Core
@@ -141,7 +144,7 @@ func NewUnified(ctx context.Context, profile string, authorization auth.Middlewa
 	if cfg.Demo.Enabled && ports.Demo == nil {
 		return nil, errors.New("unified SaaS demo requires in-process Core operations")
 	}
-	deps := server.Dependencies{UnifiedCDC: true, Auth: authorization, DemoCore: ports.Demo}
+	deps := server.Dependencies{UnifiedCDC: true, Auth: authorization, DemoCore: ports.Demo, EntitlementsChanged: ports.EntitlementsChanged}
 	if cfg.Onboarding.Enabled {
 		if ports.Onboarding != nil {
 			deps.OnboardingCore = ports.Onboarding(cfg.Kaiten.OnboardingKbKTokenFile)

@@ -12,6 +12,11 @@ type Principal struct {
 	ExternalOrganizationID string   `json:"external_organization_id"`
 	Subject                string   `json:"subject"`
 	Scopes                 []string `json:"scopes,omitempty"`
+
+	// Email is the address the identity provider signed the person's session
+	// for. It is empty for a machine credential, and where the caller was
+	// resolved over HTTP, whose answer does not carry it.
+	Email string `json:"-"`
 }
 
 // HasScope uses Core's scope semantics on the request's resolved grants.

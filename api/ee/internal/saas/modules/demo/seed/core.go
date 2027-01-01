@@ -2,6 +2,7 @@ package seed
 
 import (
 	"context"
+
 	sdk "github.com/kaitencloud/sdk-go"
 )
 
@@ -65,6 +66,10 @@ type Core struct {
 	CreateFeatureFlag           func(context.Context, Flag) error
 	UpdateFeatureFlag           func(context.Context, string, Flag) error
 	DeleteFeatureFlag           func(context.Context, string) error
+
+	// ListExisting lists all that the organization holds of one kind, archived
+	// and retired included, each by the reference Entities records.
+	ListExisting func(context.Context, EntityKind) ([]string, error)
 
 	// UpdateLicenseEntitlementNotes writes the License matrix's notes on one
 	// version. No SDK maps it (the matrix is the console's), so the SDK-backed

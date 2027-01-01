@@ -1,4 +1,5 @@
 import type { ConsoleEdition } from '@/lib/edition';
+import { DemoActivationCard } from './features/demo-activation';
 import { StripeAppConnect, StripeAppReconnect } from './features/stripe-app';
 
 /**
@@ -7,6 +8,7 @@ import { StripeAppConnect, StripeAppReconnect } from './features/stripe-app';
  * as the Cloud edition.
  */
 export const edition = {
+  settings: { OrganizationCards: DemoActivationCard },
   stripeConnector: {
     Connect: StripeAppConnect,
     Reconnect: StripeAppReconnect,

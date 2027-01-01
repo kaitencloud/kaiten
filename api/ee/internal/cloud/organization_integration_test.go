@@ -32,6 +32,7 @@ import (
 	"github.com/kaitencloud/kaiten/api/internal/modules/customers/createcustomer"
 	flagschema "github.com/kaitencloud/kaiten/api/internal/modules/featureflags/schema"
 	"github.com/kaitencloud/kaiten/api/internal/modules/instances/createinstance"
+	"github.com/kaitencloud/kaiten/api/internal/modules/instances/updateinstance"
 	"github.com/kaitencloud/kaiten/api/internal/platform/auth"
 	"github.com/kaitencloud/kaiten/api/internal/platform/caller"
 	"github.com/kaitencloud/kaiten/api/internal/platform/currentuser"
@@ -115,6 +116,9 @@ func TestLocalCoreOrganizationAuthorization(t *testing.T) {
 	require.Equal(t, customer.ID, got.ID)
 	_, err = app.Customers().Create(ctx, machine, &createcustomer.Command{Name: "Must not be created"})
 	require.Equal(t, http.StatusForbidden, apierrors.GetHTTPStatus(err))
+	robot, err := (&organizationPort{credentials: authPort}).saasAuthorization(ctx, token.Value)
+	require.NoError(t, err)
+	require.Empty(t, robot.Email, "a service account is no person to give access to")
 	require.NoError(t, app.ServiceAccounts().DeleteToken(ctx, tenantA, account.Slug, token.Slug))
 	_, _, err = resolveOrganization(ctx, authPort, token.Value)
 	require.Error(t, err)
@@ -122,6 +126,9 @@ func TestLocalCoreOrganizationAuthorization(t *testing.T) {
 	// Run the actual EE demo routines against the same database, still with no
 	// HTTP listeners or Core URL, and check attribution to the minted identity.
 	orgPort := organizationPort{credentials: authPort}
+	person, err := orgPort.saasAuthorization(ctx, tenantABearer)
+	require.NoError(t, err)
+	require.Equal(t, "fixture@example.test", person.Email)
 	demoCore := demoadapter.New(func() *kaiten.Kaiten { return app }, orgPort.caller)
 	demoCtx := saasprincipal.ContextWithPrincipal(ctx, &saasprincipal.Principal{
 		Token: tenantABearer, ExternalOrganizationID: "org_direct_core_a",
@@ -229,6 +236,38 @@ func TestLocalCoreOrganizationAuthorization(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, after.Value.Number.Value+deliveries, spent.Value.Number.Value)
 		})
+
+		// What a fleet's demo licence rests on: moving an instance back and
+		// forth hands out no fresh quota.
+		t.Run("a change of licence keeps the counters", func(t *testing.T) {
+			held, err := app.Instances().Get(ctx, tenantA, instance)
+			require.NoError(t, err)
+			starter, err := app.Licenses().Get(ctx, tenantA, "starter")
+			require.NoError(t, err)
+			spent, err := app.Instances().GetEntitlementUsage(ctx, tenantA, instance, entitlement)
+			require.NoError(t, err)
+			move := func(license uuid.UUID) *float64 {
+				t.Helper()
+				_, err := app.Instances().Update(ctx, tenantA, instance, &updateinstance.Command{
+					Name: held.Name, Description: held.Description, CustomerID: held.CustomerID, LicenseID: license,
+					DeploymentZoneID: held.DeploymentZoneID, Metadata: held.Metadata,
+					StartLicenseDate: held.StartLicenseDate, EndLicenseDate: held.EndLicenseDate,
+				})
+				require.NoError(t, err)
+				now, err := app.Instances().GetEntitlementUsage(ctx, tenantA, instance, entitlement)
+				require.NoError(t, err)
+				require.Equal(t, spent.Value.Number.Value, now.Value.Number.Value)
+				require.NotNil(t, now.Limit)
+				return &now.Limit.Number.Value
+			}
+			smaller := move(starter.ID)
+			require.Less(t, *smaller, *limit)
+			// Nor can a counter above the smaller limit come down there.
+			require.Greater(t, spent.Value.Number.Value-1, *smaller)
+			_, err = port.ReportUsage(ctx, credential.Value, instance, entitlement, -1, key+":decrement")
+			require.ErrorIs(t, err, sdk.ErrThresholdExceeded)
+			require.Equal(t, *limit, *move(held.LicenseID))
+		})
 	})
 	t.Run("onboarding uses the mounted organization credential", func(t *testing.T) {
 		tokenFile := filepath.Join(t.TempDir(), "credential")
@@ -333,6 +372,33 @@ func TestLocalCoreOrganizationAuthorization(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, apierrors.GetHTTPStatus(err))
 	_, err = app.Customers().Get(ctx, tenantA, customer.Slug)
 	require.NoError(t, err, "reset must leave other data untouched")
+
+	// A seed cut short, then seeded over, against Core's own answers for what
+	// is there and what is not.
+	var kept seed.Entities
+	keep := func(_ context.Context, latest seed.Entities) error { kept = latest; return nil }
+	cut := demoCore
+	cut.CreateInstance = func(context.Context, sdk.InstanceInput) error { return errors.New("the process stopped") }
+	_, err = seed.Reseed(demoCtx, cut, seed.Entities{}, keep)
+	require.ErrorContains(t, err, "the process stopped")
+	require.NotEmpty(t, kept.CustomerSlugs)
+	entities, err = seed.Reseed(demoCtx, demoCore, kept, keep)
+	require.NoError(t, err)
+	require.Equal(t, entities.InstanceSlugs, kept.InstanceSlugs)
+
+	// Everything recorded is in Core's lists, the archived license version
+	// included, and one deletion is enough to tell.
+	missing, err := seed.AnyMissing(demoCtx, demoCore, entities)
+	require.NoError(t, err)
+	require.False(t, missing)
+	require.NoError(t, app.FeatureFlags().Delete(ctx, tenantA, entities.FeatureFlagSlugs[0]))
+	missing, err = seed.AnyMissing(demoCtx, demoCore, entities)
+	require.NoError(t, err)
+	require.True(t, missing)
+
+	require.NoError(t, seed.Reset(demoCtx, demoCore, kept))
+	_, err = app.Customers().Get(ctx, tenantA, customer.Slug)
+	require.NoError(t, err, "nor does recovering a seed touch other data")
 }
 
 type meteredTestConsumer struct {

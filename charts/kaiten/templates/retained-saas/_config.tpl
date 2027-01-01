@@ -38,6 +38,15 @@ server:
   listen_port: {{ .Values.service.port }}
 demo:
   enabled: {{ .Values.demo.enabled }}
+{{- with .Values.demo.baseLicenseId }}
+  base_license_id: {{ . | quote }}
+{{- end }}
+{{- with .Values.demo.licenseId }}
+  license_id: {{ . | quote }}
+{{- end }}
+{{- if .Values.demo.activationEnabled }}
+  activation_enabled: true
+{{- end }}
 plan_billing:
   enabled: {{ .Values.planBilling.enabled }}
 beta_features:

@@ -10,6 +10,8 @@ import (
 
 	"github.com/clerk/clerk-sdk-go/v2"
 	sdk "github.com/kaitencloud/sdk-go"
+
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/kbk"
 )
 
 // # Provisioning from a checkout
@@ -162,17 +164,12 @@ func (p *checkoutProvisioner) provision(ctx context.Context, sessionID string) (
 		return "", fmt.Errorf("read deployment zone %q for new organizations: %w", p.zoneSlug, err)
 	}
 
-	input := instanceInputFrom(inst)
+	input := kbk.InputFrom(inst)
 	input.DeploymentZoneID = zone.Id
-	metadata := map[string]any{}
-	for key, value := range input.Metadata {
-		metadata[key] = value
-	}
-	metadata[ownerMetadataKey] = session.Email
-	metadata[ownerInviteOnlyMetadataKey] = true
-	metadata[checkoutSessionMetadataKey] = session.SessionID
-	metadata[planBillingMetadataKey] = true
-	input.Metadata = metadata
+	input.Metadata[ownerMetadataKey] = session.Email
+	input.Metadata[ownerInviteOnlyMetadataKey] = true
+	input.Metadata[checkoutSessionMetadataKey] = session.SessionID
+	input.Metadata[planBillingMetadataKey] = true
 
 	slug := derefString(inst.Slug)
 	if err := p.core.updateInstance(ctx, slug, input); err != nil {
