@@ -42,6 +42,7 @@ type fakeKaiten struct {
 	bodies   []map[string]any // the JSON body of each call, by index into calls; nil without one
 	lastBody []byte           // the body of the request being served, read before its handler runs
 	fail     map[string]int   // "METHOD path" -> status code to fail that call with
+	lost     map[string]bool  // creations that are made and answered with a 500
 
 	accounts map[string]bool        // service account slugs that exist
 	tokens   map[string][]fakeToken // service account slug -> its tokens, oldest first
@@ -55,6 +56,10 @@ type fakeKaiten struct {
 	// /vouchers/{id} is missing, as before kaiten 26.10.8.
 	capabilities    map[string]any
 	noVoucherDelete bool
+
+	// What the plain create and delete endpoints hold, by path: a slug is
+	// taken once, and what does not exist answers 404 to a delete.
+	plain map[string]bool
 
 	// What a Reset has to get past keeps state: the entitlements and flags a
 	// grant holds, the prices that meter a license's grant, the add-ons'
@@ -123,7 +128,7 @@ type fakeToken struct {
 
 func newFakeKaiten(t *testing.T) *fakeKaiten {
 	return &fakeKaiten{
-		t: t, fail: map[string]int{}, accounts: map[string]bool{}, tokens: map[string][]fakeToken{},
+		t: t, fail: map[string]int{}, lost: map[string]bool{}, plain: map[string]bool{}, accounts: map[string]bool{}, tokens: map[string][]fakeToken{},
 		families: map[string][]fakeLicense{}, entitlements: map[string]bool{}, flags: map[string]bool{},
 		prices: map[string][]fakePrice{}, addons: map[string][]string{}, vouchers: map[string]*fakeVoucher{},
 	}
@@ -228,6 +233,15 @@ func (f *fakeKaiten) server() *httptest.Server {
 			if f.shouldFail(w, call) {
 				return
 			}
+			if f.plain[path+"/"+slug] {
+				f.writeProblem(w, http.StatusConflict, "Create.SlugConflict")
+				return
+			}
+			f.plain[path+"/"+slug] = true
+			if f.lost[call] {
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
 			f.writeJSON(w, http.StatusCreated, map[string]any{"id": "id-" + slug, "slug": slug, "name": slug})
 		})
 	}
@@ -239,6 +253,11 @@ func (f *fakeKaiten) server() *httptest.Server {
 			if f.shouldFail(w, call) {
 				return
 			}
+			if !f.plain[r.URL.Path] {
+				f.writeProblem(w, http.StatusNotFound, "Delete.NotFound")
+				return
+			}
+			delete(f.plain, r.URL.Path)
 			w.WriteHeader(http.StatusNoContent)
 		})
 	}
@@ -303,6 +322,12 @@ func (f *fakeKaiten) server() *httptest.Server {
 		if f.shouldFail(w, call) {
 			return
 		}
+		for _, version := range f.families[family] {
+			if version.Slug == slug {
+				f.writeProblem(w, http.StatusConflict, "CreateLicense.SlugConflict")
+				return
+			}
+		}
 		state := body.LifecycleState
 		if state == "" {
 			state = "PUBLISHED"
@@ -342,13 +367,19 @@ func (f *fakeKaiten) server() *httptest.Server {
 		if f.shouldFail(w, call) {
 			return
 		}
+		found := false
 		for family, versions := range f.families {
 			for i, version := range versions {
 				if version.Slug == slug {
 					f.families[family] = append(versions[:i:i], versions[i+1:]...)
+					found = true
 					break
 				}
 			}
+		}
+		if !found {
+			f.writeProblem(w, http.StatusNotFound, "DeleteLicense.NotFound")
+			return
 		}
 		delete(f.prices, slug)
 		w.WriteHeader(http.StatusNoContent)
@@ -419,7 +450,11 @@ func (f *fakeKaiten) server() *httptest.Server {
 	})
 	mux.HandleFunc("PATCH /license-families/{slug}", func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		f.record(r, "PATCH /license-families/"+slug)
+		call := "PATCH /license-families/" + slug
+		f.record(r, call)
+		if f.shouldFail(w, call) {
+			return
+		}
 		f.writeJSON(w, http.StatusOK, map[string]any{"slug": slug})
 	})
 
@@ -578,7 +613,11 @@ func (f *fakeKaiten) server() *httptest.Server {
 	})
 	mux.HandleFunc("POST /addons/{slug}/entitlements", func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		f.record(r, "POST /addons/"+slug+"/entitlements")
+		call := "POST /addons/" + slug + "/entitlements"
+		f.record(r, call)
+		if f.shouldFail(w, call) {
+			return
+		}
 		var body struct {
 			EntitlementSlug string `json:"entitlementSlug"`
 		}

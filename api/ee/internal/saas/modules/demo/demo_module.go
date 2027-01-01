@@ -3,7 +3,8 @@
 // (or reseed) its demo data.
 //
 // Every domain write goes through Core: a reset authenticated as the caller, a seed
-// as the Ops Team service account the caller creates first — this module
+// (and the removal of what an unfinished one left) as the Ops Team service
+// account the caller creates first — this module
 // owns no domain data of its own beyond run-tracking state (internal/
 // infrastructure/rundb). kaiten remains the source of truth for customers,
 // licenses, instances, and entitlements.
@@ -15,8 +16,8 @@ import (
 	"github.com/gofiber/fiber/v3"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/background"
-	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/flagcheck"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/rundb"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/demorun"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/getdemostatus"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/resetdemo"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/seed"
@@ -34,7 +35,7 @@ type UseCases struct {
 }
 
 // NewUseCases wires the shared demo workflows to their Core operations.
-func NewUseCases(core seed.Core, flags *flagcheck.Checker, runs *rundb.Store) *UseCases {
+func NewUseCases(core seed.Core, flags demorun.Flags, runs *rundb.Store) *UseCases {
 	tracker := background.NewTracker()
 	return &UseCases{
 		GetDemoStatus: getdemostatus.NewUseCase(flags, runs),
@@ -56,7 +57,7 @@ func (uc *UseCases) RegisterAPI(router fiber.Router) {
 // to finish, or for ctx to be done, whichever comes first. The server
 // calls this during its own shutdown so a crash or forced restart isn't
 // the only way these background runs ever stop — see seeddemo/resetdemo's
-// handler comments and rundb.DefaultLeaseTTL for the rest of this fix.
+// handler comments and rundb.DefaultLeaseTTL for one that is cut short.
 func (uc *UseCases) Shutdown(ctx context.Context) error {
 	return uc.tracker.Wait(ctx)
 }

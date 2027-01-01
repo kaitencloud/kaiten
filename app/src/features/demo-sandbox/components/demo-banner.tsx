@@ -4,10 +4,11 @@ import { ArrowRight, FlaskConical, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useDemoStatus } from '../hooks/use-demo-status';
 import { useSeedDemoData } from '../hooks/use-seed-demo';
+import { demoStateOf } from '../utils/demo-state';
 
 // Global, self-hiding warning strip for demo/sandbox organizations. Offers to
-// seed demo data the first time, then points to Settings for reseeding once
-// the sandbox already has data.
+// seed demo data the first time, then points to Settings, where the sandbox's
+// data is reset, and where a run that did not finish is explained and repaired.
 export function DemoBanner() {
   const { t } = useTranslation();
   const { data } = useDemoStatus();
@@ -17,7 +18,11 @@ export function DemoBanner() {
     return null;
   }
 
-  const isSeeding = data.seeding || seedDemoData.isPending;
+  const { running, failure } = demoStateOf(
+    data,
+    seedDemoData.isPending ? 'seed' : undefined,
+  );
+  const inSettings = data.seeded || failure !== undefined;
 
   return (
     <div className="px-4 sm:px-6">
@@ -34,22 +39,27 @@ export function DemoBanner() {
           </span>
         </div>
 
-        {isSeeding && (
+        {running && (
           <span className="flex items-center gap-2">
             <LoaderCircle className="size-4 animate-spin" />
-            {t('Features.DemoSandbox.Banner.seedingProgress')}
+            {running === 'reset'
+              ? t('Features.DemoSandbox.Banner.resettingProgress')
+              : t('Features.DemoSandbox.Banner.seedingProgress')}
           </span>
         )}
-        {!isSeeding && !data.seeded && (
-          <Button
-            size="sm"
-            onClick={() => seedDemoData.mutate()}
-            disabled={seedDemoData.isPending}
-          >
+        {failure && (
+          <span className="font-medium">
+            {failure.operation === 'reset'
+              ? t('Features.DemoSandbox.Banner.resetFailed')
+              : t('Features.DemoSandbox.Banner.seedFailed')}
+          </span>
+        )}
+        {!running && !inSettings && (
+          <Button size="sm" onClick={() => seedDemoData.mutate()}>
             {t('Features.DemoSandbox.Banner.seedButton')}
           </Button>
         )}
-        {!isSeeding && data.seeded && (
+        {!running && inSettings && (
           <Button
             variant="link"
             size="sm"

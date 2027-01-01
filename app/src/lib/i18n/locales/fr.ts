@@ -8309,11 +8309,19 @@ export default {
           'Cette organisation est un bac à sable de démonstration en libre-service. Les données peuvent être réinitialisées à tout moment.',
         seedButton: 'Générer les données de démonstration',
         resetButton: 'Réinitialiser les données de démonstration',
+        seedAgainButton: 'Relancer la génération',
         seedingProgress: 'Génération des données de démonstration…',
+        resettingProgress: 'Suppression des données de démonstration…',
+        Failure: {
+          seed: 'La dernière génération ne s’est pas terminée.',
+          reset: 'La dernière réinitialisation ne s’est pas terminée.',
+          recovery:
+            'Réinitialiser supprime les données de démonstration présentes. Relancer la génération les supprime d’abord, puis crée le jeu de données complet.',
+        },
         ResetDialog: {
           title: 'Réinitialiser les données de démonstration ?',
           description:
-            'Cette action efface toutes les données actuelles de l’organisation et régénère le jeu de données de démonstration.',
+            'Cette action supprime les données de démonstration générées : clients, instances et leur usage, licences, droits, feature flags et releases. Ce que vous avez créé vous-même est conservé, ainsi que les deux comptes de service de la démonstration. Les données ne sont pas régénérées.',
           confirmButton: 'Réinitialiser les données',
         },
       },
@@ -9344,7 +9352,24 @@ export default {
           'Ceci est un environnement de démonstration / bac à sable — les données peuvent être réinitialisées à tout moment.',
         seedButton: 'Générer les données de démonstration',
         seedingProgress: 'Génération des données de démonstration…',
+        resettingProgress: 'Suppression des données de démonstration…',
+        seedFailed:
+          'La dernière génération des données de démonstration ne s’est pas terminée.',
+        resetFailed:
+          'La dernière réinitialisation des données de démonstration ne s’est pas terminée.',
         manageLink: 'Gérer les données de démonstration dans les paramètres',
+      },
+      FailureReasons: {
+        interrupted: 'Elle a été interrompue en cours de route.',
+        session_expired:
+          'La session utilisée a expiré en cours de route. Réessayez.',
+        forbidden: 'Une permission nécessaire lui a été refusée.',
+        limit_reached:
+          'Le plan de l’organisation ne permet pas tout ce dont les données de démonstration ont besoin.',
+        conflict:
+          'Un élément de l’organisation bloque l’opération : il porte déjà un nom utilisé par les données de démonstration, ou en dépend encore.',
+        unavailable: 'Un service n’a pas répondu. Réessayez dans un instant.',
+        unknown: 'Une erreur inattendue l’a arrêtée.',
       },
       Toasts: {
         seedStarted: 'La génération des données de démonstration a démarré.',
@@ -9352,6 +9377,16 @@ export default {
           'La réinitialisation des données de démonstration a démarré.',
         alreadyRunning:
           'Une génération ou réinitialisation des données de démonstration est déjà en cours.',
+        alreadySeeded:
+          'Les données de démonstration sont déjà présentes. Réinitialisez-les avant de les régénérer.',
+        nothingToReset:
+          'Il n’y a pas de données de démonstration à réinitialiser.',
+        seedForbidden:
+          'Vous ne pouvez pas générer les données de démonstration : il faut un accès en écriture à tout ce qu’elles couvrent, jetons de comptes de service compris. Adressez-vous à un administrateur.',
+        resetForbidden:
+          'Vous ne pouvez pas réinitialiser les données de démonstration : il faut un accès en écriture à tout ce qu’elles couvrent. Adressez-vous à un administrateur.',
+        notSandbox:
+          'Cette organisation n’est pas un bac à sable de démonstration.',
       },
     },
   },

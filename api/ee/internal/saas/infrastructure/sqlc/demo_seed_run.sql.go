@@ -7,91 +7,147 @@ package sqlc
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const claimDemoSeedRun = `-- name: ClaimDemoSeedRun :execrows
-INSERT INTO demo_seed_run (external_organization_id, status, started_at, finished_at)
-VALUES ($1, 'running', now(), NULL)
+const claimDemoSeedRun = `-- name: ClaimDemoSeedRun :one
+INSERT INTO demo_seed_run (external_organization_id, status, started_at, finished_at, entities)
+VALUES ($1, 'running', now(), NULL, $2::jsonb)
 ON CONFLICT (external_organization_id) DO UPDATE
-SET status = 'running', started_at = now(), finished_at = NULL
-WHERE demo_seed_run.status != 'running'
-   OR demo_seed_run.started_at < $2
+SET status = 'running', started_at = now(), finished_at = NULL,
+    entities = COALESCE(demo_seed_run.entities, '{}'::jsonb) || excluded.entities
+WHERE (demo_seed_run.status != 'running'
+       OR demo_seed_run.started_at < now() - make_interval(secs => $3::double precision))
+  AND (NOT $4::boolean
+       OR demo_seed_run.entities IS NULL
+       OR demo_seed_run.entities->>'Incomplete' = 'true')
+RETURNING entities
 `
 
 type ClaimDemoSeedRunParams struct {
-	ExternalOrganizationID string             `json:"external_organization_id"`
-	StaleBefore            pgtype.Timestamptz `json:"stale_before"`
+	ExternalOrganizationID string  `json:"external_organization_id"`
+	Claim                  []byte  `json:"claim"`
+	LeaseSeconds           float64 `json:"lease_seconds"`
+	RefuseComplete         bool    `json:"refuse_complete"`
 }
 
-// Atomically starts a new run for external_organization_id, unless one is
-// already 'running' and its started_at is within stale_before (not yet
-// considered abandoned). RowsAffected() == 0 means the caller should treat
-// this as ErrAlreadyRunning.
-func (q *Queries) ClaimDemoSeedRun(ctx context.Context, arg ClaimDemoSeedRunParams) (int64, error) {
-	result, err := q.db.Exec(ctx, claimDemoSeedRun, arg.ExternalOrganizationID, arg.StaleBefore)
+// Atomically starts a new run for external_organization_id and answers what is
+// recorded for it, unless another run holds a live lease or, with
+// refuse_complete, the organization holds a complete dataset. No row means
+// refused. claim carries no list of entities, so the recorded one stays.
+func (q *Queries) ClaimDemoSeedRun(ctx context.Context, arg ClaimDemoSeedRunParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, claimDemoSeedRun,
+		arg.ExternalOrganizationID,
+		arg.Claim,
+		arg.LeaseSeconds,
+		arg.RefuseComplete,
+	)
+	var entities []byte
+	err := row.Scan(&entities)
+	return entities, err
+}
+
+const finishDemoSeedRun = `-- name: FinishDemoSeedRun :execrows
+UPDATE demo_seed_run
+SET status = $1, finished_at = now(), entities = $2::jsonb
+WHERE external_organization_id = $3
+  AND status = 'running' AND entities->'Run'->>'Owner' = $4::text
+`
+
+type FinishDemoSeedRunParams struct {
+	Status                 string `json:"status"`
+	Entities               []byte `json:"entities"`
+	ExternalOrganizationID string `json:"external_organization_id"`
+	Owner                  string `json:"owner"`
+}
+
+func (q *Queries) FinishDemoSeedRun(ctx context.Context, arg FinishDemoSeedRunParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishDemoSeedRun,
+		arg.Status,
+		arg.Entities,
+		arg.ExternalOrganizationID,
+		arg.Owner,
+	)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
 }
 
-const finishDemoSeedRunFailed = `-- name: FinishDemoSeedRunFailed :exec
-UPDATE demo_seed_run
-SET status = 'failed', finished_at = now()
-WHERE external_organization_id = $1
-`
+const getLatestDemoSeedRun = `-- name: GetLatestDemoSeedRun :one
 
-func (q *Queries) FinishDemoSeedRunFailed(ctx context.Context, externalOrganizationID string) error {
-	_, err := q.db.Exec(ctx, finishDemoSeedRunFailed, externalOrganizationID)
-	return err
-}
-
-const finishDemoSeedRunReset = `-- name: FinishDemoSeedRunReset :exec
-UPDATE demo_seed_run
-SET status = 'succeeded', finished_at = now(),
-    entities = NULL
-WHERE external_organization_id = $1
-`
-
-func (q *Queries) FinishDemoSeedRunReset(ctx context.Context, externalOrganizationID string) error {
-	_, err := q.db.Exec(ctx, finishDemoSeedRunReset, externalOrganizationID)
-	return err
-}
-
-const finishDemoSeedRunSeeded = `-- name: FinishDemoSeedRunSeeded :exec
-UPDATE demo_seed_run
-SET status = 'succeeded', finished_at = now(),
-    entities = $1
+SELECT external_organization_id, status, entities,
+       (status = 'running' AND started_at < now() - make_interval(secs => $1::double precision))::boolean AS expired
+FROM demo_seed_run
 WHERE external_organization_id = $2
 `
 
-type FinishDemoSeedRunSeededParams struct {
-	Entities               []byte `json:"entities"`
-	ExternalOrganizationID string `json:"external_organization_id"`
+type GetLatestDemoSeedRunParams struct {
+	LeaseSeconds           float64 `json:"lease_seconds"`
+	ExternalOrganizationID string  `json:"external_organization_id"`
 }
-
-func (q *Queries) FinishDemoSeedRunSeeded(ctx context.Context, arg FinishDemoSeedRunSeededParams) error {
-	_, err := q.db.Exec(ctx, finishDemoSeedRunSeeded, arg.Entities, arg.ExternalOrganizationID)
-	return err
-}
-
-const getLatestDemoSeedRun = `-- name: GetLatestDemoSeedRun :one
-SELECT external_organization_id, status, entities
-FROM demo_seed_run
-WHERE external_organization_id = $1
-`
 
 type GetLatestDemoSeedRunRow struct {
 	ExternalOrganizationID string `json:"external_organization_id"`
 	Status                 string `json:"status"`
 	Entities               []byte `json:"entities"`
+	Expired                bool   `json:"expired"`
 }
 
-func (q *Queries) GetLatestDemoSeedRun(ctx context.Context, externalOrganizationID string) (GetLatestDemoSeedRunRow, error) {
-	row := q.db.QueryRow(ctx, getLatestDemoSeedRun, externalOrganizationID)
+// One row per organization. While status is 'running', started_at is the date
+// the run last renewed its lease, and entities->'Run'->>'Owner' names the run
+// that holds it: every write below but the claim is for that run only, so one
+// whose lease was taken over changes nothing. entities is written by rundb,
+// which describes it.
+// expired tells a 'running' row nobody renews any more: its process is gone.
+func (q *Queries) GetLatestDemoSeedRun(ctx context.Context, arg GetLatestDemoSeedRunParams) (GetLatestDemoSeedRunRow, error) {
+	row := q.db.QueryRow(ctx, getLatestDemoSeedRun, arg.LeaseSeconds, arg.ExternalOrganizationID)
 	var i GetLatestDemoSeedRunRow
-	err := row.Scan(&i.ExternalOrganizationID, &i.Status, &i.Entities)
+	err := row.Scan(
+		&i.ExternalOrganizationID,
+		&i.Status,
+		&i.Entities,
+		&i.Expired,
+	)
 	return i, err
+}
+
+const recordDemoSeedRunEntities = `-- name: RecordDemoSeedRunEntities :execrows
+UPDATE demo_seed_run
+SET entities = $1::jsonb, started_at = now()
+WHERE external_organization_id = $2
+  AND status = 'running' AND entities->'Run'->>'Owner' = $3::text
+`
+
+type RecordDemoSeedRunEntitiesParams struct {
+	Entities               []byte `json:"entities"`
+	ExternalOrganizationID string `json:"external_organization_id"`
+	Owner                  string `json:"owner"`
+}
+
+func (q *Queries) RecordDemoSeedRunEntities(ctx context.Context, arg RecordDemoSeedRunEntitiesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordDemoSeedRunEntities, arg.Entities, arg.ExternalOrganizationID, arg.Owner)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const renewDemoSeedRun = `-- name: RenewDemoSeedRun :execrows
+UPDATE demo_seed_run
+SET started_at = now()
+WHERE external_organization_id = $1
+  AND status = 'running' AND entities->'Run'->>'Owner' = $2::text
+`
+
+type RenewDemoSeedRunParams struct {
+	ExternalOrganizationID string `json:"external_organization_id"`
+	Owner                  string `json:"owner"`
+}
+
+func (q *Queries) RenewDemoSeedRun(ctx context.Context, arg RenewDemoSeedRunParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renewDemoSeedRun, arg.ExternalOrganizationID, arg.Owner)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

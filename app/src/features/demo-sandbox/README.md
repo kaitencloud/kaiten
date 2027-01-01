@@ -23,20 +23,34 @@ app/src/features/demo-sandbox/
 │   ├── demo-banner.tsx       # the warning strip
 │   └── demo-settings-card.tsx  # the Settings card, with the reset confirmation
 ├── hooks/                    # useDemoStatus, useSeedDemoData, useResetDemoData
+├── utils/                    # what a status shows and offers, and what a refusal says
 └── types/                    # DemoStatus, DemoSeedResult, DemoResetResult
 ```
 
 ## Data
 
-Three endpoints, called by hand through the shared `client` (`@/api-client/client.gen`), with local types. `app/openapi.yaml` does not describe them, and no module under `api/` serves them; the header of `docker/envoy/kaiten.yaml.tmpl` lists `/api/demo` among the paths the stack in this repository does not route. `lib/api/bootstrap.ts` initializes the shared transport before routes, including its base URL, current bearer token and `ApiError` wrapping. See [Generated code](../../../docs/AI_CONTEXT.md#generated-code).
+Three endpoints, called by hand through the shared `client` (`@/api-client/client.gen`), with local types. `app/openapi.yaml` does not describe them: the Cloud edition's demo module serves them (`api/ee/internal/saas/modules/demo`), Core does not; the header of `docker/envoy/kaiten.yaml.tmpl` lists `/api/demo` among the paths the stack in this repository does not route. `lib/api/bootstrap.ts` initializes the shared transport before routes, including its base URL, current bearer token and `ApiError` wrapping. See [Generated code](../../../docs/AI_CONTEXT.md#generated-code).
 
 | Call | Request | Used by |
 | --- | --- | --- |
-| `getDemoStatus` | `GET /demo/status`, typed as returning `{ is_demo, seeded, seeding }` | `useDemoStatus` |
+| `getDemoStatus` | `GET /demo/status`, typed as returning `{ is_demo, seeded, seeding, operation?, resettable?, failure? }` | `useDemoStatus` |
 | `seedDemoData` | `POST /demo/seed` | `useSeedDemoData` |
 | `resetDemoData` | `POST /demo/reset` | `useResetDemoData` |
 
-`useDemoStatus` uses the query key `['demo-sandbox', 'demo-status']` and refetches every 5 seconds while `seeding` is true, so both components notice the end of a run without a reload. Seed and reset only start a run: the components show progress from `seeding` in the status. Both mutations invalidate the status key and show a "started" toast on success. Both hooks read a `409` as "a run is already going", for example after a double click or from another tab: they show an informational toast, not an error. Any other error shows `toast.error(getApiErrorMessage(error))`.
+`useDemoStatus` uses the query key `['demo-sandbox', 'demo-status']` and refetches every 5 seconds while `seeding` is true, so both components notice the end of a run without a reload. Seed and reset only start a run: the components show progress, then its outcome, from the status. Both mutations show a "started" toast on success, and invalidate the status key whatever the answer, since a refusal means that the status on screen is out of date.
+
+A refusal is told apart by its problem code, never by its status alone (`utils/demo-refusal.ts`): a run already going, data already there and nothing to reset are informational toasts; a missing permission and an organization that is not a sandbox are errors. Any other error shows `toast.error(getApiErrorMessage(error))`.
+
+`demoStateOf` (`utils/demo-state.ts`) turns the status into what both components show:
+
+| Status | Shown | Offered in Settings |
+| --- | --- | --- |
+| nothing seeded | | Seed |
+| `seeding`, with `operation` | "Seeding demo data…" or "Removing demo data…" | nothing until the run ends |
+| `seeded` | | Reset |
+| `failure`, a run that failed or was interrupted | that the last seed or reset did not finish, and why | Seed again, and Reset when `resettable` |
+
+`failure.reason` is one word (`interrupted`, `session_expired`, `forbidden`, `limit_reached`, `conflict`, `unavailable`, `unknown`), never the text of an error; a reason the console does not know reads as `unknown`. A service that does not answer `operation`, `resettable` and `failure` yet is read as before they existed.
 
 ## Behaviour
 
@@ -50,13 +64,14 @@ The two variables are documented in [environments](../../../docs/07-deployment/e
 
 **Second gate.** `DemoBanner` and `DemoSettingsCard` also render nothing unless `GET /demo/status` answers `is_demo: true`. If nothing answers the endpoint, the query fails, `data` stays empty and both render nothing.
 
-**Banner.** A warning strip with a flask icon. While a run is going, it shows a spinner and "Seeding demo data…". If the organization has never been seeded, it offers a "Seed demo data" button. Once seeded, it links to `/settings` ("Manage demo data in Settings").
+**Banner.** A warning strip with a flask icon. While a run is going, it shows a spinner and what the run does. If the organization has no demo data, it offers a "Seed demo data" button. Once seeded, it links to `/settings` ("Manage demo data in Settings"), and so it does after a run that did not finish, which it names.
 
-**Settings card.** A never-seeded sandbox has a "Seed demo data" button that fires at once, since there is nothing to lose yet. A seeded one has a "Reset demo data" button behind an `AlertDialog`, because a reset destroys the organization's current data. While a run is going, the button is disabled and shows a spinner.
+**Settings card.** A sandbox without the whole dataset has a seed button that fires at once, since there is nothing to lose yet: seeding again after a failure first removes what is left. "Reset demo data" is behind an `AlertDialog`, because a reset destroys the demo data with its usage history. It removes only what seeding created and does not seed again.
 
 ## Tests
 
-- None in the feature: no unit test, no story and no E2E spec.
+- `components/__tests__/demo-sandbox.test.tsx`: each state of the card and the banner, the two ways out of a failure, and the message of each refusal, against mocked routes.
+- No story and no E2E spec.
 - The flag's evaluation is unit-tested in `app/src/lib/__tests__/feature-flags.test.ts` (both flag sources, the fail-closed cases, the re-registration when the organization changes), and the resolution of the two variables in `app/src/__tests__/env.test.ts`.
 
 ## Public API

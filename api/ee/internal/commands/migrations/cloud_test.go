@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,10 +22,22 @@ import (
 )
 
 const (
-	previousCoreVersion       int64 = 20261126120000
-	viewerCoreVersion         int64 = 20261201094500
-	entitlementSourcesVersion int64 = 20261202100000
+	previousCoreVersion int64 = 20261126120000
+	viewerCoreVersion   int64 = 20261201094500
 )
+
+// pendingCoreVersions lists the embedded Core migrations newer than baseline,
+// so that a new Core migration does not make these fixtures refuse it.
+func pendingCoreVersions(t *testing.T, baseline int64) []int64 {
+	t.Helper()
+	versions, err := coreMigrationVersions()
+	require.NoError(t, err)
+	at := slices.Index(versions, baseline)
+	require.GreaterOrEqual(t, at, 0, "baseline is not an embedded Core migration")
+	pending := versions[at+1:]
+	require.NotEmpty(t, pending)
+	return pending
+}
 
 func TestCloudUpRequiresDistinctTargetPins(t *testing.T) {
 	t.Setenv(coreDSNEnv, "fixture-core-not-a-dsn")
@@ -53,7 +66,7 @@ func TestCloudUpExistingDatabases(t *testing.T) {
 	saas := fixtureConn(t, saasDSN)
 	corePin := fixturePin(t, core)
 	// Synthetic migration fixture only; this does not authorize a release.
-	allowed := []int64{viewerCoreVersion, entitlementSourcesVersion}
+	allowed := pendingCoreVersions(t, previousCoreVersion)
 
 	// An uninitialized SaaS target must not get a ledger, nor may Core apply.
 	require.ErrorContains(t, cloudUp(ctx, coreDSN, saasDSN, corePin, strings.Repeat("a", 64), allowed), "no SaaS delta is approved")
@@ -106,7 +119,7 @@ func TestCloudUpExistingDatabases(t *testing.T) {
 		result := waitForCloudLock(t, blocker, func(ctx context.Context) error {
 			return cloudUp(ctx, coreDSN, saasDSN, corePin, saasPin, allowed)
 		})
-		require.Equal(t, entitlementSourcesVersion, fixtureVersion(t, core), "Core must commit before waiting for the SaaS lock")
+		require.Equal(t, allowed[len(allowed)-1], fixtureVersion(t, core), "Core must commit before waiting for the SaaS lock")
 		_, err := blocker.Exec(t.Context(), "UPDATE goose_db_version SET tstamp = tstamp + interval '1 second' WHERE version_id = 0")
 		require.NoError(t, err)
 		unlockCloud(t, blocker)

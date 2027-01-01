@@ -333,6 +333,22 @@ func TestLocalCoreOrganizationAuthorization(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, apierrors.GetHTTPStatus(err))
 	_, err = app.Customers().Get(ctx, tenantA, customer.Slug)
 	require.NoError(t, err, "reset must leave other data untouched")
+
+	// A seed cut short, then seeded over, against Core's own answers for what
+	// is there and what is not.
+	var kept seed.Entities
+	keep := func(_ context.Context, latest seed.Entities) error { kept = latest; return nil }
+	cut := demoCore
+	cut.CreateInstance = func(context.Context, sdk.InstanceInput) error { return errors.New("the process stopped") }
+	_, err = seed.Reseed(demoCtx, cut, seed.Entities{}, keep)
+	require.ErrorContains(t, err, "the process stopped")
+	require.NotEmpty(t, kept.CustomerSlugs)
+	entities, err = seed.Reseed(demoCtx, demoCore, kept, keep)
+	require.NoError(t, err)
+	require.Equal(t, entities.InstanceSlugs, kept.InstanceSlugs)
+	require.NoError(t, seed.Reset(demoCtx, demoCore, kept))
+	_, err = app.Customers().Get(ctx, tenantA, customer.Slug)
+	require.NoError(t, err, "nor does recovering a seed touch other data")
 }
 
 type meteredTestConsumer struct {

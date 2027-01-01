@@ -6,26 +6,57 @@ import (
 	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
 	"github.com/kaitencloud/kaiten/api/pkg/externalid"
 
-	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/flagcheck"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/rundb"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/demorun"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/platform/principal"
 )
 
 type Handler struct {
-	flags *flagcheck.Checker
+	flags demorun.Flags
 	runs  *rundb.Store
 }
 
-func NewHandler(flags *flagcheck.Checker, runs *rundb.Store) *Handler {
+func NewHandler(flags demorun.Flags, runs *rundb.Store) *Handler {
 	return &Handler{flags: flags, runs: runs}
 }
 
 // DemoStatus reports whether the caller's organization is a self-service
-// demo sandbox instance, and the current state of its demo data seeding.
+// demo sandbox instance, and the current state of its demo data. It is seeded,
+// seeding (or resetting), or neither; then Failure says that the last run did
+// not finish, and its absence that nothing was ever seeded or all was reset.
 type DemoStatus struct {
 	IsDemo  bool `json:"is_demo" doc:"Whether this organization is a self-service demo sandbox instance"`
-	Seeded  bool `json:"seeded" doc:"Whether the demo data has finished seeding successfully"`
-	Seeding bool `json:"seeding" doc:"Whether a demo seed run is currently in progress"`
+	Seeded  bool `json:"seeded" doc:"Whether the whole demo dataset is there"`
+	Seeding bool `json:"seeding" doc:"Whether a seed or reset run is in progress"`
+	// Operation tells which one Seeding is about.
+	Operation  rundb.Operation `json:"operation,omitempty" doc:"The run in progress: seed or reset"`
+	Resettable bool            `json:"resettable" doc:"Whether there is demo data, whole or not, for a reset to remove"`
+	Failure    *Failure        `json:"failure,omitempty" doc:"The last run, when it failed or was interrupted"`
+}
+
+// Failure is a run that did not finish.
+type Failure struct {
+	Operation rundb.Operation `json:"operation" doc:"What the run was doing: seed or reset"`
+	Reason    rundb.Reason    `json:"reason" doc:"Why it stopped: interrupted, session_expired, forbidden, limit_reached, conflict, unavailable or unknown"`
+}
+
+// FromRun is the status of a demo organization whose latest run is run, the
+// zero Run when it never had one.
+func FromRun(run rundb.Run) *DemoStatus {
+	status := &DemoStatus{
+		IsDemo: true,
+		// Entities, not Status: Status reflects the outcome of the *last*
+		// operation (which may have been a reset), not whether demo data
+		// actually exists right now.
+		Seeded:     run.Entities != nil && run.Complete,
+		Seeding:    run.Running != "",
+		Operation:  run.Running,
+		Resettable: run.Entities != nil,
+	}
+	if run.Failure != nil {
+		status.Failure = &Failure{Operation: run.Failure.Operation, Reason: run.Failure.Reason}
+	}
+	return status
 }
 
 func (h *Handler) Handle(ctx context.Context) (*DemoStatus, error) {
@@ -39,21 +70,9 @@ func (h *Handler) Handle(ctx context.Context) (*DemoStatus, error) {
 		return &DemoStatus{IsDemo: false}, nil
 	}
 
-	run, found, err := h.runs.Latest(ctx, p.ExternalOrganizationID)
+	run, _, err := h.runs.Latest(ctx, p.ExternalOrganizationID)
 	if err != nil {
 		return nil, kaitenerrors.Wrap(err, kaitenerrors.KindInternal, "Demo.StatusUnavailable", "failed to look up seed run status")
 	}
-	if !found {
-		// Flagged as a demo instance but no seed run has ever started.
-		return &DemoStatus{IsDemo: true}, nil
-	}
-
-	return &DemoStatus{
-		IsDemo: true,
-		// Entities, not Status: Status reflects the outcome of the *last*
-		// operation (which may have been a reset), not whether demo data
-		// actually exists right now.
-		Seeded:  run.Entities != nil,
-		Seeding: run.Status == rundb.StatusRunning,
-	}, nil
+	return FromRun(run), nil
 }

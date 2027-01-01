@@ -3,26 +3,25 @@ package seeddemo
 import (
 	"context"
 	"errors"
-	"log/slog"
 
 	kaitenerrors "github.com/kaitencloud/kaiten/api/pkg/apierrors"
 	"github.com/kaitencloud/kaiten/api/pkg/externalid"
 
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/background"
-	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/flagcheck"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/infrastructure/rundb"
+	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/demorun"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/modules/demo/seed"
 	"github.com/kaitencloud/kaiten/api/ee/internal/saas/platform/principal"
 )
 
 type Handler struct {
 	core    seed.Core
-	flags   *flagcheck.Checker
+	flags   demorun.Flags
 	runs    *rundb.Store
 	tracker *background.Tracker
 }
 
-func NewHandler(core seed.Core, flags *flagcheck.Checker, runs *rundb.Store, tracker *background.Tracker) *Handler {
+func NewHandler(core seed.Core, flags demorun.Flags, runs *rundb.Store, tracker *background.Tracker) *Handler {
 	return &Handler{core: core, flags: flags, runs: runs, tracker: tracker}
 }
 
@@ -42,20 +41,28 @@ func (h *Handler) Handle(ctx context.Context) (*DemoSeedResult, error) {
 		return nil, kaitenerrors.Forbidden("Demo.NotDemoInstance", "this organization is not a demo sandbox instance")
 	}
 
-	// Entitlement slugs are fixed -- seeding an org that already has demo
-	// data hits a conflict partway through, same failure this whole flow
-	// exists to eliminate. The frontend only shows Seed when not already
-	// seeded; this is the server-side backstop for a stale client or a race.
-	if run, found, err := h.runs.Latest(ctx, p.ExternalOrganizationID); err != nil {
+	run, _, err := h.runs.Latest(ctx, p.ExternalOrganizationID)
+	if err != nil {
 		return nil, kaitenerrors.Wrap(err, kaitenerrors.KindInternal, "Demo.SeedUnavailable", "failed to look up existing seed state")
-	} else if found && run.Entities != nil {
-		return nil, kaitenerrors.Conflict("Demo.AlreadySeeded", "this organization already has demo data — reset it first")
 	}
 
-	if err := h.runs.Claim(ctx, p.ExternalOrganizationID); err != nil {
-		if errors.Is(err, rundb.ErrAlreadyRunning) {
-			return nil, kaitenerrors.Conflict("Demo.SeedAlreadyRunning", "a demo seed run is already in progress for this organization")
-		}
+	// Everything after this answer happens in the background, so a caller who
+	// cannot complete the seed is told now, with nothing written yet.
+	var leftover seed.Entities
+	if run.Entities != nil {
+		leftover = seed.Entities(*run.Entities)
+	}
+	if missing := seed.MissingScope(ctx, h.core, leftover, p.HasScope); missing != "" {
+		return nil, kaitenerrors.Forbidden("Demo.SeedForbidden", "seeding the demo data needs a permission this caller does not hold: "+missing)
+	}
+
+	lease, err := h.runs.Claim(ctx, p.ExternalOrganizationID, rundb.OperationSeed)
+	switch {
+	case errors.Is(err, rundb.ErrAlreadyRunning):
+		return nil, kaitenerrors.Conflict("Demo.SeedAlreadyRunning", "a demo seed/reset run is already in progress for this organization")
+	case errors.Is(err, rundb.ErrAlreadySeeded):
+		return nil, kaitenerrors.Conflict("Demo.AlreadySeeded", "this organization already has demo data — reset it first")
+	case err != nil:
 		return nil, kaitenerrors.Wrap(err, kaitenerrors.KindInternal, "Demo.SeedUnavailable", "failed to start seed run")
 	}
 
@@ -64,42 +71,28 @@ func (h *Handler) Handle(ctx context.Context) (*DemoSeedResult, error) {
 	// values while dropping the parent's cancellation and deadline.
 	//
 	// Tracked via h.tracker so Server.Stop can wait for this to finish (up
-	// to its own shutdown deadline) instead of the process exiting mid-run
-	// and leaving rundb's row stuck at status='running' until its lease
-	// expires (see rundb.DefaultLeaseTTL for that separate safety net).
+	// to its own shutdown deadline) instead of the process exiting mid-run.
+	// One that outlives the deadline is reported as interrupted once its
+	// lease expires (see rundb.DefaultLeaseTTL).
 	runCtx := context.WithoutCancel(ctx)
-	h.tracker.Go(func() { h.runSeed(runCtx, p.ExternalOrganizationID) })
+	h.tracker.Go(func() {
+		demorun.Execute(runCtx, p.ExternalOrganizationID, rundb.OperationSeed, lease, func(ctx context.Context) error {
+			return h.seed(ctx, lease)
+		})
+	})
 
 	return &DemoSeedResult{Status: "seeding"}, nil
 }
 
-func (h *Handler) runSeed(ctx context.Context, externalOrgID string) {
-	succeeded := false
-	var entities rundb.Entities
-	defer func() {
-		if r := recover(); r != nil {
-			slog.ErrorContext(ctx, "demo seed run panicked", "external_organization_id", externalOrgID, "panic", r)
-			succeeded = false
-		}
-
-		var err error
-		if succeeded {
-			err = h.runs.FinishSeeded(ctx, externalOrgID, entities)
-		} else {
-			err = h.runs.FinishFailed(ctx, externalOrgID)
-		}
-		if err != nil {
-			slog.ErrorContext(ctx, "failed to record demo seed run outcome", "external_organization_id", externalOrgID, "succeeded", succeeded, "error", err)
-		}
-	}()
-
-	result, err := seed.Seed(ctx, h.core)
-	if err != nil {
-		slog.ErrorContext(ctx, "demo seed run failed", "external_organization_id", externalOrgID, "error", err)
-		return
+// seed creates the dataset, after what an unfinished run left is removed, and
+// keeps the lease's record in step.
+func (h *Handler) seed(ctx context.Context, lease *rundb.Lease) error {
+	record := func(ctx context.Context, entities seed.Entities) error {
+		return lease.Record(ctx, rundb.Entities(entities))
 	}
-
-	entities = rundb.Entities(result)
-	succeeded = true
-	slog.InfoContext(ctx, "demo seed run succeeded", "external_organization_id", externalOrgID)
+	entities, err := seed.Reseed(ctx, h.core, seed.Entities(lease.Entities()), record)
+	if err != nil {
+		return err
+	}
+	return lease.FinishSeeded(ctx, rundb.Entities(entities))
 }
