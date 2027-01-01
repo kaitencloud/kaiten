@@ -69,6 +69,7 @@ test.describe('the drawer that makes a price, opened from the tab', () => {
 
       await expect(page).toHaveURL(DRAFT_TAB);
       await expect(prices.slots()).toBeVisible();
+      await expect(prices.addPrice()).toBeFocused();
       await expectBackLeavesFor(page, DRAFT);
       await new AddonDetailDriver(page).expectLoaded('Extra seats');
     });
@@ -91,6 +92,7 @@ test.describe('the drawer that makes a price, opened from the tab', () => {
     await expect(prices.drawer()).toHaveCount(0);
     await expect(page).toHaveURL(DRAFT_TAB);
     await expect(prices.row('Extra seat, annual')).toBeVisible();
+    await expect(prices.addPrice()).toBeFocused();
     await expectBackLeavesFor(page, DRAFT);
   });
 });
@@ -108,6 +110,9 @@ test.describe('the drawer that makes a price, opened by its address', () => {
 
     await expect(page).toHaveURL(DRAFT_TAB);
     await expect(prices.slots()).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Extra seats' }),
+    ).toBeFocused();
     await expectOnlyEntry(page);
   });
 
@@ -178,6 +183,12 @@ test.describe('a price that a billed instance holds the version against', () => 
     await freeze.expectTitle('This version is held by a billed instance');
     await expect(prices.drawer()).toHaveCount(0);
     await expect(page).toHaveURL(HELD_TAB);
+    // The dialog that says why has the focus. The mocks answer at once, so the drawer is usually
+    // gone before that dialog takes it: the other order, a drawer that goes last and must not take
+    // the focus back, is played in `src/components/ui/sheet.test.tsx`.
+    await expect(
+      freeze.dialog().getByRole('button', { name: 'Cancel' }),
+    ).toBeFocused();
     await freeze.dialog().getByRole('button', { name: 'Cancel' }).click();
     await expect(freeze.dialog()).toHaveCount(0);
     // The tab is in the history once: the Overview is below it.
@@ -201,6 +212,9 @@ test.describe('a price that a billed instance holds the version against', () => 
     await freeze.expectTitle('This version is held by a billed instance');
     await expect(prices.drawer()).toHaveCount(0);
     await expect(page).toHaveURL(HELD_TAB);
+    await expect(
+      freeze.dialog().getByRole('button', { name: 'Cancel' }),
+    ).toBeFocused();
     await freeze.dialog().getByRole('button', { name: 'Cancel' }).click();
     await expect(freeze.dialog()).toHaveCount(0);
     await expectOnlyEntry(page);

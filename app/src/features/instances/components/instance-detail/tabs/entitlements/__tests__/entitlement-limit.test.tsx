@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
 import { testI18n } from '@/__tests__/test-i18n';
@@ -84,17 +84,23 @@ const renderFigure = (row: InstanceEntitlementRow, locale = 'en') =>
   render(<EntitlementLimitFigure locale={locale} row={row} />);
 
 describe('the effective limit of an entitlement', () => {
-  it('says how it is composed when the user hovers it', async () => {
+  it('opens nothing when the pointer rests on it, and a click then opens it', async () => {
     renderFigure(traces());
+    const trigger = screen.getByTestId('limit-provenance-trigger');
 
-    await userEvent.hover(screen.getByTestId('limit-provenance-trigger'));
+    await userEvent.hover(trigger);
+    // Real time, longer than the delay a popover opened by hover waits before it shows.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 400)));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await userEvent.click(trigger);
 
     expect(await screen.findByTestId('limit-provenance')).toHaveTextContent(
       SENTENCE,
     );
   });
 
-  it('says how it is composed to a keyboard, which reaches it with Tab and opens it with Enter', async () => {
+  it('says how it is composed to a keyboard, which reaches it with Tab, opens it with Enter and is back on it after Escape', async () => {
     renderFigure(traces());
 
     await userEvent.tab();
@@ -108,6 +114,9 @@ describe('the effective limit of an entitlement', () => {
     expect(await screen.findByTestId('limit-provenance')).toHaveTextContent(
       SENTENCE,
     );
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
   it('opens on a tap and closes on Escape, with a title that names what it says', async () => {

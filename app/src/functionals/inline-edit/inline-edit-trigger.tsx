@@ -114,7 +114,7 @@ export function InlineEditValueTrigger({
         className={cn(
           'group/inline-edit relative inline-flex max-w-full min-w-0 cursor-pointer text-inherit outline-none disabled:cursor-default',
           bare
-            ? 'rounded-md transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:hover:opacity-100'
+            ? 'rounded-md transition-[background-color,box-shadow] hover:bg-muted hover:ring-4 hover:ring-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:hover:bg-transparent disabled:hover:ring-0'
             : [
                 'before:pointer-events-none before:absolute before:-inset-y-1 before:rounded-md before:bg-muted before:opacity-0 before:transition-opacity',
                 'hover:before:opacity-100 focus-visible:before:opacity-100 focus-visible:before:ring-2 focus-visible:before:ring-ring/50 data-[popup-open]:before:opacity-100 disabled:before:opacity-0',

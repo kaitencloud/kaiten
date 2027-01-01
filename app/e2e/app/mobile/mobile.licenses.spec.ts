@@ -190,6 +190,9 @@ test.describe('the licence matrix, on the narrowest phone', () => {
       .getByRole('button', { name: 'Keep editing' })
       .press('Enter');
     await expect(matrix.review()).toBeHidden();
+    await expect(
+      matrix.changes().getByRole('button', { name: 'Review changes' }),
+    ).toBeFocused();
 
     await matrix.matrix().getByRole('button', { name: 'New license' }).click();
     await expect(matrix.newLicenseDialog()).toBeVisible();

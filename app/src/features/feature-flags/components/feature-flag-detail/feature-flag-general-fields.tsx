@@ -48,7 +48,7 @@ function DescriptionValue({ description }: { description: string }) {
       {description}
     </span>
   ) : (
-    <span className="font-normal text-muted-foreground/70">
+    <span className="font-normal text-muted-foreground">
       {t('Pages.FeatureFlags.Detail.fallback.noDescription')}
     </span>
   );

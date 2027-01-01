@@ -155,6 +155,18 @@ describe('the General card of an entitlement', () => {
     expect(updates).toHaveLength(0);
   });
 
+  it('names the list of the groups editor after its search box', async () => {
+    renderCard();
+
+    await userEvent.click(
+      await screen.findByRole('button', { description: 'Edit groups' }),
+    );
+
+    expect(
+      await screen.findByRole('listbox', { name: 'Search groups' }),
+    ).toBeInTheDocument();
+  });
+
   it('shows the values as plain text to a session that may not update entitlements', async () => {
     renderCard(['read:entitlements']);
 

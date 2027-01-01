@@ -202,7 +202,9 @@ export function createEmptyFeatureFlagsModel() {
   return new FeatureFlagAppModel();
 }
 
-export function createEditableFeatureFlagModel() {
+export function createEditableFeatureFlagModel(
+  description: string | null = 'Controls the checkout experiment experience',
+) {
   return new FeatureFlagAppModel({
     featureFlags: [
       buildFeatureFlag({
@@ -210,7 +212,7 @@ export function createEditableFeatureFlagModel() {
           type: 'basic',
           value: 'control',
         },
-        description: 'Controls the checkout experiment experience',
+        description,
         eventName: 'checkout_experiment_evaluated',
         id: 'feature-flag-checkout-experiment',
         metadata: {

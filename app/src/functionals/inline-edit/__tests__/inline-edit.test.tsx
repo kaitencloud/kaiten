@@ -148,6 +148,30 @@ describe('InlineSelect', () => {
     expect(fruitTrigger('Apple')).toBeInTheDocument();
   });
 
+  it('marks the hover of a badge value with a tint, never by opacity', () => {
+    render(
+      <InlineSelect
+        variant="bare"
+        label="Change fruit"
+        fieldLabel="Fruit"
+        value="apple"
+        options={FRUITS}
+        getOptionValue={(fruit) => fruit.id}
+        getOptionLabel={(fruit) => fruit.name}
+        renderValue={renderFruit}
+        onSave={() => Promise.resolve()}
+      />,
+    );
+
+    const trigger = fruitTrigger('Apple');
+    expect(trigger).toHaveClass(
+      'hover:bg-muted',
+      'hover:ring-4',
+      'hover:ring-muted',
+    );
+    expect(trigger.className).not.toContain('hover:opacity-');
+  });
+
   it('draws the value as plain text for a session that may not edit it', () => {
     render(
       <InlineSelect

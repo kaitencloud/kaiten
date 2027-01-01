@@ -66,6 +66,10 @@ its row measures. `DetailCard.Row` carries `group/detail-row`, which shows the
 pencil when the row is hovered; a value outside a row can sit in an element with
 that class.
 
+`bare` marks hover with the muted tint of the other two variants, drawn as a
+background and a ring around the value, with no pencil. No hover fades the value
+itself: an opacity lowers the contrast of its text.
+
 ## Where it is used
 
 The Overview tabs of the detail pages: see the README of each feature.

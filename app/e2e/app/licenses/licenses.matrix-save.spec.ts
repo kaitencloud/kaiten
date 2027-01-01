@@ -128,6 +128,10 @@ test.describe('saving the licence matrix', () => {
       'Not included',
     );
     await expect(matrix.changes()).toHaveCount(0);
+    // The button that opened the sheet went with the line of changes.
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Licenses' }),
+    ).toBeFocused();
   });
 
   test('continues the family draft, sending only what differs', async ({

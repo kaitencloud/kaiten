@@ -291,7 +291,10 @@ export function createCustomerScopedInstanceModel(customerSlug?: string) {
   });
 }
 
-export function createEditableInstanceModel() {
+export function createEditableInstanceModel({
+  description = 'Primary production environment',
+  status,
+}: { description?: string; status?: Instance['status'] } = {}) {
   const { customers, licenses } = createBaseEntities();
   const [acme, beta] = customers;
   const [enterprise, growth] = licenses;
@@ -302,12 +305,13 @@ export function createEditableInstanceModel() {
       buildInstance({
         customerId: acme.id,
         customerSlug: acme.slug ?? 'acme-corp',
-        description: 'Primary production environment',
+        description,
         id: 'instance-acme-production',
         licenseId: enterprise.id,
         licenseSlug: enterprise.slug ?? 'enterprise',
         name: 'Acme Production',
         slug: 'acme-production',
+        status,
       }),
     ],
     licenses: [enterprise, growth],

@@ -98,6 +98,7 @@ test.describe('the usage history, opened from the row of a counter', () => {
 
       await expect(page).toHaveURL(TAB);
       await expect(history.link('API Calls')).toBeVisible();
+      await expect(history.link('API Calls')).toBeFocused();
       await expectBackLeavesFor(page, ACME);
       await new InstanceDetailDriver(page).expectLoaded('Acme Production');
     });
@@ -172,6 +173,11 @@ test.describe('the usage history, opened from the Billing tab by the banner that
     // Where it was opened from, and not the tab it stands over.
     await expect(page).toHaveURL(BILLING);
     await expect(billing.wouldHoldBanner()).toBeVisible();
+    await expect(
+      billing
+        .wouldHoldBanner()
+        .getByRole('link', { name: 'See its usage history' }),
+    ).toBeFocused();
     await expectBackLeavesFor(page, ACME);
     await detail.expectLoaded('Acme Production');
   });
@@ -267,6 +273,9 @@ test.describe('the usage history, opened by its address', () => {
 
     await expect(page).toHaveURL(TAB);
     await expect(history.link('API Calls')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Acme Production' }),
+    ).toBeFocused();
     await expectOnlyEntry(page);
   });
 

@@ -59,7 +59,7 @@ function DialogContent({
   const { t } = useTranslation();
   const { contentRef, handleInitialFocus } = useDialogInitialFocus(initialFocus);
   const { finalFocus: handleFinalFocus, rememberOpener } =
-    useDialogFinalFocus(finalFocus);
+    useDialogFinalFocus(finalFocus, contentRef);
   return (
     <DialogPortal>
       <DialogOverlay className={overlayClassName} />
