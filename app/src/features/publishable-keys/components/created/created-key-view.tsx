@@ -6,6 +6,8 @@ import { CopyableValueField } from '@/components/copyable-value-field';
 import { StackedFormDialogPanel } from '@/functionals/stacked-form-dialog';
 
 type CreatedKeyViewProps = {
+  /** Whether the key's field takes the focus as it appears: not under an open question. */
+  autoFocus?: boolean;
   created: Pick<PublishableKeyCreated, 'key' | 'keyHint' | 'label'>;
   onDone: () => void;
   /** Called when the key has been copied, so that leaving the dialog can stop asking. */
@@ -20,6 +22,7 @@ type CreatedKeyViewProps = {
  * field, which selects itself on focus.
  */
 export function CreatedKeyView({
+  autoFocus = true,
   created,
   onCopied,
   onDone,
@@ -46,7 +49,7 @@ export function CreatedKeyView({
         <CopyableValueField
           // The button that issued the key is gone: the focus goes to the key, which is
           // what the person came for, instead of falling to the page behind the dialog.
-          autoFocus
+          autoFocus={autoFocus}
           copiedMessage={t(`${base}.copied`)}
           copyFailedMessage={t(`${base}.copyFailed`)}
           copyLabel={t(`${base}.copy`)}

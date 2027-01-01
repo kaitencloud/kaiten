@@ -13,9 +13,12 @@ const member: ManagedUser = {
 };
 describe('access management', () => {
  it('normalizes route filters without trusting invalid values', () => {
-  expect(parseAccessSearch({ tab:'unknown',status:'invalid',q:'',manageUser:123 })).toEqual({tab:'users',status:undefined,q:undefined,manageUser:undefined,manageRole:undefined,createRole:undefined});
+  expect(parseAccessSearch({ tab:'unknown',status:'invalid',q:'',manageUser:['ann'] })).toEqual({tab:'users',status:undefined,q:undefined,manageUser:undefined,manageRole:undefined,createRole:undefined});
   expect(parseAccessSearch({tab:'roles',manageRole:'new'}).manageRole).toBe('new');
  expect(parseAccessSearch({tab:'roles',createRole:'true'}).createRole).toBe(true);
+ });
+ it('reads an identifier typed without quotes as its text', () => {
+  expect(parseAccessSearch({manageUser:2024,manageRole:true,q:2024})).toMatchObject({manageUser:'2024',manageRole:'true',q:'2024'});
  });
  it('changes only direct permissions and respects offered scopes', () => {
   expect(changePermissionLevel(['read:users'],'customers','write',scopes)).toEqual(['read:customers','read:users','write:customers']);

@@ -1,5 +1,5 @@
 import { useBlocker } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 /** The part of a location a guard compares: its path and its search. */
 export type GuardedLocation = { pathname: string; search: unknown };
@@ -37,6 +37,10 @@ type DirtyGuardOptions = {
  *
  * The owner says when there are changes (`setDirty`) and draws the question
  * while `asking` is true, with `confirm` and `cancel` as its two answers.
+ * `confirm` takes one way out: the navigation the blocker stopped when there is
+ * one (a Back has already moved the browser), and the held click otherwise.
+ * `cancel` acts on what is held when it is called, so the answer of a request
+ * may call the one of an earlier render.
  */
 export function useDirtyGuard({ drops = leavesPage }: DirtyGuardOptions = {}) {
   const [dirty, setDirtyState] = useState(false);
@@ -47,7 +51,7 @@ export function useDirtyGuard({ drops = leavesPage }: DirtyGuardOptions = {}) {
   const allowed = useRef(false);
   // Read by the blocker too; the owner's rule is usually a stable function.
   const dropsRef = useRef(drops);
-  useEffect(() => {
+  useLayoutEffect(() => {
     dropsRef.current = drops;
   }, [drops]);
 
@@ -65,6 +69,12 @@ export function useDirtyGuard({ drops = leavesPage }: DirtyGuardOptions = {}) {
       dirtyRef.current && !allowed.current && dropsRef.current(current, next),
     withResolver: true,
   });
+  // Written with the drawing, not after it: `cancel` may be called as soon as
+  // the question is on screen.
+  const blockerRef = useRef(blocker);
+  useLayoutEffect(() => {
+    blockerRef.current = blocker;
+  }, [blocker]);
 
   const run = useCallback(
     (action: () => void) => {
@@ -88,17 +98,17 @@ export function useDirtyGuard({ drops = leavesPage }: DirtyGuardOptions = {}) {
   const confirm = useCallback(() => {
     if (blocker.status === 'blocked') {
       blocker.proceed();
-    }
-    if (held) {
+    } else if (held) {
       allowed.current = true;
       held();
     }
     setDirty(false);
     setHeld(null);
   }, [blocker, held, setDirty]);
+  // A new one for each hold: an owner may drop them from an effect.
   const cancel = useCallback(() => {
-    if (blocker.status === 'blocked') {
-      blocker.reset();
+    if (blockerRef.current.status === 'blocked') {
+      blockerRef.current.reset();
     }
     setHeld(null);
   }, [blocker]);

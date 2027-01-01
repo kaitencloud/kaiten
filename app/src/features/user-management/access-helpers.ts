@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { zCreateRole, zUpdateUserBody } from '@/api-client/zod.gen';
 import { isApiError, getApiErrorMessage, type ProblemCode } from '@/lib/errors';
+import { searchValueAsText } from '@/lib/search-param';
 import type { ManagedUser } from '@/api-client';
 import type { Role } from './user-management.api';
 
@@ -16,8 +17,10 @@ export type AccessSearch = {
 export function parseAccessSearch(
   search: Record<string, unknown>,
 ): AccessSearch {
-  const text = (value: unknown) =>
-    typeof value === 'string' && value.trim() ? value : undefined;
+  const text = (value: unknown) => {
+    const read = searchValueAsText(value);
+    return typeof read === 'string' && read.trim() ? read : undefined;
+  };
   return {
     tab: search.tab === 'roles' ? 'roles' : 'users',
     q: text(search.q),

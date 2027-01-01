@@ -1,12 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { useQuery } from '@tanstack/react-query';
 import { listUsageReportsOptions } from '@/api-client/@tanstack/react-query.gen';
-import {
-  Navigate,
-  useNavigate,
-  useRouter,
-  useRouterState,
-} from '@tanstack/react-router';
+import { Navigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExceptionsCard } from '../../../../entitlement-exceptions/exceptions-card';
@@ -55,7 +50,6 @@ export const InstanceDetailEntitlementsTab = ({
   const { i18n, t } = useTranslation();
   const locale = i18n.resolvedLanguage ?? 'en-US';
   const router = useRouter();
-  const navigate = useNavigate();
   const EntitlementIcon = dataModelIcons.entitlement;
   const { entitlementsRows, canonicalEntitlementsRows, instance } =
     useInstanceDetail();
@@ -65,8 +59,9 @@ export const InstanceDetailEntitlementsTab = ({
   // that is left goes back to the entry below its own, wherever that is. In the other cases (no
   // entry below, a link that cannot open it dropped, the period written, the resource taken off) it
   // keeps the path of the address (`.`) and changes only its own parameters. `.` is the page the
-  // history is on, so a write made while the page the person went back to is still loading is made
-  // on that page, which may read `from` and `to` itself (the AI usage tab does).
+  // history is on, and the drawer is still drawn while the page the person went back to is loading:
+  // closing it, choosing a period and taking the resource off go through its hook, which does
+  // nothing once the drawer's address is left.
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   });
@@ -226,16 +221,14 @@ export const InstanceDetailEntitlementsTab = ({
             })
           }
           onClearResource={() =>
-            void navigate({
-              replace: true,
+            historyDrawer.replaceWith({
               search: (previous) => ({ ...previous, resource: undefined }),
               to: '.',
             })
           }
           // Writing the period to the URL makes the drawer read it from there.
           onRangeChange={(range) =>
-            void navigate({
-              replace: true,
+            historyDrawer.replaceWith({
               search: (previous) => ({ ...previous, ...range }),
               to: '.',
             })

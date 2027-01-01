@@ -42,6 +42,11 @@ const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 
 vi.mock('@/lib/auth-token', () => ({ getAuthToken }));
 vi.mock('sonner', () => ({ toast }));
+// The dialog is drawn here with no router to block: the browser's Back is played end to end.
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  useBlocker: () => ({ status: 'idle' }),
+}));
 
 useBillingTexts();
 

@@ -1,6 +1,6 @@
 import { Link, useNavigate } from '@tanstack/react-router';
 import type { TFunction } from 'i18next';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PublishableKey, PublishableKeyCreated } from '@/api-client';
 import { Button } from '@/components/ui/button';
@@ -25,6 +25,8 @@ import {
   StackedFormDialogPanel,
 } from '@/functionals/stacked-form-dialog';
 import { createFormSubmitHandler } from '@/hooks/form';
+import { useDirtyGuard } from '@/hooks/use-dirty-guard';
+import { useSingleFlight } from '@/hooks/use-single-flight';
 import {
   REVOKED_REFUSAL,
   usePublishableKeyForm,
@@ -53,22 +55,31 @@ type PublishableKeyFormDialogProps = {
 function PublishableKeyForm({
   onClose,
   onCreated,
+  onIssuing,
   publishableKey,
   recovery,
+  run,
 }: PublishableKeyFormDialogProps & {
   onCreated: (created: PublishableKeyCreated) => void;
+  onIssuing: (underWay: boolean) => void;
   recovery: FormRecovery<PublishableKeyFormValues>;
+  /** Takes a way out of the dialog, which is asked about first while the key can be lost. */
+  run: (action: () => void) => void;
 }) {
   const { t } = useTranslation();
   const formId = useId();
   const navigate = useNavigate();
   const { failure, form } = usePublishableKeyForm({
     onCreated,
+    onIssuing,
     onSaved: onClose,
     publishableKey,
     recovery: publishableKey ? undefined : recovery,
   });
   const { focusRef } = useFormRecoveryForm(recovery, form);
+  const submitButton = useRef<HTMLButtonElement>(null);
+  // One guard for the form element and Retry: a press made while a send is out is dropped.
+  const submit = useSingleFlight(() => form.handleSubmit());
   // The secret is never kept: the offer says it is to be entered again.
   const omittedLabels = {
     turnstileSecret: t(`${BASE}.Form.Labels.turnstileSecret`),
@@ -85,14 +96,10 @@ function PublishableKeyForm({
   };
 
   return (
-    <form
-      id={formId}
-      ref={focusRef}
-      onSubmit={createFormSubmitHandler(form.handleSubmit)}
-    >
+    <form id={formId} ref={focusRef} onSubmit={createFormSubmitHandler(submit)}>
       <form.AppForm>
         <StackedFormDialogFooter>
-          <Button onClick={cancel} type="button" variant="outline">
+          <Button onClick={() => run(cancel)} type="button" variant="outline">
             {t('Common.cancel')}
           </Button>
           <form.Subscribe
@@ -113,6 +120,7 @@ function PublishableKeyForm({
                     ? t(`${BASE}.Edit.save`)
                     : t(`${BASE}.Create.submit`)
                 }
+                ref={submitButton}
               />
             )}
           </form.Subscribe>
@@ -130,7 +138,11 @@ function PublishableKeyForm({
             {failure ? (
               <FormFailure
                 failure={failure}
-                onRetry={() => void form.handleSubmit()}
+                onRetry={() => {
+                  // As a press of the button, so that a refusal of a field takes the focus there.
+                  submitButton.current?.focus();
+                  void submit();
+                }}
               />
             ) : null}
             <FormRecoverySubmitWarning recovery={recovery}>
@@ -212,10 +224,11 @@ function getDialogWords(
 /**
  * The dialog a publishable key is issued or changed in, which the URL opens. Issuing one
  * ends on the key itself, once, with a way to copy it and the warning that it will not be
- * shown again; closing the dialog from there is leaving it for good, which a dismissal
- * before the key was copied confirms. Changing a key edits its label, its origins and
- * its anonymous checkout (the switch, the Turnstile site key and secret), and is not
- * offered for a key that was revoked, which the API refuses to change.
+ * shown again; leaving the dialog from there is leaving the key for good. While the key is
+ * being issued or was not copied, every way out but Done asks first, the browser's Back
+ * included. Changing a key edits its label, its origins and its anonymous checkout (the
+ * switch, the Turnstile site key and secret), and is not offered for a key that was
+ * revoked, which the API refuses to change.
  */
 export function PublishableKeyFormDialog({
   onClose,
@@ -253,8 +266,9 @@ function PublishableKeyDialogContent({
 }: PublishableKeyFormDialogProps) {
   const { t } = useTranslation();
   const [created, setCreated] = useState<PublishableKeyCreated | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [askingToLeave, setAskingToLeave] = useState(false);
+  // Dirty from the moment the issue is sent until the key is copied, or none comes back.
+  const guard = useDirtyGuard();
+  const content = useRef<HTMLDivElement>(null);
   const recovery = useFormRecovery(publishableKeyRecovery, {
     enabled: !publishableKey,
     pristine: initialPublishableKeyFormValues,
@@ -265,16 +279,16 @@ function PublishableKeyDialogContent({
 
   const words = getDialogWords(t, publishableKey, created !== null);
 
-  // Dismissing the dialog (Escape, a click outside, the close button) while the key is
-  // the only copy and was not copied asks first; the Done button is a decision, not a
-  // gesture, and closes at once.
-  function dismiss() {
-    if (created && !copied) {
-      setAskingToLeave(true);
-      return;
-    }
-    onClose();
-  }
+  // Nothing is left to lose: a question that is open closes, and a Back it held is undone.
+  const release = () => {
+    guard.setDirty(false);
+    guard.cancel();
+  };
+
+  // Escape, a click outside, the close button and Cancel go through the guard, which asks
+  // while the key can be lost; the browser's Back is held by its blocker. The Done button is
+  // a decision, not a gesture, and closes at once.
+  const dismiss = () => guard.run(onClose);
 
   return (
     <>
@@ -286,29 +300,42 @@ function PublishableKeyDialogContent({
         open
         title={words.title}
       >
-        {/* Only beside the form: a live region keeps the dialog in the accessibility
-            tree under the alert that asks before leaving the key shown once. */}
-        {!created && <FormRecoveryAnnouncer recovery={recovery} />}
-        {created ? (
-          <CreatedKeyView
-            created={created}
-            onCopied={() => setCopied(true)}
-            onDone={onClose}
-          />
-        ) : (
-          <PublishableKeyForm
-            key={recovery.sessionKey}
-            onClose={onClose}
-            recovery={recovery}
-            onCreated={setCreated}
-            publishableKey={publishableKey}
-          />
-        )}
+        <div ref={content}>
+          {/* Gone from the view of the key: a live region that is there when the alert opens
+              keeps the dialog in the accessibility tree under it, which the alert over a shown
+              key must not do. The dialog stays in the tree when the key arrives under an alert
+              that is already open. The announcer stays while the key is on its way, to say
+              that a send may have gone through. */}
+          {!created && <FormRecoveryAnnouncer recovery={recovery} />}
+          {created ? (
+            <CreatedKeyView
+              autoFocus={!guard.asking}
+              created={created}
+              onCopied={release}
+              onDone={() => guard.discard(onClose)}
+            />
+          ) : (
+            <PublishableKeyForm
+              key={recovery.sessionKey}
+              onClose={onClose}
+              recovery={recovery}
+              onCreated={setCreated}
+              onIssuing={(underWay) =>
+                underWay ? guard.setDirty(true) : release()
+              }
+              publishableKey={publishableKey}
+              run={guard.run}
+            />
+          )}
+        </div>
       </StackedFormDialog>
+      {/* `confirm` alone leaves: it takes the way out that was asked about. */}
       <LeaveWithoutKeyDialog
-        onLeave={onClose}
-        onOpenChange={setAskingToLeave}
-        open={askingToLeave}
+        issuing={!created}
+        onLeave={guard.confirm}
+        onOpenChange={(open) => !open && guard.cancel()}
+        open={guard.asking}
+        returnFocus={content}
       />
     </>
   );

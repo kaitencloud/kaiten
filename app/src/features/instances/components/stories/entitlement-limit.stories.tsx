@@ -189,7 +189,7 @@ export const HowALimitIsComposed: Story = {
       name: '26,000: how the limit of Traces is composed',
     });
 
-    await userEvent.hover(traces);
+    await userEvent.click(traces);
 
     await expect(await screen.findByTestId('limit-provenance')).toHaveTextContent(
       '10,000 license + 3 × 1,000 add-on × 2 voucher = 26,000',

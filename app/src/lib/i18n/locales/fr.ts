@@ -5054,6 +5054,15 @@ export default {
           title: 'Nouvelle clé publiable',
           description: 'La clé n’est affichée qu’une fois, à sa création.',
           submit: 'Créer la clé',
+          Issuing: {
+            Leave: {
+              title: 'Quitter pendant la création de la clé ?',
+              description:
+                'La clé est en cours de création. Si vous quittez maintenant, elle sera peut-être créée sans que vous la voyiez, et elle ne sera plus affichée : vous devrez la révoquer et en créer une nouvelle.',
+              stay: 'Attendre la clé',
+              leave: 'Quitter quand même',
+            },
+          },
           Created: {
             title: 'Clé publiable créée',
             description:

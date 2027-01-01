@@ -450,9 +450,21 @@ export const e2eScenarioChecks: readonly ScenarioCheck[] = [
     'feature-flags/createTargetingRulesFeatureFlagModel',
     createTargetingRulesFeatureFlagModel,
   ],
+  [
+    'feature-flags/createEditableFeatureFlagModel(null)',
+    () => createEditableFeatureFlagModel(null),
+  ],
   ['instances/createInstancesListModel', createInstancesListModel],
   ['instances/createEmptyInstancesModel', createEmptyInstancesModel],
   ['instances/createEditableInstanceModel', createEditableInstanceModel],
+  [
+    "instances/createEditableInstanceModel({ description: '' })",
+    () => createEditableInstanceModel({ description: '' }),
+  ],
+  [
+    "instances/createEditableInstanceModel({ status: 'DEGRADED' })",
+    () => createEditableInstanceModel({ status: 'DEGRADED' }),
+  ],
   ['instances/createDeletableInstanceModel', createDeletableInstanceModel],
   ['instances/createDeployableInstanceModel', createDeployableInstanceModel],
   [

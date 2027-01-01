@@ -20,21 +20,14 @@ import {
 import { InstanceDetailEntitlementsTab } from '../instance-detail-entitlements-tab';
 import { TEST_ZONES, useTimeZone } from '@/test-fixtures/time-zone';
 vi.mock('../../../../../entitlement-exceptions/exceptions-card', () => ({ ExceptionsCard: () => null }));
-const {
-  drawer,
-  held,
-  historyPermission,
-  navigate,
-  navigateTo,
-  resourcesDrawer,
-} = vi.hoisted(() => ({
-  historyPermission: { allowed: true },
-  drawer: vi.fn(),
-  held: {} as { route?: RouteHistory },
-  navigate: vi.fn(),
-  navigateTo: vi.fn(),
-  resourcesDrawer: vi.fn(),
-}));
+const { drawer, held, historyPermission, navigateTo, resourcesDrawer } =
+  vi.hoisted(() => ({
+    historyPermission: { allowed: true },
+    drawer: vi.fn(),
+    held: {} as { route?: RouteHistory },
+    navigateTo: vi.fn(),
+    resourcesDrawer: vi.fn(),
+  }));
 
 // The router is the real one over a memory history, which the drawer asks to go back or to take the
 // place of its entry, and its state is the real one too: the tab re-renders when the location
@@ -53,12 +46,6 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 
       return null;
     },
-    // The hook hands its default `from` to each navigation, as the real one does, so that a test
-    // that plays a navigation resolves `.` from where the tab would.
-    useNavigate:
-      (defaults?: { from?: string }) =>
-      (options: { from?: string }) =>
-        navigate({ ...options, from: options.from ?? defaults?.from }),
     useRouter: (options?: { warn?: boolean }) =>
       held.route?.router ?? original.useRouter(options),
     useRouterState: (options?: object) =>
@@ -214,7 +201,6 @@ beforeEach(() => {
 describe('InstanceDetailEntitlementsTab', () => {
   beforeEach(() => {
     drawer.mockClear();
-    navigate.mockClear();
     navigateTo.mockClear();
     useInstanceDetailMock.mockReturnValue({
       instance: { id: 'ins-1', name: 'Globex Production', slug: 'globex-production' },
@@ -282,12 +268,12 @@ describe('InstanceDetailEntitlementsTab', () => {
   }
 
   /**
-   * The last navigation that the tab asks `navigate` or `<Navigate>` for, played on the router of
-   * the test with the options of that call, as `useNavigate` plays it. The router is not mounted, so
-   * nothing loads the page it leads to: a test waits for the history, as it does after a replace.
+   * The last navigation that the tab asks `<Navigate>` for, played on the router of the test with
+   * the options of that element. The router is not mounted, so nothing loads the page it leads to:
+   * a test waits for the history, as it does after a replace.
    */
-  const play = (route: RouteHistory, asked: typeof navigate) => {
-    void route.router.navigate(asked.mock.lastCall?.[0]);
+  const play = (route: RouteHistory) => {
+    void route.router.navigate(navigateTo.mock.lastCall?.[0]);
   };
 
   it('filters the entitlement list by selected group', () => {
@@ -444,7 +430,9 @@ describe('InstanceDetailEntitlementsTab', () => {
       expect(navigateTo).not.toHaveBeenCalled();
     });
 
-    it('hands the drawer the period the URL holds, and writes a new one to it without a new history entry', () => {
+    it('hands the drawer the period the URL holds, and writes a new one to it without a new history entry', async () => {
+      const entry = `${TAB}?other=1&history=api-calls&from=2027-03-01T00%3A00%3A00.000Z`;
+      const route = await openAt([TAB, entry]);
       render(
         <InstanceDetailEntitlementsTab
           historyParam="api-calls"
@@ -452,7 +440,7 @@ describe('InstanceDetailEntitlementsTab', () => {
         />,
       );
 
-      const props = drawer.mock.calls[0][0] as {
+      const props = drawer.mock.lastCall?.[0] as {
         onRangeChange: (range: { from?: string; to?: string }) => void;
         range: unknown;
       };
@@ -462,19 +450,11 @@ describe('InstanceDetailEntitlementsTab', () => {
         to: '2027-04-01T00:00:00.000Z',
       });
 
-      const { replace, search, to } = navigate.mock.calls[0][0] as {
-        replace: boolean;
-        search: (previous: Record<string, unknown>) => unknown;
-        to: string;
-      };
-      expect(replace).toBe(true);
-      // The page the drawer stands over, whichever page of the tab that is.
-      expect(to).toBe('.');
-      expect(search({ history: 'api-calls' })).toEqual({
-        from: '2027-03-01T00:00:00.000Z',
-        history: 'api-calls',
-        to: '2027-04-01T00:00:00.000Z',
-      });
+      // The other parameters of the address stay.
+      const address = `${entry}&to=2027-04-01T00%3A00%3A00.000Z`;
+      await waitFor(() => expect(route.at()).toBe(address));
+      expect(route.navigations).toEqual([{ action: 'REPLACE', to: address }]);
+      expect(route.entries()).toEqual([TAB, address]);
     });
 
     it.each(EXCEPTION_DIALOGS)(
@@ -493,7 +473,6 @@ describe('InstanceDetailEntitlementsTab', () => {
           from: '2027-03-01T00:00:00.000Z',
           to: '2027-04-01T00:00:00.000Z',
         });
-        play(route, navigate);
 
         const address = `${page}?history=api-calls&from=2027-03-01T00%3A00%3A00.000Z&to=2027-04-01T00%3A00%3A00.000Z`;
         await expect.poll(() => route.at()).toBe(address);
@@ -672,7 +651,11 @@ describe('InstanceDetailEntitlementsTab', () => {
       });
     });
 
-    it('hands the drawer the resource the URL narrows the history to, and takes it off the URL without a new history entry', () => {
+    it('hands the drawer the resource the URL narrows the history to, and takes it off the URL without a new history entry', async () => {
+      const route = await openAt([
+        TAB,
+        `${TAB}?other=1&history=api-calls&resource=stigg`,
+      ]);
       render(
         <InstanceDetailEntitlementsTab
           historyParam="api-calls"
@@ -680,24 +663,18 @@ describe('InstanceDetailEntitlementsTab', () => {
         />,
       );
 
-      const props = drawer.mock.calls[0][0] as {
+      const props = drawer.mock.lastCall?.[0] as {
         onClearResource: () => void;
         resource: unknown;
       };
       expect(props.resource).toBe('stigg');
       props.onClearResource();
 
-      const { replace, search, to } = navigate.mock.calls[0][0] as {
-        replace: boolean;
-        search: (previous: Record<string, unknown>) => unknown;
-        to: string;
-      };
-      expect(replace).toBe(true);
-      // The page the drawer stands over, whichever page of the tab that is.
-      expect(to).toBe('.');
-      expect(
-        search({ history: 'api-calls', other: 1, resource: 'stigg' }),
-      ).toEqual({ history: 'api-calls', other: 1, resource: undefined });
+      // The other parameters of the address stay.
+      const address = `${TAB}?other=1&history=api-calls`;
+      await waitFor(() => expect(route.at()).toBe(address));
+      expect(route.navigations).toEqual([{ action: 'REPLACE', to: address }]);
+      expect(route.entries()).toEqual([TAB, address]);
     });
 
     it.each(EXCEPTION_DIALOGS)(
@@ -717,7 +694,6 @@ describe('InstanceDetailEntitlementsTab', () => {
         (
           drawer.mock.lastCall?.[0] as { onClearResource: () => void }
         ).onClearResource();
-        play(route, navigate);
 
         const address = `${page}?history=api-calls`;
         await expect.poll(() => route.at()).toBe(address);
@@ -725,6 +701,78 @@ describe('InstanceDetailEntitlementsTab', () => {
         expect(route.entries()).toEqual([address]);
       },
     );
+
+    // The drawer is still drawn while the page the back button led to loads, and takes what a
+    // person who has not seen the page change does in it.
+    describe('while the page the person went back to is still loading', () => {
+      type Writes = {
+        onClearResource: () => void;
+        onRangeChange: (range: { from?: string; to?: string }) => void;
+      };
+
+      it.each<[string, string, (props: Writes) => void]>([
+        [
+          'no period when one is chosen',
+          BILLING,
+          ({ onRangeChange }) =>
+            onRangeChange({ from: '2027-03-01T00:00:00.000Z' }),
+        ],
+        // The page has a resource of its own: without one there is nothing to take off.
+        [
+          'nothing when the resource is taken off',
+          `${BILLING}?resource=kept`,
+          ({ onClearResource }) => onClearResource(),
+        ],
+      ])('writes %s', async (_, pageBeneath, write) => {
+        let release!: () => void;
+        const loading = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        const entries = [
+          OVERVIEW,
+          pageBeneath,
+          `${TAB}?history=api-calls&resource=stigg`,
+        ];
+        // The tab is mounted in the router of the helper, which holds the page it goes back to.
+        held.route = undefined;
+        const route = await renderWithRouteHistory(
+          <QueryClientProvider client={new QueryClient()}>
+            <InstanceDetailEntitlementsTab
+              historyParam="api-calls"
+              historyResource="stigg"
+            />
+          </QueryClientProvider>,
+          {
+            entries,
+            routes: [
+              {
+                loader: () => loading,
+                path: '/customers/instances/$instanceSlug/billing',
+              },
+              '/customers/instances/$instanceSlug/entitlements',
+            ],
+          },
+        );
+        await waitFor(() => expect(drawer).toHaveBeenCalled());
+        const draws = drawer.mock.calls.length;
+        act(() => route.history.back());
+        await waitFor(() => expect(route.router.state.status).toBe('pending'));
+        await act(async () => {});
+        expect(drawer.mock.calls.length).toBeGreaterThan(draws);
+        route.navigations.length = 0;
+
+        // Written through the props of the latest render.
+        await act(async () => write(drawer.mock.lastCall?.[0] as Writes));
+
+        expect(route.navigations).toEqual([]);
+        expect(route.at()).toBe(pageBeneath);
+
+        release();
+        await waitFor(() => expect(route.router.state.status).toBe('idle'));
+        expect(route.navigations).toEqual([]);
+        expect(route.entries()).toEqual(entries);
+      });
+    });
 
     it('opens nothing when there is no link to follow', () => {
       render(<InstanceDetailEntitlementsTab />);
@@ -807,7 +855,7 @@ describe('InstanceDetailEntitlementsTab', () => {
         );
         render(<InstanceDetailEntitlementsTab historyParam="sso" />);
 
-        play(route, navigateTo);
+        play(route);
 
         const address = `${page}?other=1`;
         await expect.poll(() => route.at()).toBe(address);
@@ -1050,7 +1098,7 @@ describe('InstanceDetailEntitlementsTab', () => {
         );
         render(<InstanceDetailEntitlementsTab resourcesParam="api-calls" />);
 
-        play(route, navigateTo);
+        play(route);
 
         const address = `${page}?other=1`;
         await expect.poll(() => route.at()).toBe(address);

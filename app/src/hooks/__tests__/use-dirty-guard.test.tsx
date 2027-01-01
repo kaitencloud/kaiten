@@ -18,9 +18,13 @@ import {
 /** Which navigations drop the probe's changes; `leavesPage` unless a test says otherwise. */
 let drops: DropsGuardedState = leavesPage;
 
-/** The guard on a page of a real router, with what it says and its three verbs. */
+/** The `cancel` of the first render, as the answer of a request sent from it holds it. */
+let firstCancel: (() => void) | undefined;
+
+/** The guard on a page of a real router, with what it says and what a test does with it. */
 function Probe() {
   const guard = useDirtyGuard({ drops });
+  firstCancel ??= guard.cancel;
 
   return (
     <div>
@@ -33,6 +37,12 @@ function Probe() {
       </button>
       <button onClick={guard.cancel} type="button">
         cancel
+      </button>
+      <button
+        onClick={() => guard.run(() => window.history.back())}
+        type="button"
+      >
+        close by going back
       </button>
     </div>
   );
@@ -55,9 +65,13 @@ function renderGuard(kind: 'browser' | 'memory' = 'memory') {
     getParentRoute: () => root,
     path: '/other',
   });
+  const first = createRoute({
+    component: () => <p>first page</p>,
+    getParentRoute: () => root,
+    path: '/first',
+  });
   if (kind === 'browser') {
-    window.history.replaceState(null, '', '/other');
-    window.history.pushState(null, '', '/page?item=a');
+    window.history.replaceState(null, '', '/first');
   }
   const history =
     kind === 'browser'
@@ -66,9 +80,17 @@ function renderGuard(kind: 'browser' | 'memory' = 'memory') {
           initialEntries: ['/other', '/page?item=a'],
           initialIndex: 1,
         });
+  if (kind === 'browser') {
+    // Pushed by the history, which numbers its entries: it undoes a Back it holds by that
+    // number. One flush for each, or the second push takes the place of the first.
+    for (const href of ['/other', '/page?item=a']) {
+      history.push(href);
+      history.flush();
+    }
+  }
   const router = createRouter({
     history,
-    routeTree: root.addChildren([page, other]),
+    routeTree: root.addChildren([first, page, other]),
   });
   render(<RouterProvider router={router} />);
 
@@ -76,6 +98,8 @@ function renderGuard(kind: 'browser' | 'memory' = 'memory') {
 }
 
 const asking = () => screen.getByTestId('asking').textContent;
+/** Lets the browser say that it moved: a popstate comes a few tasks after the call. */
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 const click = (name: string) => act(() => screen.getByRole('button', { name }).click());
 
 describe('leavesPage', () => {
@@ -91,6 +115,7 @@ describe('useDirtyGuard on a router', () => {
   afterEach(() => {
     cleanup();
     drops = leavesPage;
+    firstCancel = undefined;
     window.history.replaceState(null, '', '/');
   });
 
@@ -132,6 +157,69 @@ describe('useDirtyGuard on a router', () => {
     expect(router.state.location.pathname).toBe('/page');
     await click('confirm');
     expect(await screen.findByText('other page')).toBeInTheDocument();
+  });
+
+  it('asks once about a held close that goes back', async () => {
+    renderGuard('browser');
+    await screen.findByTestId('asking');
+    await click('dirty');
+    await click('close by going back');
+    expect(asking()).toBe('true');
+
+    await click('confirm');
+
+    expect(await screen.findByText('other page')).toBeInTheDocument();
+  });
+
+  it('takes one way out when a held close and the browser’s Back both wait', async () => {
+    renderGuard('browser');
+    await screen.findByTestId('asking');
+    await click('dirty');
+    await click('close by going back');
+    act(() => window.history.back());
+    await waitFor(() => expect(window.location.pathname).toBe('/other'));
+    await settle();
+
+    await click('confirm');
+    await settle();
+
+    expect(window.location.pathname).toBe('/other');
+    expect(screen.getByText('other page')).toBeInTheDocument();
+  });
+
+  it('drops a navigation held since, when its `cancel` comes from an earlier render', async () => {
+    const { router } = renderGuard('browser');
+    await screen.findByTestId('asking');
+    const cancel = firstCancel!;
+    await click('dirty');
+    act(() => window.history.back());
+    await waitFor(() => expect(asking()).toBe('true'));
+
+    act(() => cancel());
+
+    await waitFor(() => expect(asking()).toBe('false'));
+    await waitFor(() => expect(window.location.pathname).toBe('/page'));
+    expect(router.state.location.pathname).toBe('/page');
+  });
+
+  it('takes an answer that comes as soon as the question is drawn', async () => {
+    renderGuard('browser');
+    const said = await screen.findByTestId('asking');
+    await click('dirty');
+    const answered = new Promise<void>((resolve) => {
+      new MutationObserver((_, observer) => {
+        if (said.textContent !== 'true') return;
+        observer.disconnect();
+        screen.getByRole('button', { name: 'cancel' }).click();
+        resolve();
+      }).observe(said, { characterData: true, childList: true, subtree: true });
+    });
+
+    window.history.back();
+    await answered;
+
+    await waitFor(() => expect(asking()).toBe('false'));
+    await waitFor(() => expect(window.location.pathname).toBe('/page'));
   });
 
   it('does not stop a change of the search box', async () => {

@@ -37,6 +37,10 @@ describe('inference filters', () => {
     });
   });
 
+  it('reads the transaction of a receipt typed without quotes as its text', () => {
+    expect(readAiUsageSearch({ receipt: 2024 }).receipt).toBe('2024');
+  });
+
   it('sends every filter to the API, the dates as UTC instants', () => {
     const filters = filtersFromSearch({
       status: 'COMMITTED',

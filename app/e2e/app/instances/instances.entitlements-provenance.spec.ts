@@ -24,14 +24,29 @@ test.describe('how the limit of an entitlement is composed', () => {
     await installInstanceAppMocks(page, createProvenanceInstancesModel());
   });
 
-  test('is said by the popover of the figure, on hover, as the arithmetic of the license, the add-ons and the voucher', async ({
+  test('is not opened by the pointer resting on the figure', async ({
+    page,
+  }) => {
+    const entitlements = new InstanceEntitlementsDriver(page);
+    // The clock is the page's own, so that the test moves it far past the delay of a hover
+    // instead of waiting for one.
+    await page.clock.install();
+    await entitlements.goto('initech-prod');
+
+    await expect(entitlements.limit('Traces')).toHaveText('26,000');
+    await entitlements.limit('Traces').hover();
+    await page.clock.runFor(1_000);
+
+    await expect(entitlements.popup()).toHaveCount(0);
+  });
+
+  test('is said by the popover of the figure on a click, which does not open the entitlement, and Escape closes it with the focus back on the figure', async ({
     page,
   }) => {
     const entitlements = new InstanceEntitlementsDriver(page);
     await entitlements.goto('initech-prod');
 
-    await expect(entitlements.limit('Traces')).toHaveText('26,000');
-    await entitlements.limit('Traces').hover();
+    await entitlements.limit('Traces').click();
 
     await expect(entitlements.explanation()).toHaveText(TRACES);
     await expect(entitlements.popup()).toHaveAccessibleName(
@@ -41,20 +56,9 @@ test.describe('how the limit of an entitlement is composed', () => {
     await expect(entitlements.popup()).not.toContainText(/[A-Z]{4,}-/);
     // The row it is on is not opened by it.
     await expect(page).toHaveURL(/\/entitlements$/);
-  });
-
-  test('is opened by a click, which does not open the entitlement either, and closed by Escape', async ({
-    page,
-  }) => {
-    const entitlements = new InstanceEntitlementsDriver(page);
-    await entitlements.goto('initech-prod');
-
-    await entitlements.limit('Traces').click();
-
-    await expect(entitlements.explanation()).toHaveText(TRACES);
-    await expect(page).toHaveURL(/\/entitlements$/);
     await page.keyboard.press('Escape');
     await expect(entitlements.popup()).toHaveCount(0);
+    await expect(entitlements.limit('Traces')).toBeFocused();
   });
 
   test('is reached with Tab and opened with Enter, and the focus stays on the figure when it closes', async ({

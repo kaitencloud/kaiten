@@ -13,9 +13,12 @@ import {
   entitlementsQueryOptions,
 } from '@/features/addons';
 import i18n from '@/lib/i18n/config';
+import { searchValueAsText } from '@/lib/search-param';
 
 // `?grant=new` opens the dialog on a new grant, `?grant=<entitlement>` on that grant.
-const grantsSearchSchema = z.object({ grant: z.string().optional() });
+const grantsSearchSchema = z.object({
+  grant: z.preprocess(searchValueAsText, z.string().optional()),
+});
 
 export const Route = createFileRoute('/catalog/addons/$addonSlug/entitlements')(
   {

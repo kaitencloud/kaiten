@@ -55,7 +55,7 @@ function comparable(pathname: string) {
  *   its own entry with the page drawn beneath it, so that the console is left on that page and
  *   the back button does not leave the console for another site.
  * - `replaceWith(page)` takes the place of the dialog's entry with another page, as the page of
- *   what a creation created.
+ *   what a creation created, or with the dialog's own address, when a parameter it holds changes.
  *
  * Both do nothing unless the router is still at the dialog's address, which is read from the
  * history at the moment of the call. A write that is on its way when the person presses the back

@@ -48,20 +48,37 @@ describe('readEntitlementsSearch', () => {
     });
   });
 
+  it('reads a slug and a key typed without quotes as their text', () => {
+    expect(readEntitlementsSearch({ history: 2024, resource: 42 })).toEqual({
+      history: '2024',
+      resource: '42',
+    });
+    expect(readEntitlementsSearch({ resources: 2024 })).toEqual({
+      resources: '2024',
+    });
+    expect(readEntitlementsSearch({ history: true })).toEqual({
+      history: 'true',
+    });
+  });
+
   it('drops a resource that is no key of the API, and a list that names no entitlement', () => {
     expect(
       readEntitlementsSearch({
         history: 'sources',
         resource: 'x'.repeat(129),
-        resources: 7,
+        resources: ['sources'],
       }),
     ).toEqual({ history: 'sources' });
-    expect(readEntitlementsSearch({ resource: 12 })).toEqual({});
+    expect(readEntitlementsSearch({ resource: null })).toEqual({});
   });
 
   it('drops what is not a text where a text is expected, and what it does not know', () => {
     expect(
-      readEntitlementsSearch({ history: 12, mode: 'configure', page: '2' }),
+      readEntitlementsSearch({
+        history: ['12'],
+        mode: 'configure',
+        page: '2',
+      }),
     ).toEqual({});
   });
 });

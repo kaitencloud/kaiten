@@ -100,10 +100,11 @@ function formatLimit(row: LimitRow, locale: string, t: TranslateFn): string {
 /**
  * The effective limit of an entitlement. Where the API says how it is composed (the
  * license's grant, the add-ons the instance holds and the vouchers it redeemed), the
- * figure opens a popover that says so, on hover, on focus with Enter or Space, and on
- * a tap: "10,000 license + 3 × 1,000 add-on × 2 voucher = 26,000". A limit that only
- * the license grants (the API sends no composition for it), and a flag or a
- * configuration, is the figure alone.
+ * figure opens a popover that says so on a click or a tap, and with Enter or Space
+ * from the keyboard: "10,000 license + 3 × 1,000 add-on × 2 voucher = 26,000". A
+ * pointer that only rests on the figure opens nothing. A limit that only the license
+ * grants (the API sends no composition for it), and a flag or a configuration, is the
+ * figure alone.
  */
 export function EntitlementLimitFigure({
   locale,
@@ -128,12 +129,9 @@ export function EntitlementLimitFigure({
           entitlement: row.entitlementName,
           limit: figure,
         })}
-        className="cursor-help rounded-sm underline decoration-dotted underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        closeDelay={100}
+        className="rounded-sm underline decoration-dotted underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         data-row-actions
         data-testid="limit-provenance-trigger"
-        delay={150}
-        openOnHover
       >
         {figure}
       </PopoverTrigger>

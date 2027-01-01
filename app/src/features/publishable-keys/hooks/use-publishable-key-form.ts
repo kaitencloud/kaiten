@@ -84,6 +84,8 @@ type UsePublishableKeyFormOptions = {
   recovery?: FormRecovery<PublishableKeyFormValues>;
   /** Called once the API issued the key, with the only copy of it there will be. */
   onCreated?: (created: PublishableKeyCreated) => void;
+  /** Called with `true` as the issue is sent, and with `false` when it brought no key back. */
+  onIssuing?: (underWay: boolean) => void;
   /** Called once the API accepted the change to the key. */
   onSaved?: (publishableKey: PublishableKey) => void;
   /** The key to change; without one the form issues a new key. */
@@ -108,6 +110,7 @@ type UsePublishableKeyFormOptions = {
  */
 export function usePublishableKeyForm({
   onCreated,
+  onIssuing,
   onSaved,
   publishableKey,
   recovery,
@@ -155,6 +158,7 @@ export function usePublishableKeyForm({
           // an answer that never came. What was issued is named by its id and label.
           const body = publishableKeyFormValuesToCreateBody(value);
           const request = () => create.mutateAsync({ body });
+          onIssuing?.(true);
           const created = await (recovery
             ? recovery.send(request, {
                 created: (issued) => ({ id: issued.id, label: issued.label }),
@@ -166,6 +170,9 @@ export function usePublishableKeyForm({
           void invalidatePublishableKeyQueries(queryClient);
         }
       } catch (error) {
+        if (!publishableKey) {
+          onIssuing?.(false);
+        }
         if (getProblemCode(error) === REVOKED_REFUSAL) {
           void invalidatePublishableKeyQueries(queryClient);
         }

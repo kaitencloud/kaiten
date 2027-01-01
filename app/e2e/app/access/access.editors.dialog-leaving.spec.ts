@@ -90,6 +90,7 @@ test.describe('the sheet of a user, opened from the users', () => {
 
       await expect(page).toHaveURL(USERS);
       await access.expectLoaded();
+      await expect(access.manageUserButton('Grace Hopper')).toBeFocused();
       await expectBackLeavesFor(page, SETTINGS);
     });
   }
@@ -124,6 +125,7 @@ test.describe('the sheet of a user, opened from the users', () => {
 
     await access.expectEditorClosed();
     await expect(page).toHaveURL(USERS);
+    await expect(access.manageUserButton('Grace Hopper')).toBeFocused();
     await expectBackLeavesFor(page, SETTINGS);
   });
 
@@ -151,8 +153,7 @@ test.describe('the sheet of a user, opened from the users', () => {
     await arriveOnTheUsers(page);
     await access.manageUser('Numeric Nick');
     await access.expectEditorOpen('Numeric Nick');
-    // The router writes a text that reads as a number between quotes. The page keeps text only, so
-    // an address typed with the bare number reads a number and opens nothing.
+    // The router writes a text that reads as a number between quotes.
     await expect(page).toHaveURL(`${USERS}&manageUser=%222024%22`);
 
     await leaveBy(page, access, 'Close');
@@ -175,6 +176,9 @@ test.describe('the sheet of a user, opened by its address', () => {
 
     await expect(page).toHaveURL(`${USERS}&q=grace`);
     await access.expectLoaded();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Users & roles' }),
+    ).toBeFocused();
     await expectOnlyEntry(page);
   });
 
@@ -186,6 +190,22 @@ test.describe('the sheet of a user, opened by its address', () => {
     // The address as the router writes it, with the quotes of a text that reads as a number.
     await page.goto(`${USERS}&manageUser=%222024%22`);
     await access.expectEditorOpen('Numeric Nick');
+
+    await leaveBy(page, access, 'Close');
+
+    await expect(page).toHaveURL(USERS);
+    await access.expectLoaded();
+    await expectOnlyEntry(page);
+  });
+
+  test('is opened by an id typed without quotes, which the address then writes between them, and is left with Close for the tab, which is then the only entry of the console', async ({
+    page,
+  }) => {
+    const access = new AccessDriver(page);
+    await installAccessAppMocks(page, createAccessModel());
+    await page.goto(`${USERS}&manageUser=2024`);
+    await access.expectEditorOpen('Numeric Nick');
+    await expect(page).toHaveURL(`${USERS}&manageUser=%222024%22`);
 
     await leaveBy(page, access, 'Close');
 

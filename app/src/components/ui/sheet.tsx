@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils"
 
 import { XIcon } from "lucide-react"
 import { useTranslation } from 'react-i18next';
+import { useDialogFinalFocus } from './use-dialog-final-focus';
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />
@@ -39,16 +40,39 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  initialFocus,
+  finalFocus,
   ...props
 }: SheetPrimitive.Popup.Props & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
   const { t } = useTranslation();
+  const content = React.useRef<HTMLDivElement>(null);
+  const { finalFocus: handleFinalFocus, rememberOpener } =
+    useDialogFinalFocus(finalFocus, content);
   return (
     <SheetPortal>
       <SheetOverlay />
       <SheetPrimitive.Popup
+        ref={content}
+        initialFocus={(openType) => {
+          rememberOpener();
+
+          if (typeof initialFocus === 'function') return initialFocus(openType);
+          if (typeof initialFocus === 'boolean') return initialFocus;
+
+          // Otherwise Base UI's own choice: the popup for a finger, so that no
+          // keyboard comes up, and the first control for anything else. A caller
+          // that passes its own `ref` takes the place of `content`, so it names
+          // its `initialFocus` too.
+          return (
+            initialFocus?.current ??
+            (openType === 'touch' ? content.current : null) ??
+            true
+          );
+        }}
+        finalFocus={handleFinalFocus}
         data-slot="sheet-content"
         data-side={side}
         className={cn(
